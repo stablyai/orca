@@ -1,13 +1,10 @@
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment, MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import type {
   MobileGitBranchCompareReply as MobileGitBranchCompareResult,
   MobileGitChangedFile
 } from '../../branches/git-compare-reply-schema'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
-import { splitPathSegments } from '../../../../../src/shared/file-access/cross-platform-path'
+import { splitPathSegments } from '#shared/file-access/cross-platform-path'
 
 import type { MobileDiffLine } from './mobile-diff-lines'
 import type { MobileDiffReviewQueueItem } from './mobile-diff-review-queue'
@@ -17,18 +14,20 @@ import type { MobileHighlightedDiffLine } from '../../../files/session-documents
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { Translate } from '../../../i18n/mobile-i18n'
 
+export type ReviewReadyState = {
+  kind: 'ready'
+  status: MobileGitStatusResult
+  branchCompare: MobileGitBranchCompareResult | null
+  branchError?: string
+  /** Set when the screen shows one commit's files instead of the worktree's changes. */
+  commit?: MobileDiffReviewCommit
+  comments: DiffComment[]
+  reviewState: MobileDiffReviewState
+}
+
 export type ReviewScreenState =
   | { kind: 'loading' }
-  | {
-      kind: 'ready'
-      status: MobileGitStatusResult
-      branchCompare: MobileGitBranchCompareResult | null
-      branchError?: string
-      /** Set when the screen shows one commit's files instead of the worktree's changes. */
-      commit?: MobileDiffReviewCommit
-      comments: DiffComment[]
-      reviewState: MobileDiffReviewState
-    }
+  | ReviewReadyState
   /** `hostUpdate`: the computer's Orca is too old, rather than this phone's. */
   | { kind: 'unavailable'; message: string; hostUpdate?: true }
   | { kind: 'error'; message: string }
@@ -49,6 +48,7 @@ export type ReviewDiffState =
       itemKey: string
       lines: ReviewDiffLine[]
       truncated: boolean
+      unstagedDiffContent?: readonly [original: string, modified: string]
     }
   | { kind: 'binary'; itemKey: string }
   | { kind: 'image'; itemKey: string; dataUri: string }
@@ -65,8 +65,6 @@ export type SendSheetState =
   | { kind: 'loading' }
   | { kind: 'ready'; terminals: MobileReviewTerminalTab[] }
   | { kind: 'error'; message: string; terminals: MobileReviewTerminalTab[] }
-
-export type GitMutationMethod = 'git.stage' | 'git.unstage' | 'git.discard'
 
 export function firstReviewParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')
@@ -106,16 +104,14 @@ export function nextReviewIndexAfterMarkReviewed({
   return nextIndex !== -1 ? nextIndex : wrappedIndex !== -1 ? wrappedIndex : null
 }
 
-/** The diff's nav subtitle, "docs · Unstaged · 5 of 5": the folder (cut first when long), then the area and position. */
+/** The diff's nav subtitle, "docs · Unstaged · 5 of 5": the folder (cut first when long), then the area and, once known, the position. */
 export function mobileDiffReviewPositionLabel(
   {
     item,
-    position,
-    count
+    place
   }: {
-    item: MobileDiffReviewQueueItem
-    position: number
-    count: number
+    item: Pick<MobileDiffReviewQueueItem, 'filePath' | 'area' | 'scope'>
+    place: { position: number; count: number } | null
   },
   t: Translate
 ): { folder: string; detail: string } {
@@ -126,11 +122,13 @@ export function mobileDiffReviewPositionLabel(
       : item.scope === 'commit'
         ? t('sourceControl.commitDetail.title', 'Commit')
         : mobileReviewScopeLabel(item, t)
-  const where = t('chat.ask.previewPosition', '{{current}} of {{total}}', {
-    current: position,
-    total: count
-  })
-  return { folder, detail: `${area} · ${where}` }
+  const where =
+    place &&
+    t('chat.ask.previewPosition', '{{current}} of {{total}}', {
+      current: place.position,
+      total: place.count
+    })
+  return { folder, detail: where ? `${area} · ${where}` : area }
 }
 
 /** The jump-to-file sheet's subtitle: what is left in this section. */
@@ -166,15 +164,14 @@ export function mobileDiffReviewFilesSubtitle(
   })
 }
 
-export function mobileReviewScopeLabel(item: MobileDiffReviewQueueItem, t: Translate): string {
+function mobileReviewScopeLabel(
+  item: Pick<MobileDiffReviewQueueItem, 'scope'>,
+  t: Translate
+): string {
   if (item.scope === 'branch') {
     return t('session.diffReviewScreenModel.branch', 'Branch')
   }
   return item.scope === 'staged'
     ? t('session.diffReviewScreenModel.staged', 'Staged')
     : t('session.diffReviewScreenModel.unstaged', 'Unstaged')
-}
-
-export function mobileReviewCountLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`
 }

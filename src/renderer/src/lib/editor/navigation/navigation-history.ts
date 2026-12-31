@@ -1,6 +1,6 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { OpenFilePathRekey } from '@/store/slices/editor/types/open-file-path-rekey'
-import { areSameFilePaths } from './definition-candidate-ranking'
+import { areSameFilePaths } from './same-file-paths'
 
 export type EditorNavigationLocation = {
   worktreeId: string
@@ -34,7 +34,7 @@ function isSameLocationTarget(a: EditorNavigationLocation, b: EditorNavigationLo
 }
 
 /** Per-worktree bounded cursor navigation history (Back / Forward) with line coalescing. */
-export class EditorNavigationHistory {
+class EditorNavigationHistory {
   private readonly byWorktree = new Map<string, WorktreeHistoryState>()
   private navigatingDepth = 0
 

@@ -6,12 +6,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
-vi.mock('./filesystem-git-history-handlers', () => ({
-  registerFilesystemGitHistoryHandlers: vi.fn()
-}))
 
 const { registerFilesystemGitStatusHandlers } = await import('./filesystem-git-status-handlers')
 
@@ -59,7 +56,7 @@ it('diffs a Task Folder member checkout only for the workspace that records it',
   const ipc: IpcHandleRegistrar = { handle: (channel, listener) => handlers.set(channel, listener) }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: git:diff reads only these store fields.
   const context = { store, gitStatusCancellations: {} } as unknown as FilesystemHandlerContext
-  await registerFilesystemGitStatusHandlers(context, ipc)
+  registerFilesystemGitStatusHandlers(context, ipc)
   const diff = (taskFolderWorktreeId: string): unknown =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: git:diff ignores its event.
     handlers.get('git:diff')?.({} as IpcMainInvokeEvent, {

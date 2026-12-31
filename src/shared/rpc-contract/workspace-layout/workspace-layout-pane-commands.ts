@@ -21,7 +21,11 @@ export function buildWorkspaceLayoutPaneCommands() {
   })
 
   /** Main marks a close as the user's; the window cannot send that mark. */
-  const ClosePaneCommand = z.object({ type: z.literal('closePane'), ...onPane })
+  const ClosePaneCommand = z.object({
+    type: z.literal('closePane'),
+    ...onPane,
+    equalize: z.boolean().optional()
+  })
 
   /** A title is trimmed and non-empty; null clears it. */
   const RenamePaneCommand = z.object({
@@ -35,6 +39,13 @@ export function buildWorkspaceLayoutPaneCommands() {
     ...onPane,
     targetLeafId: z.string().min(1),
     side: z.enum(['left', 'right', 'top', 'bottom'])
+  })
+
+  const MovePaneToTabCommand = MovePaneCommand.extend({
+    type: z.literal('movePaneToTab'),
+    leafId: leafId.refine(isTerminalLeafId),
+    expectedPtyId: z.string().min(1).max(512),
+    targetTabId: tabId
   })
 
   /** The pane a tab's chat view shows; null clears it. */
@@ -128,6 +139,9 @@ export function buildWorkspaceLayoutPaneCommands() {
     /** Where in the group a reopened tab goes back to. */
     index: z.number().int().nonnegative().optional(),
     preview: z.literal(true).optional(),
+    /** Editor tabs holding an unsaved draft: a preview among them is not replaced. An older main
+     *  strips the unknown key and replaces as before. */
+    dirtyTabIds: z.array(z.string().min(1)).max(256).optional(),
     createdAt: z.number().int().nonnegative().optional(),
     split: NewGroupSplit
   })
@@ -187,6 +201,7 @@ export function buildWorkspaceLayoutPaneCommands() {
     RenamePaneCommand,
     EqualizePanesCommand,
     MovePaneCommand,
+    MovePaneToTabCommand,
     SetChatPaneCommand,
     MoveTabCommand,
     MoveTabsCommand,

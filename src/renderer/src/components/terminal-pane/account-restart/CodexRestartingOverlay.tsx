@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 
 export function forgetDismissedCodexPane(ptyId: string): void {
   // Clear the persisted launch record too, or startup recreates this answered renderer notice.
@@ -19,7 +20,11 @@ export function CodexRestartingOverlay({
 }): React.JSX.Element {
   const t = useTranslate()
   // Offer Keep old only while the queued restart is still unclaimed so input cannot reopen during replacement spawn.
-  const isPending = useAppStore((state) => state.pendingPaneAccountRestarts[ptyId] === 'codex')
+  const isPending = useAppStoreEntry(
+    'pendingPaneAccountRestarts',
+    ptyId,
+    (entry) => entry === 'codex'
+  )
 
   const handleCancelPending = (): void => {
     const cancelled = useAppStore.getState().cancelPendingCodexRestart(ptyId)

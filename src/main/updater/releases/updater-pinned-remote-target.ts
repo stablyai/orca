@@ -1,11 +1,15 @@
-import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
+import { normalizeTagToVersion, type ReleaseChannel } from '#shared/updater/release-channel'
+import { updateDelayDaysToMs } from '#shared/updater/update-delay'
+import type { DelayedUpdate } from '#shared/updater/update-status-types'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
-import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
+import {
+  fetchNewerReleaseTagsWithReadiness,
+  isPerfPrereleaseTag,
+  REMOTE_SERVER_FEED_WAIT_MS
+} from './updater-prerelease-feed'
 import { fetchOlderReleaseTags, isReleaseOldEnough, toDelayedUpdate } from './updater-release-delay'
 import {
   managesUpdates,
@@ -15,7 +19,7 @@ import {
 import type {
   RemoteServerUpdateDistribution,
   RemoteServerUpdateInstallMode
-} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getPlatformManifestStatus,
   getRemoteServerRequiredAsset,
@@ -98,6 +102,7 @@ export async function isTagOldEnoughForDelay(options: {
     ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
     ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
+    feedWaitMs: REMOTE_SERVER_FEED_WAIT_MS,
     signal: options.signal
   })
   if (!result.releaseDelay) {

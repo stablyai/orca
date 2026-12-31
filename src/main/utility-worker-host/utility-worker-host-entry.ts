@@ -1,12 +1,18 @@
-import { basename } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { basename, dirname, resolve } from 'node:path'
 import type { Worker } from 'node:worker_threads'
+import { stringifyStructuredJson } from '#shared/runtime/structured-json-codec'
 import { createBackendChildIpcParent } from '../backend/backend-ipc-port'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
-import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '#shared/runtime/internal-compile-cache-env'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
+import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-entry-path'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
-import { setWorkerLargeSendLog } from '../worker-threads/worker-send-ledger'
+import {
+  setUtilityWorkerHostLoadedToken,
+  setWorkerLargeSendLog
+} from '../worker-threads/worker-send-ledger'
 import {
   UTILITY_WORKER_RELAY_EXPIRED,
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
@@ -45,34 +51,10 @@ if (!parent) {
   throw new Error('The worker host must run as an Electron utility process or IPC child')
 }
 
-function resolveBundledAotWorkerUrl(filename: string): URL | null {
-  switch (basename(filename)) {
-    case 'journal-sql-reader-entry.js':
-      return new URL(
-        '../native-chat/agent-session-journal/journal-sql-reader-entry.ts',
-        import.meta.url
-      )
-    case 'worktree-catalog-worker-entry.js':
-      return new URL(
-        '../workspaces/catalog/worker/worktree-catalog-worker-entry.ts',
-        import.meta.url
-      )
-    case 'workspace-space-scan-worker-entry.js':
-      return new URL(
-        '../workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
-        import.meta.url
-      )
-    case 'claude-conversation-fork-worker-entry.js':
-      return new URL(
-        '../claude/transcripts/claude-conversation-fork-worker-entry.ts',
-        import.meta.url
-      )
-    default:
-      return null
-  }
-}
-
 const LOADED = 'orca-hosted-worker-loaded'
+if (isIpcParent) {
+  setUtilityWorkerHostLoadedToken(LOADED)
+}
 const control = parent
 const workers = new Map<number, Worker>()
 const ports = new Map<number, WorkerPort>()
@@ -153,21 +135,43 @@ function send(port: WorkerPort, event: UtilityWorkerPortEvent): void {
   port.postMessage(event)
 }
 
+function interruptedTranscriptPath(
+  request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>
+): string | undefined {
+  const data = request.workerData
+  if (
+    request.backendOwned &&
+    request.name === 'orca-claude-rewind-transcript' &&
+    data &&
+    typeof data === 'object' &&
+    'temporaryPath' in data &&
+    typeof data.temporaryPath === 'string' &&
+    'destinationDirectory' in data &&
+    typeof data.destinationDirectory === 'string' &&
+    resolve(dirname(data.temporaryPath)) === resolve(data.destinationDirectory) &&
+    /^conversation\.jsonl\.\d+\.\d+\.[a-f0-9]*\.tmp$/.test(basename(data.temporaryPath))
+  ) {
+    return data.temporaryPath
+  }
+  return undefined
+}
+
 function host(
   request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>,
   port: WorkerPort
 ): void {
   let worker: ReturnType<typeof spawnWorkerThread>
-  const bundledUrl = isIpcParent ? resolveBundledAotWorkerUrl(request.filename) : null
+  const bundledPath = isIpcParent ? resolveBundledBunAotWorkerPath(request.filename) : null
   try {
     if (request.largeSendLog) {
       setWorkerLargeSendLog(request.largeSendLog)
     }
     if (isIpcParent) {
-      if (!bundledUrl) {
+      if (!bundledPath) {
         throw new Error(`Unsupported Bun AOT utility worker entry: ${basename(request.filename)}`)
       }
-      worker = spawnWorkerThread(bundledUrl, {
+      // Bun 1.5 AOT forbids eval workers from requiring AOT-compiled $bunfs modules; spawn directly.
+      worker = spawnWorkerThread(bundledPath, {
         name: request.name,
         workerData: request.workerData,
         execArgv: []
@@ -191,9 +195,12 @@ function host(
   }
   ports.set(id, port)
   if (isIpcParent) {
-    worker.once('online', () => budget.after(id, () => send(port, { type: 'loaded' })))
     worker.on('message', (message: unknown) => {
-      const encoded = Buffer.from(JSON.stringify(message), 'utf8')
+      if (message === LOADED) {
+        budget.after(id, () => send(port, { type: 'loaded' }))
+        return
+      }
+      const encoded = Buffer.from(stringifyStructuredJson(message), 'utf8')
       budget.offer(id, encoded)
     })
   } else {
@@ -206,12 +213,22 @@ function host(
   }
   workers.set(id, worker)
   heaps.workersChanged()
-  worker.on('error', (error) =>
-    budget.after(id, () => send(port, { type: 'error', error: failure(error) }))
-  )
+  worker.on('error', (error) => {
+    if (!shuttingDown) {
+      budget.after(id, () => send(port, { type: 'error', error: failure(error) }))
+    }
+  })
+  const temporaryPath = interruptedTranscriptPath(request)
   // The consumer closes the port once it reads this, so the frame is never cut off.
   worker.once('exit', (code) => {
     workers.delete(id)
+    // Publication renames the staging file before replying. A dead backend cannot clean up leftovers.
+    if (temporaryPath) {
+      void rm(temporaryPath, { force: true }).catch(() => {})
+    }
+    if (shuttingDown) {
+      return
+    }
     heaps.workersChanged()
     budget.after(id, () => {
       budget.forget(id)
@@ -222,7 +239,7 @@ function host(
   port.on('message', ({ data }) => {
     if (data.type === 'post') {
       worker.postMessage(data.message)
-    } else {
+    } else if (data.type === 'terminate') {
       void worker.terminate()
     }
   })
@@ -251,8 +268,38 @@ parent.on('message', ({ data, ports: transferred }) => {
     return
   }
   const port = transferred[0]
-  if (port) {
+  if (port && data.backendOwned) {
+    // A timed-out handoff closes its port without ever authorizing a transcript write.
+    let started = false
+    port.on('message', (event) => {
+      if (!started && event.data.type === 'start') {
+        started = true
+        host(data, port)
+      }
+    })
+    port.start()
+  } else if (port) {
     host(data, port)
   }
 })
+let shuttingDown = false
 parent.postMessage({ type: 'ready' })
+if (isIpcParent) {
+  const shutdownHost = (signal: NodeJS.Signals): void => {
+    if (shuttingDown) {
+      return
+    }
+    shuttingDown = true
+    const exitCode = signal === 'SIGINT' ? 130 : 143
+    const deadline = setTimeout(() => process.exit(exitCode), 1_000)
+    deadline.unref?.()
+    void Promise.allSettled([...workers.values()].map((worker) => worker.terminate())).finally(
+      () => {
+        clearTimeout(deadline)
+        process.exit(exitCode)
+      }
+    )
+  }
+  process.on('SIGTERM', () => shutdownHost('SIGTERM'))
+  process.on('SIGINT', () => shutdownHost('SIGINT'))
+}

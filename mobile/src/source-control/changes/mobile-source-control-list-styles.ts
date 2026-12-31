@@ -5,7 +5,7 @@ import { COMPOSER_CONTROL_SIZE } from '../../components/composer-input/composer-
 
 const FILE_ROW_SLOT = 24
 /** Where a file row's name starts inside the row: the slot, then 12 pt. */
-export const FILE_ROW_TEXT_INSET = FILE_ROW_SLOT + spacing.md
+const FILE_ROW_TEXT_INSET = FILE_ROW_SLOT + spacing.md
 
 export const listStylesSheet = themedStyleSheet((colors) => ({
   listContent: {
@@ -71,22 +71,13 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   fileRowSeparator: {
     position: 'absolute',
     left: FILE_ROW_TEXT_INSET,
-    right: 0,
+    right: spacing.lg,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
   },
   fileRowTwoLine: {
     minHeight: 60
-  },
-  // A translucent wash over the opaque row: bgPanel is all but the page's own colour in light mode.
-  fileRowPressed: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: colors.translucentFill
   },
   fileRowUnavailable: {
     opacity: 0.72
@@ -121,9 +112,15 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   iconButton: {
     width: 44,
     height: 44,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     alignItems: 'center',
     justifyContent: 'center'
+  },
+  // The row's whole height: quick taps land while rows slide, and a near miss would open the diff.
+  moveTarget: {
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    marginVertical: -2
   },
   conflictActions: {
     flexDirection: 'row',
@@ -134,7 +131,7 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   conflictActionButton: {
     minHeight: 30,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.bgRaised,
     alignItems: 'center',
     justifyContent: 'center'
@@ -166,7 +163,7 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   commitButton: {
     height: COMPOSER_CONTROL_SIZE,
     borderRadius: radii.pill,
-    backgroundColor: colors.surfaceBright,
+    backgroundColor: colors.accentBlue,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg
@@ -180,7 +177,7 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.composerControl
   },
   commitButtonText: {
-    color: colors.bgBase,
+    color: colors.onAccent,
     fontSize: typography.bodySize,
     fontWeight: '600'
   },

@@ -9,10 +9,8 @@ import {
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type {
-  RuntimeWorktreeCreateResult,
-  RuntimeWorktreeRecord
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import {
   callAgentLaunch,
   formatAgentLaunch,
@@ -27,15 +25,19 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { printLineageSummary } from './worktree-lineage-summary'
 import { printHookWarning } from './worktree-removal-warnings'
+import {
+  assertMemberSelectionSupported,
+  withMemberSelectionCheck
+} from './worktree-create-capabilities'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agents/agent-launch-recovery'
 
 type WorktreeAgentLaunchResult = Pick<
-  RuntimeWorktreeCreateResult,
+  ShownWorktree,
   'lineage' | 'workspaceLineage' | 'crossStoreLineage'
 > & {
   /** Absent only when the host could not show the worktree it just created. */
-  worktree?: RuntimeWorktreeRecord
+  worktree?: ShownWorktree
   launch: AgentLaunchResult
 }
 
@@ -49,6 +51,13 @@ export async function createWorktreeWithAgent(args: {
 }): Promise<void> {
   const { client, flags, create, launch, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
+  // Report unsupported selection before launch recovery would mark the outcome unknown.
+  if (create.selectedGitMemberIds !== undefined) {
+    assertMemberSelectionSupported(
+      capabilities,
+      launch.operationId ? { operationId: launch.operationId } : undefined
+    )
+  }
   if (
     !capabilities?.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY) ||
     (launch.prompt && !capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY))
@@ -76,7 +85,11 @@ export async function createWorktreeWithAgent(args: {
     }
     const response = await withSetupDecisionRecovery(
       withCliAgentLaunchRecovery(
-        client.call<RuntimeWorktreeCreateResult>('worktree.create', params),
+        client.call<RpcResultByMethod['worktree.create']>(
+          'worktree.create',
+          params,
+          withMemberSelectionCheck(create, params)
+        ),
         {
           rawArgs,
           params
@@ -139,9 +152,9 @@ export async function createWorktreeWithAgent(args: {
 async function showLaunchedWorktree(
   client: RuntimeClient,
   worktreeId: string
-): Promise<RuntimeWorktreeRecord | undefined> {
+): Promise<ShownWorktree | undefined> {
   try {
-    const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const shown = await client.call('worktree.show', {
       worktree: `id:${worktreeId}`
     })
     return shown.result.worktree

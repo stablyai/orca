@@ -8,21 +8,22 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   LARK_CALLBACKS,
   LARK_TENANT_EVENTS,
   type ConnectorLarkAppStatus,
   type LarkRegion
-} from '../../../../../shared/connector-bot-lark-contract'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { ConnectorTryIt } from '../ConnectorTryIt'
+} from '#shared/connector-bot-lark-contract'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
 import { LarkErrorAlert, type LarkStepCommon } from './BotLarkSetupSteps'
 import {
   formatLarkPairingCommand,
   larkAppDisplayName,
   larkAppSettingsUrl,
   larkOpenAppUrl,
+  type LarkSetupError,
   type LarkSetupEvent,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -106,8 +107,10 @@ export function LarkConnectedStep(
   p: LarkStepCommon & {
     app: ConnectorLarkAppStatus
     region: LarkRegion
-    error: string | null
+    error: LarkSetupError | null
     isLocal: boolean
+    /** Set up by a teammate: only the bot's owner adds people. */
+    teammate: boolean
   }
 ): React.JSX.Element {
   const t = useTranslate()
@@ -137,14 +140,22 @@ export function LarkConnectedStep(
           { key: 'dm', lead: dmLead, shown: dm, copy: dm },
           { key: 'group', lead: grpLead, shown: grp, copy: grp }
         ]}
-        note={t(
-          'bots.lark.setup.doneNote',
-          'Only you can ask {{name}} right now. Add people anytime in Connectors.',
-          v
-        )}
+        note={
+          p.teammate
+            ? t(
+                'bots.lark.setup.doneNoteTeammate',
+                'Only you can ask {{name}} here right now. The owner can add people in Connectors.',
+                v
+              )
+            : t(
+                'bots.lark.setup.doneNote',
+                'Only you can ask {{name}} right now. Add people anytime in Connectors.',
+                v
+              )
+        }
       />
       <p className="text-xs leading-relaxed text-muted-foreground">{awake}</p>
-      <LarkErrorAlert error={p.error} service={p.service} />
+      <LarkErrorAlert error={p.error} service={p.service} hostLabel={p.hostLabel} manual />
       <DialogFooter>
         <Button variant="outline" onClick={() => openAppHttpLink(larkOpenAppUrl(p.region))}>
           {t('bots.lark.setup.openService', 'Open in {{service}}', { service: p.service })}
@@ -251,7 +262,7 @@ export function LarkManualFinishStep(
           </p>
         </li>
       </ol>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} manual />
       <DialogFooter>
         <Button variant="outline" onClick={() => openAppHttpLink(consoleUrl)}>
           {t('bots.lark.manualFinish.openConsole', 'Open {{service}} Console', {

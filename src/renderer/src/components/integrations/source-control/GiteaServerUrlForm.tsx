@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useCallback, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -6,16 +7,10 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
-import {
-  useServerSettingValue,
-  type HostSettingsReply
-} from '@/components/settings/host-scope/use-host-setting'
-import {
-  hostAcceptsSettingWrite,
-  readHostOwnedSetting
-} from '../../../../../shared/settings/host-owned-settings'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useServerSettingValue } from '@/components/settings/host-scope/use-host-setting'
+import { hostAcceptsSettingWrite, readHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 
 const GITEA_BASE_URL_ENV = { baseUrlEnv: 'ORCA_GITEA_API_BASE_URL' }
@@ -57,8 +52,8 @@ export function GiteaServerUrlForm({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  const localSavedUrl = useAppStore((s) =>
-    typeof s.settings?.giteaApiBaseUrl === 'string' ? s.settings.giteaApiBaseUrl : ''
+  const localSavedUrl = useAppStoreKey('settings', (settings) =>
+    typeof settings?.giteaApiBaseUrl === 'string' ? settings.giteaApiBaseUrl : ''
   )
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const saveFailedMessage = t(

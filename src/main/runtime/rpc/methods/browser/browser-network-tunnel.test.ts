@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
+import '#shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY
-} from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
+import { BrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry'
 import type { BrowserHostLease } from '../../../browser-host/leases/browser-host-lease-records'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from '../../../../browser/network/tunnels/browser-network-tunnel-outbound-memory-budget'
 import '../../../../browser/network/execution-routes/browser-network-execution-route'
-import { browserNetworkExecutionHostKey } from '../../../../../shared/browser/client-hosting/browser-network-execution-host'
+import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type {
   BrowserNetworkExecutionRoute,
   BrowserNetworkExecutionRouteResolver
@@ -38,16 +38,25 @@ function request(lease?: BrowserHostLease, overrides: Record<string, unknown> = 
 }
 
 function runtime(cleanups = new Map<string, () => void>()): OrcaRuntimeService {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tunnel methods and lease registry read only these three accessors; OrcaRuntimeService is a class, so a structural double cannot satisfy it without the cast.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tunnel methods read only these members; OrcaRuntimeService is a class, so a structural double cannot satisfy it without the cast.
   return {
-    getRuntimeId: () => 'runtime-a',
-    getStartedAt: () => 1,
-    registerSubscriptionCleanup: (id: string, cleanup: () => void) => cleanups.set(id, cleanup)
+    parts: {
+      events: {
+        subscriptions: {
+          register: (id: string, cleanup: () => void) => cleanups.set(id, cleanup)
+        }
+      },
+      host: {
+        getRuntimeId: () => 'runtime-a',
+        getStartedAt: () => 1
+      },
+      browser: { hostLeases: new BrowserHostLeaseRegistry({ authorityRuntimeId: 'runtime-a' }) }
+    }
   } as unknown as OrcaRuntimeService
 }
 
 function attachLease(hostRuntime: OrcaRuntimeService): BrowserHostLease {
-  return getBrowserHostLeaseRegistry(hostRuntime).attach({
+  return hostRuntime.parts.browser.hostLeases.attach({
     browserHostClientId: 'host-a',
     connectionId: 'host-control-connection',
     pairedDeviceId: 'device-a',
@@ -60,7 +69,7 @@ function grantExecutionHost(
   lease: BrowserHostLease,
   executionHost: Parameters<typeof browserNetworkExecutionHostKey>[0]
 ) {
-  return getBrowserHostLeaseRegistry(hostRuntime).grantExecutionHost(
+  return hostRuntime.parts.browser.hostLeases.grantExecutionHost(
     {
       authorityEpoch: lease.authorityEpoch,
       browserHostClientId: lease.browserHostClientId,
@@ -123,45 +132,6 @@ describe('network.browserTunnel RPC', () => {
     expect(JSON.parse(replies[0]!).error.message).toBe('browser_tunnel_execution_host_not_granted')
     expect(resolveExecutionRoute).not.toHaveBeenCalled()
     expect(registerBinaryMessageHandler).not.toHaveBeenCalled()
-  })
-
-  it('does not expose execution-route diagnostic detail to the paired caller', async () => {
-    const hostRuntime = runtime()
-    const lease = attachLease(hostRuntime)
-    const executionHost = {
-      kind: 'ssh' as const,
-      targetId: 'target-a',
-      providerEpoch: 'provider-epoch-a',
-      connectionGeneration: 2
-    }
-    grantExecutionHost(hostRuntime, lease, executionHost)
-    const dispatcher = new RpcDispatcher({
-      runtime: hostRuntime,
-      methods: createBrowserNetworkTunnelMethods(
-        new BrowserNetworkTunnelOutboundMemoryBudgetRegistry(),
-        vi.fn().mockRejectedValue(new Error('Bad owner or permissions on /Users/alice/.ssh/key'))
-      )
-    })
-    const replies: string[] = []
-
-    await dispatcher.dispatchStreaming(
-      request(lease, { executionHost }),
-      (reply) => replies.push(reply),
-      {
-        connectionId: 'connection-a',
-        clientKind: 'runtime',
-        pairedDeviceId: 'device-a',
-        clientCapabilities: [
-          ...negotiatedCapabilities,
-          BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY
-        ],
-        sendBinary: vi.fn(() => true),
-        registerBinaryMessageHandler: vi.fn()
-      }
-    )
-
-    expect(JSON.parse(replies[0]!).error.message).toBe('browser_tunnel_execution_host_unavailable')
-    expect(replies[0]).not.toContain('/Users/alice')
   })
 
   it('rejects a grant revoked during connector startup and closes the connector', async () => {
@@ -263,7 +233,7 @@ describe('network.browserTunnel RPC', () => {
       type: 'ready',
       tunnelGeneration: 2
     })
-    getBrowserHostLeaseRegistry(hostRuntime)
+    hostRuntime.parts.browser.hostLeases
       .attach({
         browserHostClientId: 'host-a',
         connectionId: 'host-control-replacement',

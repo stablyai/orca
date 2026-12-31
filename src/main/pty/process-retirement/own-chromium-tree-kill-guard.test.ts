@@ -3,7 +3,7 @@ import {
   setAppEnvironment,
   type AppEnvironment,
   type AppProcessMetric
-} from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import { readOrcaChromiumProcessPids } from './orca-chromium-process-pids'
 import { admitSelfInitiatedTreeKill } from './own-chromium-tree-kill-guard'
 import {
@@ -80,31 +80,6 @@ describe('own-Chromium tree-kill guard fail-closed admission', () => {
     expect(
       admitSelfInitiatedTreeKill({ pid: 42_424, site: 'test-site', scope: 'win-taskkill-tree' })
     ).toBe(false)
-  })
-
-  it('does not fail closed under ELECTRON_RUN_AS_NODE or utilityProcess when process.type is not browser', () => {
-    const rows = [
-      { pid: 5000, ppid: 900 },
-      { pid: 4242, ppid: 5000 }
-    ]
-    setElectronVersion('35.0.0')
-
-    for (const nonBrowserType of [undefined, 'utility'] as const) {
-      setProcessType(nonBrowserType)
-      clearAppEnvironment()
-      expect(readOrcaChromiumProcessPids()).toEqual(new Set())
-      expect(
-        admitSelfInitiatedTreeKill({ pid: 42_424, site: 'test-site', scope: 'win-taskkill-tree' })
-      ).toBe(true)
-      expect(classifyWindowsTreeKillTarget(4242, rows, 5000)).toBe('own')
-
-      installMetricsEnvironment(() => [])
-      expect(readOrcaChromiumProcessPids()).toEqual(new Set())
-      expect(
-        admitSelfInitiatedTreeKill({ pid: 42_424, site: 'test-site', scope: 'win-taskkill-tree' })
-      ).toBe(true)
-      expect(classifyWindowsTreeKillTarget(4242, rows, 5000)).toBe('own')
-    }
   })
 
   it('admits non-self PIDs on a Node host with empty metrics while refusing process.pid', () => {

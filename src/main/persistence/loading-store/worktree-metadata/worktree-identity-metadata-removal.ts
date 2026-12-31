@@ -1,9 +1,9 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 export function pruneUnreferencedWorktreeIdentityMeta(
   state: PersistedState,
@@ -22,14 +22,6 @@ export function pruneUnreferencedWorktreeIdentityMeta(
     }
   }
   return changed
-}
-
-export function removeWorktreeMetadataForHost(
-  state: PersistedState,
-  worktreeId: string,
-  executionHostId: ExecutionHostId | undefined
-): boolean {
-  return removeWorktreeMetadataForTargets(state, [{ worktreeId, hostId: executionHostId }])
 }
 
 export function removeWorktreeMetadataForTargets(

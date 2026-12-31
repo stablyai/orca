@@ -1,5 +1,5 @@
 import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs'
-import { access, readdir, readFile, stat } from 'node:fs/promises'
+import { access, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import {
   hasNativeExecutableMagic,
   isNativeExecutable,
@@ -14,8 +14,10 @@ import {
 } from './codex-app-launcher'
 
 /** One filesystem read a CLI lookup needs; lookups yield these so sync and async callers share one walk. */
-export type CliFsRead =
+type CliFsRead =
   | { kind: 'runnable'; platform: NodeJS.Platform; path: string }
+  /** The path with every symlink followed, else null; sync walks never look for `agy`, so they skip it. */
+  | { kind: 'realpath'; path: string }
   /** A regular file's contents, else null. */
   | { kind: 'file'; path: string }
   /** Subdirectory names, else null. */
@@ -33,8 +35,6 @@ export type AsyncCliFsReadOptions = {
   skipWindowsAppExecutionAliases?: boolean
   /** Passive revalidation must reuse cached Windows Codex app dirs without spawning reg.exe. */
   useCachedCodexAppDirs?: boolean
-  /** Optional agent-only candidate check applied only after an executable file hit. */
-  validateRunnable?: (candidatePath: string) => Promise<boolean>
 }
 
 /** Sync resolvers skip the WindowsApps alias fallback because it would add synchronous I/O. */
@@ -86,6 +86,8 @@ function readSync(read: CliFsRead): CliFsReadResult {
     switch (read.kind) {
       case 'runnable':
         return isRunnableCommand(read.platform, read.path)
+      case 'realpath':
+        return null
       case 'file':
         return statSync(read.path).isFile() ? readFileSync(read.path, 'utf8') : null
       case 'dirs':
@@ -108,19 +110,24 @@ async function isNativeExecutableAsync(path: string): Promise<boolean> {
 
 async function readAsync(
   read: CliFsRead,
-  options: AsyncCliFsReadOptions
+  options: AsyncCliFsReadOptions,
+  pathAllowed?: (path: string) => boolean
 ): Promise<CliFsReadResult> {
   const { signal } = options
   signal?.throwIfAborted()
   try {
     switch (read.kind) {
-      case 'runnable': {
-        const runnable = await isRunnableCommandAsync(read.platform, read.path, options)
-        if (!runnable) {
+      case 'runnable':
+        if (pathAllowed && !pathAllowed(read.path)) {
           return false
         }
-        return options.validateRunnable ? await options.validateRunnable(read.path) : true
-      }
+        if (!(await isRunnableCommandAsync(read.platform, read.path, options))) {
+          return false
+        }
+        signal?.throwIfAborted()
+        return !pathAllowed || pathAllowed(await realpath(read.path))
+      case 'realpath':
+        return await realpath(read.path)
       case 'file': {
         if (!(await stat(read.path)).isFile()) {
           return null
@@ -162,14 +169,15 @@ export function runCliFsReadsSync<T>(reads: CliFsReads<T>): T {
 
 export async function runCliFsReadsAsync<T>(
   reads: CliFsReads<T>,
-  options: AsyncCliFsReadOptions = {}
+  options: AsyncCliFsReadOptions = {},
+  pathAllowed?: (path: string) => boolean
 ): Promise<T> {
   const { signal } = options
   signal?.throwIfAborted()
   let step = reads.next()
   while (!step.done) {
     signal?.throwIfAborted()
-    const result = await readAsync(step.value, options)
+    const result = await readAsync(step.value, options, pathAllowed)
     signal?.throwIfAborted()
     step = reads.next(result)
   }

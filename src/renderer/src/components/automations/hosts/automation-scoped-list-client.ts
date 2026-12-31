@@ -1,31 +1,31 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import type {
-  AutomationRun,
-  AutomationRunsPage
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/automation-definition'
+import type { AutomationRun, AutomationRunsPage } from '#shared/automations/history/automation-run'
 import type {
   AutomationListResult,
   AutomationListScopeSelector
-} from '../../../../../shared/automations/ownership/automation-list-scope'
-import { validateAutomationListResponse } from '../../../../../shared/automations/ownership/automation-list-response'
+} from '#shared/automations/ownership/automation-list-scope'
+import { validateAutomationListResponse } from '#shared/automations/ownership/automation-list-response'
 import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
+} from '#shared/automations/ownership/automation-owner-ref'
 /** The one classifier every client shares; re-exported so call sites keep importing it from here. */
 
 import type {
   AutomationDestination,
   AutomationOwnerPrecondition
-} from '../../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-precondition'
 import {
   toRuntimeAutomationCreateInput,
   toRuntimeAutomationUpdateInput
@@ -36,12 +36,13 @@ import {
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
   AutomationHostScopeUnsupportedError,
+  rethrowRerunError,
   REQUEST_TIMEOUT_MS
 } from './automation-capability-probe'
 import {
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,
   AUTOMATION_LIST_HOST_SCOPE_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../shared/automations/automation-runtime-capabilities'
+} from '#shared/automations/automation-runtime-capabilities'
 
 export class AutomationListResponseError extends Error {
   readonly code = 'invalid_response'
@@ -91,18 +92,31 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
   }
 }
 
-async function callAuthority<TResult>(
+/** `Arm` picks the replies the params allow; it cannot name one the method does not give. */
+async function callAuthority<
+  Method extends Extract<TypedReplyMethod, `automation.${string}`>,
+  Arm = RpcResultByMethod[Method]
+>(
   authority: AutomationAuthorityRef,
-  method: string,
+  method: Method,
   params: unknown
-): Promise<TResult> {
-  return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
+): Promise<Extract<RpcResultByMethod[Method], Arm>> {
+  return await callRuntimeRpc<Extract<RpcResultByMethod[Method], Arm>>(
+    runtimeTarget(authority),
+    method,
+    params,
+    callOptions(authority)
+  )
+}
+
+function callOptions(authority: AutomationAuthorityRef): RuntimeRpcCallOptions {
+  return {
     timeoutMs: REQUEST_TIMEOUT_MS,
     // Why: a same-id re-pair must invalidate this request instead of retargeting it.
     ...(authority.kind === 'runtime'
       ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
       : {})
-  })
+  }
 }
 
 function validated(raw: unknown, selector: AutomationListScopeSelector): ScopedAutomationList {
@@ -136,7 +150,7 @@ export async function listLegacyAutomations(
     // Desktop storage ships the scoped contract in-process, so it never degrades.
     throw new AutomationListResponseError('The desktop authority always supports scoped lists.')
   }
-  const raw = await callAuthority<unknown>(authority, 'automation.list', null)
+  const raw: unknown = await callAuthority(authority, 'automation.list', null)
   const automations = (raw as { automations?: unknown } | null)?.automations
   if (!Array.isArray(automations)) {
     throw new AutomationListResponseError('The host returned an unreadable automation list.')
@@ -156,9 +170,9 @@ async function listRunsPageFenced(
   authority: AutomationAuthorityRef,
   automationId: string,
   expectedOwner: AutomationOwnerPrecondition,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
-  const result = await callAuthority<AutomationRunsPage | { runs: AutomationRun[] }>(
+  const result = await callAuthority<'automation.runs', { runs: unknown }>(
     authority,
     'automation.runs',
     { automationId, expectedOwner, preview: true, ...options }
@@ -193,7 +207,7 @@ export async function readFullAutomationRun(
   expectedOwner: AutomationOwnerPrecondition,
   run: Pick<AutomationRun, 'automationId' | 'id'>
 ): Promise<AutomationRun | null> {
-  const result = await callAuthority<{ run?: AutomationRun }>(authority, 'automation.runs', {
+  const result = await callAuthority(authority, 'automation.runs', {
     automationId: run.automationId,
     expectedOwner,
     runId: run.id,
@@ -213,7 +227,7 @@ export async function listAutomationRunsForOwner(
 export async function listAutomationRunsPageForOwner(
   owner: AutomationOwnerRef,
   automationId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
   return await listRunsPageFenced(owner.authority, automationId, ownerPrecondition(owner), options)
 }
@@ -228,7 +242,7 @@ async function updateFenced(
 ): Promise<Automation> {
   await assertOwnerFencingSupported(authority)
   const prepared = await prepareAutomationLaunchSetup(authority, updates)
-  const result = await callAuthority<{ automation: Automation }>(authority, 'automation.update', {
+  const result = await callAuthority(authority, 'automation.update', {
     id,
     updates: toRuntimeAutomationUpdateInput(prepared),
     expectedOwner,
@@ -290,7 +304,7 @@ export async function listOrphanAutomationRuns(
 export async function listOrphanAutomationRunsPage(
   authority: AutomationAuthorityRef,
   automationId: string,
-  options: { limit?: number; cursor?: string } = {}
+  options: { limit?: number; cursor?: string; omitOutput?: boolean } = {}
 ): Promise<AutomationRunsPage> {
   return await listRunsPageFenced(authority, automationId, ORPHAN_OWNER_PRECONDITION, options)
 }
@@ -301,10 +315,28 @@ export async function runAutomationNowForOwner(
 ): Promise<AutomationRun> {
   await assertOwnerFencingSupported(owner.authority)
   const expectedOwner = ownerPrecondition(owner)
-  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.runNow', {
-    id,
-    expectedOwner
-  })
+  const result = await callRememberedRuntimeWrite(
+    runtimeTarget(owner.authority),
+    'automation.runNow',
+    { id, expectedOwner },
+    callOptions(owner.authority)
+  )
+  return result.run
+}
+
+export async function rerunAutomationForOwner(
+  owner: AutomationOwnerRef,
+  automationId: string,
+  runId: string
+): Promise<AutomationRun> {
+  await assertOwnerFencingSupported(owner.authority)
+  const expectedOwner = ownerPrecondition(owner)
+  const result = await callRememberedRuntimeWrite(
+    runtimeTarget(owner.authority),
+    'automation.rerun',
+    { automationId, runId, expectedOwner },
+    callOptions(owner.authority)
+  ).catch(rethrowRerunError)
   return result.run
 }
 
@@ -316,10 +348,10 @@ export async function createAutomationForDestination(
   if (input.creationKey) {
     await assertAutomationCreateIdempotencySupported(authority)
   }
-  await assertOwnerFencingSupported(authority)
+  const status = await assertOwnerFencingSupported(authority)
   // Why before create: a move is create-then-delete and must refuse before mutating anything.
-  const prepared = await prepareAutomationLaunchSetup(authority, input)
-  const result = await callAuthority<{ automation: Automation }>(authority, 'automation.create', {
+  const prepared = await prepareAutomationLaunchSetup(authority, input, status)
+  const result = await callAuthority(authority, 'automation.create', {
     ...toRuntimeAutomationCreateInput(prepared),
     destination
   })

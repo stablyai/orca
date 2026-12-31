@@ -1,7 +1,7 @@
 // @protected-copy: drawn inside the security-surface setup dialog
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useId, useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
-import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -9,17 +9,18 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { BOT_MAX_CONNECTOR_WORKSPACES } from '../../../../../shared/bot-types'
+import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_TOKEN_IN_USE,
   BOT_TELEGRAM_TOKEN_REJECTED,
   type ConnectorTelegramBotStatus,
   type ConnectorTelegramPairingStartResult
-} from '../../../../../shared/connector-bot-telegram-contract'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { ConnectorSetupHeader, SignedInAs } from '../connector-connect-parts'
-import { ConnectorQrStep } from '../ConnectorQrStep'
+} from '#shared/connector-bot-telegram-contract'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { ConnectorClaimStep } from '../connectors/ConnectorClaimStep'
+import { ConnectorSetupHeader, SignedInAs } from '../connectors/connector-connect-parts'
+import { ConnectorQrStep } from '../connectors/ConnectorQrStep'
 import {
   formatTelegramOwnerLabel,
   telegramBotOpenUrl,
@@ -229,6 +230,9 @@ export function TelegramTokenStep(p: {
   const inputId = useId()
   const [token, setToken] = useState('')
   const trimmed = token.trim()
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const tokenError = useFieldError(attempted && !trimmed)
+
   const [before, after] = t(
     'bots.telegram.setup.tokenLead',
     'Create a bot in {{link}} and paste its token.',
@@ -245,6 +249,7 @@ export function TelegramTokenStep(p: {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
+          setAttempted(true)
           if (trimmed && !p.busy && !telegramTokenNeedsEdit(p.error)) {
             p.onSubmit(trimmed)
           }
@@ -272,8 +277,10 @@ export function TelegramTokenStep(p: {
             autoComplete="off"
             spellCheck={false}
             disabled={p.busy}
-            value={token}
             aria-invalid={p.error !== null}
+            {...tokenError.props}
+            value={token}
+
             onChange={(event) => {
               setToken(event.target.value)
               if (p.error) {
@@ -281,6 +288,7 @@ export function TelegramTokenStep(p: {
               }
             }}
           />
+          {tokenError.hint}
           {p.error ? (
             <p role="status" className="text-xs text-destructive">
               {p.error === BOT_TELEGRAM_TOKEN_REJECTED
@@ -310,7 +318,7 @@ export function TelegramTokenStep(p: {
           <Button type="button" variant="ghost" disabled={p.busy} onClick={p.onBack}>
             {t('bots.telegram.setup.back', 'Back')}
           </Button>
-          <Button type="submit" disabled={p.busy || !trimmed || telegramTokenNeedsEdit(p.error)}>
+          <Button type="submit" disabled={p.busy}>
             {p.busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {p.busy
               ? t('bots.telegram.setup.checking', 'Checking…')
@@ -331,25 +339,14 @@ export function TelegramClaimStep(p: {
   const t = useTranslate()
   const handle = `@${p.botUsername.replace(/^@+/, '')}`
   return (
-    <>
-      <ConnectorSetupHeader
-        connector={TELEGRAM_BRAND}
-        title={t('bots.telegram.setup.title', 'Connect {{name}} to Telegram', { name: p.botName })}
-        intro=""
-      />
-      <div className="flex flex-col items-start gap-3">
-        <p className="text-sm text-muted-foreground">
-          {t('bots.telegram.setup.claimLead', 'Send this to {{bot}} in Telegram to finish:', {
-            bot: handle
-          })}
-        </p>
-        <div className="flex items-center gap-2 self-stretch rounded-md bg-muted py-1 pr-1 pl-2.5">
-          <code className="min-w-0 flex-1 truncate font-mono text-sm">{p.code}</code>
-          <CopyTextButton
-            text={p.code}
-            label={t('bots.setup.copyHowToAsk', 'Copy {{text}}', { text: p.code })}
-          />
-        </div>
+    <ConnectorClaimStep
+      connector={TELEGRAM_BRAND}
+      title={t('bots.telegram.setup.title', 'Connect {{name}} to Telegram', { name: p.botName })}
+      lead={t('bots.telegram.setup.claimLead', 'Send this to {{bot}} in Telegram to finish:', {
+        bot: handle
+      })}
+      code={p.code}
+      link={
         <Button
           type="button"
           variant="link"
@@ -361,16 +358,8 @@ export function TelegramClaimStep(p: {
           {t('bots.telegram.setup.openBot', 'Open {{bot}}', { bot: handle })}
           <ExternalLink className="size-3.5" />
         </Button>
-        <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Loader2 className="size-3 animate-spin" />
-          <span>{t('bots.telegram.setup.claimWaiting', 'Waiting for your message…')}</span>
-        </p>
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={p.onClose}>
-          {t('bots.telegram.setup.close', 'Close')}
-        </Button>
-      </DialogFooter>
-    </>
+      }
+      onClose={p.onClose}
+    />
   )
 }

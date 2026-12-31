@@ -1,4 +1,4 @@
-import { flattenRetainedSlice } from '../../../lib/terminal/output/flatten-retained-slice'
+import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
 import { isTerminalResourceLimitError } from '../../../../../shared/terminal/pty/lifecycle/terminal-spawn-resource-error'
 import { withoutTerminalHostCapCounts } from '../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import {
@@ -29,8 +29,8 @@ type TerminalErrorSurface = {
   sshReconnectOwned: boolean
 }
 const MAX_TERMINAL_ERRORS_PER_PANE = 8
-export const MAX_TERMINAL_ERROR_LINES = 24
-export const MAX_TERMINAL_ERROR_CHARS = 4_000
+const MAX_TERMINAL_ERROR_LINES = 24
+const MAX_TERMINAL_ERROR_CHARS = 4_000
 
 export function boundTerminalErrorSurface(
   surface: string,
@@ -166,7 +166,7 @@ export function terminalErrorForPane(
   return error ? { error, resourceLimit, sshReconnectOwned } : null
 }
 
-export function appendTerminalErrorMessage(accumulated: string | null, message: string): string {
+function appendTerminalErrorMessage(accumulated: string | null, message: string): string {
   if (!accumulated) {
     return boundTerminalErrorSurface(message)
   }

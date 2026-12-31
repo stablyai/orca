@@ -1,6 +1,9 @@
 // Preserve event order across journal backpressure; hold later events until the sink accepts.
 
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
@@ -14,10 +17,11 @@ import {
 import type { ProviderTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpLocalPidProbe } from '../timeline/acp-background-task-timeline'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
 import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
@@ -25,13 +29,12 @@ import {
 import type { AcpTextDrop } from '../timeline/acp-turn-messages'
 import { AcpAgentTurnQuiet } from './acp-agent-turn-quiet'
 import { AcpLaneBackpressure } from './acp-lane-backpressure'
+import {
+  dropPendingAcpRequests,
+  hasPendingAcpDiagnostic,
+  type AcpLaneEntry
+} from './acp-lane-entries'
 import { AcpLaneTurnWatchers } from './acp-lane-turn-watchers'
-
-// Publish child-work evidence only after preceding journal events commit.
-type OwnershipPublication = { type: 'ownership.publish'; publish: () => void }
-type SubagentWork = { type: 'subagent.work'; evidence: AgentChildWorkEvidence[] }
-type TurnAdoption = { type: 'turn.adopt'; turn: string; userItemId: string; at: number }
-type LaneEntry = ProviderTimelineEvent | SubagentWork | OwnershipPublication | TurnAdoption
 
 export type AcpStructuredLaneDeps = {
   sink: ProviderTimelineSink
@@ -56,12 +59,16 @@ export type AcpStructuredLaneDeps = {
   onAgentTurnEnded?: () => void
   /** An unprompted agent turn settled a session-loss notice. */
   onSessionLost?: (error: Error) => void
+  /** Present only when the provider child shares this OS PID namespace. */
+  probeLocalPid?: AcpLocalPidProbe
+  workingContextWindow?: (reported: number) => number
 }
 
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
+  onBackgroundCommandsChanged?: (live: boolean) => void
   private readonly assembler: ProviderTimelineAssembler
-  private readonly backlog: LaneEntry[] = []
+  private readonly backlog: AcpLaneEntry[] = []
   private readonly turnWatchers = new AcpLaneTurnWatchers(() => this.openTurnId)
   private readonly requestIdentity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
   readonly backpressure = new AcpLaneBackpressure()
@@ -88,7 +95,9 @@ export class AcpStructuredLane {
       dialect: deps.dialect,
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
-      numbersMessages: deps.requestGeneration !== undefined
+      numbersMessages: deps.requestGeneration !== undefined,
+      ...(deps.probeLocalPid ? { probeLocalPid: deps.probeLocalPid } : {}),
+      workingContextWindow: deps.workingContextWindow
     })
     this.assembler = createProviderTimelineAssembler({
       sink: deps.sink,
@@ -101,24 +110,23 @@ export class AcpStructuredLane {
   }
 
   hasPendingDiagnostic(clientMessageId: string): boolean {
-    const turn = acpPromptTurnId(clientMessageId)
     return (
       !this.failed &&
       !this.disposed &&
       !this.ended &&
-      this.backlog.some(
-        (event) =>
-          event.type === 'item.update' &&
-          event.body.kind === 'status' &&
-          !event.producer &&
-          event.join?.thread === this.deps.providerSessionId &&
-          event.join.turn === turn
-      )
+      hasPendingAcpDiagnostic(this.backlog, this.deps.providerSessionId, clientMessageId)
     )
   }
 
   get openTurnId(): string | null {
     return this.assembler.openTurnId
+  }
+
+  turnItemId = (turn: string): string => {
+    const key = { source: 'provider' as const, value: turn }
+    return agentJournalItemKey(
+      this.requestIdentity.turn({ namespace: this.deps.providerSessionId, key })
+    )
   }
 
   /** See `ProviderTimelineAssembler.adoptTurn`; queued so adoption runs once earlier events drain. */
@@ -152,6 +160,7 @@ export class AcpStructuredLane {
 
   apply(events: readonly ProviderTimelineEvent[]): void {
     if (this.failed || this.disposed) {
+      dropPendingAcpRequests(events)
       return
     }
     // Before the batch: a turn end published first would read as a wait on a task still in the dock.
@@ -205,9 +214,9 @@ export class AcpStructuredLane {
     this.backpressure.close()
     this.translator.dispose()
     this.agentTurn.dispose()
-    this.backlog.length = 0
     this.assembler.dispose()
     this.turnWatchers.close()
+    dropPendingAcpRequests(this.backlog.splice(0))
     // Observation has ended even if its journal edge was refused; drain admitted snapshots first.
     const end = (): void => this.publishSessionEnd()
     void Promise.resolve(this.deps.sink.written?.()).then(end, end)
@@ -259,6 +268,9 @@ export class AcpStructuredLane {
         break
       }
       this.backlog.shift()
+      if (dropped !== undefined && event.type === 'request.open') {
+        event.onDropped?.()
+      }
       // Ignore live-child evidence after session end.
       this.ended ||= event.type === 'session.ended' && dropped === undefined
       if (event.type === 'input.accepted') {
@@ -295,8 +307,8 @@ export class AcpStructuredLane {
     this.failed = true
     this.backpressure.close()
     this.translator.dispose()
-    this.backlog.length = 0
     this.turnWatchers.close()
+    dropPendingAcpRequests(this.backlog.splice(0))
     this.deps.onFailed(reason)
   }
 
@@ -316,6 +328,16 @@ export class AcpStructuredLane {
   private publishEvidence(evidence: AgentChildWorkEvidence[]): void {
     try {
       this.deps.onChildWorkEvidence?.(evidence)
+      if (
+        this.onBackgroundCommandsChanged &&
+        evidence.some(
+          (e) =>
+            (e.type === 'removed' && e.handle.idKind === 'task_id') ||
+            (e.type === 'live' && e.child.kind === 'command')
+        )
+      ) {
+        this.onBackgroundCommandsChanged(this.translator.backgroundTasks.hasLiveCommand)
+      }
     } catch (error) {
       try {
         this.deps.onChildWorkFailure?.(error)
@@ -326,6 +348,7 @@ export class AcpStructuredLane {
   }
 
   private publishSessionEnd(): void {
+    this.onBackgroundCommandsChanged?.(false)
     this.publishEvidence([{ type: 'session-ended', observedAt: this.deps.now?.() ?? Date.now() }])
   }
 

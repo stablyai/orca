@@ -4,17 +4,16 @@ import { useProfileCookieClear } from './use-profile-cookie-clear'
 import type { BrowserSessionHostOption } from './browser-session-host-selection'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { Plus } from 'lucide-react'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfileRow'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 import { useIsCookieRefreshActive } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
@@ -161,7 +160,14 @@ export function BrowserSessionCookiesSection({
         </div>
       ) : null}
 
-      <div className="space-y-2">
+      <div
+        className={cn(
+          'space-y-2',
+          // The default profile plus the others; past five they scroll, at about five and a half rows.
+          nonDefaultProfiles.length + 1 > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+            'max-h-[22rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+        )}
+      >
         <BrowserProfileRow
           profile={
             defaultProfile ?? {
@@ -202,7 +208,7 @@ export function BrowserSessionCookiesSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'browser.signInImport.settingDescription',
-              'When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site.'
+              'On sign-in pages, offer to import newer cookies for that site from another local browser.'
             )}
           </p>
         </div>
@@ -243,7 +249,7 @@ export function BrowserSessionCookiesSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'browser.googleCookieClear.explanationUpdated',
-              'Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in again. Other sites stay signed in.'
+              'Orca skips device-bound Google cookies. For sign-in problems, clear Google cookies in the active profile and sign in again. Other sites stay signed in.'
             )}
           </p>
           {googleCookieClear.available === false ? (

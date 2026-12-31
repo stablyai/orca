@@ -14,6 +14,7 @@ import {
 import logo from '../../../../../../resources/logo.svg'
 import { DiscordIcon } from '../../icons/DiscordIcon'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { showOnboardingFromRenderer } from '../../onboarding/show-onboarding-event'
 import { SetupGuideProgressRing } from '../../setup-guide/SetupGuideProgressRing'
@@ -22,8 +23,9 @@ import {
   getUpdateCheckClickOptions,
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openHelpLink } from './help-link-open'
-import type { HelpMenuDividers, SetupMilestones } from './help-menu-controller'
+import type { HelpMenuScope, SetupMilestones } from './help-menu-controller'
 import { appStoreActions } from '@/store/actions'
 
 const DOCS_URL = 'https://orca.dev/docs'
@@ -61,6 +63,45 @@ function ExternalMenuItem({
       {label}
       <ExternalLink className="ml-auto size-3 text-muted-foreground" />
     </DropdownMenuItem>
+  )
+}
+
+/** External docs and community links shared between Help and the rail's Resources submenu. */
+export function HelpExternalMenuItems({
+  showInnerSeparator = false
+}: {
+  showInnerSeparator?: boolean
+} = {}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <ExternalMenuItem
+        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.cdc87f897e', 'Docs')}
+        url={DOCS_URL}
+        icon={<BookOpen className="size-3.5" />}
+      />
+      <ExternalMenuItem
+        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.5f83d86d92', 'Changelog')}
+        url={CHANGELOG_URL}
+        icon={<ScrollText className="size-3.5" />}
+      />
+      {showInnerSeparator ? <DropdownMenuSeparator /> : null}
+      <ExternalMenuItem
+        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.5687ab246a', 'GitHub')}
+        url={GITHUB_URL}
+        icon={<Github className="size-3.5" />}
+      />
+      <ExternalMenuItem
+        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.eb9884e55b', 'Discord')}
+        url={DISCORD_URL}
+        icon={<DiscordIcon className="size-3.5" />}
+      />
+      <ExternalMenuItem
+        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.c4f8e1b72a', 'X')}
+        url={X_URL}
+        icon={<XIcon />}
+      />
+    </>
   )
 }
 
@@ -104,14 +145,14 @@ export function MilestonesMenuItemContent({
 
 export function HelpMenuItems({
   milestones,
-  dividers,
+  scope,
   isRestartingOrca,
   onRestartOrca,
   onOpenFeedback,
   lastShowOnboardingAtRef
 }: {
   milestones: SetupMilestones | null
-  dividers: HelpMenuDividers
+  scope: HelpMenuScope
   isRestartingOrca: boolean
   onRestartOrca: () => void
   onOpenFeedback: () => void
@@ -120,7 +161,7 @@ export function HelpMenuItems({
   const t = useTranslate()
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const updateStatus = useAppStore((s) => s.updateStatus)
+  const updateStatus = useAppStoreKey('updateStatus')
   const updateCheckModifiersRef = React.useRef(NO_UPDATE_CHECK_MODIFIERS)
   const updateCheckHint = getUpdateCheckHint()
 
@@ -153,8 +194,7 @@ export function HelpMenuItems({
     void window.api.updater.check(getUpdateCheckClickOptions(modifiers))
   }
 
-  // Dividers that only the standalone Help menu shows.
-  const innerSeparator = dividers === 'default' ? <DropdownMenuSeparator /> : null
+  const showAll = scope === 'all'
 
   return (
     <>
@@ -162,11 +202,15 @@ export function HelpMenuItems({
         <Keyboard className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.e565171a7c', 'Keyboard Shortcuts')}
       </DropdownMenuItem>
-      {innerSeparator}
-      <DropdownMenuItem onSelect={onOpenFeedback}>
-        <MessageSquareText className="size-3.5" />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
-      </DropdownMenuItem>
+      {showAll ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onOpenFeedback}>
+            <MessageSquareText className="size-3.5" />
+            {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
+          </DropdownMenuItem>
+        </>
+      ) : null}
       {milestones ? <MilestonesMenuItemContent milestones={milestones} /> : null}
       <DropdownMenuItem
         className="whitespace-nowrap"
@@ -176,47 +220,31 @@ export function HelpMenuItems({
         <School className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.b7e4d2a19c', 'Onboarding')}
       </DropdownMenuItem>
-      <ExternalMenuItem
-        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.cdc87f897e', 'Docs')}
-        url={DOCS_URL}
-        icon={<BookOpen className="size-3.5" />}
-      />
-      <ExternalMenuItem
-        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.5f83d86d92', 'Changelog')}
-        url={CHANGELOG_URL}
-        icon={<ScrollText className="size-3.5" />}
-      />
-      {innerSeparator}
-      <ExternalMenuItem
-        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.5687ab246a', 'GitHub')}
-        url={GITHUB_URL}
-        icon={<Github className="size-3.5" />}
-      />
-      <DropdownMenuItem onSelect={() => openHelpLink(DISCORD_URL)}>
-        <DiscordIcon className="size-3.5" />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.eb9884e55b', 'Discord')}
-        <ExternalLink className="ml-auto size-3 text-muted-foreground" />
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => openHelpLink(X_URL)}>
-        <XIcon />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.c4f8e1b72a', 'X')}
-        <ExternalLink className="ml-auto size-3 text-muted-foreground" />
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}
-        onPointerDown={handleCheckForUpdatesPointerDown}
-        onSelect={handleCheckForUpdates}
-        title={updateCheckHint}
-      >
-        {updateStatus.state === 'checking' ? (
-          <Loader2 className="size-3.5 animate-spin" />
-        ) : (
-          <RefreshCw className="size-3.5" />
-        )}
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.29c56f30ee', 'Check for Updates')}
-      </DropdownMenuItem>
-      {innerSeparator}
+      {showAll ? (
+        <>
+          <HelpExternalMenuItems showInnerSeparator />
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
+      {/* The web client's update check does nothing. */}
+      {isWebClientLocation() ? null : (
+        <>
+          <DropdownMenuItem
+            disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}
+            onPointerDown={handleCheckForUpdatesPointerDown}
+            onSelect={handleCheckForUpdates}
+            title={updateCheckHint}
+          >
+            {updateStatus.state === 'checking' ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            {t('auto.components.sidebar.SidebarSettingsHelpMenu.29c56f30ee', 'Check for Updates')}
+          </DropdownMenuItem>
+          {showAll ? <DropdownMenuSeparator /> : null}
+        </>
+      )}
       <DropdownMenuItem onSelect={onRestartOrca} disabled={isRestartingOrca}>
         <RotateCw className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.ad3d3ed7f1', 'Restart Orca')}

@@ -4,8 +4,8 @@ import { Activity, Brain, Coins, DatabaseZap, FolderKanban, Sparkles } from 'luc
 import type {
   OpenCodeUsageRange,
   OpenCodeUsageScope
-} from '../../../../shared/agent-usage/analytics/opencode-usage-types'
-import { useAppStore } from '../../store'
+} from '#shared/agent-usage/analytics/opencode-usage-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { OpenCodeUsageDetails } from './OpenCodeUsageDetails'
 import { StatCard } from './StatCard'
@@ -51,16 +51,16 @@ const RANGE_LABELS: Record<OpenCodeUsageRange, string> = {
 export function OpenCodeUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const scanState = useAppStore((state) => state.openCodeUsageScanState)
-  const failure = useAppStore((state) => state.openCodeUsageFailure)
+  const scanState = useAppStoreKey('openCodeUsageScanState')
+  const failure = useAppStoreKey('openCodeUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStore((state) => state.openCodeUsageSummary)
-  const daily = useAppStore((state) => state.openCodeUsageDaily)
-  const modelBreakdown = useAppStore((state) => state.openCodeUsageModelBreakdown)
-  const projectBreakdown = useAppStore((state) => state.openCodeUsageProjectBreakdown)
-  const recentSessions = useAppStore((state) => state.openCodeUsageRecentSessions)
-  const scope = useAppStore((state) => state.openCodeUsageScope)
-  const range = useAppStore((state) => state.openCodeUsageRange)
+  const summary = useAppStoreKey('openCodeUsageSummary')
+  const daily = useAppStoreKey('openCodeUsageDaily')
+  const modelBreakdown = useAppStoreKey('openCodeUsageModelBreakdown')
+  const projectBreakdown = useAppStoreKey('openCodeUsageProjectBreakdown')
+  const recentSessions = useAppStoreKey('openCodeUsageRecentSessions')
+  const scope = useAppStoreKey('openCodeUsageScope')
+  const range = useAppStoreKey('openCodeUsageRange')
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
   const setOpenCodeUsageEnabled = appStoreActions.setOpenCodeUsageEnabled
   const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
@@ -202,7 +202,7 @@ export function OpenCodeUsagePane(): React.JSX.Element {
           />
           <StatCard
             label={t('auto.components.stats.OpenCodeUsagePane.15c34d4b08', 'Recorded cost')}
-            value={formatCost(summary?.estimatedCostUsd ?? null)}
+            value={formatCost(summary?.estimatedCostUsd ?? null, intlLocale)}
             icon={<Coins className="size-4" />}
           />
         </div>

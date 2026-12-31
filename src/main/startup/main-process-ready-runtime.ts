@@ -1,30 +1,23 @@
-import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { app, nativeTheme, shell, webContents } from 'electron'
-import { performance } from 'node:perf_hooks'
+import { app, nativeTheme, powerMonitor, shell } from 'electron'
+import {
+  startDesktopCrashObservers,
+  startInstalledBundleReplacedWatch
+} from './desktop-start-shared'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
-import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
-import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { browserSessionRegistry } from '../browser/sessions/profiles/browser-session-registry'
-import { configureBrowserClientPageAutomationRuntime } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
+import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
+import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
 import {
-  readLiveProcessMetricDetails,
-  startPreGoneCrashSampling
-} from '../crash-reporting/process-exits/process-gone-diagnostics'
-import {
-  setMainMemorySpikeCounts,
-  setMainMemorySpikeProcessMetrics
-} from '../memory/main-memory-spike-capture'
+  attachRuntimeBrowserHost,
+  configureBrowserAutomationWhenHubLoads,
+  createAgentBrowserBridgeWithHub
+} from './browser-hub-startup'
+import { setMainMemorySpikeCounts } from '../memory/main-memory-spike-capture'
 import { registeredPtyCount } from '../memory/pty-registry'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
-import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
 import { mainWindow } from '../window/app-window-registry'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
-import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
@@ -32,24 +25,11 @@ import {
   composeDesktopCore,
   type DesktopCoreNative
 } from '../core-desktop/desktop-core-composition'
-import { WORKTREE_TRASH_SWEEP_FALLBACK_MS } from '../core-desktop/desktop-core-deferred-maintenance'
-import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import {
-  showMainWindowFromTray,
-  showMessageBoxOnMainWindow
-} from './main-window/main-window-actions'
-import { restartApp } from './quit/app-relaunch'
-import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopWindowStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
-
-function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
-  const id = browserManager.getGuestWebContentsId(browserPageId)
-  return id === null ? null : (webContents.fromId(id) ?? null)
-}
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -68,37 +48,7 @@ function startProcessCrashObservers(): void {
     bots: state.store?.getBots().length ?? 0,
     terminals: registeredPtyCount()
   }))
-  setMainMemorySpikeProcessMetrics(readLiveProcessMetricDetails)
-  // Sample live processes: gone-time metrics omit dead children and already-released memory.
-  startPreGoneCrashSampling()
-  app.on('child-process-gone', (_event, details) => {
-    recordProcessGoneCrash('child', details.type, details.reason, details.exitCode ?? null, {
-      name: details.name,
-      serviceName: details.serviceName,
-      systemErrorCode: details.systemErrorCode,
-      type: details.type
-    })
-    if (details.type === 'GPU' && details.reason !== 'clean-exit') {
-      noteGpuProcessGone()
-    }
-    if (
-      isGpuFallbackCrashCandidate({
-        platform: process.platform,
-        processType: details.type,
-        reason: details.reason
-      })
-    ) {
-      const crashedAt = performance.now()
-      void state.gpuCrashDiagnostics?.record()
-      void import('./gpu-recovery/gpu-lifecycle')
-        .then(({ handleGpuChildCrash }) =>
-          handleGpuChildCrash(details.reason, details.exitCode ?? null, crashedAt)
-        )
-        .catch((error: unknown) =>
-          console.warn('[gpu] Could not load GPU child crash handler:', error)
-        )
-    }
-  })
+  startDesktopCrashObservers()
 }
 
 function startThemeAndSpeech(store: Store, fallbackMs: number): void {
@@ -168,6 +118,7 @@ function getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
 
 function desktopCoreNative(store: Store): DesktopCoreNative {
   return {
+    loadPluginStartupHost: () => import('./plugin-startup/desktop-plugin-startup'),
     isQuitting: () => state.isQuitting,
     isNativeUpdateInstallUnderWay,
     isServeMode: () => state.isServeMode,
@@ -176,6 +127,11 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startObservers: () => initializeMainProcessObservers(store),
     getWorkingAgentCount: () => getMaintenanceActiveWorktreeIds().length,
     getMaintenanceActiveWorktreeIds,
+    isOnBatteryPower: () => powerMonitor.isOnBatteryPower(),
+    subscribeBattery: (listener) => {
+      powerMonitor.on('on-battery', listener)
+      return () => powerMonitor.off('on-battery', listener)
+    },
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,
@@ -188,87 +144,15 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
           batch
         )
       },
-      attachBrowserHost: (runtime) => {
-        browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
-          runtime.notifyMobileSessionTabsChanged(worktreeId)
-        })
-        // Main writes the rows of what it owns, so a window page's live fields reach them from here.
-        browserManager.setWindowPageRowChangedListener((worktreeId) =>
-          runtime.windowBrowserPageChanged(worktreeId)
-        )
-        runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
-          readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
-        )
-        browserManager.setOffscreenTabOpener(async (request) => {
-          const { openOffscreenBrowserPageLink } =
-            await import('../runtime/browser/commands/offscreen-browser-page-link')
-          return openOffscreenBrowserPageLink(
-            (params, caller) => runtime.browserTabCreate(params, caller),
-            request
-          )
-        })
-        browserManager.setServerPagePopupPresenter((popup) => {
-          void runtime.showServerPagePopupToClient(popup).catch((error: unknown) => {
-            console.warn('[browser] could not show a page popup to its client:', error)
-          })
-        })
-        browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
-      }
+      attachBrowserHost: attachRuntimeBrowserHost,
+      headlessServer: state.isServeMode
     }),
-    createAgentBrowserBridge: async (onTabsChanged) => {
-      const { AgentBrowserBridge: Ctor } =
-        await import('../browser/agent-browser/agent-browser-bridge')
-      const bridge: AgentBrowserBridge = new Ctor(browserManager, { onTabsChanged })
-      state.agentBrowserBridge = bridge
-      setAgentBrowserBridgeRef(bridge)
-      return bridge
-    },
-    configureBrowserAutomation: (executeRpc) =>
-      configureBrowserClientPageAutomationRuntime({
-        browserManager,
-        getAgentBrowserBridge: () => state.agentBrowserBridge,
-        executeRpc
-      }),
+    createAgentBrowserBridge: createAgentBrowserBridgeWithHub,
+    configureBrowserAutomation: configureBrowserAutomationWhenHubLoads,
     afterFirstWindowShown: runAfterFirstWindowShown,
     startThemeAndSpeech: (fallbackMs) => startThemeAndSpeech(store, fallbackMs),
     startCrashObservers: startProcessCrashObservers
   }
-}
-
-function startInstalledBundleReplacedWatch(fallbackMs: number): void {
-  if (!app.isPackaged) {
-    return
-  }
-  runAfterFirstWindowShown(() => {
-    void import('./quit/installed-bundle-replaced-prompt')
-      .then(({ createInstalledBundleReplacedWatch }) => {
-        const watch = createInstalledBundleReplacedWatch({
-          readChange: readInstalledBundleChange,
-          isQuitting: () => state.isQuitting || isNativeUpdateInstallUnderWay(),
-          showMessageBox: (options) => {
-            const win = mainWindow()
-            if (win && !win.isDestroyed()) {
-              showMainWindowFromTray()
-            }
-            return showMessageBoxOnMainWindow(options)
-          },
-          restart: () => {
-            void restartApp('installed-bundle-replaced').catch((error: unknown) => {
-              console.warn('[app] Failed to restart for replaced bundle:', error)
-            })
-          },
-          recordBreadcrumb: (change) =>
-            recordDurableCrashBreadcrumb('installed_bundle_replaced', {
-              runningVersion: change.runningVersion,
-              installedVersion: change.installedVersion
-            })
-        })
-        app.on('browser-window-focus', watch.onAppFocused)
-      })
-      .catch((error: unknown) =>
-        console.warn('[startup] Could not load installed bundle replaced watch:', error)
-      )
-  }, fallbackMs)
 }
 
 export async function initializeReadyRuntimeServices(): Promise<void> {
@@ -280,15 +164,20 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     app.getVersion(),
     store.getSettings().telemetry?.installId ?? null
   )
+  // Resolve installed Bun AOT binary in parallel with Codex rollout before composeDesktopCore spawns helpers.
+  const bunAotReady = prepareBunAotRuntimeForBoot(store)
+  const nodeTerminalsReady = prepareNodeTerminalFastPath(store, {
+    userDataPath: app.getPath('userData'),
+    appVersion: app.getVersion(),
+    isPackaged: app.isPackaged
+  })
   // Renderers fork from zygotes that exist already, so this must land before the first window.
   if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
-  await codexRolloutReady
-  // Resolve installed Bun AOT binary before composeDesktopCore spawns the usage backend or daemons.
-  await prepareBunAotRuntimeForBoot(store)
+  await Promise.all([codexRolloutReady, bunAotReady, nodeTerminalsReady])
   await composeDesktopCore(state.core, {
     store,
     paths: {
@@ -297,10 +186,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
       isPackaged: app.isPackaged
     },
     native: desktopCoreNative(store),
+    awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
   // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
   await startBunAotRuntimeLifecycle(store)
   // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.
-  startInstalledBundleReplacedWatch(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
+  startInstalledBundleReplacedWatch()
 }

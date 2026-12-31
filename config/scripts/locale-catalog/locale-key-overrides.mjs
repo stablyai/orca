@@ -1,6 +1,6 @@
 import { mergeLocaleKeyOverrides } from './locale-key-override-merge.mjs'
 
-// Key-specific overrides from high-visibility UI audit (P0/P1/P2).
+// Key-specific overrides from high-visibility UI audit.
 // Why: some fixes depend on full key context, not English value alone.
 const BASE_LOCALE_KEY_OVERRIDES = {
   // "Open in" is a submenu header for "open in <app>"; bare で開く reads as broken JP.
@@ -66,7 +66,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '詳細設定'
   },
   'auto.hooks.useSettingsNavigationMetadata.225071c560': {
-    ko: '실험적',
+    ko: '실험 기능',
     zh: '实验性',
     ja: '実験的機能'
   },
@@ -99,11 +99,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ko: '연동',
     zh: '集成',
     ja: '連携'
-  },
-  'auto.components.settings.Settings.9abb9be3bc': {
-    ko: '설정 시작',
-    zh: '初始设置',
-    ja: 'セットアップ'
   },
   'auto.components.settings.SettingsSidebar.dbceaa8840': {
     ko: '설정 검색',
@@ -175,12 +170,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '打开 Linear 任务',
     ja: 'Linear タスクを開く'
   },
-  // Onboarding pill beside Orca Mobile: "New" marks a new feature, not a create action.
-  'auto.components.sidebar.SidebarNav.c86d83b5c3': {
-    ko: '신규',
-    zh: '新功能',
-    ja: '新機能'
-  },
   // The worktree cards notice badge marks a new feature too.
   // Automation status: "Active" means enabled, not the generic "current" (当前).
   'auto.components.automations.listGroups.active': { zh: '已启用' },
@@ -188,7 +177,18 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   'auto.components.automations.ExternalAutomationManagers.b3feba84c7': { zh: '已启用' },
   'bots.settingsPage.active': { zh: '已启用' },
   'settings.bots.active': { zh: '已启用' },
-  'settings.bots.tools.sourcePlaceholder': { zh: 'https://… 或 npx …' },
+  // Only the word joining the URL and command examples is translated.
+  'settings.bots.tools.sourcePlaceholder': {
+    de: 'https://… oder npx …',
+    es: 'https://… o npx …',
+    fr: 'https://… ou npx …',
+    ja: 'https://… または npx …',
+    pt: 'https://… ou npx …',
+    ru: 'https://… или npx …',
+    tr: 'https://… veya npx …',
+    'zh-Hant': 'https://… 或 npx …',
+    zh: 'https://… 或 npx …'
+  },
   // Bots: "Next" labels the next run time; "New" badges an unseen chat or a just-added install.
   'bots.automations.next': { zh: '下次运行', ja: '次回', ko: '다음 실행' },
   'bots.chats.newTag': { zh: '新' },
@@ -252,11 +252,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '已检测',
     ja: '検出済み'
   },
-  'auto.components.settings.AgentsPane.e8da2af684': {
-    ko: '설치 가능',
-    zh: '可安装',
-    ja: 'インストール可能'
-  },
   'auto.components.settings.AppearancePane.7d26ccabe8': {
     ko: '다크',
     zh: '深色',
@@ -318,9 +313,9 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '今すぐ再起動'
   },
   'settings.appearance.statusBar.kimiToggleDescription': {
-    ko: '활성 워크스페이스의 Kimi 구독 사용량을 표시합니다.',
-    zh: '显示当前工作区的 Kimi 订阅使用情况',
-    ja: 'アクティブなワークスペースの Kimi サブスクリプション使用状況を表示します。'
+    ko: '활성 워크스페이스의 구독 사용량입니다.',
+    zh: '当前工作区的订阅用量。',
+    ja: 'アクティブなワークスペースのサブスクリプション使用量。'
   },
   'auto.components.mobile.MobileHero.cd4e5e816f': {
     ko: '주머니 속의 워크스페이스.',
@@ -388,9 +383,9 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: 'GitHub イシュー'
   },
   'auto.components.settings.CommitMessageAiPane.4f722a5f53': {
-    ko: '사용자 지정 명령을 선택하는 커밋 메시지, PR 및 브랜치 이름 레시피에서 사용됩니다. 명령 입력을 인수로 넘기려면 명령에',
-    zh: '由选择自定义命令的提交消息、拉取请求和分支名称配方使用。使用',
-    ja: 'カスタムコマンドを選択するコミットメッセージ、PR、ブランチ名のレシピで使用されます。使用'
+    ko: '사용자 지정 커밋, PR 및 브랜치 이름 생성 명령에서는',
+    zh: '自定义提交消息、拉取请求和分支命名命令使用',
+    ja: 'コミット、PR、ブランチ名のカスタムコマンドでは、'
   },
   'auto.components.settings.AgentsPane.9bccf48906': {
     ko: '에이전트 위치',
@@ -434,7 +429,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   },
   'auto.lib.fix.checks.agent.launch.9f00d7df0c': {
     ko: '체크 수정 프롬프트가 비어 있습니다. 소스 제어 AI 설정을 업데이트하세요.',
-    zh: '检查提示为空。请更新源代码管理 AI 设置',
+    zh: '检查提示为空。请更新源代码控制 AI 设置',
     ja: 'チェック プロンプトが空です。ソース管理 AI 設定を更新してください。'
   },
   'auto.components.TaskPage.2af3ab5c58': {
@@ -458,12 +453,10 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: 'この Linear コンテキストに一致するイシューはありません。'
   },
   'auto.components.GitHubItemDialog.8c45901789': {
-    ko: '리뷰어 요청 {{value0}}',
     zh: '请求评审人 {{value0}}',
     ja: 'レビュアーをリクエスト {{value0}}'
   },
   'auto.components.GitHubItemDialog.fedc09eeb9': {
-    ko: '리뷰 요청 취소 {{value0}}',
     zh: '取消请求评审人 {{value0}}',
     ja: 'レビュアーのリクエストを取り消す {{value0}}'
   },
@@ -537,6 +530,20 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   'auto.components.WorktreeJumpPalette.739bda980c': { ja: 'プライマリ' },
   // "Dismiss" on a bot's create offer is sent to the bot as the owner's reply, so it reads 忽略, not 关闭.
   'components.native-chat.offerCard.dismiss': { zh: '忽略' },
+  // "New" badges and tags are labels; `New: '新建'` is the action word for buttons and filters.
+  'components.native-chat.newRowsMarker': { zh: '新消息' },
+  'agentCliUpdate.newBadge': { zh: '新' },
+  'auto.components.skills.install.rowNew': { zh: '新增' },
+  'components.contextualTours.badgeNew': { zh: '新功能' },
+  'featureTips.eyebrowNew': { zh: '新功能' },
+  // "SSH agent" in SSH-workspace browser routing is the remote AI agent, not the OpenSSH one the
+  // `agent → 智能体` rule skips; the English cannot tell the two apart, so the sense is pinned by key.
+  'settings.browser.sshWorkspaceRouting.optionDeviceTooltip': {
+    zh: '使用此设备的网络（暂停 SSH 智能体控制）'
+  },
+  'settings.browser.sshWorkspaceRouting.deviceAgentControlPausedNote': {
+    zh: '使用此设备时，SSH 智能体浏览器控制已暂停'
+  },
   // Bot statuses read as states (已完成), not the imperative button word 完成.
   'bots.items.status.done': { zh: '已完成' },
   'bots.webhooks.calls.completed': { zh: '已完成' },

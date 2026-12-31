@@ -1,4 +1,5 @@
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '../../../store/index'
 import {
   shouldRestoreWebRuntimeSessionWorkspaceSelection,
@@ -51,12 +52,14 @@ export function restoreActiveWorkspaceSelection(
   const { previous, previousRepoId } = rollback
   // Why: clearing the workspace keeps activeRepoId, so a rollback to none restores the create's repo move unless the user picked a repo since.
   const restoreRepo = previous.worktreeId === null && state.activeRepoId === rollback.appliedRepoId
-  state.setActiveWorktree(
-    previous.worktreeId,
-    previous.executionHostId ?? undefined,
-    restoreRepo
-      ? { stateTransition: () => ({ patch: { activeRepoId: previousRepoId }, activate: true }) }
-      : undefined
+  runAsAutomaticWorkspaceOpen(() =>
+    state.setActiveWorktree(
+      previous.worktreeId,
+      previous.executionHostId ?? undefined,
+      restoreRepo
+        ? { stateTransition: () => ({ patch: { activeRepoId: previousRepoId }, activate: true }) }
+        : undefined
+    )
   )
 }
 

@@ -8,11 +8,12 @@ import type { ReportedEditorFile } from '../workspace-layout-reported-view'
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import { editorRowHost } from '../../workspace-session/session-tab-file-host'
 import { editorTabFileName } from '../editor-tabs/editor-tab-file-name'
+import { isCombinedDiffSource } from '../published-layout/session-tabs-rowless-tabs'
 import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LayoutContentTab, LayoutEditorFile, WorkspaceLayout } from '../workspace-layout-model'
 
-export type EditorRowScope = {
+type EditorRowScope = {
   key: string
   workspace: WorkspaceLayout
   view: Pick<DesktopLayoutView, 'editorDrafts'>
@@ -146,7 +147,7 @@ export function diffTabRow(
     return null
   }
   const { diffSource } = editorView.view
-  if (diffSource?.startsWith('combined-')) {
+  if (isCombinedDiffSource(diffSource)) {
     return null
   }
   const { file } = editorView
@@ -161,6 +162,9 @@ export function diffTabRow(
     ...(diffSource === 'staged' || diffSource === 'unstaged' ? { diffSource } : {}),
     ...(diffSource === 'staged' && editorView.view.branchOldPath
       ? { oldPath: editorView.view.branchOldPath }
+      : {}),
+    ...(diffSource === 'staged' && editorView.view.stagedInSubmodule
+      ? { stagedInSubmodule: true }
       : {}),
     // The model holds no unsaved edit of a diff's modified side; only a client's report has one.
     isDirty: scope.reportedEditorFiles?.[tab.entityId]?.isDirty === true,

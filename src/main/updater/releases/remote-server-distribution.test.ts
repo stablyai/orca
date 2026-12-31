@@ -10,7 +10,11 @@ const { netRequestMock, netFetchMock } = vi.hoisted(() => ({
 }))
 vi.mock('electron', () => ({ net: { request: netRequestMock, fetch: netFetchMock } }))
 vi.mock('../../network/http-client', () => ({
-  getMainHttpClient: () => ({ fetch: netFetchMock, proxySession: () => undefined })
+  getMainHttpClient: () => ({
+    request: netRequestMock,
+    fetch: netFetchMock,
+    proxySession: () => undefined
+  })
 }))
 vi.mock('./updater-release-api-token', () => ({
   resolveReleaseApiToken: async () => null,
@@ -21,9 +25,9 @@ import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY,
   type RemoteServerUpdateDistribution
-} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments/connectivity/remote-server-updater-policy-gate'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { enforceRemoteServerUpdaterPolicy } from '../../runtime/environments/connectivity/remote-server-updater-policy-gate'
 import {
   resolveRemoteServerReleaseTarget,
   type RemoteServerPolicyContext

@@ -24,15 +24,16 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
+import type { BrowserViewportPresetId } from '#shared/browser/workspaces/browser-workspace-types'
+import { useBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
-} from '../../../../../../shared/browser/site-settings/browser-site-display'
-import type { BrowserPageZoomDirection } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
-import { BROWSER_VIEWPORT_PRESETS } from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+} from '#shared/browser/site-settings/browser-site-display'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
+import { BROWSER_VIEWPORT_PRESETS } from '#shared/browser/guest-lifecycle/browser-viewport-presets'
 import { browserViewportPresetLabel } from '../viewport/browser-viewport-preset-label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
@@ -105,7 +106,7 @@ export function BrowserToolbarMenuDropdown({
   overflow
 }: BrowserToolbarMenuDropdownProps): React.JSX.Element {
   const t = useTranslate()
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const hasAgentViewport = useBrowserPageAgentViewport(browserPageId) !== null
   const historyShortcut = formatOptionalShortcutLabel('browser.showHistory', keybindings)
   const findShortcut = formatOptionalShortcutLabel('browser.find', keybindings)
@@ -268,7 +269,6 @@ export function BrowserToolbarMenuDropdown({
           onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
           pageRoute={cookieImport.pageRoute}
           readPageSite={cookieImport.readPageSite}
-          onImportCookieFile={cookieImport.onImportFromFile}
           returnFocusRef={overflow.triggerRef}
         />
       ) : null}

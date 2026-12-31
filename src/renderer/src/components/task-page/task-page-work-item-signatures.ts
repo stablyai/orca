@@ -1,11 +1,11 @@
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
 // Why the host: a twin's two hosts return the same PR under one repo id.
 export function taskPageWorkItemKey(item: GitHubWorkItem): string {
   return `${item.repoId}\u0000${item.repoHostId ?? ''}\u0000${item.id}`
 }
 
-export function sortedStrings(values: readonly string[] | undefined): string {
+function sortedStrings(values: readonly string[] | undefined): string {
   return [...(values ?? [])].sort().join('\u0000')
 }
 
@@ -13,6 +13,16 @@ function sortedLogins(users: readonly { login: string | null | undefined }[] | u
   return [...(users ?? [])]
     .map((user) => user.login ?? '')
     .sort()
+    .join('\u0000')
+}
+
+function sortedLabelColors(colors: Readonly<Record<string, string>> | undefined): string {
+  if (!colors) {
+    return ''
+  }
+  return Object.entries(colors)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, color]) => `${name}:${color}`)
     .join('\u0000')
 }
 
@@ -27,6 +37,7 @@ export function taskPageWorkItemStatusSignature(item: GitHubWorkItem): string {
     item.branchName ?? null,
     item.baseRefName ?? null,
     sortedStrings(item.labels),
+    sortedLabelColors(item.labelColors),
     sortedLogins(item.assignees),
     sortedLogins(item.reviewRequests),
     item.reviewDecision ?? null,

@@ -1,9 +1,11 @@
 import { session, webContents } from 'electron'
+import { browserCallLifetime } from '../../../runtime/rpc/callers/active-call'
 import {
   isBrowserCookieImportPromptDecision,
   type BrowserCookieImportPromptAction
-} from '../../../../shared/browser/prompts/browser-cookie-import-prompt'
+} from '#shared/browser/prompts/browser-cookie-import-prompt'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { hasOwnerBrowserPagePromptViewer } from '../../guest-lifecycle/prompts/browser-page-prompt-viewers'
 import { openBrowserPagePrompt } from '../../guest-lifecycle/prompts/browser-page-prompts'
 import {
@@ -22,6 +24,10 @@ function resolvePromptRequester(
   browserPageId: string | undefined,
   partition: string
 ): { requester: Electron.WebContents } | { error: string } {
+  // An unmaterialized profile has no open guest; avoid creating a StoragePartition just to reject.
+  if (browserSessionRegistry.isPartitionDeferred?.(partition)) {
+    return { error: NEED_PAGE_ERROR }
+  }
   const targetSession = session.fromPartition(partition)
   if (browserPageId) {
     const id = browserManager.getGuestWebContentsId(browserPageId)
@@ -57,6 +63,8 @@ export function requestAgentCookieApproval(req: {
   sourceLabel: string
 }): Promise<AgentCookieApprovalResult> {
   const { action, partition, profileId, browserPageId, sites, sourceKey, sourceLabel } = req
+  const lifetime = browserCallLifetime()
+  lifetime?.throwIfAborted()
   const generation = agentCookieApprovalGeneration(partition)
   const resolvedExplicit = browserPageId ? resolvePromptRequester(browserPageId, partition) : null
   if (resolvedExplicit && 'error' in resolvedExplicit) {
@@ -74,6 +82,7 @@ export function requestAgentCookieApproval(req: {
   return new Promise((resolve) => {
     const opening = openBrowserPagePrompt({
       kind: 'cookie-import',
+      signal: lifetime,
       requester: resolved.requester,
       target: browserManager.resolvePagePromptTarget(resolved.requester),
       details: () => ({
@@ -85,7 +94,11 @@ export function requestAgentCookieApproval(req: {
       coalesceKey: `cookie-import:${action}:${partition}:${profileId}:${sourceKey}:${unapproved.join(',')}`,
       parseAnswer: (v) => (isBrowserCookieImportPromptDecision(v) ? v : undefined),
       settle: (decision) => {
-        if (decision === 'allow' && agentCookieApprovalGeneration(partition) === generation) {
+        if (
+          !lifetime?.aborted &&
+          decision === 'allow' &&
+          agentCookieApprovalGeneration(partition) === generation
+        ) {
           approveAgentCookieSites(partition, profileId, sourceKey, unapproved)
           resolve({ approved: true })
         } else {

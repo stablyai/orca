@@ -32,6 +32,9 @@ export function createSeededRepo(dir) {
 export function buildFreshProfile({ repo = null } = {}) {
   return {
     settings: {
+      // Otherwise quitting the app installs the newest public release over the build under test.
+      automaticUpdateMode: 'off',
+      automaticUpdates: false,
       defaultTuiAgent: 'blank',
       telemetry: {
         optedIn: true,

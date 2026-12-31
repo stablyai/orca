@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectResumeOnUsageReset,
   turnOnAutomaticAccountSwitching,
@@ -13,23 +14,27 @@ import {
  *  host moves it to the next eligible account; turning it off goes back to resuming at the reset. */
 export function UsageLimitAutoSwitchButton({
   auto,
+  agent,
   disabled = false
 }: {
   auto: NativeChatUsageLimitAutoContinueState
+  agent?: string
   disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const on = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
+  const on = useAppStoreKey('settings', (settings) => isAutomaticSwitchingOn(settings, agent))
   const [saving, setSaving] = useState(false)
   const busy = disabled || saving
   const toggle = (): void => {
     setSaving(true)
-    void (on ? selectResumeOnUsageReset() : turnOnAutomaticAccountSwitching()).then((ok) => {
-      setSaving(false)
-      if (ok && !auto.resumeDisabled && (!on || auto.kind === 'cancelled')) {
-        auto.resume?.()
+    void (on ? selectResumeOnUsageReset(agent) : turnOnAutomaticAccountSwitching(agent)).then(
+      (ok) => {
+        setSaving(false)
+        if (ok && !auto.resumeDisabled && (!on || auto.kind === 'cancelled')) {
+          auto.resume?.()
+        }
       }
-    })
+    )
   }
   return (
     <Tooltip>

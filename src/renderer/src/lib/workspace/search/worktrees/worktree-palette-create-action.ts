@@ -1,8 +1,8 @@
-import { isWorktreePaletteQueryTooLarge } from '../../../../../../shared/palette-match/worktree-palette-query-bounds'
+import { isWorktreePaletteQueryTooLarge } from '#shared/palette-match/worktree-palette-query-bounds'
 
 export const CREATE_WORKTREE_ITEM_ID = '__create_worktree__'
 
-export type WorktreePaletteCreateActionState = {
+type WorktreePaletteCreateActionState = {
   createWorktreeName: string
   showCreateAction: boolean
 }
@@ -34,15 +34,15 @@ export function getWorktreePaletteCreateActionState({
  */
 export function isWorktreePaletteCreateActivationAllowed(args: {
   hasTaskUrlIntent: boolean
-  hasCreateName: boolean
   selectionMovedByUser: boolean
 }): boolean {
-  return args.hasTaskUrlIntent || args.hasCreateName || args.selectionMovedByUser
+  return args.hasTaskUrlIntent || args.selectionMovedByUser
 }
 
 type WorktreePaletteSelectionCandidateEntry = {
   id: string
   type: string
+  result?: object
 }
 
 // Include every rendered item type or keyboard navigation’s includes guard snaps its highlight to top, leaving mouse-only rows.
@@ -50,6 +50,7 @@ const SELECTABLE_ENTRY_TYPES = [
   'worktree',
   'create-worktree',
   'settings',
+  'task',
   'quick-action',
   'browser-page',
   'workspace-tab',
@@ -64,18 +65,20 @@ type WorktreePaletteSelectableEntryType = (typeof SELECTABLE_ENTRY_TYPES)[number
 
 const SELECTABLE_ENTRY_TYPE_SET = new Set<string>(SELECTABLE_ENTRY_TYPES)
 
-export function isSelectableWorktreePaletteEntry(
+function isSelectableWorktreePaletteEntry(
   entry: WorktreePaletteSelectionCandidateEntry
 ): entry is WorktreePaletteSelectionCandidateEntry & {
   type: WorktreePaletteSelectableEntryType
 } {
+  if (entry.type === 'quick-action' && entry.result && 'disabled' in entry.result) {
+    return !entry.result.disabled
+  }
   return SELECTABLE_ENTRY_TYPE_SET.has(entry.type)
 }
 
 export function getWorktreePaletteSelectionItemIds<
   T extends WorktreePaletteSelectionCandidateEntry
 >(entries: readonly T[], renderKeys: readonly string[] = []): string[] {
-  // Keyboard order must include synthetic actions and skip only headers.
   // Prefer deduplicated renderKeys; bare IDs omit duplicate rows and snap keyboard highlight to top.
   return entries
     .map((entry, index) => ({ entry, id: renderKeys[index] ?? entry.id }))

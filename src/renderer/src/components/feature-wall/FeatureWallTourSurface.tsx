@@ -7,21 +7,20 @@ import {
   getFeatureWallMediaTile,
   type FeatureWallWorkflow,
   type FeatureWallWorkflowId
-} from '../../../../shared/feature-education/explore/feature-wall-workflows'
-import { getAgentsSteps } from '../../../../shared/feature-education/explore/agents-orchestration-steps'
-import type { AgentsStepId } from '../../../../shared/feature-education/explore/agents-orchestration-steps'
-import { getWorkbenchSteps } from '../../../../shared/feature-education/explore/workbench-steps'
-import type { WorkbenchStepId } from '../../../../shared/feature-education/explore/workbench-steps'
-import { getReviewSteps } from '../../../../shared/feature-education/explore/review-steps'
-import type { ReviewStepId } from '../../../../shared/feature-education/explore/review-steps'
-import type { FeatureWallOpenSourceTelemetry } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { FeatureWallTourDepthSummary } from '../../../../shared/feature-education/explore/feature-wall-tour-depth'
+} from '#shared/feature-education/explore/feature-wall-workflows'
+import { getAgentsSteps } from '#shared/feature-education/explore/agents-orchestration-steps'
+import type { AgentsStepId } from '#shared/feature-education/explore/agents-orchestration-steps'
+import { getWorkbenchSteps } from '#shared/feature-education/explore/workbench-steps'
+import type { WorkbenchStepId } from '#shared/feature-education/explore/workbench-steps'
+import { getReviewSteps } from '#shared/feature-education/explore/review-steps'
+import type { ReviewStepId } from '#shared/feature-education/explore/review-steps'
+import type { FeatureWallOpenSourceTelemetry } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { FeatureWallTourDepthSummary } from '#shared/feature-education/explore/feature-wall-tour-depth'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFeatureWallTourSkills } from './tour/use-feature-wall-tour-skills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
-import { toFeatureWallAssetUrl, useFeatureWallAssetBaseUrl } from './tour/feature-wall-assets'
 import { useFeatureWallTaskSourcePresentation } from './setup/integrations/use-feature-wall-task-source-presentation'
 import { useFeatureWallCompletion } from './completion/use-feature-wall-completion'
 import { useFeatureWallTourTelemetry } from './tour/use-feature-wall-tour-telemetry'
@@ -76,10 +75,9 @@ export function FeatureWallTourSurface({
           'Reopen any time from Help > Explore Orca.'
         )
       : footerTextOverride
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const assetBaseUrl = useFeatureWallAssetBaseUrl(isOpen)
   const prefersReducedMotion = usePrefersReducedMotion()
   const reactId = useId()
   const previewPanelId = `${reactId}-feature-wall-preview-panel`
@@ -159,9 +157,6 @@ export function FeatureWallTourSurface({
     selected.id === 'review'
       ? (reviewSteps.find((s) => s.id === reviewStepId) ?? reviewSteps[0] ?? null)
       : null
-  const primaryTile = getFeatureWallMediaTile(selected.primaryTileId)
-  const posterUrl = primaryTile ? toFeatureWallAssetUrl(assetBaseUrl, primaryTile.posterPath) : null
-  const gifUrl = primaryTile ? toFeatureWallAssetUrl(assetBaseUrl, primaryTile.gifPath) : null
   const activeStepCopy = getFeatureWallActiveStepCopy(
     agentsActiveStep,
     workbenchActiveStep,
@@ -367,7 +362,6 @@ export function FeatureWallTourSurface({
     return null
   }
 
-  const showGif = !prefersReducedMotion && gifUrl !== null
   const previewTitleId = `${reactId}-feature-wall-preview-${selected.id}`
   const continueButton = (
     <FeatureWallContinueButton
@@ -401,9 +395,6 @@ export function FeatureWallTourSurface({
       reviewSteps={reviewSteps}
       reviewActiveStep={reviewActiveStep}
       onSelectReviewStep={handleSelectReviewStep}
-      posterUrl={posterUrl}
-      gifUrl={gifUrl}
-      showGif={showGif}
       prefersReducedMotion={prefersReducedMotion}
       source={source}
       orchestrationSkill={orchestrationSkill}

@@ -1,10 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CodexRestartNotice } from '@/store/terminals/terminal-contracts'
-import { shouldFocusMobileDriverAction } from '../mobile-driver/mobile-driver-overlay-focus'
+import {
+  isInsideHiddenTree,
+  shouldFocusMobileDriverAction
+} from '../mobile-driver/mobile-driver-overlay-focus'
 import {
   codexDestinationAccountKey,
   collectCodexBulkHostAttention,
@@ -19,12 +24,9 @@ import {
   queueValidatedCodexBulkRestarts,
   revalidateFrozenCodexBulkRestart
 } from './codex-bulk-restart-execution'
+import { pickRestartableCodexPanes, restartCodexPanes } from './codex-restart-foreground-check'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
 import { CodexRestartingOverlay, forgetDismissedCodexPane } from './CodexRestartingOverlay'
-
-function isInsideHiddenTree(element: HTMLElement): boolean {
-  return element.closest('[aria-hidden="true"], [hidden], [inert]') !== null
-}
 
 export default function CodexRestartChip({
   isVisible = true,
@@ -38,7 +40,7 @@ export default function CodexRestartChip({
   shouldFocus?: boolean
 }): React.JSX.Element | null {
   // Select by PTY in O(1) so split panes ignore unrelated map churn without per-pane workspace scans.
-  const restartNotice = useAppStore((state) => state.codexRestartNoticeByPtyId[ptyId])
+  const restartNotice = useAppStoreEntry('codexRestartNoticeByPtyId', ptyId)
   if (!restartNotice || restartNotice.dismissed) {
     return null
   }
@@ -49,11 +51,6 @@ export default function CodexRestartChip({
 
   if (!awaitsCodexRestartAnswer(restartNotice)) {
     return null
-  }
-
-  const handleRestart = (): void => {
-    useAppStore.getState().queuePaneAccountRestarts([ptyId], 'codex')
-    onReturnFocus()
   }
 
   const handleDismiss = (): void => {
@@ -69,8 +66,6 @@ export default function CodexRestartChip({
       restartNotice={restartNotice}
       shouldFocus={shouldFocus}
       onDismiss={handleDismiss}
-      onRestart={handleRestart}
-      onReturnFocus={onReturnFocus}
     />
   )
 }
@@ -80,17 +75,13 @@ function LoudRestartOverlay({
   ptyId,
   restartNotice,
   shouldFocus,
-  onDismiss,
-  onRestart,
-  onReturnFocus
+  onDismiss
 }: {
   isVisible: boolean
   ptyId: string
   restartNotice: CodexRestartNotice
   shouldFocus: boolean
   onDismiss: () => void
-  onRestart: () => void
-  onReturnFocus: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const titleId = useId()
@@ -104,6 +95,7 @@ function LoudRestartOverlay({
 
   // Primitive count from the shared memoized index so unrelated tab/status churn skips re-renders.
   const eligibleCount = useAppStore((state) => selectCodexBulkRestartPeerCount(state, ptyId))
+  const canRestart = eligibleCount > 0
   const currentDestinationKey = codexDestinationAccountKey(restartNotice)
   const activeConfirmSnapshot =
     confirmSnapshot && confirmSnapshot.destinationKey === currentDestinationKey
@@ -137,6 +129,35 @@ function LoudRestartOverlay({
     shouldFocus
   ])
 
+  // Disabling the pressed button would drop focus, and Escape must keep working.
+  const startForegroundCheck = (): void => {
+    setCheckingBulk(true)
+    rootRef.current?.focus()
+  }
+
+  const handleRestartCurrent = async (): Promise<void> => {
+    bulkCheckGenRef.current += 1
+    startForegroundCheck()
+    await restartCodexPanes([ptyId])
+    setCheckingBulk(false)
+  }
+
+  const queueRestartAll = async (snapshot: FrozenCodexBulkRestartSnapshot): Promise<void> => {
+    startForegroundCheck()
+    const free = new Set(await pickRestartableCodexPanes(snapshot.candidates.map((c) => c.ptyId)))
+    setCheckingBulk(false)
+    const state = useAppStore.getState()
+    const checked = revalidateFrozenCodexBulkRestart(state, {
+      ...snapshot,
+      candidates: snapshot.candidates.filter((c) => free.has(c.ptyId))
+    })
+    if (checked.kind === 'renew-consent') {
+      setConfirmSnapshot(checked.updatedSnapshot)
+    } else if (checked.kind === 'ready') {
+      queueValidatedCodexBulkRestarts(state, { ...snapshot, survivors: checked.survivors })
+    }
+  }
+
   const handleRequestRestartAll = (): void => {
     if (checkingBulk) {
       return
@@ -147,7 +168,7 @@ function LoudRestartOverlay({
       return
     }
     if (group.candidates.length === 1) {
-      onRestart()
+      void handleRestartCurrent()
       return
     }
     const plan = evaluateCodexBulkRestartPlan(state, group)
@@ -178,7 +199,7 @@ function LoudRestartOverlay({
         return
       }
       if (latestGroup.candidates.length === 1) {
-        onRestart()
+        void handleRestartCurrent()
         return
       }
       const verifiedPlan = evaluateCodexBulkRestartPlan(latestState, latestGroup, hostAttention)
@@ -188,13 +209,7 @@ function LoudRestartOverlay({
         rootRef.current?.focus()
         return
       }
-      queueValidatedCodexBulkRestarts(latestState, {
-        originPtyId: ptyId,
-        runtimeLaneKey: verifiedPlan.runtimeLaneKey,
-        destinationAccount: verifiedPlan.destinationAccount,
-        survivors: snapshot.candidates
-      })
-      onReturnFocus()
+      void queueRestartAll(snapshot)
     })
   }
 
@@ -214,25 +229,13 @@ function LoudRestartOverlay({
       return
     }
     setConfirmSnapshot(null)
-    queueValidatedCodexBulkRestarts(state, {
-      originPtyId: ptyId,
-      runtimeLaneKey: activeConfirmSnapshot.runtimeLaneKey,
-      destinationAccount: activeConfirmSnapshot.destinationAccount,
-      survivors: revalidated.survivors
-    })
-    onReturnFocus()
+    void queueRestartAll({ ...activeConfirmSnapshot, candidates: revalidated.survivors })
   }
 
   const handleDismissCurrent = (): void => {
     bulkCheckGenRef.current += 1
     setCheckingBulk(false)
     onDismiss()
-  }
-
-  const handleRestartCurrent = (): void => {
-    bulkCheckGenRef.current += 1
-    setCheckingBulk(false)
-    onRestart()
   }
 
   const handleCancelConfirm = (): void => {
@@ -277,7 +280,12 @@ function LoudRestartOverlay({
       }}
       className="absolute inset-0 z-50 flex items-center justify-center p-3 outline-none"
     >
-      <div className="pointer-events-auto flex w-full max-w-[24.5rem] flex-col gap-3.5 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xs">
+      <div
+        className={cn(
+          'pointer-events-auto flex w-full max-w-[24.5rem] flex-col gap-3.5 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xs',
+          !canRestart && 'scrollbar-sleek max-h-full overflow-y-auto'
+        )}
+      >
         {activeConfirmSnapshot ? (
           <>
             <div id={titleId} className="truncate text-sm font-semibold leading-5">
@@ -310,18 +318,30 @@ function LoudRestartOverlay({
             </div>
             <div
               id={bodyId}
-              title={accountTransitionTitle}
-              className="truncate text-[13px] leading-5 text-muted-foreground"
+              className="flex flex-col gap-1.5 text-[13px] leading-5 text-muted-foreground"
             >
-              {restartNotice.previousAccountLabel} →{' '}
-              <span className="font-medium text-foreground">{restartNotice.nextAccountLabel}</span>
+              <div title={accountTransitionTitle} className="truncate">
+                {restartNotice.previousAccountLabel} →{' '}
+                <span className="font-medium text-foreground">
+                  {restartNotice.nextAccountLabel}
+                </span>
+              </div>
+              {canRestart ? null : (
+                <div>
+                  {t(
+                    'terminal.codexRestart.unavailable',
+                    'Restart isn’t available here. To use the new account, open a new terminal and start Codex there. Choose {{keepOld}} to continue in this one.',
+                    { keepOld: t('terminal.codexRestart.keepOld', 'Keep old') }
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-1.5">
               <Button
                 type="button"
-                variant="ghost-muted"
+                variant={canRestart ? 'ghost-muted' : 'secondary'}
                 size="sm"
-                className="mr-auto"
+                className={canRestart ? 'mr-auto' : 'ml-auto'}
                 title={t('auto.components.CodexRestartChip.6133594b12', 'Keep old account')}
                 onClick={handleDismissCurrent}
               >
@@ -340,15 +360,17 @@ function LoudRestartOverlay({
                   })}
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                disabled={checkingBulk}
-                onClick={handleRestartCurrent}
-              >
-                {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
-              </Button>
+              {canRestart && (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  disabled={checkingBulk}
+                  onClick={() => void handleRestartCurrent()}
+                >
+                  {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
+                </Button>
+              )}
             </div>
           </>
         )}

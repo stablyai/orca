@@ -2,9 +2,9 @@
 import {
   BOT_TELEGRAM_OFF,
   type ConnectorTelegramState
-} from '../../../shared/connector-bot-telegram-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/connector-bot-telegram-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botTelegramCalls } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 
@@ -49,6 +49,5 @@ const telegram = createConnectorHostState<BotTelegramView>({
 
 export const readBotTelegram = telegram.read
 export const refreshBotTelegram = telegram.refresh
-export const subscribeBotTelegram = telegram.subscribe
 /** The host's Telegram bots, read when shown and again when one's connection changes. */
 export const useBotTelegram = telegram.useView

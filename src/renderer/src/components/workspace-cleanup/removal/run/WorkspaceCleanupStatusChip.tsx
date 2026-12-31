@@ -4,7 +4,7 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '@/components/status-bar/co
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getWorkspaceCleanupRunCounts,
   getWorkspaceCleanupRunPhase,
@@ -14,8 +14,8 @@ import { getWorkspaceCleanupChipFinishedLabel } from './workspace-cleanup-run-vi
 
 const RING_RADIUS = 4.5
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
-export const WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS = 2700
-export const WORKSPACE_CLEANUP_CHIP_FADE_MS = 300
+const WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS = 2700
+const WORKSPACE_CLEANUP_CHIP_FADE_MS = 300
 
 function ProgressRing({ progress }: { progress: number }): React.JSX.Element {
   const clamped = Math.max(0, Math.min(1, progress))
@@ -57,7 +57,10 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   const minimized = useWorkspaceCleanupRunStore((s) => s.minimized)
   const setMinimized = useWorkspaceCleanupRunStore((s) => s.setMinimized)
   const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
-  const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
+  const dialogOpen = useAppStoreKey(
+    'activeModal',
+    (activeModal) => activeModal === 'workspace-cleanup'
+  )
   const [fading, setFading] = useState(false)
 
   // Why: the open dialog already scans every row per update; a hidden chip must not scan them again.

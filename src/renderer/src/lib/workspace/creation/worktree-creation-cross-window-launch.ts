@@ -1,17 +1,18 @@
+import { batchPendingChatMessages } from './worktree-creation-queued-chat-messages'
 import {
   detachNativeChatStagedFiles,
   getNativeChatStagedFilePaths
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { stagedInputPaths } from '@/components/native-chat/drafts/native-chat-staged-upload-queue'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
 import {
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
   pendingCreationOpensNativeChat,
-  withPendingChatInput,
   type PendingQueuedChatMessage,
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { snapshotCrossWindowComposerDraft } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -21,12 +22,9 @@ import {
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { useAppStore } from '@/store/index'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { OwnershipWorktreeCreationComposerDraft } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/creation/launch-types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OwnershipWorktreeCreationComposerDraft } from '#shared/window-ownership/window-ownership-contracts'
+import type { WorktreeDefaultTabsLaunch } from '#shared/worktree/creation/launch-types'
 
 function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] | undefined) {
   if (!messages?.length) {
@@ -49,30 +47,6 @@ function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] |
   }))
 }
 
-function mergePendingStructuredRequest(
-  pending: PendingWorktreeCreation | undefined,
-  request: WorktreeCreationRequest
-): WorktreeCreationRequest {
-  const mergedChatSessionOptions =
-    request.launchInputs?.chatSessionOptions || pending?.request.launchInputs?.chatSessionOptions
-      ? {
-          ...request.launchInputs?.chatSessionOptions,
-          ...pending?.request.launchInputs?.chatSessionOptions
-        }
-      : undefined
-  const mergedLaunchInputs = pending?.request.launchInputs
-    ? {
-        ...request.launchInputs,
-        ...pending.request.launchInputs,
-        ...(mergedChatSessionOptions ? { chatSessionOptions: mergedChatSessionOptions } : {})
-      }
-    : request.launchInputs
-  return withPendingChatInput(pending, {
-    ...request,
-    ...(mergedLaunchInputs ? { launchInputs: mergedLaunchInputs } : {})
-  })
-}
-
 function buildRecoverablePrompt(
   effectiveRequest: WorktreeCreationRequest,
   pending: PendingWorktreeCreation | undefined,
@@ -90,6 +64,7 @@ function buildRecoverablePrompt(
   )
 }
 
+/** False when the owner window did not take the launch. */
 export async function dispatchWorktreeCreationInOwnerWindow(args: {
   readonly creationId: string
   readonly request: WorktreeCreationRequest
@@ -99,7 +74,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   readonly defaultTabs?: WorktreeDefaultTabsLaunch
   readonly structuredLaunch: boolean
   readonly creationHostId?: ExecutionHostId
-}): Promise<void> {
+}): Promise<boolean> {
   const {
     creationId,
     request,
@@ -112,13 +87,17 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   } = args
   const { agent, agentLaunchRoute } = request
   const hasExplicitTerminalWork = Boolean(
-    startupOpt || result.setup || request.issueCommand || defaultTabs
+    startupOpt ||
+    (!agent && request.startup?.command) ||
+    result.setup ||
+    request.issueCommand ||
+    defaultTabs
   )
   if (!(
     (structuredLaunch && agent !== null) ||
     (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
   )) {
-    return
+    return true
   }
 
   const initialPending = useAppStore.getState().pendingWorktreeCreations[creationId]
@@ -136,7 +115,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       target,
       recoverablePrompt: () => {
         const currentPending = useAppStore.getState().pendingWorktreeCreations[creationId]
-        const currentRequest = mergePendingStructuredRequest(currentPending, request)
+        const currentRequest = projectPendingStructuredWorktreeRequest(currentPending, request)
         return buildRecoverablePrompt(
           currentRequest,
           currentPending,
@@ -150,19 +129,20 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       }
     })
     if (!prepared.ok) {
-      return
+      return false
     }
   }
 
   // In one synchronous turn: capture the single authoritative snapshot (options, held message, queue, draft)
   // and retire the pending pane so no late change can diverge from what the owner creates.
   const state = useAppStore.getState()
-  const pending = state.pendingWorktreeCreations[creationId]
+  const frozen = state.pendingWorktreeCreations[creationId]
+  const pending = usesPendingNativeChat ? batchPendingChatMessages(frozen) : frozen
   if (usesPendingNativeChat && !pending) {
-    return
+    return false
   }
   const effectiveRequest = structuredLaunch
-    ? mergePendingStructuredRequest(pending, request)
+    ? projectPendingStructuredWorktreeRequest(pending, request)
     : request
   const finalDraft = usesPendingNativeChat
     ? snapshotCrossWindowComposerDraft(sourceScope)
@@ -170,7 +150,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const sentHeld = Boolean(
     usesPendingNativeChat &&
     pending &&
-    pendingCreationHeldChatMessage({ ...pending, request }) !== null
+    pendingCreationHeldChatMessage({ ...pending, request: effectiveRequest }) !== null
   )
   const finalQueuedMessages = usesPendingNativeChat ? (pending?.queuedChatMessages ?? []) : []
   const serializedQueuedMessages = serializeQueuedMessages(finalQueuedMessages)
@@ -235,7 +215,12 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const launchDraftPrompt = effectiveRequest.launchDraftPrompt
   const recoverablePrompt = buildRecoverablePrompt(effectiveRequest, pending, finalDraft)
 
-  await dispatchCreatedWorkspaceAgentLaunch({
+  const terminalCommand =
+    !effectiveRequest.agent && effectiveRequest.startup?.command
+      ? effectiveRequest.startup.command
+      : undefined
+
+  const launched = await dispatchCreatedWorkspaceAgentLaunch({
     requestId: creationId,
     target,
     recoverablePrompt,
@@ -243,10 +228,14 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       kind: 'worktree-creation',
       creationId,
       repoId: effectiveRequest.repoId,
-      agent,
+      agent: effectiveRequest.agent,
       ...(agentLaunchRoute ? { agentLaunchRoute } : {}),
+      ...(effectiveRequest.requestedSurface
+        ? { requestedSurface: effectiveRequest.requestedSurface }
+        : {}),
       structuredLaunch,
       ...(result.setup ? { setup: result.setup } : {}),
+      ...(terminalCommand ? { terminalCommand } : {}),
       ...(effectiveRequest.issueCommand ? { issueCommand: effectiveRequest.issueCommand } : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(effectiveRequest.setupOnly ? { setupOnly: true } : {}),
@@ -280,4 +269,5 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ...(isPairedHost ? { isPairedHost: true } : {})
     }
   })
+  return launched.ok
 }

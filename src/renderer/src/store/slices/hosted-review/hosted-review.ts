@@ -1,4 +1,3 @@
-import { createHostedReviewCreation } from './hosted-review-creation'
 import type { StateCreator } from 'zustand'
 import type {
   CreateHostedReviewResult,
@@ -6,9 +5,10 @@ import type {
   HostedReviewCreationEligibility,
   HostedReviewCreationEligibilityArgs,
   HostedReviewInfo
-} from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '../../types'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
 import { nextLookupGeneration } from './refresh/lookup-generation-sequence'
 import {
   getHostedReviewCacheKey,
@@ -77,7 +77,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       const { repoOwnerExecutionHostId: _ownerHostId, ...requestArgs } = args
       const { repoPath: _repoPath, worktreePath, ...runtimeArgs } = requestArgs
       void _repoPath
-      return callRuntimeRpc<HostedReviewCreationEligibility>(
+      return callRuntimeRpc(
         target,
         'hostedReview.getCreationEligibility',
         {
@@ -97,7 +97,11 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     )
   },
 
-  ...createHostedReviewCreation(get),
+  // User-triggered PR creation loads its runtime capability checks on first use.
+  ...deferAsyncActions(
+    () => import('./hosted-review-creation').then((m) => m.createHostedReviewCreation(get)),
+    ['createHostedReview', 'createStackedHostedReview']
+  ),
 
   fetchHostedReviewForBranch: async (
     repoPath,
@@ -170,7 +174,13 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           const args = hostedReviewBranchLookupArgs(branch, options)
           const { review, readOutcome } = await requestHostedReviewForBranch(
             target,
-            { repo: repo?.id ?? options?.repoId ?? repoPath, repoPath, ...args },
+            {
+              repo: repo?.id ?? options?.repoId ?? repoPath,
+              repoPath,
+              ...args,
+              // The user's Refresh may start the host's stopped WSL distro; a poll never does.
+              ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+            },
             { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
             options?.background
           )
@@ -225,7 +235,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           return review
         } catch (error) {
           // Transient timeout/rate-limit/git failures are not definitive misses: preserve last review and retry next visible poll instead of hiding for TTL.
-          // A stopped WSL distro's refusal (E9) also lands here; it is logged too, and the review kept.
+          // A stopped WSL distro's refusal also lands here; it is logged too, and the review kept.
           console.error('Failed to fetch hosted review:', error)
           throw error
         } finally {

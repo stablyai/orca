@@ -1,16 +1,18 @@
 import { type RefObject, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
-import { useAppStore } from '@/store/index'
-import type { BrowserSignInImportOffer } from '../../../../../../shared/browser/cookies/browser-sign-in-import-offer'
-import type { BrowserCookieImportSummary } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { useBrowserAgentDrivesAnyPage } from '../../agent-cursor/browser-agent-activity-state'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { BrowserSignInImportOffer } from '#shared/browser/cookies/browser-sign-in-import-offer'
+import type { BrowserCookieImportSummary } from '#shared/browser/workspaces/browser-workspace-types'
+import { useBrowserAgentDrivesAnyPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import {
   BrowserSignInImportBanner,
+  shortBrowserLabel,
   type BrowserSignInImportBannerPhase
 } from './BrowserSignInImportBanner'
 import {
@@ -41,19 +43,26 @@ type BannerProps = {
   onImported?: (done: BrowserSignInImportDone) => void
 }
 
-export function BrowserPageSignInImportBanner(props: BannerProps): React.JSX.Element | null {
+export function BrowserPageSignInImportBanner(props: BannerProps): React.JSX.Element {
   const offer = useBrowserSignInImportOffer(props.browserPageId)
-  const enabled = useAppStore((s) => s.settings?.browserSuggestSignInImport !== false)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSuggestSignInImport !== false
+  )
   const hostMountedRef = useMountedRef()
   // Keyed so a new offer starts from its own phase.
-  return offer && enabled ? (
-    <SignInImportOfferBanner
-      key={offer.offerId}
-      offer={offer}
-      hostMountedRef={hostMountedRef}
-      {...props}
-    />
-  ) : null
+  return (
+    <CollapsePresence value={enabled ? offer : null}>
+      {(shown) => (
+        <SignInImportOfferBanner
+          key={shown.offerId}
+          offer={shown}
+          hostMountedRef={hostMountedRef}
+          {...props}
+        />
+      )}
+    </CollapsePresence>
+  )
 }
 
 function SignInImportOfferBanner({
@@ -139,7 +148,7 @@ function SignInImportOfferBanner({
       t('browser.signInImport.imported', 'Imported {{count}} {{site}} cookies from {{browser}}', {
         count: result.summary.importedCookies,
         site,
-        browser: source.browserLabel,
+        browser: shortBrowserLabel(source.browserLabel),
         defaultValue_one: 'Imported {{count}} {{site}} cookie from {{browser}}'
       }),
       result

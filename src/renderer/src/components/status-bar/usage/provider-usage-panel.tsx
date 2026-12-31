@@ -1,170 +1,55 @@
+import { useContext } from 'react'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  createPoolGroupLabelIndex,
-  isGroupedUsagePool,
-  type PoolGroupLabelIndex
-} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
-import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCursorUsageBucketLabel } from '#shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
   formatResetCreditsAvailableLabel,
   type ResetCreditUnsupportedRuntime
 } from '../accounts/CodexResetCredits'
-import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
-  getUsageWindowSections,
-  hasUsageData,
-  type UsageWindowSection
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
+  hasUsageData
+} from '#shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
+import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import {
-  formatKimiSessionExpired,
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
-} from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/status-copy/usage-error-copy'
+import { isMuseUsageNotReported } from '#shared/agent-usage/status-copy/usage-waiting-for-cli'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { ProviderUsageErrorMessage } from './provider-usage-error-message'
-import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
-import { formatPoolCardLabel } from './usage-pool-label'
+import {
+  formatResetCreditExpiry,
+  formatTimeAgo,
+  getWindowSections,
+  ProviderIcon
+} from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
-import { UsageBar, UsageValue } from './usage-meter'
+import { getEarlierReadingLabel } from '#shared/agent-usage/status-copy/earlier-reading-copy'
+import { FullSpentBarContext, UsageBar, UsageValue } from './usage-meter'
+import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
+import { formatUsageReading } from './usage-percentage-label'
+import { UsageLimitLines } from './UsageLimitLines'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
-import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-
-export { formatCursorUsageBucketLabel }
-
-export function formatTimeAgo(ts: number, t: Translate = translate): string {
-  const diff = Date.now() - ts
-  if (diff < 60_000) {
-    return t('auto.components.status.bar.tooltip.justNow', 'just now')
-  }
-  const mins = Math.floor(diff / 60_000)
-  if (mins < 60) {
-    return t('auto.components.status.bar.tooltip.minutesAgo', '{{minutes}}m ago', {
-      minutes: mins
-    })
-  }
-  const hours = Math.floor(mins / 60)
-  return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
-}
-
-export function formatResetCreditExpiry(
-  expiresAt: number | null | undefined,
-  count: number,
-  t: Translate = translate
-): string | null {
-  // Why truthy: a zero expiry has always meant none reported.
-  if (!expiresAt || validResetAt(expiresAt) === null) {
-    return null
-  }
-  const duration = formatCompactResetDuration(expiresAt - Date.now(), t)
-  if (duration === 'now') {
-    return count > 1
-      ? t('auto.components.status.bar.tooltip.7ec6e030a0', 'Next expires now')
-      : t('auto.components.status.bar.tooltip.d1e442a9e5', 'Expires now')
-  }
-  return count > 1
-    ? t('auto.components.status.bar.tooltip.6cf9eaed10', 'Next expires in {{value0}}', {
-        value0: duration
-      })
-    : t('auto.components.status.bar.tooltip.20ad66aed1', 'Expires in {{value0}}', {
-        value0: duration
-      })
-}
-
-const AGENT_ICON_PROVIDERS = [
-  'gemini',
-  'kimi',
-  'antigravity',
-  'grok',
-  'zcode',
-  'muse',
-  'cursor',
-  'copilot'
-] as const
-
-export function ProviderIcon({
-  provider,
-  size = 13
-}: {
-  provider: string
-  size?: number
-}): React.JSX.Element {
-  if (provider === 'codex') {
-    return <OpenAIIcon size={size} />
-  }
-  if (provider === 'opencode-go') {
-    return <OpenCodeGoIcon size={size} />
-  }
-  if (provider === 'minimax') {
-    return <MiniMaxIcon size={size} />
-  }
-  if (provider === 'deepseek') {
-    return <AgentIcon agent="dsh" size={size} />
-  }
-  const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
-  if (agent) {
-    return <AgentIcon agent={agent} size={size} />
-  }
-  return <ClaudeIcon size={size} />
-}
-
-export function getWindowSections(
-  p: ProviderRateLimits,
-  t?: Translate
-): { label: string; window: RateLimitWindow | null }[] {
-  const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
-  return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, poolLabels, t),
-    window: section.window
-  }))
-}
-
-function getWindowSectionLabel(
-  section: UsageWindowSection,
-  poolLabels: PoolGroupLabelIndex,
-  t: Translate = translate
-): string {
-  switch (section.kind) {
-    case 'bucket':
-      return isGroupedUsagePool(section.window)
-        ? formatPoolCardLabel(section.window, poolLabels, t)
-        : section.name
-    case 'session':
-      // Why: name the window by its length ("5h") when known, matching the roster and status bar.
-      return section.window && section.window.windowMinutes > 0
-        ? formatWindowLabel(section.window.windowMinutes)
-        : t('auto.components.status.bar.tooltip.94038ad2fa', 'Session')
-    case 'weekly':
-      return t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
-    case 'fableWeekly':
-      return t('auto.components.status.bar.tooltip.a79c64f87e', 'Fable')
-    case 'monthly':
-      return t('auto.components.status.bar.tooltip.7f7f208060', 'Monthly')
-    case 'plan':
-      return t('auto.components.status.bar.tooltip.cursor.plan', 'Plan')
-    case 'mcp':
-      return t('auto.components.status.bar.tooltip.zcode.mcp', 'MCP')
-  }
-}
+import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 
 function ProviderRateLimitWindowSection({
+  p,
   window,
   label,
   textClass,
@@ -174,6 +59,7 @@ function ProviderRateLimitWindowSection({
   now,
   blockedReason
 }: {
+  p: ProviderRateLimits
   window: RateLimitWindow | null
   label: string
   textClass: string
@@ -186,17 +72,15 @@ function ProviderRateLimitWindowSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const fullWhenSpent = useContext(FullSpentBarContext)
   if (!window) {
     return null
   }
   const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
+  const dimmed = isUsageDimmed(window.usedPercent, blockedReason !== undefined, fullWhenSpent)
 
-  return (
-    <div
-      className={`space-y-1.5 ${blockedReason !== undefined ? 'opacity-50' : ''}`}
-      data-usage-window={label}
-      title={blockedReason ?? undefined}
-    >
+  const line = (
+    <div className={`space-y-1.5 ${dimmed ? 'opacity-50' : ''}`} data-usage-window={label}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate">
           <span className={`font-semibold ${textClass}`}>
@@ -214,26 +98,44 @@ function ProviderRateLimitWindowSection({
       <UsageBar
         usedPercent={window.usedPercent}
         display={usagePercentageDisplay}
-        tone={blockedReason !== undefined ? 'plain' : 'health'}
+        tone={dimmed ? 'plain' : 'health'}
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
       />
     </div>
   )
+  return (
+    <UsageReadingTooltip
+      read={() =>
+        formatUsageReading(p, { label, window }, usagePercentageDisplay, t, blockedReason)
+      }
+      title={blockedReason}
+    >
+      {line}
+    </UsageReadingTooltip>
+  )
+}
+
+function UsageUpdatedAge({ updatedAt }: { updatedAt: number }): React.JSX.Element {
+  const t = useTranslate()
+  const time = useNowSnapshot(60_000, () => formatTimeAgo(updatedAt, t))
+  return <>{t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', { time })}</>
 }
 
 export function ProviderPanel({
-  p,
+  p: reading,
   inverted = false,
   className,
   showResetCredits = true,
   usagePercentageDisplay = 'used',
-  embedded = false,
+  compact = false,
+  embedded = compact,
   headerAction,
   refreshButton,
   usageSignInHint
 }: {
   p: ProviderRateLimits | null
+  compact?: boolean
   inverted?: boolean
   className?: string
   showResetCredits?: boolean
@@ -246,15 +148,25 @@ export function ProviderPanel({
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const now = useResetCountdownClock(
+    reading ? usageResetTimes(reading) : [],
+    true,
+    compact || !embedded
+  )
+  const p = reading && usageAfterReset(reading, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
   const blocked = p ? getBlockedUsageWindows(p) : null
-  const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
   const textClass = inverted ? 'text-background' : 'text-foreground'
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
   const faintClass = inverted ? 'text-background/50' : 'text-muted-foreground/80'
   const dividerClass = inverted ? 'border-background/15' : 'border-border/70'
-  const emptyBarClass = inverted ? 'bg-background/20' : embedded ? 'bg-foreground/10' : 'bg-muted'
+  const emptyBarClass = inverted
+    ? 'bg-background/20'
+    : embedded
+      ? STRONG_USAGE_TRACK_CLASS
+      : 'bg-muted'
 
   if (!p) {
     return (
@@ -308,14 +220,13 @@ export function ProviderPanel({
     )
   }
 
-  const updatedAt = p.updatedAt
-  // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
-  const updatedAgo = updatedAt
-    ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
-        time: recomputeOn([now], () => formatTimeAgo(updatedAt, t))
-      })
-    : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
-  const rawResetCount = showResetCredits ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
+  const hasOwnStatusCopy =
+    p.usageMetadata?.refreshNeedsGhSetup ||
+    isMuseUsageNotReported(p) ||
+    (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token')
+  // Older hosts still report Claude resets.
+  const rawResetCount =
+    showResetCredits && p.provider !== 'claude' ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
   const resetCreditCount = rawResetCount > 0 ? rawResetCount : null
   const resetCreditUnsupported: ResetCreditUnsupportedRuntime | undefined =
     p.provider === 'antigravity'
@@ -331,20 +242,38 @@ export function ProviderPanel({
       : null
 
   return (
-    <div className={`${className ?? 'w-full'} space-y-3 text-xs`}>
-      {!embedded ? (
+    <div className={`${className ?? 'w-full'} ${compact ? 'space-y-2' : 'space-y-3'} text-xs`}>
+      {compact && blocked ? (
+        <UsageLimitLines
+          limits={p}
+          sections={windowSections}
+          blocked={blocked}
+          display={usagePercentageDisplay}
+          now={now}
+        />
+      ) : null}
+      {!embedded || (compact && resetCreditCount !== null) ? (
         <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
-              {name}
-            </div>
-            {headerAction}
-          </div>
-          <div className={`flex items-center gap-1 ${faintClass}`}>
-            {updatedAgo}
-            {refreshButton}
-          </div>
+          {embedded ? null : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
+                  <ProviderIcon provider={p.provider} />
+                  {name}
+                </div>
+                {headerAction}
+              </div>
+              <div className={`flex items-center gap-1 ${faintClass}`}>
+                {getEarlierReadingLabel(p, t, intlLocale) ??
+                  (p.updatedAt ? (
+                    <UsageUpdatedAge updatedAt={p.updatedAt} />
+                  ) : (
+                    t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
+                  ))}
+                {refreshButton}
+              </div>
+            </>
+          )}
           {resetCreditCount !== null ? (
             <div className={mutedClass}>
               {resetCreditUnsupported
@@ -365,9 +294,10 @@ export function ProviderPanel({
 
       {embedded ? null : <div className={`border-t ${dividerClass}`} />}
 
-      {windowSections.map((s) => (
+      {(compact ? [] : windowSections).map((s) => (
         <ProviderRateLimitWindowSection
           key={s.label}
+          p={p}
           window={s.window}
           label={s.label}
           textClass={textClass}
@@ -406,16 +336,11 @@ export function ProviderPanel({
 
       {p.error ? (
         <ProviderUsageErrorMessage
-          label={
-            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
-              ? getProviderUsageStatusLabel(p, t)
-              : undefined
-          }
+          label={hasOwnStatusCopy ? getProviderUsageStatusLabel(p, t) : undefined}
           message={
-            formatKimiSessionExpired(p, t) ??
-            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+            hasOwnStatusCopy
               ? getProviderUsageErrorMessage(p, t)
-              : p.error)
+              : formatRateLimitUserFacingError(p.error, t)
           }
           stale={hasUsageData(p)}
           inverted={inverted}

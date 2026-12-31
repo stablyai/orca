@@ -1,21 +1,22 @@
 // A connector conversation in a bot's home: a native chat there, checked against the bot on every delivery.
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import type {
   ConnectorAsker,
   ConnectorChoiceRef
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type {
   ExternalConversationBot,
   ExternalConversationLink
-} from '../../shared/connectors/external-conversation-link'
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { directCommandOf } from './external-conversation-direct-command'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
-import type { Bot } from '../../shared/bot-types'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
   refused,
   type ConnectorMessage,
@@ -38,7 +39,10 @@ export type ConversationBots = {
   /** Records a choice press on an item's Needs-you Slack card; null when the press isn't one. */
   pressItemAsk?(input: {
     botId: string
-    link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot'>
+    link: Pick<
+      ExternalConversationLink,
+      'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'muted' | 'slackPlace'
+    >
     deliveryId: string
     choice: ConnectorChoiceRef
     asker?: ConnectorAsker
@@ -53,25 +57,35 @@ export async function botChatFor(
   store: ExternalConversationLinkStore,
   bots: ConversationBots | undefined,
   key: ConversationKey,
-  bot: ExternalConversationBot,
+  target: ExternalConversationBot,
   message: Pick<ConversationOpener, 'asker' | 'memorySource'> &
-    Pick<ConnectorMessage, 'choice'> & { deliveryId?: string },
+    Partial<ConnectorMessage> & { deliveryId?: string },
   signal?: AbortSignal
 ): Promise<LinkableChat | Delivery> {
   if (!bots) {
     return refused('bot_not_found')
   }
+  // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
+  const found = findLink(store, key)
+  const command = directCommandOf(key, message)
+  // Nor does `!new` clear the Chat an old link still names; `!compact` moves nothing (the seam says no).
+  const bot =
+    command === 'new'
+      ? { ...target, kind: 'bot' as const }
+      : command === 'compact' && found?.link.bot?.kind === 'bot-chat'
+        ? { ...target, kind: 'bot-chat' as const }
+        : target
   const refusal = bots.refusal(bot.botId)
   if (refusal) {
     return refused(refusal)
   }
-  // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
-  const linked = findLink(store, key)
-  if (bot.kind === 'bot' && message.deliveryId && parseBotItemAskChoice(message.choice)) {
+  // Ignore links owned by another bot so a moved connector opens this bot's own chat.
+  const linked = found && (!found.link.bot || found.link.bot.botId === bot.botId) ? found : null
+  if (message.deliveryId && isBotItemAskChoicePostId(message.choice)) {
     if (signal?.aborted) {
       return refused('connectors_disabled')
     }
-    if (linked && bots.pressItemAsk) {
+    if (bot.kind === 'bot' && linked && bots.pressItemAsk) {
       const pressed = await bots.pressItemAsk({
         botId: bot.botId,
         link: linked.link,
@@ -82,9 +96,8 @@ export async function botChatFor(
       if (pressed) {
         return pressed
       }
-    } else if (!linked) {
-      return { outcome: 'accepted' }
     }
+    return refused('prompt_unsupported')
   }
   if (bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat') {
     const readTarget = bots.targetSelection

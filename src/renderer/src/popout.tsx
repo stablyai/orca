@@ -14,7 +14,8 @@ import { applyCodeFontSmoothing } from './lib/editor/appearance/code-font-smooth
 import { I18nProvider } from './i18n/I18nProvider'
 import { useTranslate } from './i18n/use-translate'
 import { useAppStore } from './store/index'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
 import { setReactCommitCascadeRendererSurface } from './diagnostics/react-commits/react-commit-cascade-telemetry'
 import { installOsFileDropCancellationGuard } from './lib/files/drop/os-file-drop-cancellation-guard'
@@ -58,7 +59,7 @@ if (!rootElement) {
 }
 
 function PopoutSettingsSync(): null {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   useReduceVisualEffects(settings?.reduceVisualEffects)
   useAppThemePaint()
 

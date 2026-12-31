@@ -4,23 +4,23 @@
 // removing people is the owner's alone.
 import { useMemo, useState } from 'react'
 import { ArrowRight, Search, Share2, Trash2 } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import { botTarget } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
-import { botChatPeople } from '../../../../../shared/bots/bot-chat-people'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { botRefKey, botTarget } from '@/lib/bot-hosts'
+import type { Bot } from '#shared/bot-types'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import { botChatPeople } from '#shared/bots/chats/bot-chat-people'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   OWNER_VIEW_ACCOUNT,
   personWorkspaceKey,
   type PersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
-import { useBotForWorkspace } from '../bot-workspace'
-import { useBotOwnChatTree } from '../use-bot-chat-tree'
+} from '#shared/workspace/identity/person-workspace-key'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
@@ -51,16 +51,17 @@ type Teammate = {
 }
 
 export default function BotPeoplePanel(): React.JSX.Element | null {
-  const workspaceId = useAppStore((s) => s.activeWorktreeId)
-  const bot = useBotForWorkspace(workspaceId)
+  const workspaceId = useAppStoreKey('activeWorktreeId')
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(workspaceId, hostId)
   const canView = useCanViewTeammates(bot)
   if (!bot || !canView) {
     return null
   }
   return bot.shareViewer ? (
-    <TeammatesPeople key={bot.id} bot={bot} viewer={bot.shareViewer} />
+    <TeammatesPeople key={botRefKey(bot)} bot={bot} viewer={bot.shareViewer} />
   ) : (
-    <OwnersPeople key={bot.id} bot={bot} />
+    <OwnersPeople key={botRefKey(bot)} bot={bot} />
   )
 }
 
@@ -212,7 +213,7 @@ function PeopleList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const ownerKey = owner
     ? personWorkspaceKey({
         folderWorkspaceId: bot.folderWorkspaceId,
@@ -246,10 +247,10 @@ function PeopleList({
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
   const searchable = teammates.length + waiting.length + (owner ? 2 : 1) >= SEARCH_FROM
-  const needle = searchable ? query.trim().toLowerCase() : ''
+  const needle = searchable ? query.trim().toLowerCase().normalize('NFC') : ''
   const youLabel = t('bots.chats.filter.you', 'You')
   const matches = (...names: string[]): boolean =>
-    !needle || names.some((name) => name.toLowerCase().includes(needle))
+    !needle || names.some((name) => name.toLowerCase().normalize('NFC').includes(needle))
   // Their last tab change, as their host stamps it; an older host's lists show their last chat.
   const changedAt = (person: Teammate): number =>
     changes.changedAt.get(person.key) ?? person.lastActiveAt

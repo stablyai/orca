@@ -1,3 +1,8 @@
+import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
+import {
+  DEFAULT_AGENTS_READ_FILTER,
+  normalizeThreadReadFilter
+} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import {
   normalizeWorktreeCardProperties,
@@ -13,10 +18,7 @@ import {
   type FeatureInteractionState
 } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type {
-  PairedUiState,
-  PairingLocalUiField
-} from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
+import type { PairingLocalUiField } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
@@ -63,9 +65,10 @@ export function mergeWebUIState(
   }
 }
 
+/** An older host's channel or tip may be gone here; it is still merged, and checked when the store reads it. */
 export function mergeHostWebUIState(
   local: PersistedUIState,
-  incoming: PairedUiState
+  incoming: Omit<HostUiReply['ui'], 'releaseChannelOverride' | 'featureTipsSeenIds'>
 ): PersistedUIState {
   // All PersistedUIState members are optional; satisfies Record catches newly omitted keys that Pick would accept.
   const pinned = {
@@ -92,11 +95,17 @@ export function mergeHostWebUIState(
     agentsCompactMode: local.agentsCompactMode,
     agentsShowSearch: local.agentsShowSearch,
     agentsReadFilter: local.agentsReadFilter,
+    _agentsReadFilterDefaultedToUnread: local._agentsReadFilterDefaultedToUnread,
     agentsGroupBy: local.agentsGroupBy,
+    agentsCollapsedGroups: local.agentsCollapsedGroups,
     activityInboxStatusFilter: local.activityInboxStatusFilter,
     activityClearedAtByPaneKey: local.activityClearedAtByPaneKey,
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
     teammateActivityMarks: local.teammateActivityMarks,
+    threadNotificationSnoozes: local.threadNotificationSnoozes,
+    threadRecords: local.threadRecords,
+    threadRecordsFloor: local.threadRecordsFloor,
+    mobileAnnouncementsSeen: local.mobileAnnouncementsSeen,
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
     hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys,
     usageMachine: local.usageMachine
@@ -104,8 +113,9 @@ export function mergeHostWebUIState(
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
-    // Old hosts omit this field; a cached arm must not make their strict ui.set reject mode changes.
-    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false
+    // Old hosts omit these fields; cached false values must not misclassify them or make strict ui.set reject writes.
+    onboardingSettled: incoming.onboardingSettled !== false,
+    localBaseRefSuggestionFirstSkipped: incoming.localBaseRefSuggestionFirstSkipped !== false
   }
 }
 
@@ -148,7 +158,7 @@ export function mergeContextualTourSeenIds(
 
 export function mergeOsc52ClipboardNoticePending(
   current: PersistedUIState,
-  incoming: PairedUiState
+  incoming: HostUiReply['ui']
 ): boolean {
   return (
     current.osc52ClipboardDefaultOnNoticePending === true ||
@@ -172,13 +182,19 @@ export function readLocalWebUIState<T>(
       storedSettings.compactWorktreeCards ? 'Compact' : 'Default'
     )
   }
-  const project: ProjectLocalWebUIState = (stored) =>
-    mergeWebUIState(base, {
+  const project: ProjectLocalWebUIState = (stored) => {
+    const migrated = stored._agentsReadFilterDefaultedToUnread === true
+    return mergeWebUIState(base, {
       ...stored,
+      agentsReadFilter: migrated
+        ? normalizeThreadReadFilter(stored.agentsReadFilter)
+        : DEFAULT_AGENTS_READ_FILTER,
+      _agentsReadFilterDefaultedToUnread: true,
       rightSidebarOpen:
         typeof stored.rightSidebarOpen === 'boolean'
           ? stored.rightSidebarOpen
           : storedSettings.rightSidebarOpenByDefault
     })
+  }
   return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }

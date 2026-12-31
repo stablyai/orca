@@ -1,0 +1,45 @@
+# Hand-written uses of method_not_found per file.
+# This is a RATCHET: counts may only go DOWN. A check that a host is too old for a method
+# uses isMethodMissing(error, HOSTS_BEFORE.<release>) from src/shared/older-versions/hosts-before.ts.
+# Hosts and fixtures that answer with the code, and lists of codes that are not about age, stay here.
+# Prune after a fix: pnpm check:ratchets method-missing --prune
+1 mobile/src/automations/automation-error.ts
+1 mobile/src/automations/use-automation-create-attempt.ts
+1 mobile/src/bots/links/bot-access-request-redeem.ts
+1 mobile/src/bots/webhooks/mobile-webhook-copy.ts
+1 mobile/src/dictation/mobile-dictation-setup.ts
+1 mobile/src/host-screen/workspace-actions/workspace-delete-loss.ts
+1 mobile/src/new-workspace/creation/setup-hook-trust.ts
+2 mobile/src/pairing/pairing-relay-rpc-unavailable.ts
+1 mobile/src/session/agent-launch/agent-launch-request.ts
+1 mobile/src/session/native-chat/input/prompts/use-mobile-worker-approvals.ts
+1 mobile/src/session/native-chat/input/tasks/use-mobile-worker-dock.ts
+1 mobile/src/settings/run-notification-display-test.ts
+1 mobile/src/source-control/changes/mobile-git-status.ts
+1 mobile/src/source-control/review/pull-request/mobile-gitlab-mr-rpc.ts
+1 mobile/src/transport/rpc/mobile-method-unavailable.ts
+1 mobile/src/transport/rpc/rpc-acceptance-policies.ts
+1 mobile/src/transport/web-bundle/mobile-web-bundle-pack-fetch.ts
+1 src/main/bots/team-share/bot-share-chats.ts
+2 src/main/bots/team-share/teammate-call-admission.ts
+1 src/main/browser/client-hosts/file-transfers/browser-client-download-relay.ts
+1 src/main/orcad/browser-providers/electron/electron-sidecar-default-profile.ts
+1 src/main/runtime/mobile-desktop-relay/relay-antigravity-repo-override.ts
+2 src/main/runtime/rpc/dispatch/bot-share-call-admission.ts
+2 src/main/runtime/rpc/dispatch/rpc-request-admission-prologue.ts
+1 src/main/runtime/workspace-layout/remote-server-upstream-session.ts
+1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-create-call.ts
+1 src/renderer/src/lib/bot-read-retry.ts
+1 src/renderer/src/runtime/browser/creation/web-runtime-browser-create-failure-code.ts
+1 src/renderer/src/runtime/hosts/updates/remote-server-update-errors.ts
+1 src/shared/agent-session/failures/agent-session-definitive-refusal.ts
+1 src/shared/agent-session/failures/agent-session-write-failure.ts
+1 src/shared/agent-session/requests/agent-session-current-requests-reader.ts
+1 src/shared/agent-session/requests/structured-agent-session-send-evidence.ts
+1 src/shared/agent-session/view/open-structured-agent-session.ts
+1 src/shared/browser/client-hosting/browser-client-host-prepare-error-code.ts
+1 src/shared/remote-runtime/host-status/runtime-host-status.ts
+1 src/shared/remote-runtime/recipe-vm-wake.ts
+1 src/shared/remote-runtime/requests/runtime-rpc-staged-reply-adapter.ts
+1 src/shared/telemetry/schemas/telemetry-agent-share-event-schemas.ts
+1 src/shared/terminal/pty/lifecycle/terminal-process-inspection.ts

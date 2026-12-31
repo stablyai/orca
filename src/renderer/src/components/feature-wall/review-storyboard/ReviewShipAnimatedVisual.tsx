@@ -257,6 +257,8 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
                 type="button"
                 className="ravs-sc-sparkle"
                 data-commit-sparkle
+                tabIndex={-1}
+                aria-hidden
                 aria-label={t(
                   'auto.components.feature.wall.ReviewShipAnimatedVisual.d1a7f15876',
                   'Generate commit message with AI'
@@ -314,6 +316,8 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
               type="button"
               className="ravs-pr-gen-btn"
               data-pr-gen-btn
+              tabIndex={-1}
+              aria-hidden
               aria-label={t(
                 'auto.components.feature.wall.ReviewShipAnimatedVisual.e4473d438f',
                 'Generate with AI'
@@ -371,10 +375,16 @@ export function ReviewShipAnimatedVisual(props: { reducedMotion: boolean }): JSX
               </div>
             </div>
             <div className="ravs-pr-footer">
-              <button type="button" className="ravs-pr-btn is-outline">
+              <button type="button" className="ravs-pr-btn is-outline" tabIndex={-1} aria-hidden>
                 {t('auto.components.feature.wall.ReviewShipAnimatedVisual.62544e0852', 'Cancel')}
               </button>
-              <button type="button" className="ravs-pr-btn is-solid" data-pr-create-btn>
+              <button
+                type="button"
+                className="ravs-pr-btn is-solid"
+                data-pr-create-btn
+                tabIndex={-1}
+                aria-hidden
+              >
                 {t('auto.components.feature.wall.ReviewShipAnimatedVisual.4d99496b8c', 'Create PR')}
               </button>
             </div>

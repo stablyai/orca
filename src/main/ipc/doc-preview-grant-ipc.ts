@@ -6,7 +6,7 @@ import {
   DOC_PREVIEW_LINK_CLICK_CHANNEL,
   DOC_PREVIEW_MINT_GRANT_CHANNEL,
   DOC_PREVIEW_REVOKE_GRANT_CHANNEL
-} from '../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
 import { reportDocPreviewLinkClick } from '../browser/document-preview/doc-preview-guest-policy'
 import {
@@ -16,6 +16,7 @@ import {
   type DocPreviewOwner
 } from '../browser/document-preview/doc-preview-grant-registry'
 import { trackDocPreviewGrantOwner } from '../browser/document-preview/doc-preview-grant-owners'
+import { installDocPreviewProtocolHandler } from '../browser/document-preview/doc-preview-protocol'
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
 
 export type DocPreviewGrantRequest = {
@@ -65,6 +66,8 @@ export function registerDocPreviewGrantHandlers(ipc: IpcHandleRegistrar = ipcMai
       if (browserManager.getGuestWebContentsId(request.browserPageId) !== null) {
         throw new Error('Document preview grant names a browsing page')
       }
+      // Materialize DOC_PREVIEW_PARTITION and install its network block/protocol before minting a grant.
+      installDocPreviewProtocolHandler()
       const grant = mintDocPreviewGrant({
         owner: request.owner,
         requestBase: request.requestBase,

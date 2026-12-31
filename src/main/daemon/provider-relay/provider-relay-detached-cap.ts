@@ -1,10 +1,15 @@
-import type { ProviderRelayExit } from '../protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelayExit,
+  ProviderRelayFailure
+} from '../protocol/daemon-provider-relay-protocol'
+import type { ProviderDetachedJobs } from '../../provider-process/provider-detached-jobs'
+import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 
 /** What stopped a relay's agent: the idle stop, or the detached cap with its work open or finished. */
 export type ProviderRelayStop = 'idle' | 'cap' | 'cap-finished' | null
 
 /** A cap stop whose work had all ended is finished, as an idle stop is; its kept output says cap. */
-export function providerRelayStopFlags(
+function providerRelayStopFlags(
   stop: ProviderRelayStop
 ): Pick<ProviderRelayExit, 'idleStopped' | 'capStopped'> {
   return {
@@ -13,10 +18,30 @@ export function providerRelayStopFlags(
   }
 }
 
+/** The exit a relay reports: the agent's own status, why the daemon ended it, and what stopped it. */
+export function providerRelayExit(
+  exit: ProviderProcessExit,
+  failure: ProviderRelayFailure | null,
+  stop: ProviderRelayStop,
+  closeRequested = false
+): ProviderRelayExit {
+  return {
+    code: exit.code,
+    signal: exit.signal,
+    ...(exit.ownerLost ? { ownerLost: true as const } : {}),
+    ...(exit.inputAtExit ? { inputAtExit: exit.inputAtExit } : {}),
+    ...(failure ? { error: failure } : {}),
+    ...providerRelayStopFlags(stop),
+    ...(closeRequested ? { closed: true as const } : {})
+  }
+}
+
 /** A detached agent held only by output no app took, or by work the idle stop can't see, ends after this. */
 export const RELAY_DETACHED_CAP_MS = 24 * 60 * 60 * 1000
 /** A spawned agent no app attached this soon was lost with its spawn reply: nothing will claim it. */
-export const RELAY_UNCLAIMED_MS = 60_000
+const RELAY_UNCLAIMED_MS = 60_000
+/** How soon a capped agent whose tools left a job running is asked about it again. */
+export const RELAY_JOB_RECHECK_MS = 60 * 60 * 1000
 
 export type CappableRelay = {
   readonly relayId: string
@@ -28,9 +53,20 @@ export type CappableRelay = {
     readonly onlyWaiting: boolean
     readonly unread: boolean
     readonly finished: boolean
+    detachedJobs: (wanted: () => boolean) => Promise<ProviderDetachedJobs>
   }
   stoppedBy: ProviderRelayStop
   close: () => Promise<unknown>
+}
+
+/** Busy again since it counted: not stopped, and not counted until it is idle with unread again. */
+function cappable({ idleStopPolicy: policy }: CappableRelay): boolean {
+  return (
+    !policy.tracking ||
+    policy.unaccounted ||
+    policy.onlyWaiting ||
+    (policy.unread && policy.finished)
+  )
 }
 
 /**
@@ -43,6 +79,8 @@ export class ProviderRelayDetachedCap {
   private readonly detachedAt = new Map<CappableRelay, number>()
   /** Detached relays the cap counts: work unknown, or idle with unread output. */
   private readonly counted = new Set<CappableRelay>()
+  /** Relays whose left jobs are being read, by the detach time asked about. */
+  private readonly asking = new Map<CappableRelay, number>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private dueAt: number | null = null
 
@@ -70,7 +108,8 @@ export class ProviderRelayDetachedCap {
 
   /** The idle stop found it idle but for unread output. */
   idleUnread(relay: CappableRelay): void {
-    if (this.detachedAt.has(relay) && !this.counted.has(relay)) {
+    const at = this.detachedAt.get(relay)
+    if (at !== undefined && !this.counted.has(relay) && this.asking.get(relay) !== at) {
       this.count(relay)
     }
   }
@@ -150,18 +189,35 @@ export class ProviderRelayDetachedCap {
       if (now - at < RELAY_DETACHED_CAP_MS) {
         continue
       }
-      const policy = relay.idleStopPolicy
-      // Busy again since it counted: not stopped, and not counted until it is idle with unread again.
-      const capped = policy.unaccounted || policy.onlyWaiting || (policy.unread && policy.finished)
-      if (policy.tracking && !capped) {
-        this.counted.delete(relay)
-        continue
+      this.counted.delete(relay)
+      if (cappable(relay)) {
+        void this.stopUnlessJobRuns(relay, at)
       }
-      this.forgetQuietly(relay)
-      relay.stoppedBy = policy.finished ? 'cap-finished' : 'cap'
-      this.log('relay-cap-stop', { relayId: relay.relayId, unread: policy.unread })
-      void relay.close().catch(() => {})
     }
     this.update()
+  }
+
+  private async stopUnlessJobRuns(relay: CappableRelay, at: number): Promise<void> {
+    // False once attached (or still attaching), ended or detached afresh meanwhile, or busy again.
+    const due = (): boolean =>
+      this.detachedAt.get(relay) === at && relay.attachedClientId === null && cappable(relay)
+    this.asking.set(relay, at)
+    const jobs = await relay.idleStopPolicy.detachedJobs(due)
+    if (this.asking.get(relay) === at) {
+      this.asking.delete(relay)
+    }
+    if (!due()) {
+      return
+    }
+    if (jobs !== 'none') {
+      this.detachedAt.set(relay, this.now() - RELAY_DETACHED_CAP_MS + RELAY_JOB_RECHECK_MS)
+      this.count(relay)
+      return
+    }
+    this.forgetQuietly(relay)
+    const { finished, unread } = relay.idleStopPolicy
+    relay.stoppedBy = finished ? 'cap-finished' : 'cap'
+    this.log('relay-cap-stop', { relayId: relay.relayId, unread })
+    void relay.close().catch(() => {})
   }
 }

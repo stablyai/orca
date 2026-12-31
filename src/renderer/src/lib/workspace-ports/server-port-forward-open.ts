@@ -8,16 +8,16 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { PortForwardEntry } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
-import { isLoopbackBrowserUrl } from '../../../../shared/browser/navigation/loopback-browser-url'
+} from '#shared/execution-host/execution-host'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
+import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { isLoopbackBrowserUrl } from '#shared/browser/navigation/loopback-browser-url'
 import {
   requireLoopbackPortForwardDialHost,
   sshLoopbackPortForwardHost
-} from '../../../../shared/workspace/ports/port-forward-loopback-host'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RestoredPortForwardMove } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
+} from '#shared/workspace/ports/port-forward-loopback-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RestoredPortForwardMove } from '#shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 import { forwardedTargetForRemoteUrl } from './workspace-port-urls'
 import { openForwardedUrlInSystemBrowser } from './forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
@@ -39,11 +39,12 @@ export function portSystemBrowserOpener(
   if (target.kind === 'local') {
     return () => openSystemHttpLink(url)
   }
+  const hostId = toRuntimeExecutionHostId(target.environmentId)
   // A paired server's localhost reaches the system browser only through a forward of its port.
   return serverForwardsPorts(target.environmentId) &&
     isLoopbackBrowserUrl(url) &&
-    (worktreeId === null || workspaceRunsOnServer(target.environmentId, worktreeId))
-    ? () => openServerLoopbackInSystemBrowser(url, target.environmentId, worktreeId)
+    (worktreeId === null || workspaceRunsOnServer(target.environmentId, worktreeId, hostId))
+    ? () => openServerLoopbackInSystemBrowser(url, target.environmentId, worktreeId, hostId)
     : null
 }
 

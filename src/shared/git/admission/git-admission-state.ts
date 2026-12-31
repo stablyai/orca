@@ -4,18 +4,14 @@ import type { GitAdmissionTier } from '../../rpc-contract/source-control/git-adm
 // Older relay hosts lack availableParallelism; keep their concurrency conservative.
 const parallelism = typeof os.availableParallelism === 'function' ? os.availableParallelism() : 1
 export const GENERAL_CAP = Math.max(2, Math.min(4, parallelism - 4))
-export const NETWORK_CAP = 3
-export const CHECKOUT_CAP = 2
-export const GENERAL_HEADROOM = 2
-export const NETWORK_HEADROOM = 1
-export const CHECKOUT_HEADROOM = 1
-export const ROUTE_CAP = 2
-export const ROUTE_HEADROOM = 1
-export const GIT_ADMISSION_AGING_MS = 15_000
-// General 4+2, network 3+1 and checkout 2+1 admit at most thirteen Git roots per runtime;
-// worktree deletes bypass admission under their own limit (WORKTREE_DELETE_CONCURRENCY).
-export const MAX_GIT_CHILDREN = 13
-
+const NETWORK_CAP = 3
+const CHECKOUT_CAP = 2
+const GENERAL_HEADROOM = 2
+const NETWORK_HEADROOM = 1
+const CHECKOUT_HEADROOM = 1
+const ROUTE_CAP = 2
+const ROUTE_HEADROOM = 1
+const GIT_ADMISSION_AGING_MS = 15_000
 export type AdmissionClass = 'general' | 'network' | 'checkout'
 export type AdmissionSlotKind = 'base' | 'headroom'
 
@@ -33,7 +29,7 @@ export type GitAdmissionGrant = {
   release: () => void
 }
 
-export type AdmissionBudgetSnapshot = {
+type AdmissionBudgetSnapshot = {
   key: string
   baseCapacity: number
   headroomCapacity: number
@@ -41,7 +37,7 @@ export type AdmissionBudgetSnapshot = {
   headroomUsed: number
 }
 
-export type GitAdmissionEvent = {
+type GitAdmissionEvent = {
   sequence: number
   phase: 'grant' | 'release'
   waiterId: number

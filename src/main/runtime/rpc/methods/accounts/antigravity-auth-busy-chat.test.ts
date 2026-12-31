@@ -2,23 +2,23 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type {
   AgentJournalMessageItem,
   AgentJournalTurnLifecycle
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { AcpStructuredSessionAdapter } from '../../../../acp/session/acp-structured-session-adapter'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { AcpScriptedAgent } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
 import { FakeAcpChild } from '../../../../acp/process/testing/acp-scripted-connection.test-fixture'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/acp/antigravity-acp-launch-spec'
 import {
   ANTIGRAVITY_LAUNCH_GATE,
   antigravityChatSignIn
-} from '../../../../antigravity/antigravity-chat-account'
-import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
+} from '../../../../antigravity/chat/antigravity-chat-account'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -39,7 +39,7 @@ const apiKeyStore = vi.hoisted((): { value: string | null } => ({
   value: null
 }))
 
-vi.mock('../../../../antigravity/antigravity-chat-api-key', () => ({
+vi.mock('../../../../antigravity/chat/antigravity-chat-api-key', () => ({
   storeAntigravityChatApiKey: vi.fn(async (key: string) => {
     apiKeyStore.value = key
   }),
@@ -183,11 +183,23 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
       })
     )
     agent.on('authenticate', (req) => agent.reply(req, {}))
+    const listedModels = {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    }
     agent.on('session/new', (req) =>
-      agent.reply(req, { sessionId: NATIVE_SESSION, configOptions: modeConfigOptions() })
+      agent.reply(req, {
+        sessionId: NATIVE_SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     agent.on('session/resume', (req) =>
-      agent.reply(req, { sessionId: NATIVE_SESSION, configOptions: modeConfigOptions() })
+      agent.reply(req, {
+        sessionId: NATIVE_SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     agent.on('session/set_config_option', (req) =>
       agent.reply(req, { configOptions: modeConfigOptions() })
@@ -218,7 +230,7 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
       children.push(child)
       return child
     },
-    onDispatchSettledLate: (settlement) => getHost?.().settleLateDispatch(settlement),
+    onDispatchSettledLate: (settlement) => getHost?.().mutations.settleLateDispatch(settlement),
     onEvent: (event) => getHost?.().handleAdapterEvent(event)
   })
   const registry = new StructuredAgentRegistry([
@@ -283,7 +295,7 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
   }
   const rpcContext: RpcContext = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tested RPC methods only read and update settings via requireStore().
-    runtime: { requireStore: () => store } as unknown as RpcContext['runtime'],
+    runtime: { parts: { host: { requireStore: () => store } } } as unknown as RpcContext['runtime'],
     caller: { kind: 'local-cli' }
   }
 

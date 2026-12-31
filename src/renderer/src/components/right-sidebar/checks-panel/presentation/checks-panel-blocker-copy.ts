@@ -1,4 +1,4 @@
-import type { HostedReviewCreationBlockedReason } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewCreationBlockedReason } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -199,6 +199,32 @@ export function branchBlockerState(
       detail,
       composerMode: blocked ? 'hidden' : 'needs_push_open',
       workflowAction: blocked ? null : 'push_and_create',
+      recovery: lookupRecovery,
+      openReviewUrl,
+      ...schedule
+    }
+  }
+
+  if (reason === 'needs_sync' && input.divergedTwins) {
+    const { action, upstream } = input.divergedTwins
+    return {
+      renderReview: false,
+      title: t('checksPanel.diverged.title', 'Branch has diverged'),
+      description:
+        action === 'force_push'
+          ? t(
+              'checksPanel.diverged.afterRebase',
+              'Force Push to update {{upstream}} after rebasing.',
+              { upstream }
+            )
+          : t(
+              'checksPanel.diverged.body',
+              '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
+              { upstream }
+            ),
+      detail,
+      composerMode: 'hidden',
+      workflowAction: action === 'force_push' ? 'force_push_branch' : 'pull_branch',
       recovery: lookupRecovery,
       openReviewUrl,
       ...schedule

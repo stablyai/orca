@@ -1,23 +1,26 @@
-import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
+import { retireRemovedNativeChatTabs } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-retirement'
 import {
   markStructuredAgentSessionLaunchesPublished,
   publishedStructuredSessions
 } from '@/lib/agent-session/launch/structured-agent-session-launch-publication'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   pickHostTurnEnd,
-  pickParsedAgentStatusPayload,
-  type TurnEndDisposition
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
-import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
+  pickParsedAgentStatusPayload
+} from '#shared/agent-status/contracts/agent-status-types'
+import { threadMessageIdentity, workingPromptId } from '#shared/notifications/thread-snooze'
+import { normalizeTurnCompletedAtField } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
-import { isClientAuthoritativeAgentStatusPane } from '@/components/terminal-pane/agent-status/renderer-owned-agent-status-registry'
+import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
-import { remapHostAgentStatus } from '../agent-status/agent-status-primitives'
+import {
+  clientAgentStatusFencesHost,
+  hostCompletionPredatesClient,
+  remapHostAgentStatus
+} from '../agent-status/agent-status-primitives'
 import { agentStatusEntryEqual } from './state-equality-core'
 import {
   HOST_WORKING_CLIENT_BOUNDARY_LIMIT,
@@ -36,6 +39,11 @@ import {
 } from '../hydration/mirror-settle'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
+import {
+  isHostAttestedWakeEdge,
+  isWakeAttentionEdge,
+  type MirrorCompletionNotification
+} from './wake-attention-edge'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -45,24 +53,15 @@ export function applyWebSessionTabsStorePatch(
   ) => WebSessionTabsSyncState | Partial<WebSessionTabsSyncState>,
   hostMirrorVerdict: HostSessionMirrorPatchVerdict,
   agentStatusSnapshots?: RuntimeMobileSessionTabsResult | readonly RuntimeMobileSessionTabsResult[],
-  allowCompletionNotification = false,
+  allowCompletionNotification: MirrorCompletionNotification = false,
   affectedWorkspaces = hostMirrorVerdict.frames
     .filter(({ decision }) => decision.apply)
     .map(({ worktreeId }) => worktreeId)
 ): HostSessionMirrorSettle {
   let mirroredAgentStatusChanged = false
-  const acceptedNotificationStatuses: {
-    paneKey: string
-    worktreeId: string
-    seedOnly?: true
-    payload: ReturnType<typeof pickParsedAgentStatusPayload> & {
-      programStatus?: ProgramStatusFacet
-      stateStartedAt: number
-      turnEndedAt?: number
-      turnEndDisposition?: TurnEndDisposition
-      localStateStartedAt?: number
-    }
-  }[] = []
+  const acceptedNotificationStatuses: Parameters<
+    typeof observeAgentHookCompletionForNotification
+  >[0][] = []
 
   const runStorePatch = (
     state: AppState,
@@ -73,7 +72,10 @@ export function applyWebSessionTabsStorePatch(
       hostMirrorVerdict.fullInventory?.authoritative === true &&
       affectedWorkspaces.length >= HOST_MIRROR_BULK_RESYNC_WORKSPACE_THRESHOLD
     markHostMirrorPatchFullResync(state, patch, { authoritativeBulk })
-    mirroredAgentStatusChanged = patch !== state && Object.hasOwn(patch, 'agentStatusByPaneKey')
+    mirroredAgentStatusChanged =
+      patch !== state &&
+      (Object.hasOwn(patch, 'agentStatusByPaneKey') ||
+        Object.hasOwn(patch, 'agentSenderPublicationsByHost'))
     if (agentStatusSnapshots) {
       const nextAgentStatuses = patch.agentStatusByPaneKey ?? state.agentStatusByPaneKey
       const snapshots = Array.isArray(agentStatusSnapshots)
@@ -85,25 +87,32 @@ export function applyWebSessionTabsStorePatch(
             continue
           }
           const remapped = remapHostAgentStatus(surface, snapshot.worktree)
-          const accepted = remapped ? nextAgentStatuses.get(remapped.paneKey) : undefined
-          const turnCompletedAt = remapped
-            ? normalizeTurnCompletedAtField(surface.turnCompletedAt, remapped.state)
-            : undefined
-          if (remapped?.state === 'done' && turnCompletedAt === undefined) {
+          if (!remapped) {
+            continue
+          }
+          const priorRow = state.agentStatusByPaneKey.get(remapped.paneKey)
+          const accepted = nextAgentStatuses.get(remapped.paneKey)
+          const turnCompletedAt = normalizeTurnCompletedAtField(
+            surface.turnCompletedAt,
+            remapped.state
+          )
+          if (
+            hostCompletionPredatesClient(priorRow, remapped) &&
+            clientAgentStatusFencesHost(remapped.paneKey, priorRow, remapped, Date.now())
+          ) {
+            continue
+          }
+          if (remapped.state === 'done' && turnCompletedAt === undefined) {
             hostWorkingClientBoundaryByPaneKey.delete(remapped.paneKey)
           }
           // Client OSC owns display state; the host hook stream carries background-turn stamps.
           const clientOwnedNotification = Boolean(
-            remapped &&
             isClientAuthoritativeAgentStatusPane(remapped.paneKey) &&
             (remapped.state === 'working' || turnCompletedAt !== undefined)
           )
           if (
-            !remapped ||
-            (!clientOwnedNotification &&
-              (!accepted ||
-                accepted === state.agentStatusByPaneKey.get(remapped.paneKey) ||
-                !agentStatusEntryEqual(accepted, remapped)))
+            !clientOwnedNotification &&
+            (!accepted || accepted === priorRow || !agentStatusEntryEqual(accepted, remapped))
           ) {
             continue
           }
@@ -120,7 +129,7 @@ export function applyWebSessionTabsStorePatch(
             continue
           }
           const currentClientStateStartedAt = clientOwnedNotification
-            ? state.agentStatusByPaneKey.get(notificationStatus.paneKey)?.stateStartedAt
+            ? priorRow?.stateStartedAt
             : undefined
           let localStateStartedAt = currentClientStateStartedAt
           if (
@@ -142,6 +151,7 @@ export function applyWebSessionTabsStorePatch(
                 hostWorkingClientBoundaryByPaneKey.set(notificationStatus.paneKey, {
                   hostStateStartedAt: notificationStatus.stateStartedAt,
                   hostPrompt: notificationStatus.prompt,
+                  clientPromptId: workingPromptId(priorRow),
                   clientStateStartedAt: currentClientStateStartedAt,
                   stamped: false
                 })
@@ -166,8 +176,17 @@ export function applyWebSessionTabsStorePatch(
             }
           }
           // Why: a hydrated `done` unlike this renderer's prior row ended while the host was unreachable.
+          const wakeEdge =
+            typeof allowCompletionNotification === 'object' &&
+            isWakeAttentionEdge(
+              priorRow,
+              notificationStatus,
+              allowCompletionNotification.wakeHiddenSinceMs
+            )
           const notifyCompletion =
-            allowCompletionNotification ||
+            allowCompletionNotification === true ||
+            (typeof allowCompletionNotification === 'object' &&
+              (allowCompletionNotification.live === true || wakeEdge)) ||
             (!clientOwnedNotification &&
               !isSeenHostReplay(
                 {
@@ -177,7 +196,7 @@ export function applyWebSessionTabsStorePatch(
                   turnEndedAt: notificationStatus.turnEndedAt
                 },
                 notificationStatus.state,
-                state.agentStatusByPaneKey.get(notificationStatus.paneKey)
+                priorRow
               ))
           if (!notifyCompletion && notificationStatus.state !== 'working') {
             if (notificationStatus.state === 'done') {
@@ -192,6 +211,9 @@ export function applyWebSessionTabsStorePatch(
             paneKey: notificationStatus.paneKey,
             worktreeId: notificationStatus.worktreeId ?? snapshot.worktree,
             ...(!notifyCompletion ? { seedOnly: true as const } : {}),
+            ...(notifyCompletion && wakeEdge && isHostAttestedWakeEdge(notificationStatus)
+              ? { hostAttestedEdge: true as const }
+              : {}),
             payload: {
               ...pickParsedAgentStatusPayload({
                 ...notificationStatus,
@@ -202,7 +224,14 @@ export function applyWebSessionTabsStorePatch(
                 : {}),
               stateStartedAt: notificationStatus.stateStartedAt,
               ...pickHostTurnEnd(notificationStatus),
-              ...(clientOwnedNotification ? { localStateStartedAt } : {})
+              ...(clientOwnedNotification ? { localStateStartedAt } : {}),
+              ...(clientOwnedNotification &&
+                turnCompletedAt !== undefined && {
+                  hostMessage: {
+                    provider: notificationStatus.providerSession?.id,
+                    ...threadMessageIdentity(notificationStatus, notificationStatus.updatedAt, true)
+                  }
+                })
             }
           })
         }

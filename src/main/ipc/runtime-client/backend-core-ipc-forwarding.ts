@@ -1,179 +1,87 @@
-import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import type {
-  AgentStatusClearIpcPayload,
-  AgentStatusIpcPayload
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { admitResourceView } from './backend-resource-view'
+import {
+  BrowserWindow,
+  ipcMain,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type WebContents
+} from 'electron'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  isBackendRuntimeControlInvokeChannel
+} from '../../../shared/backend/backend-control-lane'
+import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
+import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
+import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
-  BACKEND_CORE_IPC_NOTIFY_CHANNELS,
+  BACKEND_RENDERER_NOTIFY_CHANNELS,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   type BackendCoreIpcInvokeChannel,
   type BackendCoreIpcNotifyChannel
 } from '../../../shared/backend/backend-runtime-contract'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type {
-  AgentAwakeLeaseHostMessage,
-  AgentStatusWindowPush
-} from '../../agent-hooks/window/agent-status-window-push'
-import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
-import { recordCoalescedCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
-import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
-import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
-import { mainProcessState as state } from '../../startup/main-process-state'
-import { clearClosedMainWorkingBaselineForPane } from '../../startup/main-window/closed-main-effect-delegate'
-import { sendAgentStatusToFullWindows } from '../../startup/main-window/main-window-agent-status'
+import { coreIpcError } from '#shared/backend/backend-document-ipc'
+import { isRepeatableRead } from './backend-repeatable-reads'
 import {
-  appWindowByKey,
-  appWindowOfKind,
-  focusedFullWindow,
+  isFullAppWindowKind,
   mainWindowWebContents,
   windowOfSender
 } from '../../window/app-window-registry'
-import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
-import * as windowTitleStatus from '../../window/window-title-status'
-import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { isFullTrustRendererSender } from '../renderer-requests/main-renderer-sender-trust'
+import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
+import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
+import { worktreeSenderWindow } from './backend-worktree-visibility'
 
-export type BackendCoreIpcForwarder = { register(): void; dispose(): void }
+export { tagAgentStatusSnapshotForSender }
 
-const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
-
-function maybeBroadcastWslRetry(result: unknown, arg: unknown): void {
-  if (
-    typeof result === 'object' &&
-    result !== null &&
-    'refusedWslDistro' in result &&
-    typeof result.refusedWslDistro === 'string' &&
-    typeof arg === 'object' &&
-    arg !== null &&
-    'repoId' in arg &&
-    typeof arg.repoId === 'string' &&
-    arg.repoId
-  ) {
-    broadcastWhenWslDistroRunning(result.refusedWslDistro, `issue-command:${arg.repoId}`)
-  }
+export type BackendCoreIpcForwarder = {
+  register(): void
+  refreshBunRuntimeStatus(incarnation: string): void
+  dispose(): void
+  invoke(
+    channel: BackendCoreIpcInvokeChannel,
+    event: IpcMainInvokeEvent,
+    args: unknown[]
+  ): Promise<unknown>
+  listRepos(event: IpcMainInvokeEvent): Promise<unknown>
 }
 
-const FULL_WINDOW_AGENT_STATUS_CHANNELS = new Set([
-  'agentStatus:migrationUnsupported',
-  'agentStatus:migrationUnsupportedClear',
-  'agentStatus:legacyWorkerTerminalRecovery',
-  'agentStatus:restartOffersChanged'
+const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
+  BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
+)
+const BUN_RUNTIME_PREFIX = 'app:bunAotRuntime:'
+const FULL_TRUST_IPC_CHANNELS = new Set<string>([
+  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX))
 ])
 
-function resolveOwnerKey(
-  worktreeId: string,
-  connectionId: string | null | undefined,
-  tabId?: string
-) {
-  const ws =
-    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, { connectionId }) ??
-    workspaceIdentityFor(worktreeId, { connectionId })
+function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
+  if (channel.startsWith('worktrees:')) {
+    return worktreeSenderWindow(sender)
+  }
+  const entry = windowOfSender(sender)
+  if (entry?.trust !== 'full' || !isFullAppWindowKind(entry.kind)) {
+    return undefined
+  }
+  const windowId =
+    typeof entry.window.id === 'number' && entry.window.id > 0 ? entry.window.id : undefined
   return {
-    ws,
-    ownerKey: getWindowOwnershipReader() ? ownerOfTab(ws, tabId ?? null) : MAIN_WINDOW_KEY
+    kind: entry.kind,
+    windowKey: entry.windowKey,
+    ...(windowId !== undefined ? { windowId } : {})
   }
 }
 
-/** Tag snapshot rows owned by another live window as `observeOnly` for the requesting window. */
-export function tagAgentStatusSnapshotForSender(
-  entries: AgentStatusIpcPayload[],
-  sender: WebContents | null | undefined
-): AgentStatusIpcPayload[] {
-  const senderWindow = sender ? windowOfSender(sender) : null
-  if (!senderWindow) {
-    return entries
-  }
-  return entries.map((enriched) => {
-    if (!enriched.worktreeId) {
-      return enriched
-    }
-    const { ownerKey } = resolveOwnerKey(enriched.worktreeId, enriched.connectionId, enriched.tabId)
-    const target =
-      appWindowByKey(ownerKey) ?? (ownerKey === MAIN_WINDOW_KEY ? focusedFullWindow() : null)
-    return target && target.webContentsId !== senderWindow.webContentsId
-      ? { ...enriched, observeOnly: true as const }
-      : enriched
-  })
-}
-
-/** Route backend `runtime-ipc.host` agentStatus channels into main's window/title/awake/breadcrumb targets. */
-export function routeAgentStatusHostSend(channel: string, args: unknown[]): boolean {
-  if (channel === 'agentStatus:set') {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend publisher sends typed AgentStatusWindowPush; shape is checked below.
-    const push = args[0] as AgentStatusWindowPush | undefined
-    if (!push || typeof push !== 'object' || !('kind' in push)) {
-      return true
-    }
-    if (push.kind === 'structured' && push.worktreeId && push.paneKey) {
-      const { ws, ownerKey } = resolveOwnerKey(push.worktreeId, push.connectionId, push.tabId)
-      if (getWindowOwnershipReader()?.hasNonMainOwners?.() && ownerKey !== MAIN_WINDOW_KEY) {
-        windowTitleStatus.notifyWindowTitleAgentStatusEvent(push.statusEvent, ws, {
-          secondaryOnly: true
-        })
-      } else {
-        windowTitleStatus.clearWindowTitleAgentStatus(push.paneKey)
-      }
-    } else if (push.kind === 'providerSessionOnly') {
-      const target = push.worktreeId
-        ? appWindowByKey(resolveOwnerKey(push.worktreeId, push.connectionId, push.tabId).ownerKey)
-            ?.window.webContents
-        : null
-      if (target) {
-        target.send('agentStatus:set', push.statusEvent)
-      } else if (!push.worktreeId) {
-        sendToMainWindow('agentStatus:set', push.statusEvent)
-      }
-    } else if (push.kind === 'live') {
-      sendAgentStatusToFullWindows(push.statusEvent, push.worktreeId, push.connectionId)
-      appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', push.statusEvent)
-      if (push.recordBreadcrumb) {
-        const { agentType, state: agentState } = push.recordBreadcrumb
-        recordCoalescedCrashBreadcrumb({
-          name: 'agent_state_changed',
-          data: { agentType, state: agentState },
-          coalesceKey: `agent:${agentType}:${agentState}`,
-          minIntervalMs: 30_000
-        })
-      }
-    }
-    return true
-  }
-  if (channel === 'agentStatus:clear') {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend publisher sends typed clear payloads; fields are checked below.
-    const clear = args[0] as AgentStatusClearIpcPayload | undefined
-    if (clear && typeof clear === 'object') {
-      if ('paneKey' in clear && typeof clear.paneKey === 'string') {
-        clearClosedMainWorkingBaselineForPane(clear.paneKey)
-        windowTitleStatus.clearWindowTitleAgentStatus(clear.paneKey)
-      }
-      sendToAllFullWindows('agentStatus:clear', clear)
-      appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)
-    }
-    return true
-  }
-  if (FULL_WINDOW_AGENT_STATUS_CHANNELS.has(channel)) {
-    sendToAllFullWindows(channel, args[0] ?? {})
-    return true
-  }
-  if (channel === 'agentStatus:awakeLease') {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backend publisher sends typed awake-lease messages over the trusted runtime port.
-    const lease = args[0] as AgentAwakeLeaseHostMessage | undefined
-    if (lease?.op === 'update') {
-      state.agentAwakeService?.updateStatus(lease.paneKey, lease.status)
-    } else if (lease?.op === 'freshness') {
-      state.agentAwakeService?.observeStatusFreshness(lease.status)
-    }
-    return true
-  }
-  return false
-}
-
-/** Forwards Row 7a IPC channels from Electron main to the backend utility process. */
+/** Forwards core desktop IPC channels from Electron main to the backend utility process. */
 export function createBackendCoreIpcForwarder(
   backend: BackendRuntimeControlClient,
   options: {
@@ -182,13 +90,9 @@ export function createBackendCoreIpcForwarder(
     noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
   }
 ): BackendCoreIpcForwarder {
-  const { disconnected, startFailed, unavailableTimeout } = backendRoleMessages('runtime')
-  const unavailableMessages = new Set([
-    disconnected,
-    startFailed,
-    unavailableTimeout,
-    PORT_DISCONNECTED_MESSAGE
-  ])
+  // Undefined until the first request. Null means the window asked during an outage.
+  let runtimeStatusOwner: string | null | undefined
+  const threadViews = new WeakMap<WebContents, Promise<unknown>>()
   const activeControllers = new Set<AbortController>()
 
   const isCurrentRenderer = ({
@@ -205,6 +109,45 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
+    if (FULL_TRUST_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
+      throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
+    }
+    if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
+      return
+    }
+    if (
+      channel === 'telemetry:assignBrowserExtensionsBanner' &&
+      !isTrustedBrowserRenderer(event.sender)
+    ) {
+      return { status: 'not_ready' }
+    }
+    const threadsViewed =
+      channel === 'telemetry:track' && args[0] === 'unified_sidebar_threads_viewed'
+    if (threadsViewed || (channel === 'telemetry:track' && args[0] === 'agent_dashboard_active')) {
+      if (threadsViewed && !isTrustedBrowserRenderer(event.sender)) {
+        return false
+      }
+      const window = BrowserWindow.fromWebContents(event.sender)
+      if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
+        return false
+      }
+    }
+    if (channel === 'workspacePorts:kill') {
+      const request = args[0]
+      // In backend mode the backend's process.pid check only protects itself, not Electron main.
+      if (
+        typeof request === 'object' &&
+        request !== null &&
+        'pid' in request &&
+        request.pid === process.pid
+      ) {
+        return {
+          ok: false,
+          reason: HOST_COPY.workspacePortCannotStopSelf,
+          reasonCode: 'workspacePortCannotStopSelf'
+        }
+      }
+    }
     if (channel === 'gh:reportVisiblePRRefreshCandidates') {
       const incarnation = options.getBackendIncarnation()
       const report = args[0]
@@ -219,23 +162,86 @@ export function createBackendCoreIpcForwarder(
         return false
       }
     }
+    if (!threadsViewed) {
+      return sendInvoke(channel, event, args, UNINTERRUPTED_WRITE_CHANNELS.has(channel))
+    }
+    // A view belongs to the WebContents across navigations, including an outstanding reply.
+    let previous = threadViews.get(event.sender)
+    while (previous) {
+      if ((await previous.catch(() => false)) === true) {
+        return true
+      }
+      if (!isCurrentRenderer(event)) {
+        return false
+      }
+      previous = threadViews.get(event.sender)
+    }
+    const pending = sendInvoke(channel, event, args, true)
+    threadViews.set(event.sender, pending)
+    let recorded = false
+    try {
+      recorded = (await pending) === true
+      return recorded
+    } finally {
+      if (!recorded) {
+        threadViews.delete(event.sender)
+      }
+    }
+  }
+
+  const sendInvoke = async (
+    channel: BackendCoreIpcInvokeChannel,
+    event: IpcMainInvokeEvent,
+    args: unknown[],
+    surviveReload: boolean
+  ): Promise<unknown> => {
+    const resourceView =
+      channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
+    const senderWindow = resolveCoreSenderWindow(event.sender, channel)
+    // A sender can outlive its window registration. Never reuse earlier trust for deletion.
+    if (
+      (channel === 'orcaProfiles:accountDeletionPreview' ||
+        channel === 'orcaProfiles:accountDeletionStart') &&
+      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
+    ) {
+      return {
+        status: 'failed',
+        error: 'unauthorized_sender',
+        ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
+      }
+    }
+    if (channel === 'app:bunAotRuntime:getStatus') {
+      runtimeStatusOwner = options.getBackendIncarnation()
+    }
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)
-    const lifetime = abortWhenRendererGone(event.sender)
+    const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
     const abortCall = (): void => controller.abort()
-    lifetime.signal.addEventListener('abort', abortCall, { once: true })
+    lifetime?.signal.addEventListener('abort', abortCall, { once: true })
     try {
-      const result = await backend.callRuntimeControl(
-        BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-        { channel, args, senderId: event.sender.id },
+      if (channel === 'runtimeEnvironments:retryConnectionsNow') {
+        const { reverifyStartedBrowserWebRtcPolicies } =
+          await import('../../browser/hub/browser-hub-loader')
+        reverifyStartedBrowserWebRtcPolicies()
+      }
+      const send = isRepeatableRead(channel, args)
+        ? backend.readRuntimeControl
+        : backend.callRuntimeControl
+      const result = await send(
+        isBackendRuntimeControlInvokeChannel(channel)
+          ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
+          : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+        {
+          channel,
+          args,
+          senderId: event.sender.id,
+          ...(senderWindow && { senderWindow })
+        },
         controller.signal
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
-      }
-      if (channel === 'hooks:readIssueCommand') {
-        maybeBroadcastWslRetry(result, args[0])
       }
       if (channel === 'agentStatus:getSnapshot' && Array.isArray(result)) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Array.isArray guards it and the getSnapshot handler returns AgentStatusIpcPayload[].
@@ -243,16 +249,14 @@ export function createBackendCoreIpcForwarder(
       }
       return result
     } catch (error) {
-      if (error instanceof Error && unavailableMessages.has(error.message)) {
-        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
-          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
-        })
+      if (resourceView) {
+        return null
       }
-      throw error
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
-      lifetime.signal.removeEventListener('abort', abortCall)
-      lifetime.dispose()
+      lifetime?.signal.removeEventListener('abort', abortCall)
+      lifetime?.dispose()
     }
   }
 
@@ -268,13 +272,22 @@ export function createBackendCoreIpcForwarder(
       return
     }
     options.trackSender(event.sender)
+    const lifetime = channel === 'nativeChat:subscribe' ? abortWhenRendererGone(event.sender) : null
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
-        channel,
-        args,
-        senderId: event.sender.id
-      })
+      .callRuntimeControl(
+        BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+        {
+          channel,
+          args,
+          senderId: event.sender.id
+        },
+        undefined,
+        lifetime ? { waitSignal: lifetime.signal } : undefined
+      )
       .catch(() => {})
+      .finally(() => {
+        lifetime?.dispose()
+      })
   }
 
   const removeHandlers = (): void => {
@@ -282,12 +295,32 @@ export function createBackendCoreIpcForwarder(
     for (const channel of BACKEND_CORE_IPC_INVOKE_CHANNELS) {
       ipcMain.removeHandler(channel)
     }
-    for (const channel of BACKEND_CORE_IPC_NOTIFY_CHANNELS) {
+    for (const channel of BACKEND_RENDERER_NOTIFY_CHANNELS) {
       ipcMain.removeAllListeners(channel)
     }
   }
 
   return {
+    invoke: (channel, event, args) => forwardInvoke(channel, event, args),
+    listRepos: (event) => forwardInvoke('repos:list', event, []),
+    refreshBunRuntimeStatus(incarnation) {
+      if (runtimeStatusOwner === undefined || runtimeStatusOwner === incarnation) {
+        return
+      }
+      runtimeStatusOwner = incarnation
+      void backend
+        .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+          channel: 'app:bunAotRuntime:getStatus',
+          senderId: 0,
+          args: []
+        })
+        .then((status) => {
+          if (options.getBackendIncarnation() === incarnation) {
+            sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
+          }
+        })
+        .catch((error) => console.warn('[runtime] Could not refresh status', error))
+    },
     register(): void {
       removeHandlers()
       ipcMain.handle(PR_REFRESH_BACKEND_INCARNATION, (event) =>
@@ -296,7 +329,7 @@ export function createBackendCoreIpcForwarder(
       for (const channel of BACKEND_CORE_IPC_INVOKE_CHANNELS) {
         ipcMain.handle(channel, (event, ...args: unknown[]) => forwardInvoke(channel, event, args))
       }
-      for (const channel of BACKEND_CORE_IPC_NOTIFY_CHANNELS) {
+      for (const channel of BACKEND_RENDERER_NOTIFY_CHANNELS) {
         ipcMain.on(channel, (event, ...args: unknown[]) => forwardNotify(channel, event, args))
       }
     },

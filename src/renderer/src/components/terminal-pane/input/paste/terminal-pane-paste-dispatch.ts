@@ -1,3 +1,7 @@
+import { useAppStore } from '@/store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
+import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { pasteTerminalText } from './terminal-bracketed-paste'
 import { executeTerminalPastePlan } from './terminal-paste-executor'
@@ -12,6 +16,31 @@ import {
   writeTerminalPastePtyInput,
   writeTerminalPastePtyInputBatch
 } from './terminal-pty-paste-writer'
+
+export function protectedPanePasteOptions(args: {
+  platform: NodeJS.Platform
+  isWindowsClient: boolean
+  worktreeId: string
+  tabId: string
+  leafId: string
+  transport: PtyTransport | undefined
+}): TerminalPasteTextOptions | undefined {
+  const state = useAppStore.getState()
+  return resolveProtectedMultilinePasteOptionsForPane({
+    isWindowsClient: args.isWindowsClient,
+    hostPlatform: resolveTerminalInputHostPlatform({
+      clientPlatform: args.platform,
+      state,
+      statuses: readRuntimeStatuses(),
+      worktreeId: args.worktreeId,
+      transport: args.transport ?? null
+    }),
+    agentStatusByPaneKey: state.agentStatusByPaneKey,
+    paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
+    tabId: args.tabId,
+    leafId: args.leafId
+  })
+}
 
 type PasteTextIntoTerminalPaneArgs = {
   pane: { id: number; leafId: string; terminal: Parameters<typeof pasteTerminalText>[0] }
@@ -30,7 +59,10 @@ type PasteTextIntoTerminalPaneArgs = {
   canContinue: () => boolean
   planOptions?: Pick<
     TerminalPasteTextOptions,
-    'forceBracketedPaste' | 'forceBracketedPasteForMultiline' | 'windowsInputRecordNewline'
+    | 'agentInForeground'
+    | 'forceBracketedPaste'
+    | 'forceBracketedPasteForMultiline'
+    | 'windowsInputRecordNewline'
   >
 }
 
@@ -59,7 +91,10 @@ export async function pasteTextIntoTerminalPane({
   const isHolding = (): boolean => transport?.isHoldingInput?.() === true
   return executeTerminalPastePlan(plan, {
     pasteText: (pasteText, pasteOptions) =>
-      pasteTerminalText(pane.terminal, pasteText, pasteOptions),
+      pasteTerminalText(pane.terminal, pasteText, {
+        ...pasteOptions,
+        agentInForeground: planOptions?.agentInForeground
+      }),
     writePty:
       ptyId !== null && !isHolding()
         ? (data, signal) => writeTerminalPastePtyInput(transport, data, inputKind, signal)
@@ -69,6 +104,7 @@ export async function pasteTextIntoTerminalPane({
         ? (chunks, signal) => writeTerminalPastePtyInputBatch(transport, chunks, inputKind, signal)
         : undefined,
     isTargetCurrent,
-    canContinue: () => canContinue() && !isHolding()
+    canContinue,
+    isHoldingInput: isHolding
   })
 }

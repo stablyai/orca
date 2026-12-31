@@ -1,17 +1,18 @@
+import { gitExecutableBitChange } from './git-executable-bit-change'
 import type { GitStatusEntry } from './git-status-types'
 import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
 import { isAtOrInsideLink } from '../paths/git-shared-link-rows'
 
 /** Parse porcelain v2 incrementally so callers can stop Git at the entry limit instead of buffering output past V8’s string ceiling.
  * Carry partial newline-delimited records between chunks. Defer unmerged u rows to caller resolution (using mW presence), but count them toward the cap. */
-export type BranchMetadata = {
+type BranchMetadata = {
   head?: string
   branch?: string
   upstreamName?: string
   upstreamAheadBehind?: { ahead: number; behind: number }
 }
 
-export type StatusPorcelainRecord =
+type StatusPorcelainRecord =
   | { type: 'entry'; entry: GitStatusEntry }
   | { type: 'unmerged'; line: string }
 
@@ -189,8 +190,10 @@ export class StatusPorcelainParser {
           path,
           status: parseStatusChar(indexStatus),
           area: 'staged',
+          ...(parts[4] !== '100644' ? { indexMode: parts[4] } : {}),
           oldPath,
           indexOid,
+          ...gitExecutableBitChange(parts[3], parts[4]),
           ...submoduleStatusField(parts[2], indexStatus)
         })
       }
@@ -213,7 +216,9 @@ export class StatusPorcelainParser {
         path,
         status: parseStatusChar(indexStatus),
         area: 'staged',
+        ...(parts[4] !== '100644' ? { indexMode: parts[4] } : {}),
         indexOid,
+        ...gitExecutableBitChange(parts[3], parts[4]),
         ...submoduleStatusField(parts[2], indexStatus)
       })
     }

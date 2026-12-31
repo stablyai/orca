@@ -1,23 +1,28 @@
 import React, { useId, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useTranslate } from '@/i18n/use-translate'
-import { Collapse } from '@/components/ui/collapse'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { cn } from '@/lib/class-names'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
-import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
+} from '#shared/execution-host/execution-host'
+import { isRepoHidden } from '#shared/project/catalog/hidden-projects'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { setProjectHidden } from './set-project-hidden'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoDisplayLabelsByPath } from '#shared/repository/appearance/repo-display-labels'
+import { hiddenProjectLabel } from './hidden-project-label'
+import { showHiddenProjectInSidebar } from './set-project-hidden'
+
+function revealFirstProject(list: HTMLUListElement | null): void {
+  list?.firstElementChild?.scrollIntoView({ block: 'nearest' })
+}
 
 function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
   return repos
@@ -29,11 +34,11 @@ function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
 
 const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSurface() {
   const t = useTranslate()
-  // Own language subscription: this memo boundary would otherwise keep the boot language.
-  useTranslation()
   const listId = useId()
   const repos = useUserManagedRepos()
   const hiddenRepos = useMemo(() => selectHiddenRepos(repos), [repos])
+  // Label over every project, so a hidden project keeps its parent folder once its twin is visible too.
+  const repoLabels = useMemo(() => getRepoDisplayLabelsByPath(repos), [repos])
   const [expanded, setExpanded] = useState(false)
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set())
   // Name hosts only when one is not this computer; a local-only list needs no host column.
@@ -54,7 +59,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
 
   const show = async (repo: Repo, key: string): Promise<void> => {
     setPendingKeys((previous) => new Set(previous).add(key))
-    await setProjectHidden([repo], false, repo.displayName)
+    await showHiddenProjectInSidebar(repo)
     setPendingKeys((previous) => {
       const next = new Set(previous)
       next.delete(key)
@@ -63,32 +68,34 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
   }
 
   return (
-    <section
-      data-testid="hidden-projects"
-      className="max-h-[40%] shrink-0 overflow-y-auto border-t border-worktree-sidebar-border px-2 py-1 scrollbar-sleek"
-    >
-      <button
+    <section data-testid="hidden-projects" className="my-0.5 mr-1 shrink-0">
+      <Button
+        variant="ghost-muted-inset"
+        size="xs"
         type="button"
         aria-expanded={expanded}
-        aria-controls={listId}
+        aria-controls={expanded ? listId : undefined}
         onClick={() => setExpanded((value) => !value)}
-        className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-[11px] leading-none text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+        className="flex h-7 w-full min-w-0 justify-start"
       >
-        <span className="min-w-0 truncate">
-          {t('sidebar.hiddenProjects.sectionTitle', 'Hidden projects ({{count}})', {
+        <span className="min-w-0 truncate text-2xs font-normal leading-none">
+          {t('sidebar.hiddenProjects.sectionTitle', 'Hiding {{count}} projects', {
+            defaultValue_one: 'Hiding {{count}} project',
             count: hiddenRepos.length
           })}
         </span>
         <ChevronRight
           className={cn(
-            'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+            'ml-2 mr-1.5 size-3 shrink-0 transition-transform motion-reduce:transition-none',
             expanded && 'rotate-90'
           )}
           aria-hidden="true"
         />
-      </button>
-      <Collapse open={expanded} keepMounted id={listId}>
+      </Button>
+      <Collapse open={expanded}>
         <ul
+          id={listId}
+          ref={revealFirstProject}
           className="flex flex-col pb-1"
           aria-label={t('sidebar.hiddenProjects.listLabel', 'Hidden projects')}
         >
@@ -96,6 +103,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
             // The full row identity: paired-server twins share id and host, differing by SSH target.
             const key = getRepoRowIdentity(repo)
             const hostLabel = hostLabels?.[index]
+            const label = hiddenProjectLabel(repo, repoLabels)
             return (
               <li
                 key={key}
@@ -103,9 +111,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
                 className="group/hidden-project flex h-7 min-w-0 items-center gap-1.5 rounded-md pl-1.5 pr-0.5 transition-colors hover:bg-worktree-sidebar-accent focus-within:bg-worktree-sidebar-accent"
               >
                 <RepoMark repo={repo} size="md" />
-                <span className="min-w-0 flex-1 truncate text-[13px] leading-4">
-                  {repo.displayName}
-                </span>
+                <span className="min-w-0 flex-1 truncate text-[13px] leading-4">{label}</span>
                 {hostLabel ? (
                   <span className="min-w-0 max-w-[40%] shrink truncate text-[10px] leading-none text-muted-foreground">
                     {hostLabel}
@@ -123,13 +129,13 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
                         ? t(
                             'sidebar.hiddenProjects.showOnHostAriaLabel',
                             'Show {{name}} on {{host}} in the sidebar',
-                            { name: repo.displayName, host: hostLabel }
+                            { name: label, host: hostLabel }
                           )
                         : t(
                             'sidebar.hiddenProjects.showAriaLabel',
                             'Show {{name}} in the sidebar',
                             {
-                              name: repo.displayName
+                              name: label
                             }
                           )
                     }

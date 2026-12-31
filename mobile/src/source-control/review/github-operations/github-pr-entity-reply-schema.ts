@@ -1,23 +1,16 @@
-import { normalizePRCheckHeadSha } from '../../../../../src/shared/github/checks/pr-check-head'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import * as z from 'zod'
-import {
-  openEnum,
-  salvagedOptional,
-  salvagingArray
-} from '../../../../../src/shared/validation/zod-salvage'
-import type {
-  GitHubReaction,
-  PRComment
-} from '../../../../../src/shared/github/comments/comment-types'
+import { openEnum, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import type { GitHubReaction, PRComment } from '#shared/github/comments/comment-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFile,
   GitHubPRMergeMethodSettings,
   GitHubPRReviewSummary,
   ProviderCheckSummary
-} from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity } from '../../../../../src/shared/github/repositories/repository-identity'
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 // Require entity identity, salvage malformed list members, and default other fields for unguarded renderers.
 
@@ -169,6 +162,7 @@ const checkSummarySchema = z
     pending: prCount('pending'),
     neutral: prCount('neutral'),
     cancelled: salvagedOptional('cancelled', z.number().int().nonnegative()),
+    actionRequired: salvagedOptional('actionRequired', z.number().int().nonnegative()),
     scope: z.literal('pipeline').optional()
   })
   .transform((summary): ProviderCheckSummary => ({
@@ -183,6 +177,9 @@ const checkSummarySchema = z
       (count) => count !== undefined
     )
       ? { cancelled: summary.cancelled }
+      : {}),
+    ...(summary.actionRequired !== undefined && summary.actionRequired <= (summary.pending ?? 0)
+      ? { actionRequired: summary.actionRequired }
       : {}),
     ...(summary.scope ? { scope: summary.scope } : {})
   }))
@@ -207,11 +204,14 @@ const prCommentSchema = z
     path: prText('path'),
     threadId: prText('threadId'),
     isResolved: prFlag('isResolved'),
+    hiddenReason: prText('hiddenReason'),
     isOutdated: prFlag('isOutdated'),
     side: salvagedOptional('side', z.enum(['LEFT', 'RIGHT'])),
     line: prCount('line'),
     startLine: prCount('startLine'),
     diffHunk: prText('diffHunk'),
+    removedLinesBeforeStart: prCount('removedLinesBeforeStart'),
+    originalDiffHunk: prText('originalDiffHunk'),
     isBot: prFlag('isBot')
   })
   .transform((comment): PRComment => ({
@@ -230,7 +230,12 @@ const prCommentSchema = z
     startLine: comment.startLine,
     // Newer hosts only; absent keeps the comment's shape unchanged for older ones.
     ...(comment.diffHunk ? { diffHunk: comment.diffHunk } : {}),
+    ...(comment.removedLinesBeforeStart
+      ? { removedLinesBeforeStart: comment.removedLinesBeforeStart }
+      : {}),
+    ...(comment.originalDiffHunk ? { originalDiffHunk: comment.originalDiffHunk } : {}),
     ...(comment.side ? { side: comment.side } : {}),
+    ...(comment.hiddenReason ? { hiddenReason: comment.hiddenReason } : {}),
     isBot: comment.isBot
   }))
 

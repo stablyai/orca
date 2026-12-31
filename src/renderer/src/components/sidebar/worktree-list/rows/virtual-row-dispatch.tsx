@@ -1,18 +1,23 @@
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
+import { isLiftedRowKey } from '@/lib/list-interaction/lifted-virtual-rows'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { isWorkspaceItemRow } from '../listing/renderable-rows'
+import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   getStickyHeaderRowProps,
   getWorktreeVirtualRowTransform,
+  HOST_STICKY_PINNED_HEIGHT,
   shouldUseHeaderTopSpacing,
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
@@ -60,15 +65,33 @@ export type WorktreeVirtualRowContext = {
   folderWorkspace: FolderWorkspaceRowContext
   importedWorktreeCardActionState: ReadonlyMap<string, ImportedWorktreeCardActionState>
   newExternalWorktreeInboxActionState: ReadonlyMap<string, NewExternalWorktreesInboxActionState>
-  onShowImportedWorktrees: (projectId: string) => void
-  onKeepImportedWorktreesHidden: (projectId: string) => void
+  onShowImportedWorktrees: (repo: Repo) => void
+  onKeepImportedWorktreesHidden: (repo: Repo) => void
   onOpenWorktreeVisibility: (
     repo: Parameters<SectionHeaderRowContext['projectActions']['onOpenWorktreeVisibility']>[0]
   ) => void
-  onOpenSuppressExternalWorktreeInbox: (projectId: string) => void
+  onOpenSuppressExternalWorktreeInbox: (repo: Repo) => void
   onWorkspaceStatusDragOver: (event: React.DragEvent, status: WorkspaceStatus) => void
   onWorkspaceStatusDragLeave: (event: React.DragEvent) => void
   onWorkspaceStatusDrop: (event: React.DragEvent, status: WorkspaceStatus) => void
+}
+
+const headingReposByRows = new WeakMap<readonly RenderRow[], (Repo | undefined)[]>()
+
+/** For each row, the project copy its heading stands for. */
+function headingRepos(rows: readonly RenderRow[]): (Repo | undefined)[] {
+  let repos = headingReposByRows.get(rows)
+  if (!repos) {
+    let heading: Repo | undefined
+    repos = rows.map((row) => {
+      if (row.type === 'header') {
+        heading = row.repo
+      }
+      return heading
+    })
+    headingReposByRows.set(rows, repos)
+  }
+  return repos
 }
 
 function renderHostHeaderVirtualRow(
@@ -99,9 +122,10 @@ function renderHostHeaderVirtualRow(
         isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
       )}
       {...getStickyHeaderRowProps(
+        vItem,
         isActiveStickyHost,
-        vItem.start,
-        ctx.activeStickyRef.current.hostPush
+        ctx.activeStickyRef.current.hostPush,
+        ctx.activeStickyRef.current.groupIndex === null ? HOST_STICKY_PINNED_HEIGHT : null
       )}
     >
       <HostSectionHeader
@@ -173,7 +197,7 @@ export function renderWorktreeVirtualRow(
       row,
       vItem,
       measureVirtualRowElement: ctx.measureVirtualRowElement,
-      actionState: ctx.newExternalWorktreeInboxActionState.get(row.repo.id),
+      actionState: ctx.newExternalWorktreeInboxActionState.get(getRepoHostIdentity(row.repo)),
       onReview: ctx.onOpenWorktreeVisibility,
       onSuppress: ctx.onOpenSuppressExternalWorktreeInbox
     })
@@ -202,11 +226,9 @@ export function renderWorktreeVirtualRow(
       ? getWorkspaceStatus(row.worktree, ctx.workspaceStatuses)
       : null
   const itemKey = folder ? null : getWorktreeHostIdentity(row.worktree)
-  const guidesInDraggedRange = ctx.hiddenDragRanges.some(
+  const sourceHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => vItem.index >= start && vItem.index <= end
   )
-  const sourceHidden =
-    itemKey !== null && ctx.worktreeDragState.draggingWorktreeId !== null && guidesInDraggedRange
   const itemPreviewOffset =
     (itemKey
       ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
@@ -260,7 +282,7 @@ export function renderWorktreeVirtualRow(
             guides={frame.guides}
             before={frame.before}
             height={vItem.size}
-            hidden={guidesInDraggedRange || familyHidden}
+            hidden={sourceHidden || familyHidden}
           />
         )}
         <div className={cn('relative', sourceHidden && 'pointer-events-none opacity-0')}>
@@ -275,7 +297,8 @@ export function renderWorktreeVirtualRow(
                 ctx.item,
                 row,
                 frame,
-                activeFamily && frame.root === vItem.index
+                activeFamily && frame.root === vItem.index,
+                headingRepos(ctx.renderRows)[vItem.index]
               )}
         </div>
       </div>
@@ -284,7 +307,7 @@ export function renderWorktreeVirtualRow(
 }
 
 /** Paint one continuous backdrop per visible active family so virtual row boundaries never show seams. */
-export function renderActiveFamilyBackdrops(
+function renderActiveFamilyBackdrops(
   ctx: WorktreeVirtualRowContext,
   virtualItems: readonly VirtualItem[]
 ): React.JSX.Element[] | null {
@@ -307,7 +330,7 @@ export function renderActiveFamilyBackdrops(
       if (vItem.index > rootFrame.end) {
         break
       }
-      if (!first) {
+      if (!first && !isLiftedRowKey(vItem.key)) {
         first = vItem
       }
       last = vItem
@@ -330,11 +353,16 @@ export function renderActiveFamilyBackdrops(
           )
         : 0) ?? 0
     const familyVariant =
-      rootRow.type === 'item' &&
-      isActiveSidebarWorkspace(rootRow.worktree, {
-        worktreeId: ctx.item.activeWorktreeId,
-        hostId: ctx.item.activeWorkspaceExecutionHostId
-      })
+      isWorkspaceItemRow(rootRow) &&
+      isActiveSidebarWorkspace(
+        rootRow.type === 'item'
+          ? rootRow.worktree
+          : folderWorkspaceToWorktree(rootRow.folderWorkspace),
+        {
+          worktreeId: ctx.item.activeWorktreeId,
+          hostId: ctx.item.activeWorkspaceExecutionHostId
+        }
+      )
         ? ctx.item.getActiveSurfaceVariant(rootRow)
         : 'primary'
     backdrops.push(
@@ -374,7 +402,9 @@ export function renderWorktreeVirtualRows(
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]
-        return row ? renderWorktreeVirtualRow(ctx, row, vItem, t) : null
+        return row && !isLiftedRowKey(vItem.key)
+          ? renderWorktreeVirtualRow(ctx, row, vItem, t)
+          : null
       })}
     </>
   )

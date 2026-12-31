@@ -1,9 +1,15 @@
-import { prepareRendererForAppRestart } from '../../../../shared/app-lifecycle/shutdown/renderer-restart-preparation'
-import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { prepareRendererForAppRestart } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
+import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_APP_RESTART_STARTED_EVENT
-} from '../../../../shared/updater/updater-renderer-events'
+} from '#shared/updater/updater-renderer-events'
+import {
+  isKnownDynamicImportFailure,
+  markChunkRestartAttempted,
+  readChunkRestartGuardState,
+  recordReloadBreadcrumb
+} from './lazy-chunk-recovery-guards'
 
 // Bare reloads are vetoed by dirty tabs; restart preparation backs them up first.
 
@@ -20,14 +26,14 @@ export type LazyChunkRecoveryReloadOutcome =
 /** Only an ownership-aware request can be withdrawn: its last requester left during preparation. */
 export type LazyChunkRecoveryAttemptOutcome = LazyChunkRecoveryReloadOutcome | 'recovery-withdrawn'
 
-export type LazyChunkRecoveryHooks = {
+type LazyChunkRecoveryHooks = {
   onBundleReplaced?: () => void
   /** Called right before invoking restart() once replacement and ownership are confirmed; return false to suppress. */
   beforeRestart?: () => boolean
 }
 
 // Paired-web hosts may veto navigation without emitting the Electron signal.
-export const RELOAD_SETTLE_GRACE_MS = 10_000
+const RELOAD_SETTLE_GRACE_MS = 10_000
 
 type RefusedNavigationWait = {
   outcome: Promise<'unload-vetoed' | 'never-landed'>
@@ -57,7 +63,7 @@ function waitForRefusedNavigation(win: Window): RefusedNavigationWait {
 }
 
 // Paired web answers false and a main without the handler rejects; both keep the reload path.
-export async function isInstalledBundleReplaced(win: Window = window): Promise<boolean> {
+async function isInstalledBundleReplaced(win: Window = window): Promise<boolean> {
   try {
     return (await win.api?.app?.isInstalledBundleReplaced?.()) === true
   } catch {
@@ -66,7 +72,7 @@ export async function isInstalledBundleReplaced(win: Window = window): Promise<b
 }
 
 // A reload would boot the newly installed renderer against this old main process and never mount.
-export async function requestInstalledBundleRestart(
+async function requestInstalledBundleRestart(
   win: Window,
   canRecover?: () => boolean,
   hooks?: Pick<LazyChunkRecoveryHooks, 'beforeRestart'>
@@ -160,4 +166,90 @@ export async function requestLazyChunkRecoveryReload(
       win.dispatchEvent(new Event(ORCA_APP_RESTART_ABORTED_EVENT))
     }
   }
+}
+
+type InFlightRestartResult = {
+  outcome: LazyChunkRecoveryAttemptOutcome | 'not-replaced'
+  bundleReplaced: boolean
+}
+
+let inFlightRestart: Promise<InFlightRestartResult> | null = null
+
+export function waitForInFlightRecovery<T>(pending: Promise<T>): Promise<T | 'wait-expired'> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<'wait-expired'>((resolve) => {
+    timer = setTimeout(() => resolve('wait-expired'), RELOAD_SETTLE_GRACE_MS)
+  })
+  return Promise.race([pending, expired]).finally(() => clearTimeout(timer))
+}
+
+export async function isBundleReplacedForFailureContainment(lastError: unknown): Promise<boolean> {
+  return (
+    typeof window !== 'undefined' &&
+    !isKnownDynamicImportFailure(lastError) &&
+    (await isInstalledBundleReplaced(window))
+  )
+}
+
+export function claimRestartAttempt(onClaimed?: () => void): boolean {
+  if (readChunkRestartGuardState() !== 'available' || !markChunkRestartAttempted()) {
+    return false
+  }
+  onClaimed?.()
+  return true
+}
+
+export async function recoverWithRestartWhenReloadExhausted(
+  lastError: unknown,
+  reloadKey: string,
+  failureMessage: string,
+  canRecover?: () => boolean
+): Promise<'retry' | boolean> {
+  const pendingRestart = inFlightRestart
+  if (pendingRestart) {
+    const settled = await waitForInFlightRecovery(pendingRestart)
+    if (
+      settled !== 'wait-expired' &&
+      settled.outcome === 'recovery-withdrawn' &&
+      canRecover?.() !== false
+    ) {
+      return 'retry'
+    }
+    if (settled === 'wait-expired') {
+      recordReloadBreadcrumb('lazy_chunk_reload_vetoed', reloadKey, failureMessage, settled)
+      return isBundleReplacedForFailureContainment(lastError)
+    }
+    return settled.bundleReplaced
+  }
+
+  if (readChunkRestartGuardState() !== 'available') {
+    return isBundleReplacedForFailureContainment(lastError)
+  }
+
+  let settleInFlightRestart: (result: InFlightRestartResult) => void = () => undefined
+  inFlightRestart = new Promise((resolve) => {
+    settleInFlightRestart = resolve
+  })
+  let bundleReplaced = false
+  let outcome: InFlightRestartResult['outcome'] = 'not-replaced'
+  try {
+    bundleReplaced = await isInstalledBundleReplaced(window)
+    if (bundleReplaced) {
+      let markedRestartAttempt = false
+      outcome = await requestInstalledBundleRestart(window, canRecover, {
+        beforeRestart: () =>
+          claimRestartAttempt(() => {
+            markedRestartAttempt = true
+            recordReloadBreadcrumb('lazy_chunk_reload', reloadKey, failureMessage)
+          })
+      })
+      if (markedRestartAttempt) {
+        recordReloadBreadcrumb('lazy_chunk_reload_vetoed', reloadKey, failureMessage, outcome)
+      }
+    }
+  } finally {
+    inFlightRestart = null
+    settleInFlightRestart({ outcome, bundleReplaced })
+  }
+  return bundleReplaced
 }

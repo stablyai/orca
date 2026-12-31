@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -5,24 +6,23 @@ import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { useLocalHostRename, useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { Translate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings, type HostSettings } from './host-settings-read'
-import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings } from './host-settings-read'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
   resolveHostOwnedSetting,
   type HostOwnedSettingKey,
   type HostOwnedSettings
-} from '../../../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 
 /** `unsupported`: an older host that neither reports nor accepts the setting. */
 export type HostSetting<V> =
@@ -31,30 +31,28 @@ export type HostSetting<V> =
   | { state: 'error' }
   | { state: 'ready'; value: V }
 
-/** What settings.get/update answer with: this host's client-visible settings. */
-export type HostSettingsReply = Partial<GlobalSettings> & {
-  hostNotifications?: Partial<HostNotificationSettings>
-}
-
 /** Reads one value from a server's settings and writes updates back. `read` must be stable and
  *  returns undefined for an older host; settings.update is strict, so such a host would refuse the write. */
 export function useServerSettingValue<T>(args: {
   environmentId: string | null
+  connectionEpoch?: string
   read: (settings: HostSettingsReply) => T | undefined
   updateFailedMessage: string
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
-  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
+  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<boolean>
   retry: () => void
 } {
-  const { environmentId, read, updateFailedMessage } = args
+  const { environmentId, connectionEpoch, read, updateFailedMessage } = args
   const pairingRevision = useSyncExternalStore(
     onRuntimeEnvironmentRevisionsPublished,
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined)
   )
-  const ownerKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : null
+  const ownerKey = environmentId
+    ? `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
+    : null
   const [remote, setRemote] = useState<{
     ownerKey: string
     confirmed: HostSetting<T>
@@ -127,7 +125,7 @@ export function useServerSettingValue<T>(args: {
     }
     let current = true
     // A read already under way may predate the failed write, so its re-read waits for a newer answer.
-    const read = readHostSettings(environmentId, retrying || rereading)
+    const read = readHostSettings(environmentId, retrying || rereading, connectionEpoch)
     void read.result.then(
       (result) => {
         if (current && loaded === generation.current) {
@@ -145,7 +143,16 @@ export function useServerSettingValue<T>(args: {
       current = false
       read.release()
     }
-  }, [environmentId, ownerKey, settle, failRead, attempt, rereads, regainedContact])
+  }, [
+    environmentId,
+    connectionEpoch,
+    ownerKey,
+    settle,
+    failRead,
+    attempt,
+    rereads,
+    regainedContact
+  ])
 
   const selected = remote?.ownerKey === ownerKey ? remote : null
   return {
@@ -156,7 +163,7 @@ export function useServerSettingValue<T>(args: {
     retry,
     update: async (updates, shown, onFailure) => {
       if (!environmentId || !ownerKey) {
-        return
+        return false
       }
       const written = ++generation.current
       if (shown !== undefined) {
@@ -167,7 +174,7 @@ export function useServerSettingValue<T>(args: {
         }))
       }
       try {
-        const result = await callRuntimeRpc<HostSettings>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'settings.update',
           updates,
@@ -179,6 +186,7 @@ export function useServerSettingValue<T>(args: {
         if (written === generation.current) {
           settle(ownerKey, result.settings)
         }
+        return true
       } catch (error) {
         // Text rows write per keystroke; one toast per host.
         toast.error(updateFailedMessage, {
@@ -192,6 +200,7 @@ export function useServerSettingValue<T>(args: {
           owedReread.current = { ownerKey, written }
           setRereads((count) => count + 1)
         }
+        return false
       }
     }
   }
@@ -199,13 +208,9 @@ export function useServerSettingValue<T>(args: {
 
 /** The picked host's name, or this computer's. */
 export function useSettingsHostLabel(owner: RuntimeClientTarget): string {
-  const environmentId = owner.kind === 'environment' ? owner.environmentId : null
-  const hostName = useAppStateValue((state) =>
-    environmentId
-      ? state.runtimeEnvironments.find((entry) => entry.id === environmentId)?.name
-      : null
-  )
-  return hostName ?? getLocalExecutionHostLabel()
+  const hostName = useSavedHostName(owner.kind === 'environment' ? owner.environmentId : null)
+  const localRename = useLocalHostRename()
+  return (owner.kind === 'environment' ? hostName : localRename) ?? getLocalExecutionHostLabel()
 }
 
 /** Reads and writes one setting on the host that owns it: this app's settings, or a server's. */
@@ -222,7 +227,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
-  update: (value: HostOwnedSettings[K]) => Promise<void>
+  update: (value: HostOwnedSettings[K]) => Promise<boolean>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -249,14 +254,16 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
       update: async (value) => {
         try {
           await updateLocalSettings({ [settingKey]: value })
+          return true
         } catch (error) {
           toast.error(updateFailedMessage, { description: errorMessage(error) })
+          return false
         }
       }
     }
   }
   if (gone) {
-    return { setting: { state: 'error' }, readOnly: false, update: async () => {} }
+    return { setting: { state: 'error' }, readOnly: false, update: async () => false }
   }
   const reported = remote.setting
   return {

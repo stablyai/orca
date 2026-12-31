@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { PortalContainerContext } from '../../ui/portal-container-context'
-import { base } from '../bot-connectors-host-fixture'
+import { base } from '../connectors/bot-connectors-host-fixture'
 import { BotTelegramSetupDialog } from './BotTelegramSetupDialog'
 import type { TelegramSetupStep } from './telegram-setup-step'
 

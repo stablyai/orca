@@ -3,21 +3,25 @@
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import {
   automaticSwitchMovedToSentence,
   automaticSwitchNoteClientMessageId
-} from '../../../shared/agent-session/journal/automatic-switch-note'
+} from '#shared/agent-session/journal/automatic-switch-note'
+import { usageLimitModelFamily } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip
 } from '../../providers/accounts/automatic-switch-adapter'
 import {
   automaticAccountSwitchOnwardMovedText,
   automaticAccountSwitchOnwardStoppedText,
-  automaticAccountSwitchReasonText
+  automaticAccountSwitchReasonText,
+  translateAutomaticSwitchText,
+  type AutomaticAccountSwitchSkipReason
 } from '../../providers/accounts/automatic-switch-reason'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from './host/structured-agent-session-provider-child'
@@ -35,6 +39,39 @@ export async function writeStructuredAgentSessionOrcaNote(
     fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   })
+}
+
+/** The reason a cut stays put, naming the model when it hit that model's own limit. */
+function reasonText(
+  reason: AutomaticAccountSwitchSkipReason,
+  label: string,
+  profiles: { from: string; to: string } | undefined,
+  cut: AutomaticAccountSwitchCut
+): string {
+  if (reason !== 'all-cooling-down' || cut.cut.window !== 'weeklyModel') {
+    return automaticAccountSwitchReasonText(reason, label, profiles)
+  }
+  const model = usageLimitModelFamily(cut.record?.options?.model)
+  return model
+    ? translateAutomaticSwitchText(
+        'accounts.automaticSwitchReason.allCoolingDownModel',
+        'All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.',
+        { agent: label, model }
+      )
+    : translateAutomaticSwitchText(
+        'accounts.automaticSwitchReason.allCoolingDownUnnamedModel',
+        "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
+        { agent: label }
+      )
+}
+
+function shouldExplainSkip({ cut, reason, onwardFrom }: AutomaticAccountSwitchSkip): boolean {
+  return !(
+    cut.cut.switchOnly ||
+    cut.onward?.cause === 'prediction-denied' ||
+    cut.onward?.cause === 'model-unavailable' ||
+    (cut.onward && !onwardFrom && reason === 'no-other-account')
+  )
 }
 
 /** Writes one Orca switch notice per cut identity, revising in place only when text changes. */
@@ -100,31 +137,37 @@ export function createAutomaticSwitchNoteWriter(
     ): Promise<boolean> => {
       if (!('reasons' in result)) {
         const text =
-          result.movedFrom && result.movedTo
+          result.movedFrom &&
+          result.movedTo &&
+          (result.onwardCause ?? 'signed-out') === 'signed-out'
             ? automaticAccountSwitchOnwardMovedText(result.movedFrom, result.movedTo)
             : result.movedTo
               ? automaticSwitchMovedToSentence(result.movedTo)
               : `Switched this host to the next ${label} account automatically.`
         for (const cut of result.handled?.length ? result.handled : [result]) {
           if (isOpen(cut.id)) {
-            const key = noteKey(cut.id, cut.cut, result.hop)
-            if (await write(cut.id, cut.cut, text, result.hop)) {
+            const hop = result.handledHops
+              ? result.handledHops.get(automaticSwitchCutIdentity(cut.id, cut.cut))
+              : result.hop
+            const key = noteKey(cut.id, cut.cut, hop)
+            if (await write(cut.id, cut.cut, text, hop)) {
               pendingMoved.delete(key)
             } else {
               pendingMoved.set(key, {
                 id: cut.id,
                 cut: cut.cut,
                 text,
-                ...(result.hop !== undefined ? { hop: result.hop } : {})
+                ...(hop !== undefined ? { hop } : {})
               })
             }
           }
         }
-        for (const { cut, reason, onwardFrom, hop, profiles } of result.skippedReasons ?? []) {
-          if (canWriteReason(cut)) {
+        for (const skip of result.skippedReasons ?? []) {
+          const { cut, reason, onwardFrom, hop, profiles } = skip
+          if (canWriteReason(cut) && shouldExplainSkip(skip)) {
             const text = onwardFrom
               ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-              : automaticAccountSwitchReasonText(reason, label, profiles)
+              : reasonText(reason, label, profiles, cut)
             const wrote = await write(cut.id, cut.cut, text, hop)
             if (onwardFrom || reason === 'stays-on-profile') {
               const key = noteKey(cut.id, cut.cut, hop)
@@ -145,11 +188,12 @@ export function createAutomaticSwitchNoteWriter(
       }
       // A cut still waiting has no reason yet, so the sweep must not back off from it.
       let ok = !result.deferred?.length
-      for (const { cut, reason, onwardFrom, hop, profiles } of result.reasons) {
-        if (canWriteReason(cut)) {
+      for (const skip of result.reasons) {
+        const { cut, reason, onwardFrom, hop, profiles } = skip
+        if (canWriteReason(cut) && shouldExplainSkip(skip)) {
           const text = onwardFrom
             ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-            : automaticAccountSwitchReasonText(reason, label, profiles)
+            : reasonText(reason, label, profiles, cut)
           const wrote = await write(cut.id, cut.cut, text, hop)
           if (onwardFrom || reason === 'stays-on-profile') {
             const key = noteKey(cut.id, cut.cut, hop)

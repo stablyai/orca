@@ -2,8 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
 
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import {
   diffCounts,
   formatCountBaseline,
@@ -16,7 +17,7 @@ import {
 // Ratchet layout writers downward: main Store/session-partition writes and renderer layout/selection keys/spreads.
 // Exclude existing-entry content updates; shorthand counts only in store writes, and deleted symbols stay compiler-owned.
 
-// Partition fields of the saved workspace session (census class 1).
+// Partition fields of the saved workspace session.
 const SESSION_PARTITION_FIELDS = [
   'tabsByWorktree',
   'terminalLayoutsByTabId',
@@ -39,7 +40,7 @@ const SESSION_PARTITION_FIELDS = [
   'browserUrlHistory'
 ]
 const SESSION_FIELDS = ['workspaceSession', 'workspaceSessionsByHostId']
-// Tab and pane-layout fields edited in place inside a partition (census class 1, third search).
+// Tab and pane-layout fields edited in place inside a partition.
 const SESSION_TAB_FIELDS = [
   'ptyId',
   'ptyIdsByLeafId',
@@ -49,7 +50,7 @@ const SESSION_TAB_FIELDS = [
   'activeLeafId'
 ]
 
-// Window layout fields of acceptance 1 and the per-view selection fields (census class 2).
+// Window layout fields and the per-view selection fields.
 const RENDERER_LAYOUT_FIELDS = new Set([
   'tabsByWorktree',
   'terminalLayoutsByTabId',
@@ -135,12 +136,10 @@ export const RATCHETS = [
     keyedFields: RENDERER_LAYOUT_FIELDS,
     // Mapping existing entries preserves membership/order; treat draft/status/URL edits as content only.
     entryContentFields: new Set(['openFiles', 'browserTabsByWorktree']),
-    // The three writers the plan allows: applyFromRuntime, the frozen mirror's store patch and
-    // the frozen setters for remote-server workspaces.
+    // The two writers the plan allows: applyFromRuntime and the frozen mirror's store patch.
     allowed: (rel) =>
       rel === 'src/renderer/src/store/workspace-layout/workspace-layout-cache.ts' ||
-      rel === 'src/renderer/src/runtime/web-session-tabs-sync/snapshots/store-patch.ts' ||
-      rel.startsWith('src/renderer/src/runtime/remote-workspace-frozen/'),
+      rel === 'src/renderer/src/runtime/web-session-tabs-sync/snapshots/store-patch.ts',
     header: [
       '# Renderer writes of the window layout and per-view selection fields, per file: assignments,',
       '# deletes, object keys and string keys (computed-key writes). Same-name copies are reads.',
@@ -158,12 +157,19 @@ export function isScannedPath(rel) {
   )
 }
 
-const ASSIGNMENT_OPERATORS = new Set([
-  ts.SyntaxKind.EqualsToken,
-  ts.SyntaxKind.QuestionQuestionEqualsToken,
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken
-])
+let ts
+let assignmentOperators
+function ensureTypeScript() {
+  if (!ts) {
+    ts = getTypeScript()
+    assignmentOperators = new Set([
+      ts.SyntaxKind.EqualsToken,
+      ts.SyntaxKind.QuestionQuestionEqualsToken,
+      ts.SyntaxKind.BarBarEqualsToken,
+      ts.SyntaxKind.AmpersandAmpersandEqualsToken
+    ])
+  }
+}
 
 /** A string-literal key; a variable key (`exitCodes[ptyId]`) names no field. */
 function literalKey(node) {
@@ -350,12 +356,31 @@ function isSeamFieldNameConstant(literal) {
   )
 }
 
+// Only exempt the key argument of a typed read. A string in its selector can still feed a write.
+function isSubscriptionField(literal) {
+  const fields = ts.isArrayLiteralExpression(literal.parent)
+  const argument = fields ? literal.parent : literal
+  const call = argument.parent
+  if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) {
+    return false
+  }
+  const hook = call.expression.text
+  const index = hook.endsWith('When') ? 1 : 0
+  return (
+    call.arguments[index] === argument &&
+    (fields
+      ? /^(?:useAppStoreFields(?:When)?|subscribeAppStoreKeys)$/.test(hook)
+      : /^(?:useAppStoreKey(?:When)?|(?:use|subscribe)AppStoreEntry)$/.test(hook))
+  )
+}
+
 /** Layout writes in one file under one ratchet's rules. */
 export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
   const names = [...ratchet.writerNames, ...ratchet.assignedFields]
   if (!names.some((name) => sourceText.includes(name))) {
     return 0
   }
+  ensureTypeScript()
   const sourceFile = ts.createSourceFile(
     fileName,
     sourceText,
@@ -374,7 +399,7 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
       count += 1
     } else if (
       ts.isBinaryExpression(node) &&
-      ASSIGNMENT_OPERATORS.has(node.operatorToken.kind) &&
+      assignmentOperators.has(node.operatorToken.kind) &&
       targetedField(node.left, ratchet.assignedFields) !== null
     ) {
       const field = targetedField(node.left, ratchet.assignedFields)
@@ -424,7 +449,8 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
         node.parent.expression.name.text === 'hasOwn'
       ) &&
       !ts.isLiteralTypeNode(node.parent) &&
-      !isSeamFieldNameConstant(node)
+      !isSeamFieldNameConstant(node) &&
+      !isSubscriptionField(node)
     ) {
       count += 1
     }
@@ -435,20 +461,24 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
 }
 
 export function collectCurrentCounts(ratchet, root = process.cwd()) {
-  const counts = new Map()
   const needles = [...ratchet.writerNames, ...ratchet.assignedFields]
-  for (const [rel, text] of readTrackedSourcesMatching(
+  const sources = readTrackedSourcesMatching(
     root,
     [ratchet.scanRoot],
     needles,
     (file) => isScannedPath(file) && !ratchet.allowed(file)
-  )) {
-    const found = countLayoutWrites(text, ratchet, rel)
-    if (found > 0) {
-      counts.set(rel, found)
-    }
-  }
-  return counts
+  )
+  return countPerFileCached(
+    root,
+    {
+      name: 'layout-writer-counts',
+      entry: import.meta.filename,
+      packages: ['typescript-api'],
+      rule: ratchet.id
+    },
+    sources,
+    (text, file) => countLayoutWrites(text, ratchet, file)
+  )
 }
 
 const ADVICE =

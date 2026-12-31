@@ -2,25 +2,27 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   ProjectHostSetupExistingFolderArgs,
   ProjectHostSetupResult
-} from '../../../../shared/project/project-types'
+} from '#shared/project/project-types'
 import {
   getEphemeralVmRecipeResultCheckoutMode,
   getEphemeralVmRecipeResultProjectRoot
-} from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import type { EphemeralVmRecipeResultWarning } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRecipeResultWarning } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY
-} from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
-export type PrepareEphemeralVmWorkspaceTargetArgs = {
+type PrepareEphemeralVmWorkspaceTargetArgs = {
   repoId: string
   recipeId: string
   projectId: string
@@ -28,12 +30,13 @@ export type PrepareEphemeralVmWorkspaceTargetArgs = {
   branch?: string
   ref?: string
   provisionId?: string
+  approvedRecipeHash?: string
   setupExistingFolder: (
     args: ProjectHostSetupExistingFolderArgs
   ) => Promise<ProjectHostSetupResult | null>
 }
 
-export type PrepareEphemeralVmWorkspaceTargetResult =
+type PrepareEphemeralVmWorkspaceTargetResult =
   | {
       ok: true
       setup: ProjectHostSetupResult
@@ -47,6 +50,7 @@ export type PrepareEphemeralVmWorkspaceTargetResult =
   | {
       ok: false
       error: string
+      errorCode?: string
       stderr: string
     }
 
@@ -60,10 +64,16 @@ export async function prepareEphemeralVmWorkspaceTarget(
     workspaceName: args.workspaceName,
     ...(args.branch ? { branch: args.branch } : {}),
     ...(args.ref ? { ref: args.ref } : {}),
-    ...(args.provisionId ? { provisionId: args.provisionId } : {})
+    ...(args.provisionId ? { provisionId: args.provisionId } : {}),
+    ...(args.approvedRecipeHash ? { approvedRecipeHash: args.approvedRecipeHash } : {})
   })
   if (!provisioned.ok) {
-    return { ok: false, error: ephemeralVmErrorText(provisioned), stderr: provisioned.stderr }
+    return {
+      ok: false,
+      error: ephemeralVmErrorText(provisioned),
+      ...(provisioned.errorCode ? { errorCode: provisioned.errorCode } : {}),
+      stderr: provisioned.stderr
+    }
   }
 
   const checkoutMode = getEphemeralVmRecipeResultCheckoutMode(provisioned.runtime.recipeResult)
@@ -102,7 +112,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
       await cleanupProvisionedRuntime(provisioned.runtime.id)
       return {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: readIpcErrorDetail(error) ?? String(error),
         stderr: provisioned.stderr
       }
     }
@@ -119,7 +129,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
     await cleanupProvisionedRuntime(provisioned.runtime.id)
     return {
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       stderr: provisioned.stderr
     }
   }

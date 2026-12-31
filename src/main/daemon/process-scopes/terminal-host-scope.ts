@@ -1,4 +1,4 @@
-import { spawnProcess } from '@orca/process-host'
+import { runProcess, spawnProcess } from '@orca/process-host'
 import { randomBytes } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,11 +8,14 @@ import {
   cgroupPathFromProc,
   scopeUnitFromCgroupPath
 } from './daemon-cgroup-scope'
+import { systemctlEnv } from './daemon-scope-death-watch'
 
-export const TERMINAL_HOST_SCOPE_UNIT_PREFIX = 'orca-terminal-host-'
-export const TERMINAL_HOST_OWNER_FILE_NAME = 'pty-host-v1.owner'
+const TERMINAL_HOST_SCOPE_UNIT_PREFIX = 'orca-terminal-host-'
+const TERMINAL_HOST_OWNER_FILE_NAME = 'pty-host-v2.owner'
+// Two TimeoutStopSec=5s phases (the host's terminal slice, then the host scope) plus headroom.
+const ORPHANED_HOST_STOP_TIMEOUT_MS = 12_000
 
-export const terminalHostScopeUnitName = (id: string): string =>
+const terminalHostScopeUnitName = (id: string): string =>
   `${TERMINAL_HOST_SCOPE_UNIT_PREFIX}${id.replace(/[^A-Za-z0-9:_.-]/g, '-')}.scope`
 
 export const terminalHostOwnerFilePath = (runtimeDir: string): string =>
@@ -74,16 +77,13 @@ export async function readProcessCgroup(pid: number, procRoot = '/proc'): Promis
   }
 }
 
-export async function readProcessScopeUnit(
-  pid: number,
-  procRoot = '/proc'
-): Promise<string | null> {
+async function readProcessScopeUnit(pid: number, procRoot = '/proc'): Promise<string | null> {
   const cgroup = await readProcessCgroup(pid, procRoot)
   const path = cgroup === null ? null : cgroupPathFromProc(cgroup)
   return path ? scopeUnitFromCgroupPath(path) : null
 }
 
-export async function readTerminalHostOwnerFile(
+async function readTerminalHostOwnerFile(
   ownerFilePath: string
 ): Promise<{ ownerScope: string; hostScope: string } | null> {
   try {
@@ -126,7 +126,7 @@ export async function writeTerminalHostOwnerFile(
   }
 }
 
-export async function unlinkTerminalHostOwnerIfOwned(
+async function unlinkTerminalHostOwnerIfOwned(
   ownerFilePath: string,
   ownerScope: string
 ): Promise<void> {
@@ -153,13 +153,11 @@ function stopScopeNonBlocking(
   hostScope: string,
   log: (event: string, details?: Record<string, unknown>) => void
 ): void {
-  const env = { ...process.env }
-  delete env.DBUS_SESSION_BUS_ADDRESS
   try {
     const child = spawnProcess({
       program: 'systemctl',
       args: ['--user', '--no-block', 'stop', hostScope],
-      env,
+      env: systemctlEnv(),
       detached: true,
       stdio: 'ignore'
     })
@@ -283,6 +281,34 @@ export function createTerminalHostScopeController(deps: {
           }
         })
       return chain
+    },
+    /**
+     * Another daemon's record names this host: its death-watch stops it, so replace it rather than adopt it.
+     * Only reached with no controller attached; a live owner's host rejects our hello first.
+     */
+    retireOrphanedHost: async (hostPid: number, shutdownHost: () => Promise<void>) => {
+      const owner = deps.ownerFilePath ? await readTerminalHostOwnerFile(deps.ownerFilePath) : null
+      if (!owner || owner.ownerScope === ownerKey || !isDaemonScopeUnit(owner.ownerScope)) {
+        return false
+      }
+      const hostScope = await (deps.readScopeUnit ?? readProcessScopeUnit)(hostPid)
+      if (owner.hostScope !== hostScope) {
+        return false
+      }
+      deps.log('terminal-host-orphan-retire', { hostScope, ownerScope: owner.ownerScope })
+      await shutdownHost()
+      // Joins the death-watch's stop job; returns once systemd has emptied the host scope.
+      await runProcess({
+        program: 'systemctl',
+        args: ['--user', 'stop', hostScope],
+        env: systemctlEnv(),
+        stdio: 'ignore',
+        timeoutMs: ORPHANED_HOST_STOP_TIMEOUT_MS
+      }).catch(() => null)
+      if (!(await isProcessDeadOrZombie(hostPid))) {
+        throw new Error(`orphaned terminal host ${hostScope} is still running`)
+      }
+      return true
     },
     isOwnedByAnotherDaemon: async (): Promise<boolean> => {
       if (!ownerKey || !deps.ownerFilePath) {

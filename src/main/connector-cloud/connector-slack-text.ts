@@ -1,14 +1,23 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { botItemQuestionLine, botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import { botItemCommentImages } from '#shared/bots/items/bot-items'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import {
+  CONNECTOR_ITEM_ASK_LIMITS,
+  type ConnectorItemAskContent,
+  type ConnectorItemAskOption,
+  type ConnectorItemAskQuestion
+} from '#shared/connector-item-ask-contract'
 import {
   SLACK_CARD_LIMITS,
   type SlackCard,
   type SlackCardBlock
-} from '../../shared/connector-slack-card'
-import type { ConnectorReview } from '../../shared/connector-review-contract'
-import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
-import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
+} from '#shared/connector-slack-card'
+import type { ConnectorReview } from '#shared/connector-review-contract'
+import { isRefOf, slackChannelIdOf } from '#shared/connector-place-names'
+import { redactLocalPaths } from '#shared/connectors/slack-local-paths'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const isSlackConversation = (conversation: { source: string } | null | undefined): boolean =>
   conversation?.source === 'slack'
@@ -164,7 +173,7 @@ export function slackBotPostBody<T extends { text: string; channelId?: string; r
   return slack ? { ...body, text: redactLocalPaths(body.text) } : body
 }
 
-// Verbs only Slack has; any other verb is Slack's only when its place is a Slack place by its form.
+// Verbs the cloud takes for Slack only; any other verb is Slack's only when its place is a Slack place by its form.
 const SLACK_ONLY_VERBS: ReadonlySet<string> = new Set(['canvas', 'list', 'pin', 'scheduled'])
 
 /** Whether an action's words go to Slack, from what the host knows: the woken conversation for a
@@ -191,4 +200,83 @@ export function actionGoesToSlack(input: {
     ref.startsWith('@') ||
     slackChannelIdOf(ref) !== ref
   )
+}
+
+export type SlackItemAskSanitizeResult =
+  | { ok: true; title: string; content: ConnectorItemAskContent }
+  | {
+      ok: false
+      reason:
+        | 'empty_title'
+        | 'empty_content'
+        | 'indistinguishable_options'
+        | 'indistinguishable_prompts'
+        | 'invalid_shape'
+    }
+
+const L = CONNECTOR_ITEM_ASK_LIMITS
+const distinct = (items: readonly string[]) => new Set(items).size === items.length
+const cleanField = (s: string, max: number) => redactLocalPaths(s).trim().slice(0, max).trim()
+
+/** Redacts local paths and trims an item-ask card title to the wire length limit. */
+const sanitizeSlackItemAskTitle = (title: string): string => cleanField(title, L.maxTitleChars)
+
+/** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
+ *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */
+export function sanitizeSlackItemAskPayload(input: {
+  title: string
+  questionData: Record<string, unknown>
+}): SlackItemAskSanitizeResult {
+  const title = sanitizeSlackItemAskTitle(input.title)
+  if (!title) {
+    return { ok: false, reason: 'empty_title' }
+  }
+  const shape = botItemQuestionShape(input.questionData)
+  if (shape.decisions.length > 0) {
+    if (shape.decisions.length > L.maxQuestions) {
+      return { ok: false, reason: 'invalid_shape' }
+    }
+    const questions: ConnectorItemAskQuestion[] = []
+    for (const d of shape.decisions) {
+      const prompt = redactLocalPaths(d.question).trim()
+      if (!prompt || prompt.length > L.maxPromptChars || d.replies.length > L.maxOptions) {
+        return { ok: false, reason: 'invalid_shape' }
+      }
+      const options: ConnectorItemAskOption[] = []
+      for (const r of d.replies) {
+        const label = redactLocalPaths(r.label).trim()
+        if (!label || label.length > L.maxOptionLabelChars) {
+          return { ok: false, reason: 'invalid_shape' }
+        }
+        const detail =
+          typeof r.detail === 'string' ? cleanField(r.detail, L.maxOptionDetailChars) : ''
+        const rawLabelLength = Math.min(L.maxOptionLabelChars, Math.max(1, r.label.trim().length))
+        options.push({ label, ...(detail ? { detail } : {}), rawLabelLength })
+      }
+      if (!distinct(options.map((o) => o.label))) {
+        return { ok: false, reason: 'indistinguishable_options' }
+      }
+      const rec = d.replies.findIndex((r) => r.recommended)
+      const headLength = Math.min(L.maxPromptChars, botItemQuestionLine(d.question).length)
+      questions.push({
+        prompt,
+        headLength,
+        options,
+        ...(rec !== -1 && rec < options.length ? { recommended: rec } : {}),
+        ...(d.multi ? { multi: true } : {})
+      })
+    }
+    return distinct(questions.map((q) => q.prompt))
+      ? { ok: true, title, content: { mode: 'structured', questions } }
+      : { ok: false, reason: 'indistinguishable_prompts' }
+  }
+  const raw = typeof input.questionData.text === 'string' ? input.questionData.text : ''
+  const text = redactLocalPaths(
+    stripSentImagePromptMarkers(raw, botItemCommentImages(input.questionData).length)
+  ).trim()
+  return !text
+    ? { ok: false, reason: 'empty_content' }
+    : text.length > L.maxTextChars
+      ? { ok: false, reason: 'invalid_shape' }
+      : { ok: true, title, content: { mode: 'prose', text } }
 }

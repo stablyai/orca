@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { Globe, Loader2 } from 'lucide-react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
@@ -14,34 +14,38 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import type {
   BrowserCertificateFailure,
-  BrowserCertificateProceedResult,
   BrowserPage as BrowserPageState
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
-import { resolveRemoteFailureExternalUrl } from '../../../../../shared/browser/navigation/browser-url'
-import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
-import type { BrowserScreencastPointer } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { resolveRemoteFailureExternalUrl } from '#shared/browser/navigation/browser-url'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastPointer } from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   getRemoteBrowserFrameCursor,
   getRemoteBrowserFrameStyle
-} from './remote-browser-frame-style'
+} from './stream/remote-browser-frame-style'
+import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { RemoteBrowserLinkStatusBubble } from './remote-browser-link-status-bubble'
 import BrowserFind from '../assemble-chrome/find/BrowserFind'
 import type { RemoteBrowserPageFind } from './use-remote-browser-page-find'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import { ReopenBrowserPageOnServerButton } from '../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
-import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
+import { RemoteBrowserNewTabPage } from '../new-tab/remote-browser-new-tab-page'
 import {
   shouldShowRemoteBrowserNewTabPage,
   useRemoteBrowserPendingInitialOpen
-} from './remote-browser-initial-open'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
 import {
   canReconnectRemoteBrowserStream,
+  remoteBrowserStreamNotice,
   type RemoteBrowserStreamStatus
-} from './remote-browser-stream-status'
+} from './stream/remote-browser-stream-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
+import type {
+  RemoteBrowserPaneNotice,
+  RemoteBrowserRuntimeTarget
+} from './remote-browser-page-input-model'
 import type { RemoteBrowserKeyboardProxyHandlers } from './remote-browser-page-input-params'
 import { useWorkspaceDocPageFileDrop } from '../navigate/browser-page-workspace-file-drop'
 import {
@@ -50,7 +54,14 @@ import {
 } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
 import { RemoteBrowserPageDriverOverlay } from './remote-browser-page-driver-overlay'
-import type { RemoteBrowserPageDriver } from './use-remote-browser-stream-viewer-state'
+import type { RemoteBrowserPageDriver } from './stream/use-remote-browser-stream-viewer-state'
+
+function visibleBrowserError(
+  pane: RemoteBrowserPaneNotice | null,
+  stream: string | null
+): string | null {
+  return pane?.kind === 'direct' ? pane.text : (stream ?? pane?.text ?? null)
+}
 
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
@@ -69,7 +80,7 @@ export function RemoteBrowserPageViewport({
   markupActive,
   onMarkupPortalContainerChange,
   browserTab,
-  remoteError,
+  paneNotice,
   streamStatus,
   certificateFailure,
   remotePageHandle,
@@ -110,7 +121,7 @@ export function RemoteBrowserPageViewport({
   markupActive: boolean
   onMarkupPortalContainerChange: (container: HTMLDivElement | null) => void
   browserTab: BrowserPageState
-  remoteError: string | null
+  paneNotice: RemoteBrowserPaneNotice | null
   streamStatus: RemoteBrowserStreamStatus
   certificateFailure: BrowserCertificateFailure | null
   remotePageHandle: RemoteBrowserPageHandle | null
@@ -133,13 +144,20 @@ export function RemoteBrowserPageViewport({
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const teammateDevice = useAnswersAsTeammateDevice(
+    remotePageHandle?.environmentId ?? activeRuntimeEnvironmentId
+  )
+  const remoteError = visibleBrowserError(
+    paneNotice,
+    remoteBrowserStreamNotice(streamStatus, teammateDevice)
+  )
   // Why: runtimes predating browser.certificate-trust.v1 can't honor a proceed request, so hide "Proceed Anyway" until support is advertised.
   const remoteCertificateTrustSupported = useRuntimeEnvironmentCapability(
     certificateFailure?.challengeId ? remotePageHandle?.environmentId : null,
     BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY
   )
   const getAgentCursorHost = useCallback(() => remoteViewportRef.current, [remoteViewportRef])
-  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost)
+  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost, isActive)
   const fileDrop = useWorkspaceDocPageFileDrop(browserTab.id, worktreeId, remoteViewportRef)
 
   // Transfer viewport focus to the first frame's keyboard proxy, which owns remote key input.
@@ -221,11 +239,10 @@ export function RemoteBrowserPageViewport({
             // Keys and paste reach the page through the proxy, so the phone's lock and Draw take its focus too.
             inert={phoneDriven || markupActive}
             style={remoteImageStyle}
-            className="absolute top-0 left-0 max-w-none bg-white outline-none"
+            className="absolute top-0 left-0 max-w-none bg-white outline-none select-none"
             onPointerDown={handleRemotePointerDown}
             onPointerMove={handleRemotePointerMove}
             onPointerLeave={handleRemotePointerMove}
-            onPointerCancel={handleRemotePointerMove}
             onPointerUp={handleRemotePointerUp}
             onContextMenu={handleRemoteContextMenu}
             // Keyboard focus belongs to the proxy, so a Tab or a focus call on the frame lands there.
@@ -264,12 +281,14 @@ export function RemoteBrowserPageViewport({
                 ? t('auto.components.browser.pane.BrowserPane.b313a7275b', 'Opening remote browser')
                 : t('auto.components.browser.pane.BrowserPane.572046436a', 'Remote browser')}
             </div>
-            <div className="text-xs leading-5 text-muted-foreground">
-              {t(
-                'auto.components.browser.pane.BrowserPane.bbe8f15e83',
-                'This pane is rendered from the active runtime server.'
-              )}
-            </div>
+            {!teammateDevice && (
+              <div className="text-xs leading-5 text-muted-foreground">
+                {t(
+                  'auto.components.browser.pane.BrowserPane.bbe8f15e83',
+                  'This pane is rendered from the active runtime server.'
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -282,9 +301,12 @@ export function RemoteBrowserPageViewport({
         )}
         style={remoteFrameStyle}
       />
-      {showNewTabPage ? (
-        <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
-      ) : null}
+      <RemoteBrowserNewTabPage
+        browserPageId={browserTab.id}
+        blank={showNewTabPage}
+        worktreeId={worktreeId}
+        onOpenUrl={onNavigateToUrl}
+      />
       {annotateOverlays}
       <RemoteBrowserLinkStatusBubble
         browserPageId={browserTab.id}
@@ -318,7 +340,7 @@ export function RemoteBrowserPageViewport({
               return { ok: false, reason: 'missing' }
             }
             onBeforeProceedCertificate()
-            return callRuntimeRpc<BrowserCertificateProceedResult>(
+            return callRuntimeRpc(
               target,
               'browser.certificate.proceed',
               {
@@ -342,8 +364,10 @@ export function RemoteBrowserPageViewport({
         >
           <span>{remoteError}</span>
           {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here.
-              A relayed WSL host's page streams from its paired machine, and the host can't place one itself. */}
+              A relayed WSL host's page streams from its paired machine, and the host can't place one itself.
+              A teammate's page never opens on the host. */}
           {remotePageHandle?.placement?.kind === 'client' &&
+          !teammateDevice &&
           !parseRelayedWslHostEnvironmentId(remotePageHandle.environmentId) ? (
             <ReopenBrowserPageOnServerButton
               browserPageId={browserTab.id}

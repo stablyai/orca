@@ -1,5 +1,5 @@
 import type { SessionWriteOutcome } from './desktop-relay-write-plan'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isKeyedSessionInput,
   KEYED_OUTPUT_FIELDS,
@@ -12,10 +12,10 @@ import {
   seedAcknowledgedHostBaseline,
   type DrawnChatLabelPatch
 } from './workspace-session-acknowledged-entries-diff'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
-import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
 import type { HostSessionRouting } from './workspace-session-host-persistence'
 
 export type WorkspaceSessionEntriesDiff = {
@@ -287,6 +287,18 @@ export class AcknowledgedWorkspaceSessionEntries {
     if (affectedFields.length > 0) {
       this.invalidateSettlement(affectedFields)
     }
+  }
+
+  /** Whether main did not keep what this window last sent for the field (or one key of it). */
+  isUnkept(field: string, hostId?: ExecutionHostId, key?: string): boolean {
+    return [...this.unsettled].some(([host, fields]) => {
+      const keys = fields.get(field)
+      return (
+        (hostId === undefined || host === hostId) &&
+        keys !== undefined &&
+        (key === undefined ? keys.size > 0 : keys.has(key))
+      )
+    })
   }
 
   /** Seed a host's baseline from what main returned on `session:get` so the first post-hydration save diffs instead of sending whole fields. */

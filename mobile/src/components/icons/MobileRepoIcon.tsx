@@ -16,7 +16,6 @@ import {
   Palette,
   Rocket,
   Server,
-  // `Shapes` is lucide's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
   Sparkles,
   SquareTerminal,
@@ -31,7 +30,7 @@ import { radii } from '../../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 // Match desktop repo-icon picker’s lucide glyphs so mobile project headers retain chosen icons.
-const REPO_LUCIDE_ICONS: Record<string, LucideIcon> = {
+export const REPO_LUCIDE_ICONS: Record<string, LucideIcon> = {
   Folder,
   Code2,
   SquareTerminal,
@@ -98,6 +97,7 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
             }
           ]}
           numberOfLines={1}
+          allowFontScaling={false}
         >
           {repoIcon.text}
         </Text>
@@ -105,7 +105,11 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
     )
   }
   if (repoIcon?.type === 'emoji') {
-    return <Text style={[styles.emoji, { fontSize: size }]}>{repoIcon.emoji}</Text>
+    return (
+      <Text style={[styles.emoji, { fontSize: size }]} allowFontScaling={false}>
+        {repoIcon.emoji}
+      </Text>
+    )
   }
   const Icon = (repoIcon?.type === 'lucide' && REPO_LUCIDE_ICONS[repoIcon.name]) || Folder
   return (

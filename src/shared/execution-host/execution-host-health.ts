@@ -1,5 +1,4 @@
 import type { SshConnectionStatus } from '../remote-runtime/ssh/ssh-types'
-import type { RuntimeHostBlockedReason } from '../remote-runtime/host-status/runtime-host-status'
 import type { EphemeralVmRuntimeStatus } from '../remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 
 export type ExecutionHostHealth =
@@ -29,6 +28,8 @@ export type EphemeralVmHostLifecycle = {
   status: EphemeralVmRuntimeStatus
   /** A resume is in flight for this VM (the record only flips once it finishes). */
   waking: boolean
+  /** When the VM record last changed; pre-transition available snapshots do not override it. */
+  updatedAt?: number
 }
 
 /** An SSH host's health; a target with no lifecycle state has never connected. */
@@ -87,40 +88,5 @@ export function getExecutionHostVmStateHealth(state: ExecutionHostVmState): Exec
     case 'resume_failed':
     case 'provision_failed':
       return 'error'
-  }
-}
-
-export function getExecutionHostHealthLabel(
-  health: ExecutionHostHealth,
-  blockedReason?: RuntimeHostBlockedReason,
-  vmState?: ExecutionHostVmState
-): string {
-  switch (health) {
-    case 'local':
-      return 'Local'
-    case 'available':
-      return 'Connected'
-    case 'connecting':
-      return 'Connecting'
-    case 'blocked':
-      return blockedReason === 'access-revoked'
-        ? 'Re-pair needed'
-        : blockedReason === 'server-replaced'
-          ? 'Different server'
-          : 'Update needed'
-    case 'disconnected':
-      return 'Disconnected'
-    case 'error':
-      return vmState === 'resume_failed'
-        ? 'Resume failed'
-        : vmState === 'provision_failed'
-          ? 'Setup failed'
-          : 'Needs attention'
-    case 'provisioning':
-      return 'Provisioning'
-    case 'suspended':
-      return 'Suspended'
-    case 'waking':
-      return 'Waking'
   }
 }

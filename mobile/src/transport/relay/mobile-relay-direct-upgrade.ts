@@ -1,9 +1,9 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import type {
   DeviceCredentialInstalled,
   MobileRelayEndpoint,
   PairingGetEndpointsResult
-} from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { RelayRoutingHostRemovedError, setRelayRouting } from '../../host-catalog/host-store'
 import {
   MobileRelayCredentialBundleSchema,
@@ -56,7 +56,7 @@ export async function upgradeDirectMobileRelay(args: {
     writeBundle: writeMobileRelayCredentialBundle,
     setRelayRouting,
     deleteBundle: deleteMobileRelayCredentialBundle,
-    randomBytes: ExpoCrypto.getRandomBytes,
+    randomBytes: randomSecureBytes,
     ...args.dependencies
   }
   let journal = await dependencies.readJournal(args.host.id)

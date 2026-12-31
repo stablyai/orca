@@ -1,20 +1,21 @@
-import { useTranslation } from 'react-i18next'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotAutomation } from '@/components/bots/bot-automation-open'
-import { useBotForChat } from '@/components/bots/bot-workspace'
-import { useBotActivity } from '@/components/bots/use-bot-activity'
+import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
+  sentPostLine,
   type AutomationResultNote
-} from '../../../../../shared/bots/bot-automation-result-note'
+} from '#shared/bots/automations/bot-automation-result-note'
 import {
+  automationResultMark,
   automationRowMark,
   type AutomationRowMark
-} from '../../../../../shared/automations/automation-chat-row'
+} from '#shared/automations/automation-chat-row'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { useAutomationRunWording } from './automation-run-wording'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
@@ -33,7 +34,7 @@ function useResultMark(note: AutomationResultNote): AutomationRowMark {
   if (row) {
     return automationRowMark(row.automation)
   }
-  return note.trigger === 'schedule' ? 'schedule' : 'event'
+  return automationResultMark(note)
 }
 
 /** An automation run's result in its bot's Chat, as its row; opens into the result. */
@@ -46,20 +47,20 @@ export function NativeChatAutomationResultRow({
   cleared?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const owner = useNativeChatVisualOwner()
   const { say } = useAutomationRunWording(NO_RULES)
   const { open, setOpen } = useNativeChatDisclosure(`automation-result:${note.runId}`, false)
   const finished = note.outcome === 'finished'
+  const sentHere = note.outcome === 'sentHere'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
   const status = finished ? say('finished') : say('couldNotFinish')
   return (
     <NativeChatAutomationRowFrame
       mark={useResultMark(note)}
-      lead={label}
-      name={note.automationName}
-      status={status}
-      failed={!finished}
+      lead={sentHere ? note.automationName : label}
+      name={sentHere ? sentPostLine(note) : note.automationName}
+      status={sentHere ? null : status}
+      failed={note.outcome === 'couldNotFinish'}
       timestamp={note.at}
       open={open}
       onToggle={() => setOpen(!open)}
@@ -71,34 +72,38 @@ export function NativeChatAutomationResultRow({
           renderCodeBlock={NativeChatCodeBlock}
           className="text-sm text-card-foreground"
         />
-        <p className={`${ROW_NOTE} mt-2`}>
-          {note.readWith !== undefined
-            ? t('components.native-chat.automationResult.read', COPY.read, {
-                name: note.botName
-              })
-            : cleared
-              ? t('components.native-chat.automationResult.cleared', COPY.cleared, {
+        {note.untold ? null : (
+          <p className={`${ROW_NOTE} mt-2`}>
+            {note.readWith !== undefined
+              ? t('components.native-chat.automationResult.read', COPY.read, {
                   name: note.botName
                 })
-              : t('components.native-chat.automationResult.notRead', COPY.notRead, {
-                  name: note.botName
-                })}
-        </p>
-        <div className="mt-2">
-          <button
-            type="button"
-            className={RUN_LINK_BUTTON}
-            onClick={() =>
-              openBotAutomation(
-                getRuntimeTargetHostId(owner?.target ?? { kind: 'local' }),
-                note.automationId,
-                note.runId
-              )
-            }
-          >
-            {t('components.native-chat.automationResult.openRun', COPY.openRun)}
-          </button>
-        </div>
+              : cleared
+                ? t('components.native-chat.automationResult.cleared', COPY.cleared, {
+                    name: note.botName
+                  })
+                : t('components.native-chat.automationResult.notRead', COPY.notRead, {
+                    name: note.botName
+                  })}
+          </p>
+        )}
+        {sentHere ? null : (
+          <div className="mt-2">
+            <button
+              type="button"
+              className={RUN_LINK_BUTTON}
+              onClick={() =>
+                openBotAutomation(
+                  getRuntimeTargetHostId(owner?.target ?? { kind: 'local' }),
+                  note.automationId,
+                  note.runId
+                )
+              }
+            >
+              {t('components.native-chat.automationResult.openRun', COPY.openRun)}
+            </button>
+          </div>
+        )}
       </>
     </NativeChatAutomationRowFrame>
   )

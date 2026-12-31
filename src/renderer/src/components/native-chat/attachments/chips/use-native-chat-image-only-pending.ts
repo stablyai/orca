@@ -19,10 +19,6 @@ export async function settleNativeChatImageOnlyPending<T>(
   }
 }
 
-export function nativeChatImageOnlyPendingCountForTests(): number {
-  return imageOnly.size
-}
-
 /** Settles a pending chip, dropping an image-only one when the message box takes no images (read
  *  as it is now), so it never becomes an @path reference in the words. */
 export function useNativeChatImageOnlyResolve(

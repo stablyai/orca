@@ -1,3 +1,4 @@
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
@@ -6,14 +7,15 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import * as saved from '../../profile-save-domains'
-import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/session-owner-removal'
-import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
+import {
+  workspaceSessionPartitionIdsFor,
+  type WorkspaceSessionOwnerRemovalOptions
+} from '../../restoring-sessions/session-owner-removal'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   type SessionHostPartitionOperations,
-  hasPersistedWorkspaceSession,
-  partitionOwnsWorktreeTabs,
-  removeWorkspaceSessionOwnersInPartition
+  partitionOwnsWorktreeTabs
 } from '../workspace-sessions/session-host-partitions'
 import { removeWorktreeMetadataForTargets } from '../worktree-metadata/worktree-identity-metadata'
 
@@ -26,7 +28,8 @@ export function removeWorktreeMetaRowsBatch(
   runtime: Pick<StoreRuntimeState, 'state'>,
   scheduling: WriteSchedulingOperations,
   sessions: SessionHostPartitionOperations,
-  targets: readonly WorktreeMetadataRemovalTarget[]
+  targets: readonly WorktreeMetadataRemovalTarget[],
+  options: Pick<WorkspaceSessionOwnerRemovalOptions, 'keepsUnsavedTexts'> = {}
 ): void {
   if (targets.length === 0) {
     return
@@ -54,7 +57,7 @@ export function removeWorktreeMetaRowsBatch(
     // Do not materialize partitions: that would fence sibling worktrees the host never persisted.
     for (const partition of workspaceSessionPartitionIdsFor(worktreeId, owner)) {
       if (
-        !hasPersistedWorkspaceSession(sessions, partition) ||
+        !sessions.hasPersistedWorkspaceSession(partition) ||
         // Local can hold remote spill data; preserve it while another owner may use this ID.
         (preservesSameIdSessionOwner && partition !== ownerPartition)
       ) {
@@ -83,6 +86,8 @@ export function removeWorktreeMetaRowsBatch(
     }
   }
 
+  // Removing session owners can notify readers before the metadata save.
+  invalidateWorktreeMetaStructureIndex(state.worktreeMeta)
   // Match legacy deletion scope; surviving hosts retain their identity rows.
   removeWorktreeMetadataForTargets(state, targets)
 
@@ -108,7 +113,8 @@ export function removeWorktreeMetaRowsBatch(
         fencedKeys.add(worktreeId)
       }
     }
-    removeWorkspaceSessionOwnersInPartition(sessions, ownerKeys, partition, {
+    sessions.removeWorkspaceSessionOwnersInPartition(partition, ownerKeys, {
+      ...options,
       advanceTerminalTopologyRevision: (id) => fencedKeys.has(id)
     })
   }
@@ -119,7 +125,7 @@ export function removeWorktreeMetaRowsBatch(
   )
 
   // Session partitions were already scheduled with scoped workspace sets above.
-  scheduleSave(scheduling, saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+  scheduling.scheduleSave(saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
     removedWorktreeMetaIds: new Set(targets.map((target) => target.worktreeId))
   })
 }

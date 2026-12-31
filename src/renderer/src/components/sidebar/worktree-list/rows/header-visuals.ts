@@ -2,13 +2,10 @@ import { AppWindow, CircleX, FolderTree, List, Pin } from 'lucide-react'
 import type React from 'react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { PRGroupKey } from '../../../../../../shared/workspace-view/workspace-pr-groups'
-import type { SidebarHeaderIcon } from '../../../../../../shared/sidebar-list/row-types'
-import {
-  OTHER_WINDOWS_GROUP_KEY,
-  PINNED_GROUP_KEY
-} from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
+import type { PRGroupKey } from '#shared/workspace-view/workspace-pr-groups'
+import type { SidebarHeaderIcon } from '#shared/sidebar-list/row-types'
+import { OTHER_WINDOWS_GROUP_KEY, PINNED_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
 import {
   ConductorDoneIcon,
   ConductorProgressIcon,
@@ -83,7 +80,7 @@ const OTHER_WINDOWS_GROUP_META = {
   icon: AppWindow
 } as const
 
-type SidebarHeaderVisual = {
+export type SidebarHeaderVisual = {
   icon: React.ComponentType<{ className?: string }>
   tone: string
   /** Set for headers the builder leaves unnamed: Pinned, All and the PR lanes. */

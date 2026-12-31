@@ -1,3 +1,9 @@
+import { agentChatPermissionModeCopy } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { readAgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import {
+  childHasResetLaunchOptions,
+  commandInputs
+} from '../options/structured-agent-session-launch-reset'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionHostDeps,
@@ -22,7 +28,8 @@ import { applyStructuredAgentSessionPermissionPick } from '../options/structured
 import {
   canFirstStartAutoFallBack,
   lowerFirstStartAutoToAsk,
-  recordHandshakeAutoFallback
+  recordHandshakeAutoFallback,
+  recordPermissionFallbackNotice
 } from './structured-agent-session-refused-auto-fallback'
 import { AgentSessionStartFailure } from './structured-agent-session-start-failure'
 import {
@@ -55,10 +62,7 @@ export type StructuredAgentSessionProviderStartedContext = {
 
 /** A failure is the adapter's verdict on required provider work or on this child ending before it
  *  was ready, or Orca refusing what the open answered; `stale` retires only this owner. */
-export type StructuredAgentSessionProviderStartedOutcome =
-  | 'ready'
-  | 'stale'
-  | AgentSessionStartFailure
+type StructuredAgentSessionProviderStartedOutcome = 'ready' | 'stale' | AgentSessionStartFailure
 
 export async function settleStructuredAgentSessionProviderStarted(
   context: StructuredAgentSessionProviderStartedContext,
@@ -124,6 +128,7 @@ function settleReady(
         return ending ?? 'stale'
       }
       local.started = true
+      const fallback = event.permissionFallback
       const fallbackOutcome =
         event.permissionFallback === 'ask' &&
         canFirstStartAutoFallBack(context.deps, event.sessionId)
@@ -147,6 +152,27 @@ function settleReady(
         return refusedStart()
       }
       signal?.throwIfAborted()
+      if (fallback && fallback !== 'ask' && current.permissionPickedAtFence !== child.fence) {
+        const { sessionId, fence } = event
+        const { store, logger } = context.deps
+        const record = store.getRecord(sessionId)
+        if (record?.permissionMode === fallback.from) {
+          const label = agentChatPermissionModeCopy(record.provider, fallback.to).label
+          const saved = await recordPermissionFallbackNotice(
+            current,
+            `This imported conversation keeps its existing permission mode (${label}).`,
+            `adopted-permission:${event.acquisitionGeneration}`,
+            fence,
+            logger,
+            sessionId,
+            store.conversationReceipts.permission(sessionId, fence, fallback.to, context.now())
+          )
+          if (!saved) {
+            return refusedStart()
+          }
+        }
+      }
+      signal?.throwIfAborted()
       // The writes succeeded; a death meanwhile is still this start's outcome.
       const endedWhileWriting = ended()
       if (endedWhileWriting) {
@@ -154,7 +180,7 @@ function settleReady(
       }
       if (
         !context.runtimeState.startupAttempts.onClock(event.sessionId, child) ||
-        !markProviderChildStarted(current, child, event.permissionFallback)
+        !markProviderChildStarted(current, child, fallback === 'ask' ? fallback : fallback?.to)
       ) {
         return 'stale'
       }
@@ -173,7 +199,12 @@ function settleReady(
       )
       const sourceChild = current.child
       context.runtimeState.startupAttempts.ready(event.sessionId, child)
-      noteStructuredAgentSessionRuntimeOptions(current.child, event.reportedOptions, true)
+      noteStructuredAgentSessionRuntimeOptions(
+        current.child,
+        event.reportedOptions,
+        true,
+        event.steering
+      )
       context.publishStatus?.(event.sessionId)
       await noteStructuredAgentSessionReportedOptions(
         context,
@@ -183,6 +214,10 @@ function settleReady(
       )
       // A pick saved while the child started wasn't handed to it; it goes ahead of queued sends.
       if (sourceChild?.permissionMode !== undefined) {
+        const unless =
+          event.startupPermissionMode === 'unconfirmed'
+            ? undefined
+            : (event.startupPermissionMode ?? sourceChild.permissionMode)
         applyStructuredAgentSessionPermissionPick(
           context,
           {
@@ -191,7 +226,7 @@ function settleReady(
             publish: () => context.publishStatus?.(event.sessionId),
             logger: context.deps.logger
           },
-          sourceChild.permissionMode
+          unless
         )
       }
       void context.wakeDelivery(event.sessionId)
@@ -209,7 +244,8 @@ function settleReady(
           event.catalogListing,
           () =>
             context.sessions.get(event.sessionId)?.child === sourceChild &&
-            sourceChild?.catalogSource?.() !== false
+            sourceChild?.catalogSource?.() !== false,
+          sourceChild?.catalogSource
         )
       }
       context.publishStatus?.(event.sessionId)
@@ -230,6 +266,62 @@ export function noteStructuredAgentSessionProviderStarted(
   }
 }
 
+function saveCommandSelection(
+  context: StructuredAgentSessionProviderStartedContext,
+  child: NonNullable<StructuredAgentSessionHostSession['child']>,
+  { sessionId, fence }: StructuredAgentSessionOptionsReportedEvent,
+  change: NonNullable<StructuredAgentSessionOptionsReportedEvent['commandSelection']>
+): Promise<void> {
+  return context
+    .serialize(sessionId, async () => {
+      const { store } = context.deps
+      // A turn can fill an unset effort while the command is saving. Recheck the same guards once.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const input = commandInputs.get(child)
+        const previous = input?.saved ?? change.previous
+        const saved = store.getRecord(sessionId)?.options
+        if (
+          context.sessions.get(sessionId)?.child !== child ||
+          child.close ||
+          childHasResetLaunchOptions(child) ||
+          !input ||
+          (input.clientMessageId !== change.clientMessageId &&
+            !input.earlier?.includes(change.clientMessageId)) ||
+          !saved?.model ||
+          saved.model !== previous.model ||
+          ('effort' in change.previous &&
+            saved.effort !== undefined &&
+            saved.effort !== previous.effort)
+        ) {
+          return
+        }
+        const options = { ...saved, ...change.next }
+        if (options.model === saved.model && options.effort === saved.effort) {
+          return
+        }
+        const { options: written } = await store.replaceSessionOptions({
+          sessionId,
+          fence,
+          expectedOptions: saved,
+          options,
+          ...(options.model !== saved.model ? { pendingModelChange: null } : {}),
+          now: context.now()
+        })
+        if (written && written.model === options.model && written.effort === options.effort) {
+          input.saved = written
+          return
+        }
+      }
+    })
+    .catch((error: unknown) => {
+      context.deps.logger.warn('saving the model reported by a command failed', {
+        scope: 'command-selection',
+        sessionId,
+        error
+      })
+    })
+}
+
 export async function settleStructuredAgentSessionOptionsReported(
   context: StructuredAgentSessionProviderStartedContext,
   event: StructuredAgentSessionOptionsReportedEvent
@@ -241,7 +333,12 @@ export async function settleStructuredAgentSessionOptionsReported(
   ) {
     return
   }
-  noteStructuredAgentSessionRuntimeOptions(child, event.reportedOptions)
+  noteStructuredAgentSessionRuntimeOptions(child, event.reportedOptions, false, event.steering)
+  const change = event.commandSelection
+  const saving =
+    change && child.phase === 'ready' && readAgentSessionExecutionOptions(change.next)
+      ? saveCommandSelection(context, child, event, change)
+      : undefined
   if (child.phase === 'starting') {
     const readiness = context.runtimeState.startupAttempts.readiness(event.sessionId, {
       generation: event.acquisitionGeneration,
@@ -254,15 +351,24 @@ export async function settleStructuredAgentSessionOptionsReported(
   if (context.sessions.get(event.sessionId)?.child !== child) {
     return
   }
-  context.publishStatus?.(event.sessionId)
+  if (!saving) {
+    context.publishStatus?.(event.sessionId)
+  }
+  // Queue reports in arrival order, before a slow command save can let a later frame pass.
+  if (event.catalogListing) {
+    void saveStructuredAgentSessionStartReadbackListing(context, event, event.catalogListing)
+  }
   await noteStructuredAgentSessionReportedOptions(
     context,
     event.sessionId,
     event.fence,
     event.reportedOptions
   )
-  if (event.catalogListing) {
-    void saveStructuredAgentSessionStartReadbackListing(context, event, event.catalogListing)
+  if (saving) {
+    await saving
+    if (context.sessions.get(event.sessionId)?.child === child) {
+      context.publishStatus?.(event.sessionId)
+    }
   }
   return undefined
 }

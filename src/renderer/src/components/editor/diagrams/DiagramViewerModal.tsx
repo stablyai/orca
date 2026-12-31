@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
-import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
-import { svgMarkupDataUri } from '../../../../../shared/file-preview/svg-document'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
+import { svgMarkupDataUri } from '#shared/file-preview/svg-document'
 import { PanZoomImageDialog } from '../document-images/PanZoomImageDialog'
 import { appStoreActions } from '@/store/actions'
 
@@ -24,7 +24,7 @@ function readSvgImage(svg: string): { xml: string; size: PanZoomSize } | null {
 
 export default function DiagramViewerModal(): React.JSX.Element {
   const t = useTranslate()
-  const modalData = useAppStore((s) => s.modalData)
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const svg = typeof modalData.svg === 'string' ? modalData.svg : ''
   const background = typeof modalData.background === 'string' ? modalData.background : undefined

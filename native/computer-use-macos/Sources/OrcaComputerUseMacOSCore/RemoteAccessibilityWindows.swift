@@ -26,7 +26,7 @@ public enum RemoteAccessibilityWindows {
             let status = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
             // Why: an app that stops answering would otherwise cost the AX timeout for every remaining id.
             if status == .cannotComplete { break }
-            guard status == .success, role as? String == kAXWindowRole as String,
+            guard status == .success, AccessibilityWindowRole.isWindow(element, role: role as? String),
                   let windowID = try? AccessibilityWindowIdentity.windowID(of: element),
                   wanted.contains(windowID)
             else { continue }

@@ -1,13 +1,16 @@
-import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
-import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import {
+  resolveWindowsPathExecutable,
+  resolveWindowsPathExecutableAsync
+} from '@orca/process-host/windows-path-executable'
+import { withWindowsLongPathGitArgs } from '#shared/git/compatibility/windows-long-path-git-args'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { isWslDirectGitReadCommand } from '../../../../shared/git/commands/git-command-classification'
-import { withFetchSkipAutoMaintenanceArgs } from '../../../../shared/git/fetch/git-fetch-auto-maintenance'
-import { withBackgroundNoFsmonitorArgs } from '../../../../shared/git/compatibility/git-background-fsmonitor-args'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { isWslDirectGitReadCommand } from '#shared/git/commands/git-command-classification'
+import { withFetchSkipAutoMaintenanceArgs } from '#shared/git/fetch/git-fetch-auto-maintenance'
+import { withBackgroundNoFsmonitorArgs } from '#shared/git/compatibility/git-background-fsmonitor-args'
 import {
   disableWslGitReadEnvironment,
   getWslGitReadEnvironment,
@@ -30,7 +33,9 @@ function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
     options.timeout !== undefined || options.signal !== undefined
       ? withFetchSkipAutoMaintenanceArgs(args)
       : args
-  return withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
+  return options.useConfiguredFsmonitor
+    ? withMaintenance
+    : withBackgroundNoFsmonitorArgs(withMaintenance, options.admissionTier)
 }
 
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.
@@ -46,14 +51,15 @@ export function resolveGitCommand(
   args: string[],
   options: GitExecOptions,
   forceLoginShell = false,
-  captureLoginShellOutput = false
+  captureLoginShellOutput = false,
+  skipWindowsPathResolution = false
 ): ResolvedCommand {
-  // Windows Git in a bridge worktree reads it over 9P without reaching resolveCommand (slice 10).
+  // Windows Git in a bridge worktree reads it over 9P without reaching resolveCommand.
   assertWslBridgePathOnline(options.cwd)
   if (usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)) {
     // Why: WSL Git resolves a Windows-authored linked-worktree pointer relative to cwd.
     return {
-      binary: resolveWindowsPathExecutable('git', options.env),
+      binary: skipWindowsPathResolution ? 'git' : resolveWindowsPathExecutable('git', options.env),
       args: withWindowsLongPathGitArgs(spawnGitArgs(args, options)),
       cwd: options.cwd,
       wsl: null,
@@ -72,7 +78,33 @@ export function resolveGitCommand(
     }
     void getWslGitReadEnvironment(distro)
   }
-  return resolveGitCommandWithoutProbe(args, options, captureLoginShellOutput)
+  return resolveGitCommandWithoutProbe(
+    args,
+    options,
+    captureLoginShellOutput,
+    skipWindowsPathResolution
+  )
+}
+
+async function withAsyncWindowsGitBinary(
+  resolved: ResolvedCommand,
+  env?: NodeJS.ProcessEnv
+): Promise<ResolvedCommand> {
+  if (process.platform !== 'win32' || resolved.wsl !== null) {
+    return resolved
+  }
+  return { ...resolved, binary: await resolveWindowsPathExecutableAsync('git', env) }
+}
+
+/** Async counterpart of `resolveGitCommand` that avoids main-thread sync PATH probing on Windows. */
+export function resolveGitCommandAsync(
+  args: string[],
+  options: GitExecOptions,
+  forceLoginShell = false,
+  captureLoginShellOutput = false
+): Promise<ResolvedCommand> {
+  const resolved = resolveGitCommand(args, options, forceLoginShell, captureLoginShellOutput, true)
+  return withAsyncWindowsGitBinary(resolved, options.env)
 }
 
 /** Infer the direct-read distro from overrides or UNC cwd so plain reads can bypass login rc output. */
@@ -120,17 +152,45 @@ export function pendingWslDirectGitReadEnvironment(
   )
 }
 
-export function resolveGitCommandWithoutProbe(
+function buildGitCommandWithoutProbe(
   args: string[],
   options: GitExecOptions,
-  captureLoginShellOutput = false
+  captureLoginShellOutput: boolean,
+  skipWindowsPathResolution: boolean
 ): ResolvedCommand {
   return resolveCommand('git', wslGitArgs(args, options), options.cwd, options.wslDistro, {
     useWslLoginShell: Boolean(options.wslDistro),
+    wslCheckpointIdentity: options.wslCheckpointIdentity,
     captureLoginShellOutput,
     env: options.env,
-    terminationBarrier: Boolean(options.terminationBarrier)
+    terminationBarrier: Boolean(options.terminationBarrier),
+    ...(skipWindowsPathResolution ? { skipWindowsPathResolution: true } : {})
   })
+}
+
+export function resolveGitCommandWithoutProbe(
+  args: string[],
+  options: GitExecOptions,
+  captureLoginShellOutput = false,
+  skipWindowsPathResolution = false
+): ResolvedCommand {
+  return buildGitCommandWithoutProbe(
+    args,
+    options,
+    captureLoginShellOutput,
+    skipWindowsPathResolution
+  )
+}
+
+export function resolveGitCommandWithoutProbeAsync(
+  args: string[],
+  options: GitExecOptions,
+  captureLoginShellOutput = false
+): Promise<ResolvedCommand> {
+  return withAsyncWindowsGitBinary(
+    buildGitCommandWithoutProbe(args, options, captureLoginShellOutput, true),
+    options.env
+  )
 }
 
 function isDirectWslGitNotFound(error: unknown, resolved: ResolvedCommand): boolean {
@@ -148,6 +208,15 @@ export function directWslGitExitCode(error: unknown, resolved: ResolvedCommand):
   }
   const code = (error as { code?: unknown }).code
   return typeof code === 'number' ? code : null
+}
+
+// A WSL login shell can itself exit 2. Only Git's missing-ref diagnostic confirms absence.
+export function isMissingShowRef(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  const { code, stderr } = error as { code?: unknown; stderr?: unknown }
+  return code === 2 && /(?:^|\n)error: reference does not exist$/u.test(String(stderr).trimEnd())
 }
 
 /** Quiet exit 1 is Git control flow; WSL launch errors include diagnostics and may need shell fallback. */

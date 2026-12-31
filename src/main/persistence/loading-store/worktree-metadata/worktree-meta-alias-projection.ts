@@ -1,22 +1,19 @@
 // Omit only identities their complete locator rows regenerate; older builds can remint the same keys on downgrade.
 import { isDeepStrictEqual } from 'node:util'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { getTrackedSingleTargetWorktreeAliases } from './worktree-meta-structure-index'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type WorktreeMetaAliasProjectionSource = Pick<
+type WorktreeMetaAliasProjectionSource = Pick<
   PersistedState,
   'worktreeMeta' | 'worktreeIdentityAliases'
 >
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /** Share reader/writer derivation; retained hostId/instanceId make default-field omission irrelevant. */
 function identityKeyDerivedFromLocatorRow(alias: string, locatorRow: unknown): string | undefined {

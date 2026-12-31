@@ -5,11 +5,11 @@ import type {
   RemoteServerUpdateRestartImpact,
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
-} from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
-import type { UpdateStatus } from '../../../../../src/shared/updater/update-status-types'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
-import type { RpcMethodName } from '../../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 
 const DelayedUpdateSchema = z.object({
   version: z.string(),
@@ -95,7 +95,8 @@ const SupportSchema = z
       support.reason === 'updates-disabled-by-policy' ||
       support.reason === 'disabled-by-host-policy'
         ? support.reason
-        : 'updater-unavailable'
+        : 'updater-unavailable',
+    ...(support.manualOnly === true ? { manualOnly: true as const } : {})
   }))
 
 const SnapshotSchema = z

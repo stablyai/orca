@@ -1,7 +1,9 @@
 // @protected-copy scope=file
 // What a permission choice does: a language pack must never misstate it.
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { Settings, Terminal } from 'lucide-react'
-import type { AgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import type { AgentPermissionChoice } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -17,13 +19,36 @@ function ownDescription(chatOwnSupported: boolean, t: Translate = translate): st
   if (!chatOwnSupported) {
     return t(
       'settings.agents.permissionOwnLegacyDescription',
-      'Orca adds no permission flag in terminals; chats use Settings → Chat.'
+      'Orca adds no permission flag in terminals; chats use Settings → Chat & voice → Chat UI.'
     )
   }
   return t(
     'settings.agents.permissionOwnDescription',
     'Terminals and chats follow the agent’s own permission settings.'
   )
+}
+
+/** What a saved choice runs as now: Full access shows as Ask while the team blocks it. */
+export function useShownPermissionChoice(): <T extends AgentPermissionChoice | null | undefined>(
+  choice: T
+) => T | 'ask' {
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
+  return (choice) => (blocked && choice === 'full-access' ? 'ask' : choice)
+}
+
+/** For a menu that offers only Full access or the agent's own settings. While the team blocks Full
+ *  access, a choice saved in it shows as a selected Ask; picking that leaves the saved choice alone. */
+export function useFullAccessOrOwnMenu(saved: AgentPermissionChoice | '' | null): {
+  value: AgentPermissionChoice | ''
+  choices: readonly AgentPermissionChoice[]
+} {
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
+  if (!blocked) {
+    return { value: saved ?? '', choices: ['full-access', 'own'] }
+  }
+  return saved === 'full-access'
+    ? { value: 'ask', choices: ['ask', 'own'] }
+    : { value: saved ?? '', choices: ['own'] }
 }
 
 /** A choice's name as the chat picker shows it; own gets a terminal icon. */
@@ -38,8 +63,9 @@ export function AgentPermissionChoiceName({
   ownIcon?: 'terminal' | 'settings'
   truncate?: boolean
 }): React.JSX.Element {
-  if (choice !== 'own') {
-    return <NativeChatPermissionModeName mode={choice} truncate={truncate} />
+  const shown = useShownPermissionChoice()(choice)
+  if (shown !== 'own') {
+    return <NativeChatPermissionModeName mode={shown} truncate={truncate} />
   }
   const Icon = ownIcon === 'settings' ? Settings : Terminal
   return (
@@ -67,7 +93,10 @@ export function AgentPermissionChoiceItems({
   onSelect: (choice: AgentPermissionChoice) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const modes = choices.filter((choice) => choice !== 'own')
+  const fullAccessBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
+  const modes = choices
+    .filter((choice) => choice !== 'own')
+    .filter((mode) => !(fullAccessBlocked && mode === 'full-access'))
   return (
     <>
       <NativeChatPermissionModeItems

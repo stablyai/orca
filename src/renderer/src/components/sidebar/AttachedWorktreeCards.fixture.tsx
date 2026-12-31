@@ -1,13 +1,14 @@
 import React from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import { buildWorktreeOccurrencePlan } from '../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
-import { appendWorktreeRows } from '../../../../shared/sidebar-list/sections/row-builders'
-import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import type { Row } from '../../../../shared/sidebar-list/row-types'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../shared/worktree/types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { buildWorktreeOccurrencePlan } from '#shared/sidebar-list/lineage/worktree-occurrence-plan'
+import { appendWorktreeRows } from '#shared/sidebar-list/sections/row-builders'
+import { getWorktreeLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
+import type { Row } from '#shared/sidebar-list/row-types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import { AttachedWorktreeCards } from './AttachedWorktreeCards'
 import { isWorktreeItemRow } from './worktree-list/listing/renderable-rows'
 import { LineageGuidesFixturePreview } from './worktree-list/rows/lineage-guides-fixture-preview'
@@ -61,7 +62,7 @@ const plan = buildWorktreeOccurrencePlan({
 })
 
 function Preview({ newCardStyle }: { newCardStyle: boolean }): React.JSX.Element {
-  const collapsedGroups = useAppStore((s) => s.collapsedGroups)
+  const collapsedGroups = useAppStoreKey('collapsedGroups')
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const rows: Row[] = []
   appendWorktreeRows(rows, () => FIXTURE_REPO, plan, {

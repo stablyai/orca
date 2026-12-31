@@ -1,4 +1,4 @@
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
@@ -27,6 +27,15 @@ export function setStructuredAgentSessionTeardownTrigger(trigger: AgentSessionRe
 
 export function structuredAgentSessionTeardownTrigger(): AgentSessionResumeTrigger {
   return teardownTrigger
+}
+
+export function throwTeardownFailures(failures: readonly unknown[]): void {
+  if (failures.length === 1) {
+    throw failures[0]
+  }
+  if (failures.length > 1) {
+    throw new AggregateError(failures, 'structured agent-session runtime teardown failed')
+  }
 }
 
 export async function tearDownRuntime(
@@ -74,23 +83,23 @@ export async function tearDownRuntime(
       await installed.journalDatabase.close()
       return
     }
-    if (failures.length === 1) {
-      throw failures[0]
-    }
-    throw new AggregateError(failures, 'structured agent-session runtime teardown failed')
+    throwTeardownFailures(failures)
   } finally {
     await endWrite
   }
 }
 
 export function createPendingWritesDrainer(
-  adapters: readonly { drainPendingWrites?: () => Promise<void> }[],
+  adapters:
+    | readonly { drainPendingWrites?: () => Promise<void> }[]
+    | (() => readonly { drainPendingWrites?: () => Promise<void> }[]),
   store: { queueTail: () => Promise<unknown>; drain: () => Promise<void> },
   logger?: StructuredAgentSessionLogger
 ): () => Promise<void> {
   const drainAdapters = async (): Promise<void> => {
+    const currentAdapters = typeof adapters === 'function' ? adapters() : adapters
     const results = await Promise.allSettled(
-      adapters.map((adapter) => Promise.resolve().then(() => adapter.drainPendingWrites?.()))
+      currentAdapters.map((adapter) => Promise.resolve().then(() => adapter.drainPendingWrites?.()))
     )
     for (const result of results) {
       if (result.status === 'rejected') {

@@ -1,9 +1,6 @@
 /** Each sample's chat-only rows, grouped by project once per sample, so other updates reuse them untouched. */
 
-import type {
-  ChatAgentMemory,
-  WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
+import type { ChatAgentMemory, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import type { SamplePlacement } from './resource-sample-placement'
 import type { UnifiedProjectGroup, UnifiedWorktreeRow } from './resource-usage-merge-types'
 
@@ -50,10 +47,7 @@ function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
 }
 
 /** Whether two chat lists render the same. */
-export function sameChats(
-  before: readonly ChatAgentMemory[],
-  after: readonly ChatAgentMemory[]
-): boolean {
+function sameChats(before: readonly ChatAgentMemory[], after: readonly ChatAgentMemory[]): boolean {
   return (
     before === after ||
     (before.length === after.length &&
@@ -100,7 +94,7 @@ function rendersSame(
     row.repoId === placement.repoId &&
     row.repoName === placement.repoName &&
     row.isRemote === placement.isRemote &&
-    row.hostLabel === placement.hostLabel &&
+    row.runtimeHostId === placement.runtimeHostId &&
     row.unplaced === placement.unplaced &&
     row.cpu === wt.cpu &&
     row.memory === wt.memory &&

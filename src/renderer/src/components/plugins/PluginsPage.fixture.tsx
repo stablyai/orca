@@ -1,11 +1,13 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import type { PluginHostListEntry } from '../../../../shared/plugins/plugin-list-entry'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { AppRail } from '../app-rail/AppRail'
 import PluginsPage from './PluginsPage'
 import { PluginsSettingsSection } from './list/PluginsSettingsSection'
 import { ActiveSettingsSectionProvider } from '../settings/section-layout/SettingsSection'
+import { PickedSettingsHostProvider } from '../settings/host-scope/setting-scope-label'
 import { appStoreActions } from '@/store/actions'
 
 // Clearly invented plugins: the page's shape only, no product data.
@@ -103,7 +105,7 @@ export const longName = defineFixture({
 })
 
 function SettingsPane({ width }: { width: number }): React.JSX.Element | null {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   return settings ? (
     <ActiveSettingsSectionProvider value="plugins">
@@ -123,6 +125,26 @@ export const settingsWide = defineFixture({
   width: 1040,
   setup,
   render: () => <SettingsPane width={910} />
+})
+
+export const settingsOtherHost = defineFixture({
+  width: 1040,
+  setup,
+  render: () => (
+    <PickedSettingsHostProvider value="Ubuntu (WSL)">
+      <SettingsPane width={720} />
+    </PickedSettingsHostProvider>
+  )
+})
+
+export const settingsOtherHostNarrow = defineFixture({
+  width: 520,
+  setup,
+  render: () => (
+    <PickedSettingsHostProvider value="Ubuntu (WSL)">
+      <SettingsPane width={415} />
+    </PickedSettingsHostProvider>
+  )
 })
 
 export const settingsNarrow = defineFixture({

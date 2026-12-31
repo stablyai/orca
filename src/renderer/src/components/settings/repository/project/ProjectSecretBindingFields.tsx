@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { Eye, EyeOff } from 'lucide-react'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-types'
 import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
@@ -6,6 +7,7 @@ import { Button } from '../../../ui/button'
 import { DialogDisclosure } from '../../../ui/dialog-parts'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
+import { ProjectValueField } from './ProjectValueField'
 
 type SelectableSecretProviderKind = Exclude<ProjectSecretProviderKind, 'host-env'>
 
@@ -20,9 +22,11 @@ type ProjectSecretBindingFieldsProps = {
   awsJsonKey: string
   awsRegion: string
   saving: boolean
+  missing: boolean
   isWhitespaceOnly: boolean
   opReferenceValid: boolean
   onPrimaryInputChange: (value: string) => void
+  onSubmit: () => void
   onToggleReveal: () => void
   onAwsJsonKeyChange: (value: string) => void
   onAwsRegionChange: (value: string) => void
@@ -40,9 +44,11 @@ export function ProjectSecretBindingFields({
   awsJsonKey,
   awsRegion,
   saving,
+  missing,
   isWhitespaceOnly,
   opReferenceValid,
   onPrimaryInputChange,
+  onSubmit,
   onToggleReveal,
   onAwsJsonKeyChange,
   onAwsRegionChange,
@@ -51,6 +57,7 @@ export function ProjectSecretBindingFields({
   const t = useTranslate()
   const awsConnected = connectors?.awsSecretsManager?.enabled === true
   const opConnected = connectors?.onepassword?.enabled === true
+  const required = useFieldError(missing && !(providerKind === 'host-vault' && isWhitespaceOnly))
   const trimmedPrimary = primaryInput.trim()
 
   if (providerKind === 'host-vault') {
@@ -62,24 +69,25 @@ export function ProjectSecretBindingFields({
             : t('settings.project.secrets.sourceValue', 'Value')}
         </Label>
         <div className="relative flex items-center">
-          <Input
-            ref={primaryInputRef}
+          <ProjectValueField
+            fieldRef={primaryInputRef}
             id="secret-vault-value"
-            type={revealValue ? 'text' : 'password'}
+            hidden={!revealValue}
             value={primaryInput}
             autoFocus={!isCreate}
             disabled={saving}
             aria-invalid={isWhitespaceOnly}
-            onChange={(e) => onPrimaryInputChange(e.target.value)}
+            {...required.props}
+            onValueChange={onPrimaryInputChange}
+            onSubmit={onSubmit}
             placeholder={t('settings.project.secrets.placeholderVaultShort', 'Paste secret value')}
-            variant="code"
             adornment="trailing"
           />
           <Button
             type="button"
             size="icon-xs"
             variant="ghost-muted"
-            className="absolute right-1.5"
+            className="absolute top-1.5 right-1.5 [textarea~&]:right-3.5"
             aria-label={
               revealValue
                 ? t('settings.project.secrets.hideValue', 'Hide value')
@@ -90,6 +98,7 @@ export function ProjectSecretBindingFields({
             {revealValue ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
           </Button>
         </div>
+        {required.hint}
         {isWhitespaceOnly ? (
           <p className="text-2xs text-destructive">
             {t(
@@ -133,6 +142,7 @@ export function ProjectSecretBindingFields({
           <Input
             ref={primaryInputRef}
             id="secret-aws-id"
+            {...required.props}
             value={primaryInput}
             autoFocus={!isCreate}
             disabled={saving}
@@ -145,6 +155,7 @@ export function ProjectSecretBindingFields({
           />
         </div>
 
+        {required.hint}
         <DialogDisclosure
           variant="plain"
           status="muted"
@@ -218,6 +229,7 @@ export function ProjectSecretBindingFields({
         autoFocus={!isCreate}
         disabled={saving}
         aria-invalid={trimmedPrimary.length > 0 && !opReferenceValid}
+        {...required.props}
         onChange={(e) => onPrimaryInputChange(e.target.value)}
         placeholder={
           connectors?.onepassword?.vault
@@ -230,8 +242,9 @@ export function ProjectSecretBindingFields({
         }
         variant="code"
       />
+      {required.hint}
       {trimmedPrimary.length > 0 && !opReferenceValid ? (
-        <p className="text-2xs text-muted-foreground">
+        <p className="text-2xs text-destructive">
           {t('settings.project.secrets.opRefFormatHint', 'Use op://<vault>/<item>/<field>')}
         </p>
       ) : null}

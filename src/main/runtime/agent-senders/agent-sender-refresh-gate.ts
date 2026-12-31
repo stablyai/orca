@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import type { AgentSenderPrincipal } from './agent-sender-principals'
 import type { Dependencies } from './runtime-agent-sender-dependencies'
 import {
   readAgentSenderExternalRevisions,
@@ -57,30 +58,34 @@ export class AgentSenderRefreshGate {
     this.principalsPreparedExternalVersion = null
   }
 
-  canReusePrincipals(
-    db: OrchestrationDb | null,
-    activeDb: OrchestrationDb | null,
-    pairing: number,
-    cachedPairing: number
-  ): boolean {
-    if (db === null && activeDb === null) {
-      return true
+  /** Cached principals, only while proved current: a failed proof is no reuse, so preparation rereads. */
+  reusablePrincipals(
+    deps: Pick<Dependencies, 'getDb' | 'pairingGeneration'>,
+    cached: { db: OrchestrationDb | null; pairing: number; values: AgentSenderPrincipal[] }
+  ): { values: AgentSenderPrincipal[] } | undefined {
+    try {
+      const db = deps.getDb()
+      if (db === null && cached.db === null) {
+        return { values: [] }
+      }
+      if (
+        db === null ||
+        db !== cached.db ||
+        this.principalsPreparedForDb !== db ||
+        db.db.isTransaction ||
+        deps.pairingGeneration() !== cached.pairing
+      ) {
+        return undefined
+      }
+      const triggers = readAgentSenderTriggerRevisions(db)
+      return triggers !== null &&
+        triggers.principals === this.principalsPreparedTriggerBump &&
+        readAgentSenderPrincipalsExternalVersion(db) === this.principalsPreparedExternalVersion
+        ? { values: cached.values }
+        : undefined
+    } catch {
+      return undefined
     }
-    if (
-      db === null ||
-      db !== activeDb ||
-      this.principalsPreparedForDb !== db ||
-      db.db.isTransaction ||
-      pairing !== cachedPairing
-    ) {
-      return false
-    }
-    const triggers = readAgentSenderTriggerRevisions(db)
-    return (
-      triggers !== null &&
-      triggers.principals === this.principalsPreparedTriggerBump &&
-      readAgentSenderPrincipalsExternalVersion(db) === this.principalsPreparedExternalVersion
-    )
   }
 
   check(deps: Dependencies, db: OrchestrationDb | null, install: boolean, hasFailure: boolean) {

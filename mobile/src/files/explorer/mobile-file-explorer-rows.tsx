@@ -7,20 +7,27 @@ import {
   type SetStateAction
 } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileFileContentSearch } from './use-mobile-file-content-search'
 import {
   normalizeFileSearchQuery,
   type useMobileNativeChatFileSearch
 } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-search'
 import {
-  contentSearchRows,
   flattenDirectoryCache,
   getDirectoryCacheState,
-  listedPathMatches,
-  searchResultRows,
+  nextCompactFolderPaths,
   type DirectoryCache,
-  type FileExplorerRow
+  type FileExplorerRow,
+  type ToggleDirectory
 } from './file-tree'
+import {
+  contentSearchRows,
+  continuesFileSearch,
+  listedPathMatches,
+  searchResultRows
+} from './file-search-rows'
+import { useFileExplorerCompactFolders } from './file-explorer-compact-folders-preference'
 import { useUploadRows } from './mobile-file-explorer-upload-queue'
 import { withUploadRows } from './mobile-file-explorer-upload-rows'
 
@@ -54,6 +61,8 @@ export function useMobileFileExplorerRows({
   /** A search that failed while offline asks again once connected. */
   connected: boolean
 }) {
+  const t = useMobileTranslation()
+  const compactFolders = useFileExplorerCompactFolders()
   // Held with the scope it was typed in, so a new worktree starts unfiltered without an effect.
   // This workspace's uploads show inside the folders they go to.
   const uploads = useUploadRows(scope)
@@ -79,7 +88,8 @@ export function useMobileFileExplorerRows({
   }
   const typed = normalizeFileSearchQuery(filter)
   // While the next answer is out, the last one stays only if the new text narrows it.
-  const answer = held?.scope === scope && filtering && typed.startsWith(held.query) ? held : null
+  const answer =
+    held?.scope === scope && filtering && continuesFileSearch(typed, held.query) ? held : null
   const searchPending = filtering && answer?.query !== typed
   const searchPaths = useMemo(() => {
     if (!filtering) {
@@ -100,33 +110,52 @@ export function useMobileFileExplorerRows({
     connected
   })
   const contentFiles = content.result?.files
+  const hits = useMemo(() => (contentFiles ? contentSearchRows(contentFiles) : []), [contentFiles])
+  // Carry a previous warning through a new search only while its content rows are visible.
+  const showIncompleteNotice = content.incomplete && (!content.pending || hits.length > 0)
+  const listedRows = useMemo(
+    () =>
+      filtering
+        ? searchResultRows(searchPaths, directoryCache)
+        : flattenDirectoryCache(directoryCache, expanded, compactFolders),
+    [compactFolders, directoryCache, expanded, filtering, searchPaths]
+  )
   const rows = useMemo<FileExplorerRow[]>(() => {
-    if (!filtering) {
-      return withUploadRows(flattenDirectoryCache(directoryCache, expanded), uploads, expanded)
+    // Uploads alone must not hide the searching or no-matches state.
+    if (filtering && listedRows.length === 0 && hits.length === 0) {
+      return listedRows
     }
-    const hits = contentFiles ? contentSearchRows(contentFiles) : []
-    return [
-      ...searchResultRows(searchPaths, directoryCache),
-      ...(hits.length > 0
-        ? [{ id: 'section:content', relativePath: '', depth: 0 as const, kind: 'section' as const }]
-        : []),
-      ...hits
-    ]
-  }, [contentFiles, directoryCache, expanded, filtering, searchPaths, uploads])
+    const listed = withUploadRows(listedRows, uploads, filtering ? 'search' : expanded)
+    return filtering && hits.length > 0
+      ? [...listed, { id: 'section:content', relativePath: '', depth: 0, kind: 'section' }, ...hits]
+      : listed
+  }, [expanded, filtering, hits, listedRows, uploads])
 
-  const toggleDirectory = useCallback(
-    (relativePath: string) => {
+  // Subscribe to all newly discovered levels of open chains in the same render.
+  if (compactFolders && !filtering) {
+    const opening = nextCompactFolderPaths(rows, expanded)
+    if (opening.length > 0) {
+      setExpanded(new Set([...expanded, ...opening]))
+    }
+  }
+
+  const toggleDirectory = useCallback<ToggleDirectory>(
+    (relativePath, folderChain) => {
+      const chain = folderChain ?? [relativePath]
+      const opening = !expanded.has(chain[0])
       setExpanded((prev) => {
         const next = new Set(prev)
-        if (next.has(relativePath)) {
-          next.delete(relativePath)
-        } else {
-          next.add(relativePath)
+        for (const path of chain) {
+          if (opening) {
+            next.add(path)
+          } else {
+            next.delete(path)
+          }
         }
         return next
       })
       const state = getDirectoryCacheState(directoryCache, relativePath)
-      if (!expanded.has(relativePath) && !state?.loading && (!state?.entries || state.error)) {
+      if (opening && !state?.loading && (!state?.entries || state.error)) {
         void loadDirectory(relativePath)
       }
     },
@@ -159,6 +188,12 @@ export function useMobileFileExplorerRows({
     rows,
     searchPending,
     contentPending: content.pending,
+    incompleteNotice: showIncompleteNotice
+      ? t(
+          'files.fileExplorerPanel.contentSearchIncomplete',
+          'Some matches inside files may be missing.'
+        )
+      : undefined,
     onToggleDirectory: filtering ? revealDirectory : toggleDirectory
   }
 }

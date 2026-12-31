@@ -17,8 +17,11 @@ import {
 type StructuralReplayTask = () => void | Promise<void>
 
 type StructuralReplayOptions = {
+  shouldStart?: () => boolean
   shouldRestore?: () => boolean
   afterRestore?: () => void | Promise<void>
+  /** Runs once the screen shows, and still before any later rebuild. */
+  afterPresent?: () => Promise<void>
 }
 
 export type TerminalStructuralReplayCoordinator = {
@@ -41,7 +44,7 @@ export function createTerminalStructuralReplayCoordinator(
     const completion = tail
       .catch(() => undefined)
       .then(async () => {
-        if (disposed) {
+        if (disposed || options.shouldStart?.() === false) {
           return
         }
         const intent = captureTerminalStructuralScrollIntent(terminal)
@@ -74,6 +77,9 @@ export function createTerminalStructuralReplayCoordinator(
             releasePresentation(!disposed && shouldPresent)
             activeCancellation = null
           }
+        }
+        if (!disposed && shouldPresent) {
+          await options.afterPresent?.()
         }
       })
     tail = completion

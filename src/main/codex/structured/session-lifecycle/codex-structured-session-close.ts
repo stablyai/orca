@@ -3,7 +3,7 @@ import { settleCodexRequestEndWaiters } from '../turns/codex-request-end-wait'
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import { stopCodexDedicatedSubtree } from '../../app-server/shared-servers/codex-thread-subtree-stop'
@@ -202,6 +202,8 @@ export async function prepareCodexSessionDelete(
     }
     return
   }
+  // Interrupt or unsubscribe can remove a command's shell before stdin closes.
+  await session.connection.captureBeforeDelete?.()
   await stopCodexDedicatedSubtree({
     connection: session.connection,
     rootThreadIds: roots,
