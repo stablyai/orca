@@ -2,8 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { agentTurnNotificationFields } from '#shared/notifications/agent-turn-notification-fields'
+import { structuredAgentSessionAwaitedPrompt } from '#shared/agent-session/view/structured-agent-session-awaited-prompt'
+import {
+  agentSessionPendingQuestionFields,
+  agentTurnNotificationFields
+} from '#shared/notifications/agent-turn-notification-fields'
 import { RelayAgentHookServer } from '../../../../../../wsl-guest/agent-hooks/server/agent-hook-server'
+import { buildNotificationOptions } from '../../../../../notifications/notification-options'
 import { TerminalAgentPhonePush } from '../../../../../runtime/push/notifications/terminal-agent-phone-push'
 import { AgentTransitionDetector } from '../../../../observations/agent-transition-detector'
 import { AgentHookServer } from '../../../agent-hook-server'
@@ -101,6 +106,27 @@ it('names a waiting plan by its title', async () => {
   expect(agentTurnNotificationFields(row(), 'waiting', null).agentPendingPrompt).toEqual({
     plan: 'Rename "old" to C:\\new'
   })
+})
+
+// The chat's status and its notification know a plan only by a shared name.
+it('names a plan a chat waits on by its title', () => {
+  const resolution = {
+    state: 'pending',
+    selectedOptionId: null,
+    resolvedBy: null,
+    resolvedAt: null
+  } as const
+  const subject = { kind: 'plan', text: '# Add a toggle\n\n## Context\n\nStep.' } as const
+  const body = { kind: 'approval', title: 'Plan', subject, detail: null, resolution } as const
+  const summary = structuredAgentSessionAwaitedPrompt([
+    { itemId: 'i', revision: 1, sequence: 1, observedAt: 1, body: { ...body, options: [] } }
+  ])
+  const { body: text } = buildNotificationOptions({
+    source: 'agent-task-complete',
+    agentState: 'blocked',
+    ...agentSessionPendingQuestionFields(summary)
+  })
+  expect(text).toContain('Add a toggle')
 })
 
 // Claude queues dialogs; a Yes answers only the first, so the row must keep asking for the second.
