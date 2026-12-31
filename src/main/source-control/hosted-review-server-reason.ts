@@ -1,4 +1,5 @@
 import { stripCredentialsFromMessage } from '#shared/git/remotes/git-remote-error'
+import { redactString } from '#shared/observability/redactor'
 import type { CreateHostedReviewResult } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
@@ -64,7 +65,7 @@ export function withServerReason(
     return result
   }
   const errorDetail = clipAtWord(
-    stripCredentialsFromMessage(serverReason ?? ''),
+    redactString(stripCredentialsFromMessage(serverReason ?? '')),
     SERVER_REASON_MAX_LENGTH
   )
   return errorDetail

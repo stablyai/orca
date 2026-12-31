@@ -39,6 +39,10 @@ describe('a refused create shows only the reason the server printed', () => {
       'Create PR failed: Base ref must be a branch'
     ],
     [
+      'pull request create failed: GraphQL: No access to https://ghe.test/a/b?access_token=abc123 (createPullRequest)\n',
+      'Create PR failed: No access to https://ghe.test/a/b?access_token=[redacted:labeled-kv]'
+    ],
+    [
       'pull request create failed: HTTP 502: 502 Bad Gateway (https://api.github.com/graphql)\n',
       GENERIC_PR
     ],
