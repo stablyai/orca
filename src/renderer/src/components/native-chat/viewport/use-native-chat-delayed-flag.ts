@@ -8,7 +8,7 @@ export function useNativeChatDelayedFlag(
 ): boolean {
   const [shownKey, setShownKey] = useState<string | null>(null)
   const shown = shownKey === key
-  // Coming back to an earlier key must not find its flag still up.
+  // Else a chat swapped out while on would still count as shown on return.
   useEffect(() => () => setShownKey(null), [key])
   useEffect(() => {
     if (on === shown) {
