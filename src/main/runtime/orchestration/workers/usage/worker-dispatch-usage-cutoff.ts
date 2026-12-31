@@ -78,7 +78,8 @@ export function usageCutoffStopReason(reason: DispatchUsageBreach): string {
 
 /** Null when this host cannot measure the Dispatch. */
 export type RunningDispatchUsageRead = (
-  dispatch: RunningWorkerDispatchForCutoff
+  dispatch: RunningWorkerDispatchForCutoff,
+  measuredAt: number
 ) => Promise<AutomationRunUsage | null>
 
 export type DispatchUsageCutoffHalt = (
@@ -97,8 +98,11 @@ export async function runWorkerDispatchUsageCutoffPass(
   if (!config.enabled) {
     return
   }
-  for (const dispatch of await listRunning()) {
-    const usage = await readUsage(dispatch).catch(() => null)
+  const running = await listRunning()
+  // One moment for the whole pass, so the first read's usage scan serves every worker.
+  const measuredAt = Date.now()
+  for (const dispatch of running) {
+    const usage = await readUsage(dispatch, measuredAt).catch(() => null)
     const breach = usage && dispatchUsageBreach(config, usage)
     if (breach) {
       halt(dispatch, breach, usage)

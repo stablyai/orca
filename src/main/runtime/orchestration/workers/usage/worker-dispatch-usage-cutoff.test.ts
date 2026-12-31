@@ -21,7 +21,12 @@ import {
   closeOrchestrationReader,
   handleOrchestrationRead
 } from '../../db/reader-worker/orchestration-reader-entry'
-import { createWorkerReleaseFixture } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
+import {
+  createWorkerReleaseFixture,
+  workerIncarnation,
+  workerPaneKey
+} from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
+import { observeTerminalWorkerExit } from '../lifecycle/worker-exit-observation'
 import { readRunningDispatchUsage, stopWorkerOverUsage } from './worker-dispatch-usage-cutoff-host'
 import {
   DISPATCH_MAX_COST_USD_ENV,
@@ -168,6 +173,22 @@ function claudeSession(
   }
 }
 
+function claudeUsageState(sessions: ClaudeUsageSession[]): ClaudeUsagePersistedState {
+  return {
+    schemaVersion: 1,
+    worktreeFingerprint: null,
+    processedFiles: [],
+    dailyAggregates: [],
+    scanState: {
+      enabled: true,
+      lastScanStartedAt: null,
+      lastScanCompletedAt: null,
+      lastScanError: null
+    },
+    sessions
+  }
+}
+
 const tokens50k: DispatchUsageCutoffConfig = {
   maxTokens: 50_000,
   maxCostUsd: null,
@@ -305,7 +326,8 @@ describe('readRunningDispatchUsage', () => {
       readRunningDispatchUsage(
         runtime,
         { claude: { getAutomationRunUsage }, codex: { getAutomationRunUsage } },
-        watched({ startedAt: 1_000 })
+        watched({ startedAt: 1_000 }),
+        2_000
       )
 
     await expect(read()).resolves.toBeNull()
@@ -342,7 +364,8 @@ describe('readRunningDispatchUsage', () => {
     await readRunningDispatchUsage(
       runtime,
       { claude: { getAutomationRunUsage }, codex: null },
-      watched({ orcaSessionId: 'chat' })
+      watched({ orcaSessionId: 'chat' }),
+      1_000
     )
     expect(getAutomationRunUsage).toHaveBeenCalledWith(
       expect.objectContaining({ providerSessionId: 'after-clear' })
@@ -353,22 +376,10 @@ describe('readRunningDispatchUsage', () => {
     const { runtime, db } = createWorkerReleaseFixture()
     dbs.push(db)
     reportSession(runtime, 'claude', 'worker-session')
-    const state: ClaudeUsagePersistedState = {
-      schemaVersion: 1,
-      worktreeFingerprint: null,
-      processedFiles: [],
-      dailyAggregates: [],
-      scanState: {
-        enabled: true,
-        lastScanStartedAt: null,
-        lastScanCompletedAt: null,
-        lastScanError: null
-      },
-      sessions: [
-        claudeSession('worker-session', { 'wt-1': 10_000, 'wt-2': 80_000 }),
-        claudeSession('other-session', { 'wt-1': 500_000 })
-      ]
-    }
+    const state = claudeUsageState([
+      claudeSession('worker-session', { 'wt-1': 10_000, 'wt-2': 80_000 }),
+      claudeSession('other-session', { 'wt-1': 500_000 })
+    ])
     const claude = {
       getAutomationRunUsage: (input: AutomationUsageInput) =>
         resolveAutomationRunUsage(input, {
@@ -381,7 +392,8 @@ describe('readRunningDispatchUsage', () => {
       readRunningDispatchUsage(
         runtime,
         { claude, codex: null },
-        watched({ startedAt: Date.parse(startedAt) })
+        watched({ startedAt: Date.parse(startedAt) }),
+        Date.parse('2026-06-01T12:06:00Z')
       )
 
     await expect(readFrom('2026-06-01T12:00:00Z')).resolves.toMatchObject({
@@ -395,15 +407,87 @@ describe('readRunningDispatchUsage', () => {
   })
 })
 
+describe('a pass over several workers', () => {
+  it('scans once for all workers of a provider', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-06-01T12:06:00Z') })
+    const { runtime, db } = createWorkerReleaseFixture()
+    dbs.push(db)
+    vi.mocked(runtime.parts.workers.getExactWorkerProviderSession).mockImplementation((handle) => ({
+      paneKey: 'pane',
+      processIncarnation: 'process',
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: `session-${handle}` },
+      observedAt: 2_000
+    }))
+    const handles = ['one', 'two', 'three']
+    const state = claudeUsageState(
+      handles.map((handle) => claudeSession(`session-${handle}`, { 'wt-1': 90_000 }))
+    )
+    const forcedScans = vi.fn()
+    const refresh = async (force: boolean) => {
+      if (force) {
+        forcedScans()
+        state.scanState.lastScanStartedAt = Date.now()
+        await vi.advanceTimersByTimeAsync(20)
+        state.scanState.lastScanCompletedAt = Date.now()
+      }
+      await vi.advanceTimersByTimeAsync(5)
+      return { lastScanError: null }
+    }
+    const claude = {
+      getAutomationRunUsage: (input: AutomationUsageInput) =>
+        resolveAutomationRunUsage(input, {
+          getState: () => state,
+          refresh,
+          isScanning: () => false
+        })
+    }
+    const halt = vi.fn()
+    const pass = () =>
+      runWorkerDispatchUsageCutoffPass(
+        async () => handles.map((id) => watched({ id, terminalHandle: id, startedAt: 1_000 })),
+        tokens50k,
+        (dispatch, measuredAt) =>
+          readRunningDispatchUsage(runtime, { claude, codex: null }, dispatch, measuredAt),
+        halt
+      )
+
+    await pass()
+    expect(halt.mock.calls.map(([dispatch]) => dispatch.id)).toEqual(handles)
+    expect(forcedScans).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await pass()
+    expect(forcedScans).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('stopWorkerOverUsage', () => {
   async function startWorker() {
     const fixture = createWorkerReleaseFixture()
     dbs.push(fixture.db)
     const { dispatchId } = await fixture.startWorker()
     reportSession(fixture.runtime, 'codex', 'measured-session')
+    const exits = () =>
+      observeTerminalWorkerExit(
+        fixture.db,
+        fixture.runtime.parts.host.getRuntimeId(),
+        {
+          handle: 'term_worker',
+          paneKey: workerPaneKey,
+          processIncarnation: workerIncarnation,
+          error: 'exited',
+          options: { workerProcessExited: true },
+          processExited: true,
+          processDeathCertified: true,
+          gone: { reason: 'exited', lastOutput: undefined }
+        },
+        { getDb: () => fixture.db, isWaitingForMail: () => false, notify: () => {} }
+      )
     return {
       ...fixture,
       dispatchId,
+      exits,
       halt: () =>
         stopWorkerOverUsage(
           fixture.runtime,
@@ -424,11 +508,39 @@ describe('stopWorkerOverUsage', () => {
     })
   })
 
-  it('keeps the diagnostic of a stop it could not prove', async () => {
-    const { runtime, halt, worker } = await startWorker()
+  it('keeps the diagnostic of a stop it could not prove, then names the cap once it is', async () => {
+    const { runtime, exits, halt, worker } = await startWorker()
     vi.mocked(runtime.parts.tabClose.closeTerminal).mockRejectedValue(new Error('close refused'))
     await halt()
     expect(worker()).toMatchObject({ state: 'stop_unknown', last_error: 'close refused' })
+    exits()
+    expect(worker()).toMatchObject({
+      state: 'stopped',
+      last_error: 'usage_kill_switch:max_tokens'
+    })
+  })
+
+  it('never names a stop someone else began, even one proven later', async () => {
+    const { runtime, call, dispatchId, exits, halt, worker } = await startWorker()
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockRejectedValue(new Error('close refused'))
+    const userStop = call('orchestration.workerStop', { dispatch: dispatchId })
+    await halt()
+    await userStop
+    exits()
+    expect(worker()).toMatchObject({ state: 'stopped', last_error: null })
+  })
+
+  it('does not carry its reason to a later stop of a worker that ran on', async () => {
+    const { runtime, db, call, dispatchId, halt, worker } = await startWorker()
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockRejectedValueOnce(
+      new Error('close refused')
+    )
+    await halt()
+    db.db
+      .prepare(`UPDATE worker_dispatches SET state = 'ready' WHERE dispatch_id = ?`)
+      .run(dispatchId)
+    await call('orchestration.workerStop', { dispatch: dispatchId })
+    expect(worker()).toMatchObject({ state: 'stopped', last_error: null })
   })
 
   it('does not claim a stop someone else began while usage was read', async () => {
@@ -467,6 +579,8 @@ describe('armWorkerDispatchUsageCutoff', () => {
         (cleanup) => cleanups.push(cleanup)
       )
       await vi.dynamicImportSettled()
+      // The start only asked whether tracking is on.
+      getAutomationRunUsage.mockClear()
     }
     return { start, cleanups, getAutomationRunUsage }
   }
@@ -480,6 +594,28 @@ describe('armWorkerDispatchUsageCutoff', () => {
     cleanups.forEach((cleanup) => cleanup())
     await vi.advanceTimersByTimeAsync(20_000)
     expect(getAutomationRunUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns once per provider whose tracking is off, and follows it being turned on', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { start, cleanups, getAutomationRunUsage } = headlessHost()
+    getAutomationRunUsage.mockResolvedValue(
+      usage({ status: 'unavailable', unavailableReason: 'usage_not_enabled' })
+    )
+    await start()
+    await vi.advanceTimersByTimeAsync(20_000)
+    const warnings = warn.mock.calls.map(([message]) => String(message))
+    expect(warnings).toEqual([
+      expect.stringContaining('Claude workers are not limited'),
+      expect.stringContaining('Codex workers are not limited')
+    ])
+
+    getAutomationRunUsage.mockResolvedValue(usage({ totalTokens: 10_000 }))
+    getAutomationRunUsage.mockClear()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(getAutomationRunUsage).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledTimes(2)
+    cleanups.forEach((cleanup) => cleanup())
   })
 
   it('keeps one watcher when armed twice', async () => {

@@ -1,5 +1,8 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
+import type {
+  AutomationUsageClient,
+  AutomationUsageInput
+} from '#shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
@@ -9,6 +12,8 @@ import {
 import { stopWorkerAndHelpers } from '../../../rpc/methods/orchestration/worker/worker-stop'
 import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
 import {
+  DISPATCH_MAX_COST_USD_ENV,
+  DISPATCH_MAX_TOKENS_ENV,
   usageCutoffStopReason,
   watchWorkerDispatchUsageCutoff,
   type DispatchUsageBreach
@@ -25,13 +30,22 @@ export function hostWorkerDispatchUsageCutoff(
   runtime: OrcaRuntimeService,
   clients: DispatchUsageClients
 ): () => void {
+  const measured = {
+    claude: warnOnceWhenTrackingIsOff('Claude', clients.claude),
+    codex: warnOnceWhenTrackingIsOff('Codex', clients.codex)
+  }
+  for (const client of [measured.claude, measured.codex]) {
+    // Names no run, so it reads whether tracking is on and scans nothing.
+    void client?.getAutomationRunUsage(NO_RUN).catch(() => {})
+  }
   return watchWorkerDispatchUsageCutoff({
     listRunning: () => {
       // Not open means no worker was started or recovered in this process.
       const db = runtime.parts.orchestration.openedDb
       return db ? orchestrationReader().read(db, 'runningWorkerDispatchesForUsageCutoff', {}) : null
     },
-    readUsage: (dispatch) => readRunningDispatchUsage(runtime, clients, dispatch),
+    readUsage: (dispatch, measuredAt) =>
+      readRunningDispatchUsage(runtime, measured, dispatch, measuredAt),
     halt: (dispatch, reason, usage) => {
       void stopWorkerOverUsage(runtime, dispatch, reason, usage.providerSessionId).catch(
         (error: unknown) => {
@@ -40,6 +54,35 @@ export function hostWorkerDispatchUsageCutoff(
       )
     }
   })
+}
+
+const NO_RUN: AutomationUsageInput = {
+  worktreeId: null,
+  terminalSessionId: null,
+  providerSessionId: null,
+  startedAt: null,
+  completedAt: null
+}
+
+function warnOnceWhenTrackingIsOff(
+  provider: string,
+  client: AutomationUsageClient | null
+): AutomationUsageClient | null {
+  let warned = false
+  return (
+    client && {
+      getAutomationRunUsage: async (input) => {
+        const usage = await client.getAutomationRunUsage(input)
+        if (usage.unavailableReason === 'usage_not_enabled' && !warned) {
+          warned = true
+          console.warn(
+            `[orchestration] ${DISPATCH_MAX_TOKENS_ENV} or ${DISPATCH_MAX_COST_USD_ENV} is set, but ${provider} usage tracking is off, so ${provider} workers are not limited. Turn on ${provider} usage tracking to limit them.`
+          )
+        }
+        return usage
+      }
+    }
+  )
 }
 
 export async function stopWorkerOverUsage(
@@ -56,18 +99,18 @@ export async function stopWorkerOverUsage(
   ) {
     return
   }
-  const receipt = await stopWorkerAndHelpers(runtime, dispatch.id, undefined)
-  // An unproven stop keeps its own diagnostic in last_error.
-  if (receipt.state === 'stopped' && !receipt.alreadySettled) {
-    db.workerStops.recordWorkerStopReason(dispatch.id, usageCutoffStopReason(reason))
-  }
+  const stopping = stopWorkerAndHelpers(runtime, dispatch.id, undefined)
+  // Named before any await: a stop pending on a worker that was ready a moment ago is this one.
+  db.workerStops.namePendingWorkerStop(dispatch.id, usageCutoffStopReason(reason))
+  await stopping
 }
 
 /** Null without the worker's own provider session: worktree usage may be another session's. */
 export async function readRunningDispatchUsage(
   runtime: OrcaRuntimeService,
   clients: DispatchUsageClients,
-  dispatch: RunningWorkerDispatchForCutoff
+  dispatch: RunningWorkerDispatchForCutoff,
+  measuredAt: number
 ): Promise<AutomationRunUsage | null> {
   const session = workerProviderSession(runtime, dispatch)
   const client =
@@ -82,7 +125,7 @@ export async function readRunningDispatchUsage(
     terminalSessionId: null,
     providerSessionId: session.id,
     startedAt: dispatch.startedAt,
-    completedAt: Date.now()
+    completedAt: measuredAt
   })
 }
 
