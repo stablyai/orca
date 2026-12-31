@@ -2029,13 +2029,15 @@
       "denied": "Seu computador não deu permissão ao Orca para isso.",
       "exists": "Já existe algo com este nome.",
       "missing": "Isso não está mais no seu computador.",
-      "diskFull": "O disco do seu computador está cheio."
+      "diskFull": "O disco do seu computador está cheio.",
+      "needsUpdate": "Atualize o Orca no seu computador para usar isto."
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
       "waiting": "Aguardando seu computador",
       "reconnect": "Reconectar",
-      "nothingChanged": "Não foi possível conectar ao seu computador. Nada foi alterado."
+      "nothingChanged": "Não foi possível conectar ao seu computador. Nada foi alterado.",
+      "mayHaveGoneThrough": "A conexão caiu. A ação pode ter sido concluída, então verifique antes de tentar de novo."
     },
     "noMatch": {
       "title": "Nenhuma correspondência",
@@ -6394,7 +6396,7 @@
       "teams_many": "{{count}} equipes",
       "teams_one": "{{count}} equipe",
       "teams_other": "{{count}} equipes",
-      "statesFailed": "Não foi possível carregar os estados. Reabra para tentar novamente."
+      "statesFailed": "Não foi possível carregar os estados."
     },
     "githubProjectList": {
       "browseProjects": "Navegar pelos projetos",

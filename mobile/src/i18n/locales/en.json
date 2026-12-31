@@ -293,13 +293,15 @@
       "denied": "Your computer didn’t give Orca permission for this.",
       "exists": "Something with this name already exists.",
       "missing": "This is no longer on your computer.",
-      "diskFull": "Your computer’s disk is full."
+      "diskFull": "Your computer’s disk is full.",
+      "needsUpdate": "Update Orca on your computer to use this."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
       "waiting": "Waiting for your computer",
       "reconnect": "Reconnect",
-      "nothingChanged": "Can’t reach your computer. Nothing was changed."
+      "nothingChanged": "Can’t reach your computer. Nothing was changed.",
+      "mayHaveGoneThrough": "The connection dropped. This may still have gone through, so check before you try again."
     },
     "noMatch": {
       "title": "No matches",
@@ -6334,7 +6336,7 @@
       "changeStatus": "Change Status",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
-      "statesFailed": "Couldn't load states. Reopen to try again."
+      "statesFailed": "Couldn't load states."
     },
     "githubProjectList": {
       "chooseProject": "Choose a GitHub project",
