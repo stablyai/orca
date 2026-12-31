@@ -39,6 +39,10 @@ export function findPhpParameter(
     }
     const parameters = scope.childForFieldName('parameters')
     if (node.id !== parameters?.id && node.id !== scope.childForFieldName('body')?.id) {
+      // A capture list reads variables from the scope where the closure is created.
+      if (node.type === 'anonymous_function_use_clause') {
+        continue
+      }
       return null
     }
     for (const parameter of parameters?.namedChildren ?? []) {
