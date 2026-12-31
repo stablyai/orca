@@ -1190,7 +1190,8 @@
     "beside": {
       "opensFullScreen": "This opens full screen",
       "nothingOpen": "Nothing open",
-      "pickFromList": "Pick something from the list to open it here."
+      "pickFromList": "Pick something from the list to open it here.",
+      "foldList": "Fold the list away"
     }
   },
   "hooks": {

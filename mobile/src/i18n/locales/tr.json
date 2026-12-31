@@ -3428,7 +3428,8 @@
     "beside": {
       "opensFullScreen": "Bu tam ekranda açılır",
       "nothingOpen": "Açık bir şey yok",
-      "pickFromList": "Burada açmak için listeden bir şey seç."
+      "pickFromList": "Burada açmak için listeden bir şey seç.",
+      "foldList": "Listeyi gizle"
     }
   },
   "hooks": {

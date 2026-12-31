@@ -3585,7 +3585,8 @@
     "beside": {
       "opensFullScreen": "Ceci s’ouvre en plein écran",
       "nothingOpen": "Rien d’ouvert",
-      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici."
+      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici.",
+      "foldList": "Replier la liste"
     }
   },
   "hooks": {

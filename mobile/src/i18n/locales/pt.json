@@ -3585,7 +3585,8 @@
     "beside": {
       "opensFullScreen": "Isto abre em tela cheia",
       "nothingOpen": "Nada aberto",
-      "pickFromList": "Escolha algo na lista para abrir aqui."
+      "pickFromList": "Escolha algo na lista para abrir aqui.",
+      "foldList": "Recolher a lista"
     }
   },
   "hooks": {

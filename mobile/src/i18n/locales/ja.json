@@ -3493,7 +3493,8 @@
     "beside": {
       "opensFullScreen": "全画面で開きます",
       "nothingOpen": "何も開いていません",
-      "pickFromList": "リストから選ぶとここに開きます。"
+      "pickFromList": "リストから選ぶとここに開きます。",
+      "foldList": "リストをたたむ"
     }
   },
   "hooks": {

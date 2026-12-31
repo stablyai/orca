@@ -3493,7 +3493,8 @@
     "beside": {
       "opensFullScreen": "전체 화면으로 열립니다",
       "nothingOpen": "열린 항목 없음",
-      "pickFromList": "목록에서 선택하면 여기에 열립니다."
+      "pickFromList": "목록에서 선택하면 여기에 열립니다.",
+      "foldList": "목록 접기"
     }
   },
   "hooks": {
