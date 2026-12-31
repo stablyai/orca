@@ -350,15 +350,23 @@ export function NativeChatMessageList({
     }
   })
   const { askForOlder } = historyRetention
+  const { onTopScrollIntent } = olderHistory
   const onReaderScroll = useCallback(
     (gesture?: ReaderGesture) => {
       navigation.beginNavigation()
       transcriptScroll.recordReaderScroll()
-      if (gesture && readerGestureDirection(gesture) !== 1) {
+      if (!gesture) {
+        return
+      }
+      const direction = readerGestureDirection(gesture)
+      if (direction !== 1) {
         askForOlder()
       }
+      if (direction === -1 && scrollRef.current && scrollRef.current.scrollTop <= 1) {
+        onTopScrollIntent()
+      }
     },
-    [navigation, transcriptScroll, askForOlder]
+    [navigation, transcriptScroll, askForOlder, onTopScrollIntent]
   )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,

@@ -18,6 +18,8 @@ export type NativeChatOlderHistoryAutoload = {
   loadFailed: boolean
   /** Manual load: clears a failure so auto-load resumes if it succeeds. */
   loadEarlierManually: () => void
+  /** Upward scroll intent at the top starts one fresh bounded fill batch (or loads once without an observer). */
+  onTopScrollIntent: () => void
   /** The lane's load, recording a failure so any caller's (a history jump's) shows the error. */
   loadEarlier: () => Promise<NativeChatOlderPageResult>
 }
@@ -151,6 +153,30 @@ export function useNativeChatOlderHistoryAutoload({
     loadPage()
   }
 
+  const onTopScrollIntent = (): void => {
+    if (
+      !isVisible ||
+      !hasMore ||
+      loadingEarlier ||
+      pausesFill ||
+      catchUp !== null ||
+      manualHistoryKey === historyKey
+    ) {
+      return
+    }
+    if (isFillStopped) {
+      fillRef.current = { key: historyKey, pages: 0, counted: fillRef.current.counted }
+      setFillStoppedHistoryKey(null)
+      if (!canObserve) {
+        loadPage()
+      }
+      return
+    }
+    if (!isAutoLoadEnabled) {
+      loadPage()
+    }
+  }
+
   // Paging resets must recheck range even if loading never toggled.
   useEffect(() => {
     const root = scrollRef.current
@@ -206,6 +232,7 @@ export function useNativeChatOlderHistoryAutoload({
       mode === 'fill-only' ? setFillStoppedHistoryKey(historyKey) : setManualHistoryKey(historyKey),
     loadFailed: readFailedHistoryKey === historyKey,
     loadEarlierManually,
+    onTopScrollIntent,
     loadEarlier: loadRecorded
   }
 }
