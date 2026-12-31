@@ -74,7 +74,7 @@ export function MobileBotGroupMembers({
   const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
   const purposes = useBotPurposes(client, place.pairedHostId, place.executionHost)
   const savedIds = group?.members.map((member) => member.botId) ?? []
-  const pickedIds = botGroupPickOrder(savedIds, selected)
+  const pickedIds = botGroupPickOrder(savedIds, selected, (id) => bots.some((bot) => bot.id === id))
   const picked = pickedIds.flatMap((id) => bots.find((bot) => bot.id === id) ?? [])
   // Bots on paired computers: the phone keeps them as they are, since a save without them keeps them.
   // They carry no `id`, so an uploaded picture, which is on that computer, shows as letters.
@@ -85,9 +85,9 @@ export function MobileBotGroupMembers({
         [...picked, ...remote].map((bot) => bot.name),
         t
       )
-  const missingKey = botGroupMissing(picked.length + remote.length, name, group !== undefined)
+  const missingKey = botGroupMissing(pickedIds.length + remote.length, name, group !== undefined)
   const missing =
-    remote.length > 0 && picked.length === 0
+    remote.length > 0 && pickedIds.length === 0
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : missingKey === 'pickTwo'
         ? t('bots.groups.pickTwo', 'Pick 2 or more bots')
@@ -112,7 +112,6 @@ export function MobileBotGroupMembers({
       return
     }
     setBusy(true)
-    const botIds = group ? pickedIds : picked.map((bot) => bot.id)
     try {
       const result = group
         ? groupUpdate.interpret(
@@ -120,12 +119,12 @@ export function MobileBotGroupMembers({
               groupId: group.id,
               revision: group.revision,
               name: name.trim(),
-              botIds
+              botIds: pickedIds
             })
           )
         : groupCreate.interpret(
             await sendBotCreate(client, groupCreate.operation.method, (host, clientWriteId) =>
-              groupCreate.request(host, { name: name.trim(), botIds, clientWriteId })
+              groupCreate.request(host, { name: name.trim(), botIds: pickedIds, clientWriteId })
             )
           )
       onSaved(result.group)

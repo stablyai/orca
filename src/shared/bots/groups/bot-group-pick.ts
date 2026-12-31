@@ -1,10 +1,14 @@
 // What the New / Edit group dialogs decide from a pick, shared by desktop and phone.
 
-/** Kept members in their saved order, then new picks in pick order; the picture and the save use it. */
-export function botGroupPickOrder(saved: readonly string[], picked: readonly string[]): string[] {
+/** Saved members survive a late catalog. A new pick that disappeared from it cannot join. */
+export function botGroupPickOrder(
+  saved: readonly string[],
+  picked: readonly string[],
+  isListed: (id: string) => boolean
+): string[] {
   return [
     ...saved.filter((id) => picked.includes(id)),
-    ...picked.filter((id) => !saved.includes(id))
+    ...picked.filter((id) => !saved.includes(id) && isListed(id))
   ]
 }
 

@@ -2,7 +2,7 @@ import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outsid
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
 import { translate } from '@/i18n/i18n'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -114,10 +114,12 @@ export function BotGroupMembersDialog({
       ? botRefKey({ hostId: group.hostId, id: group.replyMode.botId })
       : null
   const removedDefault = defaultKey !== null && !selected.includes(defaultKey)
-  const defaultName = allBots.find((bot) => botRefKey(bot) === defaultKey)?.name
-  const order = botGroupPickOrder(savedKeys, selected)
-  const picked = order.flatMap((key) => allBots.find((bot) => botRefKey(bot) === key) ?? [])
-  const pickHosts = new Set(picked.map((bot) => bot.hostId))
+  const listed = useMemo(() => new Map(allBots.map((bot) => [botRefKey(bot), bot])), [allBots])
+  const defaultName = defaultKey && listed.get(defaultKey)?.name
+  const order = botGroupPickOrder(savedKeys, selected, (key) => listed.has(key))
+  const picked = order.flatMap((key) => listed.get(key) ?? [])
+  const refs = pickedMemberRefs(group, order, picked)
+  const pickHosts = new Set(refs.map((bot) => bot.hostId))
   // Bots on several computers make a room here, which needs one of this computer's own.
   const hostedHere = group ? group.hostId === LOCAL_EXECUTION_HOST_ID : pickHosts.size > 1
   const needsLocal =
@@ -194,20 +196,14 @@ export function BotGroupMembersDialog({
       // A group whose bots share a computer lives there; one spanning computers lives here.
       const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
       const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
-      // A group update may arrive before the new member's catalog row.
-      const local = new Map(
-        picked.filter((bot) => bot.hostId === host.hostId).map((bot) => [botRefKey(bot), bot.id])
-      )
-      for (const { botId } of group?.members ?? []) {
-        local.set(botRefKey({ hostId: host.hostId, id: botId }), botId)
-      }
+      const local = refs.filter((bot) => bot.hostId === host.hostId)
       const remoteBots =
         canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
           ? remoteRoster(order, allBots, group)
           : undefined
       const roster = {
         name: name.trim(),
-        botIds: order.flatMap((key) => local.get(key) ?? []),
+        botIds: local.map((bot) => bot.id),
         // Sent only where a room spans computers, so a same-computer room's call is as before.
         ...(spans && remoteBots ? { remoteBots } : {})
       }
@@ -317,8 +313,8 @@ export function BotGroupMembersDialog({
           >
             <Label id="bot-group-members">{t('bots.groups.members', 'Members')}</Label>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {selected.length > 0
-                ? t('bots.groups.picked', '{{count}} picked', { count: selected.length })
+              {order.length > 0
+                ? t('bots.groups.picked', '{{count}} picked', { count: order.length })
                 : null}
             </span>
           </div>
@@ -422,6 +418,23 @@ export function BotGroupMembersDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+/** A group update may precede its catalog rows. Count the same members we will save. */
+function pickedMemberRefs(
+  group: BotGroup | undefined,
+  order: readonly string[],
+  picked: Bot[]
+): BotRef[] {
+  if (!group || picked.length === order.length) {
+    return picked
+  }
+  const known = new Map<string, BotRef>(picked.map((bot) => [botRefKey(bot), bot]))
+  for (const { botId } of group.members) {
+    const member = { hostId: group.hostId, id: botId }
+    known.set(botRefKey(member), member)
+  }
+  return order.flatMap((key) => known.get(key) ?? [])
 }
 
 /** The shared suggestion, in this client's words. */
