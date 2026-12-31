@@ -9,7 +9,7 @@ import { createWorkspaceTerminalHostAuthoritySelector } from '@/lib/workspace/ow
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isBotPage } from '@/lib/bots/workspaces/bot-workspace'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
-import { untilOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
+import { whenOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
 import { createInitialTerminalThroughLayoutOwner } from '@/store/terminals/tabs/creation/terminal-tab-create-through-layout-owner'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
 
@@ -63,8 +63,8 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     }
     let cancelled = false
     // Asked in an outage it stays blocked, and nothing asks again.
-    void untilOrcaIsHere().then(async () => {
-      const outcome = cancelled ? 'blocked' : await gateWorktreeAgentActivation(activeWorktreeId)
+    const cancelWait = whenOrcaIsHere(async () => {
+      const outcome = await gateWorktreeAgentActivation(activeWorktreeId)
       if (
         cancelled ||
         outcome === 'blocked' ||
@@ -106,6 +106,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     })
     return () => {
       cancelled = true
+      cancelWait()
     }
   }, [
     activeWorktreeId,

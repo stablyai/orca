@@ -17,13 +17,17 @@ import {
 import type { BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import type { BackendControlCallOptions } from '../../backend-desktop/backend-held-calls'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  BACKEND_OUTCOME_UNKNOWN_CODE,
+  BACKEND_OUTCOME_UNKNOWN_MESSAGE
+} from '#shared/backend/backend-document-ipc'
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import {
   backendRoleMessages,
   isBackendUnavailable
 } from '../../backend-desktop/backend-supervisor-state'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { canSendAgain, isPersonsAct, lostAnswerMessage } from './backend-repeatable-reads'
+import { canSendAgain, isPersonsAct, mayHaveBeenDone } from './backend-repeatable-reads'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 import { DesktopRuntimeSenderLifecycle } from '../../window/desktop-runtime-sender-lifecycle'
 
@@ -155,9 +159,13 @@ export function createBackendRuntimeForwarder(
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
             return (await response) as RuntimeRpcResponse<unknown>
           } catch (error) {
-            const lost =
-              dispatch.sent && isBackendUnavailable(error) && lostAnswerMessage(args.method)
-            return backendRuntimeUnavailableResponse('desktop-ipc', lost || disconnectedMessage)
+            return dispatch.sent && isBackendUnavailable(error) && mayHaveBeenDone(args.method)
+              ? backendRuntimeUnavailableResponse(
+                  'desktop-ipc',
+                  BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+                  BACKEND_OUTCOME_UNKNOWN_CODE
+                )
+              : backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           } finally {
             lifetime.dispose()
           }

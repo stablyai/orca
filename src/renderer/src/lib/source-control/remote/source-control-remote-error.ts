@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { BACKEND_OUTCOME_UNKNOWN_MESSAGE } from '#shared/backend/backend-document-ipc'
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { extractPublishFailureDetail, truncateDetail } from './source-control-remote-error-detail'
@@ -200,7 +200,7 @@ export function resolveRemoteOperationErrorMessage(
   if (message === null) {
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
   }
-  if (error instanceof Error && error.message.endsWith(BACKEND_OUTCOME_UNKNOWN_MESSAGE)) {
+  if (isBackendOutcomeUnknown(error)) {
     return message
   }
 

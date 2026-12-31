@@ -4,7 +4,6 @@ import {
   FILESYSTEM_GIT_INDEX_CHANNELS
 } from '#shared/backend/backend-filesystem-ipc-channels'
 import { UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-runtime-ipc-channels'
-import { BACKEND_OUTCOME_UNKNOWN_MESSAGE } from '#shared/backend/backend-document-ipc'
 import {
   GITHUB_PR_MUTATION_CHANNELS,
   GITHUB_PR_REVIEW_CHANNELS
@@ -51,7 +50,6 @@ const recordedActs = [
   'agentSession.cancel',
   'agentSession.respondToApproval',
   'agentSession.respondToQuestion',
-  'agentSession.queuedMessageSend',
   'agentSession.queuedMessageDelete'
 ]
 
@@ -88,6 +86,8 @@ const personsActs = new Set<string>([
   'layout.subscribe',
   'agentSession.createSupport',
   'agentSession.create',
+  // Not sent again: it can change the queue before its receipt is saved.
+  'agentSession.queuedMessageSend',
   ...recordedActs
 ])
 
@@ -150,10 +150,8 @@ const changesOutsideTheHold = new Set<string>([
 ])
 
 /** After a lost answer, such a change may have been done. A name not listed keeps the usual text. */
-export const lostAnswerMessage = (name: string): string | null =>
+export const mayHaveBeenDone = (name: string): boolean =>
   changesOutsideTheHold.has(name) || (personsActs.has(name) && !questions.has(name))
-    ? BACKEND_OUTCOME_UNKNOWN_MESSAGE
-    : null
 
 export function isRepeatableRead(channel: BackendCoreIpcInvokeChannel, args: unknown[]): boolean {
   if (channel === 'session:get') {

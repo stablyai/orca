@@ -112,11 +112,23 @@ export function startDeadlineWhileOrcaIsHere(act: () => void, ms: number): () =>
   }
 }
 
-/** Waits out a running gap, at most as long as the main process holds a call. */
-export async function untilOrcaIsHere(): Promise<void> {
-  if (status.getState().away) {
-    await Promise.race([waitForOrca(), new Promise((resolve) => setTimeout(resolve, 20_000))])
+/** Acts at once, or when a running gap ends, at most as late as the main process holds a call. */
+export function whenOrcaIsHere(act: () => void): () => void {
+  if (!status.getState().away) {
+    act()
+    return () => {}
   }
+  const cancel = (): void => {
+    clearTimeout(timer)
+    stop()
+  }
+  const finish = (): void => {
+    cancel()
+    act()
+  }
+  const timer = setTimeout(finish, 20_000)
+  const stop = status.subscribe(({ away }) => !away && finish())
+  return cancel
 }
 
 export function retryOrcaNow(): void {

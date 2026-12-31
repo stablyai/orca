@@ -29,12 +29,16 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { coreIpcError } from '#shared/backend/backend-document-ipc'
+import {
+  BACKEND_OUTCOME_UNKNOWN_CODE,
+  BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+  coreIpcError
+} from '#shared/backend/backend-document-ipc'
 import {
   canSendAgain,
   isPersonsAct,
   isRepeatableRead,
-  lostAnswerMessage
+  mayHaveBeenDone
 } from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
@@ -310,13 +314,15 @@ export function createBackendCoreIpcForwarder(
           return { ok: true }
         }
       }
-      const lost =
+      if (
         dispatch.sent &&
         isBackendUnavailable(error) &&
         !('code' in error) &&
-        lostAnswerMessage(channel)
-      if (lost) {
-        throw coreIpcError(new Error(lost))
+        mayHaveBeenDone(channel)
+      ) {
+        throw Object.assign(new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE), {
+          code: BACKEND_OUTCOME_UNKNOWN_CODE
+        })
       }
       // Only a provision posted to the core may have allocated provider resources.
       throw channel === 'ephemeralVm:provision' && !dispatch.sent ? error : coreIpcError(error)

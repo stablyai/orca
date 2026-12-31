@@ -9,12 +9,14 @@ import {
 } from './pull-policy-error-notice'
 import { SourceControlRecoveryNotice } from './recovery-notice'
 import type { CommitNoticesProps } from './commit-area-types'
+import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Collapse } from '@/components/ui/collapse'
 
 export function CommitNotices({
-  commitError,
+  commitError: failure,
   commitFailureFix,
   pushRecovery,
   pushFailureFix,
@@ -25,6 +27,8 @@ export function CommitNotices({
   generateError
 }: CommitNoticesProps): React.JSX.Element {
   const t = useTranslate()
+  const mayBeCommitted = failure === BACKEND_OUTCOME_UNKNOWN_CODE
+  const commitError = mayBeCommitted ? outcomeUnknownText(t) : failure
   const commitFailureSummary = useMemo(
     () => (commitError ? summarizeCommitFailure(commitError) : null),
     [commitError]
@@ -51,7 +55,7 @@ export function CommitNotices({
             detailText={commitError}
             hasDetails={hasCommitFailureDetails}
             fix={commitFailureFix}
-            agent={recoveryAgent}
+            agent={mayBeCommitted ? { ...recoveryAgent, enabled: false } : recoveryAgent}
             openAiSettings={openAiSettings}
           />
         ) : null}

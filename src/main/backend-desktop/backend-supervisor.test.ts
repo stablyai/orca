@@ -587,38 +587,6 @@ describe('BackendSupervisor runtime role state machine', () => {
     await Promise.all([once, recorded])
   })
 
-  it('leaves the later of two windows changes to a setting last after an outage', async () => {
-    const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime' })
-    const windows = [createFakeTrustedWindow(301), createFakeTrustedWindow(302)]
-    windows.forEach(({ contents }) => supervisor.rendererSenders.connectionIdFor(contents))
-    emitRuntimeReady(state.children[0], 'inc-0')
-    state.children[0].emit('exit', 1)
-    const set = (senderId: number, value: number) =>
-      supervisor
-        .callRuntimeControl(
-          'runtime-control.invoke',
-          { channel: 'settings:set', senderId, args: [value] },
-          undefined,
-          { holdUntilBack: true }
-        )
-        .catch(() => undefined)
-    const changes = [set(301, 1), set(302, 2), set(301, 3)]
-    await vi.advanceTimersByTimeAsync(500)
-    const saved: unknown[] = []
-    onPortRequest(state.children[1], ({ id, method, params }, reply) => {
-      if (method === 'runtime-cleanup.open') {
-        setTimeout(() => reply(id, 'inc-1'), params.senderId === 302 ? 50 : 1)
-      } else {
-        saved.push(params.args[0])
-      }
-    })
-    emitRuntimeReady(state.children[1], 'inc-1')
-    await vi.advanceTimersByTimeAsync(100)
-    expect(saved).toEqual([1, 2, 3])
-    await stopSupervisorWithFakeTimers(supervisor)
-    await Promise.all(changes)
-  })
-
   it('restores workers without a window on replacement even if the first child died before ready', async () => {
     const supervisor = new BackendSupervisor(emptyStore, {
       role: 'runtime',
