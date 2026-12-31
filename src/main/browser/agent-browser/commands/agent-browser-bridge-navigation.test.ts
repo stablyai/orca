@@ -42,6 +42,11 @@ const { CdpWsProxyMock } = vi.hoisted(() => {
 vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({
   CdpWsProxy: CdpWsProxyMock
 }))
+// Fake timers do not reach the promise timers.
+vi.mock('node:timers/promises', () => ({
+  // ast-grep-ignore: test-no-real-time-wait -- Routes the promise timer to the fake clock.
+  setTimeout: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+}))
 vi.mock('../../browser-error', () => ({
   BrowserError: class BrowserError extends Error {
     code: string
@@ -53,6 +58,7 @@ vi.mock('../../browser-error', () => ({
 }))
 
 import { AgentBrowserBridge } from '../agent-browser-bridge'
+import { trackBrowserGuestDocument } from '../../guest-lifecycle/browser-guest-document'
 
 import {
   answerAgentBrowserCommands,
@@ -270,6 +276,44 @@ describe('AgentBrowserBridge', () => {
     emitter.emit('did-navigate', {}, 'https://example.com')
     emitter.emit('did-finish-load')
     await expect(pending).resolves.toEqual({ url: 'https://example.com', title: 'After' })
+  })
+
+  it('does not report a page that never finishes loading as the next one while that commits', async () => {
+    vi.useFakeTimers()
+    try {
+      const { EventEmitter } = await import('node:events')
+      const guest = new EventEmitter()
+      let url = 'https://example.com/old'
+      const wc = Object.assign(guest, mockWebContents(100), {
+        getURL: () => url,
+        on: guest.on.bind(guest),
+        removeListener: guest.removeListener.bind(guest),
+        loadURL: vi.fn(() => new Promise<void>(() => {}))
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The tracker uses only the events and state of this guest.
+      const stopTracking = trackBrowserGuestDocument(wc as unknown as Electron.WebContents)
+      webContentsFromIdMock.mockReturnValue(wc)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      const settled = vi.fn()
+      const next = 'https://example.com/next'
+      const pending = bridge.goto(next, undefined, 'tab-1', { reportEffects: false }).then(settled)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(wc.loadURL).toHaveBeenCalledWith(next)
+      expect(settled).not.toHaveBeenCalled()
+
+      url = next
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+      await pending
+      expect(settled).toHaveBeenCalledWith({ url: next, title: 'Example' })
+      stopTracking()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('fails immediately with browser_no_tab if the tab is destroyed during reload', async () => {
