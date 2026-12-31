@@ -1,5 +1,8 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useStructuredChatNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
 import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
@@ -63,6 +66,18 @@ export function useThreadRowFacts(
       ? 'woke'
       : ownMark
   const title = threadRowTitle(thread, workspace, t)
+  // A closed thread's pane key no longer names its chat.
+  const { forkSourceId } = useStructuredChatNaming(
+    thread.saved?.host ?? getWorktreeExecutionHostId(worktree, repo ?? undefined),
+    thread.saved ? thread.saved.chat : chatPaneKeySessionId(thread.paneKey)
+  )
+  const forked = forkSourceId !== null
+  const spokenTitle = forked
+    ? t('components.native-chat.fork.accessibleName', 'Fork: {{name}}', {
+        name: title,
+        interpolation: { escapeValue: false }
+      })
+    : title
   const agent = thread.plainTerminal
     ? t('threads.terminal', 'Terminal')
     : formatAgentTypeLabel(thread.agentType)
@@ -75,11 +90,12 @@ export function useThreadRowFacts(
   const fullPlace = [...new Set([repo?.displayName, workspace, host])].filter(Boolean).join(' · ')
   return {
     title,
+    forked,
     workspace,
     host,
     mark,
     agent,
     status,
-    label: [title, agent, fullPlace, statusLabel].filter(Boolean).join(', ')
+    label: [spokenTitle, agent, fullPlace, statusLabel].filter(Boolean).join(', ')
   }
 }
