@@ -103,9 +103,10 @@ export async function earlierRunWaitsInChat(
       return false
     }
     // A prompt that joined another message's turn as its start is not among that turn's messages.
+    const owed = host.usageLimitContinue.disposition
     if (
       last.status === 'dispatched' &&
-      (await host.usageLimitContinue.disposition(sessionId, turnId)) === 'pending'
+      (await owed(sessionId, turnId).catch(() => null)) === 'pending'
     ) {
       return true
     }

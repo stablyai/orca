@@ -404,6 +404,17 @@ it("skips the chat's slot when the run's prompt started into a person's turn tha
       }
     })
     await t.turn('person', 'p', 'limit', NOW + 500)
+    // The chat's own check sees this turn first; only the run's own check fails to read.
+    const limits = t.host.usageLimitContinue
+    const check = limits.disposition
+    const failing = vi
+      .spyOn(limits, 'disposition')
+      .mockImplementationOnce(check)
+      .mockRejectedValueOnce(new Error('busy'))
+    expect(await slotSkipped([run], 'chat')).toBe(true)
+    expect(failing).toHaveBeenCalledTimes(2)
+    failing.mockRestore()
+
     asleep = true
     t.clock(NOW + 3 * HOUR)
     vi.setSystemTime(NOW + 3 * HOUR)
