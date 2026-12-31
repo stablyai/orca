@@ -7,6 +7,7 @@ import {
   getDaemonLifecycleEpoch,
   getDaemonProvider
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import { inventoriesCurrentDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-routing'
 import {
   DaemonRestartConflictError,
   type RestartOptions
@@ -17,7 +18,8 @@ export function createDaemonRestartHandler(awaitStartupLaunch?: () => Promise<vo
   let pending: (RestartOptions & { token: string; epoch: number }) | undefined
   /** The confirmation for a daemon already known to be silent, so one question covers it; null asks the usual way. */
   const confirmSilent = (): string | null => {
-    const silent = getDaemonProvider() ? null : getSilentDaemon()
+    const provider = getDaemonProvider()
+    const silent = !provider || !inventoriesCurrentDaemon(provider) ? getSilentDaemon() : null
     if (!silent) {
       return null
     }

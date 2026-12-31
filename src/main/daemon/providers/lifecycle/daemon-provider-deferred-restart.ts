@@ -15,6 +15,7 @@ import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provide
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
+import type { OrphanedDaemonCleanupResult } from '../../launch/daemon-spawner-types'
 import * as probes from '../../launch/daemon-cleanup-probes'
 import {
   DaemonConnectTimeoutError,
@@ -27,12 +28,14 @@ import * as lazyRelay from '../../provider-relay/lazy-relay-daemon-host'
 import * as relayChannel from '../../../provider-relay/provider-relay-channel'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
+  getDaemonProvider,
   getDaemonSpawner,
   canStartDeferredDaemonForManualRestart,
   getInFlightDaemonProviderInit,
   startDeferredDaemonForManualRestart,
   waitForDrainingDaemonInits
 } from './daemon-provider-state'
+import { inventoriesCurrentDaemon } from './daemon-provider-routing'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
   sameEndpointIdentity,
@@ -282,6 +285,25 @@ const askAgain = (
   retired
 })
 
+/** Resolves null when a daemon confirmed as silent answered, which leaves it running. */
+const stopConfirmedDaemon = (
+  { confirmedDaemon, onlyIfSilent }: RestartOptions,
+  isCanceled: () => boolean
+): Promise<OrphanedDaemonCleanupResult | null> | null =>
+  confirmedDaemon
+    ? cleanupDaemonForProtocol(getDaemonRuntimeDirPath(), PROTOCOL_VERSION, confirmedDaemon, {
+        isCanceled,
+        ownedLaunchNonce: confirmedDaemon.launchNonce,
+        onlyIfSilent,
+        waitForProcessExit: true
+      }).catch((error: unknown): null => {
+        if (error instanceof SilentDaemonAnsweredError) {
+          return null
+        }
+        throw error
+      })
+    : null
+
 export async function prepareDaemonRestart(
   installed: boolean,
   options: RestartOptions,
@@ -302,6 +324,17 @@ export async function prepareDaemonRestart(
     throw new Error('Daemon restart canceled during shutdown')
   }
   let retired = targeted ? undefined : await discoverRetiredMacPrimaries()
+  const installedProvider = getDaemonProvider()
+  // Older daemons were adopted, so a provider stands in for the silent one.
+  const hasStandIn =
+    options.onlyIfSilent && !!installedProvider && !inventoriesCurrentDaemon(installedProvider)
+  if (hasStandIn) {
+    const { relay } = await discoverRestartRelay(getDaemonRuntimeDirPath())
+    if (retired || relay) {
+      // The silent question named neither, so ask about them before anything ends.
+      return { ...askAgain(options, retired), adoptedRelay: relay?.identity }
+    }
+  }
   if (
     (options.confirmedRetired || options.confirmedDaemon) &&
     !sameRetiredMacPrimaries(retired, options.confirmedRetired)
@@ -311,7 +344,10 @@ export async function prepareDaemonRestart(
     )
   }
   if (options.onlyIfSilent && !start) {
-    return askAgain(options, retired)
+    const stopped = hasStandIn ? await stopConfirmedDaemon(options, isRestartCanceled) : null
+    return stopped?.cleaned
+      ? { started: false, deferredKills: stopped.killedCount, retired }
+      : askAgain(options, retired)
   }
   if (!start) {
     if (options.confirmedRetired && !options.confirmedDaemon) {
@@ -334,19 +370,7 @@ export async function prepareDaemonRestart(
     throw new Error('Daemon restart canceled during shutdown')
   }
   const runtimeDir = getDaemonRuntimeDirPath()
-  const stopped = options.confirmedDaemon
-    ? await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, options.confirmedDaemon, {
-        isCanceled: isRestartCanceled,
-        ownedLaunchNonce: options.confirmedDaemon.launchNonce,
-        onlyIfSilent: options.onlyIfSilent,
-        waitForProcessExit: true
-      }).catch((error: unknown) => {
-        if (error instanceof SilentDaemonAnsweredError) {
-          return null
-        }
-        throw error
-      })
-    : null
+  const stopped = await stopConfirmedDaemon(options, isRestartCanceled)
   if (options.onlyIfSilent && !stopped?.cleaned) {
     return askAgain(options, retired)
   }
