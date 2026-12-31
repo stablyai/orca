@@ -422,7 +422,7 @@ it.each([true, false])(
       await vi.waitFor(async () =>
         expect(
           await manualSwitch(runtime, 'desktop', { ...params, statusId: offer.offerId })
-        ).toMatchObject({ done: true })
+        ).toMatchObject({ done: true, skipped: { 'not-moved': 1 } })
       )
     }
     expect(sent).toEqual(mixed ? ['own/own/Continue'] : [])

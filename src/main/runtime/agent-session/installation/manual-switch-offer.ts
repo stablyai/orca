@@ -19,6 +19,7 @@ type Request = { provider: Provider; accountId: string | null; version: 1 } & (
 type Offer = {
   id: string
   keys: Map<string, string>
+  left: number
   turns: Map<string, string>
   running?: Batch['running']
 }
@@ -184,12 +185,16 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     const keys = new Map<string, string>()
     const turns = new Map<string, string>()
     let liveCount = 0
+    let left = previous?.left ?? 0
     let unread = 0
     for (const [id, check] of batch.rows) {
       pick.signal.throwIfAborted()
       const read = await withTimeoutResult(check(), 30_000)
       const row = read.ok && read.value
       unread += Number(!read.ok)
+      if (!previous && !row && pick.provider === 'claude' && batch.stayed?.(id)) {
+        left++
+      }
       if (row && (!previous || previous.keys.get(id) === row.key)) {
         keys.set(id, row.key)
         if (row.turn) {
@@ -206,7 +211,13 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     }
     trackAccountSessionMove({ provider: pick.provider, stage: 'asked', offered: keys.size })
     const offerId = randomUUID()
-    receipt.offer = { id: offerId, keys, turns, running: liveCount ? undefined : batch.running }
+    receipt.offer = {
+      left,
+      id: offerId,
+      keys,
+      turns,
+      running: liveCount ? undefined : batch.running
+    }
     receipt.timer.refresh()
     receipt.expires = Date.now() + 300_000
     const counts = { count: keys.size, liveCount, ...batch.counts?.(keys) }
@@ -277,7 +288,10 @@ export async function manualSwitch(
   clearTimeout(receipt.timer)
   receipt.expires = 0
   receipt.moving = true
-  const tracking = beginProgress(runtime, owner, params, offer.id, offer.keys.size)
+  const tracking = beginProgress(runtime, owner, params, offer.id, offer.keys.size + offer.left)
+  for (let i = 0; i < offer.left; i++) {
+    tracking.checked('not-moved')
+  }
   void Promise.resolve()
     .then(() => inspect(receipt, offer, tracking))
     .catch((error) => console.warn('[accounts] Session move failed', error))

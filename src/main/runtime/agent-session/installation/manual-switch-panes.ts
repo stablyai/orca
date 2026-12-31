@@ -58,10 +58,18 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
   const chatStayed = batch.stayed
   batch.stayed = (id) => {
     if (!isPane(id)) {
-      return chatStayed?.(id) !== false
+      return !isWaitingPane(id) && chatStayed?.(id) === true
     }
-    const pane = terminal.paneForKey?.(id.slice(prefix.length))
-    return !!pane?.session && terminal.paneAccount(pane) !== target
+    const paneKey = id.slice(prefix.length)
+    const pane = terminal.paneForKey?.(paneKey)
+    const row = runtime.parts.agents.agentTransitions.latestRow(paneKey)
+    return (
+      pane?.agent === provider &&
+      !row?.structuredHost &&
+      !row?.providerSessionOnly &&
+      row?.executionHost !== 'shared' &&
+      terminal.paneAccount(pane) !== target
+    )
   }
   let room: ReturnType<typeof quotaCheck> | undefined
   const inspect = async (paneKey: string, starting?: boolean) => {
