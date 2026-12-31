@@ -12,7 +12,7 @@ export type NativeChatPendingSend = {
   recovery?: true
   /** The same text was sent again after this failed, so it never claims a row. */
   superseded?: true
-  /** A rejected send whose Enter had left. Only the notice changes: it is matched like any rejected one. */
+  /** A card cut this send off after its Enter had left. Only the notice reads it, never the matching. */
   mayHaveArrived?: { since: number; shown?: true }
   /** Sent into a working turn from outside the chat, so no transcript row bounds it. */
   outsideChat?: true

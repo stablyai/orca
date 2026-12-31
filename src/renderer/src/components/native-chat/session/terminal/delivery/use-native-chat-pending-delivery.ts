@@ -32,9 +32,6 @@ import {
 const NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS = 20_000
 
 function holdStartedAt(entry: NativeChatPendingSend): number | undefined {
-  if (entry.delivery === 'rejected') {
-    return entry.mayHaveArrived?.shown ? undefined : entry.mayHaveArrived?.since
-  }
   return entry.delivery || entry.unanswered?.shown
     ? undefined
     : (entry.writeUnconfirmedAt ?? entry.unanswered?.since)
@@ -58,8 +55,7 @@ function useUnconfirmedSendHold(args: {
     const deadlines = pending.flatMap((entry) => {
       const since = holdStartedAt(entry)
       // A landed send can never be due; its past deadline would block later notices.
-      return since === undefined ||
-        ((entry.unanswered || entry.mayHaveArrived) && !visible.has(entry))
+      return since === undefined || (entry.unanswered && !visible.has(entry))
         ? []
         : [since + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS]
     })
@@ -92,11 +88,9 @@ function useUnconfirmedSendHold(args: {
           return entries.map((entry) =>
             !due.has(entry.id)
               ? entry
-              : entry.delivery === 'rejected' && entry.mayHaveArrived
-                ? { ...entry, mayHaveArrived: { ...entry.mayHaveArrived, shown: true as const } }
-                : entry.unanswered
-                  ? { ...entry, unanswered: { ...entry.unanswered, shown: true as const } }
-                  : { ...entry, delivery: 'unconfirmed' as const }
+              : entry.unanswered
+                ? { ...entry, unanswered: { ...entry.unanswered, shown: true as const } }
+                : { ...entry, delivery: 'unconfirmed' as const }
           )
         })
       },
@@ -104,6 +98,40 @@ function useUnconfirmedSendHold(args: {
     )
     return () => clearTimeout(timer)
   }, [nextHoldDeadline, messages, save, sessionId])
+}
+
+/** Says "couldn't confirm" for a send a card cut off, on its own clock: matching never reads this mark. */
+function useMayHaveArrivedHold(
+  pending: NativeChatPendingSend[],
+  messages: NativeChatMessage[],
+  save: (update: (entries: NativeChatPendingSend[]) => NativeChatPendingSend[]) => void
+): void {
+  const deadline = useMemo(() => {
+    const waiting = visibleNativeChatPendingSends(pending, messages).flatMap(({ mayHaveArrived }) =>
+      mayHaveArrived && !mayHaveArrived.shown ? [mayHaveArrived.since] : []
+    )
+    return waiting.length > 0 ? Math.min(...waiting) + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS : null
+  }, [pending, messages])
+  useEffect(() => {
+    if (deadline === null) {
+      return
+    }
+    const timer = setTimeout(
+      () => {
+        // A timer may fire a moment early.
+        const due = Math.max(Date.now(), deadline) - NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS
+        save((entries) =>
+          entries.map((entry) =>
+            entry.mayHaveArrived && entry.mayHaveArrived.since <= due
+              ? { ...entry, mayHaveArrived: { ...entry.mayHaveArrived, shown: true as const } }
+              : entry
+          )
+        )
+      },
+      Math.max(0, deadline - Date.now())
+    )
+    return () => clearTimeout(timer)
+  }, [deadline, save])
 }
 
 /** What the terminal's answer, or its absence, writes on a pending send. */
@@ -138,7 +166,6 @@ function usePendingSendMarks(
         entries.map((entry) =>
           entry.id === id &&
           (!entry.delivery || entry.recovery) &&
-          !entry.mayHaveArrived &&
           entry.writeUnconfirmedAt === undefined
             ? {
                 ...entry,
@@ -276,9 +303,10 @@ export function useNativeChatPendingDelivery(args: {
   )
 
   useUnconfirmedSendHold({ pending, messages, sessionId, save })
+  useMayHaveArrivedHold(pending, messages, save)
 
   const notices = useMemo(() => {
-    if (!pending.some((entry) => entry.delivery !== 'unconfirmed')) {
+    if (!pending.some((entry) => entry.delivery !== 'unconfirmed' || entry.mayHaveArrived)) {
       return NO_NOTICES
     }
     const result = new Map<string, NativeChatDeliveryNotice>()
@@ -302,7 +330,7 @@ export function useNativeChatPendingDelivery(args: {
           text: unconfirmedText
         })
       }
-      if (entry.delivery !== 'rejected') {
+      if (entry.delivery !== 'rejected' && !entry.mayHaveArrived) {
         continue
       }
       if (entry.mayHaveArrived && !entry.mayHaveArrived.shown) {
