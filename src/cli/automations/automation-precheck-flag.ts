@@ -43,8 +43,8 @@ export function readPrecheckFlags(flags: Map<string, string | boolean>): Prechec
   return { command: value.trim() || null, timeoutSeconds, onError }
 }
 
-/** A flag that was not passed keeps the saved value, so editing the command alone does not
- *  drop a timeout or error policy the automation was created with. */
+/** An omitted timeout keeps the saved value; an omitted error policy stays undefined so the host
+ *  preserves its current policy without overwriting a concurrent change. */
 export function resolvePrecheck(
   { command, timeoutSeconds, onError }: PrecheckFlags,
   savedPrecheck: AutomationPrecheck | null | undefined
@@ -61,11 +61,10 @@ export function resolvePrecheck(
           : '--precheck-on-error requires --precheck'
       )
     }
-    const nextOnError = onError ?? savedPrecheck.onError
     return {
       command: savedPrecheck.command,
       timeoutSeconds: timeoutSeconds ?? savedPrecheck.timeoutSeconds,
-      ...(nextOnError !== undefined ? { onError: nextOnError } : {})
+      ...(onError !== undefined ? { onError } : {})
     }
   }
   if (!command) {
@@ -74,14 +73,13 @@ export function resolvePrecheck(
     }
     return null
   }
-  const nextOnError = onError ?? savedPrecheck?.onError
   return {
     command,
     timeoutSeconds:
       timeoutSeconds ??
       savedPrecheck?.timeoutSeconds ??
       DEFAULT_AUTOMATION_PRECHECK_TIMEOUT_SECONDS,
-    ...(nextOnError !== undefined ? { onError: nextOnError } : {})
+    ...(onError !== undefined ? { onError } : {})
   }
 }
 
