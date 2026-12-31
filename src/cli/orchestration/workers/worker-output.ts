@@ -95,6 +95,9 @@ export function formatWorkerRead(
   if (output) {
     return `${details}\n\n${output}`
   }
+  if (value.source === 'terminal' && value.terminal.unfinishedLine) {
+    return details
+  }
   const emptyMessage =
     value.source === 'transcript'
       ? 'No transcript messages returned. This exact transcript read did not request terminal evidence.'
