@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl,
@@ -18,8 +18,14 @@ vi.mock('../github/repositories/github-ssh-host-alias-resolution', () => ({
   }
 }))
 
+beforeEach(() => {
+  // With a token set, the read does not start this machine's login shell, which would outlive the file.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
+})
+
 afterEach(() => {
   setGiteaApiBaseUrlResolver(null)
+  vi.unstubAllEnvs()
 })
 
 it('keeps explicit HTTP(S) remotes on their own instance despite a same-hostname Settings URL (STA-21868)', async () => {
