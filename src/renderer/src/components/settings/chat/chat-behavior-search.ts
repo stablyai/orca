@@ -64,7 +64,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.followCodexProviderCopy',
-      'When the same provider changes its API URL or key, reconnect each idle Codex chat on its next message. The new endpoint may receive the conversation history.'
+      'Reconnect idle Codex chats on their next message when the same custom provider ID gets a new API URL or file-based key. The new endpoint may receive chat history.'
     ),
     keywords: searchKeywords([
       ['components.settings.nativeChat.followCodexProviderSearch', 'CC Switch']

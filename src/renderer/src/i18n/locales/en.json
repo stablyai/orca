@@ -26253,7 +26253,7 @@
         "idleCompactionToggleLabel": "Toggle compacting idle Claude chats",
         "followCodexProviderSearch": "CC Switch",
         "followCodexProviderTitle": "Follow Codex provider changes",
-        "followCodexProviderCopy": "When the same provider changes its API URL or key, reconnect each idle Codex chat on its next message. The new endpoint may receive the conversation history.",
+        "followCodexProviderCopy": "Reconnect idle Codex chats on their next message when the same custom provider ID gets a new API URL or file-based key. The new endpoint may receive chat history.",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "claudeArtifactToolCopy": "Let Claude publish to claude.ai. Adds context and usage to every request starting with the next agent launch.",
         "claudeArtifactToolSearchArtifacts": "artifacts",
