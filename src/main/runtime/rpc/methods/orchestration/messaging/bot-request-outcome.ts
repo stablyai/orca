@@ -337,6 +337,10 @@ async function settleBotRequests(
         ])
       for (const message of messages) {
         if (message && (!deferActing || wokenParentIds.has(message.id))) {
+          if (recovery?.old?.includes(message.id)) {
+            db.botRequestOutcomes.recordBotRequestOutcome(message.id, 'unanswered')
+            continue
+          }
           if (why === 'failed-continues' && tellSenderHeld(runtime, db, message, reason) !== null) {
             continue
           }

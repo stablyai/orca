@@ -473,22 +473,25 @@ function limitedHandoff(ids: string[], target?: string) {
   }
 }
 
-it('settles a superseded handoff only at the latest idle end, including answered work', async () => {
-  const { finish } = limitedHandoff(['msg_first', 'msg_answered'])
-  db.botRequestOutcomes.recordBotAnswer('msg_answered')
-  await finish('person', 'newer')
-  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
-  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
-  expect(askerTold()).toEqual([])
+it.each(['chat', 'run'])(
+  'settles a superseded handoff in the %s mailbox only at the latest idle end, including answered work',
+  async (mailbox) => {
+    const { finish } = limitedHandoff(['msg_first', 'msg_answered'], mailbox)
+    db.botRequestOutcomes.recordBotAnswer('msg_answered')
+    await finish('person', 'newer')
+    expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
+    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
+    expect(askerTold()).toEqual([])
 
-  await finish('newer')
-  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBe('unanswered')
-  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-    expect.any(String)
-  )
-  // Card-backed handoffs settle passively, without waking the sender.
-  expect(askerTold()).toEqual([])
-})
+    await finish('newer')
+    expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBe('unanswered')
+    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+      expect.any(String)
+    )
+    // Card-backed handoffs settle passively, without waking the sender.
+    expect(askerTold()).toEqual([])
+  }
+)
 
 it('ends an answered superseded handoff even when no sender needs a notice', async () => {
   const { finish } = limitedHandoff(['msg_answered'])
@@ -499,6 +502,20 @@ it('ends an answered superseded handoff even when no sender needs a notice', asy
     endedAt: expect.any(String)
   })
   expect(askerTold()).toEqual([])
+})
+
+it('closes a long-forgotten handoff without asking its sender to redo it', async () => {
+  const { finish } = limitedHandoff(['msg_old', 'msg_recent'])
+  // A worker's handoff has no card, so its sender hears an end by mail.
+  db.db.prepare("UPDATE bot_requests SET record=json_set(record,'$.fromWorker',json('true'))").run()
+  db.db.prepare("UPDATE messages SET created_at=datetime('now','-2 days') WHERE id='msg_old'").run()
+  await finish('person')
+  expect(
+    ['msg_old', 'msg_recent'].map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))
+  ).toEqual(['unanswered', 'unanswered'])
+  expect(db.inbox.getAllMessagesForHandle(asker).map(({ reply_to }) => reply_to)).toEqual([
+    'msg_recent'
+  ])
 })
 
 it('keeps a superseded handoff on hold while its account switch is pending', async () => {

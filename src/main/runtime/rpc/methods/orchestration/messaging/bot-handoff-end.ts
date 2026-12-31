@@ -60,6 +60,8 @@ export type HandoffRecovery = {
   current: () => boolean
   /** Previously answered handoffs whose end was superseded. */
   answered?: string[]
+  /** Left open over a day ago: settled without asking their senders to redo the work. */
+  old?: string[]
 }
 
 /** End answered handoffs, settle the turn's own requests, then recover displaced handoffs. */
@@ -160,7 +162,12 @@ export async function finishBotHandoffs(
       const current = () => version(exclude) === before
       if (
         after === before &&
-        (await settle(ids, { answered, otherReports: result.otherReports, current })) !== 'stale'
+        (await settle(ids, {
+          answered,
+          old: result.old,
+          otherReports: result.otherReports,
+          current
+        })) !== 'stale'
       ) {
         return
       }
