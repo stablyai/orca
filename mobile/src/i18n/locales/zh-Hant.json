@@ -1896,6 +1896,7 @@
       "title": "無法載入",
       "generic": "出了點問題。請重試。",
       "unreachable": "無法連線至你的電腦。請重試。",
+      "stillLoading": "電腦上的 Orca 仍在載入中，請稍後再試。",
       "denied": "你的電腦未授予 Orca 此權限。",
       "exists": "已有同名項目。",
       "missing": "此內容已不在你的電腦上。",
@@ -2129,7 +2130,7 @@
       "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "正在檢查主機相容性"
+      "checkingCompatibility": "正在檢查電腦"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "關閉通知"
@@ -5138,7 +5139,7 @@
     },
     "presentation": {
       "loadingTabs": "正在載入分頁",
-      "tapToRetry": "{{status}} — 點一下以重試"
+      "tapToRetry": "{{status}} · 重試"
     },
     "documentReaders": {
       "markdownFailed": "無法載入 Markdown",
@@ -6729,7 +6730,7 @@
       "megabytes": "{{received}} / {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "正在檢查主機",
+      "checkingHost": "正在檢查電腦",
       "connectToDownload": "連線至此主機以下載最新版應用程式",
       "documentLoadFailed": "無法開啟已下載的應用程式。",
       "downloadFailed": "無法從此主機下載最新版應用程式。",

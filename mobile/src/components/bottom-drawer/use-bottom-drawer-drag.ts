@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import { Platform } from 'react-native'
 import { Gesture } from 'react-native-gesture-handler'
 import {
   ReduceMotion,
@@ -249,6 +250,8 @@ export function useBottomDrawerDrag(
     sheetHeight: SharedValue<number>
     screenHeight: number
     scrollOffsetY: SharedValue<number>
+    /** How far the content scrolls in all. */
+    scrollRange: SharedValue<number>
     onDismiss: () => void
     onDragDismissChange?: (dismissing: boolean) => void
     /** False leaves the sheet in place under every drag, e.g. while it is busy. */
@@ -258,7 +261,7 @@ export function useBottomDrawerDrag(
     contentDrags: boolean
   }
 ) {
-  const { scrollOffsetY, contentDrags } = args
+  const { scrollOffsetY, scrollRange, contentDrags } = args
   const enabled = args.dismissible !== false || args.onDismissBlocked !== undefined
   const drag = useDrawerDrag({
     ...args,
@@ -269,6 +272,7 @@ export function useBottomDrawerDrag(
   // A native gesture can still call its previous handler as the committed hide starts.
   const dismissible = useSharedValue(enabled)
   const { dragging } = drag
+  const leftToContent = useSharedValue(false)
   useLayoutEffect(() => {
     dismissible.value = enabled
     if (!enabled) {
@@ -310,12 +314,22 @@ export function useBottomDrawerDrag(
         .activeOffsetY([-8, 8])
         .simultaneousWithExternalGesture(scrollGesture)
         .onBegin(() => {
+          // A browser goes on scrolling a touch past the top, so there it never turns into the sheet's.
+          leftToContent.value = Platform.OS === 'web' && scrollOffsetY.value > TOP_SCROLL_EPSILON
           if (dismissible.value) {
             drag.begin()
           }
         })
         .onUpdate((e) => {
-          if (!dismissible.value) {
+          if (!dismissible.value || leftToContent.value) {
+            return
+          }
+          // The content scrolls up from its top; moving the sheet under it would end that scroll in WebKit.
+          if (
+            !drag.dragging.value &&
+            e.translationY <= 0 &&
+            scrollRange.value > TOP_SCROLL_EPSILON
+          ) {
             return
           }
           // Tall content scrolls back to its top before a downward drag takes the sheet.
@@ -332,7 +346,7 @@ export function useBottomDrawerDrag(
             drag.release(e.velocityY)
           }
         }),
-    [contentDrags, dismissible, drag, scrollGesture, scrollOffsetY]
+    [contentDrags, dismissible, drag, leftToContent, scrollGesture, scrollOffsetY, scrollRange]
   )
 
   return { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture }

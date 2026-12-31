@@ -1875,6 +1875,7 @@
       "title": "无法加载",
       "generic": "出了点问题，请重试",
       "unreachable": "无法连接到你的电脑，请重试",
+      "stillLoading": "电脑上的 Orca 仍在加载，请稍后重试。",
       "denied": "你的电脑未授予 Orca 此权限",
       "exists": "已存在同名项目",
       "missing": "此内容已不在你的电脑上",
@@ -2129,7 +2130,7 @@
       "serverTooLarge": "{{name}}：工作区过多，无法列出"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "正在检查主机兼容性"
+      "checkingCompatibility": "正在检查电脑"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "关闭通知"
@@ -5138,7 +5139,7 @@
     },
     "presentation": {
       "loadingTabs": "正在加载标签页",
-      "tapToRetry": "{{status}} — 轻点重试"
+      "tapToRetry": "{{status}} · 重试"
     },
     "documentReaders": {
       "markdownFailed": "无法加载 Markdown",
@@ -6729,7 +6730,7 @@
       "megabytes": "{{received}} / {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "正在检查主机",
+      "checkingHost": "正在检查电脑",
       "connectToDownload": "连接到此主机以下载最新版本的应用",
       "documentLoadFailed": "无法打开已下载的应用",
       "downloadFailed": "无法从此主机下载最新版本的应用",

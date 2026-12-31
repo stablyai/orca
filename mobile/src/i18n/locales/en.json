@@ -290,6 +290,7 @@
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
       "unreachable": "Couldn't reach your computer. Try again.",
+      "stillLoading": "Orca on your computer is still loading. Try again in a moment.",
       "denied": "Your computer didn’t give Orca permission for this.",
       "exists": "Something with this name already exists.",
       "missing": "This is no longer on your computer.",
@@ -1378,7 +1379,7 @@
       "tryAgain": "Try again",
       "connectToDownload": "Connect to this host to download the latest app",
       "openingWorkspace": "Opening workspace",
-      "checkingHost": "Checking host",
+      "checkingHost": "Checking computer",
       "downloadingLatestApp": "Downloading the latest app",
       "downloadProgressFromHost": "from {{host}} · {{progress}}",
       "sameBuildFailed": "Your computer is still serving the same app build. Update Orca on your computer or check diagnostics.",
@@ -1629,7 +1630,7 @@
       "moveDown": "Move down"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Checking host compatibility"
+      "checkingCompatibility": "Checking computer"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Dismiss notice"
@@ -3965,7 +3966,7 @@
     },
     "presentation": {
       "loadingTabs": "Loading tabs",
-      "tapToRetry": "{{status}} — tap to retry"
+      "tapToRetry": "{{status}} · Retry"
     },
     "documentReaders": {
       "markdownFailed": "Couldn't load markdown",

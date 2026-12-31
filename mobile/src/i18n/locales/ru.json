@@ -2012,6 +2012,7 @@
       "title": "Не удалось загрузить",
       "generic": "Что-то пошло не так. Повторите попытку.",
       "unreachable": "Не удалось связаться с компьютером. Повторите попытку.",
+      "stillLoading": "Orca на компьютере ещё загружается. Попробуйте ещё раз через минуту.",
       "denied": "Компьютер не дал Orca разрешения на это.",
       "exists": "Объект с таким именем уже существует.",
       "missing": "Этого больше нет на компьютере.",
@@ -2259,7 +2260,7 @@
       "serverTooLarge": "{{name}}: слишком много рабочих пространств для списка"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Проверка совместимости сервера"
+      "checkingCompatibility": "Проверка компьютера"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Закрыть сообщение"
@@ -5439,7 +5440,7 @@
     },
     "presentation": {
       "loadingTabs": "Загрузка вкладок",
-      "tapToRetry": "{{status}} — нажмите, чтобы повторить"
+      "tapToRetry": "{{status}} · Повторить"
     },
     "documentReaders": {
       "markdownFailed": "Не удалось загрузить markdown",
@@ -7060,7 +7061,7 @@
   },
   "webShell": {
     "shellStateScreen": {
-      "checkingHost": "Проверка сервера",
+      "checkingHost": "Проверка компьютера",
       "connectToDownload": "Подключитесь к этому серверу, чтобы скачать последнюю версию приложения",
       "documentLoadFailed": "Не удалось открыть скачанное приложение.",
       "downloadFailed": "Не удалось скачать последнюю версию приложения с этого сервера.",

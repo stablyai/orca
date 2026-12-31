@@ -132,6 +132,8 @@ export function MountedBottomDrawer({
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
+  const scrollRange = useSharedValue(0)
+  const scrollSize = useRef({ content: 0, viewport: 0 })
   const scrollRef = useRef<ScrollViewInstance>(null)
   const [overflows, setOverflows] = useState(false)
   const pagerScroll = useMemo<PagerScroll>(
@@ -292,6 +294,7 @@ export function MountedBottomDrawer({
       sheetHeight,
       screenHeight: stageHeight,
       scrollOffsetY,
+      scrollRange,
       contentDrags,
       onDismiss: onClose,
       onDragDismissChange: dismissal?.onDrag,
@@ -300,6 +303,11 @@ export function MountedBottomDrawer({
       onDismissBlocked: visible && !dismissible ? onDismissBlocked : undefined
     }
   )
+
+  const measureScroll = (size: Partial<typeof scrollSize.current>) => {
+    Object.assign(scrollSize.current, size)
+    scrollRange.value = scrollSize.current.content - scrollSize.current.viewport
+  }
 
   useSheetContentPullDown(
     scrollRef,
@@ -360,6 +368,8 @@ export function MountedBottomDrawer({
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
+            onLayout={({ nativeEvent }) => measureScroll({ viewport: nativeEvent.layout.height })}
+            onContentSizeChange={(_width, content) => measureScroll({ content })}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
           >

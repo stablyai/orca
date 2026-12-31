@@ -2007,6 +2007,7 @@
       "title": "Chargement impossible",
       "generic": "Une erreur s’est produite. Réessayez.",
       "unreachable": "Impossible de joindre votre ordinateur. Réessayez.",
+      "stillLoading": "Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
       "denied": "Votre ordinateur n’a pas donné à Orca l’autorisation nécessaire.",
       "exists": "Un élément portant ce nom existe déjà.",
       "missing": "Cet élément n’est plus sur votre ordinateur.",
@@ -2268,7 +2269,7 @@
       "serverTooLarge": "{{name}} : trop d’espaces de travail à lister"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Vérification de la compatibilité de l'hôte"
+      "checkingCompatibility": "Vérification de l’ordinateur"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Masquer l'avis"
@@ -5341,7 +5342,7 @@
     },
     "presentation": {
       "loadingTabs": "Chargement des onglets",
-      "tapToRetry": "{{status}} — touchez pour réessayer"
+      "tapToRetry": "{{status}} · Réessayer"
     },
     "documentReaders": {
       "markdownFailed": "Impossible de charger le Markdown",
@@ -6970,7 +6971,7 @@
       "megabytes": "{{received}} sur {{total}} Mo"
     },
     "shellStateScreen": {
-      "checkingHost": "Vérification de l'hôte",
+      "checkingHost": "Vérification de l’ordinateur",
       "connectToDownload": "Connectez-vous à cet hôte pour télécharger la dernière version de l'application",
       "documentLoadFailed": "Impossible d'ouvrir l'application téléchargée.",
       "downloadFailed": "Impossible de télécharger la dernière version de l'application depuis cet hôte.",

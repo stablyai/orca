@@ -1,4 +1,4 @@
-import { LENS_BLEED, LENS_EDGE, lensFilter } from './lens-filter.web'
+import { LENS_EDGE, lensFilter } from './lens-filter.web'
 import type { LensPose } from './lens-motion'
 
 type LensPart =
@@ -77,10 +77,8 @@ export function createLensPainter(nodes: LensNodes, readPadding: () => number) {
     lens.style.width = `${next.width}px`
     lens.style.height = `${next.height}px`
     lens.style.borderRadius = `${next.height / 2}px`
-    bend.style.left = `${-LENS_BLEED}px`
-    bend.style.top = `${-LENS_BLEED}px`
-    bend.style.width = `${next.width + 2 * LENS_BLEED}px`
-    bend.style.height = `${next.height + 2 * LENS_BLEED}px`
+    bend.style.width = `${next.width}px`
+    bend.style.height = `${next.height}px`
     still.style.left = `${LENS_EDGE}px`
     still.style.top = `${LENS_EDGE}px`
     still.style.width = `${next.width - 2 * LENS_EDGE}px`
@@ -116,7 +114,7 @@ export function createLensPainter(nodes: LensNodes, readPadding: () => number) {
     lens.style.transform = `translate(${onPixel(middle - size.width / 2)}px, ${onPixel(bar.offsetHeight / 2 - size.height / 2)}px) scale(${wide}, ${tall})`
     for (const [layer, zoom, offset] of [
       [base, { x: BASE_ZOOM.x * swell, y: BASE_ZOOM.y * swell }, 0],
-      [copy, { x: ITEM_ZOOM, y: ITEM_ZOOM }, LENS_BLEED],
+      [copy, { x: ITEM_ZOOM, y: ITEM_ZOOM }, 0],
       [sharp, { x: ITEM_ZOOM, y: ITEM_ZOOM }, -LENS_EDGE]
     ] as const) {
       layer.style.transform = `translate(${offset + size.width / 2 - middle * zoom.x}px, ${offset + size.height / 2 - (bar.offsetHeight / 2) * zoom.y}px) scale(${zoom.x}, ${zoom.y})`

@@ -1945,6 +1945,7 @@
       "title": "読み込めません",
       "generic": "問題が発生しました。再試行してください。",
       "unreachable": "コンピュータに接続できませんでした。もう一度お試しください。",
+      "stillLoading": "コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
       "denied": "コンピュータが Orca にこの操作を許可していません。",
       "exists": "同じ名前の項目がすでにあります。",
       "missing": "これはコンピュータにもうありません。",
@@ -2199,7 +2200,7 @@
       "serverTooLarge": "{{name}}: ワークスペースが多すぎて一覧表示できません"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "ホストの互換性を確認中"
+      "checkingCompatibility": "コンピューターを確認中"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "通知を閉じる"
@@ -5207,7 +5208,7 @@
     },
     "presentation": {
       "loadingTabs": "タブを読み込み中",
-      "tapToRetry": "{{status}} — タップして再試行"
+      "tapToRetry": "{{status}} · 再試行"
     },
     "documentReaders": {
       "markdownFailed": "Markdown を読み込めませんでした",
@@ -6798,7 +6799,7 @@
       "megabytes": "{{received}} / {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "ホストを確認中",
+      "checkingHost": "コンピューターを確認中",
       "connectToDownload": "このホストに接続して、最新のアプリをダウンロードしてください。",
       "documentLoadFailed": "ダウンロードしたアプリを開けませんでした。",
       "downloadFailed": "このホストから最新のアプリをダウンロードできませんでした。",

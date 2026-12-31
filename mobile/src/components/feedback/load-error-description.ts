@@ -45,8 +45,13 @@ const rawText = (error: unknown): string =>
   (error instanceof Error ? error.message : typeof error === 'string' ? error : '').trim()
 const isRaw = (raw: string, longest: number): boolean =>
   raw.length > longest || RAW_TEXT.some((pattern) => pattern.test(raw))
-const systemErrorOf = (raw: string, t: Translate): string | null =>
-  systemErrorMessage(/^E[A-Z]+\b/.exec(raw)?.[0], t)
+const knownErrorOf = (raw: string, t: Translate): string | null =>
+  raw === 'runtime_unavailable'
+    ? t(
+        'common.loadError.stillLoading',
+        'Orca on your computer is still loading. Try again in a moment.'
+      )
+    : systemErrorMessage(/^E[A-Z]+\b/.exec(raw)?.[0], t)
 
 /**
  * One line for a toast or a row, which has no room for Details. An error without plain words keeps its own first
@@ -54,7 +59,7 @@ const systemErrorOf = (raw: string, t: Translate): string | null =>
  */
 export function loadErrorLine(error: unknown, t: Translate): string {
   const raw = rawText(error)
-  const known = systemErrorOf(raw, t)
+  const known = knownErrorOf(raw, t)
   if (known || !isRaw(raw, LONGEST) || TRANSPORT_FAILURE.test(raw) || PROTOCOL_TEXT.test(raw)) {
     return known ?? describeLoadError(error, t).message
   }
@@ -90,9 +95,9 @@ export function describeLoadError(
   if (unreachable) {
     return { message: unreachable, details: raw }
   }
-  if (isRaw(raw, longest)) {
-    const known = missingMethodText(error, t) ?? systemErrorOf(raw, t)
-    return { message: known ?? generic, details: raw }
+  const known = knownErrorOf(raw, t)
+  if (known || isRaw(raw, longest)) {
+    return { message: missingMethodText(error, t) ?? known ?? generic, details: raw }
   }
   return { message: raw, details: null }
 }
