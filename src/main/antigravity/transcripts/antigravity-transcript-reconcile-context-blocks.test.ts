@@ -190,6 +190,13 @@ it.each(['settled', 'reopened'])(
   }
 )
 
+const assistantTexts = (items: readonly { body: AgentJournalItemBody }[]) =>
+  items.flatMap(({ body }) =>
+    body.kind === 'message' && body.role === 'assistant'
+      ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+      : []
+  )
+
 it('omits discarded Antigravity attempts on import without losing other partial replies', async () => {
   const harness = await setupAntigravityReconcileHarness('import-retry')
   const lines = [
@@ -211,16 +218,10 @@ it('omits discarded Antigravity attempts on import without losing other partial 
     LEGACY_IMPORT_BLOCK_LIMITS,
     HISTORY_CATCH_UP_MAX_IMPORT_BYTES
   )
-  const replies = (items: readonly { body: AgentJournalItemBody }[]) =>
-    items.flatMap(({ body }) =>
-      body.kind === 'message' && body.role === 'assistant'
-        ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    )
   const expected = ['Checking.', 'Blue', 'Triangle', 'Circle']
-  expect(imported.ok && replies(imported.items)).toEqual(expected)
+  expect(imported.ok && assistantTexts(imported.items)).toEqual(expected)
   const opened = await harness.openAtRest()
-  expect(replies(await harness.readItems(opened.journal))).toEqual(expected)
+  expect(assistantTexts(await harness.readItems(opened.journal))).toEqual(expected)
 
   // A later native turn protects the earlier import from a whole-turn rewind.
   const sessionId = 'prior-import'
@@ -230,7 +231,40 @@ it('omits discarded Antigravity attempts on import without losing other partial 
   await seedTurn(chat.journal, sessionId, 1, 'Next', 'Done', 'list_files')
   await prior.writeTranscript([...lines, userLine(11, 'Next'), replyLine(12, 'Done')], 1)
   await prior.refreshAtRest(chat)
-  expect(replies(await prior.readItems(chat.journal))).toEqual([...expected, 'Done'])
+  expect(assistantTexts(await prior.readItems(chat.journal))).toEqual([...expected, 'Done'])
+})
+
+it.each([
+  {
+    notice:
+      'A response attempt was discarded because it contained an improperly formatted function call',
+    replies: ['Blue']
+  },
+  { notice: 'A response attempt was discarded due to a generation error', replies: ['Blue'] },
+  {
+    notice: 'A response attempt was discarded due to an unspecified provider stop reason',
+    replies: ['Blue']
+  },
+  { notice: 'API error (attempt 1): HTTP 503 Service Unavailable', replies: ['Draft', 'Blue'] }
+])('keeps $replies after "$notice"', async ({ notice, replies }) => {
+  const harness = await setupAntigravityReconcileHarness('failed-step-notices')
+  const failed = JSON.stringify({ ...JSON.parse(limited(1, 'Draft')), error: 'generation failed' })
+  const system = JSON.stringify({ ...JSON.parse(discard(2)), error: notice })
+  await harness.writeTranscript([
+    userLine(0, 'List the colors'),
+    failed,
+    system,
+    replyLine(3, 'Blue')
+  ])
+  const imported = await prepareAntigravityImport(
+    TEST_PROVIDER_SESSION_ID,
+    { filePath: harness.transcriptPath },
+    LEGACY_IMPORT_BLOCK_LIMITS,
+    HISTORY_CATCH_UP_MAX_IMPORT_BYTES
+  )
+  expect(imported.ok && assistantTexts(imported.items)).toEqual(replies)
+  const opened = await harness.openAtRest()
+  expect(assistantTexts(await harness.readItems(opened.journal))).toEqual(replies)
 })
 
 it('preserves pre-#60026 glued Orca context turns, strips prefixes on import, and stays aligned with raw native prompts', async () => {

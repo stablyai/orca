@@ -4,7 +4,7 @@ import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/s
 import { createAntigravityImportCollector } from '../../../antigravity/transcripts/antigravity-imported-turn-record'
 import {
   antigravityDiscardsStep,
-  antigravityLimitedStep,
+  antigravityFailedStep,
   decodeAntigravityTranscriptRecord,
   isAntigravitySystemMessageRecord
 } from '../../transcript-decoding/transcript-line-decoders-antigravity'
@@ -110,7 +110,7 @@ export async function prepareAntigravityImport(
           },
           limits
         )
-        const step = antigravityLimitedStep(record)
+        const step = antigravityFailedStep(record)
         if (step === undefined) {
           keep(item)
         } else {

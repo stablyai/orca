@@ -18,7 +18,7 @@ type RawTurn = {
 type SeenLoc = { turnIndex: number; assistantIndex?: number }
 
 type TranscriptCounters = {
-  limitedStep?: { index: number; step: DecodedAntigravityStep }
+  failedStep?: { index: number; step: DecodedAntigravityStep }
   retainedBytes: number
   heapBytes: number
   rawBytes: number
@@ -52,7 +52,7 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
     patchedTurns: new Map(),
     appendedTurns: [],
     addedRecordIds: new Map(),
-    limitedStep: state.limitedStep,
+    failedStep: state.failedStep,
     retainedBytes: state.retainedBytes,
     heapBytes: state.heapBytes,
     rawBytes: state.rawBytes,
@@ -156,7 +156,7 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
       base.seenRecordIds.set(id, loc)
     }
   }
-  base.limitedStep = overlay.limitedStep
+  base.failedStep = overlay.failedStep
   base.retainedBytes = overlay.retainedBytes
   base.heapBytes = overlay.heapBytes
   base.rawBytes = overlay.rawBytes

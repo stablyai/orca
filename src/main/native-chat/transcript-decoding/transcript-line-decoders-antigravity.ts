@@ -10,11 +10,10 @@ function stepIndex(record: Record<string, unknown>): number | undefined {
   return typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 ? index : undefined
 }
 
-export function antigravityLimitedStep(record: Record<string, unknown>): number | undefined {
+export function antigravityFailedStep(record: Record<string, unknown>): number | undefined {
   return record.source === 'MODEL' &&
     record.type === 'PLANNER_RESPONSE' &&
-    record.status === 'ERROR' &&
-    record.error === 'response exceeded the output token limit'
+    record.status === 'ERROR'
     ? stepIndex(record)
     : undefined
 }
@@ -27,9 +26,7 @@ export function antigravityDiscardsStep(record: Record<string, unknown>, step: n
     record.status === 'DONE' &&
     stepIndex(record) === step + 1 &&
     typeof record.error === 'string' &&
-    /^A response attempt was discarded because its combined reasoning and output exceeded the output token limit(?:\r?\n|$)/.test(
-      record.error
-    )
+    record.error.startsWith('A response attempt was discarded ')
   )
 }
 
