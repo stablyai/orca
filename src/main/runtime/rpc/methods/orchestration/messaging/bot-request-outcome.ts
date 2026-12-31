@@ -303,8 +303,12 @@ async function settleBotRequests(
       why === 'ended'
         ? open.filter((id) => {
             const record = botRequestRecord(db, id)
-            // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
-            if (record?.answersRequest !== undefined && !record.group) {
+            // While its parent is open, a chain child stays open so its sender waits instead of redoing it.
+            if (
+              record?.answersRequest !== undefined &&
+              !record.group &&
+              db.botRequestOutcomes.getBotRequestOutcome(record.answersRequest) === null
+            ) {
               return false
             }
             // A parent yields while a linked child request is still open; child settlement wakes it.

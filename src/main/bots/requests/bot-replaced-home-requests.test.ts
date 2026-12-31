@@ -499,8 +499,15 @@ function limitedHandoff(ids: string[], target?: string) {
   }
 }
 
+const expectAnsweredEnded = () =>
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeTruthy()
+
 it('settles a superseded handoff only at the latest idle end, including answered work', async () => {
-  const { finish } = limitedHandoff(['msg_first', 'msg_answered'])
+  const { finish } = limitedHandoff(['msg_first', 'msg_answered', 'msg_passed_on'])
+  request('msg_parent', NEW_HOME, 'handoff')
+  db.db.exec(
+    `UPDATE bot_requests SET record=json_set(record,'$.answersRequest','msg_parent') WHERE message_id='msg_passed_on'`
+  )
   db.botRequestOutcomes.recordBotAnswer('msg_answered')
   await finish('person', 'newer')
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
@@ -509,9 +516,12 @@ it('settles a superseded handoff only at the latest idle end, including answered
 
   await finish('newer')
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBe('unanswered')
-  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-    expect.any(String)
-  )
+  expectAnsweredEnded()
+  // A passed-on handoff waits only while the request it answers is open.
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_passed_on')).toBeNull()
+  db.botRequestOutcomes.recordBotAnswer('msg_parent')
+  await finish('idle')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_passed_on')).toBe('unanswered')
   // Card-backed handoffs settle passively, without waking the sender.
   expect(askerTold()).toEqual([])
 })
@@ -530,9 +540,7 @@ it('recovers superseded handoffs only for Runs the chat still coordinates', asyn
 
   await finish('person')
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
-  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-    expect.any(String)
-  )
+  expectAnsweredEnded()
   expect(db.botRequestOutcomes.getBotRequestOutcome(stale)).toBeNull()
   expect(db.botRequestOutcomes.getBotRequestOutcome(other)).toBeNull()
   expect(askerTold()).toEqual([])
@@ -577,9 +585,7 @@ it.each(['creator', 'coordinator'])(
     })
     await finish('idle')
     expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
-    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-      expect.any(String)
-    )
+    expectAnsweredEnded()
   }
 )
 
@@ -724,9 +730,7 @@ it('settles deferred handoffs on an idle worker-report turn once remote work, wa
   await finish('report')
   const notices = () => db.inbox.getAllMessagesForHandle(asker).map(({ reply_to }) => reply_to)
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
-  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-    expect.any(String)
-  )
+  expectAnsweredEnded()
   expect(notices()).toEqual(['msg_open'])
   // A restart and repeated settlement of the same turn never sends a second notice.
   await end('restart')
