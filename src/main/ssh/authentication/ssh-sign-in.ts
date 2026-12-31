@@ -6,6 +6,7 @@ import type {
   SshCredentialKind
 } from '../connection/ssh-connection-callbacks'
 import type { UserAskpassRequest } from '../system-transport/user-askpass-helper'
+import { isSshCredentialDeclined } from './ssh-credential-decline'
 import {
   collectKeyboardInteractiveResponses,
   type KeyboardInteractiveSession
@@ -31,6 +32,7 @@ export class SshSignIn {
   private openPrompts = 0
   private promptAbortController = new AbortController()
   private challengeCancelled = false
+  private lastQuestionDeclined = false
   // A rejected cached password must reach the user on the next round.
   private challengeState: KeyboardInteractiveSession['state'] = {
     passwordAutoAnswered: false,
@@ -70,6 +72,11 @@ export class SshSignIn {
 
   get isChallengeCancelled(): boolean {
     return this.challengeCancelled
+  }
+
+  /** The newest question of this attempt was cancelled or timed out; an answer the host refused is not. */
+  get isLastQuestionDeclined(): boolean {
+    return this.lastQuestionDeclined && isSshCredentialDeclined(this.host.target.id)
   }
 
   cachePassword(value: string | null): void {
@@ -126,6 +133,7 @@ export class SshSignIn {
 
   resetChallenge(): void {
     this.challengeCancelled = false
+    this.lastQuestionDeclined = false
     this.challengeState = { passwordAutoAnswered: false, unprovenNewPassword: null }
   }
 
@@ -167,7 +175,7 @@ export class SshSignIn {
     }
     this.openPrompts += 1
     try {
-      return await this.host
+      const answer = await this.host
         .callbacks()
         .onCredentialRequest?.(
           this.host.target.id,
@@ -178,6 +186,10 @@ export class SshSignIn {
           abandoned,
           userAskpass
         )
+      if (this.host.attempts.isCurrent(connectGeneration)) {
+        this.lastQuestionDeclined = answer === null
+      }
+      return answer
     } finally {
       this.openPrompts -= 1
     }
@@ -229,6 +241,13 @@ export class SshSignIn {
       prompts,
       onPromptStart
     )
-    return isCurrent() ? responses : null
+    if (!isCurrent()) {
+      return null
+    }
+    if (responses) {
+      // A cached password answers without a question; the host may still refuse it.
+      this.lastQuestionDeclined = false
+    }
+    return responses
   }
 }
