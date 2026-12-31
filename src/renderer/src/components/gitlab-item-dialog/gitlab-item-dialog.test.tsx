@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import GitLabItemDialog from './GitLabItemDialog'
 
 const api = vi.hoisted(() => ({

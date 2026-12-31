@@ -1,6 +1,6 @@
 import { measureUtf8ByteLength } from '../../../text/utf8-byte-limits'
 
-export const NATIVE_CHAT_PASTED_TEXT_FILE_THRESHOLD = 32 * 1024
+const NATIVE_CHAT_PASTED_TEXT_FILE_THRESHOLD = 32 * 1024
 
 /** A paste this long becomes a "Pasted text" file attachment instead of prompt text; a box whose
  *  text limit is lower passes that limit. */

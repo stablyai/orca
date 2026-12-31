@@ -1,5 +1,5 @@
 import { formatAddressLines, formatParentLine, type WorkspaceAnnotation } from './workspace-address'
-import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeListResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   formatListingHostScope,
   type WithAnnotatedHostScope

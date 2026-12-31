@@ -83,7 +83,7 @@ export type BotChatTreeExtra = {
 /** Where a chat's finished list resumes: just past the last worker shown. */
 export type BotChatTreeCursor = { at: number; key: string }
 
-export type BotChatTreePage = { chatId: string; after?: BotChatTreeCursor }
+type BotChatTreePage = { chatId: string; after?: BotChatTreeCursor }
 
 /** A Dispatch under the chat it shows in. */
 export type BotChatTreePlaced = {

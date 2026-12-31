@@ -4,7 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   queuedMessageCardSendNowAction,
   type QueuedMessageSendNowAction
-} from '../../../../../shared/agent-session/view/queued-message-send-now-action'
+} from '#shared/agent-session/view/queued-message-send-now-action'
 
 /** Steer's, Interrupt's or Send's label and tooltip (`queuedMessageCardSendNowAction`). */
 export function queuedMessageCardSendNow(

@@ -1,7 +1,7 @@
 import { Cpu, File, FileCode, FileJson, FileText, Folder, Image, Puzzle } from 'lucide-react'
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
-import { paintableThemeColorOr } from '../../../../../shared/theme/theme-color-value-policy'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-release'
+import { formatKeybinding } from '#shared/keybindings/formatting'
+import { paintableThemeColorOr } from '#shared/theme/theme-color-value-policy'
 
 /** Colours a theme plugin paints with, read from its live registration or its catalog entry. */
 export type PluginArtPalette = {

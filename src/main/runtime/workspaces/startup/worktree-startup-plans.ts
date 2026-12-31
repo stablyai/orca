@@ -1,6 +1,6 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
@@ -11,7 +11,7 @@ import {
   resolveWorktreeStartupDraftAgent
 } from './runtime-worktree-agent-startup'
 
-export type WorktreeStartupPlansHost = {
+type WorktreeStartupPlansHost = {
   getStore(): RuntimeStore | null
   resolveLaunchRuntime(
     repo: Repo,

@@ -17,8 +17,8 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import type { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphWorkspaceCatalog } from './git-graph-workspace-navigation'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHistoryItemRef } from '../../../../../shared/git/history/git-history-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { GitHistoryItemRef } from '#shared/git/history/git-history-types'
+import type { Worktree } from '#shared/worktree/types'
 import { cn } from '@/lib/class-names'
 
 export function useGitGraphWorkspaces(scope: ReturnType<typeof gitGraphScope>) {

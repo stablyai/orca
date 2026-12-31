@@ -5,34 +5,31 @@ import {
   type TitleDerivedPaneForeground
 } from '@/lib/workspace/activity/title-derived-pane-agent-identity'
 import { collectLeafIdsInReplayCreationOrder } from '@/lib/terminal/layout/terminal-layout-leaf-traversal'
-import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import {
   collectRuntimePaneLeafIds,
   isRuntimePaneTitleOrphan,
   liveSlotIdsAreDense,
   resolveRuntimePaneTitleLeafIdFromRoot
-} from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
-import { FIRST_PANE_ID } from '../../../../../shared/workspace-layout/pane-key'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { containsAgentSpinnerGlyph } from '../../../../../shared/agent-status/title/agent-title-glyphs'
-import { isSyntheticAgentPermissionTitle } from '../../../../../shared/agent-status/title/synthetic-agent-title'
+} from '#shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import { FIRST_PANE_ID } from '#shared/workspace-layout/pane-key'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { containsAgentSpinnerGlyph } from '#shared/agent-status/title/agent-title-glyphs'
+import { isSyntheticAgentPermissionTitle } from '#shared/agent-status/title/synthetic-agent-title'
 import { hasOwnBrowserActivity } from './worktree-activity-state'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { LiveAgentWorktreeStatus } from '../../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { LiveAgentWorktreeStatus } from '#shared/sidebar-list/feed-facts/workspace-activity-facts'
 import {
   rankWorktreeStatus,
   type WorktreeStatus
-} from '../../../../../shared/worktree/row-display/worktree-status-rollup'
+} from '#shared/worktree/row-display/worktree-status-rollup'
 
 type WorktreeStatusHeuristicOptions = {
   liveAgentStatus?: LiveAgentWorktreeStatus

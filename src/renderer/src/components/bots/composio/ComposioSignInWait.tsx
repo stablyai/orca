@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { BotAppLogo } from '../apps/BotAppRow'
 import { BotAppBrowserWait, BotAppOutcome } from '../apps/BotAppStepParts'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'

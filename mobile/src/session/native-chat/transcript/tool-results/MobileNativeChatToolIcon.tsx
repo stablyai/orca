@@ -14,10 +14,10 @@ import {
   Wrench,
   type LucideIcon
 } from 'lucide-react-native'
-import type { NativeChatToolIconName } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
+import type { NativeChatToolIconName } from '#shared/native-chat/tools/native-chat-tool-icon'
 
 /** A tool's kind, or the alert a failed step shows in its place. */
-export type MobileNativeChatToolGlyphName = NativeChatToolIconName | 'alert'
+type MobileNativeChatToolGlyphName = NativeChatToolIconName | 'alert'
 
 const GLYPHS: Record<MobileNativeChatToolGlyphName, LucideIcon> = {
   alert: CircleAlert,

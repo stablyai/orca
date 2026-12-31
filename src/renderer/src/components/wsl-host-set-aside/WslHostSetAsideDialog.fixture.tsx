@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { wslHostStatusDetailText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslHostStatusDetailText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { WslHostSetAsideDialog } from './WslHostSetAsideDialog'
 
 const actions = { onOpenChange: () => {}, onConfirm: () => {} }

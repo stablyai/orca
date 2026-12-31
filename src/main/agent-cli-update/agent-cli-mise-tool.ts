@@ -5,12 +5,12 @@ import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../shared/file-access/cross-platform-path'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+} from '#shared/file-access/cross-platform-path'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
 import {
   getStampedLookup,

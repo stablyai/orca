@@ -1,5 +1,5 @@
-import { shellReadyMarkerComesFromLineEditor } from '../../../shared/terminal/output/shell-ready-marker-timing'
-import { extractOnlyTerminalQueryReplies } from '../../../shared/terminal/protocol/queries/terminal-query-reply'
+import { shellReadyMarkerComesFromLineEditor } from '#shared/terminal/output/shell-ready-marker-timing'
+import { extractOnlyTerminalQueryReplies } from '#shared/terminal/protocol/queries/terminal-query-reply'
 import {
   installDeviceAttributesResponder,
   STARTUP_DA1_RESPONSE
@@ -43,7 +43,7 @@ function hasTrailingTypedLine(data: string): boolean {
   return tail.length > 0 && !extractOnlyTerminalQueryReplies(tail)
 }
 
-export type SessionShellReadyBarrierDeps = {
+type SessionShellReadyBarrierDeps = {
   sessionId: string
   subprocess: SubprocessHandle
   responderParser?: HeadlessEmulator['responderParser'] | undefined
