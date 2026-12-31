@@ -20,7 +20,7 @@ import {
 } from './shared-bot-host-store'
 import type { SharedBotLink } from './shared-bot-pairing'
 
-export type SharedBotPhoneGrantsDeps = {
+type SharedBotPhoneGrantsDeps = {
   /** Loaded: every call here comes once the kept shares are (`sharedHostPhoneGrants`). */
   store: SharedBotHostStore
   /** The kept shares the cloud still lists. */

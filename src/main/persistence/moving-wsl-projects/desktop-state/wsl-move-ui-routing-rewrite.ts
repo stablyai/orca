@@ -24,7 +24,7 @@ import {
 } from '../../../../shared/worktree/host-qualified-identity'
 import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 
-export type WslMoveUiRoutingState = Pick<
+type WslMoveUiRoutingState = Pick<
   PersistedUIState,
   | 'lastActiveWorktreeId'
   | 'showDotfilesByWorktree'
@@ -134,7 +134,7 @@ export function rewriteWslMoveUiRouting(
  * The last-active worktree on the host when it names a moved local one. Corrective only, so it is
  * also safe to re-apply after a stale window wrote the old id back.
  */
-export function wslMoveLastActiveWorktreeUpdate(
+function wslMoveLastActiveWorktreeUpdate(
   ui: Pick<WslMoveUiRoutingState, 'lastActiveWorktreeId'>,
   scope: WslMoveRewriteScope
 ): Pick<WslMoveUiRoutingState, 'lastActiveWorktreeId'> | null {
