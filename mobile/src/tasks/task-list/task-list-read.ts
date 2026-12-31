@@ -8,6 +8,7 @@ import {
   linearAssignedIssueListRead,
   linearIssueSearchRead
 } from '../providers/mobile-task-source-search-operations'
+import { throwLinearReadFailure } from '../providers/linear/linear-issue-read-failure'
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../../../src/shared/linear/issue-attribute-filter'
@@ -25,6 +26,7 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import { sortLinearIssues } from '../item-detail/mobile-tasks-reviewer-linear'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
+import type { GitHubItemsPageResult } from './github-work-item-list-fetch'
 import { initialGitHubStreamPagination } from './task-stream-pagination'
 import {
   shouldWakeWslForRepo,
@@ -89,6 +91,39 @@ async function readLinearIssueList(input: TaskListReadInput, signal: AbortSignal
   return linearAssignedIssueListRead.interpret(reply)
 }
 
+/** GitHub's first page as a list, or its error when no repo could be read. */
+export function githubPageSnapshot(
+  page: GitHubItemsPageResult,
+  repoCount: number
+): TaskListSnapshot {
+  if (page.failedRepoIds.length === repoCount) {
+    throw new Error(
+      page.firstError ??
+        translate('tasks.listErrors.loadGitHubTasksFailed', 'Failed to load GitHub tasks')
+    )
+  }
+  // Unread issues have a line of their own, which names their source.
+  const named = new Set(page.sourceErrors.map((error) => error.repoId))
+  const unnamed = new Set(
+    page.unread.flatMap(({ repoId, type }) =>
+      type === 'issue' && named.has(repoId) ? [] : [repoId]
+    )
+  )
+  return {
+    items: page.items,
+    github: {
+      sources: page.sourcesByRepoId,
+      sourceErrors: page.sourceErrors,
+      sourceFallbacks: page.sourceFallbacks,
+      countedTotalPages: null
+    },
+    unread: page.unread,
+    incompleteRepoIds: page.incompleteRepoIds,
+    pagination: initialGitHubStreamPagination(page.items, repoCount),
+    notice: unnamed.size > 0 ? buildPartialRepositoryNotice(unnamed.size, repoCount) : ''
+  }
+}
+
 /** One list read for the current filter. Stops before the next repo once `signal` aborts (a newer read replaced it). */
 export async function readTaskListRows(
   input: TaskListReadInput,
@@ -133,7 +168,7 @@ export async function readTaskListRows(
     const workspaceId = input.selectedLinearWorkspaceId ?? undefined
     const teamIds = linearTeamIdsForHost(input)
     const filter = input.linearFilter
-    const issues = normalizedQuery
+    const { items: issues, errors } = normalizedQuery
       ? linearIssueSearchRead.interpret(
           await linearIssueSearchRead.request(client, {
             query: normalizedQuery,
@@ -146,6 +181,10 @@ export async function readTaskListRows(
       : await readLinearIssueList(input, signal)
     const teams = input.selectedLinearTeamIds
     const filtered = teams.size > 0 ? issues.filter((issue) => teams.has(issue.team.id)) : issues
+    // A failed refresh must leave the last good list in the query cache. Keep usable partial rows.
+    if (filtered.length === 0) {
+      throwLinearReadFailure(errors)
+    }
     return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask) }
   }
   if (provider === 'github') {
@@ -156,25 +195,7 @@ export async function readTaskListRows(
       live,
       input.wakeWslDistro ? { wakeWslDistro: input.wakeWslDistro } : undefined
     )
-    const failedCount = page.failedRepoIds.length
-    if (failedCount === repos.length) {
-      throw new Error(
-        page.firstError ??
-          translate('tasks.listErrors.loadGitHubTasksFailed', 'Failed to load GitHub tasks')
-      )
-    }
-    return {
-      items: page.items,
-      github: {
-        sources: page.sourcesByRepoId,
-        sourceErrors: page.sourceErrors,
-        sourceFallbacks: page.sourceFallbacks,
-        countedTotalPages: null
-      },
-      incompleteRepoIds: page.incompleteRepoIds,
-      pagination: initialGitHubStreamPagination(page.items, repos.length),
-      notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
-    }
+    return githubPageSnapshot(page, repos.length)
   }
   if (input.gitlabView === 'todos') {
     const repo = repos[0]!
@@ -224,8 +245,10 @@ export async function readTaskListRows(
       }
     }
   })
-  const failedCount = results.filter((result) => result.error).length
-  if (failedCount === repos.length) {
+  const unread = repos.flatMap((repo, index) =>
+    results[index]?.error ? [{ repoId: repo.id }] : []
+  )
+  if (unread.length === repos.length) {
     throw new Error(
       results.find((result) => result.error)?.error ??
         translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks')
@@ -237,6 +260,7 @@ export async function readTaskListRows(
       .map((item) => ({ item, updatedAt: taskTime(item.updatedAt) }))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map(({ item }) => item),
-    notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
+    unread,
+    notice: unread.length > 0 ? buildPartialRepositoryNotice(unread.length, repos.length) : ''
   }
 }

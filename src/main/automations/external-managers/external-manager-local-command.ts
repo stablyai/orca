@@ -1,10 +1,8 @@
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
-import { getSystem32ExePath } from '../../windows/windows-command-paths'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { describeExternalManagerFailure } from './external-automation-manager-cache'
 
-const LOCAL_COMMAND_LOOKUP_TIMEOUT_MS = 5_000
 const LOCAL_AUTOMATION_COMMAND_TIMEOUT_MS = 30_000
 
 type CommandStopOptions = { signal?: AbortSignal; terminationBarrier?: boolean }
@@ -28,23 +26,6 @@ function runLocalProviderCommand(
     }
     return result.stdout
   })
-}
-
-export async function isExternalAutomationCommandOnPath(
-  command: string,
-  signal: AbortSignal
-): Promise<boolean> {
-  const finder = process.platform === 'win32' ? getSystem32ExePath('where.exe') : 'which'
-  try {
-    await runLocalProviderCommand(finder, [command], {
-      signal,
-      timeoutMs: LOCAL_COMMAND_LOOKUP_TIMEOUT_MS,
-      timeoutMessage: `Command lookup timed out after ${LOCAL_COMMAND_LOOKUP_TIMEOUT_MS}ms.`
-    })
-    return true
-  } catch {
-    return false
-  }
 }
 
 export async function runLocalAutomationCommand(

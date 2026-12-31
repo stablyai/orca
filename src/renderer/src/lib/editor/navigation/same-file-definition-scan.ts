@@ -1,9 +1,12 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import { findCppLocalDeclaration } from './cpp-local-definition'
+import { findCSharpLocalDeclaration, findCSharpLocalFunction } from './csharp-local-definition'
 import {
   findGoLocalDeclaration,
   findGoPackageQualifier,
   type GoPackageQualifier
 } from './go-package-qualifier'
+import type { LocalSymbolImport } from './import-path-resolver'
 import { findJavaLocalDeclaration } from './java-local-definition'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
@@ -43,6 +46,7 @@ type SameFileDefinitionSite = SymbolDefinitionSite & {
 type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
   importStatementsText: string | null
+  aliasedImport?: LocalSymbolImport
   goPackageQualifier?: GoPackageQualifier | null
   moduleQualifier?: ModuleQualifier | null
   localBinding?: SymbolDefinitionSite | null
@@ -56,6 +60,7 @@ export type SameFileDefinitions = {
   /** Real import / `export ... from` / macro statements that mention the symbol, plus every Rust `mod x;`, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
+  aliasedImport?: LocalSymbolImport
   goPackageQualifier: GoPackageQualifier | null
   moduleQualifier: ModuleQualifier | null
   /** The parameter or local variable that the plain name at the cursor means, when no definition query lists it. */
@@ -127,6 +132,7 @@ export async function lookupSameFileDefinitions(
     ownDeclTargets,
     outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
     importStatementsText: scan.importStatementsText,
+    aliasedImport: scan.aliasedImport,
     goPackageQualifier: scan.goPackageQualifier ?? null,
     moduleQualifier: scan.moduleQualifier ?? null,
     localBindingTarget: scan.localBinding
@@ -163,25 +169,36 @@ export async function scanSameFileDefinitions(
         return unavailable
       }
       const { importNodes } = captures
-      if (!moduleScopeOnly && captures.localFunctions?.length) {
+      if (!moduleScopeOnly && captures.localFunctions) {
         const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-        const local = findCSharpLocalFunction(user, captures.localFunctions)
+        const local = captures.localFunctions.length
+          ? findCSharpLocalFunction(user, captures.localFunctions)
+          : null
         if (local) {
           return { sites: [nodeToSite(local)], importStatementsText: null }
         }
+        const variable = findCSharpLocalDeclaration(user)
+        if (variable) {
+          return { sites: [], importStatementsText: null, localBinding: nodeToSite(variable) }
+        }
       }
-      const localBinding =
-        scopeTypes && !moduleScopeOnly
-          ? findLocalBinding(tree, sourceText, symbolName, captures, lineNumber, column)
-          : null
-      if (localBinding) {
-        return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
-      }
-      if (grammarId === 'go' && !moduleScopeOnly) {
+      if (scopeTypes && !moduleScopeOnly) {
         const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-        const local = user && findGoLocalDeclaration(user)
+        const aliasedImport = findAliasedImportSource(user)
+        if (aliasedImport) {
+          return { sites: [], importStatementsText: '', aliasedImport }
+        }
+        const localBinding = findLocalBinding(user, sourceText, symbolName, captures)
+        if (localBinding) {
+          return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
+        }
+      }
+      if ((grammarId === 'go' || grammarId === 'cpp') && !moduleScopeOnly) {
+        const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+        const findLocal = grammarId === 'go' ? findGoLocalDeclaration : findCppLocalDeclaration
+        const local = user && findLocal(user)
         if (local) {
-          // Hover shows the line of a listed `var` or `const`, but has none for a parameter.
+          // Hover shows the line of a listed `var`, `const` or `Lock guard(mutex);`, but has none for a parameter.
           const isListed = captures.definitionNodes.some((node) => node.id === local.id)
           return isListed
             ? { sites: [nodeToSite(local)], importStatementsText: null }
@@ -261,93 +278,41 @@ export async function scanSameFileDefinitions(
   )
 }
 
-/** Only a bare call or method group argument can match here, never `obj.Run()` or `obj?.Run()`. */
-function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null {
-  if (user?.type !== 'identifier') {
-    return null
-  }
-  const reference = user.parent?.type === 'generic_name' ? user.parent : user
-  const parent = reference.parent
+// In `import { parse as parseDate }`, `parse` names the export, even if another import binds it locally.
+function findAliasedImportSource(user: Node | null): LocalSymbolImport | null {
+  const item = user?.parent
   if (
-    parent?.type !== 'invocation_expression' &&
-    !(parent?.type === 'argument' && parent.childForFieldName('name')?.id !== reference.id)
+    !user ||
+    item?.type !== 'import_specifier' ||
+    !item.childForFieldName('alias') ||
+    !item.childForFieldName('name')?.equals(user)
   ) {
     return null
   }
-
-  const byBlock = new Map<number, Node>()
-  let topLevel: Node | null = null
-  for (const name of names) {
-    const owner = name.parent?.parent
-    if (owner?.type === 'block') {
-      byBlock.set(owner.id, name)
-    } else if (owner?.type === 'global_statement') {
-      topLevel = name
-    }
+  const statement = item.parent?.parent?.parent
+  const source = statement?.childForFieldName('source')
+  if (!source || statement?.hasError) {
+    return null
   }
-  for (let scope = parent.parent; scope; scope = scope.parent) {
-    // Top-level statements share a scope that does not extend into types in the same file.
-    const local = scope.type === 'global_statement' ? topLevel : byBlock.get(scope.id)
-    if (!local) {
-      continue
-    }
-    // Variables and parameters cannot bind a name with explicit type arguments.
-    const statement = reference === user ? scope.childWithDescendant(user) : null
-    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
+  const length = source.endIndex - source.startIndex - 2
+  if (length < 1 || length > 512) {
+    return null
   }
-  return null
-}
-
-const CSHARP_BINDING_SCOPE =
-  /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
-
-function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
-  const symbol = user.text
-  const bindings = statement.descendantsOfType([
-    'variable_declarator',
-    'parameter',
-    'implicit_parameter',
-    'foreach_statement',
-    'catch_declaration',
-    'declaration_expression',
-    'declaration_pattern',
-    'recursive_pattern'
-  ])
-  return bindings.some((binding) => {
-    if (!binding) {
-      return false
-    }
-    if (binding.type === 'foreach_statement') {
-      return (
-        binding.childForFieldName('left')?.text === symbol &&
-        binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
-      )
-    }
-    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
-    if (name?.text !== symbol) {
-      return false
-    }
-    // A pattern or out variable may occur deep inside an expression in a sibling function.
-    for (let scope = binding.parent; scope; scope = scope.parent) {
-      if (CSHARP_BINDING_SCOPE.test(scope.type)) {
-        return isInScope(scope, user)
-      }
-    }
-    return false
-  })
+  return {
+    specifier: source.text.slice(1, -1),
+    importedName: user.text,
+    isDefault: user.text === 'default'
+  }
 }
 
 /** The first parameter, loop variable or other name in the nearest scope that binds the plain name at the cursor.
  * Null when that scope has a definition the queries list, or an import of the name. */
 function findLocalBinding(
-  tree: Tree,
+  user: Node | null,
   sourceText: string,
   symbolName: string,
-  { definitionNodes, importNodes }: { definitionNodes: Node[]; importNodes: Node[] },
-  lineNumber: number,
-  column: number
+  { definitionNodes, importNodes }: { definitionNodes: Node[]; importNodes: Node[] }
 ): Node | null {
-  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
   if (!user || !isPlainName(user) || isTagOrTypeQualifier(user)) {
     return null
   }

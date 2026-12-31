@@ -1,5 +1,9 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
-import { createAgyHarness, tracked } from './automatic-antigravity-account-switch.test-support'
+import {
+  createAgyHarness,
+  root,
+  tracked
+} from './automatic-antigravity-account-switch.test-support'
 import { expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
@@ -34,8 +38,20 @@ import {
   DESTINATION,
   RESET,
   SOURCE,
+  switchDuringShellRefresh,
   storedAccount
 } from './automatic-antigravity-account-switch.test-fixture'
+
+it.each([
+  ['/bin', 'b', [], 0],
+  ['/other', 'a', ['person_or_newer_work'], 1]
+] as const)(
+  'checks a shell refresh during selection with PATH %s',
+  async (path, selected, stops, delta) => {
+    const result = await switchDuringShellRefresh(root, path)
+    expect(result).toEqual({ selected, stops, delta })
+  }
+)
 
 const MODEL = 'gemini-4-neon-high'
 it('moves past a spent selection without charging it for the late chat', async () => {

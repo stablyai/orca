@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { browserPageNote } from '@/store/workspace-layout/frames/testing/browser-page-note.test-fixture'
+import { browserPageNote } from '#shared/browser/annotations/browser-page-note.test-fixture'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { AppState } from '@/store/types'

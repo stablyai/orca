@@ -42,7 +42,6 @@ export function useMobileSessionAccessorySelection(
     | 'streams'
     | 'selection'
     | 'liveInput'
-    | 'deferredActions'
     | 'feedback'
     | 'subscriptions'
     | 'terminalSend'
@@ -56,7 +55,6 @@ export function useMobileSessionAccessorySelection(
   const { setTerminalKeyboardMetrics, setSelectModeActive, setCanPaste } = scope.terminalState
   const { ptyModesRef, initialModesSeenRef, terminalRefs } = scope.streams
   const { liveInputFocusTimerRef, clearPendingLiveInputCommit } = scope.liveInput
-  const { sessionTabActionSheetRequestSeqRef } = scope.deferredActions
   const {
     clearDelayedActionTimers,
     clearToastHideTimer,
@@ -64,7 +62,7 @@ export function useMobileSessionAccessorySelection(
     refusesInputWhileReconnecting
   } = scope.feedback
   const { clearTerminalCache } = scope.subscriptions
-  const { handleAccessoryKey, clearSessionTabActionSheetKeyboardListener } = scope.terminalSend
+  const { handleAccessoryKey } = scope.terminalSend
   const clipboard = useClipboardWriter()
   const clipboardContents = useClipboardReader().contents
   const trimsGutterRef = useTerminalCopyTrimsGutter(client, connState)
@@ -148,14 +146,11 @@ export function useMobileSessionAccessorySelection(
       clearDelayedActionTimers()
       clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
       clearPendingLiveInputCommit()
-      sessionTabActionSheetRequestSeqRef.current += 1
-      clearSessionTabActionSheetKeyboardListener()
       cancelAccessoryRepeat()
     },
     [
       clearPendingLiveInputCommit,
       clearDelayedActionTimers,
-      clearSessionTabActionSheetKeyboardListener,
       clearTerminalCache,
       clearToastHideTimer,
       cancelAccessoryRepeat

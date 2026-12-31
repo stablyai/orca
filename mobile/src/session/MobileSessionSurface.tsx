@@ -186,7 +186,14 @@ export function MobileSessionSurface({
           </BotItemOpenContext.Provider>
         </SessionStepStage>
       </MobileSessionSidebarStage>
-      <MobileSessionSheets controller={controller} />
+      <MobileSessionSheets
+        controller={controller}
+        onShowNote={() => {
+          if (!sidebarDocked) {
+            closeSidebar()
+          }
+        }}
+      />
     </View>
   )
 }

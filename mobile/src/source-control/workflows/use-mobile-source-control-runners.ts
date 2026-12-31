@@ -46,7 +46,8 @@ type Params = {
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
   setBusyAction: (next: string | null) => void
-  setActionError: (next: string | null) => void
+  /** `lostAction` is the action whose answer the connection took. */
+  setActionError: (next: string | null, lostAction?: string) => void
   /** The last action's error, without the refused files' own. */
   setWorkflowError: (next: string | null) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
@@ -132,7 +133,11 @@ export function useMobileSourceControlRunners(params: Params) {
         }
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
-        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : text))
+        const lost = lostWriteText(err)
+        setActionError(
+          lost ?? (err instanceof Error ? err.message : text),
+          lost === null ? undefined : actionId
+        )
         if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({

@@ -255,6 +255,11 @@ export function BottomSearchBar({
           <LeadingSlot button={leading} prominent={prominent} hidden={leadingHidden} />
         ) : null}
         <View style={styles.search}>
+          {/* Apart from the field: glass dimmed with it would lose its blur, and the list would show through. */}
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.field, prominent && styles.prominent]}
+          />
           <MobileSearchField
             inputRef={searchInputRef}
             value={value}
@@ -273,7 +278,7 @@ export function BottomSearchBar({
             showClear={false}
             editable={editable}
             accessibilityLabel={accessibilityLabel}
-            style={[styles.field, prominent && styles.prominent]}
+            style={styles.onGround}
           />
         </View>
         {searching || raised ? (
@@ -361,13 +366,14 @@ function RoundButton({ button, prominent = false }: { button: BarButton; promine
         styles.button,
         prominent && styles.prominent,
         lit && styles.buttonLit,
-        pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion }),
-        button.disabled && styles.disabled
+        pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion })
       ]}
     >
-      <Icon size={22} color={colors.textPrimary} strokeWidth={2} />
+      <View style={button.disabled && styles.disabled}>
+        <Icon size={22} color={colors.textPrimary} strokeWidth={2} />
+      </View>
       {lit ? (
-        <View style={styles.badge}>
+        <View style={[styles.badge, button.disabled && styles.disabled]}>
           <Text style={styles.badgeText}>{badge}</Text>
         </View>
       ) : null}
@@ -406,13 +412,18 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   // The pill wears the round buttons' fill and hairline, so the bar reads as one set.
   field: {
-    minHeight: BUTTON_SIZE,
     borderRadius: radii.pill,
     ...glassSurface('control', scheme, {
       backgroundColor: colors.sheetGroup,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.composerBorder
     })
+  },
+  onGround: {
+    minHeight: BUTTON_SIZE,
+    borderRadius: radii.pill,
+    borderWidth: 0,
+    backgroundColor: 'transparent'
   },
   button: {
     width: BUTTON_SIZE,

@@ -114,6 +114,8 @@ async function sent(
 
 const codex = (runningVersion: string | null): CodexTurnHost => ({
   threadId: 'thread',
+  modelProvider: 'openai',
+  modelProviderDefaultEndpoint: true,
   options: new Map(),
   dispatchEchoes: createCodexDispatchEchoes(),
   connection: { request: async () => ({}) },
@@ -129,7 +131,7 @@ const mailText = (params: Awaited<ReturnType<typeof sent>>) =>
 const words = (params: Awaited<ReturnType<typeof sent>>) =>
   params.input.map((input) => ('text' in input ? String(input.text) : ''))
 
-it('sends an older Codex, and any other agent, the whole message as before', async () => {
+it('sends the whole message on older CLIs, custom providers and other agents', async () => {
   const body = mail({})
   const whole = {
     input: [
@@ -142,7 +144,28 @@ it('sends an older Codex, and any other agent, the whole message as before', asy
   }
   expect(await sent(codex('0.174.9'), body)).toEqual(whole)
   expect(await sent(codex(null), body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProvider: 'custom' }, body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProvider: undefined }, body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProviderDefaultEndpoint: false }, body)).toEqual(
+    whole
+  )
+  expect(
+    await sent({ ...codex('0.180.0'), modelProviderDefaultEndpoint: undefined }, body)
+  ).toEqual(whole)
   expect(await sent(codex('0.175.0'), body, 'claude')).toEqual(whole)
+})
+
+it('keeps the full worker report when a custom provider also gets new standing instructions', async () => {
+  const host = { ...codex('0.180.0'), modelProvider: 'custom' }
+  const report = await sent(host, mail({}), 'codex', {
+    text: 'NEW RULES\n\nNEW SOUL\n\nMEMORY',
+    standing: { text: 'NEW SOUL', rules: 'NEW RULES', rest: 'MEMORY' },
+    given: () => {}
+  })
+  expect(words(report).join()).toContain('It keeps tabs.')
+  expect(words(report).join()).toContain('MEMORY')
+  expect(words(report).join()).not.toMatch(/NEW (SOUL|RULES)/)
+  expect(Object.keys(report.additionalContext ?? {}).sort()).toEqual(['orca_rules', 'orca_soul'])
 })
 
 it("takes only a worker's mail out of the message, and never sends Orca's words as the worker's", async () => {
@@ -191,18 +214,28 @@ it.each([
 ])('sends %s along with later mail, word for word', async (_name, soul, entry, inMessage) => {
   const host = codex('0.175.0')
   const changed = await sent(host, mail({}), 'codex', {
-    text: `${soul}\n\nMEMORY`,
-    standing: { text: soul, rest: 'MEMORY' },
+    text: `OLD RULES\n\n${soul}\n\nMEMORY`,
+    standing: { text: soul, rules: 'OLD RULES', rest: 'MEMORY' },
     given: () => {}
   })
   expect(changed.additionalContext?.orca_soul?.value).toContain(entry)
   expect(words(changed)[0]).toContain(inMessage)
-  expect(words(changed)[1]).not.toContain('It keeps tabs.')
+  expect(words(changed).join()).toContain('MEMORY')
+  // A copy in the message would stay in the chat after every compaction.
+  expect(words(changed).join()).not.toContain('OLD RULES')
+  expect(changed.additionalContext?.orca_rules?.value).toContain('OLD RULES')
+  expect(words(changed).join()).not.toContain('It keeps tabs.')
   expect(mailText(changed)).toHaveLength(1)
 
   const later = await sent(host, mail({ id: 'msg_2' }))
   expect(later.additionalContext?.orca_soul).toEqual(changed.additionalContext?.orca_soul)
   expect(mailText(later)).toHaveLength(1)
+
+  const rules = { text: 'NEW RULES', standing: { rules: 'NEW RULES', rest: '' }, given: () => {} }
+  const ruled = await sent(host, mail({ id: 'msg_3' }), 'codex', rules)
+  expect(ruled.additionalContext?.orca_soul).toEqual(changed.additionalContext?.orca_soul)
+  expect(ruled.additionalContext?.orca_rules?.value).toContain('NEW RULES')
+  expect(words(ruled).join()).not.toContain('NEW RULES')
 
   host.threadId = 'after a clear'
   expect((await sent(host, mail({}))).additionalContext?.orca_soul).toBeUndefined()

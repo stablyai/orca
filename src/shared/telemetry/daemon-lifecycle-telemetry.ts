@@ -4,6 +4,7 @@
 export const DAEMON_REPLACE_REASONS = [
   'unhealthy_resolver',
   'stale_bundle',
+  'runtime_changed',
   'different_app_path',
   'failed_health_check',
   'severed_tcc_attribution',

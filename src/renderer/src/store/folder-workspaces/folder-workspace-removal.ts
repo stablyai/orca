@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { showLazyDeleteWorktreeFailureToast } from '@/components/sidebar/workspace-actions/deletion/load-delete-worktree-failure-toast'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { removeWorkspaceUnreadState } from '../slices/workspace-attention/workspace-unread-removal'
@@ -30,6 +32,7 @@ import {
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
 } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
+  ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
   worktreeRemovalReplyTimeoutMs,
   isArchiveHookRemovalError
 } from '#shared/worktree/removal/archive-hook-removal-gate'
@@ -39,6 +42,7 @@ import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
 import {
+  approvedArchiveHashFor,
   hasEffectiveLocalArchiveScript,
   warnIfArchiveHookDidNotRun,
   type ArchiveHookWarningInput
@@ -163,6 +167,15 @@ export function createFolderWorkspaceDeleteAction(
     } catch (err) {
       console.error('Failed to delete folder workspace:', err)
       const error = readIpcErrorDetail(err) ?? errorMessage(err)
+      if (error === readIpcErrorDetail(new Error(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR))) {
+        toast.error(
+          translate(
+            'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
+            'Failed to delete workspace'
+          ),
+          { description: error }
+        )
+      }
       if (!options?.remove && isArchiveHookRemovalError(error)) {
         await showLazyDeleteWorktreeFailureToast({
           error,
@@ -274,6 +287,7 @@ async function deleteFolderWorkspaceOnOwner(
     ...(supported
       ? {
           runHooks,
+          approvedArchiveHash: approvedArchiveHashFor(archiveApproval),
           ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {})
         }
       : {})

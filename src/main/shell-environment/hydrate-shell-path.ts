@@ -231,7 +231,7 @@ type HydrateOptions = {
   force?: ShellPathForce
   /** Override for tests — defaults to running `spawn` against the real shell. */
   spawner?: (shell: string) => Promise<HydrationResult>
-  /** Override for tests — defaults to `pickShell()`. */
+  /** Override for tests — defaults to `resolveProfileLoadingShell()`. */
   shellOverride?: string | null
 }
 

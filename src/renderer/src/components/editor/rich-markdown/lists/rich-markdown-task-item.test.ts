@@ -61,3 +61,63 @@ it('keeps a real task below a bullet with a bare checkbox', () => {
     editor.destroy()
   }
 })
+
+it('keeps the ticks of a checklist pasted from a web page', () => {
+  const box = (checked = '') =>
+    `<input type="checkbox" id="" disabled="" class="task-list-item-checkbox"${checked}>`
+  const done = box(' checked=""')
+  const page = `<ul class="contains-task-list">
+    <li class="task-list-item">${done} Build</li>
+    <li class="task-list-item">${box()} Ship<div class="highlight"><pre>git tag v2</pre></div>
+      <ul><li class="task-list-item">${done} Notes</li></ul></li>
+    <li>Plain</li>
+    <li class="task-list-item"><p>${done} Announce</p></li>
+    <ul><li>Blog</li></ul>
+  </ul>
+  <h2>Steps</h2>
+  <ol start="3"><li>${done} Three</li><li>${box()} Four</li></ol>
+  <p>Then</p>
+  <ol><li>${done} One</li><li>Two</li></ol>
+  <p>Last</p>
+  <ul><li>${done} Ask</li><p>Other</p><li>${box()} Reply</li></ul>`
+  const editor = createEditor('')
+  try {
+    editor.view.pasteHTML(page)
+    const saved = editor.getMarkdown().trimEnd()
+    expect(saved).toBe(
+      [
+        '- [x] Build',
+        '- [ ] Ship',
+        '  ```',
+        '  git tag v2',
+        '  ```',
+        '  - [x] Notes',
+        '',
+        '- Plain',
+        '',
+        '- [x] Announce',
+        '  - Blog',
+        '',
+        '## Steps',
+        '',
+        '3. [x] Three',
+        '4. [ ] Four',
+        '',
+        'Then',
+        '',
+        '1. [x] One',
+        '2. Two',
+        '',
+        'Last',
+        '',
+        '- [x] Ask',
+        '',
+        '- Other',
+        '',
+        '- [ ] Reply'
+      ].join('\n')
+    )
+  } finally {
+    editor.destroy()
+  }
+})

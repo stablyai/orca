@@ -1,6 +1,15 @@
 // Seeded SQLite journal and worker-dock snapshot builders for the slow paired Home Chat E2E host.
-import { DatabaseSync } from 'node:sqlite'
+import type {
+  AgentSessionHistoryRequest,
+  AgentSessionHistoryResult
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
+import Database from '../../../../../src/main/sqlite/sync-database'
+import { runJournalTransaction } from '../../../../../src/main/native-chat/agent-session-journal/database/journal-database'
+import { migrateJournalDomainSchema } from '../../../../../src/main/native-chat/agent-session-journal/database/journal-domain-schema'
+import { readJournalDomainHistoryPage } from '../../../../../src/main/native-chat/agent-session-journal/history/journal-domain-history-page'
+import { writeJournalDomainCurrentItem } from '../../../../../src/main/native-chat/agent-session-journal/items/journal-domain-current-item'
 
 export type SlowChatPolicy = {
   gated: boolean
@@ -35,15 +44,12 @@ export type WorkerDockGate = {
 export type SlowChatHostEvent = { at: number; event: string; detail?: Record<string, unknown> }
 
 export type SeededJournal = {
-  db: DatabaseSync
+  db: Database.Database
   epoch: string
   tip: number
   latestTurn: { itemId: string; observedAt: number; turn: Record<string, unknown> }
   rowsBySegment: (sessionId: string, segment: number) => Record<string, unknown>[]
-  tailRows: (
-    sessionId: string,
-    limit: number
-  ) => { items: Record<string, unknown>[]; hasOlder: boolean }
+  readHistory: (request: AgentSessionHistoryRequest) => AgentSessionHistoryResult
 }
 
 const ARCHIVE_SENDER_ID = '68003212-38aa-4871-b091-7b68c56283dc'
@@ -61,7 +67,8 @@ export function seedSlowChatJournal(
   atlasSessionId: string,
   notebookSessionId: string
 ): SeededJournal {
-  const db = new DatabaseSync(dbPath)
+  const db = new Database(dbPath)
+  migrateJournalDomainSchema(db)
   db.exec(
     'CREATE TABLE journal_rows(session_id TEXT, epoch TEXT, seq INTEGER, ts INTEGER, row_json TEXT, segment INTEGER, PRIMARY KEY(session_id, epoch, seq))'
   )
@@ -70,6 +77,7 @@ export function seedSlowChatJournal(
   const start = Date.now() - 86_400_000
   let seq = 0
   let segment = 3
+  const domainRows: { sessionId: string; item: Record<string, unknown> }[] = []
 
   const addRow = (
     sessionId: string,
@@ -86,6 +94,9 @@ export function seedSlowChatJournal(
       turnScope
     }
     insert.run(sessionId, epoch, seq, item.observedAt, JSON.stringify(item), segment)
+    if (segment >= 0) {
+      domainRows.push({ sessionId, item })
+    }
     return item
   }
 
@@ -230,15 +241,30 @@ export function seedSlowChatJournal(
     turnScope: { kind: 'thread' }
   }
   insert.run(notebookSessionId, epoch, 1, nbItem.observedAt, JSON.stringify(nbItem), 0)
+  domainRows.push({ sessionId: notebookSessionId, item: nbItem })
+
+  const insertState = db.prepare(
+    'INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, highest_fence) VALUES(?, ?, ?, ?, 1)'
+  )
+  runJournalTransaction(db, () => {
+    insertState.run(atlasSessionId, 'slow-chat-lab', epoch, tip)
+    insertState.run(notebookSessionId, 'slow-chat-lab', epoch, 1)
+    for (const row of domainRows) {
+      writeJournalDomainCurrentItem(
+        db,
+        { sessionId: row.sessionId, epoch },
+        {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: seeded journal rows match AgentJournalRenderItem.
+          item: row.item as AgentJournalRenderItem,
+          hidden: false,
+          ownerFence: 1
+        }
+      )
+    }
+  })
 
   const readSeg = db.prepare(
     'SELECT row_json FROM journal_rows WHERE session_id = ? AND segment = ? ORDER BY seq'
-  )
-  const readTail = db.prepare(
-    'SELECT row_json FROM journal_rows WHERE session_id = ? AND segment >= 0 ORDER BY seq DESC LIMIT ?'
-  )
-  const countAll = db.prepare(
-    'SELECT COUNT(*) AS n FROM journal_rows WHERE session_id = ? AND segment >= 0'
   )
 
   return {
@@ -254,18 +280,13 @@ export function seedSlowChatJournal(
     rowsBySegment: (sessionId, seg) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite stores JSON strings inserted above.
       (readSeg.all(sessionId, seg) as { row_json: string }[]).map((r) => parseRowJson(r.row_json)),
-    tailRows: (sessionId, limit) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite stores JSON strings inserted above.
-      const items = (readTail.all(sessionId, Math.max(1, limit)) as { row_json: string }[])
-        .map((r) => parseRowJson(r.row_json))
-        .toReversed()
-      const countRow = countAll.get(sessionId)
-      const total =
-        countRow && typeof countRow === 'object' && 'n' in countRow
-          ? Number(countRow.n)
-          : items.length
-      return { items, hasOlder: items.length < total }
-    }
+    readHistory: (request) =>
+      readJournalDomainHistoryPage(db, {
+        ...request,
+        scope: 'every-agent',
+        rowReplay: false,
+        reader: { form: 'client' }
+      })
   }
 }
 

@@ -116,6 +116,15 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
   }
+  // Keep the launcher's Windows job dependencies off unrelated workers' startup paths.
+  if (
+    normalizedId.endsWith('/windows-job-suspended-child.ts') ||
+    normalizedId.endsWith('/windows-kill-on-close-job.ts') ||
+    normalizedId.endsWith('/provider-child.ts') ||
+    normalizedId.endsWith('/runtime-listener-delivery.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-job`
+  }
   // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
   if (sets.pageMetadataParserIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
@@ -302,8 +311,11 @@ export function classifyMainBuildModule(
     if (sets.mainDeferredStartupStaticIds.has(id)) {
       return 'packed-backend-deferred'
     }
-    if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
+    if (sets.mainPluginStartupStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
+    }
+    if (sets.mainPluginCatalogStaticIds.has(id)) {
+      return 'packed-backend-lazy-plugin-catalog'
     }
     // Shared by both isolated chunks: in either one, loading the other would load it too.
     if (sets.agentSessionStartupRpcIds.has(id) && sets.orchestrationDbIds.has(id)) {

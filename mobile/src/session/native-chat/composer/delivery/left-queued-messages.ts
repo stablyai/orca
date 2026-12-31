@@ -64,7 +64,7 @@ function selfSending(draft: MobileNativeChatSavedDraft, sent: ReadonlySet<string
 }
 
 /** How the chat itself would send now: into the running turn, or behind it. */
-async function readSendTerms(client: RpcClient, sessionId: string, botChat: boolean) {
+export async function readSendTerms(client: RpcClient, sessionId: string, botChat: boolean) {
   const [status, history, options, own, bots] = await Promise.all([
     readHostStatusReply(client),
     callAgentSession(client, 'agentSession.history', { sessionId, direction: 'tail', limit: 1 }),
