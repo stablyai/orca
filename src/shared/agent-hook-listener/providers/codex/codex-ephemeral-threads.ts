@@ -5,12 +5,25 @@ import { readString } from '../../tool-input-preview'
 // Enough for any run of /side chats in one pane; the oldest ended long ago.
 const MAX_FORKS_PER_PANE = 16
 // Codex's hidden temporary threads (tui/src/temporary_structured_request.rs) run hooks when managed config pins them on.
-const CODEX_HIDDEN_THREAD_PROMPT_PREFIXES = [
-  // tui/src/app/thread_title.rs
-  'Generate a concise, single-line task title',
-  // context-fragments/src/recap_prompt.rs
-  'Write a brief catch-up for a user returning to this task.'
-]
+const RECAP_PREFIX = 'Write a brief catch-up for a user returning to this task.'
+
+function isHiddenThreadPrompt(prompt: string, heldOverRollout: boolean): boolean {
+  // Without a held start over a known rollout, require the structured recap and its history.
+  if (!heldOverRollout) {
+    return (
+      prompt.startsWith(`${RECAP_PREFIX} Return JSON with summary and nullable next_action.`) &&
+      prompt.includes('\n\nConversation:\n')
+    )
+  }
+  return (
+    prompt.startsWith('Generate a concise, single-line task title') ||
+    prompt.startsWith(RECAP_PREFIX) ||
+    (prompt.startsWith(
+      'Write a brief catch-up for a user returning to this Codex task. In at most 40 words'
+    ) &&
+      prompt.includes('\n\nRecent conversation:\n'))
+  )
+}
 
 // A /side thread shares the pane/process but cannot change its status; identify it from SessionStart or the persisted pane thread.
 // Persisted identity survives restart and does not depend on parsed rollout availability.
@@ -41,26 +54,28 @@ export function codexHookEventForEphemeralThread(
     return recordFork()
   }
   const row = state.lastStatusByPaneKey.get(paneKey)
-  // Codex's hidden threads start like a new conversation; only their prompt tells them apart.
-  if (source === 'startup' && rowHoldsOtherCodexThread(row, sessionId)) {
+  // A recap can be the first hook after resume, before the pane has a rollout or even a row.
+  const newSession = row?.providerSession?.id !== sessionId
+  if (source === 'startup' && newSession) {
     state.codexHeldEphemeralStartByPaneKey.set(paneKey, sessionId)
     return undefined
   }
-  if (state.codexHeldEphemeralStartByPaneKey.get(paneKey) === sessionId) {
-    if (eventName !== 'UserPromptSubmit') {
-      return undefined
+  const held = state.codexHeldEphemeralStartByPaneKey.get(paneKey) === sessionId
+  if (held && eventName !== 'UserPromptSubmit') {
+    return undefined
+  }
+  if (eventName === 'UserPromptSubmit' && (held || newSession)) {
+    if (held) {
+      state.codexHeldEphemeralStartByPaneKey.delete(paneKey)
     }
-    state.codexHeldEphemeralStartByPaneKey.delete(paneKey)
-    const prompt = readString(hookPayload, 'prompt')
-    const legacyRecap =
-      prompt?.startsWith(
-        'Write a brief catch-up for a user returning to this Codex task. In at most 40 words'
-      ) && prompt.includes('\n\nRecent conversation:\n')
+    const prompt = readString(hookPayload, 'prompt') ?? ''
+    if (isHiddenThreadPrompt(prompt, held && rowHoldsOtherCodexThread(row, sessionId))) {
+      return recordFork()
+    }
     // Replay the held start so every receiver lets the new conversation take the pane.
-    return legacyRecap ||
-      CODEX_HIDDEN_THREAD_PROMPT_PREFIXES.some((prefix) => prompt?.startsWith(prefix))
-      ? recordFork()
-      : 'SessionStart'
+    if (held) {
+      return 'SessionStart'
+    }
   }
   if (source === 'startup' || source === 'clear') {
     return eventName
