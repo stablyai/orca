@@ -2,7 +2,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { expiredCodeMessage } from './expired-code-message'
 import { PairingCodeRejectedError, PairingUnreachableError } from './pairing-candidate-race'
 import { RuntimeAccessLinkError } from './mobile-pairing-offer-scope'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type PairingFailure = {
   message: string

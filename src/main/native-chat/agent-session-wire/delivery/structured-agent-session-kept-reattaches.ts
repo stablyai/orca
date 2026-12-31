@@ -17,7 +17,7 @@ type KeptOpenRun = {
   timedOut: boolean
 }
 
-export type StructuredAgentSessionKeptReattachesInput = {
+type StructuredAgentSessionKeptReattachesInput = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   reattachKept: (
     sessionId: string,

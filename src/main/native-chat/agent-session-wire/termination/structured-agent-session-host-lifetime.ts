@@ -173,7 +173,7 @@ export type StructuredAgentSessionCloseCause = Extract<
 >
 
 /** Idle cache eviction also retains waiting cards so unseen closes cannot introduce reopen pauses. */
-export async function structuredAgentSessionConversationClosable(
+async function structuredAgentSessionConversationClosable(
   session: StructuredAgentSessionHostSession,
   atRest = false
 ): Promise<boolean> {

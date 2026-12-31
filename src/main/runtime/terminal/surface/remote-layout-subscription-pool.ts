@@ -14,14 +14,13 @@ import {
 } from './remote-pane-handles'
 import type { LayoutListener } from './window-layout-subscription-pool'
 
-export type RemoteTerminalHandleLookup<
-  TPty extends { connected: boolean; lastExitCode: number | null }
-> = {
-  pty: TPty | undefined
-  verdictStatus: string | undefined
-  issueHandle: (pty: TPty) => string
-  resolveLiveLeafPtyId: (handle: string) => string | null | undefined
-}
+type RemoteTerminalHandleLookup<TPty extends { connected: boolean; lastExitCode: number | null }> =
+  {
+    pty: TPty | undefined
+    verdictStatus: string | undefined
+    issueHandle: (pty: TPty) => string
+    resolveLiveLeafPtyId: (handle: string) => string | null | undefined
+  }
 
 /** Resolve an attachable remote terminalHandle for a live bound PTY, or none so dead/unstarted PTYs stay startable. */
 export function resolveRemotePaneTerminalHandle<

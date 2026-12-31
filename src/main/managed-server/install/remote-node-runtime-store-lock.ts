@@ -26,7 +26,7 @@ import {
 
 export const RUNTIME_STORE_LOCK_NAME = '.store-lock'
 // Owner tokens prevent late releases from deleting successor locks.
-export const RUNTIME_STORE_LOCK_OWNER_FILENAME = '.holder'
+const RUNTIME_STORE_LOCK_OWNER_FILENAME = '.holder'
 
 export type HeldRuntimeStoreLock = {
   /** Host-side release keeps the lock with work that outlives its client's timeout or channel. */
@@ -41,7 +41,7 @@ function lockDir(host: RemoteHostPlatform, storeDir: string): string {
   return joinRemotePath(host, storeDir, RUNTIME_STORE_LOCK_NAME)
 }
 
-export function posixReleaseOwnedLockCommand(
+function posixReleaseOwnedLockCommand(
   host: RemoteHostPlatform,
   lock: string,
   owner: InstallLockOwnerFile

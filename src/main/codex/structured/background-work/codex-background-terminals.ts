@@ -19,6 +19,7 @@ export type CodexBackgroundTerminal = {
   processId: string
   /** The command item the terminal runs, when Codex's list names it. */
   itemId?: string
+  command?: string
 }
 
 // Bound unanswered stops so other session actions can proceed.
@@ -33,7 +34,7 @@ export function boundedTimeout(timeoutMs: number | undefined): number {
 }
 
 /** Refusals/malformed lists mean unsupported; timeouts and dropped requests leave support unknown. */
-export async function probeCodexBackgroundTerminals(
+async function probeCodexBackgroundTerminals(
   rpc: CodexTerminalRpc,
   threadId: string,
   timeoutMs: number | undefined
@@ -81,11 +82,16 @@ async function readBackgroundTerminals(
       throw new Error('codex app-server answered without a background terminal list')
     }
     for (const terminal of reply.data) {
-      const { processId, itemId } = readRecord(terminal)
+      const { processId, itemId, command } = readRecord(terminal)
       if (typeof processId !== 'string') {
         throw new Error('codex app-server listed a background terminal without its process')
       }
-      terminals.push({ threadId, processId, ...(typeof itemId === 'string' ? { itemId } : {}) })
+      terminals.push({
+        threadId,
+        processId,
+        ...(typeof itemId === 'string' ? { itemId } : {}),
+        ...(typeof command === 'string' ? { command } : {})
+      })
     }
     const next = reply.nextCursor ?? null
     if (next === null) {
@@ -266,6 +272,7 @@ export function settleCodexUnprovenCommands(
               reason: admission.reason
             })
           }
+          session.backgroundTasks.adoptListed(terminals)
           session.backgroundTasks.publishChildWork()
         }
       })

@@ -1,3 +1,4 @@
+import type { TerminalViewAttributes } from '../terminal/protocol/queries/terminal-view-attributes'
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
@@ -104,6 +105,8 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   desktopPid?: number
+  systemPrefersDark?: boolean
+  terminalViewAttributes?: TerminalViewAttributes
   windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
   orcaRootTrace?: OrcaRootTrace
@@ -164,12 +167,17 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
   ...BACKEND_RUNTIME_RPC_LIMITS,
-  neverWait: [...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []), DEFAULT_CHANNEL_BUCKET],
+  neverWait: [
+    ...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []),
+    DEFAULT_CHANNEL_BUCKET,
+    'runtimeEnvironments'
+  ],
   // A burst of input must leave room to open a replacement preview.
   resolveChannel: (method) =>
     method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
   channels: {
     ...BACKEND_RUNTIME_RPC_LIMITS.channels,
+    runtimeEnvironments: 256,
     pty: 64,
     terminalPreview: 32,
     'terminalPreview:input': 32

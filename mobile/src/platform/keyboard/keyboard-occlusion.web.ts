@@ -1,20 +1,75 @@
 import { useSyncExternalStore } from 'react'
+import { Keyboard } from 'react-native'
 import { hostOs } from '../host-os.web'
+import { isTextField } from './keyboard-persisting-taps'
 
 const IOS_KEYBOARD_MOTION_MS = 250
+// Told this close to the end, the keyboard is all but there, and what follows it hurries after it.
+const CATCH_UP_MS = 120
+// A keyboard the app has not reported gone by then is still up.
+const CLOSING_LIMIT_MS = 1000
+
+export type KeyboardMotion = { ms: number; passedMs: number; startedAt?: number }
 
 export type ShellKeyboardSource = {
   read: () => number
   /** How long the keyboard takes to reach `read`; undefined from apps that do not say. */
   motionMs: () => number | undefined
+  /** All of that move on the phone's clock; undefined where only the time left is known. */
+  move: () => { startedAt: number; ms: number } | undefined
   subscribe: (listener: (height: number) => void) => () => void
 }
 
 let shellKeyboard: ShellKeyboardSource | null = null
+type Closing = { startedAt: number; ms: number; limit: ReturnType<typeof setTimeout> }
+let closing: Closing | null = null
+const closingListeners = new Set<(height: number) => void>()
+
+const shellHeight = (): number => (closing === null ? (shellKeyboard?.read() ?? 0) : 0)
+const tellClosing = (): void => closingListeners.forEach((listener) => listener(shellHeight()))
+
+function stopClosing(): void {
+  if (closing !== null) {
+    clearTimeout(closing.limit)
+    closing = null
+    document.removeEventListener('focusin', keepOpenForField)
+  }
+}
+
+function keepOpen(): void {
+  stopClosing()
+  tellClosing()
+}
+
+function keepOpenForField(event: FocusEvent): void {
+  if (event.target instanceof Element && isTextField(event.target)) {
+    keepOpen()
+  }
+}
+
+/** Closes the keyboard, and what rides it leaves at once: the app can hear of it after the keys have gone. */
+export function dismissKeyboard(): void {
+  Keyboard.dismiss()
+  const move = shellKeyboard?.move()
+  if (
+    hostOs() !== 'android' ||
+    move === undefined ||
+    shellHeight() === 0 ||
+    isTextField(document.activeElement)
+  ) {
+    return
+  }
+  const limit = setTimeout(keepOpen, CLOSING_LIMIT_MS)
+  closing = { startedAt: Date.now(), ms: move.ms, limit }
+  document.addEventListener('focusin', keepOpenForField)
+  tellClosing()
+}
 
 // Shell WebViews zero IME insets, so visualViewport does not move; use the shell’s reported height.
 export function publishShellKeyboardSource(source: ShellKeyboardSource | null): void {
   shellKeyboard = source
+  // First of its listeners, so the rest read what the app says.
+  source?.subscribe(stopClosing)
 }
 
 // RN Web keyboard events are stubs; measure the visual viewport outside the shell, including offsetTop for scrolling.
@@ -30,11 +85,31 @@ function visualViewport(): VisualViewport | undefined {
   return window.visualViewport ?? undefined
 }
 
-// iOS apps report the keyboard as it starts to move; Android ones once it has stopped, unless they say how long it takes.
+/** How long what follows the keyboard takes, and how much of that has passed. What is `riding` a move already goes on from where it is. */
+export function keyboardMotion(riding?: KeyboardMotion): KeyboardMotion {
+  if (shellKeyboard === null) {
+    return { ms: 0, passedMs: 0 }
+  }
+  const move = closing ?? shellKeyboard.move()
+  if (move === undefined) {
+    // Where the app does not say, iOS always takes the same time, and Android lands at once.
+    const ms = shellKeyboard.motionMs() ?? (hostOs() === 'ios' ? IOS_KEYBOARD_MOTION_MS : 0)
+    return { ms, passedMs: 0 }
+  }
+  const { startedAt } = move
+  const passedMs = Math.max(0, Date.now() - startedAt)
+  const left = move.ms - passedMs
+  if (left < CATCH_UP_MS) {
+    return { ms: Math.min(move.ms, CATCH_UP_MS), passedMs: 0, startedAt }
+  }
+  return riding?.startedAt === startedAt
+    ? { ms: left, passedMs: 0, startedAt }
+    : { ms: move.ms, passedMs, startedAt }
+}
+
 export function keyboardMotionMs(): number {
-  return shellKeyboard === null
-    ? 0
-    : (shellKeyboard.motionMs() ?? (hostOs() === 'ios' ? IOS_KEYBOARD_MOTION_MS : 0))
+  const { ms, passedMs } = keyboardMotion()
+  return ms - passedMs
 }
 
 export function subscribeSoftKeyboard(
@@ -52,7 +127,12 @@ export function subscribeSoftKeyboard(
     }
   }
   if (shellKeyboard !== null) {
-    return shellKeyboard.subscribe(read)
+    const stop = shellKeyboard.subscribe(read)
+    closingListeners.add(read)
+    return () => {
+      stop()
+      closingListeners.delete(read)
+    }
   }
   const viewport = visualViewport()
   if (viewport === undefined) {
@@ -76,7 +156,7 @@ export function currentSoftKeyboardHeight(): number {
 // Null when the page cannot measure the keyboard, so callers keep their keyboard-agnostic behavior instead of reading "none".
 export function measuredSoftKeyboardHeight(): number | null {
   if (shellKeyboard !== null) {
-    return shellKeyboard.read()
+    return shellHeight()
   }
   const viewport = visualViewport()
   return viewport === undefined ? null : occlusion(viewport)

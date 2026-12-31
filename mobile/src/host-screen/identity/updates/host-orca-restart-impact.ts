@@ -1,4 +1,4 @@
-import type { RemoteServerUpdateRestartImpact } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdateRestartImpact } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { HostOrcaRestartImpact } from './host-orca-update'
 import { updaterRestartImpactRead } from './host-orca-update-operations'

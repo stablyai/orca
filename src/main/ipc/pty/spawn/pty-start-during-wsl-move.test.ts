@@ -15,18 +15,20 @@ import {
 } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
 import { loadWslMoveFence } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import {
   assertWorkspaceAcceptsNewPty,
   type PtyStartAdmission
 } from '../../../pty/host-env/spawn-cwd'
+import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
+import { WslBridgeOfflineError } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { runPtySpawn } from './spawn-operation'
 
 const WORKTREE = 'repo-1::/home/dev/repo-1'
 const realProvider = getLocalPtyProvider()
-const spawn = vi.fn(async () => ({ id: 'pty-new' }))
+const spawn = vi.fn(async (_options: PtySpawnOptions) => ({ id: 'pty-new' }))
 let userDataPath: string
 let run: RunningWslMove
 
@@ -42,7 +44,8 @@ function undoMove(): void {
 /** `whilePreparing` runs between the start's first check and its shell. */
 function startTerminal(
   whilePreparing: () => void = () => {},
-  admit = () => assertWorkspaceAcceptsNewPty(undefined, WORKTREE),
+  admit: () => ReturnType<typeof assertWorkspaceAcceptsNewPty> = () =>
+    assertWorkspaceAcceptsNewPty(undefined, WORKTREE),
   place: { worktreeId?: string; cwd?: string } = { worktreeId: WORKTREE }
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a plain start reads only these.
@@ -150,6 +153,18 @@ it('reattaches a live session at once while the move runs', async () => {
     }
   )
   expect((await started).result.id).toBe('pty-new')
+})
+
+it('opens no new shell when an offline project’s session ends after the check', async () => {
+  spawn.mockImplementationOnce(async ({ attachOnly }) => {
+    if (attachOnly) {
+      throw new SessionNotFoundError('ended')
+    }
+    return { id: 'pty-new' }
+  })
+  const elseRefuse = new WslBridgeOfflineError('Ubuntu')
+  await expect(startTerminal(undefined, async () => ({ elseRefuse }))).rejects.toBe(elseRefuse)
+  expect(spawn).toHaveBeenCalledOnce()
 })
 
 it('refuses at once a start held by a move no run here will end', async () => {

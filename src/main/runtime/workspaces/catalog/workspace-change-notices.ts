@@ -25,7 +25,7 @@ type CatalogDesktopSink = Pick<
   | 'codexHistorySizeChanged'
 >
 
-export type WorkspaceChangeNoticesHost = {
+type WorkspaceChangeNoticesHost = {
   getNotifier(): RuntimeNotifier | null
   emitClientEvent(event: RuntimeClientEvent): void
   getRepos(): Repo[]

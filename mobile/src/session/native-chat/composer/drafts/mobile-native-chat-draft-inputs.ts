@@ -1,8 +1,8 @@
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { queuedEditTextForKeptImages } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
-import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
+import { pickedSkillsInText } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
@@ -16,7 +16,7 @@ import type {
   MobileDictationAnchor,
   MobileDictationPreview
 } from '../../../../dictation/mobile-dictation-text-insertion'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export { MobileNativeChatDraftDestination }
 

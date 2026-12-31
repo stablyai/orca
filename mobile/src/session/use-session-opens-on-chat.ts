@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams } from 'expo-router'
-import { structuredSessionIdFromNotificationPane } from '../../../src/shared/agent-session/view/structured-session-notification-pane'
+import { structuredSessionIdFromNotificationPane } from '#shared/agent-session/view/structured-session-notification-pane'
 import { cachedHostWorktrees } from '../host-screen/catalog/host-list-queries'
 import { firstParam } from '../navigation/route-param-reader'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'

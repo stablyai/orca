@@ -10,7 +10,7 @@ import { BACKGROUND_WAKE_SENDER } from '#shared/orchestration/mailbox/background
  *  background exit before falling back to waking it through its Dispatch mailbox. */
 export const SELF_WAKE_FALLBACK_MS = 30_000
 
-export type ChatBackgroundExitWake = 'guaranteed' | 'fallback' | 'none'
+type ChatBackgroundExitWake = 'guaranteed' | 'fallback' | 'none'
 
 /** How `agentType`'s runtime definition handles background-task exits. */
 export function chatBackgroundExitWake(agentType: string | undefined): ChatBackgroundExitWake {

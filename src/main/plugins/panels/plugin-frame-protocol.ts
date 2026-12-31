@@ -57,7 +57,7 @@ import {
 } from './frame-serving/plugin-frame-source-serving'
 import { isFileMissing } from '#shared/errors/errno-code'
 
-export type PluginFrameProtocolDependencies = {
+type PluginFrameProtocolDependencies = {
   /** Installed, enabled and consented plugins only. */
   findApprovedPluginByFrameKey: (frameKey: string) => ValidDiscoveredPlugin | null
   /** Defaults to hashing the tree with per-file digests (plugin-frame-integrity.ts). */

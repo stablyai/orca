@@ -85,6 +85,41 @@ describe('Codex standalone generated images', () => {
   })
 })
 
+describe('Codex question reply transcript rows', () => {
+  const tagged = (body: string) =>
+    `<send_user_message_question_reply>\n${body}\n</send_user_message_question_reply>`
+  const decodedBlocks = (message: string) =>
+    decodeCodexTranscriptLine(
+      JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message } }),
+      'reply'
+    )?.blocks
+
+  it.each([
+    ['plain answer', 'Use main.', 'Use main.'],
+    ['unclosed fence', '```ts\nconst a = 1', '```ts\nconst a = 1\n```'],
+    ['list marker inside an unclosed fence', '```\n- ```', '```\n- ```\n```'],
+    ['balanced fence in a list', '- ```ts\n  const a = 1\n  ```', '- ```ts\n  const a = 1\n  ```'],
+    ['indented code that looks like a fence', '    ```', '    ```']
+  ])('quotes each question above its answer: %s', (_name, answer, shown) => {
+    const reply = tagged(
+      JSON.stringify([
+        { questionItemId: 'call_demo:0', question: 'Which\rbranch?', answer },
+        { questionItemId: 'call_demo:1', question: 'Which tests?', answer: 'Unit tests.' }
+      ])
+    )
+    expect(decodedBlocks(reply)).toEqual([
+      { type: 'text', text: `> Which\n> branch?\n\n${shown}\n\n> Which tests?\n\nUnit tests.` }
+    ])
+  })
+
+  it.each([tagged('{oops}'), tagged('[{"question":"Q","answer":""}]')])(
+    'keeps a malformed reply as written: %s',
+    (reply) => {
+      expect(decodedBlocks(reply)).toEqual([{ type: 'text', text: reply }])
+    }
+  )
+})
+
 describe('Codex legacy prompts with attached images', () => {
   const PATH = '/tmp/shot one.png'
   // Codex writes both records for one legacy prompt.
@@ -134,6 +169,20 @@ describe('Codex legacy prompts with attached images', () => {
       expect(visibleNativeChatPendingSends([pending], decoded)).toEqual([])
     }
   )
+})
+
+it('keeps a completed prompt whose image has only a Codex file id', () => {
+  const item = {
+    type: 'UserMessage',
+    id: 'u1',
+    content: [{ type: 'image', file_id: 'file-synthetic-example' }]
+  }
+  const line = JSON.stringify({ type: 'event_msg', payload: { type: 'item_completed', item } })
+  expect(decodeCodexTranscriptLine(line, 'fallback')).toMatchObject({
+    id: 'u1',
+    role: 'user',
+    blocks: [{ type: 'image-ref' }]
+  })
 })
 
 it('reads a direct Codex command exit from the result header, never from stdout', () => {

@@ -30,7 +30,7 @@ export type ConnectorToken = {
 /** A wake token; `none` when the auth service issues none, `failed` when no mint succeeded just now. */
 export type ConnectorWakeTokenResult = { token: string } | 'none' | 'failed'
 
-export type ConnectorTokenMintOptions = { background?: boolean }
+type ConnectorTokenMintOptions = { background?: boolean }
 
 export type ConnectorTokenMint = (
   options?: ConnectorTokenMintOptions

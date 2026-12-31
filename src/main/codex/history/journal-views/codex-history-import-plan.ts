@@ -20,7 +20,11 @@ import {
   type CodexHistoryObservedTurn,
   type HistoryAnchor
 } from './codex-history-source-facts'
-import { codexHistoryTurnOpener, skipsDelegatedPrompt } from './codex-history-turn-opener'
+import {
+  codexHistoryTurnOpener,
+  skipsDelegatedPrompt,
+  skipsUnavailableImagePrompt
+} from './codex-history-turn-opener'
 import { createCodexHistoryTurnBatch } from './codex-history-turn-batch'
 import { createCodexHistoryObservations } from './codex-history-observations'
 import { withSavedTurnTiming } from './codex-history-workspace'
@@ -231,7 +235,11 @@ export function createCodexHistoryImportPlan(input: {
     }
     for (const observation of turn.items.values()) {
       input.check()
-      if (observation.native || skipsDelegatedPrompt(turn, observation)) {
+      if (
+        observation.native ||
+        skipsDelegatedPrompt(turn, observation) ||
+        skipsUnavailableImagePrompt(turn, observation)
+      ) {
         continue
       }
       const item = observation.item

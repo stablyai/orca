@@ -68,6 +68,7 @@ export type OrcaVmRecipeTimeoutSeconds = Partial<Record<OrcaVmRecipeLifecycleMod
 
 export type OrcaVmRecipeDiagnostic = {
   index: number
+  recipeId?: string
   field?: string
   message: string
 }

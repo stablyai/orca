@@ -39,7 +39,7 @@ const MUSE_PROBE_ENV = {
   MUSE_LAUNCHER_INSTALL: '0'
 } as const
 
-export type FetchMuseRateLimitsOptions = {
+type FetchMuseRateLimitsOptions = {
   /** The reading on screen, whose weekly figure a reading without one may keep. */
   previous?: ProviderRateLimits | null
   signal?: AbortSignal
@@ -75,7 +75,7 @@ function failure(
 }
 
 // Older Muse builds treat an unknown subcommand as a prompt, so only call `usage` once help lists it.
-export function museHelpListsUsageCommand(help: string): boolean {
+function museHelpListsUsageCommand(help: string): boolean {
   const commands = stripAnsiEscapeSequences(help)
     .split(/^Commands:\s*$/m)[1]
     ?.split(/^\S/m)[0]
