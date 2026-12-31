@@ -208,7 +208,10 @@ export function createTerminalGitHubPRLinkDetector(): (data: string) => Terminal
     const rawCombined = carry ? carry + data : data
 
     // Skip multi-pass normalization when the chunk cannot contain a PR URL.
-    if (!rawCombined.includes(GITHUB_PR_PATH_MARKER)) {
+    if (
+      !rawCombined.includes(GITHUB_PR_PATH_MARKER) &&
+      (!rawCombined.includes('://') || !rawCombined.includes('\x1b['))
+    ) {
       carry = getPotentialGitHubPRCarry(rawCombined)
       return []
     }
