@@ -6,6 +6,8 @@ import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-t
 
 export type MobileSessionTerminalCreateOptions = NewTabAgentLaunchOptions & {
   errorToast?: string
+  /** Replaces initialPrompt on hosts where the phone types the prompt itself. */
+  typedPrompt?: string
   sourceChatFork?: { sessionId: string; agent: string }
   /** The host made the terminal's tab. */
   onTerminalTab?: (tabId: string) => void

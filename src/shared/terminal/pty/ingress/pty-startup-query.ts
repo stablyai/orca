@@ -16,7 +16,7 @@ const CSI_INTRODUCER = 0x5b
 const PRIVATE_MARKER = 0x3f
 
 /** Kitty during startup, launcher appearance for life; `oscAppearance` strips OSC color queries without scanning CSI. */
-type PtyStartupQueryScope = { kitty: boolean; appearance: boolean; oscAppearance?: boolean }
+export type PtyStartupQueryScope = { kitty: boolean; appearance: boolean; oscAppearance?: boolean }
 
 export type PtyStartupQuery =
   | { kind: 'kitty' | 'color-scheme'; endIndex: number }

@@ -459,6 +459,7 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import { ChatMoveCheckParams } from './chat-move/chat-move-check'
+import { ChatMoveStartParams, ChatMoveStep } from './chat-move/chat-move-start'
 import { ChatMoveTransferParams } from './chat-move/chat-move-transfer'
 import {
   ClaimLegacyJournalRetirementParams,
@@ -972,11 +973,11 @@ import {
 } from './projects/project-runtime-params'
 import {
   ProjectGroupCreate,
+  ProjectGroupDelete,
   ProjectGroupHooksCheck,
   ProjectGroupImportNested,
   ProjectGroupMoveProject,
   ProjectGroupScanNested,
-  ProjectGroupSelector,
   ProjectGroupUpdate,
   ProjectGroupUpdateMany,
   RepoBaseRefDefault,
@@ -1921,6 +1922,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
   'chatMove.check': ChatMoveCheckParams,
+  'chatMove.start': ChatMoveStartParams,
+  'chatMove.step': ChatMoveStep,
   'chatMove.transfer': ChatMoveTransferParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
@@ -2242,6 +2245,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.detectProvider': HostedReviewDetectProvider,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
+  'hostedReview.labelCandidates': HostedReviewProperties,
   'hostedReview.properties': HostedReviewProperties,
   'jira.addIssueComment': IssueCommentOfJiraParams,
   'jira.attachmentImage': AttachmentImage,
@@ -2530,7 +2534,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
   'projectGroup.create': ProjectGroupCreate,
-  'projectGroup.delete': ProjectGroupSelector,
+  'projectGroup.delete': ProjectGroupDelete,
   'projectGroup.importNested': ProjectGroupImportNested,
   'projectGroup.list': null,
   'projectGroup.moveProject': ProjectGroupMoveProject,

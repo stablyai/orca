@@ -171,14 +171,17 @@ export class BotItemsReads {
       ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${urls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const awake =
+      query.awakeAt === undefined ? '' : ' AND (snoozed_until IS NULL OR snoozed_until <= ?)'
+    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${awake}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : []),
-      ...(urls.length > 0 ? [JSON.stringify(urls)] : [])
+      ...(urls.length > 0 ? [JSON.stringify(urls)] : []),
+      ...(query.awakeAt === undefined ? [] : [query.awakeAt])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {
