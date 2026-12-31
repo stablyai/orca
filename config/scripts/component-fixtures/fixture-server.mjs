@@ -1,4 +1,4 @@
-// Share detached Vite/headless Chromium between fixtures-shot.mjs and the fixtures MCP server.
+// A shared server or one foreground batch of headless fixture captures.
 import { existsSync, rmSync } from 'node:fs'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
@@ -17,17 +17,21 @@ import {
   serverStatePath
 } from './fixture-paths.mjs'
 import { SERVER_BUSY_EXIT_CODE, tryHoldLock } from './fixture-locks.mjs'
+import { listSourceFixtures } from './fixture-source-list.mjs'
 
 const fixtureRegistryPath = path
   .join(repoRoot, 'src/renderer/src/component-fixtures/component-fixture-registry.ts')
   .replaceAll('\\', '/')
 const codeStamp = fixtureServerCodeStamp()
-const IDLE_SHUTDOWN_MS = Number(process.env.ORCA_FIXTURES_IDLE_MS) || 20 * 60 * 1000
+const IDLE_SHUTDOWN_MS = Number(process.env.ORCA_FIXTURES_IDLE_MS) || 5 * 60 * 1000
+// Loading a page leaves more garbage than live heap; the server then sits idle until its next shot.
+const COMPACT_AFTER_MS = 2000
 const STOP_GRACE_MS = 10_000
 // Covers a predecessor's teardown, which its own watchdog bounds by STOP_GRACE_MS.
 const GUARD_WAIT_MS = 20_000
 // Module scope keeps the guard connection open; a collected connection would drop the lock.
 let serverGuard = null
+const singleRun = process.argv[2] === '--once'
 // Track the pending launch separately so teardown never waits for connect().
 let browserLaunch = Promise.resolve(null)
 let stopping = false
@@ -48,7 +52,7 @@ function findFreePort() {
 
 // Prefers an explicit binary, then the Playwright-managed headless shell, then an
 // installed Chrome/Edge. Every option runs headless, so no window or focus change.
-async function launchHeadlessBrowser() {
+async function launchHeadlessBrowser(deadline) {
   const override = process.env.ORCA_FIXTURES_BROWSER
   const attempts = [
     ...(override ? [{ label: override, options: { executablePath: override } }] : []),
@@ -58,7 +62,7 @@ async function launchHeadlessBrowser() {
   ]
   const failures = []
   for (const attempt of attempts) {
-    if (stopping) {
+    if (stopping || (deadline && Date.now() >= deadline)) {
       break
     }
     try {
@@ -66,6 +70,7 @@ async function launchHeadlessBrowser() {
       // Why handleSIG* off: stop() owns signals, so no signal closes the browser under this server.
       browserLaunch = chromium.launchServer({
         headless: true,
+        ...(deadline ? { timeout: Math.max(1, deadline - Date.now()) } : {}),
         handleSIGINT: false,
         handleSIGTERM: false,
         handleSIGHUP: false,
@@ -113,18 +118,30 @@ function sendJson(res, status, value) {
   res.end(JSON.stringify(value))
 }
 
+let compactTimer
+function compactWhenQuiet() {
+  clearTimeout(compactTimer)
+  compactTimer = setTimeout(
+    () => globalThis.gc?.({ type: 'major', execution: 'sync', flavor: 'last-resort' }),
+    COMPACT_AFTER_MS
+  )
+  compactTimer.unref()
+}
+
 async function handleShot(runner, body) {
   const patterns = Array.isArray(body.ids) ? body.ids : [body.ids].filter(Boolean)
   const themes =
     body.theme === 'both' ? ['dark', 'light'] : [body.theme === 'light' ? 'light' : 'dark']
   const scale = Number(body.scale) > 0 ? Number(body.scale) : 1
   const outDir = body.outDir || fixtureCacheDir
-  // Why: exact ids skip listing, which would import every fixture module after an edit.
   const exact = patterns.every((pattern) => pattern.includes(':') && !pattern.includes('*'))
-  const knownIds = exact ? patterns : (await runner.listFixtures()).map((entry) => entry.id)
+  const knownIds = exact ? patterns : listSourceFixtures().map((entry) => entry.id)
   const ids = [...new Set(patterns.flatMap((pattern) => matchFixtureIds(knownIds, pattern)))]
   if (ids.length === 0) {
-    return { results: [], error: `No fixture matches ${patterns.join(', ')}.`, knownIds }
+    return {
+      results: [],
+      error: `No fixture matches ${patterns.join(', ')}. Use --list (or list_fixtures with a filter) to find ids.`
+    }
   }
   await mkdir(outDir, { recursive: true })
   const results = []
@@ -146,10 +163,10 @@ async function routeFixtureRequest(req, res, session) {
     sendJson(res, 200, { ok: true })
   } else if (stopping) {
     sendJson(res, 503, { error: 'Fixture server is stopping.' })
-  } else if (req.url === '/__fixtures/list') {
-    sendJson(res, 200, { fixtures: await runner.listFixtures() })
   } else if (req.url === '/__fixtures/shot' && req.method === 'POST') {
+    clearTimeout(compactTimer)
     sendJson(res, 200, await handleShot(runner, await readJsonBody(req)))
+    compactWhenQuiet()
   } else {
     sendJson(res, 404, { error: `Unknown fixture endpoint ${req.url}` })
   }
@@ -184,9 +201,15 @@ function createFixtureApiPlugin(session) {
           sendJson(res, 503, { error: 'Fixture browser is still starting.' })
           return
         }
-        routeFixtureRequest(req, res, session).catch((error) => {
-          sendJson(res, 500, { error: String(error?.message ?? error) })
-        })
+        session.active += 1
+        routeFixtureRequest(req, res, session)
+          .catch((error) => {
+            sendJson(res, 500, { error: String(error?.message ?? error) })
+          })
+          .finally(() => {
+            session.active -= 1
+            session.lastActivity = Date.now()
+          })
       })
     }
   }
@@ -209,14 +232,33 @@ async function exitAfterBrowser(code) {
       await delay(100)
     }
   }
+  if (singleRun && serverGuard) {
+    rmSync(serverStatePath, { force: true })
+  }
   if (process.env.ORCA_FIXTURES_CANCEL_FILE) {
     rmSync(process.env.ORCA_FIXTURES_CANCEL_FILE, { force: true })
   }
   process.exit(code)
 }
 
+async function publishState(state) {
+  const pendingState = `${serverStatePath}.${process.pid}.tmp`
+  await writeFile(pendingState, JSON.stringify({ pid: process.pid, ...state }))
+  await rename(pendingState, serverStatePath).catch((error) => {
+    rmSync(pendingState, { force: true })
+    throw error
+  })
+}
+
+function sendToClient(message) {
+  return new Promise((resolve, reject) =>
+    process.send(message, (error) => (error ? reject(error) : resolve()))
+  )
+}
+
 async function main() {
   assertMacGuiLaunchAllowed()
+  const request = singleRun ? new Promise((resolve) => process.once('message', resolve)) : null
   await mkdir(fixtureCacheDir, { recursive: true })
   // One server per checkout: held until this process exits, so a successor cannot start
   // until this one, crashed or not, is gone.
@@ -229,9 +271,9 @@ async function main() {
   const port = await findFreePort()
   const baseUrl = `http://127.0.0.1:${port}`
   // Why parallel: browser launch and Vite startup are independent cold costs.
-  const browserPromise = launchHeadlessBrowser()
+  const browserPromise = launchHeadlessBrowser(singleRun ? Number(process.argv[3]) : undefined)
   browserPromise.catch(() => {})
-  const session = { runner: null, lastActivity: Date.now(), stop: () => {} }
+  const session = { runner: null, lastActivity: Date.now(), active: 0, stop: () => {} }
   let idleTimer
   let vitePromise = Promise.resolve(null)
   const stop = async () => {
@@ -253,6 +295,13 @@ async function main() {
     await exitAfterBrowser(0)
   }
   session.stop = () => void stop()
+  if (singleRun) {
+    process.once('disconnect', session.stop)
+    if (!process.connected) {
+      await stop()
+      return
+    }
+  }
   // Signals are ours from launch on, so cancelling a startup runs the same teardown as stop.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, session.stop)
@@ -274,19 +323,39 @@ async function main() {
   // that gives up on it asks through this file instead (POSIX clients also send SIGTERM).
   // The path is unique to this start, so a request already there is consumed, not stale.
   const cancelPath = process.env.ORCA_FIXTURES_CANCEL_FILE
-  setInterval(() => {
-    if (cancelPath && existsSync(cancelPath)) {
-      rmSync(cancelPath, { force: true })
-      session.stop()
-    }
-  }, 200).unref()
+  if (cancelPath) {
+    setInterval(() => {
+      if (existsSync(cancelPath)) {
+        rmSync(cancelPath, { force: true })
+        session.stop()
+      }
+    }, 200).unref()
+  }
   vitePromise = createViteServer({
     configFile: 'config/vite.fixtures.config.ts',
+    // Batch captures need no hot updates. Bundling replaces thousands of loopback requests.
+    ...(singleRun ? { experimental: { bundledDev: true } } : {}),
     clearScreen: false,
     logLevel: 'warn',
     // Why no HMR: the runner reloads its page on change, so pushed updates would only race it.
-    server: { port, strictPort: true, host: '127.0.0.1', open: false, hmr: false },
-    plugins: [createFixtureApiPlugin(session)]
+    server: {
+      port,
+      strictPort: true,
+      host: '127.0.0.1',
+      open: false,
+      hmr: false
+    },
+    plugins: singleRun
+      ? [
+          {
+            name: 'orca-fixture-batch',
+            config(config) {
+              // Vite skips null overrides when merging inline options into the file config.
+              config.server.watch = null
+            }
+          }
+        ]
+      : [createFixtureApiPlugin(session)]
   })
   const vite = await vitePromise
   await vite.listen()
@@ -298,22 +367,21 @@ async function main() {
   if (!browser.isConnected()) {
     throw new Error('Fixture browser disconnected during startup.')
   }
+  session.runner = createFixturePageRunner(baseUrl, Promise.resolve(browser))
+  if (request) {
+    await publishState({ singleBatch: true })
+    const payload = await handleShot(session.runner, await request)
+    await sendToClient(payload)
+    await stop()
+    return
+  }
   idleTimer = setInterval(() => {
-    if (Date.now() - session.lastActivity > IDLE_SHUTDOWN_MS) {
+    if (session.active === 0 && Date.now() - session.lastActivity > IDLE_SHUTDOWN_MS) {
       void stop()
     }
   }, 30_000)
-  session.runner = createFixturePageRunner(
-    baseUrl,
-    browserPromise.then((launched) => launched.browser)
-  )
 
-  const pendingState = `${serverStatePath}.${process.pid}.tmp`
-  await writeFile(pendingState, JSON.stringify({ pid: process.pid, port, url: baseUrl, codeStamp }))
-  await rename(pendingState, serverStatePath).catch((error) => {
-    rmSync(pendingState, { force: true })
-    throw error
-  })
+  await publishState({ port, url: baseUrl, codeStamp })
   console.log(`[fixtures] ready at ${baseUrl}/fixtures.html`)
 }
 

@@ -2,8 +2,8 @@ import { expect, vi } from 'vitest'
 import {
   BotIMessageSetup,
   type IMessageManagement
-} from '../../shared/rpc-contract/bots-connector-setup-params'
-import type { IMessageAccess } from '../../shared/connector-imessage-contract'
+} from '#shared/rpc-contract/bots-connector-setup-params'
+import type { IMessageAccess } from '#shared/connector-imessage-contract'
 import {
   admit,
   installReplyMatrix,

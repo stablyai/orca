@@ -8,6 +8,7 @@ import {
 import type { ProviderProcessTeardownVerdict } from './provider-process-teardown'
 
 export type ProviderProcessTree = {
+  readonly verifySelfExit?: boolean
   capture(): Promise<void>
   refresh?: () => Promise<void>
   reap(): Promise<DescendantTreeVerdict>
@@ -42,7 +43,7 @@ export type ProviderProcessCloseInput = {
 }
 
 /** 'brief' is for a stop the user is waiting on; providers without a SIGTERM ladder may ignore it. */
-export type ProviderProcessCloseOptions = { grace?: 'brief' }
+export type ProviderProcessCloseOptions = { grace?: 'brief'; forMove?: true }
 
 export type ProviderProcessCloseResult = {
   root: DescendantTreeVerdict
@@ -135,6 +136,9 @@ export async function closeProviderProcess(
     !tree?.forcedReapAttempted &&
     input.rootVerdict() === 'exited'
   ) {
+    if (tree?.verifySelfExit) {
+      await tree.reap()
+    }
     return { root: 'exited', tree: tree ? tree.treeVerdict : null, selfExit: true }
   }
   if (!reaped && input.rootVerdict() === 'exited' && tree && tree.treeVerdict !== 'exited') {

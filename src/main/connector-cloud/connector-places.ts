@@ -1,13 +1,13 @@
 // A place is the bot home a connector start runs in; its id names the bot with no lookup.
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorBot,
   type ConnectorCloudFeature,
   type ConnectorBotWorkspace
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   botDiscordServers,
   botLinearWorkspaces,
@@ -21,27 +21,20 @@ import {
   teamsMembersOf,
   type Bot,
   type BotMember
-} from '../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   DISCORD_MEMBER_PATTERN,
   DISCORD_SNOWFLAKE_PATTERN,
   DISCORD_WORKSPACE
-} from '../../shared/connector-bot-discord-contract'
-import { GITHUB_ID_PATTERN } from '../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-discord-contract'
+import { GITHUB_ID_PATTERN } from '#shared/connector-bot-github-contract'
 import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
-import type { ExternalConversationBot } from '../../shared/connectors/external-conversation-link'
-import {
-  BOT_MAX_SHARES,
-  botShareUsable,
-  type BotShare
-} from '../../shared/bots/sharing/bot-team-shares'
-import {
-  ConnectorBotShareSchema,
-  type ConnectorBotShare
-} from '../../shared/connector-share-contract'
-import type { AgentCard } from '../../shared/bots/sharing/agent-card-contract'
-import { agentCardOf } from '../../shared/bots/shared-with-me/shared-agent-card'
+import type { ExternalConversationBot } from '#shared/connectors/external-conversation-link'
+import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '#shared/bots/sharing/bot-team-shares'
+import { ConnectorBotShareSchema, type ConnectorBotShare } from '#shared/connector-share-contract'
+import type { AgentCard } from '#shared/bots/sharing/agent-card-contract'
+import { agentCardOf } from '#shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 const Place = lazyZodSchema(() => z.tuple([z.enum(['bot', 'bot-chat']), z.string().min(1)]))
@@ -263,7 +256,8 @@ export function connectorBots(
       ? [...slack, ...others.slice(0, maxBotWorkspaces)]
       : [...slack, ...others].slice(0, maxBotWorkspaces)
   // Every bot a cloud's pages take; the hello picks an older cloud's first maxHelloBots.
-  return (store.getBots?.() ?? [])
+  return store
+    .getBots()
     .filter((bot) => plain(bot.id, maxBotIdLength))
     .slice(0, maxHelloBots * maxBotPages)
     .map((bot) => ({

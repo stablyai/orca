@@ -64,7 +64,9 @@ const EVENTS: Pick<AutomationConnectorEventTrigger, 'source' | 'event'>[] = [
   ...AUTOMATION_EVENT_KINDS.slack.map((event) => ({ source: 'slack' as const, event })),
   ...AUTOMATION_EVENT_KINDS.github.map((event) => ({ source: 'github' as const, event })),
   ...AUTOMATION_EVENT_KINDS.linear.map((event) => ({ source: 'linear' as const, event })),
-  ...AUTOMATION_EVENT_KINDS.lark.map((event) => ({ source: 'lark' as const, event }))
+  ...AUTOMATION_EVENT_KINDS.lark.map((event) => ({ source: 'lark' as const, event })),
+  ...AUTOMATION_EVENT_KINDS.telegram.map((event) => ({ source: 'telegram' as const, event })),
+  ...AUTOMATION_EVENT_KINDS.teams.map((event) => ({ source: 'teams' as const, event }))
 ]
 
 function eventOf(head: string): Pick<AutomationConnectorEventTrigger, 'source' | 'event'> {
@@ -154,7 +156,8 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
     throw invalid(`--on "${spec}" needs one value for subject=.`)
   }
   // The host looks up a place in its own chat apps by what was written.
-  const cloudSource = sourceEvent.source === 'lark' ? null : sourceEvent.source
+  const cloudSource =
+    sourceEvent.source === 'lark' || sourceEvent.source === 'telegram' ? null : sourceEvent.source
   // An id or key in its one spelling, so one rule has one id; the host looks the rest up as refs.
   const ids = filters
     .get('in')

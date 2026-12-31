@@ -4,7 +4,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useWslDistroList } from '@/components/sidebar/host-admission/wsl/use-wsl-distro-list'
 import {
   wsl1DistroReason,

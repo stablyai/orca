@@ -1,16 +1,18 @@
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorBackend } from './backends/emulator-backend'
+import { normalizeSimulatorUdid } from './simctl-simulator-devices'
 
 const CLEAR_FIELD =
   'Part of the text may have been entered, so clear the field before you try again.'
 
 /** Only an exact id: a name can match another device, and the active device can change. */
 export async function assertExactRunningDevice(
-  backend: Pick<EmulatorBackend, 'listDevices'>,
+  backend: Pick<EmulatorBackend, 'kind' | 'listDevices'>,
   device: string | undefined
 ): Promise<void> {
   const devices = device ? await backend.listDevices() : []
-  if (!devices.some(({ id, state }) => id === device && state === 'booted')) {
+  const exactId = device && backend.kind === 'ios' ? normalizeSimulatorUdid(device) : device
+  if (!devices.some(({ id, state }) => id === exactId && state === 'booted')) {
     throw new EmulatorError(
       'emulator_device_not_found',
       'Nothing was typed: --text-stdin needs --device with the exact UDID or serial of a running device. See `orca emulator devices`.'

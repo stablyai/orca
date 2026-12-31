@@ -1,8 +1,8 @@
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   getLocalWindowsWslPathIdentity,
   type LocalWindowsWslPathIdentity
-} from '../../../../../shared/file-access/wsl-path-aliases'
+} from '#shared/file-access/wsl-path-aliases'
 
 export type IndexedPath = {
   absolutePath: string

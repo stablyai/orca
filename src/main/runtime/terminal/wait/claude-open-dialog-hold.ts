@@ -68,6 +68,11 @@ export function showsClaudeDialog(lines: readonly string[]): boolean {
   )
 }
 
+/** Only the footer of an open dialog, never older rows or a typed list that look like one. */
+export function endsInClaudeDialog(lines: readonly string[]): boolean {
+  return CLAUDE_DIALOG_FOOTER_RE.test(joinedFooter(dialogRegion(lines)))
+}
+
 /** Without a hook, require both the active option list and the question's keyboard footer. */
 export function showsClaudeQuestion(lines: readonly string[]): boolean {
   const region = dialogRegion(lines)

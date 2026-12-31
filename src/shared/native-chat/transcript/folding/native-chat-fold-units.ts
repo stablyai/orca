@@ -1,5 +1,9 @@
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
-import { foldToolMessages, type NativeChatToolFoldKinds } from '../../tools/native-chat-tool-fold'
+import {
+  foldToolMessages,
+  nativeChatTurnsMayJoin,
+  type NativeChatToolFoldKinds
+} from '../../tools/native-chat-tool-fold'
 import {
   orphanRowId,
   type NativeChatOrphanOrigin
@@ -12,20 +16,34 @@ export type NativeChatFoldUnit = {
   orphans: readonly NativeChatOrphanOrigin[]
 }
 
-export type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
+type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
 
+/** The first `settled` rows are one unchanged group, so only the rows after them are placed. */
 export function groupNativeChatFoldUnitMembers(
   grouped: readonly NativeChatMessage[],
-  kinds: NativeChatToolFoldKinds
+  kinds: NativeChatToolFoldKinds,
+  settled = 0
 ): NativeChatMessage[][] {
   const members: NativeChatMessage[][] = []
   let active = false
-  for (const source of grouped) {
+  let headTurn: string | undefined
+  for (let index = 0; index < grouped.length; index += 1) {
+    const source = grouped[index]!
+    if (index > 0 && index < settled) {
+      members[0]!.push(source)
+      continue
+    }
     const kind = kinds.get(source)!
-    if (active && (kind === 'tool' || kind === 'sidecar' || kind === 'pass')) {
+    const turn = source.turnItemId
+    if (
+      active &&
+      (kind === 'pass' ||
+        ((kind === 'tool' || kind === 'sidecar') && nativeChatTurnsMayJoin(headTurn, turn)))
+    ) {
       members.at(-1)!.push(source)
     } else {
       members.push([source])
+      headTurn = turn
       active = source.role === 'assistant' && kind !== 'orphan'
     }
   }

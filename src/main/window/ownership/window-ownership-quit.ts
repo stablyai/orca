@@ -1,6 +1,6 @@
 import { mainProcessState as state } from '../../startup/main-process-state'
 
-export type WindowOwnershipQuitHandler = {
+type WindowOwnershipQuitHandler = {
   freezeForQuit(): void
   resumeAfterQuitAborted(): void
 }
@@ -14,13 +14,13 @@ export function setBackendWindowOwnershipQuitHandler(
 }
 
 export function freezeWindowOwnershipForQuit(): void {
-  state.core.runtime?.windowOwnership?.freezeForQuit()
+  state.core.runtime?.parts.window.windowOwnership?.freezeForQuit()
   state.store?.markQuitPending?.()
   backendQuitHandler?.freezeForQuit()
 }
 
 export function resumeWindowOwnershipAfterQuitAborted(): void {
-  state.core.runtime?.windowOwnership?.resumeAfterQuitAborted()
+  state.core.runtime?.parts.window.windowOwnership?.resumeAfterQuitAborted()
   state.store?.resumeAfterQuitAborted?.()
   backendQuitHandler?.resumeAfterQuitAborted()
 }

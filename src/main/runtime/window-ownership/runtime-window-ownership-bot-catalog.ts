@@ -3,19 +3,13 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { Worktree } from '../../../shared/worktree/types'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { ItemGoneEvent } from '#shared/window-ownership/window-claim-mutations'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { Worktree } from '#shared/worktree/types'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botsRootFolder, isBotsProjectGroup } from '../../bots/workspaces/bot-home'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { savedWorkspaceMembershipState } from '../../persistence/profile-save-domains'
@@ -32,7 +26,7 @@ export function collectLocalBotIdsByHome(
   botGroups: readonly CatalogBotGroupRef[] = []
 ): Map<WorkspaceIdentity, string> {
   const existingBotIdsByHome = new Map<WorkspaceIdentity, string>()
-  for (const bot of store?.getBots?.() ?? []) {
+  for (const bot of store?.getBots() ?? []) {
     const homeIdentity = workspaceIdentityOf(
       LOCAL_EXECUTION_HOST_ID,
       folderWorkspaceKey(bot.folderWorkspaceId)
@@ -51,9 +45,7 @@ export function collectLocalBotIdsByHome(
   return existingBotIdsByHome
 }
 
-export type CatalogBotGroupsSource =
-  | readonly CatalogBotGroupRef[]
-  | (() => readonly CatalogBotGroupRef[])
+type CatalogBotGroupsSource = readonly CatalogBotGroupRef[] | (() => readonly CatalogBotGroupRef[])
 
 function resolveBotGroups(source?: CatalogBotGroupsSource): readonly CatalogBotGroupRef[] {
   return typeof source === 'function' ? source() : (source ?? [])
@@ -76,7 +68,7 @@ export function collectLocalBotGroupHomes(
   if (botsProjectGroupIds.size === 0) {
     return homes
   }
-  const knownBotFolderIds = new Set((store.getBots?.() ?? []).map((bot) => bot.folderWorkspaceId))
+  const knownBotFolderIds = new Set(store.getBots().map((bot) => bot.folderWorkspaceId))
   for (const folder of store.getFolderWorkspaces()) {
     if (
       !folder.isArchived &&
@@ -91,7 +83,7 @@ export function collectLocalBotGroupHomes(
   return homes
 }
 
-export function hasCatalogBot(
+function hasCatalogBot(
   store: RuntimeStore | null,
   botsEnabled: boolean,
   hostId: ExecutionHostId,
@@ -105,7 +97,7 @@ export function hasCatalogBot(
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     if (
       store
-        ?.getBots?.()
+        ?.getBots()
         .some(
           (bot) =>
             bot.id === botId && folderWorkspaceKey(bot.folderWorkspaceId) === homeWorkspaceKey
@@ -125,7 +117,7 @@ export function hasCatalogBot(
   )
 }
 
-export function isCatalogBotHome(
+function isCatalogBotHome(
   store: RuntimeStore | null,
   botsEnabled: boolean,
   hostId: ExecutionHostId,
@@ -135,9 +127,7 @@ export function isCatalogBotHome(
   if (!botsEnabled || hostId !== LOCAL_EXECUTION_HOST_ID) {
     return false
   }
-  if (
-    store?.getBots?.().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey)
-  ) {
+  if (store?.getBots().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey)) {
     return true
   }
   return resolveBotGroups(botGroups).some(
@@ -258,7 +248,7 @@ export function prunePendingWorktreesFromScan(
 
 export function watchFallbackOwnershipRows(params: {
   readonly listResolvedWorktrees: () => Promise<unknown>
-  readonly hasResolvedWorktrees: () => boolean
+  readonly hasCurrentResolvedWorktrees: () => boolean
   readonly onRefreshed: () => void
   readonly onScheduleReconcile: () => void
   readonly onClientEvent: (
@@ -267,9 +257,13 @@ export function watchFallbackOwnershipRows(params: {
   ) => () => void
   readonly store: RuntimeStore | null
 }): () => void {
+  let disposed = false
   let refreshInFlight = false
   let refreshQueued = false
   const refreshFallbackRows = (): void => {
+    if (disposed) {
+      return
+    }
     if (refreshInFlight) {
       refreshQueued = true
       return
@@ -278,13 +272,16 @@ export function watchFallbackOwnershipRows(params: {
     void params
       .listResolvedWorktrees()
       .then(() => {
+        if (disposed) {
+          return
+        }
         params.onRefreshed()
         params.onScheduleReconcile()
       })
       .catch(() => {})
       .finally(() => {
         refreshInFlight = false
-        if (refreshQueued) {
+        if (!disposed && refreshQueued) {
           refreshQueued = false
           refreshFallbackRows()
         }
@@ -299,14 +296,16 @@ export function watchFallbackOwnershipRows(params: {
     { consumesTerminalSideEffects: false }
   )
   const unsubStore = params.store?.onStateWritten?.((domains, options) => {
-    if (savedWorkspaceMembershipState(domains, options)) {
+    if (!disposed && savedWorkspaceMembershipState(domains, options)) {
       params.onScheduleReconcile()
     }
   })
-  if (!params.hasResolvedWorktrees()) {
+  if (!params.hasCurrentResolvedWorktrees()) {
     refreshFallbackRows()
   }
   return () => {
+    disposed = true
+    refreshQueued = false
     unsubEvents()
     unsubStore?.()
   }

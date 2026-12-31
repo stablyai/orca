@@ -2,6 +2,7 @@
 import {
   TelegramApiError,
   type TelegramBotFullInfo,
+  type TelegramChat,
   type TelegramChatMember,
   type TelegramChatType,
   type TelegramFile,
@@ -46,6 +47,7 @@ type TelegramMediaUploadCommon = {
   parseMode?: TelegramParseMode
   messageThreadId?: number
   replyToMessageId?: number
+  explicitReply?: boolean
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -211,6 +213,15 @@ export class TelegramBotApiClient {
     )
   }
 
+  editForumTopic(p: {
+    chatId: number | string
+    messageThreadId: number
+    name: string
+  }): Promise<boolean> {
+    const body = { chat_id: p.chatId, message_thread_id: p.messageThreadId, name: p.name }
+    return this.transport.callJson('editForumTopic', body)
+  }
+
   answerCallbackQuery(params: {
     callbackQueryId: string
     text?: string
@@ -285,6 +296,16 @@ export class TelegramBotApiClient {
 
   downloadFile = (filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> =>
     this.transport.downloadFile(filePath, signal, maxBytes)
+
+  getChat = (chatId: number, signal?: AbortSignal): Promise<TelegramChat> =>
+    this.transport.callJson('getChat', { chat_id: chatId }, signal)
+
+  getChatMember = (
+    chatId: number,
+    userId: number,
+    signal?: AbortSignal
+  ): Promise<TelegramChatMember> =>
+    this.transport.callJson('getChatMember', { chat_id: chatId, user_id: userId }, signal)
 
   getChatAdministrators = (
     chatId: number | string,

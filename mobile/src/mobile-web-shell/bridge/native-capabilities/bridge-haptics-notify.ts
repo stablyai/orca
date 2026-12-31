@@ -8,13 +8,7 @@ export const BRIDGE_HAPTICS_GRANT = 'haptics'
 export const BRIDGE_HAPTICS_NOTIFY = 'native.haptics.trigger'
 
 // Keep kinds closed and mapped to device functions; new values need compatibility negotiation because older shells reject their whole frame.
-export const BRIDGE_HAPTICS_KINDS = [
-  'mediumImpact',
-  'selection',
-  'success',
-  'error',
-  'edgeBump'
-] as const
+const BRIDGE_HAPTICS_KINDS = ['mediumImpact', 'selection', 'success', 'error', 'edgeBump'] as const
 
 export type BridgeHapticsKind = (typeof BRIDGE_HAPTICS_KINDS)[number]
 

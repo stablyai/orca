@@ -41,7 +41,7 @@ function isTombstoneEntity(value: unknown): value is AgentStatusTombstoneEntity 
   return value === 'parent' || value === 'child' || value === 'alias' || value === 'fact'
 }
 
-export function parseAgentStatusTombstoneInput(value: unknown): AgentStatusTombstoneInput | null {
+function parseAgentStatusTombstoneInput(value: unknown): AgentStatusTombstoneInput | null {
   if (
     !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['entity', 'key']) ||

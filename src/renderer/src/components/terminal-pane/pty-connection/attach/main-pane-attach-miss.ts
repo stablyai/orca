@@ -8,12 +8,19 @@ import {
   notePaneStartedByMainForWindow,
   takePaneStartAtFirstConnect
 } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
+import type { PaneAttachMiss } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
+import { NEWER_DAEMON_HOLD_ERROR } from '#shared/terminal/daemon/newer-daemon-hold'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
+import {
+  clearOfflineStartFailure,
+  joinsLateMainPaneStart,
+  showPaneStartFailure,
+  showPaneTerminalEnded,
+  waitsForMainPaneStart
+} from '../spawn/main-pane-start-wait'
 import { takeRequestedPaneWake } from '../spawn/deferred-spawn-release'
-import { startPaneThroughMain } from '../spawn/main-pane-start-request'
+import { armHeldPaneStartRetry, startPaneThroughMain } from '../spawn/main-pane-start-request'
 import {
   holdForNewerDaemon,
   type NewerDaemonHoldPaneSession
@@ -54,10 +61,25 @@ export function onPaneAttachMiss(
         break
       }
       showPaneStartFailure(session, miss.reason)
+      armHeldPaneStartRetry(session, miss.reason, reattach)
       break
     }
     case 'failed':
-      showPaneStartFailure(session, miss.reason)
+      // Main starts the pane again once the bridge is back online; its status may lag this answer.
+      if (!wslBridgeOfflineRefusal(miss.reason)) {
+        showPaneStartFailure(session, miss.reason)
+        armHeldPaneStartRetry(session, miss.reason, reattach)
+      } else if (!waitsForMainPaneStart(session, () => void reattach())) {
+        showPaneStartFailure(session, miss.reason)
+        reattachOnBinding(
+          session,
+          () => {
+            clearOfflineStartFailure(session, miss.reason)
+            return reattach()
+          },
+          () => joinsLateMainPaneStart(session, miss.reason, () => void reattach())
+        )
+      }
       break
     case 'exited':
       // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
@@ -79,6 +101,7 @@ export function onPaneAttachMiss(
       const failure = paneStartFailure(session.cacheKey)
       if (failure) {
         showPaneStartFailure(session, failure)
+        armHeldPaneStartRetry(session, failure, reattach)
         break
       }
       reattachOnBinding(session, reattach)
@@ -169,9 +192,14 @@ type ReattachOnBindingSession = PaneSessionBase &
 
 /**
  * Attach again to the terminal main binds the pane to, once per terminal: the binding may have
- * landed while this attach was in flight, and a binding already tried never loops.
+ * landed while this attach was in flight, and a binding already tried never loops. `handedOver`: true
+ * once something else waits for the pane instead.
  */
-function reattachOnBinding(session: ReattachOnBindingSession, reattach: Reattach): void {
+function reattachOnBinding(
+  session: ReattachOnBindingSession,
+  reattach: Reattach,
+  handedOver: () => boolean = () => false
+): void {
   const tried: Set<string> = (session.mainAttachTriedPtyIds ??= new Set<string>())
   const untried = (): string | undefined => {
     const ptyId = boundPtyId(session)
@@ -183,15 +211,26 @@ function reattachOnBinding(session: ReattachOnBindingSession, reattach: Reattach
     void reattach()
     return
   }
+  let settled = false
   const unsubscribe = useAppStore.subscribe(() => {
-    const next = untried()
-    if (!next) {
+    if (settled) {
+      return
+    }
+    // Set first: handing over can write the store, which calls this again.
+    settled = true
+    const over = !session.disposed && handedOver()
+    const next = over ? undefined : untried()
+    settled = over || next !== undefined
+    if (!settled) {
       return
     }
     unsubscribe()
     const index = session.waitTeardowns.indexOf(unsubscribe)
     if (index !== -1) {
       session.waitTeardowns.splice(index, 1)
+    }
+    if (!next) {
+      return
     }
     tried.add(next)
     if (!session.disposed) {

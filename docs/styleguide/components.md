@@ -105,7 +105,7 @@ Where shortcuts surface in the UI:
 
 ## Form anatomy
 
-The pattern in `src/renderer/src/components/settings/SettingsFormControls.tsx` is the house style for any label + control + helper text. Match it for new forms:
+The pattern in `src/renderer/src/components/settings/form-controls/SettingsFormControls.tsx` is the house style for any label + control + helper text. Match it for new forms:
 
 - **Outer stack:** `space-y-3` for full-section forms (`ThemePicker`); `space-y-2` for compact single-control fields (`ColorField`, `NumberField`). Pick by density, not preference.
 - **Label group:** `space-y-1` containing `<Label>` and a description in `text-xs text-muted-foreground`.
@@ -120,4 +120,4 @@ Three scrollbar classes are defined globally in `main.css`. Apply one of these t
 
 - **`.scrollbar-sleek`** — the default thin, neutral scrollbar for sidebars, lists, popovers. Pair with `.scrollbar-sleek-parent` on a hover-target ancestor if you want the thumb to fade in only on parent hover.
 - **`.scrollbar-editor`** — slightly heavier, used inside Monaco-adjacent surfaces.
-- **`.worktree-sidebar-scrollbar`** — a fixed 8px custom lane, reserved whether or not the list overflows, so rows keep the same width at rest, on hover and as the list grows. Both standard scrollbar properties stay `auto` (even when combined with `.scrollbar-sleek`, hover included), because Chromium ignores `::-webkit-scrollbar` while either is set. The thumb stays visible at rest whenever the list overflows (and hides during section drag via `data-sidebar-drag-active`). Used only in the worktree sidebar.
+- **`.worktree-sidebar-scrollbar`** — a fixed 8px custom lane, reserved whether or not the list overflows, so rows keep the same width at rest, on hover and as the list grows. Both standard scrollbar properties stay `auto` (even when combined with `.scrollbar-sleek`, hover included), because Chromium ignores `::-webkit-scrollbar` while either is set. The thumb stays visible at rest whenever the list overflows (and hides during section drag via `data-sidebar-drag-active`). In the right sidebar, use it only where the lane replaces an 8px right inset; full-width rows would look lopsided.

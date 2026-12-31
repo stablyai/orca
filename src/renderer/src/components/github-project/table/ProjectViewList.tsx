@@ -9,8 +9,9 @@ import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
 import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
-import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
+import { groupRows, sortRows } from '#shared/github/projects/project-group-sort'
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
+import { useCollapsedGroups } from '../collapsed-groups'
 import {
   ACTION_COLUMN_WIDTH,
   resizeColumns,
@@ -28,8 +29,8 @@ import type {
   GitHubProjectRow,
   GitHubProjectSortDirection,
   GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/github/projects/project-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 
@@ -80,12 +81,13 @@ export default function ProjectViewList({
   sourceTarget
 }: Props): React.JSX.Element {
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
-  // Keep header sorting local; null restores the view’s saved GitHub sort order.
-  const [sortOverride, setSortOverride] = useState<SortOverride | null>(null)
-
-  // Include the project id so colliding view ids cannot share hidden-column preferences.
+  // Include the project id so colliding view ids cannot share view-local preferences.
   const scopeKey = `${table.project.id}:${table.selectedView.id}`
+  const { collapsed, toggleGroup } = useCollapsedGroups(scopeKey)
+  const [sortOverrideByScope, setSortOverrideByScope] = useState<
+    Readonly<Record<string, SortOverride | null | undefined>>
+  >({})
+  const sortOverride = sortOverrideByScope[scopeKey] ?? null
   const availableFields = useMemo(
     () => getAvailableColumns(table.selectedView),
     [table.selectedView]
@@ -175,14 +177,15 @@ export default function ProjectViewList({
   }, [effectiveTable])
 
   const handleSortClick = (fieldId: string): void => {
-    setSortOverride((prev) => {
-      if (!prev || prev.fieldId !== fieldId) {
-        return { fieldId, direction: 'ASC' }
-      }
-      if (prev.direction === 'ASC') {
-        return { fieldId, direction: 'DESC' }
-      }
-      return null
+    setSortOverrideByScope((prev) => {
+      const current = prev[scopeKey] ?? null
+      const next: SortOverride | null =
+        !current || current.fieldId !== fieldId
+          ? { fieldId, direction: 'ASC' }
+          : current.direction === 'ASC'
+            ? { fieldId, direction: 'DESC' }
+            : null
+      return { ...prev, [scopeKey]: next }
     })
   }
 
@@ -227,17 +230,7 @@ export default function ProjectViewList({
                   group={g}
                   groupFieldName={table.selectedView.groupByFields[0].name}
                   expanded={expanded}
-                  onToggle={() => {
-                    setCollapsed((prev) => {
-                      const next = new Set(prev)
-                      if (next.has(g.key)) {
-                        next.delete(g.key)
-                      } else {
-                        next.add(g.key)
-                      }
-                      return next
-                    })
-                  }}
+                  onToggle={() => toggleGroup(g.key)}
                 />
               ) : null}
               {expanded

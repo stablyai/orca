@@ -1,13 +1,13 @@
 // Layout-owner commands and rollback advance generations only for changed bindings, excluding moves/removals.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { patchDeltaWorktreeKeysBetween } from '#shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PtyBindingGenerations } from '../../loading-store/terminal-bindings/pty-binding-generations'
 import type {
   BatchableDurableProfileStateMutation,
@@ -16,7 +16,7 @@ import type {
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../layout-cache-oracle-gate'
 
 function bindingsOf(
   layouts: WorkspaceSessionState['terminalLayoutsByTabId'],
@@ -54,10 +54,7 @@ function reboundFromMaps(
 }
 
 /** Changed/new bindings on panes retained after the write. */
-export function reboundLeafIds(
-  before: WorkspaceSessionState,
-  after: WorkspaceSessionState
-): string[] {
+function reboundLeafIds(before: WorkspaceSessionState, after: WorkspaceSessionState): string[] {
   const prevLayouts = before.terminalLayoutsByTabId
   const nextLayouts = after.terminalLayoutsByTabId
   if (prevLayouts === nextLayouts) {

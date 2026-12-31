@@ -1,12 +1,12 @@
 // Text normalization, SHA-256 prompt matching (with ride-along paragraph tolerance), and message text extraction.
 
 import { createHash } from 'node:crypto'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isAntigravityReconcileContextPrefix } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isAntigravityReconcileContextPrefix } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import {
   boundInlineText,
   type JournalPayloadLimits
@@ -56,7 +56,9 @@ export function transcriptPromptCandidates(
   const u = turn.user
   const list = [
     ...new Set(
-      [u.fullText, u.boundedText, u.rawBoundedText, u.altFullText].filter((s) => s !== undefined)
+      [u.fullText, u.boundedText, u.rawBoundedText, u.trimmedBoundedText, u.altFullText].filter(
+        (s) => s !== undefined
+      )
     )
   ]
   cache?.candidatesByTurn.set(turn, list)

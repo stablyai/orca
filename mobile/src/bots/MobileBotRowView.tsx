@@ -1,8 +1,7 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
+import type { BotSearchRange } from '#shared/bots/sidebar/bot-sidebar-search'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
-import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { MotionView } from '../components/motion/css-transition'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
@@ -67,8 +66,6 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
-  // A match's bold ranges count into the text as sent, so a search result keeps it.
-  const line = previewBold ? preview : markdownPreviewLine(preview)
   // Outside the press's own redraw, which only washes the row.
   const details = (
     <View style={styles.main}>
@@ -77,7 +74,7 @@ export function MobileBotRowView({
           numberOfLines={1}
           style={[
             styles.title,
-            titleMark ? styles.titleMarked : null,
+            titleMark ? styles.titleMarked : styles.titleUnmarked,
             strong && styles.strong,
             dimmed && styles.titleDimmed
           ]}
@@ -95,7 +92,7 @@ export function MobileBotRowView({
       <View style={styles.activity}>
         {previewLeading}
         <Text numberOfLines={1} style={styles.preview}>
-          {previewBold ? <BoldMatches text={line} ranges={previewBold} /> : line}
+          {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
         </Text>
         {more ? (
           <Text numberOfLines={1} style={styles.more}>
@@ -135,7 +132,7 @@ export function MobileBotRowView({
       accessibilityLabel={[
         title,
         accessibilityContext,
-        line,
+        preview,
         more,
         unread ? t('bots.chats.unread', 'Unread') : ''
       ]
@@ -172,7 +169,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   divider: {
     position: 'absolute',
     top: 0,
-    right: 0,
+    right: spacing.lg,
     // The title's edge: the row's padding, the face's lane and its gap.
     left: spacing.lg + BOT_LANE + spacing.md,
     height: StyleSheet.hairlineWidth,
@@ -181,8 +178,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   main: { flex: 1, minWidth: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   // 400 at rest, 500 when it asks or finished unread, as every Simple row.
-  title: { ...type.rowTitle, flex: 1, fontWeight: '400', color: colors.textPrimary },
-  titleMarked: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
+  titleUnmarked: { flex: 1 },
+  titleMarked: { flexShrink: 1 },
   fill: { flex: 1 },
   strong: { fontWeight: '500' },
   // Paused or offline: greyer text at full opacity, the line naming the state.

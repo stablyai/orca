@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/chats/bot-home-of'
-import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import type { Bot } from '#shared/bot-types'
+import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
 import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
 import { askedByLine } from '../access/bot-owner-writes'
@@ -192,9 +192,11 @@ describe('teammate access from the share list', () => {
     ).not.toContain('carol@example.com')
 
     const actor = ownerActor(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.bots only.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.parts.bots.records only.
       {
-        runtime: { bots: { assertEnabled: () => {}, list: () => [shared] } },
+        runtime: {
+          parts: { bots: { records: { assertEnabled: () => {}, list: () => [shared] } } }
+        },
         caller: { kind: 'paired-device', deviceId: 'dev-carol' },
         callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-carol' }
       } as never
@@ -207,13 +209,22 @@ describe('teammate access from the share list', () => {
     process.env.ORCA_TEST_TEAM_SHARING = '1'
     try {
       const server = new OrcaRuntimeRpcServer({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.bots.list().
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.parts.bots.records.list().
         runtime: {
-          bots: { list: () => [shared] },
-          configureNotificationDismissalStore: () => {},
-          onBotsWritten: () => () => {},
-          parts: { sidebar: {} },
-          republishClientHostedBrowserRows: () => {}
+          parts: {
+            bots: {
+              onBotsWritten: () => () => {},
+              records: {
+                list: () => [shared],
+                shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }
+              }
+            },
+            events: { mobileNotifications: { configureDismissalStore: () => {} } },
+            host: { setHasPairedRemoteClients: () => {} },
+            browser: { republishClientHostedBrowserRows: () => {} },
+            sidebar: {},
+            window: {}
+          }
         } as never,
         userDataPath: dir
       })
@@ -227,7 +238,12 @@ describe('teammate access from the share list', () => {
       const typedBy = typedByOf({
         caller: { kind: 'paired-device', deviceId: device.deviceId },
         runtime: {
-          pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+          parts: {
+            host: {
+              pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+            },
+            bots: {}
+          }
         }
       })
       const posted: unknown[] = []

@@ -1,5 +1,5 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { SSH_PROVIDER_UNREGISTERED_REASON } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import {
   isCurrentPtyExit,
   ptyOwnership,
@@ -12,9 +12,10 @@ import {
 } from '../../../providers/pty/registry'
 import { isPtyAlreadyGoneError, delay, verifyPtyStopped } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyExits } from '../../../runtime/terminal/lifecycle/pty-exits-contract'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { PtyHostPart } from '../../../runtime/terminal/lifecycle/pty-host-part'
+import { errorMessage } from '#shared/errors/error-message'
+import { TERMINAL_HISTORY_NOT_WRITTEN } from '#shared/workspace/lifecycle/workspace-sleep'
 import {
   PtyExitProof,
   PtyRetirementWithoutProof,
@@ -31,8 +32,8 @@ export const OBSERVED_EXIT_RECORD_WAIT_MS = 10_000
 /** Unproved synthetic exit stays unverifiable; rejected incarnation proof publishes nothing for a same-ID respawn. */
 export function publishSyntheticExit(
   deps: Pick<PtyRuntimeControllerDeps, 'rememberSyntheticKillExit' | 'sendPtyExitToRenderer'> & {
-    runtime?: Pick<OrcaRuntimeService, 'markPtyLivenessUnverifiable'> & {
-      parts: { exits: PtyExits }
+    runtime?: {
+      parts: { exits: PtyExits; ptyHost: Pick<PtyHostPart, 'markPtyLivenessUnverifiable'> }
     }
   },
   ptyId: string,
@@ -44,7 +45,7 @@ export function publishSyntheticExit(
     return
   }
   if (evidence instanceof PtyRetirementWithoutProof) {
-    deps.runtime?.markPtyLivenessUnverifiable?.(ptyId, evidence.unverifiableReason)
+    deps.runtime?.parts.ptyHost.markPtyLivenessUnverifiable(ptyId, evidence.unverifiableReason)
   }
   if (
     evidence instanceof PtyExitProof &&
@@ -89,7 +90,7 @@ export function killPtyFromRuntimeController(
     finishPtyShutdown,
     retiredRejectedPtyIds
   } = deps
-  runtime?.markPtyStopRequested?.(ptyId)
+  runtime?.parts.ptyHost.markPtyStopRequested(ptyId)
   const connectionId = getPtySshConnectionId(ptyId)
   if (stopLegacyRelayBridgedPty(ptyId, connectionId)) {
     return true
@@ -114,7 +115,7 @@ export function killPtyFromRuntimeController(
         const incarnationId = finishPtyShutdown(ptyId, connectionId, store, unproven)
         publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
       }
-      runtime?.clearPtyStopRequest?.(ptyId)
+      runtime?.parts.ptyHost.clearPtyStopRequest(ptyId)
       return false
     }
     const stoppingIncarnationId = ptyIncarnationById.get(ptyId)
@@ -174,7 +175,7 @@ export function retireRejectedPtyFromRuntimeController(
       'a follow-up stop was issued but its outcome could not be verified'
     )
     if (!ptyOwnership.has(ptyId)) {
-      runtime?.markPtyLivenessUnverifiable?.(ptyId, unproven.unverifiableReason)
+      runtime?.parts.ptyHost.markPtyLivenessUnverifiable(ptyId, unproven.unverifiableReason)
       return
     }
     publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
@@ -206,7 +207,7 @@ export async function stopAndWaitPtyFromRuntimeController(
   } finally {
     if (!stopped && !relayOwesStop) {
       // Refused, failed or thrown: the process may run on, so it must not read as closing.
-      deps.runtime?.clearPtyStopRequest?.(ptyId)
+      deps.runtime?.parts.ptyHost.clearPtyStopRequest(ptyId)
     }
   }
 }
@@ -223,7 +224,7 @@ async function stopAndWaitPty(
     shutdownProviderAndDetectExit,
     finishPtyShutdown
   } = deps
-  runtime?.markPtyStopRequested?.(ptyId)
+  runtime?.parts.ptyHost.markPtyStopRequested(ptyId)
   const connectionId = getPtySshConnectionId(ptyId)
   if (connectionId && isLegacyRelayBridgedPty(ptyId)) {
     // A reversible stop must not leave the bridge's durable stop behind, so the pane stays live.
@@ -290,12 +291,15 @@ async function stopAndWaitPty(
   } catch (err) {
     if (!isPtyAlreadyGoneError(err)) {
       console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
+      if (errorMessage(err).includes(TERMINAL_HISTORY_NOT_WRITTEN)) {
+        throw err
+      }
       return false
     }
   }
   try {
     if (!(await verifyPtyStopped(provider, ptyId, opts, providerExitObserved))) {
-      runtime?.markPtyLivenessLive?.(ptyId)
+      runtime?.parts.ptyHost.markPtyLivenessLive(ptyId)
       return false
     }
   } catch (err) {
@@ -313,7 +317,7 @@ async function stopAndWaitPty(
   } else {
     // SSH exit records follow output drain; wait before returning a verdict consumers can read.
     const waitUntil = Math.min(deadlineMs ?? Infinity, Date.now() + OBSERVED_EXIT_RECORD_WAIT_MS)
-    await runtime?.waitForPtyExitRecord?.(ptyId, waitUntil - Date.now())
+    await runtime?.parts.ptyHost.waitForPtyExitRecord(ptyId, waitUntil - Date.now())
   }
   return true
 }

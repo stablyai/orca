@@ -1,6 +1,5 @@
 import type { StdioOptions } from 'node:child_process'
-import { runProcess } from '@orca/process-host'
-import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
+import type { ProcessResult } from '@orca/process-host/process-spec'
 import { resolveWindowsPathExecutableAsync } from '@orca/process-host/windows-path-executable'
 import { access, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
@@ -9,12 +8,7 @@ import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
-import { launchProcessSpecOnWindowsWorker } from '../../git/command-runner/process-capture/process-spec-worker-launch'
-import {
-  canSpawnOnWorkerThread,
-  isWorkerLossError,
-  workerDisabled
-} from '../../worker-thread-child-process/worker-thread-child-process'
+import { runReadOnlyProbe } from '../../git/command-runner/process-capture/windows-worker-probe'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -44,8 +38,6 @@ export type SshResolvedConfig = {
 }
 
 const SSH_G_TIMEOUT_MS = 5000
-/** Windows launches queue on one worker, and an antivirus scan can hold a single one for over 20 s. */
-const SSH_G_WORKER_TIMEOUT_MS = 60_000
 
 /** Win32-OpenSSH can stall after writing to a synchronous stderr pipe, seen when Orca runs under an sshd session (#61551); POSIX keeps 'pipe' for the worker launcher. */
 export const SSH_G_STDIO: StdioOptions =
@@ -81,7 +73,7 @@ const SITE_SSH_CONFIG_FILES =
     : ['/etc/ssh/ssh_config']
 
 const STRICT_HOST_KEY_DIRECTIVE = /^\s*stricthostkeychecking\b/i
-const INCLUDE_DIRECTIVE = /^\s*include\s+(.+?)\s*$/i
+const INCLUDE_DIRECTIVE = /^\s*include(?:\s*=\s*|\s+)(.+?)\s*$/i
 /** Glob syntax OpenSSH honours that expandSiteInclude does not expand; `*` is handled separately. */
 const OTHER_GLOB_METACHARACTER = /[?[\]]/
 
@@ -244,7 +236,8 @@ async function launchSshG(args: string[], signal?: AbortSignal): Promise<Process
     const env = createWindowsAppPathSnapshot(process.env)
     // Async only: a sync merge without the registry addon would cache an empty PATH for the ssh spawns that follow.
     await mergePersistedWindowsPathAsync(env)
-    const probe: ProcessSpec = {
+    // Every connection attempt runs this.
+    return await runReadOnlyProbe({
       // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
       // Resolved from the inherited PATH, so the merged one cannot select another ssh.
       program: process.env.ORCA_SYSTEM_SSH_PATH || (await resolveWindowsPathExecutableAsync('ssh')),
@@ -253,34 +246,9 @@ async function launchSshG(args: string[], signal?: AbortSignal): Promise<Process
       stdio: SSH_G_STDIO,
       timeoutMs: SSH_G_TIMEOUT_MS,
       signal
-    }
-    return await (process.platform === 'win32' ? runProbeOnWindowsWorker(probe) : runProcess(probe))
+    })
   } catch {
     return null
-  }
-}
-
-/** Every connection attempt runs this probe, and CreateProcessW blocks its calling thread. POSIX already launches off main. */
-async function runProbeOnWindowsWorker(probe: ProcessSpec): Promise<ProcessResult> {
-  if (workerDisabled() || !canSpawnOnWorkerThread()) {
-    return runProcess(probe)
-  }
-  try {
-    return await runProcess({
-      ...probe,
-      timeoutMs: SSH_G_WORKER_TIMEOUT_MS,
-      launch: (spec, outputCapture) =>
-        launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture, {
-          runTimeoutMs: SSH_G_TIMEOUT_MS,
-          boundOutputAfterExit: true
-        })
-    })
-  } catch (error) {
-    if (!isWorkerLossError(error)) {
-      throw error
-    }
-    // The worker was lost, not ssh. The probe only reads, so it can run again here.
-    return runProcess(probe)
   }
 }
 

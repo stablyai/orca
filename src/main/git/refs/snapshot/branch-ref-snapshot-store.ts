@@ -1,4 +1,4 @@
-import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import type { BranchSnapshotIdentity } from './branch-ref-snapshot-identity'
 import {
   BranchSnapshotOwners,
@@ -23,6 +23,7 @@ import {
   readBranchRemoteNames,
   type BranchRefSnapshot
 } from './branch-ref-snapshot-read'
+import { haveBranchRefsChanged, readBranchRefsStamp } from './branch-refs-stamp'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 export { BranchSnapshotIdentityChanged } from './branch-ref-snapshot-owners'
 
@@ -33,6 +34,21 @@ export class BranchRefSnapshotStore {
   constructor(signals: BranchSnapshotSignals) {
     this.cache = new BranchSnapshotOwners(signals)
     this.metadata = new BranchSnapshotMetadata(this.cache)
+  }
+
+  /** The owner, without a list that Git has changed outside Orca since. */
+  private async currentOwner(identity: BranchSnapshotIdentity): Promise<Owner | null> {
+    const owner = this.cache.owner(identity)
+    const snapshot = owner?.snapshot
+    if (
+      owner?.refsStamp &&
+      (await haveBranchRefsChanged(owner.refsStamp)) &&
+      !owner.disposed &&
+      owner.snapshot === snapshot
+    ) {
+      this.cache.invalidate(owner)
+    }
+    return owner?.disposed ? this.cache.owner(identity) : owner
   }
 
   private async capture(
@@ -60,17 +76,21 @@ export class BranchRefSnapshotStore {
     }
     const generation = owner?.generation
     const lease = owner ? this.cache.lease(owner, () => owner.generation === generation) : undefined
-    const promise = readBranchRefSnapshot(
-      identity.cwd,
-      identity.git,
-      onRef,
-      !owner || owner.oversized ? 0 : BRANCH_SNAPSHOT_MAX_BYTES,
-      lease
+    const promise = Promise.resolve(
+      owner && !owner.oversized ? readBranchRefsStamp(identity) : null
     )
-      .then(async (result): Promise<Capture> => {
+      .then(async (refsStamp): Promise<Capture> => {
+        const result = await readBranchRefSnapshot(
+          identity.cwd,
+          identity.git,
+          onRef,
+          !owner || owner.oversized ? 0 : BRANCH_SNAPSHOT_MAX_BYTES,
+          lease
+        )
         await this.cache.validate(identity, owner ?? undefined)
         if (owner && !owner.disposed && owner.generation === generation) {
           owner.snapshot = result.snapshot
+          owner.refsStamp = refsStamp
           owner.oversized ||= result.oversized
           if (result.snapshot) {
             owner.snapshotLease = lease
@@ -98,7 +118,7 @@ export class BranchRefSnapshotStore {
   }
 
   async localRefs(identity: BranchSnapshotIdentity): Promise<readonly BranchRef[]> {
-    const owner = this.cache.owner(identity)
+    const owner = await this.currentOwner(identity)
     const locals: BranchRef[] = []
     const collect = (ref: BranchRef): void => {
       if (ref.refName.startsWith('refs/heads/')) {
@@ -136,7 +156,7 @@ export class BranchRefSnapshotStore {
     limit: number,
     remoteOnly = false
   ): Promise<BaseRefSearchResult[]> {
-    const owner = this.cache.owner(identity)
+    const owner = await this.currentOwner(identity)
     const generation = owner?.generation
     const context = owner ? this.metadata.context(owner, identity) : undefined
     const remotes = await (context?.remotes ?? readBranchRemoteNames(identity.cwd, identity.git))

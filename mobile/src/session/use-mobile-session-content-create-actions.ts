@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { WorkspacePeerContext } from '../navigation/workspace-peer-route'
 import { useContext, useLayoutEffect, useRef } from 'react'
-import { createNonSecureContextUuid as createBrowserPageId } from '../../../src/shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserPageId } from '#shared/identifiers/non-secure-context-uuid'
 import { isBlankBrowserUrl, normalizeBrowserUrl } from '../browser/pane-view/browser-url'
 import { markNewBrowserTabForAddressFocus } from '../browser/pane-view/new-browser-tab-address-focus'
 import {
@@ -18,6 +18,8 @@ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-mes
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import { dropPendingTab } from './tabs/pending-new-tab'
+import { failToast } from '../components/feedback/fail-toast'
 
 const PENDING_BROWSER_FOCUS_TIMEOUT_MS = 15_000
 
@@ -77,10 +79,15 @@ export function useMobileSessionContentCreateActions(
   const { worktreeId } = scope.route
   const { client, workspaceServer } = scope.connection
   const currentBrowserRoute = useCurrentBrowserRoute(scope)
-  const { tabSwitchSeqRef, sessionTabsRef } = scope.tabState
-  const { setCreatingBrowser, creatingMarkdown, setCreatingMarkdown, setCreateError } =
-    scope.creation
-  const { pendingBrowserFocusPageIdRef, switchSessionTabRef, handleCreateBrowserRef } =
+  const { tabSwitchSeqRef, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
+  const {
+    setCreatingBrowser,
+    creatingMarkdown,
+    setCreatingMarkdown,
+    setCreateError,
+    setPendingTab
+  } = scope.creation
+  const { pendingBrowserFocusPageIdRef, switchSessionTabRef, handleCreateBrowserRef, linkTabRef } =
     scope.selection
   const { browserScreencastSupportedRef } = scope.hostFeatures
   const { scheduleDelayedAction, showToast } = scope.feedback
@@ -143,20 +150,25 @@ export function useMobileSessionContentCreateActions(
               'Failed to create markdown note'
             )
       setCreateError(message)
-      showToast(message, 1800)
+      failToast(showToast, message, 1800)
     } finally {
       setCreatingMarkdown(false)
     }
   }
 
-  async function handleCreateBrowser(rawUrl?: string, profileId?: string): Promise<boolean> {
+  async function handleCreateBrowser(
+    rawUrl?: string,
+    profileId?: string,
+    tappedLink = false
+  ): Promise<boolean> {
     const route = currentBrowserRoute()
     if (!client || creatingPageIdRef.current || route?.client !== client) {
       return false
     }
     // Read capability via ref so pre-probe taps and old callbacks see the current host facts.
     if (browserScreencastSupportedRef.current !== true) {
-      showToast(
+      failToast(
+        showToast,
         translate(
           'session.useContentCreateActions.browserStreamingUnavailable',
           "This host can't stream browser tabs"
@@ -170,7 +182,7 @@ export function useMobileSessionContentCreateActions(
     if (!url) {
       const message = translate('session.useContentCreateActions.invalidUrl', 'Enter a valid URL')
       setCreateError(message)
-      showToast(message, 1400)
+      failToast(showToast, message, 1400)
       return false
     }
 
@@ -182,10 +194,23 @@ export function useMobileSessionContentCreateActions(
     const blankSwitchSeq = isLink ? null : tabSwitchSeqRef.current
     route.provisionalFocusId = isLink ? provisionalPageId : null
     pendingBrowserFocusPageIdRef.current = route.provisionalFocusId
+    linkTabRef.current.pageId = tappedLink ? route.provisionalFocusId : null
     // A second tap can arrive before the busy state renders.
     creatingPageIdRef.current = provisionalPageId
     setCreatingBrowser({ pageId: provisionalPageId, isLink })
     setCreateError('')
+    const dropPending = () => dropPendingTab(setPendingTab, provisionalPageId)
+    if (!tappedLink) {
+      setPendingTab({
+        key: provisionalPageId,
+        type: 'browser',
+        title: translate('session.sheets.browser', 'Browser'),
+        agentId: null,
+        fromTabId: activeSessionTabIdRef.current,
+        openTabIds: new Set(sessionTabsRef.current.map((tab) => tab.id))
+      })
+      scheduleDelayedAction(dropPending, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
+    }
     let responseReceived = false
     try {
       const response = await sessionBrowserTabCreate.request(
@@ -242,9 +267,14 @@ export function useMobileSessionContentCreateActions(
             return true
           }
         }
+        if (linkTabRef.current.pageId !== null) {
+          linkTabRef.current.pageId = createdPageId
+        }
         if (publishedTab) {
-          pendingBrowserFocusPageIdRef.current = null
+          // Still awaited as the switch asks whether a tapped link opened it.
+          pendingBrowserFocusPageIdRef.current = createdPageId
           switchSessionTabRef?.current?.(publishedTab)
+          pendingBrowserFocusPageIdRef.current = null
           return true
         }
         route.provisionalFocusId = null
@@ -263,6 +293,7 @@ export function useMobileSessionContentCreateActions(
       scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
       return true
     } catch (err) {
+      dropPending()
       // Clear provisional marks on known-unsent pre-send errors; keep them when delivery is ambiguous.
       if (!responseReceived && !isRpcDeliveryUnknown(err)) {
         unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
@@ -281,7 +312,7 @@ export function useMobileSessionContentCreateActions(
               'Failed to create browser'
             )
       setCreateError(message)
-      showToast(message, 1800)
+      failToast(showToast, message, 1800)
       return false
     } finally {
       creatingPageIdRef.current = null
@@ -293,7 +324,7 @@ export function useMobileSessionContentCreateActions(
       setCreatingBrowser(null)
     }
   }
-  handleCreateBrowserRef.current = (url, onBusy) => {
+  handleCreateBrowserRef.current = (url, onBusy, tappedLink) => {
     if (creatingPageIdRef.current && onBusy) {
       onBusy(
         new Promise((release) => {
@@ -301,12 +332,13 @@ export function useMobileSessionContentCreateActions(
         })
       )
     }
-    return handleCreateBrowser(url)
+    return handleCreateBrowser(url, undefined, tappedLink)
   }
 
   async function handleBrowserHardReload(tab: Extract<MobileSessionTab, { type: 'browser' }>) {
     if (!client || !tab.browserPageId || tab.browserPageId === creatingPageIdRef.current) {
-      showToast(
+      failToast(
+        showToast,
         translate(
           'session.useContentCreateActions.browserUnavailable',
           'Browser page is not available yet.'
@@ -331,7 +363,7 @@ export function useMobileSessionContentCreateActions(
               'session.useContentCreateActions.browserCommandFailed',
               'Browser command failed'
             )
-      showToast(message, 1600)
+      failToast(showToast, message, 1600)
     }
   }
   return {

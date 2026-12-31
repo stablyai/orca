@@ -4,14 +4,20 @@ import { expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems, normalizeSoftBreaks } from '../schema/rich-markdown-normalize'
+import { getRichMarkdownCommentBlocks } from '../review/rich-markdown-comment-blocks'
+import {
+  getRichMarkdownAnnotationHighlightRangesForComment,
+  getRichMarkdownAnnotationTargetForAnchor
+} from '../review/rich-markdown-review-annotations'
 import { mergeRichMarkdownSource } from './rich-markdown-block-source'
+import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 
-function createEditor(source: string): Editor {
+function createEditor(source: string, element: HTMLElement | null = null): Editor {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
-    element: null,
+    element,
     extensions: createRichMarkdownExtensions({ codec }),
     content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
@@ -39,6 +45,128 @@ function appendToText(editor: Editor, text: string, suffix: string): void {
   })
   editor.view.dispatch(editor.state.tr.insertText(suffix, position))
 }
+
+it.each([
+  ['LF', '\n'],
+  ['CRLF', '\r\n']
+])(
+  'keeps neighboring bullet lists separate across a save after typing a space with %s',
+  (_, eol) => {
+    const source = ['- Eggs', '- Milk', '', '* Call Sam', ''].join(eol)
+    const editor = createEditor(source)
+    try {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+
+      appendToText(editor, 'Call Sam', ' ')
+      const afterSpace = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+      appendToText(editor, 'Call Sam ', 'today')
+      const afterWord = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+
+      expect(afterSpace).toBe(['- Eggs', '- Milk', '', '* Call Sam ', ''].join(eol))
+      expect(afterWord).toBe(['- Eggs', '- Milk', '', '* Call Sam today', ''].join(eol))
+    } finally {
+      editor.destroy()
+    }
+  }
+)
+
+it.each([
+  [
+    'a blank line',
+    ['* Open **File** > **Settings** and check:', '', '  * The _region_', '', '* Save', ''],
+    ' and check:'
+  ],
+  [
+    'a cell the table has no column for',
+    [
+      '| Prop | Type |',
+      '| --- | --- |',
+      '| on | () => void |',
+      '| size | small | How large it is |',
+      ''
+    ],
+    'small'
+  ],
+  [
+    'such a cell in a file too long for one merge',
+    [
+      '| Prop | Type |',
+      '| --- | --- |',
+      '| size | small | How large it is |',
+      '',
+      'word '.repeat(10_000).trim(),
+      ''
+    ],
+    'small'
+  ]
+])('adds only the word that is typed in front of %s', (_, lines, text) => {
+  const source = lines.join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, text, ' new')
+
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace(text, `${text} new`)
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('preserves list boundaries after a nested fence containing literal Markdown', () => {
+  const firstList = ['- ```md', '  > ```', '  - literal code ', '  ```', '- Milk', '']
+  const source = [...firstList, '* Call Sam', ''].join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, 'Call Sam', ' ')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      [...firstList, '* Call Sam ', ''].join('\n')
+    )
+    appendToText(editor, 'Call Sam ', 'today')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      [...firstList, '* Call Sam today', ''].join('\n')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('gives back the bytes of the file, also after a reload, when deleting everything is undone', () => {
+  const loaded = 'Title\r\n=====\r\n\r\n* one\r\n    * nested\r\n\r\nEnd.\r\n'
+  const editor = createEditor(loaded, document.createElement('div'))
+  try {
+    const refs = {
+      originalSourceRef: { current: loaded },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: loaded }
+    }
+    for (const source of [loaded, loaded.replaceAll('*', '+')]) {
+      refs.originalSourceRef.current = source
+      editor.chain().selectAll().deleteSelection().run()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe('\r\n')
+      editor.commands.undo()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(source)
+    }
+  } finally {
+    editor.destroy()
+  }
+})
 
 const sections = Array.from(
   { length: 600 },
@@ -202,7 +330,13 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
 it.each([
   ['at the end of the file', 'last words', 'last words', { type: 'hardBreak' }, 'last words'],
   ['before a word', 'last ', 'last words', { type: 'hardBreak' }, 'last   \nwords'],
-  ['before a word of a list', 'first ', '* first item', { type: 'hardBreak' }, '* first   \nitem'],
+  [
+    'before a word of a list',
+    'first ',
+    '* first item',
+    { type: 'hardBreak' },
+    '* first   \n  item'
+  ],
   ['at the end of a heading', 'Setext', 'Setext', { type: 'text', text: ' ' }, 'Setext ']
 ])(
   'keeps every other line when whitespace that Markdown cannot hold is typed %s',
@@ -294,6 +428,12 @@ it.each<[string, string, (editor: Editor) => void, string]>([
     '1) a\n2) NEW\n3) b\n4) c'
   ],
   [
+    'the deeper indent of another nested list when an item is added',
+    '- alpha\n    - one\n- beta\n  - two\n',
+    (editor) => addItemAfter(editor, 'two', 'listItem'),
+    '- alpha\n    - one\n- beta\n  - two\n  - NEW\n'
+  ],
+  [
     'text that becomes a paragraph out of the task above it, where GitHub would join them,',
     '- [ ] a\n- [x] b\n## Notes\nabc\n',
     (editor) => editor.chain().setTextSelection(endOfText(editor, 'Notes')).setParagraph().run(),
@@ -372,5 +512,82 @@ it.each<[string, string, (editor: Editor) => void, string]>([
   } finally {
     editor.destroy()
     restored.destroy()
+  }
+})
+
+it.each([
+  ['LF', '\n'],
+  ['CRLF', '\r\n']
+])('numbers note blocks by the lines of the %s file, not of the serialized document', (_, eol) => {
+  const source = [
+    ['', '# Title', 'Right under it.', ''],
+    ['Files:', '| A | B |', '|---|---|', '| 1 | 2 |', ''],
+    ['Setext', '------', '- one', '', '- two', '', '', ''],
+    ['Do this:', '```sh', 'ls', '```', '- note', '- [ ] task', '### Next', ''],
+    ['<div align="center">', '  <img src="x.png">', '</div>', ''],
+    ['1. first', '', '   > quoted', '', 'Closing words.', '']
+  ]
+    .flat()
+    .join(eol)
+  const lines =
+    '2-2 3-3 5-5 6-8 10-11 12-14 16-16 18-18 19-21 22-22 23-23 24-24 26-26 27-27 28-28 30-32 34-34'
+  const editor = createEditor(source)
+  const readLines = (): string =>
+    getRichMarkdownCommentBlocks(editor)
+      .map(({ startLine, endLine }) => `${startLine}-${endLine}`)
+      .join(' ')
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+    setRichMarkdownCommittedSource(editor, source)
+    expect(readLines()).toBe(lines)
+
+    appendToText(editor, 'two', '!')
+    const saved = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+    expect(saved).toBe(source.replace('- two', '- two!'))
+    expect(readLines()).toBe(lines)
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('keeps a note that counts serialized lines on its own occurrence of repeated text', () => {
+  const source = '# Title\nSame\n# Same\n'
+  const editor = createEditor(source)
+  const note = {
+    id: 'note',
+    worktreeId: 'worktree',
+    filePath: 'plan.md',
+    source: 'markdown' as const,
+    selectedText: 'Same',
+    lineNumber: 3,
+    body: 'Fix this.',
+    createdAt: 1,
+    side: 'modified' as const
+  }
+  const readParent = (countsFileLines?: boolean): string => {
+    const [range] = getRichMarkdownAnnotationHighlightRangesForComment(
+      editor,
+      { ...note, countsFileLines },
+      0
+    )
+    return editor.state.doc.resolve(range.from).parent.type.name
+  }
+  try {
+    setRichMarkdownCommittedSource(editor, source)
+    expect(readParent()).toBe('paragraph')
+    expect(readParent(true)).toBe('heading')
+    // A half-typed note always counts file lines.
+    const reopened = getRichMarkdownAnnotationTargetForAnchor(
+      editor,
+      document.createElement('div'),
+      note
+    )
+    expect(reopened.lineNumber).toBe(3)
+  } finally {
+    editor.destroy()
   }
 })

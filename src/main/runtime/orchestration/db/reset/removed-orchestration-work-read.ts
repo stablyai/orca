@@ -6,12 +6,12 @@ import {
   type RemovedWorkEntry,
   type ResetRemovedWork,
   type RunRemovedWork
-} from '../../../../../shared/orchestration/orchestration-removed-work'
+} from '#shared/orchestration/orchestration-removed-work'
 import { POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES } from '../federation/remote-attachment-liveness'
-import { DURABLE_EXIT_PROOF } from '../../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
+import { DURABLE_EXIT_PROOF } from '#shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeUtcTimestamp } from '../utc-timestamp'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const WORKER_KINDS = "('worker', 'remote_worker', 'federated_worker')"
 const sqlList = (values: readonly string[]): string =>

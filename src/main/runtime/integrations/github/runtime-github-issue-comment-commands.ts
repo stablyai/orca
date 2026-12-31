@@ -2,10 +2,10 @@ import '../../../github/api/rate-limit'
 import type {
   GitHubCreateIssueFields,
   GitHubIssueUpdate
-} from '../../../../shared/work-items/issue-mutation-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRReviewCommentInput } from '../../../../shared/github/comments/comment-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/work-items/issue-mutation-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRReviewCommentInput } from '#shared/github/comments/comment-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { addIssueComment } from '../../../github/issues/issue-comment'
 import {
@@ -14,8 +14,8 @@ import {
 } from '../../../github/client/create/add-pr-review-comment'
 import { createIssue } from '../../../github/issues/issue-create'
 import { updateIssue } from '../../../github/issues/issue-update'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
-import type { GitHubAttachmentTarget } from '../../../../shared/rpc-contract/github/github-attachment-params'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import type { GitHubAttachmentTarget } from '#shared/rpc-contract/github/github-attachment-params'
 import { uploadGitHubImage } from '../../../github/attachments/image-attachment-upload'
 import {
   resolveGitHubRepoExecution,
@@ -168,17 +168,17 @@ export class RuntimeGitHubIssueCommentCommands {
     }
   ): Promise<Awaited<ReturnType<typeof addPRReviewCommentReply>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return addPRReviewCommentReply(
-      repo.path,
-      args.prNumber,
-      args.commentId,
-      args.body,
-      args.threadId,
-      args.path,
-      args.line,
-      getRepoRoutingConnectionId(repo),
-      args.prRepo ?? null,
-      ...this.deps.getLocalGitArgs(repo)
-    )
+    return addPRReviewCommentReply({
+      repoPath: repo.path,
+      prNumber: args.prNumber,
+      commentId: args.commentId,
+      body: args.body,
+      threadId: args.threadId,
+      path: args.path,
+      line: args.line,
+      connectionId: getRepoRoutingConnectionId(repo),
+      prRepo: args.prRepo ?? null,
+      localGitOptions: this.deps.getLocalGitArgs(repo)[0]
+    })
   }
 }

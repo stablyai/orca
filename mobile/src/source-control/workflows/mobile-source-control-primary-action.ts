@@ -6,15 +6,16 @@ import type {
   SourceControlPrimaryActionDecisionInputs,
   SourceControlCommitAreaPrimaryActionDecision,
   SourceControlRemoteOpKind
-} from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision-types'
-import { resolveSourceControlCommitAreaPrimaryActionDecision } from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision'
+} from '#shared/source-control/decisions/source-control-primary-action-decision-types'
+import { resolveSourceControlCommitAreaPrimaryActionDecision } from '#shared/source-control/decisions/source-control-primary-action-decision'
 
 import {
   hasResolvableHostedReviewPushTargetLink,
-  resolveHostedReviewPushTargetForActions
-} from '../../../../src/shared/source-control/hosted-review/hosted-review-push-target'
-import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+  resolveHostedReviewPushTargetForActions,
+  resolveRenamedBranchPushTarget
+} from '#shared/source-control/hosted-review/hosted-review-push-target'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
 import type { MobileGitBranchCompareReply as MobileGitBranchCompareResult } from '../branches/git-compare-reply-schema'
 import type {
@@ -39,11 +40,11 @@ export type MobileSourceControlPrimaryAction = {
   onPress: () => void
 }
 
-export type MobileSourceControlPrimaryActionHandlers = {
+type MobileSourceControlPrimaryActionHandlers = {
   commit: () => Promise<boolean>
   stageAll: () => Promise<void>
   runActionSheetGitSequence: (actionId: string, steps: GitStep[]) => Promise<void>
-  runActionSheetGitSync: () => Promise<void>
+  runActionSheetGitSync: (pushTarget?: GitPushTarget) => Promise<void>
 }
 
 // The branch's review as the PR panel loaded it; desktop's commit area reads the same facts.
@@ -53,6 +54,8 @@ export type MobileSourceControlReviewInputs = {
   isPRStateLoading: boolean
   reviewNumber: number | null
   pushTarget: GitPushTarget | null
+  /** Set only for a PR found by branch: as on desktop, a linked one does not follow a rename. */
+  foundHeadRefName?: string
 }
 
 const NO_REVIEW: MobileSourceControlReviewInputs = {
@@ -71,7 +74,9 @@ export function resolveMobileSourceControlReviewInputs(
       prState: state.data.pr.state,
       isPRStateLoading: false,
       reviewNumber: state.data.pr.number,
-      pushTarget: state.data.pushTarget
+      pushTarget: state.data.pushTarget,
+      foundHeadRefName:
+        state.data.linkedReviewNumber == null ? state.data.pr.headRefName : undefined
     }
   }
   return state.kind === 'loading' ? { ...NO_REVIEW, isPRStateLoading: true } : NO_REVIEW
@@ -94,6 +99,22 @@ export type MobileSourceControlPrimaryActionArgs = {
   handlers: MobileSourceControlPrimaryActionHandlers
 }
 
+/** A renamed branch's old remote name, sent with every remote step while the found PR uses it. */
+export function resolveMobileRenamedBranchPushTarget({
+  review,
+  status,
+  heldUpstreamStatus
+}: Pick<MobileSourceControlPrimaryActionArgs, 'review' | 'status' | 'heldUpstreamStatus'>):
+  | GitPushTarget
+  | undefined {
+  return review?.prState && !review.pushTarget
+    ? resolveRenamedBranchPushTarget(
+        { state: review.prState, headRefName: review.foundHeadRefName },
+        heldUpstreamStatus ?? status?.upstreamStatus
+      )
+    : undefined
+}
+
 // The commit area's facts in desktop's decision shape; the primary action and the action sheet both read them.
 export function buildMobileSourceControlDecisionInputs(
   args: Omit<MobileSourceControlPrimaryActionArgs, 'handlers'>
@@ -112,6 +133,7 @@ export function buildMobileSourceControlDecisionInputs(
     hasResolvableHostedReviewPushTargetLink: hasReviewLink,
     hostedReviewState: review.prState,
     isHostedReviewStateLoading: review.isPRStateLoading,
+    pushTarget: resolveMobileRenamedBranchPushTarget(args),
     upstreamStatus: args.heldUpstreamStatus ?? args.status?.upstreamStatus,
     branchName: args.status?.branch?.replace(/^refs\/heads\//, '')
   })
@@ -129,6 +151,7 @@ export function buildMobileSourceControlDecisionInputs(
     upstreamStatus: reviewTarget.upstreamStatusForActions,
     branchCommitsAhead: getMobileBranchCommitsAhead(args),
     hasCurrentBranch: Boolean(args.status?.branch),
+    hasCommits: args.status?.head !== '(initial)',
     prState: reviewTarget.hostedReviewStateForActions,
     isPRStateLoading: review.isPRStateLoading,
     canPushLinkedReviewWithoutUpstream: reviewTarget.canUseHostedReviewPushTarget
@@ -163,12 +186,12 @@ export function buildMobileSourceControlPrimaryAction(
       if (disabled) {
         return
       }
-      void runMobilePrimaryAction(decision, args.handlers)
+      void runMobilePrimaryAction(decision, args)
     }
   }
 }
 
-export type MobileBranchRemoteAction = {
+type MobileBranchRemoteAction = {
   label: string
   /** Sync both ways or send up (push, publish). */
   direction: 'up' | 'both'
@@ -201,7 +224,7 @@ export function buildMobileBranchRemoteAction(
     direction: decision.kind === 'sync' ? 'both' : 'up',
     disabled: decision.disabled || ioBusy || forcePushBlocked,
     loading: isLoadingDecision(decision, args.busyAction),
-    run: () => runMobilePrimaryAction(decision, args.handlers)
+    run: () => runMobilePrimaryAction(decision, args)
   }
 }
 
@@ -275,8 +298,9 @@ function isLoadingDecision(
 
 async function runMobilePrimaryAction(
   decision: MobileSourceControlPrimaryActionDecision,
-  handlers: MobileSourceControlPrimaryActionHandlers
+  { handlers, ...args }: MobileSourceControlPrimaryActionArgs
 ): Promise<void> {
+  const pushTarget = resolveMobileRenamedBranchPushTarget(args)
   switch (decision.kind) {
     case 'commit':
       await handlers.commit()
@@ -285,7 +309,10 @@ async function runMobilePrimaryAction(
       await handlers.stageAll()
       return
     case 'push': {
-      const params = decision.requiresForceWithLease ? { forceWithLease: true } : undefined
+      const params = {
+        pushTarget,
+        ...(decision.requiresForceWithLease ? { forceWithLease: true } : {})
+      }
       await handlers.runActionSheetGitSequence(
         decision.requiresForceWithLease ? 'force-push' : 'push',
         [{ method: 'git.push', params }]
@@ -293,14 +320,16 @@ async function runMobilePrimaryAction(
       return
     }
     case 'pull':
-      await handlers.runActionSheetGitSequence('pull', [{ method: 'git.pull' }])
+      await handlers.runActionSheetGitSequence('pull', [
+        { method: 'git.pull', params: { pushTarget } }
+      ])
       return
     case 'sync':
-      await handlers.runActionSheetGitSync()
+      await handlers.runActionSheetGitSync(pushTarget)
       return
     case 'publish':
       await handlers.runActionSheetGitSequence('publish', [
-        { method: 'git.push', params: { publish: true } }
+        { method: 'git.push', params: { pushTarget, publish: true } }
       ])
       return
   }

@@ -8,7 +8,7 @@ import {
 import type { AutomationDraft } from './automation-draft'
 
 // Only the fields the user changed are kept, so a field edited elsewhere since then is not reverted.
-export type AutomationDraftEdits = Partial<AutomationDraft>
+type AutomationDraftEdits = Partial<AutomationDraft>
 
 const editsSchema = z
   .object({

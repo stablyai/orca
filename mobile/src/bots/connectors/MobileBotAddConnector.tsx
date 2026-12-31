@@ -3,6 +3,7 @@
 // connectors, the apps Add to <bot> lists, Composio's apps, then Add by URL. A tap adds; one already on the bot
 // says Added and opens its page.
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
 import {
   BOT_APP_CATEGORIES,
   BOT_MCP_APPS,
@@ -11,12 +12,16 @@ import {
 } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus, ListFilter, Webhook } from 'lucide-react-native'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { useSheetPageFooter } from '../../components/nav-bar/sheet-page-scroll'
+import {
+  SheetPageSearchScroll,
+  useSheetPageFooter
+} from '../../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
@@ -35,7 +40,7 @@ import {
 type Filter = BotAppCategory | 'mine' | null
 
 /** One row; `added` rows open the bot's own page for it, the rest add it. */
-export type AddConnectorOption = {
+type AddConnectorOption = {
   id: 'slack' | 'github' | 'linear' | 'google' | 'webhooks'
   added: boolean
   /** Added and can take another workspace or org here. */
@@ -90,6 +95,7 @@ export function MobileBotAddConnector(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
   const [query, setQuery] = useState('')
   const [picked, setFilter] = useState<Filter>(null)
   const [filtering, setFiltering] = useState(false)
@@ -141,7 +147,7 @@ export function MobileBotAddConnector(props: {
   }
   const mineLabel = t('bots.apps.onBot', 'On {{bot}}', { bot: props.botName })
   const listed = props.options.filter((option) => option.added || option.add)
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = foldSearchText(query.trim())
   // In Add to <bot>'s order: by category, then as listed.
   const mcpApps = BOT_APP_CATEGORIES.flatMap((category) =>
     BOT_MCP_APPS.filter((app) => app.category === category)
@@ -155,13 +161,13 @@ export function MobileBotAddConnector(props: {
     (option) =>
       (filter === null || (filter === 'mine' ? option.added : CATEGORY[option.id] === filter)) &&
       (needle === '' ||
-        `${copy[option.id].name} ${copy[option.id].line}`.toLocaleLowerCase().includes(needle))
+        foldSearchText(`${copy[option.id].name} ${copy[option.id].line}`).includes(needle))
   )
   const mcpShown = mcpApps.filter(
     (app) =>
       (filter === null ||
         (filter === 'mine' ? props.apps.added.has(app.id) : app.category === filter)) &&
-      (needle === '' || `${app.name} ${botMcpAppLine(app, t)}`.toLocaleLowerCase().includes(needle))
+      (needle === '' || foldSearchText(`${app.name} ${botMcpAppLine(app, t)}`).includes(needle))
   )
   const { composio } = props
   const added = (slug: string) => composio.active.includes(slug)
@@ -183,7 +189,7 @@ export function MobileBotAddConnector(props: {
           (!direct.has(app.slug) || added(app.slug)) &&
           (filter === null || (filter === 'mine' && added(app.slug))) &&
           (needle === '' ||
-            `${app.name} ${composioCuratedAppLine(app, t)}`.toLocaleLowerCase().includes(needle))
+            foldSearchText(`${app.name} ${composioCuratedAppLine(app, t)}`).includes(needle))
       )
   const appsShown = fromCatalog || browsing || needle !== '' ? apps : apps.slice(0, COMPOSIO_SHOWN)
   const categories = BOT_APP_CATEGORIES.filter(
@@ -202,6 +208,7 @@ export function MobileBotAddConnector(props: {
         placeholder={t('bots.apps.search', 'Search apps')}
         bottomInset={0}
         inSheet
+        roomBelow={insets.bottom}
         onCoveredHeightChange={setBarHeight}
         leading={{
           icon: ListFilter,
@@ -228,7 +235,11 @@ export function MobileBotAddConnector(props: {
       <>
         <SheetHeader
           title={t('bots.apps.filter', 'Filter')}
-          trailing={{ label: t('common.done', 'Done'), onPress: () => setFiltering(false) }}
+          trailing={{
+            label: t('common.done', 'Done'),
+            symbol: 'check',
+            onPress: () => setFiltering(false)
+          }}
         />
         <SettingsSection first radioGroup>
           {choice(null, t('bots.apps.all', 'All apps'))}
@@ -364,6 +375,7 @@ export function MobileBotAddConnector(props: {
           onPress={props.apps.onAddByUrl}
         />
       </SettingsSection>
+      <SheetPageSearchScroll query={query} />
       <View style={{ height: barHeight }} />
     </>
   )

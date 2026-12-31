@@ -1,22 +1,24 @@
 import { lstat, readFile } from 'node:fs/promises'
-import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
-import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
+import { filePreviewForPath, isRasterImageOrPdfPath } from '#shared/file-preview/file-preview-kind'
+import { hasPdfHeader, isBinaryBuffer } from '#shared/file-preview/binary-buffer'
+import { isMissingGitBlobPath } from '#shared/git/diff/git-blob-absence'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 
 import {
   type GitRuntimeOptions,
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { parseGitLfsPointer } from '../../objects/git-lfs-pointer'
-import { readCachedLfsImage } from './git-lfs-image'
+import { readCachedLfsPreview } from './git-lfs-image'
 import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
-import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
+import type { GitDiffEncodingOptions } from '#shared/git/diff/git-diff-encoding'
 import { readModifiedDiskBaseline, type ModifiedDiskBaseline } from './modified-disk-baseline'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
@@ -24,7 +26,10 @@ import { readWorkingTreeSymlink } from './git-symlink-blob-read'
 import { workingTreeReadFailure } from './working-tree-read-failure'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
-export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
+export type GitDiffContentOptions = GitDiffEncodingOptions & {
+  maxContentBytes?: number
+  stagedInSubmodule?: boolean
+}
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffContentOptions
 
 export type GitBlobReadResult = {
@@ -118,24 +123,56 @@ export async function readComparedBlobAtOidPath(
   throw new UnreadableGitBlobError(filePath, oid)
 }
 
+export async function hasUnbornHead(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<boolean> {
+  try {
+    await gitExecFileAsyncBuffer(
+      ['rev-parse', '--verify', '--quiet', 'HEAD'],
+      gitReadOptionsForWorktree(worktreePath, options)
+    )
+    return false
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    return isShowRefNoMatchError(error)
+  }
+}
+
 /** The index can also list unmerged stages or files below a directory. */
 export async function readDiffEntry(
   worktreePath: string,
   oid: string | undefined,
   filePath: string,
-  options: GitRuntimeOptions
-): Promise<{ type: string; oid: string } | undefined> {
+  options: GitRuntimeOptions,
+  purpose: 'probe' | 'preview' = 'probe'
+): Promise<{ type: string; oid: string } | { type: 'unmerged' } | undefined> {
   const gitPath = gitReportedPath(filePath, worktreePath, options)
   const stdout = await listPathEntry(
     worktreePath,
     oid,
     gitPath,
     options,
-    // The failed read already tried any partial-clone fetch; don't wait on the network again.
-    offlineGitEnv()
+    // A fallback probe follows a blob read that already tried any partial-clone fetch.
+    purpose === 'probe' ? offlineGitEnv() : undefined
   )
+  if (!stdout && purpose === 'preview') {
+    options.signal?.throwIfAborted()
+    if (oid === 'HEAD' && (await hasUnbornHead(worktreePath, options))) {
+      return undefined
+    }
+    throw new UnreadableGitBlobError(filePath, oid ?? 'index')
+  }
   if (oid === undefined) {
-    const entry = stdout?.toString('utf8').match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    const rows = stdout?.toString('utf8')
+    const entry = rows?.match(/^(\d+) ([0-9a-f]+) 0\t([^\0]+)\0$/)
+    if (!entry && purpose === 'preview' && rows) {
+      for (const row of iterateNulDelimitedFields(rows)) {
+        if (row.match(/^160000 [0-9a-f]+ [123]\t([\s\S]*)$/)?.[1] === gitPath) {
+          return { type: 'unmerged' }
+        }
+      }
+    }
     return entry?.[3] === gitPath
       ? { type: entry[1] === '160000' ? 'commit' : 'blob', oid: entry[2] }
       : undefined
@@ -196,7 +233,7 @@ async function readGitBlob(
   const { mode, hasDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'
   const useDriver = await hasDriver
-  const pointer = !useDriver && isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
+  const pointer = !useDriver && isRasterImageOrPdfPath(filePath) ? parseGitLfsPointer(raw) : null
   if (
     pointer &&
     !pointer.hasExtensions &&
@@ -205,14 +242,15 @@ async function readGitBlob(
   ) {
     const fallback = await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
     const maxBytes = options.maxContentBytes
-    const image =
+    const kind = filePreviewForPath(filePath)?.kind === 'pdf' ? 'pdf' : 'image'
+    const preview =
       maxBytes === undefined || 4 * Math.ceil(Number(pointer.size) / 3) <= maxBytes
-        ? await readCachedLfsImage(worktreePath, pointer, options)
+        ? await readCachedLfsPreview(worktreePath, pointer, kind, options)
         : null
     return {
       ...fallback,
       lfsPointer: fallback.content,
-      ...(image ? { content: image.toString('base64'), isBinary: true } : {})
+      ...(preview ? { content: preview.toString('base64'), isBinary: true } : {})
     }
   }
   if (!useDriver) {

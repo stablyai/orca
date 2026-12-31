@@ -35,7 +35,7 @@ export function deferredExternalConversations(
         return
       }
       if (store && ownsHostReadMarks(reader) && markThreadSeen(store, sessionId)) {
-        runtime.onConversationLinked?.()
+        runtime.parts.bots.onConversationLinked?.()
       }
     }
   }

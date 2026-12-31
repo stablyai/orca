@@ -9,6 +9,8 @@ export type MobileNativeChatViewedImage = {
   failed?: true
   /** Row and source identify a thumbnail across remounts without copying a large data URI. */
   slot?: { row: string | undefined; source: string }
+  /** The element it was opened from, for one no transcript row registers. */
+  thumbnail?: () => unknown
 }
 
 /** The transcript row being drawn, which tells one occurrence of an image from another of the same file. */
@@ -17,7 +19,7 @@ export const MobileNativeChatImageRowContext = createContext<string | undefined>
 export type MobileNativeChatRowActionsOptions = { rewindable?: true }
 
 // Keep overlays above replaceable rows so echo/transcript swaps cannot close a selected image or actions sheet.
-export type MobileNativeChatRowOverlays = {
+type MobileNativeChatRowOverlays = {
   /** Absent outside a transcript's overlay host, where no viewer can open. */
   openImage?: (image: MobileNativeChatViewedImage) => void
   /** A drawn transcript image, loaded or not, joins the set its viewer steps through; `node` is its thumbnail, which orders it. Returns its removal. */
@@ -38,6 +40,8 @@ export type MobileNativeChatRowOverlays = {
   routeLink?: (url: string, ask: (url: string) => void) => void
   /** Absent where the host can't open a browser tab for this chat. */
   openLinkInOrca?: (url: string) => void
+  /** Whether the chat's composer is shown and editable, so Select text may quote into its draft. */
+  reportComposerPresent?: (present: boolean) => void
 }
 
 export const MobileNativeChatRowOverlaysContext = createContext<MobileNativeChatRowOverlays>({

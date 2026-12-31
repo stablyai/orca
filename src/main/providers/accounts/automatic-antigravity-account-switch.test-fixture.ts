@@ -2,7 +2,7 @@ import type { AutomaticSwitchStop } from './automatic-switch-adapter'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { antigravityHostAccountHome } from '../../antigravity/acp/antigravity-host-acp'
 import { credential } from '../../antigravity/accounts/native-account-test-fixtures'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/credentials/native-file-credentials'
@@ -133,7 +133,7 @@ export async function createAgyHarness(
         await backend.write(contents, expected, beforeWrite)
       }
     },
-    () => NOW,
+    options.now ?? (() => NOW),
     undefined,
     () => true
   )
@@ -192,8 +192,29 @@ export async function createAgyHarness(
     }
   }
   const stops: AutomaticSwitchStop[] = []
+  const switchRequest = (request: HostAutomaticAccountSwitchRequest, now = NOW) =>
+    switchAntigravityAfterLimit(request, {
+      runtime: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime only reads getSettings.
+        requireStore: () => ({ getSettings: () => settings }) as never,
+        getUsageRateLimits: () => rateLimits,
+        onAntigravityAccountSwitched: async () => {
+          options.onSwitched?.()
+          return {}
+        }
+      },
+      settings: () => settings,
+      saveState: (patch) => {
+        options.onSaveState?.()
+        settings = { ...settings, ...patch }
+      },
+      flushState: async () => options.onFlushState?.(),
+      launchEnvironment: async () => ({ HOME: root }),
+      now: options.now ?? (() => now),
+      service
+    })
   const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
-    switchAntigravityAfterLimit(
+    switchRequest(
       {
         provider: 'antigravity',
         stop: (reason) => {
@@ -204,26 +225,7 @@ export async function createAgyHarness(
         isCurrent: () => true,
         commitAtCut: async (_, run) => run()
       },
-      {
-        runtime: {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime only reads getSettings.
-          requireStore: () => ({ getSettings: () => settings }) as never,
-          getUsageRateLimits: () => rateLimits,
-          onAntigravityAccountSwitched: async () => {
-            options.onSwitched?.()
-            return {}
-          }
-        },
-        settings: () => settings,
-        saveState: (patch) => {
-          options.onSaveState?.()
-          settings = { ...settings, ...patch }
-        },
-        flushState: async () => options.onFlushState?.(),
-        launchEnvironment: async () => ({ HOME: root }),
-        now: options.now ?? (() => now),
-        service
-      }
+      now
     )
 
   return {
@@ -231,6 +233,7 @@ export async function createAgyHarness(
     rateLimits,
     makeCut,
     runSwitch,
+    switchRequest,
     stops,
     settleRateLimits: async () => {
       // Drain the post-switch active fetch so its late finish() op cannot race the next switch.
@@ -239,6 +242,9 @@ export async function createAgyHarness(
       expect(await service.automaticSelectionBlock()).toBeNull()
     },
     settings: () => settings,
+    setAutomaticSwitching: (enabled: boolean) => {
+      settings = { ...settings, automaticAccountSwitching: enabled }
+    },
     setPaused: (ids: string[]) => {
       settings = { ...settings, pausedAccounts: { antigravity: ids } }
     },

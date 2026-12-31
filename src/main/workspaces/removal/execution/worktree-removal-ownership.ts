@@ -1,16 +1,14 @@
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { RuntimeBrowserPart } from '../../../runtime/browser/runtime-browser-part'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import type { Store } from '../../../persistence/loading-store/store'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../worktree-removal-repo-owner'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { removeWorktreeMetaRow } from '../../../persistence/host-qualified-worktree-meta'
 import { pruneWorktreePRRefreshAliases } from '../../../github/pull-requests/refresh/pr-refresh-coordinator'
@@ -74,7 +72,7 @@ export function removeWorktreeMetadataAndTransientState(
     entryPoint = 'worktree-removal'
   }: {
     store: Store
-    runtime: Pick<OrcaRuntimeService, 'releaseRemovedWorktreeHostSessions'>
+    runtime: { parts: { browser: Pick<RuntimeBrowserPart, 'releaseRemovedWorktreeHostSessions'> } }
     entryPoint?: 'worktree-removal' | 'folder-removal'
   },
   worktreeId: string,
@@ -103,7 +101,7 @@ export function removeWorktreeMetadataAndTransientState(
     // Keep Electron-dependent desktop PR cleanup outside the runtime-shared drop.
     pruneWorktreePRRefreshAliases(worktreeId)
     // Paired clients can own browser sessions here; retire them with the workspace.
-    runtime.releaseRemovedWorktreeHostSessions(worktreeId, entryPoint)
+    runtime.parts.browser.releaseRemovedWorktreeHostSessions(worktreeId, entryPoint)
   }
   pruneRemovedWorktreeSnapshots(
     store.getProfileStorageDirectory(),

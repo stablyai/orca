@@ -2,7 +2,7 @@
 import {
   sharedBotHostView,
   type SharedBotHostView
-} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { SharedBotHostLink } from './shared-bot-host-link'
 import type { SharedBotHostEntry } from './shared-bot-host-store'
 import { sharedBotCard } from './shared-bot-mine-apply'

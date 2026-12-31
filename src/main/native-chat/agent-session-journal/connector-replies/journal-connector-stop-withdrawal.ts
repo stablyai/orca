@@ -5,12 +5,12 @@
 // turn is stopped with it: its card leaves the queue, and it is told as covered by that turn's own
 // Stopped notice. Messages typed in Orca own no connector rows, so their cards stay paused.
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import { rejectedCardTransition } from '../queued-messages/journal-queue-fold'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 import { personStopTookBack, stopMayHaveRejected } from './journal-connector-stop-rule'

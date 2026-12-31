@@ -1,8 +1,8 @@
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
