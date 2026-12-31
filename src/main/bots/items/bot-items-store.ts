@@ -25,9 +25,11 @@ import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
 import { siblingChatOfAsk } from './bot-item-chat-questions'
 import type { BotItemRecord } from './bot-items-schema'
+import type { BotMoveItemRows, BotMoveRekey } from '../moving/bot-move-rows'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
+import { botItemMoveRows } from '../moving/bot-move-store-rows'
 
 type AnswerChats = { chatId: string; sibling: string | null }
 
@@ -262,6 +264,13 @@ export class BotItemsStore {
     this.slackIntents.retire(...args)
   reconcileSlackIntents: BotItemSlackIntentQueue['reconcile'] = (...args) =>
     this.slackIntents.reconcile(...args)
+
+  // A bot's move to another computer
+  exportMoveRows = (botId: string) => botItemMoveRows(this.db, this.readOnly).export(botId)
+  moveRowSchema = () => botItemMoveRows(this.db, this.readOnly).schema
+  importMoveRows = (rows: BotMoveItemRows, rekey: BotMoveRekey) =>
+    botItemMoveRows(this.db, this.readOnly).import(rows, rekey)
+  dropMoveRows = (uids: string[]) => botItemMoveRows(this.db, this.readOnly).drop(uids)
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(

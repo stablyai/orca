@@ -23,6 +23,7 @@ import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import { Identifier } from './structured-agent-session/structured-agent-session-identifiers'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
+import type { BotMove } from '../bots/moving/bot-move'
 
 export * from './bots-lifecycle-params'
 
@@ -198,6 +199,10 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
+    /** Host-only: null once the bot is no longer moving. */
+    move?: BotMove | null
+    /** Host-only: an undone move takes back the Home it named. */
+    forgetHome?: true
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
 export { BotAvatarRead, BotAvatarUpload } from './bot-avatar-params'
@@ -263,13 +268,17 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     lookAtEpoch,
     codeWork,
     questions,
+    move,
+    forgetHome,
     ...rest
   } = updates
   const next: Bot = {
     ...bot,
     ...rest,
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
-    ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+    ...(questions !== undefined ? { questions: questions ?? undefined } : {}),
+    ...(move !== undefined ? { move: move ?? undefined } : {}),
+    ...(forgetHome ? { chatSessionId: null, chatAgent: undefined, chatStartedAt: undefined } : {})
   }
   if (projectId === null) {
     delete next.projectId

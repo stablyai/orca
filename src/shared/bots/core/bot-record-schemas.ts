@@ -6,6 +6,7 @@ import {
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
+import { BotMoveSchema } from '../moving/bot-move'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
@@ -281,6 +282,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
+    /** Moving to or from another computer; the bot is paused as long as it is set. Older hosts drop it. */
+    move: BotMoveSchema.optional().catch(undefined),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */

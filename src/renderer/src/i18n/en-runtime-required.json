@@ -2019,6 +2019,14 @@
         "confirm_other": "Cancel {{count}} stale items?"
       }
     },
+    "move": {
+      "chats_one": "{{count}} chat",
+      "chats_other": "{{count}} chats",
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items",
+      "schedules_one": "{{count}} schedule",
+      "schedules_other": "{{count}} schedules"
+    },
     "new": {
       "parts": {
         "automations_one": "{{count}} automation",

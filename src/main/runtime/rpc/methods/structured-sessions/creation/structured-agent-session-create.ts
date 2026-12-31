@@ -300,6 +300,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   stampsActsFor?: true
   author?: ChatAuthor
   firstMessage?: StructuredAgentSessionFirstMessage
+  resumeFrom?: StructuredAgentSessionResumeSource
   signal?: AbortSignal
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>

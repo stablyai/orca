@@ -7,19 +7,11 @@ import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { Bot } from '#shared/bot-types'
-import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
 import { botFolderDisplay } from '../core/bot-presentation'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import { useBotComputerName } from './bot-computer-name'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
-
-/** This computer's label, as Settings › Bots names its group; the server's name for a paired one. */
-export function useBotComputerName(bot: Pick<Bot, 'hostId'>): string {
-  const t = useTranslate()
-  return (
-    useBotHostLabel(bot.hostId) ?? translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t)
-  )
-}
+import { useBotMoveControls } from './moving/use-bot-move-controls'
 
 export function BotComputerPage({
   bot,
@@ -35,6 +27,7 @@ export function BotComputerPage({
   const serverAccountSettled = useBotHostOrcaAccountSettled(bot.hostId)
   const ownAccount = useAppStoreKey('orcaProfileAuthStatus')
   const offline = useBotHostOffline(bot.hostId)
+  const move = useBotMoveControls(bot)
   // Checking… until the sign-in is read; nothing when it can't be (offline, an older server).
   const accountLine = (): string | undefined => {
     if (!(host ? serverAccount : ownAccount)) {
@@ -49,7 +42,7 @@ export function BotComputerPage({
       : ownAccount?.cloud?.email
     return email ?? t('settings.bots.group.signedOut', 'Signed out of Orca')
   }
-  return (
+  const page = (
     <SettingsInsetGroup
       foot={
         host
@@ -68,13 +61,15 @@ export function BotComputerPage({
         icon={host ? <Server /> : <Laptop />}
         title={name}
         detail={
-          host
+          move.detail ??
+          (host
             ? t(
                 'bots.settingsView.pairedServer',
                 'Paired server · runs this bot’s chats, tools and automations'
               )
-            : t('bots.settingsView.thisComputerDetail', 'This computer')
+            : t('bots.settingsView.thisComputerDetail', 'This computer'))
         }
+        end={move.button}
       />
       <SettingsInsetRow
         icon={<UserRound />}
@@ -97,5 +92,11 @@ export function BotComputerPage({
         }
       />
     </SettingsInsetGroup>
+  )
+  return (
+    <>
+      {page}
+      {move.section}
+    </>
   )
 }

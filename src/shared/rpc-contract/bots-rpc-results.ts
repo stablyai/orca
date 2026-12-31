@@ -28,6 +28,7 @@ import type { BotGroup } from '../bots/groups/bot-group-record-schema'
 import type { BotGroupMessage } from '../bots/groups/bot-group-schema'
 import type { BotGroupTranscript } from '../bots/groups/bot-group-transcript'
 import type { BotImportSource } from '../bots/create/bot-import'
+import type { BotMoveCheck, BotMoveProgress } from '../bots/moving/bot-move'
 import type { BotNewChatAgent } from '../bots/settings/bot-agent-choices'
 import type { BotListWaits } from '../bots/automations/bot-list-waits'
 import type { Bot } from '../bots/core/bot-record-schemas'
@@ -210,6 +211,12 @@ export type BotRpcResults = {
   'bots.import.done': { message: string }
   'bots.import.plan': { message: string }
   'bots.import.sources': { sources: BotImportSource[] }
+  'bots.move.act': { moves: BotMoveProgress[] }
+  'bots.move.check': BotMoveCheck
+  'bots.move.list': { moves: BotMoveProgress[] }
+  /** Checked where it is read, by the action's own schema. */
+  'bots.move.peer': { refused: string } | { value: unknown }
+  'bots.move.start': { move: BotMoveProgress }
   'bots.items.add': BotItemWriteAnswer
   'bots.items.cancel': BotItemWriteAnswer
   'bots.items.chatOpenTarget': BotItemChatOpenTargetResult

@@ -21,6 +21,13 @@ import {
   BotGroupTurnRows,
   BotGroupUpdate
 } from '../bots/groups/bot-group'
+import {
+  BotMoveActParams,
+  BotMoveCheckParams,
+  BotMoveListParams,
+  BotMovePeerParams,
+  BotMoveStartParams
+} from '../bots/moving/bot-move-params'
 import { BotOfferAnswerParams } from '../bots/requests/bot-offer-answers'
 import {
   BotShareProvisionPhoneParams,
@@ -1695,6 +1702,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.move.act': BotMoveActParams,
+  'bots.move.check': BotMoveCheckParams,
+  'bots.move.list': BotMoveListParams,
+  'bots.move.peer': BotMovePeerParams,
+  'bots.move.start': BotMoveStartParams,
   'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
   'bots.offer.create': BotRemoteOfferSubmit,

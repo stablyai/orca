@@ -197,7 +197,7 @@ export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): strin
 export const closeBotSession = (
   runtime: OrcaRuntimeService,
   sessionId: string,
-  evictedBy: 'bot-take-over-refused' | 'bot-request-refused'
+  evictedBy: 'bot-take-over-refused' | 'bot-request-refused' | 'bot-move-undone'
 ) => closeStructuredAgentSessionChild(sessionId, { evictedBy, runtime })
 
 /** The bot as a chat on `agent` runs it: another agent starts on its own defaults, since the bot's

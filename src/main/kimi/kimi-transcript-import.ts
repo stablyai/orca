@@ -11,7 +11,7 @@ import {
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
 /** Kimi's name for the folder holding a work directory's sessions: `wd_<slug>_<path hash>`. */
-function kimiWorkspaceFolder(workDir: string): string {
+export function kimiWorkspaceFolder(workDir: string): string {
   const normalized = workDir.replaceAll('\\', '/').replace(/\/+$/, '')
   const trimmed = (value: string) => value.replace(/^-+|-+$/g, '')
   const slug = trimmed(

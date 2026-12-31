@@ -316,6 +316,7 @@ export async function startBotSession(
     userConversationName: input.userConversationName,
     beforeFirstMessage: input.beforeFirstMessage,
     beforeDelivery: input.beforeDelivery,
+    ...(input.resumeFrom && !input.background ? { resumeFrom: input.resumeFrom } : {}),
     atRest: true,
     activate: false
   })

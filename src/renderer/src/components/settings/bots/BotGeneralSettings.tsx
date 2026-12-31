@@ -18,7 +18,7 @@ import {
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/settings-view/use-bot-new-chat-permission'
-import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
+import { useBotComputerName } from '@/components/bots/settings-view/bot-computer-name'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,

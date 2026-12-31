@@ -8,6 +8,8 @@ export type BotSessionStart = {
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true
+  /** A conversation of the bot's agent already on this computer (a moved bot's), adopted. */
+  resumeFrom?: { providerSessionId: string }
 } & (
   | {
       background: true

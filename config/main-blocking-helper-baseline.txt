@@ -97,6 +97,8 @@
 1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/bots/look-around/bot-look-around-store.ts
+1 src/main/bots/moving/bot-move-chat-placements.ts # OMP's sessions folder, once per bot moved here: its one existsSync runs only where XDG_DATA_HOME is set
+1 src/main/bots/moving/bot-move-unpack.ts # OMP's sessions folder, once per bot moved here: its one existsSync runs only where XDG_DATA_HOME is set
 11 src/main/bots/requests/bot-replaced-home-requests.ts
 2 src/main/bots/runs/bot-side-chat-active-runs.ts
 13 src/main/bots/runs/bot-side-chat-handover.ts

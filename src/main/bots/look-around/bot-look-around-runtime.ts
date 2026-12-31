@@ -132,6 +132,10 @@ export function bindLookAroundToAutomations(
         })
         .catch((error: unknown) => console.warn('[bots] tidy-up tick failed', error))
     }
+    // A move to another computer that a restart interrupted goes on.
+    void import('../moving/bot-move-drive')
+      .then(({ runtimeBotMoves }) => runtimeBotMoves(runtime).resume())
+      .catch((error: unknown) => console.warn('[bots] interrupted moves did not resume', error))
     // A usage-limit wait whose reset passed with no continue scheduled ends on this minute.
     void Promise.resolve()
       .then(() => runtime.parts.bots.botItems.usageLimitTick(Date.now()))
