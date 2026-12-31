@@ -64,7 +64,7 @@ struct Pane {
     let foreground: Bool
     let items: [AXUIElement]
 
-    init() throws {
+    init(requireModeToggle: Bool = true) throws {
         guard accessibilityTrustedSettled() else {
             throw Refusal("Allow Orca in System Settings → Privacy & Security → Accessibility, then retry.")
         }
@@ -89,8 +89,12 @@ struct Pane {
         window = main
         conversation = active.first.map { digest(identifier($0)) }
         let nodes = try descendants(content)
-        guard let mode = only(nodes.filter({ identifier($0) == "chat-input-mode-assign" })),
-              selected(mode) else { throw Refusal("Select Tasks in Gemini before sending.") }
+        let modes = nodes.filter { identifier($0) == "chat-input-mode-assign" }
+        if requireModeToggle || !modes.isEmpty {
+            guard let mode = only(modes), selected(mode) else {
+                throw Refusal("Select Tasks in Gemini before sending.")
+            }
+        }
         items = nodes
     }
 
@@ -250,7 +254,7 @@ final class Bridge {
             receipt = prior
         } else {
             let previous = try load(binding)
-            let pane = try Pane()
+            let pane = try Pane(requireModeToggle: previous == nil)
             let field = try pane.composer(previous)
             let expected = previous == nil ? "Orca" : ""
             guard attribute(field, "AXValue") as? String == expected else {
@@ -268,7 +272,7 @@ final class Bridge {
             guard AXUIElementSetAttributeValue(field, "AXValue" as CFString, prompt as CFString) == .success
                 else { throw Refusal("Gemini App did not accept the draft. Check Accessibility.") }
             Thread.sleep(forTimeInterval: 0.2)
-            let ready = try Pane()
+            let ready = try Pane(requireModeToggle: previous == nil)
             guard CFEqual(pane.window, ready.window), let send = ready.button("send_button"),
                   CFEqual(try ready.composer(previous), field), string(field, "AXValue") == prompt,
                   !cancelled, AXUIElementPerformAction(send, "AXPress" as CFString) == .success else {
@@ -284,7 +288,7 @@ final class Bridge {
         let deadline = ProcessInfo.processInfo.systemUptime + 1800
         while ProcessInfo.processInfo.systemUptime < deadline {
             Thread.sleep(forTimeInterval: 1)
-            let pane = try Pane()
+            let pane = try Pane(requireModeToggle: false)
             if let selected = receipt.conversation, selected != pane.conversation {
                 throw Refusal("Task selection changed. Reopen the bound Gemini Task to inspect it.")
             }
@@ -320,7 +324,7 @@ final class Bridge {
                 receipt.phase = "stopping"
                 try save(receipt, file)
                 try save(receipt, binding)
-                let current = try Pane()
+                let current = try Pane(requireModeToggle: false)
                 guard !current.foreground, !current.waiting, CFEqual(pane.window, current.window),
                       current.conversation == receipt.conversation,
                       current.lines.last(where: { !$0.isEmpty }) == tail,
