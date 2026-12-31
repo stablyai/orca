@@ -42,6 +42,7 @@ import { asLocalBridge } from '../external-conversations/external-conversation-w
 import { turnStatusText } from '../local-connectors/plan-steps'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
+import { CHOICE_NOT_TAKEN } from './telegram-reply-choices'
 import { answerTelegramByTyping } from './telegram-typed-answer'
 
 export type TelegramBridgeDeps = {
@@ -201,7 +202,10 @@ export class TelegramBridge {
             routed.choiceNote ||
             isBotAddressed(message, telegramBotId, routed.botRef.botUsername))
         const sentence =
-          asked && res.outcome === 'refused' && connectorRefusalSentence(res, process.platform)
+          asked &&
+          res.outcome === 'refused' &&
+          (connectorRefusalSentence(res, process.platform) ??
+            (routed.choiceNote && !res.failure ? CHOICE_NOT_TAKEN : null))
         if (sentence && !isStale()) {
           await this.deps
             .getClient(telegramBotId)

@@ -1,4 +1,5 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
+import { botPausedSentence } from '#shared/connectors/connector-failure-copy'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
@@ -136,17 +137,20 @@ export async function resolveTelegramCallback(params: {
     ])
     return
   }
+  if (cb.bot.paused) {
+    await answer(botPausedSentence(cb.bot.name, cb.role === 'owner'), true)
+    return
+  }
   if (!allowed) {
     await answer(refusedText('answer'), true)
     return
   }
-  if (parseBotItemCardKey(cb.token)) {
-    await answer((await answerItemCard(cb)) ? undefined : 'This prompt is no longer pending.')
+  if (cb.action === 'choice') {
+    await pressTelegramChoice({ ...params, answer })
     return
   }
-  const saved = stateStore.replyChoices(cb.botRef.telegramBotId, cb.token)
-  if (saved) {
-    await pressTelegramChoice({ ...params, saved, answer })
+  if (parseBotItemCardKey(cb.token)) {
+    await answer((await answerItemCard(cb)) ? undefined : 'This prompt is no longer pending.')
     return
   }
   const pending = prompts.find(cb.token)

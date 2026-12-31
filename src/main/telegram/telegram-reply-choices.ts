@@ -4,13 +4,13 @@ import { choiceNote } from '../connector-cloud/connector-delivery-notes'
 import {
   isPrivateTelegramChatId,
   parseTelegramConversationExternalId,
+  type TelegramConversationTarget,
   type TelegramRoutedCallback,
   type TelegramRoutedMessage
 } from './telegram-addressing'
-import type { TelegramInlineKeyboardMarkup } from './telegram-api-types'
+import type { TelegramInlineKeyboardMarkup, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildPromptKeyboard } from './telegram-prompt-format'
-import type { TelegramReplyChoices } from './telegram-state-codec'
 import type { TelegramStateStore } from './telegram-state-store'
 
 /** Names the reply in its buttons, within Telegram's 64 bytes. */
@@ -21,6 +21,7 @@ const keyboardOf = (token: string, labels: readonly string[]) =>
     token,
     labels.map((label) => ({ id: label, label })),
     false,
+    'c',
     // With the check mark.
     CONNECTOR_REPLY_CHOICE_MAX_CHARS + 2
   )
@@ -35,28 +36,48 @@ export function telegramChoicesKeyboard(
   return saved && keyboardOf(token, saved.labels)
 }
 
+export const CHOICE_NOT_TAKEN = 'Couldn’t take this just now. Try again in a moment.'
+
+const isPostedIn = (
+  message: TelegramMessage,
+  target: TelegramConversationTarget,
+  stateStore: TelegramStateStore
+): boolean =>
+  stateStore.chatIds(target.telegramBotId, target.chatId).includes(message.chat.id) &&
+  (target.kind !== 'topic' || message.message_thread_id === target.threadId)
+
 /** The first press that is taken answers; one that is refused leaves the buttons open. */
 export async function pressTelegramChoice(p: {
   cb: TelegramRoutedCallback
-  saved: TelegramReplyChoices
+  seam: unknown
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   answering: Set<string>
-  answer: (text?: string) => Promise<unknown>
+  answer: (text?: string, showAlert?: boolean) => Promise<unknown>
   dispatch: (message: TelegramRoutedMessage) => Promise<boolean>
 }): Promise<void> {
-  const { cb, saved, client, stateStore, answering } = p
+  const { cb, client, stateStore, answering } = p
   const { bot, botRef, token, query, senderId, senderName } = cb
   const { message } = query
+  const saved = stateStore.replyChoices(botRef.telegramBotId, token)
   const chosen = cb.optionIndex ?? -1
-  const label = saved.labels[chosen]
-  const target = parseTelegramConversationExternalId(saved.externalId)
-  if (!message || !label || !target) {
-    await p.answer('Invalid option.')
+  const label = saved?.labels[chosen]
+  const target = saved && parseTelegramConversationExternalId(saved.externalId)
+  // Telegram dates a message it no longer shows the bot 0, and leaves its words out.
+  if (!message?.date || !label || !target || !isPostedIn(message, target, stateStore)) {
+    await p.answer('These choices have expired; write your answer in the chat instead.', true)
     return
   }
-  if (saved.chosen !== undefined || answering.has(token)) {
+  if (saved.chosen !== undefined) {
     await p.answer('Already answered.')
+    return
+  }
+  if (answering.has(token)) {
+    await p.answer('Another answer is on its way to the bot.')
+    return
+  }
+  if (!p.seam) {
+    await p.answer(CHOICE_NOT_TAKEN, true)
     return
   }
   answering.add(token)

@@ -145,7 +145,7 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
 async function offerTelegramChoices(
   { sessionId, source, ref, args }: ActRequest,
   runtime: RpcContext['runtime']
-): Promise<{ ok: true; result: { place?: string } } | null> {
+): Promise<{ ok: true; result: { place?: string; queued?: true; local?: true } } | null> {
   const { text, choices, postId } = args
   const paneKey = chatPaneKey(sessionId)
   const target = runtime.parts.bots.getExternalConversationSeam()?.replyTarget(paneKey)
@@ -160,11 +160,11 @@ async function offerTelegramChoices(
   const { sendTelegramChoices } = await import('../../../../telegram/telegram-send-choices')
   const { key, turnId, place } = target
   const reply = { paneKey, replyId: postId, key, text, turnId }
-  const refused = await sendTelegramChoices(runtime, reply, choices)
+  const { refused, queued } = await sendTelegramChoices(runtime, reply, choices)
   if (refused) {
     throw new ConnectorActError('connector_refused', refused)
   }
-  return { ok: true, result: { place } }
+  return { ok: true, result: { place, ...(queued ? { queued, local: true } : {}) } }
 }
 
 /** `turn`: the chat's running turn when the caller already read it, so it is not read again. */

@@ -109,7 +109,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     const telegramHost = {
       stateStore: before.stateStore,
       repliesFilled: () => void before.bridge.drainReplies(),
-      getClient: null,
+      getClient: () => client,
       getCredential: null,
       toStatus: null,
       recentContext: null
@@ -121,20 +121,20 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       { ...reply, turnId: 1 },
       ['Yes', '!compact']
     )
-    expect(sent).toBeNull()
+    expect(sent).toEqual({})
     setStructuredAgentSessionHost(null)
     before.bridge.stopWatching()
     await before.stateStore.flush()
     const posts = server.recordedCalls.filter(({ method }) => method === 'sendMessage')
     expect(posts).toHaveLength(1)
-    const [yes, compact] = JSON.stringify(posts[0]!.body.reply_markup).match(/p:[^"]+/g)!
+    const [yes, compact] = JSON.stringify(posts[0]!.body.reply_markup).match(/c:[^"]+/g)!
 
     const { bridge, stateStore } = start()
     await stateStore.load()
     const recentContext = new TelegramRecentContext()
     const router = new TelegramRouter({ stateStore, recentContext, getBot: () => bot })
     let update = 0
-    const press = async (id: number, data: string) => {
+    const press = async (id: number, data: string, on = {}) => {
       update += 1
       const chat = { id: -100, type: 'supergroup' as const }
       const routed = await router.routeUpdate(
@@ -153,7 +153,14 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
             id: String(update),
             data,
             from: { id, first_name: 'Sam', is_bot: false },
-            message: { chat, message_id: 1000, date: 1, message_thread_id: 23, text: 'Ship it?' }
+            message: {
+              chat,
+              message_id: 1000,
+              date: 1,
+              message_thread_id: 23,
+              text: 'Ship it?',
+              ...on
+            }
           }
         }
       )
@@ -163,6 +170,16 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       await bridge.handleCallback(routed)
     }
     await press(700, yes!)
+    // From another topic, on a deleted message, and a week later.
+    await press(500, yes!, { message_thread_id: 24 })
+    await press(500, yes!, { date: 0, text: undefined })
+    const late = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 8 * 24 * 60 * 60 * 1000)
+    await press(500, yes!)
+    late.mockRestore()
+    bot.paused = true
+    await press(500, yes!)
+    bot.paused = false
+    expect(h.textsIn(sessionId).slice(1)).toEqual([])
     await Promise.all([press(600, compact!), press(500, yes!)])
     await press(500, yes!)
     const said = h.textsIn(sessionId).slice(1)
@@ -170,7 +187,19 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     expect(said[0]).toContain('!compact')
     expect(said[0]).toContain('which said:\nShip it?')
     const shown = server.recordedCalls.map(({ method, body }) => [method, body.text])
-    expect(shown).toContainEqual(['answerCallbackQuery', 'Already answered.'])
+    const popups = shown.filter(([method]) => method === 'answerCallbackQuery')
+    const expired = 'These choices have expired; write your answer in the chat instead.'
+    expect(popups.map(([, text]) => text)).toEqual([
+      expect.stringContaining('Only the bot’s owner'),
+      expired,
+      expired,
+      expired,
+      'Scout is paused. Turn it back on in Orca.',
+      undefined,
+      'Another answer is on its way to the bot.',
+      'Already answered.'
+    ])
+    expect(shown.map(([method]) => method)).not.toContain('editMessageText')
     expect(shown.map(([method]) => method)).toContain('setMessageReaction')
   })
 

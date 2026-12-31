@@ -13,6 +13,7 @@ import {
   pruneSentAnswers,
   recordSentAnswerProgress,
   removePendingStatusMessage,
+  TELEGRAM_SEEN_MESSAGE_TTL_MS,
   upsertPendingStatusMessage,
   type PersistedTelegramState,
   type TelegramOwnPost,
@@ -302,8 +303,14 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
-  replyChoices = (telegramBotId: string, token: string): TelegramReplyChoices | undefined =>
-    this.state.bots[telegramBotId]?.replyChoices?.[token]
+  replyChoices(
+    telegramBotId: string,
+    token: string,
+    now = Date.now()
+  ): TelegramReplyChoices | undefined {
+    const saved = this.state.bots[telegramBotId]?.replyChoices?.[token]
+    return saved && now - saved.updatedAt <= TELEGRAM_SEEN_MESSAGE_TTL_MS ? saved : undefined
+  }
 
   async saveReplyChoices(
     telegramBotId: string,
@@ -313,7 +320,8 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     const saved = (this.ensureBot(telegramBotId).replyChoices ??= {})
-    saved[token] = { ...choices, updatedAt: now }
+    // An answer keeps the question's own age.
+    saved[token] = { ...choices, updatedAt: saved[token]?.updatedAt ?? now }
     pruneSentAnswers(saved, now)
     this.schedulePersist()
   }

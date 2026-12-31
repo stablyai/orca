@@ -129,11 +129,7 @@ export class TelegramRouter {
           botRef.ownerUserId,
           String(update.callback_query.from.id)
         ) ?? 'unauthorized'
-      const decision = parseTelegramCallbackDecision(botRef, current, update.callback_query, role)
-      return (bot.paused || current.paused) &&
-        !(decision.kind === 'callback' && decision.action === 'stop')
-        ? IGNORE
-        : decision
+      return parseTelegramCallbackDecision(botRef, current, update.callback_query, role)
     }
     return update.channel_post || !update.message
       ? IGNORE
