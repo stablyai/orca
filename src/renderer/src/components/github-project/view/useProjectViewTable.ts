@@ -22,7 +22,6 @@ import {
 } from '../../../../../shared/github/projects/project-identity'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
-import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { filterProjectTableRowsBySelectedRepos } from './project-row-filtering'
 import {
   getNextVisibleProjectTableCache,
@@ -101,9 +100,6 @@ export function useProjectViewTable(
         }
         if (!result.ok) {
           setKeyedError({ key, error: result.error, totalCount: result.totalCount })
-          if (isProjectGone(result.error)) {
-            void forgetProject(selection, result.error)
-          }
         }
       } finally {
         if (mountedRef.current && fetchRunIdRef.current === runId) {
@@ -297,44 +293,6 @@ export function useProjectViewTable(
     doFetch,
     switchView
   }
-}
-
-/** True only when GitHub names the project or its owner as missing, not a view or an item. */
-function isProjectGone({ type, details }: GitHubProjectViewError): boolean {
-  const missing = details?.path?.at(-1)
-  return (
-    type === 'not_found' &&
-    (missing === 'projectV2' || missing === 'organization' || missing === 'user')
-  )
-}
-
-/** Keeps the pin and last view, which still work if access comes back. */
-async function forgetProject(
-  selection: ResolvedProjectSelection,
-  error: GitHubProjectViewError
-): Promise<void> {
-  // The store misses a pick or pin that is still being saved.
-  const saved = await window.api.settings.get().catch(() => null)
-  const previous = saved?.githubProjects
-  const { runtimeEnvironmentCatalogHydrated, runtimeEnvironments, updateSettings } =
-    useAppStore.getState()
-  // Hosts share this list, and another host's GitHub account may still see the project.
-  if (!previous || !runtimeEnvironmentCatalogHydrated || runtimeEnvironments.length > 0) {
-    return
-  }
-  const key = githubProjectIdentityKey({ ...selection, number: selection.projectNumber })
-  const recent = previous.recent.filter((project) => githubProjectIdentityKey(project) !== key)
-  const { activeProject } = previous
-  const isActive = activeProject ? githubProjectIdentityKey(activeProject) === key : false
-  if (!isActive && recent.length === previous.recent.length) {
-    return
-  }
-  toast.error(projectViewErrorMessage({ ...error, reason: 'project_not_found' }), {
-    description: `${selection.owner} / #${selection.projectNumber}`
-  })
-  await updateSettings({
-    githubProjects: { ...previous, recent, activeProject: isActive ? null : activeProject }
-  })
 }
 
 const EMPTY_PROJECT_SETTINGS: GitHubProjectSettings = {
