@@ -34,7 +34,7 @@ const PR_ONLY_FILTER =
   /^(?:draft:(?:true|false)|is:unmerged|linked:issue|status:(?:pending|success|failure)|review:(?:none|required|approved|changes_requested)|(?:base|head|merged|review-involves|user-review-requested|team-review-requested(?:-user)?):\S+)$/
 
 // Pull requests never match these; `reason:completed` is left out because it matches closed pull requests too.
-const ISSUE_ONLY_FILTER = /^(?:linked:pr|reason:(?:duplicate|"?not planned"?))$/
+const ISSUE_ONLY_FILTER = /^(?:linked:pr|reason:(?:duplicate|not planned))$/
 
 const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|(?!')[^\s",]+)(?:,|$)){2,}$/i
 
