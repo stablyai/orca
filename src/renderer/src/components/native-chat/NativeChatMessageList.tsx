@@ -36,6 +36,7 @@ import {
 } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
+import { useNativeChatStoppedCutTurn } from './conversation/slots/use-native-chat-folded-cut-turn'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { nativeChatCatchUp } from './viewport/history/native-chat-catch-up'
 import { useNativeChatKeptPage } from './viewport/history/use-native-chat-kept-page'
@@ -141,6 +142,7 @@ export function NativeChatMessageList({
     journalItems,
     journalSubmissions,
     latestTurn,
+    hasOlder: hasMore,
     isWorking
   })
   const { agentId: subagentId, messages, turnRows, working, rowsInOrder } = scope
@@ -203,6 +205,8 @@ export function NativeChatMessageList({
   })
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const transcript = useNativeChatTranscriptSlots({
+    ...turnRows,
+    hasOlder: hasMore,
     agentName: session.agent,
     transcriptKey,
     readCurrent: session.readCurrent,
@@ -212,10 +216,7 @@ export function NativeChatMessageList({
     typography,
     messages: rows,
     structureMessages,
-    unresolvedRowIds: turnRows.unresolvedRowIds,
     turnKeys,
-    partialTurnKey: turnRows.partialTurnKey,
-    liveTurnKey,
     receipts,
     turnStatuses: tail.turnBars,
     turnDiffs,
@@ -317,6 +318,7 @@ export function NativeChatMessageList({
     loadingEarlier: paging,
     loadEarlier
   })
+  useNativeChatStoppedCutTurn(showOlderHistory && !olderHistory.isAutoLoadEnabled, transcript)
   useNativeChatSelectionHoldsPlace(historyRetention.selecting, catchUp, transcriptScroll.holdPlace)
   const rail = useNativeChatMessageRail({
     scrollRef,
