@@ -59,7 +59,7 @@ export type FileContent = {
   isStale?: boolean
   /** How the loader reached the file, so a binary custom editor can page its bytes from the same host. */
   byteSource?: RuntimeFileReadArgs
-  /** The binary file as it was read, kept where its host may leave the folder unwatched. */
+  /** The image as it was read, kept where its host may leave the folder unwatched. */
   snapshot?: RuntimeFileSnapshot
 }
 

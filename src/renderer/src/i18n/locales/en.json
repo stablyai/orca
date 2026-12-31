@@ -37916,6 +37916,7 @@
   "standaloneTerminal": {
     "open": "Open terminal",
     "startsIn": "Starts in {{path}}",
+    "fileHint": "A terminal can't start in a file",
     "chooseFolder": "Choose folder…",
     "folderDescription": "Choose a host and the folder the terminal starts in.",
     "host": "Host",

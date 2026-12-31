@@ -363,10 +363,12 @@ export function RemoteFileBrowser({
         title={fileHint ? undefined : resolvedPath}
       >
         {fileHint
-          ? t(
-              'auto.components.sidebar.RemoteFileBrowser.fileHint',
-              "Files can't be opened as a project"
-            )
+          ? purpose === 'terminal'
+            ? t('standaloneTerminal.fileHint', "A terminal can't start in a file")
+            : t(
+                'auto.components.sidebar.RemoteFileBrowser.fileHint',
+                "Files can't be opened as a project"
+              )
           : purpose === 'terminal'
             ? t('standaloneTerminal.startsIn', 'Starts in {{path}}', { path: resolvedPath })
             : t(

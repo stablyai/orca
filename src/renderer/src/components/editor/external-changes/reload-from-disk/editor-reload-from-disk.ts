@@ -6,7 +6,10 @@ import { isEditorModelDirty } from '../../save/queue/editor-save-disk-preconditi
 import { isStandaloneTerminalWorkspace } from '@/lib/workspace/standalone-terminal-workspace'
 import { statRuntimeReadTarget } from '@/runtime/files/reads/runtime-file-range-client'
 import { isSameFileSnapshot } from '../../csv/preview/csv-file-content'
-import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
+import {
+  flushEditorFrames,
+  hasEditorFrameFlush
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isPathSpecificMissingFileError } from '../editor-deleted-file-reload'
 import { reconcileDirtyModel, reconcileDirtyModelWithDisk } from './editor-reload-dirty-model'
 import {
@@ -78,7 +81,12 @@ async function reloadChangedViewer(
   )
   const live = changed && !deps.isSuperseded?.() ? stillSameTab(file) : null
   const state = useAppStore.getState()
-  if (!live || isEditorModelDirty(state, decisionTab(state, live))) {
+  if (
+    !live ||
+    // A custom editor may hold an edit that the store can't show.
+    hasEditorFrameFlush(state, live.id) ||
+    isEditorModelDirty(state, decisionTab(state, live))
+  ) {
     return { kind: 'skipped' }
   }
   reloadEditorFileThroughWatcherPath(live)
