@@ -21,7 +21,7 @@ const stubRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-slow-chat-e2e-'))
 const stub = installClaudeStubForGolden(stubRoot)
 
 test.use({
-  orcaAppExtraEnv: { PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}` }
+  launchEnv: { PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}` }
 })
 
 test.afterAll(() => rmSync(stubRoot, { recursive: true, force: true }))
@@ -87,20 +87,22 @@ declare global {
   }
 }
 
-/** From the next load on, keeps what each frame showed: every change of loading sign, every line about
+/** From the next load's first rows on, keeps what each frame showed: every change of loading sign, every line about
  *  a failure, and the largest share of the pane without messages. */
 async function watchChatFromNextLoad(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const seen: Seen = { signs: [], failures: [], mostBlank: 0 }
     window.__slowChatSeen = seen
     let lastSigns = ''
+    let started = false
     const look = (): void => {
       requestAnimationFrame(look)
       const transcript = [
         ...document.querySelectorAll<HTMLElement>('[data-native-chat-scroll]')
       ].find((element) => element.checkVisibility())
       const rows = transcript?.querySelector('[data-native-chat-transcript-column]')
-      if (!transcript || !rows?.textContent) {
+      started ||= Boolean(rows?.textContent)
+      if (!transcript || !started) {
         return
       }
       const view = transcript.getBoundingClientRect()
@@ -116,6 +118,9 @@ async function watchChatFromNextLoad(page: Page): Promise<void> {
         seen.signs.push(signs)
       }
       lastSigns = signs
+      if (!rows?.textContent) {
+        return
+      }
       for (const line of transcript.innerText.match(/.*failed.*/g) ?? []) {
         if (!seen.failures.includes(line)) {
           seen.failures.push(line)
