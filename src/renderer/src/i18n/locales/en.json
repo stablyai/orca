@@ -1277,6 +1277,16 @@
         "insert": "Insert",
         "codeBlock": "Code block",
         "math": "Math"
+      },
+      "page": {
+        "titlePlaceholder": "Untitled page",
+        "starterTodo": "To-do list",
+        "starterTracker": "Project tracker",
+        "starterWeekly": "Weekly update",
+        "starterFeedback": "Feedback tracker",
+        "moreTemplates": "More templates",
+        "templateReadError": "Couldn't read template.",
+        "templatesDescription": "Choose a Markdown template to insert."
       }
     },
     "markdownPreview": {
