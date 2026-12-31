@@ -199,7 +199,8 @@ const CODEX_ACCOUNT_SCALAR_SPEC = {
   workspaceAccountId: isOpt(isNullOrStr)
 } as const
 const CLAUDE_USER_SPEC = { id: isNonEmptyStr, organizationUuid: isStr } as const
-const CLAUDE_LOGIN_ENDS_SPEC = { at: isFiniteNumber, unlessRunAfter: isFiniteNumber } as const
+const CLAUDE_LOGIN_ENDS_SPEC = { at: isFiniteNumber, checkedAt: isFiniteNumber } as const
+const salvageLoginEnds = salvagePersistedRecord(CLAUDE_LOGIN_ENDS_SPEC)
 const CLAUDE_ACCOUNT_SCALAR_SPEC = {
   ...ACCOUNT_BASE_SPEC,
   managedAuthPath: isStr,
@@ -231,7 +232,8 @@ export const salvageLoadedClaudeManagedAccount = salvagePersistedRecord<ClaudeMa
   CLAUDE_ACCOUNT_SCALAR_SPEC,
   {
     claudeUser: salvagePersistedRecord(CLAUDE_USER_SPEC),
-    loginEnds: salvagePersistedRecord(CLAUDE_LOGIN_ENDS_SPEC)
+    // Only a cache: damage drops the field, never the account.
+    loginEnds: (value) => salvageLoginEnds(value) ?? { value: undefined, repaired: true }
   }
 )
 export const DICTATION_TERM_SPEC = {

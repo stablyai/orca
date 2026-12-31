@@ -7,6 +7,7 @@ import {
   isClaudeManagedAccount,
   isCodexManagedAccount,
   salvageLoadedAccountList,
+  salvageLoadedClaudeManagedAccount,
   salvageLoadedCodexManagedAccount
 } from '#shared/settings/desktop-settings-value-checks'
 import { StoreRuntimeState } from '../store-runtime-state'
@@ -209,6 +210,13 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     const listResult = salvageLoadedAccountList(healthyList, salvageLoadedCodexManagedAccount)
     expect(listResult.accounts).toBe(healthyList)
     expect(listResult.repaired).toBe(false)
+
+    // An unreadable login end is only a cache: the account must survive it.
+    for (const loginEnds of [{ at: 'soon' }, 7, null]) {
+      const damaged = [{ ...claudeWithFuture, loginEnds }]
+      const kept = salvageLoadedAccountList(damaged, salvageLoadedClaudeManagedAccount).accounts
+      expect(kept).toEqual([claudeWithFuture])
+    }
 
     settled.settings.codexManagedAccounts = [codexWithFuture]
     settled.settings.claudeManagedAccounts = [claudeWithFuture]

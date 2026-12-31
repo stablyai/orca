@@ -1,63 +1,63 @@
 import { stat } from 'node:fs/promises'
-import { isDeepStrictEqual } from 'node:util'
 import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { ClaudeOAuthCredentialReadResult } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 import type { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { claudeStateFileAsync } from '../sign-in/claude-account-folder'
 
-type LoginEnd = NonNullable<ClaudeManagedAccount['loginEnds']>
-
-// Claude renews at 5 minutes left.
-const RENEWAL_LEAD_MS = 5 * 60_000
-
-/** When neither stored login works any more; undefined when one names no expiry. */
-export function storedClaudeLoginEnd(login: ClaudeOAuthCredentialReadResult): LoginEnd | undefined {
+/** When the stored tokens stop working: 0 with none stored, undefined when one names no expiry. */
+export function storedClaudeLoginEnd(login: ClaudeOAuthCredentialReadResult): number | undefined {
   const access = login.token ? login.accessTokenExpiresAt : 0
   const refresh = login.hasRefreshableCredentials ? login.refreshTokenExpiresAt : 0
-  return access === undefined || refresh === undefined
-    ? undefined
-    : { at: Math.max(access, refresh), unlessRunAfter: access - RENEWAL_LEAD_MS }
+  return access === undefined || refresh === undefined ? undefined : Math.max(access, refresh)
 }
 
-/** Whether the saved facts show a macOS login ended, without asking the Keychain. */
+/** Claude rewrites its state on every run and sign-in, so a later write may mean a new login. */
+async function mayHaveChangedSince(home: string, checkedAt: number): Promise<boolean> {
+  try {
+    return (await stat(await claudeStateFileAsync(home))).mtimeMs > checkedAt
+  } catch {
+    return true
+  }
+}
+
+/** Whether the saved facts prove a macOS login ended, without asking the Keychain. */
 export async function savedClaudeLoginEnded(
   { loginEnds }: ClaudeManagedAccount,
   home: string
 ): Promise<boolean> {
-  if (!loginEnds || loginEnds.at > Date.now()) {
-    return false
-  }
-  try {
-    // Claude rewrites its state on every run, so a later run may have renewed the login.
-    const { mtimeMs } = await stat(await claudeStateFileAsync(home))
-    return mtimeMs <= loginEnds.unlessRunAfter
-  } catch {
-    return false
-  }
+  return (
+    loginEnds !== undefined &&
+    loginEnds.at <= Date.now() &&
+    !(await mayHaveChangedSince(home, loginEnds.checkedAt))
+  )
 }
 
-/** Keeps what a usage read already learned from the Keychain, for lists that must not read it. */
+/** Keeps what a usage read learns from the Keychain, for lists that must not read it. Call before
+ *  the read: a sign-in during it must count as later than the check. */
 export function claudeLoginEndRecorder(
   router: ClaudeProfileRouter | undefined,
   accountId: string | null | undefined
 ): (login: ClaudeOAuthCredentialReadResult) => Promise<void> {
+  const checkedAt = Date.now()
   const saved =
     process.platform === 'darwin' && accountId ? router?.savedAccount(accountId) : undefined
   return async (login) => {
     if (!saved || !router || login.unavailable) {
       return
     }
-    const now = Date.now()
-    const end = storedClaudeLoginEnd(login)
-    const ended = end !== undefined && end.at <= now
-    if (ended && (await savedClaudeLoginEnded(saved, router.accountHome(saved.id)))) {
+    const known = saved.loginEnds
+    // No stored tokens prove nothing: the login may be kept elsewhere.
+    const at = storedClaudeLoginEnd(login) || undefined
+    if (
+      at === known?.at &&
+      (!known || !(await mayHaveChangedSince(router.accountHome(saved.id), known.checkedAt)))
+    ) {
       return
     }
-    // Seen ended now: only a run after this read can have changed that.
-    const loginEnds = ended ? { at: end.at, unlessRunAfter: now } : end
     // A sign-in during the read replaced the record, so this answer is about the old login.
     const index = router.savedAccounts().indexOf(saved)
-    if (index !== -1 && !isDeepStrictEqual(saved.loginEnds, loginEnds)) {
+    if (index !== -1) {
+      const loginEnds = at === undefined ? undefined : { at, checkedAt }
       router.saveAccounts(router.savedAccounts().with(index, { ...saved, loginEnds }))
     }
   }

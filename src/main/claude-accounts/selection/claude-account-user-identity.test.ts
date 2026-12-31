@@ -332,7 +332,7 @@ it('refuses to select a managed account whose access and refresh logins both exp
   expect(settings().activeClaudeManagedAccountId).toBeNull()
 })
 
-it('lists a fully expired login as signed out until its file is renewed', async () => {
+it('lists a fully expired login as signed out, but never a renewed or missing one', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
   const { service, home } = savedAccounts([{}])
   // The second is the list a usage update pushes.
@@ -343,38 +343,55 @@ it('lists a fully expired login as signed out until its file is renewed', async 
   writeExpiredLogin(home('0'), 'a@example.test')
   expect(await needsSignIn()).toEqual([true, true])
 
+  // Claude may keep the login elsewhere, so a missing file proves nothing.
+  rmSync(join(home('0'), '.credentials.json'))
+  expect(await needsSignIn()).toEqual([undefined, undefined])
+
+  writeExpiredLogin(home('0'), 'a@example.test')
+  expect(await needsSignIn()).toEqual([true, true])
   writeLogin(home('0'), 'a@example.test')
   expect(await needsSignIn()).toEqual([undefined, undefined])
 })
 
-it('never calls a macOS login expired once Claude may have renewed it', async () => {
+it('never calls a macOS login expired once Claude ran after the last check', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   const { service, home, router, settings, updateSettings } = savedAccounts([{}])
   writeLogin(home('0'), 'a@example.test')
-  const start = Date.now()
-  const hour = 60 * 60_000
+  const minute = 60_000
+  const start = Date.now() + minute
+  const setNow = (at: number) => vi.useFakeTimers({ toFake: ['Date'], now: at })
+  cleanups.push(() => vi.useRealTimers())
+  const claudeRan = (at: number) =>
+    utimesSync(claudeStateFile(home('0')), new Date(at), new Date(at))
   const login = {
     token: 'access',
     hasRefreshableCredentials: true,
-    accessTokenExpiresAt: start + hour,
-    refreshTokenExpiresAt: start + 2 * hour,
+    accessTokenExpiresAt: start + 480 * minute,
+    refreshTokenExpiresAt: start + 960 * minute,
     source: 'scoped-keychain'
   } as const
   const needsSignIn = async () => (await service.listAccountsAsync()).accounts[0]?.needsSignIn
+  setNow(start)
   await claudeLoginEndRecorder(router, '0')(login)
   expect(await needsSignIn()).toBeUndefined()
-
-  vi.useFakeTimers({ toFake: ['Date'], now: start + 3 * hour })
-  cleanups.push(() => vi.useRealTimers())
+  setNow(start + 1000 * minute)
   expect(await needsSignIn()).toBe(true)
 
-  const ranAt = new Date(start + hour)
-  utimesSync(claudeStateFile(home('0')), ranAt, ranAt)
+  // Signed in again outside Orca long before a renewal was due.
+  claudeRan(start + 60 * minute)
   expect(await needsSignIn()).toBeUndefined()
+
+  // Signed in outside Orca while a check was still reading the old login.
+  const slow = claudeLoginEndRecorder(router, '0')
+  claudeRan(start + 1001 * minute)
+  setNow(start + 1002 * minute)
+  await slow(login)
+  expect(await needsSignIn()).toBeUndefined()
+
   await claudeLoginEndRecorder(router, '0')(login)
   expect(await needsSignIn()).toBe(true)
 
-  // A read of the old login that ends after a new sign-in must not mark the new one.
+  // Signed in through Orca during a check.
   const late = claudeLoginEndRecorder(router, '0')
   const [{ loginEnds: _old, ...signedIn }] = settings().claudeManagedAccounts
   updateSettings({ claudeManagedAccounts: [signedIn] })

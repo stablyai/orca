@@ -77,5 +77,5 @@ export async function accountHoldsNoLogin(home: string): Promise<boolean> {
     credentialsFileConfigDir: home,
     keychainConfigDir: home
   })
-  return !login.unavailable && (storedClaudeLoginEnd(login)?.at ?? Infinity) <= Date.now()
+  return !login.unavailable && (storedClaudeLoginEnd(login) ?? Infinity) <= Date.now()
 }
