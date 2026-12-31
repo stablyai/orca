@@ -26,6 +26,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '#shared/plugins/workers/plugin-host-protocol'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
+import { checkpointDailyUsage } from '../telemetry/daily-usage-rollup'
 
 // Config deletion is best effort, not durable state.
 const GROK_HOOK_CLEANUP_DEADLINE_MS = 2_000
@@ -221,6 +222,7 @@ export function beginDesktopCoreShutdown(
       if (!finalStore) {
         return
       }
+      checkpointDailyUsage(finalStore, { force: true })
       try {
         await finalStore.flushFinalOrThrowAsync()
         await finalStore.freezeWritesAsync()

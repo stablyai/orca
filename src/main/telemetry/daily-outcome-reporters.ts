@@ -1,24 +1,42 @@
 import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
 import { profileStateDatabaseFile } from '#shared/orca-profiles/profile-state-storage-paths'
 import { utcDayIndex } from '#shared/telemetry/telemetry-day'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { isTelemetryEnabled, track } from './client'
 import { isBeforeSharingResumed } from './consent'
+import {
+  checkpointDailyUsage,
+  consumeClaimedUsageDay,
+  prunePersistedUsageDailyThroughDay,
+  readYesterdayUsageDaily
+} from './daily-usage-rollup'
 
 const DAY_MS = 86_400_000
 const READ_DEADLINE_MS = 3_000
 const SAMPLE_RATE = 0.1 as const
 
-type Cursor = 'orchestrationOutcomesDay' | 'automationRunsOutcomesDay'
+type Cursor = 'orchestrationOutcomesDay' | 'automationRunsOutcomesDay' | 'usageDailyDay'
 type ClaimStore = Pick<Store, 'getSettings' | 'updateSettingsAndFlush'>
+type DailyReportOptions = {
+  sampleRate?: number
+  skipClaimWhenEmpty?: boolean
+  deriveExtraUpdates?: (cur: TelemetrySettings, day: number) => Partial<TelemetrySettings>
+}
 
-function dailyReport(store: ClaimStore, field: Cursor) {
+function dailyReport(store: ClaimStore, field: Cursor, options?: DailyReportOptions) {
+  const sampleRate = options?.sampleRate ?? SAMPLE_RATE
+  const skipClaimWhenEmpty = options?.skipClaimWhenEmpty === true
   let attemptedDay: number | undefined
   return async (
     signal: AbortSignal | undefined,
-    read: (usageDay: string, deadline: AbortSignal) => Promise<(() => void) | undefined>,
+    read: (
+      usageDay: string,
+      deadline: AbortSignal,
+      day: number
+    ) => Promise<(() => void) | undefined>,
     lastPrunedAt?: number | null
   ) => {
     const day = utcDayIndex(Date.now()) - 1
@@ -40,12 +58,12 @@ function dailyReport(store: ClaimStore, field: Cursor) {
     }
     attemptedDay = day
     let capture: (() => void) | undefined
-    if (Math.random() < SAMPLE_RATE) {
+    if (sampleRate >= 1 || Math.random() < sampleRate) {
       const timeout = AbortSignal.timeout(READ_DEADLINE_MS)
       const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout
       try {
         capture = await Promise.race([
-          read(usageDay, deadline),
+          read(usageDay, deadline, day),
           new Promise<never>((_, reject) => {
             deadline.addEventListener('abort', () => reject(deadline.reason), { once: true })
           })
@@ -54,6 +72,9 @@ function dailyReport(store: ClaimStore, field: Cursor) {
       } catch {
         return
       }
+    }
+    if (skipClaimWhenEmpty && !capture) {
+      return
     }
     async function claim() {
       let updated = false
@@ -64,7 +85,13 @@ function dailyReport(store: ClaimStore, field: Cursor) {
             shouldUpdate: eligible,
             deriveUpdates: (cur) => {
               updated = true
-              return { telemetry: { ...cur.telemetry!, [field]: day } }
+              return {
+                telemetry: {
+                  ...cur.telemetry!,
+                  ...options?.deriveExtraUpdates?.(cur.telemetry!, day),
+                  [field]: day
+                }
+              }
             }
           }
         )
@@ -128,4 +155,41 @@ export function createAutomationRunsDailyOutcomeReporter(
         ? undefined
         : () => track('automation_runs_daily', { ...payload, sample_rate: SAMPLE_RATE })
     })
+}
+
+export function createDailyUsageReporter(store: ClaimStore) {
+  const report = dailyReport(store, 'usageDailyDay', {
+    sampleRate: 1,
+    skipClaimWhenEmpty: true,
+    deriveExtraUpdates: prunePersistedUsageDailyThroughDay
+  })
+  return (signal?: AbortSignal) =>
+    report(signal, async (_usageDay, _deadline, day) => {
+      const snapshot = readYesterdayUsageDaily(store.getSettings(), day)
+      if (!snapshot) {
+        return undefined
+      }
+      return () => {
+        if (
+          store.getSettings().telemetry?.installId === snapshot.installId &&
+          consumeClaimedUsageDay(snapshot.day, snapshot.installId)
+        ) {
+          track('usage_daily', snapshot.payload)
+        }
+      }
+    })
+}
+
+export function createDesktopDailyTelemetryTick(
+  store: ClaimStore &
+    Pick<Store, 'getProfileStorageDirectory' | 'updateSettings'> & {
+      isWritesFrozen?: () => boolean
+    }
+) {
+  const reportAutomationRuns = createAutomationRunsDailyOutcomeReporter(store)
+  const reportUsageDaily = createDailyUsageReporter(store)
+  return async (signal?: AbortSignal): Promise<void> => {
+    await Promise.allSettled([reportAutomationRuns(signal), reportUsageDaily(signal)])
+    checkpointDailyUsage(store)
+  }
 }

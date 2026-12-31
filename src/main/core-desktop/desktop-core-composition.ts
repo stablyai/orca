@@ -41,7 +41,7 @@ import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/ho
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import {
-  createAutomationRunsDailyOutcomeReporter,
+  createDesktopDailyTelemetryTick,
   createOrchestrationDailyOutcomeReporter
 } from '../telemetry/daily-outcome-reporters'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
@@ -227,9 +227,7 @@ export async function composeDesktopCore(
     allowRemoteHostScheduling: native.isServeMode(),
     // A macOS update closes windows long before will-quit.
     isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay(),
-    onTelemetryTick: native.isServeMode()
-      ? undefined
-      : createAutomationRunsDailyOutcomeReporter(store)
+    onTelemetryTick: native.isServeMode() ? undefined : createDesktopDailyTelemetryTick(store)
   })
   configureRuntimeServices(core, runtime, {
     store,
