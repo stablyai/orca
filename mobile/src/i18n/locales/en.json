@@ -442,6 +442,7 @@
   "app": {
     "mobileOnboarding": {
       "saveChoiceFailed": "Your choice could not be saved. Try again.",
+      "saveChoiceUnconfirmed": "Orca couldn’t confirm that your choice was saved.",
       "notificationSettingsFailed": "Notification settings could not be updated. Try again.",
       "progress": "Onboarding progress",
       "stepProgress": "Step {{step}} of {{total}}"
@@ -1267,6 +1268,7 @@
       "markRead": "Mark as read",
       "markUnread": "Mark as unread",
       "muteNotifications": "Mute notifications",
+      "muteUnconfirmed": "Orca couldn’t confirm that your notification change was saved.",
       "unmuteNotifications": "Unmute notifications",
       "status": "Status",
       "handOff": "Hand off",
@@ -9612,7 +9614,13 @@
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
-      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
+      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
+      "deleteChatsUnavailable": "Orca can't open this bot's chats right now, so nothing was deleted.",
+      "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
+      "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
+      "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
+      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
