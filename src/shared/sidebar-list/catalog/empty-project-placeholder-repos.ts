@@ -16,6 +16,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   filterRepoIds: readonly string[]
   sweepsSleepingMainWorktrees: boolean
   hideDefaultBranchWorkspace: boolean
+  isDefaultBranch?: (worktree: Worktree, repo: Repo) => boolean
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
   hiddenProjects: HiddenProjects
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
@@ -25,6 +26,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
     return new Set()
   }
 
+  const isDefaultBranch = args.isDefaultBranch ?? isDefaultBranchWorkspace
   const listedFilterIds = withoutHiddenFilterRepoIds(args.filterRepoIds, args.hiddenProjects)
   const filterSet = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   let visibleRepoIds: Set<string> | undefined
@@ -51,8 +53,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       (!args.sweepsSleepingMainWorktrees &&
         repoWorktrees.some(
           (worktree) =>
-            worktree.isBare ||
-            (args.hideDefaultBranchWorkspace && isDefaultBranchWorkspace(worktree, repo))
+            worktree.isBare || (args.hideDefaultBranchWorkspace && isDefaultBranch(worktree, repo))
         ))
     ) {
       if (!visibleRepoIds) {

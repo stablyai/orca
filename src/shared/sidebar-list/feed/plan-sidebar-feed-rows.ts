@@ -117,6 +117,7 @@ export function planSidebarFeedRows(
   const retained = new Set(domains.retention?.retainedIds)
   const rankByIdentity = new Map(rankedIdentities.map((identity, rank) => [identity, rank]))
   const factsOf = (worktree: Worktree) => byIdentity.get(getWorktreeHostIdentity(worktree))?.facts
+  const isDefaultBranch = (worktree: Worktree) => factsOf(worktree)?.defaultBranch === true
   const pairedDeviceIdsByEnvironment = feedPairedDeviceIdsByEnvironment(domains)
   const projectWindowScope = extras.projectWindowScope
   const isTabScope = projectWindowScope?.kind === 'tab'
@@ -166,7 +167,7 @@ export function planSidebarFeedRows(
       hostId: (worktree) => feedWorktreeHostId(index, worktree, defaultHostId),
       isOtherClient: (worktree) =>
         isWorkspaceOwnedBySomeoneElse(worktree, pairedDeviceIdsByEnvironment),
-      isDefaultBranch: (worktree) => factsOf(worktree)?.defaultBranch === true,
+      isDefaultBranch,
       isAutomationCreated: (worktree) => factsOf(worktree)?.automationCreated === true,
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
@@ -243,6 +244,8 @@ export function planSidebarFeedRows(
         filterRepoIds: view.filters.filterRepoIds,
         sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
         hideDefaultBranchWorkspace: view.filters.hideDefaultBranchWorkspace,
+        // The row filter's own reader, so a header stands in exactly for the rows it hid.
+        isDefaultBranch,
         hiddenProjects
       })
   const hostScoped = projectWindowScope
