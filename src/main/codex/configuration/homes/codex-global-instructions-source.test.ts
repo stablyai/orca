@@ -219,3 +219,40 @@ it('mirrors AGENTS.override.md from default or custom CODEX_HOME, cleans up remo
   expect(() => lstatSync(join(account, 'AGENTS.override.md'))).toThrow()
   expect(readFileSync(join(ownAccount, 'AGENTS.override.md'), 'utf-8')).toBe('account override\n')
 })
+
+it('does not let the default home AGENTS.override.md hide a custom CODEX_HOME AGENTS.md', () => {
+  const defaultOverride = join(fakeHomeDir, '.codex', 'AGENTS.override.md')
+  const customHome = join(fakeHomeDir, 'custom-agents-only')
+  const account = join(userDataDir, 'mixed-account')
+  const freshAccount = join(userDataDir, 'mixed-fresh-account')
+  const ownAccount = join(userDataDir, 'mixed-own-account')
+  mkdirSync(customHome)
+  mkdirSync(ownAccount)
+  writeFileSync(defaultOverride, 'default override\n')
+  writeFileSync(join(ownAccount, 'AGENTS.override.md'), 'account own override\n')
+
+  // Initial sync mirrors default AGENTS.override.md into account.
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.override.md'), 'utf-8')).toBe('default override\n')
+
+  // Switching to a custom CODEX_HOME with only AGENTS.md must remove the earlier default override mirror
+  // and must not create one on a fresh account, while preserving an account-owned override.
+  writeFileSync(join(customHome, 'AGENTS.md'), 'custom agents\n')
+  vi.stubEnv('CODEX_HOME', customHome)
+  syncSystemCodexResourcesIntoManagedHome(account)
+  syncSystemCodexResourcesIntoManagedHome(freshAccount)
+  syncSystemCodexResourcesIntoManagedHome(ownAccount)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('custom agents\n')
+  expect(() => lstatSync(join(account, 'AGENTS.override.md'))).toThrow()
+  expect(readFileSync(join(freshAccount, 'AGENTS.md'), 'utf-8')).toBe('custom agents\n')
+  expect(() => lstatSync(join(freshAccount, 'AGENTS.override.md'))).toThrow()
+  expect(readFileSync(join(ownAccount, 'AGENTS.override.md'), 'utf-8')).toBe(
+    'account own override\n'
+  )
+
+  // Once the custom home has neither file, both fall back to ~/.codex again.
+  rmSync(join(customHome, 'AGENTS.md'))
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
+  expect(readFileSync(join(account, 'AGENTS.override.md'), 'utf-8')).toBe('default override\n')
+})

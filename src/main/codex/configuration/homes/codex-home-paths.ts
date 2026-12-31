@@ -62,8 +62,14 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
     linkSystemCodexResource(systemHomePath, targetHome, entryName)
   }
+  let baseInstructionsHome: string | null = null
   for (const entryName of CODEX_GLOBAL_INSTRUCTIONS_ENTRIES) {
-    const instructionsHome = resolveGlobalInstructionsHome(systemHomePath, entryName)
+    const fallbackHome =
+      entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY ? baseInstructionsHome : systemHomePath
+    const instructionsHome = resolveGlobalInstructionsHome(systemHomePath, entryName, fallbackHome)
+    if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
+      baseInstructionsHome = instructionsHome
+    }
     if (instructionsHome) {
       linkSystemCodexResource(instructionsHome, targetHome, entryName, {
         recordLink: instructionsHome !== systemHomePath,
@@ -79,7 +85,8 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
 /** Where the user keeps global instructions; null when that cannot be read or told apart from an Orca home. */
 function resolveGlobalInstructionsHome(
   systemHomePath: string,
-  entryName: string = CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+  entryName: string = CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
+  fallbackHome: string | null = systemHomePath
 ): string | null {
   const userHome = getUserCodexHomeOverride()
   if (!userHome) {
@@ -90,7 +97,8 @@ function resolveGlobalInstructionsHome(
   const realFile = resolveLinks(join(userHome, entryName))
   const realSystemFile = resolveLinks(join(systemHomePath, entryName))
   if (realFile.kind !== 'present' || realHome.kind !== 'present') {
-    return realFile.kind === 'absent' ? systemHomePath : null
+    // Codex reads AGENTS.override.md first, so an absent custom override follows AGENTS.md's home.
+    return realFile.kind === 'absent' ? fallbackHome : null
   }
   // The file can itself be a link into an account, so its own folder is checked too.
   const folders = [realHome.value, dirname(realFile.value)]
@@ -272,14 +280,10 @@ function copySystemCodexResourceAsOwnedFallback(
   const isInstructions = isCodexGlobalInstructionsEntry(entryName)
   const isOverride = entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY
   // Renamed into place once marked: a crash that left it unmarked would freeze it as the user's own.
-  // For AGENTS.override.md, create targetPath exclusively so a concurrent file or folder is never replaced or removed.
+  // For AGENTS.override.md, mark first then create targetPath exclusively so neither a crash nor a concurrent file/folder loses ownership or user data.
   const copyPath = isInstructions && !isOverride ? `${targetPath}.orca-copy.tmp` : targetPath
-  let createdCopy = !isOverride
   try {
-    if (isOverride) {
-      copyFileSync(sourcePath, copyPath, constants.COPYFILE_EXCL)
-      createdCopy = true
-    } else {
+    if (!isOverride) {
       removeUnderOwnName(copyPath)
       cpSync(sourcePath, copyPath, {
         recursive: true,
@@ -289,13 +293,15 @@ function copySystemCodexResourceAsOwnedFallback(
         dereference: isInstructions
       })
     }
-    const contents = isInstructions ? readFileSync(copyPath) : undefined
+    const contents = isInstructions ? readFileSync(isOverride ? sourcePath : copyPath) : undefined
     markCopiedResource(managedHomePath, entryName, sourcePath, { contents })
-    if (copyPath !== targetPath) {
+    if (isOverride) {
+      copyFileSync(sourcePath, targetPath, constants.COPYFILE_EXCL)
+    } else if (copyPath !== targetPath) {
       renameFileWithWindowsRetry(copyPath, targetPath)
     }
   } catch (copyError) {
-    if (isOverride && !createdCopy) {
+    if (isOverride) {
       if (!isAlreadyPresentError(copyError)) {
         console.warn(
           '[codex-home] Failed to mirror system Codex resource:',

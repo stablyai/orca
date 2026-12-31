@@ -268,13 +268,43 @@ it('never replaces or deletes an account AGENTS.override.md file or directory th
   delete fsHooks.onBeforeSymlink
   delete fsHooks.homedir
 
-  // 4. If marker write fails after this call created AGENTS.override.md, roll back the unmarked file.
-  const rollbackHome = join(root, 'rollback-unmarked')
-  fsHooks.failMarkerWrite = true
+  // 4. Ownership marker is written BEFORE exclusive copy so a crash or failure never leaves an unmarked file
+  //    or deletes a concurrent account file.
+  const markOrderHome = join(root, 'mark-before-copy')
+  const markOrderMarker = join(markOrderHome, '.orca-resource-copies', 'AGENTS.override.md.json')
+  let markerExistedBeforeCopy = false
+  fsHooks.onBeforeCopyFile = (dest) => {
+    if (dest.endsWith('AGENTS.override.md')) {
+      markerExistedBeforeCopy = existsSync(markOrderMarker)
+      writeFileSync(dest, 'concurrent account file before enospc\n')
+      throw Object.assign(new Error('simulated copy failure'), { code: 'ENOSPC' })
+    }
+  }
   syncCodexGlobalInstructionsIntoManagedHome({
     systemHomePath: systemHome,
-    managedHomePath: rollbackHome
+    managedHomePath: markOrderHome
+  })
+  delete fsHooks.onBeforeCopyFile
+  expect(markerExistedBeforeCopy).toBe(true)
+  expect(readFileSync(join(markOrderHome, 'AGENTS.override.md'), 'utf-8')).toBe(
+    'concurrent account file before enospc\n'
+  )
+
+  // 5. If marker write fails, AGENTS.override.md is never copied at all (no unmarked file created).
+  const markerFailHome = join(root, 'marker-fail-no-copy')
+  let copyCalledAfterMarkerFail = false
+  fsHooks.failMarkerWrite = true
+  fsHooks.onBeforeCopyFile = (dest) => {
+    if (dest.endsWith('AGENTS.override.md')) {
+      copyCalledAfterMarkerFail = true
+    }
+  }
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: markerFailHome
   })
   fsHooks.failMarkerWrite = false
-  expect(existsSync(join(rollbackHome, 'AGENTS.override.md'))).toBe(false)
+  delete fsHooks.onBeforeCopyFile
+  expect(copyCalledAfterMarkerFail).toBe(false)
+  expect(existsSync(join(markerFailHome, 'AGENTS.override.md'))).toBe(false)
 })
