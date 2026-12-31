@@ -59,11 +59,7 @@ export function MobileHomeUsageMeter(props: {
             <Text style={styles.meterValue}>{value}</Text>
           )}
         </View>
-        {reset ? (
-          <Text style={styles.reset} numberOfLines={1}>
-            {reset}
-          </Text>
-        ) : null}
+        {reset ? <Text style={styles.reset}>{reset}</Text> : null}
       </View>
     </View>
   )
