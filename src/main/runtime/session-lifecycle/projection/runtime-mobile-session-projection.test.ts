@@ -135,18 +135,16 @@ it('preserves switched structured chat tab.agent across stale hook status and pr
     activeTabType: 'agent-session' as const,
     tabs: [{ ...switchedTab, agent: 'claude' as const, title: 'Claude Code' }]
   }
-  const retitled = titleStructuredConversationTabs(
-    staleSnapshot,
-    () => null,
-    () => ({ forked: false, agent: 'antigravity' })
-  )
+  const retitle = (snapshot: Parameters<typeof titleStructuredConversationTabs>[0]) =>
+    titleStructuredConversationTabs(
+      snapshot,
+      () => null,
+      () => ({ forked: false, agent: 'antigravity' })
+    )
+  const retitled = retitle(staleSnapshot)
   expect(retitled.tabs[0]).toMatchObject({ agent: 'antigravity', title: 'Antigravity Chat' })
   // Unchanged projection preserves snapshot and tab identity.
-  const unchanged = titleStructuredConversationTabs(
-    retitled,
-    () => null,
-    () => ({ forked: false, agent: 'antigravity' })
-  )
+  const unchanged = retitle(retitled)
   expect(unchanged).toBe(retitled)
   expect(unchanged.tabs[0]).toBe(retitled.tabs[0])
 })
