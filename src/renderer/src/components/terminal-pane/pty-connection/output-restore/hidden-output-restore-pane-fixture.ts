@@ -120,7 +120,7 @@ export function createRemotePane(getMainBufferSnapshot: () => Promise<unknown>) 
     mainSideEffectAuthority: true,
     takeHiddenStartupRendererQueryPendingForForeground: () => null,
     metaAfterConsumingCurrentChars: (meta: unknown) => meta,
-    rendererSequence: { record: vi.fn(), observeRegression: vi.fn() },
+    rendererSequence: { record: vi.fn(), observeRegression: vi.fn(), hasGapBefore: () => false },
     shouldSkipHiddenRendererOutput: () => false,
     schedulePendingStartupCommandDelivery: vi.fn(),
     sendFocusedReattachFocusInAfterReplay: vi.fn()
