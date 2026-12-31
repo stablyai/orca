@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import type { IDisposable, editor } from 'monaco-editor'
 import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 import {
-  keepsEditorDefaultLineEnding,
+  resolveLanguageLineEnding,
   trackNewModelLineEnding
 } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { adoptDiskLineEnding } from '../../model-lifetime/buffer-text/disk-line-ending'
@@ -23,7 +23,7 @@ export function useDiffModelLineEnding(
   lineEnding: EditorLineEnding | null,
   language: string
 ): void {
-  const modelLineEnding = keepsEditorDefaultLineEnding(language) ? null : lineEnding
+  const modelLineEnding = resolveLanguageLineEnding(language) ?? lineEnding
   useEffect(() => {
     if (!modifiedEditor) {
       return

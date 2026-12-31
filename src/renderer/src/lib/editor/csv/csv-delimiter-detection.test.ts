@@ -2,6 +2,21 @@ import { expect, it } from 'vitest'
 import { detectCsvDelimiter } from './csv-delimiter-detection'
 import { parseCsv } from './csv-parse'
 
+it('keeps paired mid-cell quotes around punctuation in a single column', () => {
+  const source = 'Note "a;b"\nOther "c;d"\nLast "e;f"'
+  expect(detectCsvDelimiter('notes.csv', source)).toBe(',')
+})
+
+it.each([';', '\t'])('finds %j after a literal inch mark in the first header cell', (separator) => {
+  const source = `Screen 15"${separator}Qty\nLaptop${separator}3\nMonitor${separator}8`
+  const delimiter = detectCsvDelimiter('inventory.csv', source)
+  expect(parseCsv(source, delimiter).rows).toEqual([
+    ['Screen 15"', 'Qty'],
+    ['Laptop', '3'],
+    ['Monitor', '8']
+  ])
+})
+
 it('keeps a comma in a semicolon CSV header when only semicolons form consistent columns', () => {
   const source = 'Amount, local;Currency\n1000;KRW\n500;JPY\n'
   const delimiter = detectCsvDelimiter('currencies.csv', source)
@@ -11,6 +26,32 @@ it('keeps a comma in a semicolon CSV header when only semicolons form consistent
     ['Amount, local', 'Currency'],
     ['1000', 'KRW'],
     ['500', 'JPY']
+  ])
+})
+
+it('keeps tabs inside a product column when a quoted note contains a semicolon', () => {
+  const source =
+    'Order;Product\tSize;Notes\nA103;Tea\t100 g;"Low; reorder"\nA104;Coffee\t500 g;Ready\n'
+  const delimiter = detectCsvDelimiter('orders.csv', source)
+
+  expect(parseCsv(source, delimiter).rows).toEqual([
+    ['Order', 'Product\tSize', 'Notes'],
+    ['A103', 'Tea\t100 g', 'Low; reorder'],
+    ['A104', 'Coffee\t500 g', 'Ready']
+  ])
+})
+
+it('keeps a tab table when a literal closing quote would swallow the rest of the sample', () => {
+  const source = 'Script (build; test; lint)\tStatus\nprintf "done;"\tOK\nmake test\tOK\n'
+  expect(detectCsvDelimiter('commands.csv', source)).toBe('\t')
+})
+
+it('keeps tab columns when only a quote after a tab protects the last semicolon', () => {
+  const source =
+    'Region;Country;City\tDispatch\nEU;FR;"Paris; center"\tReady\nEU;DE;Berlin\t"Hold; review"\n'
+  expect(parseCsv(source, detectCsvDelimiter('routes.csv', source)).rows[2]).toEqual([
+    'EU;DE;Berlin',
+    'Hold; review'
   ])
 })
 

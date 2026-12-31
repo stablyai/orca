@@ -11,8 +11,9 @@ import { reviewRepositoryOf } from '@/lib/source-control/review/review-owner'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import { compareWorktreeDisplayName } from '#shared/worktree/display-name-order'
+import { derivePRCheckStatus } from '#shared/source-control/checks/pr-check-status'
 import { getParentPrChecksRefreshIdentity } from './parent-pr-checks-rows'
-import type { ParentPrChecksRefreshOutcome } from './parent-pr-checks-row-types'
+import type { ParentPrChecksRefreshOutcome, ParentPrChecksRow } from './parent-pr-checks-row-types'
 
 type FetchHostedReview = (
   repoPath: string,
@@ -37,7 +38,12 @@ type FetchPRChecks = (
   branch?: string,
   headSha?: string,
   prRepo?: GitHubRepositoryIdentity | null,
-  options?: { repoId?: string; repoOwnerExecutionHostId?: string; force?: boolean }
+  options?: {
+    repoId?: string
+    repoOwnerExecutionHostId?: string
+    force?: boolean
+    noCache?: boolean
+  }
 ) => Promise<PRCheckDetail[]>
 
 type ReviewFetchOwner = { repoId: string; repoOwnerExecutionHostId?: string }
@@ -68,6 +74,19 @@ type RunLimitedParentPrChecksRefreshesArgs = {
   fetchPRChecks?: FetchPRChecks
   onOutcome?: (identity: string, outcome: ParentPrChecksRefreshOutcome) => void
 }
+
+type ChangedReviewChecksRead = {
+  contextKey: string
+  repo: Repo
+  branch: string
+  reviewNumber: number
+  headSha: string
+  githubRepository: GitHubRepositoryIdentity | null
+  fetchOwner: ReviewFetchOwner
+  noCache: boolean
+}
+
+const MAX_CONCURRENT_REFRESHES = 3
 
 export function getParentPrChecksRefreshCandidates({
   worktrees,
@@ -103,7 +122,7 @@ export function getParentPrChecksRefreshCandidates({
 
 export async function runLimitedParentPrChecksRefreshes({
   candidates,
-  concurrency = 3,
+  concurrency = MAX_CONCURRENT_REFRESHES,
   force = false,
   fetchHostedReviewForBranch,
   fetchPRChecks,
@@ -133,6 +152,103 @@ export async function runLimitedParentPrChecksRefreshes({
 
   await Promise.all(Array.from({ length: workerCount }, runWorker))
   return outcomes
+}
+
+/** Reads checks again when a review moves to a new head or changes status after its refresh; a failed read is not retried. */
+export function createChangedReviewChecksReader({
+  fetchPRChecks,
+  onReadingChange
+}: {
+  fetchPRChecks: FetchPRChecks
+  onReadingChange: (contextKey: string, isReading: boolean) => void
+}): (
+  rows: readonly ParentPrChecksRow[],
+  refreshOutcomes: ReadonlyMap<string, ParentPrChecksRefreshOutcome>,
+  repos: readonly Repo[]
+) => void {
+  const lastSeen = new Map<
+    string,
+    Pick<ParentPrChecksRow, 'reviewStatus' | 'checks'> & { outcome: ParentPrChecksRefreshOutcome }
+  >()
+  const queued = new Map<string, ChangedReviewChecksRead>()
+  const active = new Set<string>()
+
+  const runRead = async (read: ChangedReviewChecksRead): Promise<void> => {
+    try {
+      await fetchPRChecks(
+        read.repo.path,
+        read.reviewNumber,
+        read.branch,
+        read.headSha,
+        read.githubRepository,
+        { ...read.fetchOwner, noCache: read.noCache }
+      )
+    } catch (error) {
+      console.error('Failed to read checks for the changed review:', error)
+    }
+    active.delete(read.contextKey)
+    if (!queued.has(read.contextKey)) {
+      onReadingChange(read.contextKey, false)
+    }
+    startQueuedReads()
+  }
+
+  const startQueuedReads = (): void => {
+    for (const [contextKey, read] of queued) {
+      if (active.size >= MAX_CONCURRENT_REFRESHES) {
+        return
+      }
+      // The store would answer an overlapping read of this head with the older one.
+      if (!active.has(contextKey)) {
+        queued.delete(contextKey)
+        active.add(contextKey)
+        void runRead(read)
+      }
+    }
+  }
+
+  return (rows, refreshOutcomes, repos) => {
+    for (const row of rows) {
+      const { repo, branch, reviewNumber, headSha, checkDetailsContextKey: contextKey } = row
+      if (row.provider !== 'github' || !repo || !branch || reviewNumber === null || !headSha) {
+        continue
+      }
+      const outcome = refreshOutcomes.get(
+        getParentPrChecksRefreshIdentity(row.worktree, repo, branch)
+      )
+      if (outcome?.kind !== 'found') {
+        continue
+      }
+      const { reviewStatus, checks } = row
+      const previous = lastSeen.get(contextKey)
+      lastSeen.set(contextKey, { outcome, reviewStatus, checks })
+
+      const isNewHead = outcome.review.headSha !== headSha
+      const isNewOutcome = previous?.outcome !== outcome
+      const isFirstRead = isNewHead && !row.checksRead && isNewOutcome
+      const refreshed = isNewHead ? row : { reviewStatus: outcome.review.status, checks: null }
+      const known = previous && (isNewHead || !isNewOutcome) ? previous : refreshed
+      // A checks read also writes the status it derived; the new list already explains that change.
+      const statusChanged =
+        known.reviewStatus !== reviewStatus &&
+        (known.checks === checks || derivePRCheckStatus(checks) !== reviewStatus)
+      if (!isFirstRead && !statusChanged) {
+        continue
+      }
+      queued.set(contextKey, {
+        contextKey,
+        repo,
+        branch,
+        reviewNumber,
+        headSha,
+        githubRepository: row.githubRepository ?? null,
+        fetchOwner: reviewFetchOwner(repos, repo),
+        noCache: !isFirstRead
+      })
+      onReadingChange(contextKey, true)
+    }
+    startQueuedReads()
+  }
 }
 
 async function refreshParentPrChecksCandidate(
