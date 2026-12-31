@@ -2,16 +2,16 @@ import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { getWorktreePathBasenameFromId } from '../worktree/id'
 import { isNonFloatingWindowClaim, type WindowClaim } from './window-claims'
 
-export const MAX_WINDOW_TITLE_ITEMS = 3
-export const MAX_OVERFLOW_TITLE_NAMES_LENGTH = 56
+const MAX_WINDOW_TITLE_ITEMS = 3
+const MAX_OVERFLOW_TITLE_NAMES_LENGTH = 56
 
-export type WindowClaimsTitleParts = {
+type WindowClaimsTitleParts = {
   readonly names: string
   readonly overflowCount: number
   readonly overflowLabel: string | null
 }
 
-export type FormatWindowClaimsTitleOptions = {
+type FormatWindowClaimsTitleOptions = {
   readonly fallbackForClaim?: (claim: WindowClaim) => string | null | undefined
   readonly formatOverflow?: (count: number) => string
 }

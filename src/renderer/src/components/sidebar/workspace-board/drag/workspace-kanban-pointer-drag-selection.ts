@@ -1,5 +1,5 @@
-import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { WorkspaceStatus, Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 /** Qualify by host so dragging one workspace cannot move its same-ID twin on another host. */
 export function resolveWorkspaceKanbanPointerDragSelection(args: {

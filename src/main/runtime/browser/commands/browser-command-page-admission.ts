@@ -74,9 +74,13 @@ export function admitBrowserPageCommands(
             ),
           answer
             ? 'answer'
-            : name === 'browserReload' || name === 'browserGoto'
-              ? 'recover'
-              : 'ordinary',
+            : name === 'browserGoto'
+              ? 'replace'
+              : name === 'browserReload'
+                ? 'recover'
+                : name === 'browserSetCredentials'
+                  ? 'sign-in'
+                  : 'ordinary',
           pageAdmissionSignal(params)
         )
       }

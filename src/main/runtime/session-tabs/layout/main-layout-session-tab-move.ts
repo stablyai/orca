@@ -5,21 +5,21 @@ import type {
   RuntimeMobileSessionTabMoveResult,
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { translateSessionTabMove } from '../../../../shared/workspace-layout/old-client/old-client-method-translation'
-import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LoadedWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { translateSessionTabMove } from '#shared/workspace-layout/old-client/old-client-method-translation'
+import { resolveSessionTabRow } from '#shared/workspace-layout/old-client/old-client-session-tab-rows'
 import {
   projectSessionTabs,
   type ProjectedSessionTabs
-} from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
+} from '#shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type {
   CommandOf,
   LayoutApplyReply
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { isPaneColumnSplitDropNoOp } from '../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import { selectMobileSessionTab } from './mobile-session-tab-selection'
 

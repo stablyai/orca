@@ -11,14 +11,14 @@ import {
   onTabPaneTreeRedraw,
   requestTabPaneTreeRedraw
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
-import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import { isHostAuthoritativeLayout } from '../reconciliation/terminal-live-layout-reconciliation'
 import {
   detachMovedPane,
   reconcileMountedPanesToLayout
 } from '../reconciliation/terminal-pane-frame-reconciliation'
 import { withoutLayoutPersist } from '../persistence/without-layout-persist'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId

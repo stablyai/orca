@@ -1,4 +1,4 @@
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -9,8 +9,8 @@ import {
   LOCAL_ENVIRONMENT
 } from '../hosts/local-environment-selector'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
-import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { hasStructuredSessionMarker } from '#shared/agent-launch/environment/structured-session-marker'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   getBrowserWorktreeSelector,
   normalizeWorktreeSelectorForCaller,

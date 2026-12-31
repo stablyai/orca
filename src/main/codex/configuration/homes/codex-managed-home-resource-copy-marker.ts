@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { CODEX_GLOBAL_INSTRUCTIONS_ENTRY } from './codex-home-path-resolution'
 

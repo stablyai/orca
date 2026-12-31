@@ -4,7 +4,7 @@ import {
   TERMINAL_ORDERED_INPUT_WINDOW,
   terminalOrderedInputControls,
   terminalOrderedInputByteLength
-} from '../../../../src/shared/terminal/input/terminal-ordered-input'
+} from '#shared/terminal/input/terminal-ordered-input'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'

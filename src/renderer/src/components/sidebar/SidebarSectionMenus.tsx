@@ -19,7 +19,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import type { SidebarSection } from '../../../../shared/sidebar-section-order'
+import type { SidebarSection } from '#shared/sidebar-section-order'
 import { isSidebarSectionOffered } from './sidebar-section-visibility'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from './sidebar-section-controls'
 

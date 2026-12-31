@@ -6,7 +6,7 @@ import {
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
   PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
   type PairedDesktopMobileOfferResult
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { noopUnsubscribe } from '../web-storage'

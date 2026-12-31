@@ -14,8 +14,9 @@ import {
   buildFixCommitFailurePrompt,
   hasExpandedCommitFailureDetails,
   summarizeCommitFailure
-} from '../../../../src/shared/source-control/recovery/source-control-commit-failure'
+} from '#shared/source-control/recovery/source-control-commit-failure'
 import type { MobileCommitFailureRecovery } from './mobile-commit-failure-recovery'
+import { offlineRefusal, useActionError } from '../../query/offline-refusal'
 
 type Params = {
   client: RpcClient | null
@@ -37,7 +38,7 @@ export function useMobileCommitFailureRecovery({
   const [launching, setLaunching] = useState(false)
   // Guard synchronously: launching state commits next render, leaving a gap for duplicate taps.
   const inFlightRef = useRef(false)
-  const [launchError, setLaunchError] = useState<string | null>(null)
+  const [launchError, setLaunchError] = useActionError(connState === 'connected')
   // The last launch for this failure found the computer's Orca too old to start an agent from a phone.
   const [hostUpdate, setHostUpdate] = useState(false)
   // Retain prompts for manual paste after launch failure; key by failed commit so a new failure cannot inherit them.
@@ -94,7 +95,7 @@ export function useMobileCommitFailureRecovery({
       return false
     }
     if (!client || connState !== 'connected') {
-      setLaunchError(translate('common.waitingForHost', 'Waiting for host…'))
+      setLaunchError(offlineRefusal())
       setHostUpdate(false)
       triggerError()
       return false

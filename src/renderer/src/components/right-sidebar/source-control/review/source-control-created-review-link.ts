@@ -16,7 +16,7 @@ type HostedReviewLookupLink = Partial<{
   linkedGiteaPR: number
 }>
 
-export type CreatedHostedReviewLink = {
+type CreatedHostedReviewLink = {
   worktree: WorktreeReviewLink
   lookup: HostedReviewLookupLink
 }

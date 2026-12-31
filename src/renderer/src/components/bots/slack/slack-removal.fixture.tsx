@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ConnectorBotSlackState } from '../../../../../shared/connector-bot-slack-contract'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
 import { BotSlackSetupDialog } from './BotSlackSetupDialog'
 import { BotSlackCard } from './BotSlackCard'
 

@@ -2,7 +2,7 @@ import { RELAY_DEFAULT_REGION } from '@orca-cloud/relay-contract/relay-regions'
 import type { RelayDatabase, SqlRow } from '../database/database.js'
 import { REGIONAL_REHOME_ABORT_REPORT_WINDOW_MS } from './regional-rehome/regional-rehome-abort-reason.js'
 
-export type CellInventorySnapshotRow = {
+type CellInventorySnapshotRow = {
   cellId: string
   region: string
   admissionState: string
@@ -13,7 +13,7 @@ export type CellInventorySnapshotRow = {
   heartbeatAgeMs: number | null
 }
 
-export type AssignmentInventorySnapshot = {
+type AssignmentInventorySnapshot = {
   cells: CellInventorySnapshotRow[]
   activityLeases: { total: number; expired: number; requestUnits: number }
   connectionReservations: { outstanding: number; lateArrivalDebt: number }

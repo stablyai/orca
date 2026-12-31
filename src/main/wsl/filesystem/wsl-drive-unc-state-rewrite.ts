@@ -17,7 +17,7 @@ import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import { windowsDrivePathMap } from './rekey-path-map'
 import { collectRewriteRoots, rekeySavedState, type SavedStateRekey } from './saved-state-rekey'
 
-export type WslDriveUncStateScope = {
+type WslDriveUncStateScope = {
   distro: string
   repoIds: readonly string[]
   folderWorkspaceIds: readonly string[]
