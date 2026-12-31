@@ -1,4 +1,5 @@
 import { useCallback, type KeyboardEvent, type MutableRefObject } from 'react'
+import { useAppStore } from '@/store/index'
 import {
   findBrowserAddressBarSuggestionIndex,
   type BrowserAddressBarSuggestion
@@ -67,7 +68,9 @@ export function useBrowserAddressBarKeyDown({
         } else if (
           previewedRow?.docLocation &&
           previewedRow.url === event.currentTarget.value &&
-          selectDocument
+          selectDocument &&
+          // History outlives removed worktrees; the typed path still resolves in this workspace.
+          useAppStore.getState().getKnownWorktreeById(previewedRow.docLocation.worktreeId)
         ) {
           selectDocument(previewedRow)
         } else {
