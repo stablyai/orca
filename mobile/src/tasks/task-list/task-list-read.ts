@@ -24,6 +24,7 @@ import {
   taskTime
 } from '../item-detail/mobile-tasks-item-mapping'
 import { sortLinearIssues } from '../item-detail/mobile-tasks-reviewer-linear'
+import { linearIssueListFailure } from '../providers/task-source-search-reply-schema'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
 import type { GitHubItemsPageResult } from './github-work-item-list-fetch'
 import { initialGitHubStreamPagination } from './task-stream-pagination'
@@ -167,7 +168,7 @@ export async function readTaskListRows(
     const workspaceId = input.selectedLinearWorkspaceId ?? undefined
     const teamIds = linearTeamIdsForHost(input)
     const filter = input.linearFilter
-    const issues = normalizedQuery
+    const collection = normalizedQuery
       ? linearIssueSearchRead.interpret(
           await linearIssueSearchRead.request(client, {
             query: normalizedQuery,
@@ -178,9 +179,20 @@ export async function readTaskListRows(
           })
         )
       : await readLinearIssueList(input, signal)
+    const failure = linearIssueListFailure(collection)
+    if (failure && collection.items.length === 0) {
+      // Nothing was read: reject the read so the cached rows stay as they were while the screen
+      // shows the Linear error and Retry.
+      throw new Error(failure)
+    }
+    const issues = collection.items
     const teams = input.selectedLinearTeamIds
     const filtered = teams.size > 0 ? issues.filter((issue) => teams.has(issue.team.id)) : issues
-    return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask) }
+    return {
+      items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask),
+      // Readable workspaces keep their rows; the unreadable ones stay visible above them.
+      ...(failure ? { notice: failure } : {})
+    }
   }
   if (provider === 'github') {
     const page = await input.fetchGitHubItemsPage(

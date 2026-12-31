@@ -22,6 +22,7 @@ import {
   linearIssueSearchRead
 } from '../../tasks/providers/mobile-task-source-search-operations'
 import { PER_REPO_FETCH_LIMIT } from '#shared/work-items/work-item-pagination'
+import { linearIssueListFailure } from '../../tasks/providers/task-source-search-reply-schema'
 import type { MrStateFilter } from './mobile-composer-source-types'
 
 const GITLAB_PER_PAGE = 50
@@ -79,7 +80,7 @@ export async function searchLinearIssues(
 ): Promise<LinearIssue[]> {
   const link = findLinkInText(query, parseLinearIssueUrlIntent)
   const trimmed = link?.identifier ?? getSmartWorkspaceLinearSearchQuery(query)
-  const found = trimmed
+  const collection = trimmed
     ? linearIssueSearchRead.interpret(
         await linearIssueSearchRead.request(client, {
           query: trimmed,
@@ -94,6 +95,11 @@ export async function searchLinearIssues(
           workspaceId: linearWorkspaceId ?? undefined
         })
       )
+  const failure = linearIssueListFailure(collection)
+  if (failure) {
+    throw new Error(failure)
+  }
+  const found = collection.items
   const issues = link
     ? found.filter((issue) => isSmartWorkspaceLinearIssueIntentMatch(link, issue))
     : found

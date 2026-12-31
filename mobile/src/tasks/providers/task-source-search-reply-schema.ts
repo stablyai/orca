@@ -53,11 +53,38 @@ export const taskGitLabWorkItemListSchema = z.looseObject({
   )
 })
 
-// Linear search returns arrays and list returns items envelopes; both reuse the detail row’s mapping/sort requirements.
+const linearIssueListErrorSchema = z.looseObject({
+  type: itemText('type'),
+  message: itemText('message'),
+  workspaceId: itemText('workspaceId'),
+  workspaceName: itemText('workspaceName')
+})
+
+export type LinearIssueListError = z.output<typeof linearIssueListErrorSchema>
+
+export const LINEAR_ISSUE_LIST_FAILURE_MESSAGE = 'Unable to load Linear issues. Try again.'
+
+// Linear search answers with a bare array; Linear lists answer with an items envelope whose `errors`
+// name the workspaces that could not be read. Keep them both so a failed read is not an empty list.
 export const taskLinearIssueListSchema = z.union([
-  salvagingArray(linearIssueRowSchema),
-  z.looseObject({ items: salvagingArray(linearIssueRowSchema) }).transform((reply) => reply.items)
+  salvagingArray(linearIssueRowSchema).transform((items) => ({
+    items,
+    errors: [] as LinearIssueListError[]
+  })),
+  z
+    .looseObject({
+      items: salvagingArray(linearIssueRowSchema),
+      errors: salvagedOptional('errors', salvagingArray(linearIssueListErrorSchema))
+    })
+    .transform((reply) => ({ items: reply.items, errors: reply.errors ?? [] }))
 ])
+
+/** The message a Linear list read that named failures shows, or null when every workspace answered. */
+export function linearIssueListFailure(reply: {
+  errors: readonly LinearIssueListError[]
+}): string | null {
+  return reply.errors.length > 0 ? LINEAR_ISSUE_LIST_FAILURE_MESSAGE : null
+}
 
 // Preserve null when no work item matches; use the same provider row as lists, whose number supplies GitLab iid params.
 export const taskWorkItemLookupSchema = workItemRow.nullable()
