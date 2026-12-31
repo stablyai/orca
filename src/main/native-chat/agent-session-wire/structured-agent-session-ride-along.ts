@@ -201,13 +201,15 @@ export function structuredAgentSessionRideAlong(
       }
       return {
         ...message,
-        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {}),
+        ...(line
+          ? { beside: { blocks: compose(line.words, standing?.rest).blocks, mail: line.mail } }
+          : {}),
         ...(standing
           ? {
               standing: {
                 text: standing.text,
                 rules: standing.rules,
-                blocks: compose(line?.words ?? sent, standing.rest).blocks
+                blocks: compose(sent, standing.rest).blocks
               }
             }
           : {})
