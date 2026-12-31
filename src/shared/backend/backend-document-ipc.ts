@@ -48,7 +48,6 @@ export const SPEECH_IPC_CHANNELS = [
 ] as const
 
 export const SPEECH_PUSH_CHANNELS = [
-  'speech:audioLimit',
   'speech:ready',
   'speech:partial',
   'speech:final',

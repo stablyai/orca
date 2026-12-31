@@ -4,11 +4,9 @@ import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
 import {
   CLOUD_TRANSCRIPTION_SAMPLE_RATE,
-  MAX_CLOUD_TRANSCRIPTION_SECONDS,
+  MAX_CLOUD_AUDIO_SAMPLES,
   cloudTranscriptionTimeoutMs
 } from '#shared/speech/dictation/dictation-finish-deadlines'
-
-const MAX_CLOUD_AUDIO_SAMPLES = MAX_CLOUD_TRANSCRIPTION_SECONDS * CLOUD_TRANSCRIPTION_SAMPLE_RATE
 
 export type OpenAiTranscriptionResponse = {
   text?: unknown

@@ -1,6 +1,8 @@
 // Cloud uploads are one 16 kHz 16-bit mono WAV, capped at 10 minutes per dictation.
 export const CLOUD_TRANSCRIPTION_SAMPLE_RATE = 16_000
 export const MAX_CLOUD_TRANSCRIPTION_SECONDS = 10 * 60
+export const MAX_CLOUD_AUDIO_SAMPLES =
+  MAX_CLOUD_TRANSCRIPTION_SECONDS * CLOUD_TRANSCRIPTION_SAMPLE_RATE
 const WAV_HEADER_BYTES = 44
 // Room to answer plus the upload time of the WAV at 1 Mbit/s (125 bytes per ms).
 const CLOUD_RESPONSE_ALLOWANCE_MS = 30_000

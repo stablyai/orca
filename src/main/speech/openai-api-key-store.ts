@@ -3,7 +3,6 @@ import {
   credentialFileExists,
   stageCredentialFile
 } from '../credentials/credential-file-io'
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import {
   isElectronSyncEncryptionAvailable,
   sealElectronSyncSecretOrPlaintext,
@@ -85,9 +84,6 @@ export async function saveOpenAiSpeechApiKey(apiKey: string): Promise<void> {
     await ensureOrcaUserDir()
     const sealed = await sealElectronSyncSecretOrPlaintext(trimmed)
     if (sealed.kind === 'plaintext') {
-      if (isDesktopCoreOwnerBackend()) {
-        throw new Error('secrets_unavailable: encryption is unavailable')
-      }
       console.warn(
         '[speech] secret encryption unavailable — storing OpenAI speech key in plaintext'
       )

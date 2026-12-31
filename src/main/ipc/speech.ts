@@ -6,7 +6,12 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { dictationTermsFor } from '#shared/speech/dictation/dictation-dictionary'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
 import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
-import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from '../speech/model-catalog'
+import { MAX_CLOUD_AUDIO_SAMPLES } from '#shared/speech/dictation/dictation-finish-deadlines'
+import {
+  getCatalogModel,
+  SPEECH_MODEL_CATALOG,
+  suggestHostSpeechModel
+} from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
@@ -311,6 +316,9 @@ function registerDictationHandlers(
           if (!sessionReady || runs.get(key) !== run) {
             throw new Error('dictation_canceled')
           }
+          if (getCatalogModel(modelId)?.provider !== 'local') {
+            return { directAudio, cloudSampleLimit: MAX_CLOUD_AUDIO_SAMPLES }
+          }
         } else if (sessionReady) {
           directAudio =
             audioPort !== undefined && getSpeechSttService(store).attachAudioPort(owner, audioPort)
@@ -343,11 +351,7 @@ function registerDictationHandlers(
       if (run && !run.streaming) {
         return false
       }
-      const limit = getSpeechSttService(store).feedAudio(samples, sampleRate, run?.owner ?? key)
-      if (run && limit) {
-        _event.sender.send('speech:audioLimit', { sessionId })
-      }
-      return limit
+      return getSpeechSttService(store).feedAudio(samples, sampleRate, run?.owner ?? key)
     }
   )
 
