@@ -7319,8 +7319,8 @@
             "copyTerminalId": "Terminal-ID kopieren",
             "2cf85a6a55": "Bereichs-ID kopieren",
             "06c2b0f043": "Bereichsgrößen angleichen",
-            "98bccf4fa2": "Terminal nach unten teilen",
-            "20e565d865": "Terminal nach rechts teilen",
+            "98bccf4fa2": "Bereich nach unten teilen",
+            "20e565d865": "Bereich nach rechts teilen",
             "8a7ddb8b8a": "Agentensitzung abzweigen…",
             "0a82b0608c": "Schnellbefehl hinzufügen…",
             "9528a65ef8": "Keine Schnellbefehle",
@@ -7730,8 +7730,8 @@
             "20baa43c05": "Keine",
             "60f958ec75": "Tab anheften",
             "417722e9c2": "Tab lösen",
-            "splitTerminalRight": "Terminal nach rechts teilen",
-            "splitTerminalDown": "Terminal nach unten teilen"
+            "splitTerminalRight": "Bereich nach rechts teilen",
+            "splitTerminalDown": "Bereich nach unten teilen"
           },
           "TabBar": {
             "b1a132357f": "Neuen Tab erstellen",
@@ -19795,8 +19795,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Denkt nach…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Terminal nach unten teilen",
-            "e370fa8c2b": "Terminal nach rechts teilen",
+            "ca2cfbf188": "Bereich nach unten teilen",
+            "e370fa8c2b": "Bereich nach rechts teilen",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Edit",
             "0d93c298a7": "throw src/auth",
@@ -29523,6 +29523,7 @@
       "taskUnavailable": "Orca konnte nicht jedes Repository prüfen. Stelle fehlende Checkouts an ihren ursprünglichen Pfaden wieder her und versuche es erneut."
     },
     "archiveTrust": {
+      "changedKept": "Archivierungsskript nicht ausgeführt: orca.yaml wurde nach deiner Genehmigung geändert. Der Arbeitsbereich wurde behalten. Lösche ihn erneut, um das neue Skript zu prüfen.",
       "deletedApproveTitle": "Archivierungsskript aus {{repo}} genehmigen?",
       "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt wird, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
@@ -30451,7 +30452,7 @@
       "hostRefusal": "Orca auf dem Host-Computer kann diesen Arbeitsbereich nicht öffnen, solange {{distro}} dort offline ist. Entferne den Arbeitsbereich dort aus Orca.",
       "workspaceTitle": "Offline: in {{distro}}",
       "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne den Arbeitsbereich aus Orca (seine Dateien bleiben in WSL) oder öffne ihn in einem WSL-Terminal.",
-      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Workspaces wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Arbeitsbereiche wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
       "restartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um dieses Projekt wieder von Windows aus zu öffnen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "folderWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe diese Ordner-Arbeitsbereiche dann auf seinen Host, oder entferne sie aus Orca.",
       "folderPausedWhy": "Orca öffnet WSL-Ordner nicht mehr von Windows aus, und das Verschieben auf WSL-Hosts ist derzeit pausiert. Du kannst diese Ordner-Arbeitsbereiche aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
@@ -30819,8 +30820,8 @@
       "terminalToggleNativeChat": "Zwischen Chat-Oberfläche und Terminal wechseln",
       "terminalClosePane": "Aktiven Bereich schließen",
       "terminalCopySessionId": "Sitzungs-ID kopieren",
-      "terminalSplitRight": "Terminal nach rechts teilen",
-      "terminalSplitDown": "Terminal nach unten teilen",
+      "terminalSplitRight": "Bereich nach rechts teilen",
+      "terminalSplitDown": "Bereich nach unten teilen",
       "terminalSwitchInputSource": "Eingabequelle / Sprache wechseln (nativ)",
       "newAgentTab": "Neuen Tab für {{agent}} öffnen",
       "tabNewBrowserSplitRight": "Neuer Browser-Tab in rechter Teilung",
