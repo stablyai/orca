@@ -3,10 +3,16 @@
 export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     globalThis.__orcaBrowserAnnotationTargets ||
     (globalThis.__orcaBrowserAnnotationTargets = new Map());
+  const detachedTargets =
+    globalThis.__orcaBrowserAnnotationDetachedTargets ||
+    (globalThis.__orcaBrowserAnnotationDetachedTargets = new Set());
   const liveTargetIds = new Set(markers.map((marker) => marker.targetId));
   if (selectionId) liveTargetIds.add(selectionId);
   markerTargets.forEach((_, id) => {
     if (!liveTargetIds.has(id)) markerTargets.delete(id);
+  });
+  detachedTargets.forEach((id) => {
+    if (!liveTargetIds.has(id)) detachedTargets.delete(id);
   });
 
   const establishesContainingBlock = (style) =>
@@ -125,16 +131,20 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     };
   };
 
-  // Each new multi-select pick is searched once; shadow roots are skipped so a pick never walks the DOM.
+  // Each new pick is searched once; shadow roots are skipped so a pick never walks the DOM.
   const watchMarkerTargets = (state) => {
     const watched = new Set();
     state.markers.forEach((marker) => {
       const id = marker.targetId;
-      if (!id) return;
-      if (marker.kind === 'selection' && !markerTargets.has(id)) {
+      if (!id || detachedTargets.has(id)) return;
+      if (!markerTargets.has(id)) {
         let found = findMarked(document, id);
         if (found.length === 0) found = findMarkedInDescendants(document, id, true);
-        markerTargets.set(id, found.length === 1 ? found[0] : null);
+        if (found.length === 1) {
+          markerTargets.set(id, found[0]);
+        } else if (marker.kind === 'selection') {
+          markerTargets.set(id, null);
+        }
       }
       const element = markerTargets.get(id);
       if (element) watched.add(element);
@@ -165,9 +175,10 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     return right < left || bottom < top ? null : new DOMRect(left, top, right - left, bottom - top);
   };
 
-  // Null hides the badge (scrolled out of its frame or container, or no box); undefined means the
-  // element is gone, so the badge falls back to its captured position.
+  // Null hides the badge (scrolled out of its frame/container, no box, or detached after binding);
+  // undefined means no live element was ever bound, so the badge falls back to its captured position.
   const readMarkerTarget = (state, marker, pass) => {
+    if (marker.targetId && detachedTargets.has(marker.targetId)) return null;
     const target = marker.targetId ? markerTargets.get(marker.targetId) : null;
     if (!target) return undefined;
     const rect = pickerFrameDom.rect(target, document, 'visible', pass.boundsCache);
@@ -181,10 +192,12 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     ) {
       return null;
     }
-    // Release a removed element (or a navigated frame's document) instead of pinning it.
-    markerTargets.set(marker.targetId, null);
+    // Release a removed element (e.g. virtualized list unmount) and hide its badge instead of
+    // falling back to stale rectPage coordinates, which pin it in place on inner-scroll documents.
+    markerTargets.delete(marker.targetId);
+    detachedTargets.add(marker.targetId);
     pass.released = true;
-    return undefined;
+    return null;
   };
 
   // Measure every live target before writing styles so a pass forces at most one layout.
