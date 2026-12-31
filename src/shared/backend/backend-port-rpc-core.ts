@@ -76,8 +76,8 @@ export class BackendPortRpcCore {
     ]
   }
 
-  get isClosed(): boolean {
-    return this.closed
+  get connectionSignal(): AbortSignal {
+    return this.lifetime.signal
   }
 
   get pendingCount(): number {
