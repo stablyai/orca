@@ -183,7 +183,9 @@
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
         "wsl1": "{{distro}} läuft unter WSL 1, das Orca nicht mehr unterstützt. In einem Terminal unter Windows mit folgendem Befehl auf WSL 2 umstellen: {{command}}",
         "notRegistered": "{{distro}} ist keine installierte WSL-Distribution. In einem Terminal unter Windows {{command}} ausführen, um die installierten Distributionen anzuzeigen, oder die Distribution neu installieren und erneut versuchen.",
-        "sshManaged": "In {{distro}} läuft bereits der Orca-Server für „{{server}}“, den dieser Computer über SSH erreicht. Diesen Server zuerst entfernen; der Wechsel zu einem WSL-Host wird noch nicht unterstützt.",
+        "serverManagedOverSsh": "Orca kann in {{distro}} keinen WSL-Host einrichten, solange der Orca-Server dieser Distribution als „{{server}}“ gespeichert ist und von diesem Computer über SSH verwaltet wird. Du findest diesen Server unter Einstellungen → Entfernte Orca-Server. Um stattdessen einen WSL-Host zu verwenden, speichere deine geöffneten Dateien auf diesem Server und schließe seine Terminals und Chat-Tabs. Wähle dann „Stoppen…“ für den Server und füge {{distro}} erneut hinzu. Seine Projekte und Chats bleiben in der Distribution. Tabs und nicht gespeicherter Editortext, die auf diesem Computer für diesen Server gesichert sind, gehen verloren.",
+        "serverPairedByLink": "Orca kann in {{distro}} keinen WSL-Host einrichten, solange der dortige Orca-Server als „{{server}}“ gespeichert ist, den du mit diesem Computer gekoppelt hast. Du findest diesen Server unter Einstellungen → Entfernte Orca-Server.",
+        "serverSavedHere": "Orca kann in {{distro}} keinen WSL-Host einrichten, solange der dortige Orca-Server auf diesem Computer als „{{server}}“ gespeichert ist.",
         "nodeDownload": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen. Prüfe dein Netzwerk oder deinen Proxy oder richte einen Node.js-Spiegelserver ein.",
         "nodeDownloadMirrorTried": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen, auch nicht über deinen Node.js-Spiegelserver. Prüfe dein Netzwerk oder deinen Proxy und die Spiegelserver-Einstellung.",
         "diskFull": "{{distro}} hat nicht genug freien Speicherplatz für Orcas Server. Gib Speicherplatz in {{distro}} frei und versuche es erneut.",
@@ -2124,6 +2126,7 @@
       "updateHost": "Diesen Server aktualisieren, um seine Einstellungen zum Agentenstart zu bearbeiten.",
       "readFailed": "Die Agenteneinstellungen konnten nicht gelesen werden. Die Verbindung zum Host prüfen und erneut versuchen.",
       "saveFailed": "Die Agenteneinstellungen konnten nicht gespeichert werden. Die Verbindung zum Host prüfen und erneut versuchen.",
+      "choiceSaveUnconfirmed": "Orca konnte nicht bestätigen, dass die Auswahl gespeichert wurde.",
       "hostDefaults": "Standardwerte für neue Agenten auf dem ausgewählten Host.",
       "defaultOpensAs": "{{value0}} öffnen als",
       "defaultOpensAsChat": "Chat",
@@ -3710,6 +3713,8 @@
         "valuePlaceholder": "Wert",
         "emptyPlain": "Leer",
         "editValue": "Wert bearbeiten",
+        "windowsPathIgnored": "Linux und macOS ignorieren diesen Windows-Pfad.",
+        "ownFolderInstead": "Agenten verwenden dort normalerweise den eigenen Ordner des Computers oder das in Orca gewählte Konto.",
         "remove": "Umgebungsvariable entfernen",
         "removeShort": "Variable entfernen",
         "importEmpty": "Keine gültigen KEY=VALUE-Paare im .env-Text gefunden.",
@@ -5690,6 +5695,7 @@
         "refreshTaskFailed": "Diese Aufgabe konnte nicht aktualisiert werden. Versuche es erneut.",
         "refreshTaskUnsupported": "Aktualisiere Orca auf diesem Server, um Aufgaben hier zu aktualisieren.",
         "unableToIdentifyItem": "Dieses GitHub-Element konnte nicht identifiziert werden. Öffne es erneut über Aufgaben.",
+        "stillCannotRefresh": "Die Daten von GitHub konnten erneut nicht aktualisiert werden. Der letzte bekannte Status wird angezeigt.",
         "unableToLoadDetails": "Details für dieses GitHub-Element konnten nicht geladen werden."
       },
       "GitLabItemDialog": {
@@ -5786,7 +5792,7 @@
         "6ca6ff404e": "ORCA",
         "520304a067": "Orca-Logo",
         "c1cf168479": "Ausblenden",
-        "00cee697c1": "\"gh auth login\" in einem Terminal ausführen, um das GitHub-Konto zu verbinden.",
+        "00cee697c1": "„gh auth login“ in einem Terminal ausführen, um das GitHub-Konto zu verbinden.",
         "9f96d018b7": "GitHub CLI ist nicht authentifiziert",
         "73e1ad4282": "Orca verwendet die GitHub CLI (gh), um Pull Requests, Issues und Checks anzuzeigen.",
         "5beaef5f9e": "GitHub CLI ist nicht installiert",
@@ -7354,6 +7360,7 @@
             "wslStartRetryHint": "WSL hat zu lange nicht geantwortet. Sobald WSL bereit ist, startet „Erneut versuchen“ dieses Terminal erneut und führt einen noch wartenden Befehl aus.",
             "retryUnavailable": "Die Verbindung konnte noch nicht wiederhergestellt werden. In Kürze erneut versuchen.",
             "ownerUnaskedDaemon": "Ein älterer Terminaldienst führt dieses Terminal möglicherweise noch aus, daher hat Orca keine zweite Kopie gestartet. Orca beenden und erneut öffnen, um zu versuchen, die Verbindung wiederherzustellen.",
+            "ownerSilentDaemon": "Der Terminaldienst antwortet nicht. Dieses Terminal läuft darin möglicherweise noch. Starte den Dienst neu, um Terminals wieder zu nutzen. Ein Neustart beendet deine offenen Terminals und Agenten.",
             "retryStillHeld": "Weiterhin belegt. Orca beenden und erneut öffnen.",
             "retryRunningElsewhere": "Diese Agenten-Sitzung läuft bereits in einem anderen Tab.",
             "hostStoppedIdle": "Dieser Host wurde im Leerlauf gestoppt. Öffne seinen Arbeitsbereich oder starte ein Terminal, um ihn wieder zu starten.",
@@ -11096,9 +11103,6 @@
           "codexConfigSyncBlankSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} leer ist. Das ist normal, solange der Download eines synchronisierten Ordners noch läuft.",
           "codexConfigSyncManagedHomeUnavailable": "Orca konnte die Codex-Dateien dieses Kontos gerade nicht lesen, daher werden die Einstellungen möglicherweise nicht synchronisiert. Dies behebt sich meist von selbst — ein Antiviren- oder Sicherungsprogramm sperrt die Dateien kurzzeitig.",
           "codexConfigSyncUnreadableSource": "Codex verwendet weiterhin die zuletzt synchronisierten Einstellungen, da {{value0}} nicht gelesen werden konnte. Die Berechtigungen dieser Datei prüfen.",
-          "codexLoginLinkPending": "Öffne diesen Link in dem Browser oder Profil, mit dem du dich bei Codex anmelden möchtest.",
-          "codexLoginLinkCopy": "Link kopieren",
-          "codexLoginLinkOpen": "Öffnen",
           "7c5d8a4e1b": "MiniMax-API-Schlüssel wurde nicht gespeichert.",
           "4d2c7b9e83": "MiniMax-API-Schlüssel gespeichert.",
           "f8a4b9d210": "MiniMax-Endpunkt",
@@ -15421,7 +15425,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Smartphone koppeln",
-          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile unter „Computer koppeln“ scannen.",
+          "generateAndScan": "Einen QR-Code generieren und anschließend in Orca Mobile scannen.",
           "step1Title": "Verbindung",
           "step2Title": "Adresse dieses Computers",
           "step2LocalDescription": "Das Smartphone muss diese Adresse über Tailscale oder WLAN erreichen können.",
@@ -15753,7 +15757,7 @@
           "invalidArtifact": "Eine Datei für einen Hintergrundprozess oder ein Panel fehlt oder ist unsicher. Behebe das Problem und lade die Plugins anschließend neu.",
           "consentChanged": "Dieses Plugin wurde während deiner Prüfung geändert. Prüfe es erneut.",
           "installGitMoved": "Das Repository hat sich geändert, nachdem Orca es geprüft hat. Erneut versuchen.",
-          "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork \"id\" in orca-plugin.json so, dass sie nicht mit \"orca-\" beginnt, und setze \"publisher\" auf deinen eigenen Namen."
+          "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork „id“ in orca-plugin.json so, dass sie nicht mit „orca-“ beginnt, und setze „publisher“ auf deinen eigenen Namen."
         },
         "plugins": {
           "search": {
@@ -19397,7 +19401,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
-          "openAppAndScan": "Orca Mobile öffnen, auf <strong>Computer koppeln</strong> tippen und den Code scannen."
+          "scanWithApp": "Orca Mobile öffnen und diesen Code scannen."
         },
         "MobilePage": {
           "e17393c6a3": "Smartphone-Vorschau",
@@ -23943,7 +23947,7 @@
         "forkedFrom": "Abgezweigt von",
         "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
         "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
-        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Unteragent im Hintergrund kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
+        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Unteragent im Hintergrund kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe „agy update“ aus und starte dann einen neuen Chat.",
         "dshSandboxKept": "Dieser Chat wurde mit aktivierter DeepSeek-Harness-Sandbox gespeichert, daher starten Befehle und Dateiänderungen in der Sandbox. Mit Vollzugriff werden Anfragen zur Ausführung außerhalb der Sandbox automatisch genehmigt. Für die Arbeit ohne Sandbox einen neuen Chat starten.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
         "compactionTokens": "{{before}} → {{after}} Tokens",
@@ -26871,7 +26875,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Verfügbare Umgebungsvariablen",
-        "saveFailed": "Die Hook-Einstellungen für {{name}} wurden möglicherweise nicht gespeichert. Prüfe sie und versuche es erneut."
+        "saveFailed": "Die Hook-Einstellungen für {{name}} wurden möglicherweise nicht gespeichert. Prüfe sie und versuche es erneut.",
+        "savedLater": "Ein späteres Speichern in {{name}} hat geklappt. Der Text, der vorher nicht gespeichert werden konnte, lässt sich weiterhin kopieren."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Genehmigen",
@@ -27018,7 +27023,7 @@
           "gitUnknown": "Git-Status konnte nicht gelesen werden",
           "wslStopped": "WSL-Distribution läuft nicht",
           "archiveUnavailable": "Archivieren nicht verfügbar",
-          "archiveScript": "Hat ein Archivierungsskript",
+          "archiveScript": "Hat möglicherweise ein Archivierungsskript",
           "removing": "Wird bereits entfernt",
           "folderWorkspaceSibling": "Ein anderes Repository in diesem Arbeitsbereich wird noch verwendet",
           "waiting": "Wartet",
@@ -27596,6 +27601,7 @@
       }
     },
     "toastFallbacks": {
+      "orcaRestartedMayBeDone": "Orca wurde neu gestartet, bevor es dies bestätigen konnte. Möglicherweise wurde es ausgeführt.",
       "worktreeCreateFailed": "Worktree konnte nicht erstellt werden.",
       "missingBaseBranchHelp": "Erstelle einen ersten Commit (zum Beispiel auf main) oder wähle unter „Erstellen aus“ einen vorhandenen Branch aus und versuche es erneut.",
       "baseBranchLookupFailedTitle": "Basis-Branch konnte nicht ermittelt werden",
@@ -27669,9 +27675,13 @@
         "checkingRelay": "Wird geprüft…",
         "adoptedTitle": "Laufenden Terminaldienst neu starten?",
         "adoptedDescription": "Orca hat sich mit einem bestehenden Terminaldienst verbunden. Ein Neustart beendet alle zugehörigen Terminals und Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
+        "silentDescription": "Der Terminaldienst antwortet nicht. Ein Neustart beendet die Terminals und Agenten, die darin laufen, auch solche ohne geöffneten Tab, sowie alle, die du seit seinem Ausfall geöffnet hast. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen.",
         "killAllSessionsDescription": "Beendet jede Terminalsitzung und ihre Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden.",
-        "restartDescription": "Ein Neustart beendet alles, was in deinen geöffneten Terminals läuft, einschließlich Agenten. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen."
+        "restartDescription": "Ein Neustart beendet alles, was in deinen geöffneten Terminals läuft, einschließlich Agenten. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen.",
+        "restartedOlderServiceKept": "Terminaldienst neu gestartet.",
+        "adoptedOlderKeptDescription": "Ein Neustart beendet deine Terminals und Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren. Ein älterer Terminaldienst bleibt aktiv. Seine Terminals und Agenten laufen weiter, aber Orca kann sie nicht erreichen.",
+        "olderServiceKept": "Ein älterer Terminaldienst bleibt aktiv. Seine Terminals und Agenten laufen weiter, aber Orca kann sie nicht erreichen."
       }
     },
     "sidebar": {
@@ -28665,6 +28675,12 @@
     "antigravityChatToCli": "Chat → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Laufzeit-Hosts sind nicht verfügbar."
+    },
+    "oldFolder": {
+      "title": "Im ursprünglichen Ordner fortsetzen?",
+      "description": "Dieser Chat lief in {{folder}}. Sein Arbeitsbereich ist seitdem möglicherweise auf ein Windows-Laufwerk umgezogen. In dem Fall ändert ein dort gestarteter Agent Dateien, die du in deinem Arbeitsbereich nicht siehst.",
+      "handOff": "Um in deinem Arbeitsbereich weiterzumachen, nutze „{{action}}“.",
+      "confirm": "Im ursprünglichen Ordner fortsetzen"
     }
   },
   "common": {
@@ -28685,6 +28701,13 @@
     "remove": "Entfernen"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}}-Konto entfernt",
+      "removedDetail": "Die Unterhaltung dieses Terminals wurde mit ihm gelöscht.",
+      "unreadable": "Das {{agent}}-Konto konnte nicht gelesen werden",
+      "tryAgain": "Erneut versuchen",
+      "trying": "Neuer Versuch…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca kann Codex nicht sicher mit dem ausgewählten Konto neu starten. Wähle erneut „Neu starten“ oder öffne einen neuen Codex-Bereich.",
       "title": "Codex-Konto gewechselt",
@@ -29573,6 +29596,7 @@
       "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt wird, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
       "inspectionFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar und orca.yaml gültig ist. Versuche es dann erneut.",
+      "unreadableKept": "Archivierungsskript nicht ausgeführt: orca.yaml kann nicht gelesen werden. Der Arbeitsbereich wurde behalten. Korrigiere die Datei oder lösche erneut, um ohne das Skript zu löschen.",
       "saveFailed": "Die Genehmigung für orca.yaml konnte nicht gespeichert werden.",
       "saveFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar ist, und versuche es dann erneut."
     },
@@ -31649,6 +31673,21 @@
       "replaceDetails": "Name, Prompt, Zeitplan und Nachholfrist der Automatisierung werden ersetzt.",
       "discardNamed": "Änderungen an „{{name}}“ gehen verloren.",
       "discardDetails": "Beim Schließen des Editors wird dieser Entwurf gelöscht."
+    },
+    "batch": {
+      "failed": "Konnte nicht geändert werden: {{names}}. {{reason}}",
+      "deleteTitle_one": "{{count}} Automatisierung löschen?",
+      "deleteTitle_other": "{{count}} Automatisierungen löschen?",
+      "deleteDescription": "Löscht auch den Ausführungsverlauf. Arbeitsbereiche bleiben erhalten.",
+      "more": "und {{count}} weitere",
+      "deleteConfirm_one": "{{count}} Automatisierung löschen",
+      "deleteConfirm_other": "{{count}} Automatisierungen löschen",
+      "pause_one": "{{count}} Automatisierung pausieren",
+      "pause_other": "{{count}} Automatisierungen pausieren",
+      "resume_one": "{{count}} Automatisierung fortsetzen",
+      "resume_other": "{{count}} Automatisierungen fortsetzen",
+      "delete_one": "{{count}} Automatisierung löschen…",
+      "delete_other": "{{count}} Automatisierungen löschen…"
     }
   },
   "codeHost": {
@@ -34541,7 +34580,8 @@
       "picked": "{{count}} ausgewählt",
       "filter": "Bots filtern",
       "pickTwo": "Wähle mindestens 2 Bots aus",
-      "sameComputer": "Bots in einer Gruppe müssen auf demselben Computer sein.",
+      "changeOnGroupComputer": "Um Bots hinzuzufügen oder zu entfernen, die nicht auf {{host}} sind, öffne diese Gruppe dort in Orca.",
+      "notChangeableHere": "Bots, die nicht auf dem Computer der Gruppe sind, können von hier aus nicht geändert werden.",
       "pairedComputersOnly": "Du kannst einer Gruppe nur Bots von gekoppelten Computern hinzufügen.",
       "relayedWslUnsupported": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "needsLocalBot": "Diese Gruppe braucht mindestens einen Bot auf diesem Computer.",
@@ -35269,7 +35309,13 @@
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt.",
       "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten.",
       "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
-      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
+      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar.",
+      "deleteChatsUnavailable": "Orca kann die Chats dieses Bots gerade nicht öffnen. Es wurde nichts gelöscht.",
+      "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
+      "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
+      "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
@@ -37179,7 +37225,9 @@
     },
     "looseFilesAcrossDrives": "Orca konnte einige Dateien außerhalb von Git nicht laufwerksübergreifend verknüpfen. Öffne sie im Projektordner oder erstelle einen Arbeitsbereich auf demselben Laufwerk wie das Projekt.",
     "looseFilesUnavailable": "Orca konnte einige Dateien außerhalb von Git nicht mit diesem Arbeitsbereich verknüpfen. Öffne sie im Projektordner.",
-    "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Arbeitsbereichs liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Arbeitsbereichsordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut."
+    "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Arbeitsbereichs liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Arbeitsbereichsordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut.",
+    "wslHomeUnreadable": "Der Home-Ordner der WSL-Distribution {{distro}}, in den neue Worktrees dieses Projekts kommen, konnte nicht gelesen werden. Versuche es erneut oder gib in den Projekteinstellungen unter „Worktree-Speicherort“ einen relativen Pfad wie ../worktrees an.",
+    "wslHomeUnreadableRetry": "Der Home-Ordner der WSL-Distribution {{distro}}, in den neue Worktrees dieses Projekts kommen, konnte nicht gelesen werden. Versuche es erneut."
   },
   "orchestration": {
     "progressNote": {

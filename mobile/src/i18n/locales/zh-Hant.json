@@ -122,7 +122,8 @@
     },
     "resume": {
       "hostConnectionChanged": "主機連線已變更。請再次嘗試繼續討論串。",
-      "metadataFailed": "無法載入工作區中繼資料。"
+      "metadataFailed": "無法載入工作區中繼資料。",
+      "oldFolder": "此對話串曾在 {{folder}} 中執行，其工作區之後可能已移動。若要繼續，請使用電腦上的 Orca。"
     },
     "interrupted": {
       "failed": "無法恢復已中斷的聊天。",
@@ -168,6 +169,7 @@
       "notificationSettingsFailed": "無法更新通知設定，請重試。",
       "progress": "入門導覽進度",
       "saveChoiceFailed": "無法儲存你的選擇，請重試。",
+      "saveChoiceUnconfirmed": "Orca 無法確認你的選擇是否已儲存。",
       "stepProgress": "第 {{step}} 步，共 {{total}} 步"
     },
     "notifications": {
@@ -3403,7 +3405,7 @@
       "nothingWasWaiting": "截至 {{time}}，沒有等待你處理的事項",
       "moreInSessions": "「討論串」中還有 {{count}} 個",
       "ask": {
-        "plan": "計畫等待你審閱",
+        "plan": "計畫等待你審查",
         "runProgram": "想執行 {{program}}",
         "runCommand": "想執行指令",
         "browser": "想使用瀏覽器",
@@ -3415,10 +3417,21 @@
         "openSite": "想開啟 {{site}}",
         "useTool": "想使用 {{tool}}"
       },
-      "moreWaiting": "還有 {{count}} 個在等你"
+      "moreWaiting": "還有 {{count}} 個在等你",
+      "previousAsk": "上一個需要你的項目",
+      "nextAsk": "下一個需要你的項目",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新增"
+    },
+    "beside": {
+      "opensFullScreen": "這會以全螢幕開啟",
+      "nothingOpen": "沒有開啟的項目",
+      "pickFromList": "從清單中選擇一項，在這裡開啟。",
+      "foldList": "收起清單",
+      "allClear": "全部處理完了。接下來呢？",
+      "whatsNext": "接下來呢？"
     }
   },
   "hooks": {
@@ -3609,6 +3622,7 @@
       "markRead": "標記為已讀",
       "markUnread": "標記為未讀",
       "muteNotifications": "將通知靜音",
+      "muteUnconfirmed": "Orca 無法確認你的通知變更是否已儲存。",
       "unmuteNotifications": "取消通知靜音",
       "status": "狀態",
       "handOff": "交接",
@@ -3729,6 +3743,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
+      "archiveUnreadable": "封存指令碼未執行：無法讀取 orca.yaml。工作區已保留。請修正檔案，或再次刪除以在不執行指令碼的情況下刪除。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
       "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
       "archiveScriptChanged": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。"
@@ -4283,6 +4298,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} 帳戶已移除",
+      "removedDetail": "此終端機的對話已隨之刪除。",
+      "unreadable": "無法讀取 {{agent}} 帳戶",
+      "tryAgain": "再試一次"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "收起鍵盤",
       "sendKey": "傳送 {{label}}",
@@ -4630,7 +4651,8 @@
       "sourceControl": "原始碼控制",
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目"
+      "items": "項目",
+      "tabsAndFiles": "分頁與檔案"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史記錄",
@@ -5683,6 +5705,10 @@
       "confirmMessage": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。",
       "abortRebase": "中止重定基底",
       "aborting": "正在中止…"
+    },
+    "forcePushConfirm": {
+      "title": "要強制推送 {{branch}} 嗎？",
+      "message": "這會用你的提交取代遠端上的該分支，其他人推送到那裡的提交可能會遺失。"
     },
     "content": {
       "cancelGeneration": "取消產生提交訊息",
@@ -9056,7 +9082,7 @@
       "outfitTie": "領帶",
       "outfitDetective": "偵探",
       "outfitHardHat": "安全帽",
-      "outfitReviewer": "審閱者",
+      "outfitReviewer": "審查者",
       "outfitNightShift": "夜班",
       "outfitArtist": "藝術家",
       "outfitScientist": "科學家",
@@ -9638,7 +9664,13 @@
       "groupRemoteUnreachableRetry": "無法連線到 {{host}}。{{detail}} 重新發布即可重試。",
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。它需要 {{permission}}。",
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少一項權限。它需要 {{permission}}。",
-      "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 需要的權限。"
+      "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 需要的權限。",
+      "deleteChatsUnavailable": "Orca 目前無法開啟這個機器人的聊天，因此沒有刪除任何內容。",
+      "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的 worker 在執行。請先停止它，再刪除機器人。",
+      "deleteSharedWorkspace": "另一個機器人正在使用這個機器人的工作區，因此無法刪除。",
+      "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteUnfinished": "這個機器人的其中一個聊天無法刪除。請再次刪除機器人以完成。"
     },
     "automations": {
       "couldNotFinish": "無法完成",
@@ -10900,6 +10932,15 @@
   },
   "whatsNew": {
     "title": "新功能",
-    "page": "第 {{number}} 頁，共 {{count}} 頁"
+    "page": "第 {{number}} 頁，共 {{count}} 頁",
+    "threads": {
+      "listTitle": "討論串現已登上手機",
+      "listBody": "所有電腦上的聊天都在同一份清單，需要你的排在最前面。",
+      "doneTitle": "處理完就滑走",
+      "doneBody": "向左滑動討論串，即可標記為完成並關閉其分頁。用這一則試試。",
+      "snoozeTitle": "延後，稍後再看",
+      "snoozeBody": "它會在你選的時間回來，需要你時會提前回來。",
+      "open": "開啟討論串"
+    }
   }
 }

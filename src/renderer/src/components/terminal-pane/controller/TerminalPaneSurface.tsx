@@ -20,6 +20,7 @@ import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/T
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
 import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
 import { TerminalLinkTooltip } from '../links/TerminalLinkTooltip'
+import { TerminalAccountRefusalPortals } from '../account-refusal/TerminalAccountRefusalPortals'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 // oxfmt-ignore
@@ -240,6 +241,13 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
             />
           </Fragment>
         ))}
+      <TerminalAccountRefusalPortals
+        paneHost={groups.paneHost}
+        errors={groups.errors}
+        appearance={groups.appearance}
+        activeView={groups.activeView}
+        ptyCallbacks={groups.ptyCallbacks}
+      />
       <TerminalPaneLazyOverlays
         tabSurface={groups.tabSurface}
         paneHost={groups.paneHost}

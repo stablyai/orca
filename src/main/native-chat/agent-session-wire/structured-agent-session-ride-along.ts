@@ -11,8 +11,10 @@ import {
 import {
   agentSessionSendCarriesStoppedHistory,
   agentSessionSendDeliversStoppedHistory,
-  isPromptCommand
+  isPromptCommand,
+  messageWords
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
@@ -98,7 +100,7 @@ export function structuredAgentSessionRideAlong(
         record &&
         link &&
         scope.kind === 'thread' &&
-        sendDeliversReplacementCatchUp(ctx.sessionId, submission, body)
+        sendDeliversReplacementCatchUp(record, submission, body)
       ) {
         replacementTarget = {
           linkId: link.linkId,
@@ -201,13 +203,15 @@ export function structuredAgentSessionRideAlong(
       }
       return {
         ...message,
-        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {}),
+        ...(line
+          ? { beside: { blocks: compose(line.words, standing?.rest).blocks, mail: line.mail } }
+          : {}),
         ...(standing
           ? {
               standing: {
                 text: standing.text,
                 rules: standing.rules,
-                blocks: compose(line?.words ?? sent, standing.rest).blocks
+                blocks: compose(sent, standing.rest).blocks
               }
             }
           : {})
@@ -266,12 +270,25 @@ export function structuredAgentSessionRideAlong(
   }
 }
 
+/** agy runs a slash command anywhere in a prompt; a bare `/compact` has no words to answer. */
+function slashWordsTakeCatchUp(
+  { provider }: Pick<AgentSessionRecord, 'provider'>,
+  body: AgentJournalMessageItem
+): boolean {
+  return (
+    provider === 'antigravity' &&
+    body.command === undefined &&
+    body.sentAs === undefined &&
+    messageWords(body).trim() !== '/compact'
+  )
+}
+
 function sendDeliversReplacementCatchUp(
-  sessionId: string,
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): boolean {
-  if (isPromptCommand(body)) {
+  if (isPromptCommand(body) && !slashWordsTakeCatchUp(record, body)) {
     return false
   }
   return (
@@ -280,7 +297,7 @@ function sendDeliversReplacementCatchUp(
       submission.origin === 'host' ||
       (submission.origin === undefined &&
         submission.source === undefined &&
-        isBotGroupMemberSession(sessionId)) ||
+        isBotGroupMemberSession(record.sessionId)) ||
       submission.source?.kind === 'user' ||
       submission.queuedMessageId !== undefined)
   )

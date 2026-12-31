@@ -357,6 +357,22 @@ export async function replyLarkNote(
     .catch(() => undefined)
 }
 
+/** A note in a group that only one person sees. Where Lark takes none (a topic group), nobody is told.
+ *  False when it is worth trying again. */
+export async function showLarkPrivateNote(
+  client: LarkRestClient | null | undefined,
+  chatId: string,
+  openId: string,
+  text: string
+): Promise<boolean> {
+  return (
+    (await client?.sendPrivateCard({ chatId, openId, card: buildNoteCard(text) }).then(
+      () => true,
+      (error: unknown) => error instanceof LarkApiError && error.lasting
+    )) ?? false
+  )
+}
+
 /** Best effort: a notice that cannot be posted is dropped; true when it was posted. */
 export async function replyLarkText(
   client: LarkRestClient | null | undefined,

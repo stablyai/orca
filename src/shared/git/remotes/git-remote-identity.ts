@@ -174,7 +174,13 @@ const sshOver443Hosts = new Set(['ssh.github.com', 'altssh.gitlab.com', 'altssh.
 // Public SSH aliases identify the forge's default web endpoint only.
 function cloneAliasKey(url: string, key: string): string | null {
   if (httpScheme(url)) {
-    return normalizeGitRemoteUrl(url, { keepPort: true })
+    // Why: www.github.com and www.bitbucket.org serve the same repositories; clone accepts both spellings.
+    return (
+      normalizeGitRemoteUrl(url, { keepPort: true })?.replace(
+        /^www\.(?=(?:github\.com|bitbucket\.org)\/)/,
+        ''
+      ) ?? null
+    )
   }
   const ssh = /^(?:ssh|git\+ssh|ssh\+git):\/\//i.test(url.trim())
     ? new URL(url.trim())

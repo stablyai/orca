@@ -105,7 +105,7 @@ export function MobileBotPanelHeader(props: {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  bar: { backgroundColor: colors.sheetSurface },
+  bar: { backgroundColor: colors.panelPage },
   // NavBar's accessory slot already pads bottom by spacing.sm.
   segmented: { marginHorizontal: layout.groupInset, marginTop: spacing.sm }
 }))

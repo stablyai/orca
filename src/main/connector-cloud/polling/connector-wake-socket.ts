@@ -11,8 +11,10 @@ import {
   connectorWakeCloseAction,
   type ConnectorWakeCloseAction
 } from '../../../../cloud/packages/connector-contract/src/wake-messages'
+import { parseRetryAfterHeaderMs } from '#shared/network/retry-after-header'
 import { createRoutedWebSocketAgentSelector } from '../../network/websocket-proxy-route'
 
+const MAX_RETRY_AFTER_MS = 5 * 60_000
 const HANDSHAKE_TIMEOUT_MS = 15_000
 const KEEPALIVE_ACK_TIMEOUT_MS = 10_000
 // An ack deadline this late ran after the process was held back (App Nap, sleep, a busy main thread).
@@ -22,7 +24,7 @@ const STALLED_DEADLINE_MS = KEEPALIVE_ACK_TIMEOUT_MS + 1_000
 export type ConnectorWakeSocketEnd = {
   opened: boolean
   action: ConnectorWakeCloseAction
-  /** A 503's Retry-After, before the upgrade. */
+  /** A 503's Retry-After, before the upgrade, 5 minutes at most. */
   retryAfterMs: number | null
   code: number | null
 }
@@ -39,7 +41,7 @@ export type ConnectorWakeSocketLike = Pick<
     event: 'unexpected-response',
     listener: (
       request: unknown,
-      response: { statusCode?: number; headers: Record<string, unknown> }
+      response: { statusCode?: number; headers: { 'retry-after'?: string } }
     ) => void
   ): unknown
 }
@@ -67,11 +69,6 @@ type ConnectorWakeSocketHandlers = {
   sharesChanged(): void
   /** Called once. */
   ended(end: ConnectorWakeSocketEnd): void
-}
-
-function retryAfterMs(header: unknown): number | null {
-  const seconds = Number(Array.isArray(header) ? header[0] : header)
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : null
 }
 
 /** Opens one socket; `close()` ends it without calling `ended`. */
@@ -151,7 +148,10 @@ export function openConnectorWakeSocket(
   })
   socket.on('unexpected-response', (_request, response) => {
     const status = response.statusCode ?? 0
-    preUpgrade = { status, retryAfterMs: retryAfterMs(response.headers['retry-after']) }
+    preUpgrade = {
+      status,
+      retryAfterMs: parseRetryAfterHeaderMs(response.headers['retry-after'], MAX_RETRY_AFTER_MS)
+    }
     socket.terminate()
   })
   socket.on('error', () => {
