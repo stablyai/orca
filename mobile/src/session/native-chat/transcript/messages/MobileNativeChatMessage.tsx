@@ -19,6 +19,7 @@ import { mobileNativeChatBotCardRow } from '../bot-cards/mobile-native-chat-bot-
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
+import { MobileNativeChatQuoteSwipe } from '../message-actions/MobileNativeChatQuoteSwipe'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
@@ -306,6 +307,9 @@ function MobileNativeChatMessageImpl({
       ) : null}
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
+        {message.role === 'assistant' && !agentFrom && drawnProse.some(Chat.isTextBlock) ? (
+          <MobileNativeChatQuoteSwipe message={message} />
+        ) : null}
         <Marks.MobileNativeChatConnectorMarks
           message={message}
           tagged={!agentFrom}
