@@ -376,6 +376,24 @@ function observePlainRun(t: Awaited<ReturnType<typeof setup>>, run: AutomationRu
   return observeAutomationChatRun(runtime, run, signal, false, { automation: makeAutomation() })
 }
 
+async function restartApp(t: Awaited<ReturnType<typeof setup>>) {
+  await t.rig.crashRestartHostFromDisk()
+  await t.rig.host.reconcileRestartLeases()
+  await t.rig.host.tabs.setSessionTabVisibility(SESSION, true)
+}
+
+const watchRun = (
+  t: Awaited<ReturnType<typeof setup>>,
+  kind: 'bot run' | 'plain chat',
+  run: AutomationRun
+): Promise<unknown> =>
+  kind === 'plain chat'
+    ? observePlainRun(t, run)
+    : watchBotTurnEnds(t.rig.host, {
+        waitForBackgroundWork: true,
+        followsLimit: t.rig.host
+      }).next({ ...t.send })
+
 it.each(
   (['bot run', 'plain chat'] as const).flatMap((kind) =>
     (['nothing', 'a restart before it', 'a restart after it', 'a message after it'] as const).map(
@@ -385,18 +403,8 @@ it.each(
 )('ends the wait of a %s for good when its chat is cleared (with %s)', async (kind, also) => {
   const run = makeAutomationRun({ chatSessionId: SESSION })
   const t = await setup(0, undefined, kind === 'plain chat' ? { asPlainRun: run } : {})
-  const restart = async () => {
-    await t.rig.crashRestartHostFromDisk()
-    await t.rig.host.reconcileRestartLeases()
-    await t.rig.host.tabs.setSessionTabVisibility(SESSION, true)
-  }
-  const watch = (): Promise<unknown> =>
-    kind === 'plain chat'
-      ? observePlainRun(t, run)
-      : watchBotTurnEnds(t.rig.host, {
-          waitForBackgroundWork: true,
-          followsLimit: t.rig.host
-        }).next({ ...t.send })
+  const restart = () => restartApp(t)
+  const watch = () => watchRun(t, kind, run)
   const failed = kind === 'plain chat' ? { status: 'dispatch_failed' } : { outcome: 'failure' }
   const endsFailed = (end: Promise<unknown>) =>
     eventually(async () => expect(await settledOrOpen(end)).toMatchObject(failed))
@@ -432,6 +440,78 @@ it.each(
     await t.rig.dispose()
   }
 })
+
+it.each(
+  (['bot run', 'plain chat'] as const).flatMap((kind) =>
+    (['nothing', 'a restart before it', 'a restart after it'] as const).map(
+      (also) => [kind, also] as const
+    )
+  )
+)('ends the wait of a %s when its prompt is rewound (with %s)', async (kind, also) => {
+  const run = makeAutomationRun({ chatSessionId: SESSION })
+  const t = await setup(0, undefined, { asPlainRun: run, rewinds: true })
+  try {
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    await t.host.usageLimitContinue.tick()
+    if (also === 'a restart before it') {
+      await restartApp(t)
+    }
+    const checks = trackDispositionChecks(t.rig.host)
+    let end = watchRun(t, kind, run)
+    expect(await checks.awaitOpen(end)).toBe('open')
+    const { journal } = await t.rig.host.conversation(SESSION)
+    const fields = {
+      itemId: agentJournalSubmissionKey(t.id),
+      expectedEpoch: journal.cursor().epoch
+    }
+    const envelope = {
+      ...t.rig.envelope(fields, 'agentSession.rewind', hostTestOperationId()),
+      expectedRuntimeFence: t.fence()
+    }
+    expect(
+      await t.rig.host.mutations.rewind(QUEUED_RIG_CALLER, { envelope, ...fields })
+    ).toMatchObject({ ok: true })
+    if (also === 'a restart after it') {
+      await restartApp(t)
+      end = watchRun(t, kind, run)
+    }
+    await eventually(async () =>
+      expect(await settledOrOpen(end)).toMatchObject(
+        kind === 'plain chat' ? { status: 'dispatch_failed' } : { unavailable: 'unattributed' }
+      )
+    )
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+  }
+})
+
+it.each(['bot run', 'plain chat'] as const)(
+  'keeps a %s open while its accepted prompt has no turn yet, also after a restart',
+  async (kind) => {
+    const run = makeAutomationRun({ chatSessionId: SESSION })
+    const t = await setup(0, undefined, { asPlainRun: run })
+    try {
+      await t.rig.settleAccepted(t.id, 'a')
+      const staysOpen = async () => {
+        const removed = vi.spyOn(
+          (await t.rig.host.conversation(SESSION)).journal.reads,
+          'presentationRemoved'
+        )
+        const end = watchRun(t, kind, run)
+        await eventually(() => expect(removed).toHaveBeenCalled())
+        expect(await removed.mock.results[0]!.value).toBe(false)
+        expect(await settledOrOpen(end)).toBe('open')
+      }
+      await staysOpen()
+      await restartApp(t)
+      await staysOpen()
+    } finally {
+      setStructuredAgentSessionHost(null)
+      await t.rig.dispose()
+    }
+  }
+)
 
 it('still continues a limit that a chat hits after it was cleared', async () => {
   const t = await setup(0)

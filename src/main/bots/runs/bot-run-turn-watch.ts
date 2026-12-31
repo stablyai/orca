@@ -30,6 +30,7 @@ import {
 } from './bot-run-background-work'
 import {
   createLimitFollower,
+  sendTakenBack,
   type LimitContinuationHost,
   type LimitFollowKind
 } from '../../automations/observation/limit-continuation'
@@ -142,6 +143,10 @@ async function readRunTurn(
     return unavailable('shared')
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
+  const turn = 'turn' in placed && placed.turn
+  if (!turn && (await sendTakenBack(host, observed.journal, send.clientMessageId))) {
+    return unavailable('unattributed')
+  }
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':

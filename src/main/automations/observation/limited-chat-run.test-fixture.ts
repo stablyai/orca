@@ -129,6 +129,8 @@ export async function setup(
     pick?: () => number
     asRun?: AutomationRun
     asPlainRun?: AutomationRun
+    /** Codex, whose rewind this rig can carry out. */
+    rewinds?: true
   }
 ) {
   let n = 0
@@ -136,11 +138,13 @@ export async function setup(
   const homes = ['/A', '/B', '/C']
   const picked = () => options?.pick?.() ?? -1
   const home = () => ({
-    variable: 'CLAUDE_CONFIG_DIR' as const,
+    variable: options?.rewinds ? ('CODEX_HOME' as const) : ('CLAUDE_CONFIG_DIR' as const),
     path: homes[picked() >= 0 ? picked() : n]
   })
   const rig = await createQueuedMessageTestRig({
-    agent: 'claude',
+    ...(options?.rewinds
+      ? { rewind: async () => ({ ok: true as const }) }
+      : { agent: 'claude' as const }),
     restartable: true,
     attach: { accountHome: home() },
     acquiredAccountHome: home,

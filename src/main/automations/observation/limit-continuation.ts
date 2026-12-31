@@ -1,6 +1,7 @@
 import { track } from '../../telemetry/client'
 import { toAutomaticSwitchTelemetryProvider } from '../../telemetry/automatic-account-switch-telemetry'
-import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type * as Journal from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 export type LimitContinuationHost = Pick<
@@ -23,7 +24,7 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
     after: async (
       failedTurn: string | undefined,
       sentAs: string
-    ): Promise<AgentJournalSubmission | 'waiting' | null> => {
+    ): Promise<Journal.AgentJournalSubmission | 'waiting' | null> => {
       if (failedTurn && !turns.includes(failedTurn)) {
         turns.push(failedTurn)
       }
@@ -45,6 +46,17 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
       return sent && sent.clientMessageId !== sentAs ? sent : owed === 'pending' ? 'waiting' : null
     }
   }
+}
+
+/** Whether a rewind took this accepted send out of the chat, so no turn will come for it. */
+export async function sendTakenBack(
+  host: Pick<LimitContinuationHost, 'journalReads'>,
+  { sessionId, submissions }: Journal.AgentJournalSnapshot,
+  id: string
+): Promise<boolean> {
+  const sent = submissions.findLast((s) => s.queuedMessageId === id || s.clientMessageId === id)
+  const key = sent?.dispatchState === 'accepted' && agentJournalSubmissionKey(sent.clientMessageId)
+  return key ? (await host.journalReads(sessionId)).presentationRemoved(key) : false
 }
 
 export function reportLimitRun(

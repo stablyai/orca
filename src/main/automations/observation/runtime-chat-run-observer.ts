@@ -18,7 +18,7 @@ import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
-import { createLimitFollower, reportLimitRun } from './limit-continuation'
+import { createLimitFollower, reportLimitRun, sendTakenBack } from './limit-continuation'
 import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 
 export type ObserveAutomationChatRunOptions = {
@@ -321,6 +321,11 @@ function createChatRunReader({
           }
         }
         if (!observation) {
+          if (!turnItem && (await sendTakenBack(host, snapshot, submissionId))) {
+            const failure = automationRunFailure('agentDidNotComplete', { agent })
+            finish({ status: 'dispatch_failed', ...failure })
+            return
+          }
           armDeadline(chatRunDeadlineSince(limit.followed, submission))
           continue
         }
