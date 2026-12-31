@@ -6414,7 +6414,7 @@
       "githubMergeConflicts": "GitHub meldet Merge-Konflikte. Öffne den Vorgang in GitHub, um fortzufahren.",
       "mergeFailed": "Merge fehlgeschlagen",
       "updateLinearIssueFailed": "Linear-Issue konnte nicht aktualisiert werden",
-      "openWorkspace": "Workspace öffnen",
+      "openWorkspace": "Arbeitsbereich öffnen",
       "closed": "{{item}} geschlossen",
       "reopened": "{{item}} wieder geöffnet",
       "merged": "{{item}} gemergt",
