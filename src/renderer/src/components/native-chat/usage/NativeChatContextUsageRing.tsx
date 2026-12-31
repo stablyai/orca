@@ -162,14 +162,33 @@ function ContextUsageRowList({
   )
 }
 
+function contextUsageSource(
+  usage: NativeChatContextUsageSummary,
+  t: Translate
+): string | undefined {
+  if (usage.estimated) {
+    return t('components.native-chat.contextUsage.estimated', 'Estimated from the last response.')
+  }
+  if (usage.usedTokens === null) {
+    return undefined
+  }
+  return usage.reportedModel
+    ? t('components.native-chat.contextUsage.reportedFor', 'Last reported for {{model}}', {
+        model: usage.reportedModel
+      })
+    : t('components.native-chat.contextUsage.unknownModel', 'Last reported usage (model unknown)')
+}
+
 function ContextUsageCard({
   usage,
   label,
+  source,
   percent,
   scrollerRef
 }: {
   usage: NativeChatContextUsageSummary
   label: string
+  source?: string
   percent: string
   scrollerRef: RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
@@ -240,13 +259,18 @@ function ContextUsageCard({
           ) : null}
         </div>
       </div>
-      {rows.length > 0 || usage.estimated ? (
+      {rows.length > 0 || source ? (
         <div
           ref={scrollerRef}
           className="scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
         >
           {/* As wide as the card, so a scrollbar covers padding instead of shifting the values. */}
           <div className="w-[100cqi]">
+            {source ? (
+              <p className="px-4 pt-3 text-2xs wrap-anywhere text-muted-foreground last:pb-4">
+                {source}
+              </p>
+            ) : null}
             {used.length > 0 ? (
               <div className="px-4 pt-3 last:pb-4">
                 <ContextUsageRowList rows={used} swatch={rowColor} />
@@ -272,14 +296,6 @@ function ContextUsageCard({
                 </p>
                 <ContextUsageRowList rows={deferred} />
               </div>
-            ) : null}
-            {usage.estimated ? (
-              <p className="px-4 pt-3 pb-4 text-2xs text-muted-foreground">
-                {t(
-                  'components.native-chat.contextUsage.estimated',
-                  'Estimated from the last response.'
-                )}
-              </p>
             ) : null}
           </div>
         </div>
@@ -320,6 +336,7 @@ export function NativeChatContextUsageRing({
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
   const percent = String(Math.round(usage.percentage * 10) / 10)
+  const source = contextUsageSource(usage, t)
   const label = tokens
     ? t(
         'components.native-chat.contextUsage.label',
@@ -352,6 +369,7 @@ export function NativeChatContextUsageRing({
           <button
             type="button"
             aria-label={label}
+            aria-description={source}
             aria-expanded={open}
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
@@ -413,6 +431,7 @@ export function NativeChatContextUsageRing({
           <ContextUsageCard
             usage={usage}
             label={label}
+            source={source}
             percent={percent}
             scrollerRef={cardScroller}
           />
