@@ -12,6 +12,7 @@ import { dictationConverterFor } from './dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
+import { terminateSttWorker } from './stt-worker-process'
 import type { SttAudioReplay, SpawnSttWorkerProcess, SttWorkerRequest } from './stt-worker-process'
 import { prewarmSttModel } from './stt-session-prewarm'
 import { startSttDictation } from './stt-session-start'
@@ -71,7 +72,7 @@ export function probeSpeechGpu(
     clearTimeout(timeout)
     signal?.removeEventListener('abort', stop)
     worker.removeAllListeners()
-    return worker.terminate()
+    return terminateSttWorker(worker)
   })
   worker.on('exit', stop)
   worker.on('error', stop)
@@ -117,7 +118,9 @@ export class SttService {
     this.state = createSttSessionState(modelManager, spawnWorker)
     modelManager.setProgressCallback((modelId) => {
       if (sileroVadLanded(modelManager, modelId)) {
-        void this.reloadForVad()
+        void this.reloadForVad().catch((error: unknown) =>
+          console.warn('[speech] VAD reload failed:', error)
+        )
       }
     })
   }
@@ -137,6 +140,9 @@ export class SttService {
       }
       const probe = probeSpeechGpu(this.spawnProbe, modulesDir, this.probeShutdown.signal)
       this.probeExit = probe.exit
+      void probe.exit.catch((error: unknown) =>
+        console.warn('[speech] GPU probe stop failed:', error)
+      )
       return probe.result
     })
     return this.detectGpu(allowed)

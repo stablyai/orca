@@ -1,3 +1,4 @@
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { IpcMainEvent, IpcMainInvokeEvent, MessagePortMain } from 'electron'
@@ -6,7 +7,7 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { dictationTermsFor } from '#shared/speech/dictation/dictation-dictionary'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
 import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
-import { MAX_CLOUD_AUDIO_SAMPLES } from '#shared/speech/dictation/dictation-finish-deadlines'
+import { MAX_CLOUD_AUDIO_SAMPLES } from '../speech/openai-transcription-client'
 import {
   getCatalogModel,
   SPEECH_MODEL_CATALOG,
@@ -110,7 +111,7 @@ export function registerSpeechHandlers(
     try {
       return await summarizeOpenAiCompatibleSpeechProvider()
     } catch (error) {
-      if (isDesktopCoreOwnerBackend()) {
+      if (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error)) {
         throw error
       }
       return null

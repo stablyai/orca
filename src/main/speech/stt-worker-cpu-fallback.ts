@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { MessagePortMain } from 'electron'
 import { OFFLINE_DECODE_CHUNK_SECONDS } from './stt-offline-audio-chunker'
+import { terminateSttWorker } from './stt-worker-process'
 import type { SttAudioReplay, SttWorkerProcess, SttWorkerRequest } from './stt-worker-process'
 
 export type SpawnSttChild = (options: { cpuOnly: boolean }) => SttWorkerProcess
@@ -135,7 +136,7 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
   terminate(): Promise<number> {
     this.exitRequested = true
     this.clearStallTimer()
-    return this.child.terminate()
+    return terminateSttWorker(this.child)
   }
 
   private canFallBack(): boolean {
@@ -178,7 +179,7 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
     if (message.type === 'error' && !message.streamId && this.ready) {
       // The CPU replacement could not load: fail every dictation now rather than answer them empty.
       this.detachChild()
-      void this.child.terminate().catch(() => undefined)
+      void terminateSttWorker(this.child).catch(() => undefined)
       this.emit('exit', 1)
       return
     }
@@ -231,7 +232,7 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
   private fallBack(persist: boolean): void {
     this.clearStallTimer()
     this.detachChild()
-    void this.child.terminate().catch(() => undefined)
+    void terminateSttWorker(this.child).catch(() => undefined)
     // Persist only once CPU loads the model: a broken model must not turn the GPU off.
     this.markOnCpuReady = persist
     this.cpuOnly = true

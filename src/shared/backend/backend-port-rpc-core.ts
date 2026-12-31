@@ -84,6 +84,10 @@ export class BackendPortRpcCore {
     ]
   }
 
+  get isClosed(): boolean {
+    return this.closed
+  }
+
   get pendingCount(): number {
     return this.outgoing.pendingCount
   }

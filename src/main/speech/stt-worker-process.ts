@@ -34,6 +34,16 @@ export type SttWorkerProcess = Omit<WorkerRequestTransport, 'unref'> & {
 }
 export type SpawnSttWorkerProcess = () => SttWorkerProcess
 
+/** A failed stop request may be retried, but never hold up a replacement on a hung driver. */
+export function terminateSttWorker(worker: SttWorkerProcess): Promise<number> {
+  return worker.terminate().catch((error: unknown) => {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
+    return worker.terminate()
+  })
+}
+
 /** Session code drops its listeners with removeAllListeners; this keeps the child's own intact. */
 export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProcess {
   private exited = false
