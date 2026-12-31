@@ -243,6 +243,15 @@ it('reads an indented HTML table as text and links, not code, and keeps its dash
   ])
 })
 
+it('keeps adjacent HTML table cells apart', () => {
+  // Why: compact cells <td>12</td><td>3</td> were joined into the number 123.
+  const source =
+    '<table><tr><th>Passed</th><th>Failed</th></tr><tr><td>12</td><td>3</td></tr></table>'
+  expect(parseMobileMarkdownTree(source, false).children).toMatchObject([
+    { type: 'paragraph', children: [{ type: 'text', value: 'Passed Failed\n12 3' }] }
+  ])
+})
+
 it('leaves an indented table in a fenced HTML example as written', () => {
   const table =
     '<table>\n  <tr>\n    <td>A</td>\n  </tr>\n  <tr>\n    <td>-</td>\n  </tr>\n</table>'

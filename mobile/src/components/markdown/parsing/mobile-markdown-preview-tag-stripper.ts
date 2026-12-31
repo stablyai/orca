@@ -318,6 +318,13 @@ export function stripMobileMarkdownMarkupTags(value: string): string {
       isUnpairedPlaceholder
     ) {
       output += value.slice(start, end + 1)
+    } else if (!isClosing && /\S$/.test(output)) {
+      // Why: without a gap, adjacent cells <td>12</td><td>3</td> read as 123.
+      if (lowerName === 'td' || lowerName === 'th') {
+        output += ' '
+      } else if (lowerName === 'tr') {
+        output += '\n'
+      }
     }
     cursor = end + 1
   }
