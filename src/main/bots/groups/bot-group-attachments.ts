@@ -21,7 +21,7 @@ const GROUP_IMAGE_LABELS = {
   notStored: 'groupImageNotStored'
 } as const
 
-export type BotGroupAttachmentDeps = {
+type BotGroupAttachmentDeps = {
   store: BotAttachmentStore | null
   /** This host's own window sent: a dropped on-disk image is copied in; paired clients name store paths only. */
   local: boolean

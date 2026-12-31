@@ -12,7 +12,7 @@ import type { MobileTerminalSurfaces } from '../../terminal/view/mobile-terminal
 import type { TerminalSplitSources } from '../../terminal/launch/terminal-split-sources'
 import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export type PtyTabCloseSurfacesHost = {
+type PtyTabCloseSurfacesHost = {
   getStore(): RuntimeStore | null
   getLivePty(handle: string): LivePtyHandle | null
   tabWorkspaceOf(pty: RuntimePtyWorktreeRecord): string

@@ -75,13 +75,17 @@ export class QuestionStore extends OrchestrationStore {
     }
   }
 
+  private runSql(sql: string, ...params: (string | number | null)[]): void {
+    this.db.prepare(sql).run(...params)
+  }
+
   /** Makes the Runs' open asks these takers hold unread again, for whoever reads the Runs now. */
   reopenRunQuestions(runIds: readonly string[], takers: readonly string[]): void {
     this.inOneWrite(() => {
       for (const runId of runIds) {
         const mailbox = `run:${runId}`
         for (const sql of REOPEN_RUN_QUESTIONS) {
-          this.db.prepare(sql).run(runId, mailbox, JSON.stringify(takers))
+          this.runSql(sql, runId, mailbox, JSON.stringify(takers))
         }
         resetRunMailboxAudienceCache(this.orchestration, mailbox)
       }
@@ -143,6 +147,10 @@ export class QuestionStore extends OrchestrationStore {
         return { question: exposeQuestionTimestamps(question), message: storedMessage }
       })
     )
+  }
+
+  markQuestionTold(messageId: string, told: 'unanswered' | 'dropped'): void {
+    this.runSql('UPDATE question_threads SET told = ? WHERE message_id = ?', told, messageId)
   }
 
   getQuestion(messageId: string): QuestionRow | undefined {

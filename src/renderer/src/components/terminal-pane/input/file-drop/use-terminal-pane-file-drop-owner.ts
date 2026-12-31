@@ -9,7 +9,7 @@ import {
   type OsFileDropSequence
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
-import { makePaneKey, type PaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey, type PaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { captureNativeTerminalFileDrop } from './terminal-native-file-drop-destination'
 

@@ -98,6 +98,8 @@ export class ChatAppLine {
   /** The open connection. */
   live: PluginChatConnection | null = null
   attempt: Attempt | null = null
+  /** The signal of the attempt that saved the login of now. */
+  provenBy: AbortSignal | undefined
   /** What is open or opening; the row may have lost its login already. */
   private using: ChatLogin | null = null
   /** As in the file, but also when it could not be saved. */
@@ -413,6 +415,8 @@ export class ChatAppLine {
       return false
     }
     this.attempt = null
+    // Before the next step of the store, which reads its file first.
+    this.provenBy = attempt.signal
     this.halted = null
     this.failures = 0
     await this.updateBot()

@@ -12,7 +12,7 @@ import {
   hasEnvKeyValue,
   readInheritedBypassRules
 } from './configured-proxy-child-env'
-import type { ProxySession } from './electron-default-proxy-session'
+import type { ProxyLookupSession } from './electron-default-proxy-session'
 import { isProxySessionPinnedOverride } from './proxy-settings'
 import {
   coalescedProxySessionReadiness,
@@ -92,7 +92,7 @@ export async function resolveConfiguredOrSystemProxyEnv(
   options: {
     settings?: NetworkProxySettings
     targetUrls: readonly string[]
-    proxySession?: ProxySession | null
+    proxySession?: ProxyLookupSession | null
     platform?: NodeJS.Platform
     signal?: AbortSignal
     resolveTimeoutMs?: number

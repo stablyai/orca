@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../../component-fixtures/fixture-bot-panel'
-import type { BotItemLinkView } from '../../../../../../shared/bots/items/bot-items'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { BotItemLinkView } from '#shared/bots/items/bot-items'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { useRef } from 'react'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -11,7 +11,7 @@ import {
   useNativeChatLinkActionRequestHost
 } from '@/components/native-chat/links/actions/native-chat-link-click-context'
 import type { NativeChatFileLinkContext } from '@/components/native-chat/links/actions/native-chat-file-link-context'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useNativeChatLinkActions } from '@/components/native-chat/links/actions/use-native-chat-link-actions'
 import { BotItemLinks } from './BotItemLinks'
 

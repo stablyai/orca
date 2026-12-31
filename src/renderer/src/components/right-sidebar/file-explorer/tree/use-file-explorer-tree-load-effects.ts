@@ -18,8 +18,8 @@ import { isFileExplorerRootFreshOrWaking } from './file-explorer-wake-reads'
 import {
   wslBridgeOfflineRefusal,
   wslNotRunningRefusalDistro
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 type UseFileExplorerTreeLoadEffectsParams = {
   /** The store worktree id, keying the user's own switches to this workspace. */

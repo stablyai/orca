@@ -2,7 +2,7 @@ import { useNativeChatPasteDestination } from './native-chat-paste-destination'
 import { useCallback } from 'react'
 import { useNativeChatClipboardImagePaste } from './use-native-chat-clipboard-image-paste'
 import { useNativeChatPasteLifetime } from './use-native-chat-paste-lifetime'
-import { assertClipboardTextWithinLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { assertClipboardTextWithinLimit } from '#shared/clipboard/clipboard-text'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from './native-chat-context-paste-limit'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
@@ -14,7 +14,7 @@ import {
   readClipboardPasteText,
   type ClipboardEventLike
 } from './native-chat-clipboard-payload'
-import { clipboardEventImageFile } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { clipboardEventImageFile } from '#shared/native-chat/input/composer/native-chat-clipboard-event'
 import {
   nativeChatLocalAttachmentUnsupportedNotice,
   nativeChatWorktreeNotReadyNotice
@@ -24,7 +24,7 @@ import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
