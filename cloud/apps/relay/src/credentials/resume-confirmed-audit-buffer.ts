@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type { RelayDatabase } from '../database/database.js'
 
 // Batch audit writes off confirm’s round trips; unflushed rows are lost on crash/shutdown because exit flushing would race pool closure.
-export const RESUME_AUDIT_FLUSH_MS = 5_000
-export const RESUME_AUDIT_FLUSH_ROWS = 500
-export const RESUME_AUDIT_BUFFER_MAX_ROWS = 5_000
+const RESUME_AUDIT_FLUSH_MS = 5_000
+const RESUME_AUDIT_FLUSH_ROWS = 500
+const RESUME_AUDIT_BUFFER_MAX_ROWS = 5_000
 // Drop aged rows rather than reinserting erased accounts’ audit data after an outage.
-export const RESUME_AUDIT_MAX_AGE_MS = 10 * 60 * 1000
+const RESUME_AUDIT_MAX_AGE_MS = 10 * 60 * 1000
 
-export type ResumeConfirmedAudit = {
+type ResumeConfirmedAudit = {
   userId: string
   relayHostId: string
   relayDeviceId: string
@@ -18,7 +18,7 @@ export type ResumeConfirmedAudit = {
 // Keep event IDs fixed across unknown commit outcomes so ON CONFLICT prevents duplicate audit rows.
 type BufferedRow = ResumeConfirmedAudit & { id: string; at: number }
 
-export type ResumeAuditDrops = { overflow: number; aged: number }
+type ResumeAuditDrops = { overflow: number; aged: number }
 
 export class ResumeConfirmedAuditBuffer {
   private rows: BufferedRow[] = []

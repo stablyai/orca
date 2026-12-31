@@ -4,10 +4,10 @@ import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { dedupeTabOrder } from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { dedupeTabOrder } from '#shared/workspace-layout/tab-groups/tab-order'
 import type { AppState, AppStoreGet } from '../../../types'
-import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
+import { MAX_CLOSED_PAGE_URL_LENGTH } from '#shared/workspace-layout/workspace-layout-command-types'
 import { pickNextActiveTab } from '../../tabs/tab-selection-history'
 import {
   getRecentlyClosedTabPosition,

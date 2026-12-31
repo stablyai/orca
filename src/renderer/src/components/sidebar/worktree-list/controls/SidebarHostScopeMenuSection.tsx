@@ -5,17 +5,14 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  VisibleWorkspaceHostIds,
-  WorkspaceHostScope
-} from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { pickerExecutionHosts } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
+import { ALL_EXECUTION_HOSTS_SCOPE } from '#shared/execution-host/execution-host'
+import type { VisibleWorkspaceHostIds, WorkspaceHostScope } from '#shared/ui-chrome/ui-chrome-types'
+import { pickerExecutionHosts } from '#shared/execution-host/managed-orcad-execution-host'
 import {
   getCheckedHostRows,
   toggleAllVisibleHosts,
   toggleVisibleHostRow
-} from '../../../../../../shared/workspace-view/workspace-host-visibility'
+} from '#shared/workspace-view/workspace-host-visibility'
 import { getSidebarHostHealthLabel, type SidebarHostOption } from './sidebar-host-options'
 import { relayedWslHostMetadata } from './sidebar-relayed-wsl-host-metadata'
 import { optionRowClass, OptionRowValue } from './OptionRowValue'

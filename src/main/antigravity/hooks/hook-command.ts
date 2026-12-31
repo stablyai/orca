@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { wrapPosixHookCommand } from '../../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsGuardedBatchHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import { HOOK_PARENT_CAPTURE } from '../../agent-hooks/installation/scripts/hook-process-capture'

@@ -17,11 +17,11 @@ import {
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { SESSION_ID } from './worker-in-place-replacement.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
+import { ACCOUNT_MOVE_CONTINUATION } from '#shared/agent-session/lifecycle/stopping/account-move-continuation'
 import { AgentPromptActivities } from '../input/agent-prompt-activities'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
 import { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
   BrowserWindow: { fromId: vi.fn(() => null) },

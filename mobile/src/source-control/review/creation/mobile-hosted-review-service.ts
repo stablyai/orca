@@ -1,4 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
@@ -151,7 +152,7 @@ export function shouldPushBeforeMobileHostedReviewCreate(
   return prefill.blockedReason === 'needs_push'
 }
 
-export type MobileHostedReviewCreateInput = {
+type MobileHostedReviewCreateInput = {
   provider: string
   base: string
   head?: string
@@ -162,7 +163,7 @@ export type MobileHostedReviewCreateInput = {
   pushBeforeCreate?: boolean
 }
 
-export function buildMobileHostedReviewCreateParams(
+function buildMobileHostedReviewCreateParams(
   worktreeId: string,
   input: MobileHostedReviewCreateInput
 ): RpcSendParams<'hostedReview.create'> {
@@ -303,12 +304,13 @@ export async function createMobileHostedReview(
     return {
       ok: false,
       error:
-        err instanceof Error
+        lostWriteText(err) ??
+        (err instanceof Error
           ? err.message
           : translate(
               'sourceControl.hostedReviewService.createFailed',
               'Failed to create pull request'
-            )
+            ))
     }
   }
 }

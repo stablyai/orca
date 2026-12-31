@@ -1,7 +1,7 @@
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { ComputerUsePermissionStatusResult } from '../../../../shared/computer/computer-use-permissions-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ComputerUsePermissionStatusResult } from '#shared/computer/computer-use-permissions-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 export type SetupScriptProbeState = {
   signature: string | null
@@ -9,7 +9,7 @@ export type SetupScriptProbeState = {
   hasSetupScript: boolean
 }
 
-export type SetupGuideProgressReadinessInput = {
+type SetupGuideProgressReadinessInput = {
   refreshEnabled: boolean
   settingsLoaded: boolean
   preflightStatusChecked: boolean

@@ -11,7 +11,7 @@ import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
 } from '@/lib/terminal/layout/terminal-layout-active-leaf'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
@@ -19,7 +19,7 @@ import {
   mergeLayoutTitlesByLeafId,
   retainLayoutScrollback
 } from './terminal-pane-layout-snapshot-merge'
-import { retireLeavesFromTerminalLayout } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
+import { retireLeavesFromTerminalLayout } from '#shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
 
 export function useTerminalPaneLayoutPersistence({
   tabSurface,

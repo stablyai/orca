@@ -7,7 +7,7 @@ export type RegionalRehomePollGate =
   | 'budget-closed'
   | 'fleet-safety'
 
-export const REGIONAL_REHOME_POLL_SUMMARY_INTERVAL_MS = 60_000
+const REGIONAL_REHOME_POLL_SUMMARY_INTERVAL_MS = 60_000
 
 const EMPTY_GATES: Record<RegionalRehomePollGate, number> = {
   open: 0,

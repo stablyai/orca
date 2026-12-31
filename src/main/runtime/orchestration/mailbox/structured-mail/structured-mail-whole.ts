@@ -4,7 +4,7 @@ import type { MessageRow } from '../../db/orchestration-records'
 import {
   orchestrationMailNotice,
   readAgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 
 type Notice = NonNullable<ReturnType<typeof orchestrationMailNotice>>

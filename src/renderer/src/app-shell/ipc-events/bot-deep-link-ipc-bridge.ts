@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store'
-import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import { watchAccessRequests } from '@/lib/bot-access-requests'
 import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'

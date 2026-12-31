@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hasPositiveHostedReviewNumberLink,
   hasResolvableHostedReviewPushTargetLink,
   resolveHostedReviewPushTargetForActions,
   resolveRenamedBranchPushTarget
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-push-target'
+} from '#shared/source-control/hosted-review/hosted-review-push-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 
 export function useSourceControlLinkedReviews({

@@ -28,11 +28,11 @@ import {
 } from './journal-sql-write-request'
 import { assertJournalWritable } from '../writing/journal-write-guards'
 
-export type TimedJournalSqlResponse =
+type TimedJournalSqlResponse =
   | JournalSqlCommitResponse
   | Extract<JournalSqlResponse, { type: 'failed' }>
 
-export type JournalSqlWorkerWriteResult = {
+type JournalSqlWorkerWriteResult = {
   responses: TimedJournalSqlResponse[]
   rolledBack: boolean
   fault: unknown
@@ -75,7 +75,7 @@ export async function openJournalSqlWorkerDatabase(
   return { db, readOnly, destinationMain, legacyCustody }
 }
 
-export function captureJournalDestinationMain(filename: string): string | undefined {
+function captureJournalDestinationMain(filename: string): string | undefined {
   try {
     return legacyDestinationFileIdentity(lstatSync(filename, { bigint: true }))
   } catch {

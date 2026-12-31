@@ -16,9 +16,9 @@ import {
   resolveHostTabDropTarget
 } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move'
 import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { normalizeBrowserNavigationUrl } from '../../../../../../shared/browser/navigation/browser-url'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 
 /** Where the page renders after the move: this desktop ('client') or the paired server ('server'). */
 export type BrowserPageMoveDestination = 'client' | 'server'

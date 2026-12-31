@@ -1,18 +1,23 @@
 // Promotion waits for the store lock; GC skips busy stores rather than queuing behind installs.
 import { randomUUID } from 'node:crypto'
 import { ORCAD_RUNTIMES_DIRNAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { acquireInstallLock, INSTALL_LOCK_STALE_SECONDS } from './remote-install-lock'
+import {
+  acquireInstallLock,
+  INSTALL_LOCK_STALE_MS,
+  INSTALL_LOCK_STALE_SECONDS
+} from './remote-install-lock'
 import {
   tryCreateInstallLockCommand,
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
 import { stealInstallLock } from './remote-install-lock-steal'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
-import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
+import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -75,13 +80,36 @@ async function releaseRuntimeStoreLock(
   const lock = lockDir(host, storeDir)
   // Host-side release may already have allowed a successor to acquire the lock.
   const command = windows
-    ? removeRemoteTreeCommand(host, lock)
+    ? removeOwnedInstallLockCommand(host, lock, owner)
     : `${posixReleaseOwnedLockCommand(host, lock, owner)} || true`
   await execHostCommand(conn.cleanupTransport ?? conn, host, command).catch((error) => {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
   })
+}
+
+/** A failed create may have taken the lock before its answer was lost. */
+async function releaseUnansweredStoreLock(
+  conn: RemoteInstallTransport,
+  host: RemoteHostPlatform,
+  storeDir: string,
+  owner: InstallLockOwnerFile,
+  attempt: { startedAt: number; signal?: AbortSignal }
+): Promise<void> {
+  // From here on our token may sit on a successor's lock, and our own lock is up for takeover anyway.
+  if (Date.now() - attempt.startedAt >= INSTALL_LOCK_STALE_MS) {
+    return
+  }
+  if (conn.cleanupTransport) {
+    return releaseRuntimeStoreLock(conn, host, storeDir, owner)
+  }
+  // Windows creates never accept an own lock, so a failed wait there releases nothing.
+  if (!isWindowsRemoteHost(host)) {
+    const released = releaseRuntimeStoreLock(conn, host, storeDir, owner).catch(() => {})
+    // A cancel doesn't wait for a silent host; the release goes on by itself.
+    await waitForPromiseWithSignal(released, attempt.signal).catch(() => {})
+  }
 }
 
 /** Attempt once; only stale or previous-boot locks permit takeover. */
@@ -93,6 +121,7 @@ async function tryAcquireRuntimeStoreLock(
   signal?: AbortSignal
 ): Promise<boolean> {
   const lock = lockDir(host, storeDir)
+  const startedAt = Date.now()
   signal?.throwIfAborted()
   try {
     // Uncancellable where it can be: killed between its mkdir and owner write, a create or
@@ -117,10 +146,7 @@ async function tryAcquireRuntimeStoreLock(
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
-    if (conn.cleanupTransport) {
-      // A cancelled create may have taken the lock before its answer was lost.
-      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
-    }
+    await releaseUnansweredStoreLock(conn, host, storeDir, owner, { startedAt, signal })
     signal?.throwIfAborted()
     return false
   }
@@ -159,14 +185,16 @@ export async function withRuntimeStoreLock<T>(
   signal?: AbortSignal
 ): Promise<T> {
   const owner = newOwner()
+  const startedAt = Date.now()
   await acquireInstallLock(conn, storeDir, host, {
     signal,
     lockName: RUNTIME_STORE_LOCK_NAME,
     relayGcClaim: false,
-    owner
+    owner,
+    acceptOwn: true
   }).catch(async (error) => {
-    if (conn.cleanupTransport && !isUnconfirmedSshCommandTermination(error)) {
-      await releaseRuntimeStoreLock(conn, host, storeDir, owner)
+    if (!isUnconfirmedSshCommandTermination(error)) {
+      await releaseUnansweredStoreLock(conn, host, storeDir, owner, { startedAt, signal })
     }
     throw error
   })

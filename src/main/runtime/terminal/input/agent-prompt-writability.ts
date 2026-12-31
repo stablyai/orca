@@ -6,7 +6,7 @@ import type {
 } from './agent-prompt-write-options'
 import type { AgentPromptBinding } from './agent-prompt-receipts'
 
-export type AgentPromptWritabilityHost = {
+type AgentPromptWritabilityHost = {
   getLifecycleGeneration(ptyId: string): number
   /** Throws once the handle names another terminal. */
   assertHandleTargetsPty(handle: string, ptyId: string): void
