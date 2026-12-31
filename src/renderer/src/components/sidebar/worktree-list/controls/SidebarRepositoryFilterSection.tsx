@@ -1,5 +1,5 @@
+import { useProjectFilterIndex } from '@/store/projects/use-project-filter'
 import React, { useCallback, useMemo } from 'react'
-import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -9,12 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { optionRowClass, OptionRowValue } from './OptionRowValue'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getRepoDisplayLabelKey,
-  getRepoDisplayLabelsByPath
-} from '../../../../../../shared/repository/appearance/repo-display-labels'
-import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
+import type { ProjectFilterRow } from '@/lib/workspace/sidebar-visibility/project-filter-index'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -22,12 +17,10 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 function getProjectFilterVisibilityLabel(
   {
     selectedCount,
-    selectedRepos,
-    repoLabels
+    selectedRepos
   }: {
     selectedCount: number
-    selectedRepos: readonly Repo[]
-    repoLabels: ReadonlyMap<string, string>
+    selectedRepos: readonly ProjectFilterRow[]
   },
   t: Translate = translate
 ): string {
@@ -35,7 +28,7 @@ function getProjectFilterVisibilityLabel(
     return t('auto.components.sidebar.SidebarRepositoryFilterSection.allProjects', 'All projects')
   }
   if (selectedCount === 1 && selectedRepos[0]) {
-    return repoLabels.get(getRepoDisplayLabelKey(selectedRepos[0])) ?? selectedRepos[0].displayName
+    return selectedRepos[0].label
   }
   return t(
     'auto.components.sidebar.SidebarRepositoryFilterSection.selectedProjects',
@@ -54,8 +47,6 @@ type SidebarRepositoryFilterSectionProps = {
   includeHidden?: boolean
 }
 
-const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
-
 const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilterSection({
   icon,
   preserveWorkspaceBoardOpen = false,
@@ -67,48 +58,20 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   useUiLanguageRevision()
   const workspaceFilterRepoIds = useAppStoreKey('filterRepoIds')
   const { setFilterRepoIds: setWorkspaceFilterRepoIds } = appStoreActions
-  const allRepos = useUserManagedRepos()
-  const repos = useMemo(
-    () => (includeHidden ? allRepos : withoutHiddenRepos(allRepos)),
-    [allRepos, includeHidden]
-  )
-  const filterRepoIds = filterRepoIdsProp ?? workspaceFilterRepoIds
+  const index = useProjectFilterIndex(includeHidden)
+  const ids = filterRepoIdsProp ?? workspaceFilterRepoIds
   const setFilterRepoIds = setFilterRepoIdsProp ?? setWorkspaceFilterRepoIds
-
-  const canFilterRepos = repos.length > 1
-  // Ignore removed repo IDs so counts cannot imply a stale active filter.
-  const selectedRepoIdSet = useMemo(() => {
-    if (filterRepoIds.length === 0) {
-      return EMPTY_STRING_SET
-    }
-    const set = new Set<string>()
-    for (const repo of repos) {
-      if (filterRepoIds.includes(repo.id)) {
-        set.add(repo.id)
-      }
-    }
-    return set
-  }, [repos, filterRepoIds])
-  const selectedCount = selectedRepoIdSet.size
+  const { selectedRows, availableRows, change } = useMemo(() => index.selection(ids), [index, ids])
+  const selectedCount = selectedRows.length
   const hasRepoFilter = selectedCount > 0
-  const selectedRepos = useMemo(
-    () => repos.filter((repo) => selectedRepoIdSet.has(repo.id)),
-    [repos, selectedRepoIdSet]
-  )
-  const availableRepos = useMemo(
-    () => repos.filter((repo) => !selectedRepoIdSet.has(repo.id)),
-    [repos, selectedRepoIdSet]
-  )
-  // Label over every listed project, so a pill keeps its name once its twin is selected too.
-  const repoLabels = useMemo(() => getRepoDisplayLabelsByPath(repos), [repos])
   const visibilityLabel = getProjectFilterVisibilityLabel(
-    { selectedCount, selectedRepos, repoLabels },
+    { selectedCount, selectedRepos: selectedRows },
     t
   )
 
   const clearRepos = useCallback(() => setFilterRepoIds([]), [setFilterRepoIds])
 
-  if (!canFilterRepos) {
+  if (index.rows.length < 2 && !hasRepoFilter) {
     return null
   }
 
@@ -145,12 +108,9 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
         </div>
 
         <SidebarProjectFilterPanel
-          availableRepos={availableRepos}
-          selectedRepos={selectedRepos}
-          repoLabels={repoLabels}
-          hasRepoFilter={hasRepoFilter}
-          filterRepoIds={filterRepoIds}
-          setFilterRepoIds={setFilterRepoIds}
+          availableRepos={availableRows}
+          selectedRepos={selectedRows}
+          onChange={(id, add) => setFilterRepoIds(change(id, add))}
         />
       </DropdownMenuSubContent>
     </DropdownMenuSub>

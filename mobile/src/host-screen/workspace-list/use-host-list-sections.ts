@@ -92,17 +92,6 @@ function useCollapsedGroups(state: HostScreenState): Set<string> {
   return useMemo(() => new Set(state.view.collapsedGroups), [state.view.collapsedGroups])
 }
 
-function useFilterRepos(
-  catalogRepos: readonly SectionRepo[],
-  displayWorktrees: Worktree[]
-): WorkspaceSectionRepo[] {
-  const t = useMobileTranslation()
-  return useMemo(
-    () => buildFilterRepos(catalogRepos, displayWorktrees, t),
-    [catalogRepos, displayWorktrees, t]
-  )
-}
-
 /** The stores the host's list spans, by the identities the host checked. */
 function useLineageStores({
   hostInstallationId,
@@ -171,11 +160,14 @@ function useFeedHostListSections({
   const domains = feed?.kind === 'ready' ? feed.domains : null
   // The catalog installed with the rows; a desktop that predates it answers mobileRelay.projectSections.
   const served = domains?.projectCatalog ?? state.servedProjectSections
-  const uniqueRepos = useFilterRepos(served?.repos ?? state.desktopRepos, displayWorktrees)
   const projectOrderBy = state.view.projectOrderBy ?? served?.projectOrderBy ?? 'manual'
   const catalog = useMemo(
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
     [served, state.desktopRepos, state.hostProjectGroups]
+  )
+  const uniqueRepos = useMemo(
+    () => buildFilterRepos(catalog.repos, displayWorktrees, t, catalog.projectGrouping),
+    [catalog, displayWorktrees, t]
   )
   const isSearching = state.search.trim().length > 0
   const view = useMemo(

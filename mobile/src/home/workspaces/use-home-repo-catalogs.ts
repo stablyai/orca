@@ -10,10 +10,9 @@ import {
 } from '../../host-screen/catalog/host-list-queries'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
+import { homeRepoKey } from './home-project-grouping'
 
-export function homeRepoKey(computer: string, repoId: string): string {
-  return JSON.stringify([computer, repoId])
-}
+export { homeRepoKey }
 
 // Image icons need the host's data URLs, which only its own list fetches; the rest draw as is.
 export function catalogRepos(

@@ -1,5 +1,7 @@
 import { useState, type ComponentType } from 'react'
 import { View } from 'react-native'
+import { projectSelectionCount } from '#shared/sidebar-list/sections/project-filter-selection'
+import type { WorkspaceSectionRepo } from '../../worktree/repositories/workspace-filter-repos'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import * as viewOptions from '../../../../src/shared/workspace-view/workspace-view-options'
 import type {
@@ -99,12 +101,28 @@ function HostsPage({ model }: WorkspaceOptionProps) {
   )
 }
 
+function projectChoice(repo: WorkspaceSectionRepo, selected: ReadonlySet<string>) {
+  const count = projectSelectionCount(repo.repoIds, selected)
+  const checked = count === repo.repoIds.length
+  const partial = count > 0 && !checked
+  return {
+    checked,
+    partial,
+    label: partial ? `${repo.name} (${count}/${repo.repoIds.length})` : repo.name
+  }
+}
+
 function projectsValue({ model }: WorkspaceOptionProps, t: Translate): string {
   const repos = model.uniqueRepos
-  const selected = model.view.filters.filterRepoIds
-  const checked = selected.length === 0 ? repos : repos.filter((repo) => selected.includes(repo.id))
+  const selected = new Set(model.view.filters.filterRepoIds)
+  const checked = repos
+    .map((repo) => projectChoice(repo, selected))
+    .filter((row) => row.checked || row.partial)
+  if (checked.some((row) => row.partial)) {
+    return checked.map((row) => row.label).join(', ')
+  }
   return checklistValue(
-    checked.map((repo) => repo.name),
+    selected.size === 0 ? repos.map((repo) => repo.name) : checked.map((row) => row.label),
     repos.length,
     t('hostScreen.workspaceOptionControls.allProjects', 'All projects'),
     t
@@ -117,9 +135,9 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const { settings } = model
   const [query, setQuery] = useState('')
   const needle = toComposedSearchQuery(query.trim())
-  const selected = model.view.filters.filterRepoIds
+  const selected = new Set(model.view.filters.filterRepoIds)
   const repos = model.uniqueRepos.filter(
-    (repo) => !needle.lower || includesComposedSearchText(repo.name.toLowerCase(), needle)
+    (repo) => !needle.lower || includesComposedSearchText(repo.lowerSearchText, needle)
   )
   return (
     <>
@@ -141,19 +159,22 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
         <CheckRow
           key="all"
           label={t('hostScreen.workspaceOptionControls.allProjects', 'All projects')}
-          checked={selected.length === 0}
+          checked={selected.size === 0}
           onPress={() => settings.setFilter('filterRepoIds', [])}
         />
-        {repos.map((repo) => (
-          <CheckRow
-            key={repo.key}
-            label={repo.name}
-            wrapTitle
-            checked={selected.includes(repo.id)}
-            onPress={() => settings.toggleRepoFilter(repo.id)}
-            leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
-          />
-        ))}
+        {repos.map((repo) => {
+          const { label, checked } = projectChoice(repo, selected)
+          return (
+            <CheckRow
+              key={repo.key}
+              label={label}
+              wrapTitle
+              checked={checked}
+              onPress={() => settings.toggleRepoFilter(repo.repoIds, !checked)}
+              leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
+            />
+          )
+        })}
       </ListGroup>
     </>
   )

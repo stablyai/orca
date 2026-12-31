@@ -1,3 +1,4 @@
+import { useProjectFilterIndex } from '@/store/projects/use-project-filter'
 import { useMemo } from 'react'
 import {
   canHidePoppedOut,
@@ -21,7 +22,12 @@ export function useWorkspaceOptionsFilterBadge(): {
 } {
   const projectScoped = isSecondaryAppWindow()
   const canHide = canHidePoppedOut()
-  const filterState = useAppStore(selectSidebarFilterState)
+  const raw = useAppStore(selectSidebarFilterState)
+  const index = useProjectFilterIndex(false, !projectScoped && raw.filterRepoIds.length > 0)
+  const filterState = useMemo(
+    () => ({ ...raw, filterRepoIds: index.representatives(raw.filterRepoIds) }),
+    [raw, index]
+  )
   const repos = useAppStoreFields(['filterRepoIds', 'repos'], (s) =>
     !projectScoped && s.filterRepoIds.length > 0 ? s.repos : null
   )
@@ -43,8 +49,8 @@ export function useWorkspaceOptionsFilterBadge(): {
         }
       }
     }
-    return { listedRepoIds, hiddenRepoIds }
-  }, [repos])
+    return { listedRepoIds: index.representatives(listedRepoIds), hiddenRepoIds }
+  }, [repos, index])
   return useMemo(() => {
     const summarize = (ignoreProjectAndHost: boolean) =>
       summarizeActiveWorkspaceFilters(

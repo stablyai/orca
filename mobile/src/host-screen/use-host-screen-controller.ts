@@ -24,7 +24,7 @@ import { useHostRepoMetadata } from './catalog/use-host-repo-metadata'
 import { peekStoredHost, useHostScreenIdentity } from './identity/use-host-screen-identity'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
-import { summarizeActiveWorkspaceFilters } from '#shared/workspace-view/workspace-row-filters'
+import { summarizeMobileWorkspaceFilters } from '../worktree/repositories/workspace-filter-repos'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
 import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
@@ -264,9 +264,9 @@ export function useHostScreenController({
   const { uniqueRepos, hiddenProjects } = sectionsResult
   const { activeFilterCount, showClearProjectFilter } = useMemo(
     () =>
-      summarizeActiveWorkspaceFilters(
+      summarizeMobileWorkspaceFilters(
         state.view.filters,
-        uniqueRepos.map((repo) => repo.id),
+        uniqueRepos,
         hiddenProjects.isProjectHidden
       ),
     [state.view.filters, uniqueRepos, hiddenProjects]

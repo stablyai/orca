@@ -64,7 +64,7 @@ export function pickPaletteViewFields({
     repoByHostIdentity: filter.repoByHostIdentity,
     hostOptions: filter.hostOptions,
     filterModel: filter.filterModel,
-    filter: filter.filter,
+    filter: filter.chipFilter,
     filterActive: filter.filterActive,
     hostFilterActive: filter.hostFilterActive,
     hasQuery: worktrees.hasQuery,

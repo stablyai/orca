@@ -1,3 +1,4 @@
+import { changeProjectSelection } from '#shared/sidebar-list/sections/project-filter-selection'
 import { useCallback, useRef } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -183,12 +184,9 @@ export function useHostViewSettings(args: {
   )
 
   const toggleRepoFilter = useCallback(
-    (repoId: string) => {
+    (members: readonly string[], add: boolean) => {
       const current = viewRef.current.filters.filterRepoIds
-      setFilter(
-        'filterRepoIds',
-        current.includes(repoId) ? current.filter((id) => id !== repoId) : [...current, repoId]
-      )
+      setFilter('filterRepoIds', changeProjectSelection(current, members, add))
     },
     [setFilter]
   )

@@ -1,7 +1,5 @@
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
-import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMemo } from 'react'
 import { buildImportedWorktreesCardCandidates } from '@/components/sidebar/worktree-list/listing/imported-worktrees-card-candidates'
 import {
@@ -41,8 +39,7 @@ export function useWorktreeJumpPaletteProjectTargets({
   worktreeVisibilityDefaultsByHost,
   pendingWorktreeCreations,
   projectGroups,
-  projects,
-  projectHostSetups,
+  projectGrouping,
   hasQuery,
   deferredQuery,
   filterPredicate,
@@ -51,9 +48,7 @@ export function useWorktreeJumpPaletteProjectTargets({
   defaultHostId
 }: WorktreeJumpPaletteProjectTargetsInput) {
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const groupingSettings = useAppStoreKey('settings', (settings) =>
-    getProjectGroupingSettings(settings)
-  )
+  const { projects, projectHostSetups, groupingSettings } = projectGrouping
   const baseSettingsResults = useMemo(
     () => buildCmdJSettingsResults(settingsSections),
     [settingsSections]

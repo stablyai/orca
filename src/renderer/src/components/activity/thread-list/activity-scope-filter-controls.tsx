@@ -1,3 +1,4 @@
+import { useProjectFilterIndex } from '@/store/projects/use-project-filter'
 import React from 'react'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { DropdownMenuCheckboxItem, DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -114,19 +115,20 @@ export function ActivityScopeFilterMenuItems(): React.JSX.Element {
 
 /** Count persisted filters, including stale repo IDs, so hidden agents stay discoverable and resettable. */
 export function useActivityScopeFilterCount(): number {
-  return useAppStoreFields(
+  const ids = useAppStoreKey('agentsFilterRepoIds')
+  const index = useProjectFilterIndex(true, ids.length > 0)
+  const otherCount = useAppStoreFields(
     [
       'agentsVisibleHostIds',
-      'agentsFilterRepoIds',
       'agentsHideWorkspacesFromOtherDevices',
       'agentsHideAutomationGeneratedWorkspaces',
       'agentsHideCliCreatedWorkspaces'
     ],
     (state) =>
       (state.agentsVisibleHostIds !== null ? 1 : 0) +
-      state.agentsFilterRepoIds.length +
       (state.agentsHideWorkspacesFromOtherDevices ? 1 : 0) +
       (state.agentsHideAutomationGeneratedWorkspaces ? 1 : 0) +
       (state.agentsHideCliCreatedWorkspaces ? 1 : 0)
   )
+  return otherCount + index.representatives(ids).length
 }

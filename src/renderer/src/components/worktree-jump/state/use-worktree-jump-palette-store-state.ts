@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
+import { useSidebarProjectGrouping } from '@/store/projects/use-project-filter'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -127,8 +128,7 @@ export function useWorktreeJumpPaletteStoreState({
       }),
     [recordWorkspaces, worktreeActivityStamps, folderActivityStamps]
   )
-  const projects = useAppStoreKey('projects')
-  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const projectGrouping = useSidebarProjectGrouping()
   const detectedWorktreesByRepo = useAppStore((state) => selectDetectedWorktreesByRepo(state))
   const pendingWorktreeCreations = useAppStoreKey('pendingWorktreeCreations')
   const pluginCommands = useRunnablePluginCommands()
@@ -222,8 +222,7 @@ export function useWorktreeJumpPaletteStoreState({
     workspaces,
     repos,
     projectGroups,
-    projects,
-    projectHostSetups,
+    projectGrouping,
     detectedWorktreesByRepo,
     pendingWorktreeCreations,
     pluginCommands,

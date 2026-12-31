@@ -10,9 +10,9 @@ import {
 import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
 import { isCrossStoreWorkspaceLineage } from '../../../../src/shared/worktree/lineage/cross-store-lineage-records'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
-import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { useHomeProjectOrder } from './use-home-project-order'
+import { useHomeProjects } from './use-home-project-order'
+import { homeLabelHost } from './home-project-grouping'
 import { homeRepoKey, catalogRepos, useHomeRepoCatalogs } from './use-home-repo-catalogs'
 import { classifyLegacyHostName } from '../../host-catalog/host-name-identity'
 import type { HostProfile } from '../../host-catalog/host-profile'
@@ -23,7 +23,10 @@ import {
 } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { listedWorkspaces, type HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
-import { buildFilterRepos } from '../../worktree/repositories/workspace-filter-repos'
+import {
+  buildFilterRepos,
+  summarizeMobileWorkspaceFilters
+} from '../../worktree/repositories/workspace-filter-repos'
 import type { WorktreeHostContextOf } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { buildSectionRepoMap } from '../../worktree/workspace-list/section-repo-map'
 import { buildMobileWorkspacePlan } from '../../worktree/workspace-list/workspace-list-sections'
@@ -104,7 +107,7 @@ export function useHomeWorkspaceSections(args: {
     [clients, worktreeInfo, shown]
   )
   const catalogs = useHomeRepoCatalogs(targets, active)
-  const repoOrder = useHomeProjectOrder({
+  const { repoOrder, grouping } = useHomeProjects({
     targets,
     catalogs,
     active,
@@ -189,9 +192,10 @@ export function useHomeWorkspaceSections(args: {
   const projectCatalog = useMemo(
     () => ({
       ...buildProjectSectionCatalog(null, allRepos, [], null, view.projectOrderBy),
+      grouping,
       repoOrder
     }),
-    [allRepos, view.projectOrderBy, repoOrder]
+    [allRepos, view.projectOrderBy, grouping, repoOrder]
   )
   const hiddenProjects = useMemo(
     () => indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID),
@@ -201,17 +205,22 @@ export function useHomeWorkspaceSections(args: {
     () => buildSectionRepoMap(projectCatalog.repos, rows, t),
     [projectCatalog.repos, rows, t]
   )
-  // Every computer calls its own repos local, so same names are told apart one computer at a time.
+  const labelHosts = useMemo(() => {
+    const labels = new Map<string, ReturnType<typeof homeLabelHost>>()
+    for (const [computer, { catalog }] of Object.entries(catalogs)) {
+      for (const repo of catalog ?? []) {
+        labels.set(homeRepoKey(computer, repo.id), homeLabelHost(computer, repo))
+      }
+    }
+    return labels
+  }, [catalogs])
   const uniqueRepos = useMemo(() => {
-    const inCatalog = new Set(allRepos.map((repo) => repo.id))
-    const standIns = [...repoById.values()].filter((repo) => !inCatalog.has(repo.id))
-    return [
-      ...Object.entries(catalogs).map(([id, data]) => [
-        ...buildSectionRepoMap(catalogRepos(id, data.catalog), [], t).values()
-      ]),
-      standIns
-    ].flatMap((repos) => buildFilterRepos(repos, [], t))
-  }, [allRepos, catalogs, repoById, t])
+    const repos = [...repoById.values()].map((repo) => ({
+      ...repo,
+      executionHostId: labelHosts.get(repo.id) ?? repo.executionHostId
+    }))
+    return buildFilterRepos(repos, [], t, grouping)
+  }, [labelHosts, repoById, t, grouping])
   // Rows name their computer once more than one is listed, unless their section already does.
   const nameComputers = shown.length > 1 && !groupByComputer
   // When none answers, the tab's title says so once.
@@ -305,11 +314,7 @@ export function useHomeWorkspaceSections(args: {
   )
   const summary = useMemo(
     () =>
-      summarizeActiveWorkspaceFilters(
-        view.filters,
-        uniqueRepos.map((repo) => repo.id),
-        hiddenProjects.isProjectHidden
-      ),
+      summarizeMobileWorkspaceFilters(view.filters, uniqueRepos, hiddenProjects.isProjectHidden),
     [view.filters, uniqueRepos, hiddenProjects]
   )
   return {

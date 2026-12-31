@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
-import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import { projectFilterRepos } from '@/lib/workspace/sidebar-visibility/project-filter-index'
+import { useShallow } from '@/store/shallow'
 import { buildSidebarHostOptions } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { getProjectGroupExecutionHostIdForRows } from '../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   buildPaletteFilterModel,
+  buildPaletteProjectCatalog,
   buildPaletteSettingsFilterIndex
 } from '@/components/cmd-j/palette-filter-options'
 import {
@@ -28,9 +30,8 @@ type WorktreeJumpPaletteFilterInput = Pick<
   | 'runtimeEnvironments'
   | 'runtimeStatusByEnvironmentId'
   | 'workspaces'
-  | 'projects'
-  | 'projectHostSetups'
   | 'projectGroups'
+  | 'projectGrouping'
 > &
   Pick<WorktreeJumpPaletteLocalState, 'filterSelection'>
 
@@ -42,12 +43,36 @@ export function useWorktreeJumpPaletteFilter({
   runtimeEnvironments,
   runtimeStatusByEnvironmentId,
   workspaces,
-  projects,
-  projectHostSetups,
   projectGroups,
-  filterSelection: filter
+  projectGrouping,
+  filterSelection: selection
 }: WorktreeJumpPaletteFilterInput) {
-  const repoMap = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
+  const listed = projectFilterRepos(repos)
+  const catalog = useMemo(
+    () => buildPaletteProjectCatalog(repos, projectGrouping, listed),
+    [repos, projectGrouping, listed]
+  )
+  const { index, repoById: repoMap } = catalog
+  // A reorder can change the representative without changing the selected project.
+  const chipFilter = useMemo(
+    () =>
+      selection.repoIds.length
+        ? { ...selection, repoIds: index.representatives(selection.repoIds).sort() }
+        : selection,
+    [index, selection]
+  )
+  // Recent-tab snapshots key on filter identity, not the current representative or catalog order.
+  const stableIds = useShallow((ids: readonly string[]) => ids)
+  const repoIds = stableIds(
+    useMemo(
+      () => (selection.repoIds.length ? index.expand(selection.repoIds).sort() : selection.repoIds),
+      [index, selection.repoIds]
+    )
+  )
+  const filter = useMemo(
+    () => ({ hostIds: selection.hostIds, repoIds }),
+    [selection.hostIds, repoIds]
+  )
   const repoByHostIdentity = useMemo(
     () => new Map(repos.map((repo) => [getRepoHostIdentity(repo), repo])),
     [repos]
@@ -82,39 +107,28 @@ export function useWorktreeJumpPaletteFilter({
   )
   const canCreateWorktree = repos.length > 0
   const defaultHostId = useMemo(() => getSettingsFocusedExecutionHostId(settings), [settings])
-  const groupingSettings = getProjectGroupingSettings(settings)
+  const { projectHostSetups } = projectGrouping
+  const settingsFilterIndex = useMemo(
+    () => buildPaletteSettingsFilterIndex({ repos, projectHostSetups, defaultHostId }),
+    [defaultHostId, projectHostSetups, repos]
+  )
   const filterModel = useMemo(
     () =>
       buildPaletteFilterModel({
-        repos,
+        catalog,
+        hostIdsByRepoId: settingsFilterIndex.hostIdsByRepoId,
         worktrees: workspaces,
         hostOptions,
-        projects,
-        projectHostSetups,
         projectGroups,
-        groupingSettings,
         defaultHostId
       }),
-    [
-      workspaces,
-      defaultHostId,
-      hostOptions,
-      projectHostSetups,
-      projectGroups,
-      groupingSettings,
-      projects,
-      repos
-    ]
+    [catalog, settingsFilterIndex, workspaces, hostOptions, projectGroups, defaultHostId]
   )
   const filterActive = isPaletteFilterActive(filter)
   const hostFilterActive = filter.hostIds.length > 0
   const filterPredicate = useMemo(
     () => buildPaletteFilterPredicate(filter, filterModel),
     [filter, filterModel]
-  )
-  const settingsFilterIndex = useMemo(
-    () => buildPaletteSettingsFilterIndex({ repos, projectHostSetups, defaultHostId }),
-    [defaultHostId, projectHostSetups, repos]
   )
   // Why a joined key: host options rebuild on every workspace activity stamp, which must not
   // re-filter and re-rank Settings. Host ids hold no line breaks.
@@ -151,6 +165,7 @@ export function useWorktreeJumpPaletteFilter({
     canCreateWorktree,
     defaultHostId,
     filterModel,
+    chipFilter,
     filter,
     filterActive,
     hostFilterActive,

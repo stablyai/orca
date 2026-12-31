@@ -159,7 +159,8 @@ function WorkspaceOptionsContent({
         hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
         newCardStyle: view.newCardStyle,
         hasRemoteHosts: model.hostFilter.hasRemote,
-        projectCount: model.uniqueRepos.length,
+        projects: model.uniqueRepos,
+        filterRepoIds: view.filters.filterRepoIds,
         mayHaveServerHosts: model.mayHaveServerHosts,
         supportsCardDisplayOptions: model.supportsCardDisplayOptions ?? false
       })

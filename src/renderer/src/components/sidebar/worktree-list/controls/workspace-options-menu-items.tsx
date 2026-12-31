@@ -10,7 +10,7 @@ import {
   SquareStack
 } from 'lucide-react'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
+import { useProjectFilterIndex } from '@/store/projects/use-project-filter'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -267,7 +267,9 @@ export function WorkspaceOptionsMenuItems({
   workspaceFilterCount: number
 }): JSX.Element {
   const t = useTranslate()
-  const repoCount = useUserManagedRepos().length
+  const projectScoped = isSecondaryAppWindow()
+  const projects = useProjectFilterIndex(false, !projectScoped)
+  const filterRepoIds = useAppStoreKey('filterRepoIds')
   const groupBy = useAppStoreKey('groupBy')
   const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
   const hideWorkspacesFromOtherDevices = useAppStoreKey('hideWorkspacesFromOtherDevices')
@@ -281,7 +283,6 @@ export function WorkspaceOptionsMenuItems({
   )
   const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   const { hostOptions } = useSidebarHostScopeOptions()
-  const projectScoped = isSecondaryAppWindow()
   const settings = useAppStoreKey('settings')
   const unifiedView = projectScoped ? null : unifiedSidebarView(settings)
   const threadListOnly = unifiedView?.workspaces === false
@@ -291,7 +292,8 @@ export function WorkspaceOptionsMenuItems({
     hideWorkspacesFromOtherDevices,
     newCardStyle,
     hasRemoteHosts: projectScoped ? false : shouldShowHostScopeControls(hostOptions),
-    projectCount: projectScoped ? 0 : repoCount,
+    projects: projects.rows,
+    filterRepoIds,
     mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
   })
     .map((entry) =>

@@ -20,7 +20,7 @@ import { hostObserverOptions } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { homeRepoKey } from './use-home-repo-catalogs'
+import { homeProjectGrouping, homeRepoKey } from './home-project-grouping'
 
 /** A computer's repo ids in its sidebar's manual order, each group's folder workspaces at its header. */
 function servedSidebarOrder({ sections, groups }: HostProjectSections): string[] {
@@ -98,14 +98,22 @@ function homeProjectOrder(
   )
 }
 
-/** Each computer's sidebar project order, one computer after another; undefined until one is known. */
-export function useHomeProjectOrder(args: {
+function servedProjects(data: HostProjectSections, manual: boolean) {
+  const { sections } = data
+  return {
+    model: sections ? { projects: sections.projects, projectHostSetups: sections.setups } : null,
+    order: manual ? servedSidebarOrder(data) : []
+  }
+}
+
+/** Reuse cached sections in every view; only manual ordering requests them. */
+export function useHomeProjects(args: {
   targets: readonly { hostId: string; client: RpcClient | null }[]
   catalogs: Parameters<typeof homeProjectOrder>[0]
   active: boolean
   /** Whether the list is drawn in manual project order. */
   manual: boolean
-}): ReadonlyMap<string, number> | undefined {
+}) {
   const { targets, catalogs, active, manual } = args
   const queries = useMemo(
     () =>
@@ -117,19 +125,28 @@ export function useHomeProjectOrder(args: {
           HOST_LIST_TARGET,
           NO_HOST_LIST_INPUT
         ),
-        select: servedSidebarOrder,
+        select: (data: HostProjectSections) => servedProjects(data, manual),
         enabled: active && manual
       })),
     [targets, active, manual]
   )
   const combine = useCallback(
-    (results: QueryObserverResult<string[]>[]) =>
-      Object.fromEntries(targets.map(({ hostId }, i) => [hostId, results[i]?.data ?? []])),
+    (results: QueryObserverResult<ReturnType<typeof servedProjects>>[]) => ({
+      models: Object.fromEntries(
+        targets.map(({ hostId }, i) => [hostId, results[i]?.data?.model ?? null])
+      ),
+      orders: Object.fromEntries(
+        targets.map(({ hostId }, i) => [hostId, results[i]?.data?.order ?? []])
+      )
+    }),
     [targets]
   )
-  const servedOrders = useQueries({ queries, combine, subscribed: active })
+  const { models, orders } = useQueries({ queries, combine, subscribed: active })
   return useMemo(
-    () => (manual ? homeProjectOrder(catalogs, servedOrders) : undefined),
-    [manual, catalogs, servedOrders]
+    () => ({
+      grouping: homeProjectGrouping(catalogs, models),
+      repoOrder: manual ? homeProjectOrder(catalogs, orders) : undefined
+    }),
+    [manual, catalogs, models, orders]
   )
 }

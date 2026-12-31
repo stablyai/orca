@@ -140,7 +140,8 @@ type WorkspaceViewOptionContext = {
   newCardStyle: boolean
   /** Any host besides this machine; the host picker has nothing to choose otherwise. */
   hasRemoteHosts: boolean
-  projectCount: number
+  projects: readonly { repoIds: readonly string[] }[]
+  filterRepoIds: readonly string[]
   /** Paired servers exist, or might: other-client workspaces only come from shared servers. */
   mayHaveServerHosts: boolean
   /** False on surfaces whose ordinary rows use a fixed layout (e.g. phone Simple rows). */
@@ -149,7 +150,14 @@ type WorkspaceViewOptionContext = {
 
 const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext) => boolean> = {
   hosts: (context) => context.hasRemoteHosts,
-  projects: (context) => context.projectCount > 1,
+  projects: ({ projects, filterRepoIds }) => {
+    if (projects.length !== 1 || !filterRepoIds.length) {
+      return projects.length > 1
+    }
+    // Keep a lone partial selection editable. Stale IDs have a separate clear action.
+    const selected = new Set(filterRepoIds)
+    return projects[0].repoIds.some((id) => selected.has(id))
+  },
   groupBy: () => true,
   sortBy: () => true,
   projectOrderBy: (context) => context.groupBy === 'repo',

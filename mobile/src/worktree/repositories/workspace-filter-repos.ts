@@ -7,13 +7,19 @@ import {
   getRepoDisplayLabelKey,
   getRepoDisplayLabelsByPath
 } from '../../../../src/shared/repository/appearance/repo-display-labels'
-import { isRepoHidden } from '../../../../src/shared/project/catalog/hidden-projects'
+import { isRepoHiddenFromProjects } from '../../../../src/shared/project/catalog/hidden-projects'
+import type { ProjectSectionModel } from '#shared/sidebar-list/sections/project-section-grouping'
+import { groupProjectFilterRepos } from '#shared/sidebar-list/sections/project-filter-selection'
+import {
+  summarizeActiveWorkspaceFilters,
+  type WorkspaceRowFilters
+} from '#shared/workspace-view/workspace-row-filters'
 
 export type WorkspaceSectionRepo = {
-  /** Unique per host: two hosts can each hold a repo of the same name. */
   key: string
   name: string
-  id: string
+  lowerSearchText: string
+  repoIds: readonly string[]
   color: string
 }
 
@@ -25,24 +31,39 @@ export function sectionRepoColor(repo: Pick<SectionRepo, 'badgeColor'>): string 
 export function buildFilterRepos(
   filterCatalogRepos: readonly SectionRepo[],
   worktrees: readonly Worktree[],
-  t: Translate
+  t: Translate,
+  grouping: ProjectSectionModel | null
 ): WorkspaceSectionRepo[] {
   const repos =
     filterCatalogRepos.length > 0
       ? filterCatalogRepos
       : [...buildSectionRepoMap([], worktrees, t).values()]
-  const listed = new Map<string, SectionRepo>()
-  for (const repo of repos) {
-    const key = `${getRepoExecutionHostId(repo)}|${repo.id}`
-    if (!listed.has(key) && !isRepoHidden(repo)) {
-      listed.set(key, repo)
+  const { groups } = groupProjectFilterRepos(
+    repos.filter((repo) => !isRepoHiddenFromProjects(repo)),
+    grouping,
+    (repo) => `${getRepoExecutionHostId(repo)}|${repo.id}`
+  )
+  const labels = getRepoDisplayLabelsByPath([...groups.values()].map(({ repo }) => repo))
+  return [...groups].map(([key, { repo, checkouts, repoIds }]) => {
+    const name = labels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName
+    const terms = checkouts.flatMap((member) => [member.displayName, member.path])
+    return {
+      key,
+      name,
+      lowerSearchText: [name, ...terms].join('\n').toLowerCase(),
+      color: sectionRepoColor(repo),
+      repoIds
     }
-  }
-  const labels = getRepoDisplayLabelsByPath([...listed.values()])
-  return [...listed].map(([key, repo]) => ({
-    key,
-    id: repo.id,
-    name: labels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName,
-    color: sectionRepoColor(repo)
-  }))
+  })
+}
+
+export function summarizeMobileWorkspaceFilters(
+  filters: WorkspaceRowFilters,
+  repos: readonly WorkspaceSectionRepo[],
+  isHidden: (id: string) => boolean
+) {
+  const selected = new Set(filters.filterRepoIds)
+  // Count a partial selection once even when its first checkout is not selected.
+  const ids = repos.map(({ repoIds }) => repoIds.find((id) => selected.has(id)) ?? repoIds[0])
+  return summarizeActiveWorkspaceFilters(filters, ids, isHidden)
 }
