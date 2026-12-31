@@ -1,6 +1,6 @@
 import module from 'node:module'
 
-const STARTUP_LOADS_SETTLED_MS = 30_000
+const STARTUP_LOADS_SETTLED_MS = 10_000
 
 /** Node retains the compile cache files it has read until the cache is flushed. */
 export function scheduleCompileCacheRelease({

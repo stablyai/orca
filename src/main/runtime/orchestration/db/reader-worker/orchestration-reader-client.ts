@@ -46,7 +46,7 @@ const WORKER_ENTRY_FILENAME = 'orchestration-reader-entry.js'
 // A read's budget from dispatch: a cold open plus main's own 5 s lock wait.
 const READ_TIMEOUT_MS = 10_000
 // Outlives the connector's 10 s poll, so a polling runtime keeps one warm thread.
-const IDLE_TEARDOWN_MS = 60_000
+const IDLE_TEARDOWN_MS = 15_000
 const MAX_QUEUED_READS = 100
 
 function spawnOrchestrationReader(): WorkerRequestTransport {

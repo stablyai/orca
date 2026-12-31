@@ -47,6 +47,16 @@ export const MAIN_WORKER_HEAP_LIMIT_MB = 512
 /** Utility hosts run lightweight workers inside a tighter cap so bursts can't bloat RSS. */
 export const UTILITY_WORKER_HEAP_LIMIT_MB = 256
 
+/** Lightweight utility workers never need a 64 MB code range or 8 MB nursery. */
+const LIGHTWEIGHT_WORKER_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
+  'orca-command-path-directory',
+  'orca-child-process-spawner',
+  'orca-port-scan',
+  'orca-page-metadata',
+  'orca-workspace-space-scan',
+  'orca-browser-extension-manifest'
+])
+
 /** Owners of unflushed durable writes: losing one mid-session would drop writes silently. */
 const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-bots-db',
@@ -131,13 +141,14 @@ export function spawnWorkerThread(
   if (isBunCompiledHostProcess()) {
     setEnvironmentData(BUN_COMPILED_HOST_ENV_DATA_KEY, true)
   }
+  const lightweight = LIGHTWEIGHT_WORKER_ROLES.has(options.name)
   const workerOptions: WorkerOptions & { smol?: boolean } = {
     ...options,
     name: workerThreadName(options.name),
     ...(bunAotHost ? { smol: true } : {}),
     resourceLimits: {
-      codeRangeSizeMb: WORKER_CODE_RANGE_MB,
-      maxYoungGenerationSizeMb: WORKER_MAX_YOUNG_GENERATION_MB,
+      codeRangeSizeMb: lightweight ? 16 : WORKER_CODE_RANGE_MB,
+      maxYoungGenerationSizeMb: lightweight ? 4 : WORKER_MAX_YOUNG_GENERATION_MB,
       ...defaultHeapLimit(options.name),
       ...options.resourceLimits
     }

@@ -23,19 +23,19 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:native-chat|acp|claude|claude-accounts|codex|codex-accounts|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\/|\/src\/main\/window\/capture\/native-chat-frame-capture\.ts$/
+      /\/src\/(?:main|shared)\/(?:native-chat|acp|claude|claude-accounts|codex|codex-accounts|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\/|\/src\/main\/(?:ipc\/(?:accounts|agent-hooks|agent-attachments)|runtime\/rpc\/methods\/(?:structured-sessions|agent-session|agent-hooks|accounts|mcp-servers))\/|\/src\/main\/window\/capture\/native-chat-frame-capture\.ts$/
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
+    pattern:
+      /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
   },
   {
     // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
     // Automation IPC loads on first use; inside the workspace chunk it would load every bot module.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\/|\/src\/main\/ipc\/automations\.ts$/
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
-    pattern:
-      /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
+      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\/|\/src\/main\/(?:ipc\/automations\.ts$|runtime\/rpc\/methods\/(?:bots|automations|orchestration|webhooks)\/)/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}media-preview`,
@@ -49,7 +49,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:browser|computer|emulator)\/(?!extensions\/declarative-net-request\/)/
+      /\/src\/(?:main|shared)\/(?:browser|computer|emulator)\/(?!extensions\/declarative-net-request\/)|\/src\/main\/(?:ipc\/(?:browser|emulator)\/|ipc\/computer-use-permissions\.ts$|runtime\/rpc\/methods\/(?:browser|emulator|computer)\/)/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser-dnr`,
@@ -77,17 +77,18 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
-    pattern: /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\//
+    pattern:
+      /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\/|\/src\/main\/(?:ipc\/(?:ai-vault\/|rate-limits\.ts$)|runtime\/rpc\/methods\/(?:ai-vault|usage|speech|rate-limits)\/)/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}remote`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:ssh|wsl|orcad|managed-server|remote-runtime|mobile|ports|serve)\//
+      /\/src\/(?:main|shared)\/(?:ssh|wsl|orcad|managed-server|remote-runtime|mobile|ports|serve)\/|\/src\/main\/(?:runtime\/environments|ipc\/(?:runtime-environments|ssh|ports|ephemeral-vm)|runtime\/rpc\/methods\/(?:remote|ssh|wsl|orcad|host-management|mobile|environments|workspace-ports))\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|runtime\/environments|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\/|\/src\/main\/runtime\/rpc\/methods\/(?:client-events|sidebar-inputs|workspaces|threads|window-ownership|client-state|projects|files|source-control|notifications|session-tabs|terminal\/terminal-daemon)\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,

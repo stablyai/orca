@@ -42,7 +42,7 @@ type Pending = {
   reject: (error: Error) => void
 }
 type Owner = { worker?: Worker; writes: number; active?: { id: number; pending: Pending[] } }
-const IDLE_TEARDOWN_MS = 30_000
+const IDLE_TEARDOWN_MS = 15_000
 const queue: Pending[] = []
 let owner: Owner | undefined
 let sequence = 0

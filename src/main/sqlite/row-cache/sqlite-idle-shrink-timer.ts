@@ -1,6 +1,6 @@
 import type SyncDatabase from '../sync-database'
 
-const DEFAULT_IDLE_SHRINK_MS = 30_000
+const DEFAULT_IDLE_SHRINK_MS = 10_000
 
 function unrefTimer(timer: number | { unref?: () => void }): void {
   if (typeof timer !== 'number') {

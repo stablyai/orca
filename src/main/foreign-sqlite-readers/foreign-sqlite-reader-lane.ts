@@ -29,7 +29,7 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   hermesSubagents: 5_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
-export const DEFAULT_IDLE_TEARDOWN_MS = 30_000
+export const DEFAULT_IDLE_TEARDOWN_MS = 15_000
 
 const MAX_CONSECUTIVE_DEATHS = 2
 const MAX_QUEUED_READS = 8

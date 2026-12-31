@@ -190,6 +190,14 @@ export function classifyMainBuildModule(
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
       : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
   }
+  // Pure history-depth/seam helpers shared by packed-backend and node-daemon-emulation:
+  // place above TERMINAL_EMULATION_CHUNK (55.5) so packed-backend never pulls @xterm/headless at boot.
+  if (
+    normalizedId.endsWith('/src/main/daemon/history/restoration/terminal-history-depth.ts') ||
+    normalizedId.endsWith('/src/main/daemon/history/restoration/normal-buffer-seam.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
+  }
   if (
     sets.terminalEmulationIds.has(id) &&
     !isMainStatic &&

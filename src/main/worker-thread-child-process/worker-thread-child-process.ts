@@ -23,7 +23,7 @@ export { isWorkerChildStdinWriteError, WorkerThreadChildProcess }
 // #27362: Windows code-integrity hashing can block CreateProcessW for seconds on the calling loop. Spawn in a worker and fail closed if unavailable (#11161).
 
 // Amortize worker startup across nearby probes without holding an idle isolate for minutes.
-export const IDLE_TEARDOWN_MS = 45_000
+export const IDLE_TEARDOWN_MS = 15_000
 const MAX_START_RETRY_DELAY_MS = 5 * 60_000
 
 /** Error code for a child whose worker died: its pipes closed with the worker, but no close event will arrive. */

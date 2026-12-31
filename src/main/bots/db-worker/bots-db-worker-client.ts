@@ -31,7 +31,9 @@ import {
 const WORKER_ENTRY_FILENAME = 'bots-db-worker-entry.js'
 // One call's budget from dispatch: a cold open (migration, WAL) plus a lock wait.
 const OPERATION_TIMEOUT_MS = 10_000
-const IDLE_TEARDOWN_MS = 60_000
+const IDLE_TEARDOWN_MS = 45_000
+// Read-only mirror only serves concurrent reads while a write is in flight; release it promptly once idle.
+const READER_IDLE_TEARDOWN_MS = 15_000
 const MAX_QUEUED_CALLS = 500
 
 function spawnBotsDbWorker(): WorkerRequestTransport {
@@ -49,12 +51,13 @@ function spawnBotsDbReadOnlyWorker(): WorkerRequestTransport {
 }
 
 function createBotsDbQueue(
-  factory: WorkerThreadFactory
+  factory: WorkerThreadFactory,
+  idleTeardownMs = IDLE_TEARDOWN_MS
 ): WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse> {
   return new WorkerThreadRequestQueue({
     name: 'orca-bots-db',
     factory,
-    idleTeardownMs: IDLE_TEARDOWN_MS,
+    idleTeardownMs,
     maxConsecutiveDeaths: 2,
     queueCap: {
       maxQueuedCalls: MAX_QUEUED_CALLS,
@@ -99,8 +102,8 @@ export class BotsDbWorkerClient {
       ? spawnBotsDbReadOnlyWorker
       : null
   ) {
-    this.queue = createBotsDbQueue(factory)
-    this.readQueue = readFactory ? createBotsDbQueue(readFactory) : null
+    this.queue = createBotsDbQueue(factory, IDLE_TEARDOWN_MS)
+    this.readQueue = readFactory ? createBotsDbQueue(readFactory, READER_IDLE_TEARDOWN_MS) : null
   }
 
   /** One store call in the worker; a store's refusal comes back as the same error. */

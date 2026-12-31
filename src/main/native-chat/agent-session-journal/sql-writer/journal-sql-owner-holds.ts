@@ -2,8 +2,8 @@ import type { Worker } from 'node:worker_threads'
 import type { JournalSqlWorkerHandle } from './journal-sql-owner-worker'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 
-// Cover the first one-minute maintenance pass without closing and reopening the database.
-export const JOURNAL_SQL_WRITER_IDLE_STOP_MS = 75_000
+// Cover bursty turns without holding the writer isolate and its SQLite cache open while idle.
+export const JOURNAL_SQL_WRITER_IDLE_STOP_MS = 20_000
 
 export type JournalSqlOwnerOptions = {
   /** Override idle-stop TTL in ms; <= 0 disables idle-stop. */

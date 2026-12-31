@@ -17,7 +17,7 @@ const WORKER_FILENAME = 'github-cache-writer-worker-entry.js'
 // Tests run from src/, where the worker entry (build output) is absent; they commit in-process.
 const INLINE_ENV = 'ORCA_GITHUB_CACHE_WRITER_INLINE'
 // Saves run every few minutes; the thread is gone between them.
-const IDLE_TEARDOWN_MS = 30_000
+const IDLE_TEARDOWN_MS = 10_000
 const WRITE_TIMEOUT_MS = 60_000
 
 /** A failed off-main save; `busy` backs off quietly, anything else is logged. */

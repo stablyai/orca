@@ -17,7 +17,7 @@ const PLUGIN_SOURCE_MODULE_BUDGET_MS = 2_000
 /** A new worker not ready after this is terminated, so one that never comes up still fails. */
 const WORKER_BOOT_BUDGET_MS = 10_000
 /** Retire the warm transpiler isolate after idle so one-shot plugin loads do not pin a V8 isolate. */
-const WORKER_IDLE_TEARDOWN_MS = 60_000
+const WORKER_IDLE_TEARDOWN_MS = 15_000
 
 export type PluginSourceTranspile = (
   relativePath: string,

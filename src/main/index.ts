@@ -214,7 +214,7 @@ if (preflightReady) {
   enableLinearRegexpFallback()
   scheduleMacMainCompileCachePrune()
   scheduleCompileCacheRelease({
-    afterStartup: (schedule) => runAfterFirstWindowShown(schedule, 30_000)
+    afterStartup: (schedule) => runAfterFirstWindowShown(schedule, 10_000)
   })
   void leaseAppImageGenerationForCurrentProcess()
   // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.

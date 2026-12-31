@@ -14,8 +14,8 @@ import type {
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
 
 // Extend the grace period across repeated short reopens.
-export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 20_000
-export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS = 120_000
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 15_000
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS = 60_000
 
 export type ProfileStateStartupRuntime = 'desktop' | 'orcad'
 
