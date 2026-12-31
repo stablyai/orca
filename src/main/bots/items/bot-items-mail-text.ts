@@ -1,13 +1,13 @@
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
-import { fenceQuotedText, inlineUntrusted } from '../../../shared/quoted-text-fence'
-import { agentSessionAttachmentUploadIdOfPath } from '../../../shared/agent-session/agent-session-attachments'
+import { fenceQuotedText, inlineUntrusted } from '#shared/quoted-text-fence'
+import { agentSessionAttachmentUploadIdOfPath } from '#shared/agent-session/agent-session-attachments'
 import type { BotWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
-import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
 import {
   botItemEventAssignee,
   isSameBotItemActorAssignee
-} from '../../../shared/bots/items/bot-item-schema'
+} from '#shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   botItemCommentSkills,
@@ -15,11 +15,11 @@ import {
   type BotItemCommentImage,
   type BotItemCommentSkill,
   type BotItemStatus
-} from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import {
   offsetSentImagePromptMarkers,
   remapSentImagePromptMarkers
-} from '../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+} from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
@@ -58,7 +58,9 @@ type Change = { event: BotItemEventRecord; item: BotItemRecord }
 export function botItemChangeMail(
   changes: readonly Change[],
   /** How the item's bot asks its owner. */
-  { questions }: Pick<BotWorkChoiceTexts, 'questions'>
+  { questions }: Pick<BotWorkChoiceTexts, 'questions'>,
+  /** Whom the work is for, when they may only ask. */
+  worksFor?: string
 ): { subject: string; body: string } | null {
   const lead =
     changes.find(({ event }) => event.actor.kind === 'owner') ??
@@ -138,6 +140,9 @@ export function botItemChangeMail(
       : null,
     answered
       ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${questions.reask}`
+      : null,
+    worksFor
+      ? `This work is still for ${inlineUntrusted(worksFor, 120)}: it can never read or change more than they may. For more, your owner asks for it in a message of their own.`
       : null,
     replied ? `${who} replied on the item, so it moved to In progress. ${questions.reask}` : null,
     tos.some(isClosed)

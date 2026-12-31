@@ -8,13 +8,13 @@ import {
   buildNestedRepoImportResultTelemetry,
   shouldEmitNestedRepoImportSubmitTelemetry,
   type NestedRepoTelemetryRuntimeKind
-} from '../../../../../../shared/telemetry/nested-repo-telemetry'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/telemetry/nested-repo-telemetry'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type {
   NestedRepoScanResult,
   ProjectGroupImportResult
-} from '../../../../../../shared/project/groups/project-group-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/project/groups/project-group-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
 import type { RepoSlice } from '@/store/repos/repo-state'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'

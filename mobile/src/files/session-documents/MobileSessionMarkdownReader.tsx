@@ -1,6 +1,5 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { type ComponentProps, useMemo, useRef, useState } from 'react'
-import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -42,6 +41,7 @@ import { triggerError } from '../../platform/haptics/haptics'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 type ReadyMarkdownDoc = Extract<MarkdownDocState, { status: 'ready' }>
 
@@ -320,7 +320,7 @@ export function MarkdownReader({
 
   const content = orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent
   return (
-    <View style={styles.markdownEditor}>
+    <LoadedContent style={styles.markdownEditor}>
       <MobileRichMarkdownEditor
         key={documentId}
         content={content}
@@ -350,7 +350,7 @@ export function MarkdownReader({
         onOpenLink={handleOpenLink}
         onOpenFile={openFile}
       />
-    </View>
+    </LoadedContent>
   )
 }
 

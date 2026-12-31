@@ -14,7 +14,11 @@ import {
   type ThreadIdentity
 } from '#shared/threads/thread-record'
 import type { ThreadChangeRefusal, ThreadsChangeResult } from '#shared/threads/thread-wire'
-import { snoozeBaseline, type ThreadRow } from '../push/notifications/thread-notification-snoozes'
+import {
+  endedSnooze,
+  snoozeBaseline,
+  type ThreadRow
+} from '../push/notifications/thread-notification-snoozes'
 import type { ThreadClose } from './close-thread-pane'
 import { canReopen } from './closed-thread-list'
 import type { ThreadRecordStore } from './thread-record-store'
@@ -75,8 +79,9 @@ export class ThreadChanges {
   /** Changes to one thread run in the order they came: a close takes time. */
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
     // One thread can be named by its session or by its pane.
-    const located = this.deps.locate(request.id)
-    const key = located ? threadKey(located.thread) : request.id
+    const undone = request.action === 'undo' ? this.changes.get(request.expect) : undefined
+    const named = undone ?? this.deps.locate(request.id)
+    const key = named ? threadKey(named.thread) : request.id
     const run = (this.queues.get(key) ?? Promise.resolve())
       .catch(() => {})
       .then(() => this.apply(request))
@@ -287,7 +292,12 @@ export class ThreadChanges {
     if (snooze?.revision !== after.snooze?.revision) {
       const { agent, provider } = thread
       const none = { cleared: true as const, until: 0, agent, provider }
-      store.saveSnooze(thread, !!locate(threadKey(thread))?.row, snooze ?? none)
+      const stillRuns = snooze && !('cleared' in snooze) && snooze.until > Date.now()
+      // Desktops have taken the snooze by now, and must learn that it is off.
+      const back = stillRuns
+        ? snooze
+        : { ...(snooze ? endedSnooze(snooze) : none), undone: true as const }
+      store.saveSnooze(thread, !!locate(threadKey(thread))?.row, back)
     }
   }
 
@@ -311,6 +321,7 @@ export class ThreadChanges {
         ...(doneAt === undefined ? {} : { doneAt }),
         ...(cameBackAt === undefined ? {} : { returnedAt: cameBackAt })
       },
+      ...(prior?.choice?.state === 'deleted' && state !== 'deleted' ? { reopenedAt: at } : {}),
       ...(prior?.last && state !== 'deleted' ? { last: prior.last } : {})
     })
   }

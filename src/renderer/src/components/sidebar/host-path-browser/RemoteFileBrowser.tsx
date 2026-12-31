@@ -1,7 +1,4 @@
-import {
-  joinHostBrowsePath,
-  parentHostBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
+import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -18,7 +15,7 @@ import { useRemoteFileBrowserListing } from './use-remote-file-browser-listing'
 import { fetchExistingBrowseListing } from './remote-file-browser-existing-path'
 import { useRemoteFileBrowserPathPreview } from './use-remote-file-browser-path-preview'
 import { useTranslate } from '@/i18n/use-translate'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
@@ -270,6 +267,7 @@ export function RemoteFileBrowser({
     discardPreview,
     resolvedPath,
     pathFlavor,
+    fetchListing,
     navigate,
     navigateInto,
     navigateUp,

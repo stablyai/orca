@@ -14,9 +14,10 @@ import type { CustomKey } from '../terminal/key-input/terminal-custom-keys'
 import type { AppliedSnapshotMarker } from './tabs/session-tab-snapshot-gate'
 import type { ClosingTerminalTab } from './tabs/closing-terminal-tab-handles'
 import type { TerminalRowHandles } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import type { PendingNewTab } from './tabs/pending-new-tab'
 import { useWorktreeSessionTabsLoaded } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { createMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
-import type { DiffComment } from '../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from '../source-control/review/review-notes/mobile-review-comment-state'
 import type {
   DirtyMarkdownDraft,
@@ -74,6 +75,7 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
     isLink: boolean
   } | null>(null)
   const [creatingMarkdown, setCreatingMarkdown] = useState(false)
+  const [pendingTab, setPendingTab] = useState<PendingNewTab | null>(null)
   const [createError, setCreateError] = useState('')
   const [createWarningState, setCreateWarningState] = useState(() =>
     createMobileSessionCreateWarningState(initialCreateWarning)
@@ -215,6 +217,8 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
       setCreatingBrowser,
       creatingMarkdown,
       setCreatingMarkdown,
+      pendingTab,
+      setPendingTab,
       createError,
       setCreateError,
       createWarningState,

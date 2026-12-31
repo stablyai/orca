@@ -2,7 +2,7 @@ import type { AppUpdatePreferences, KnownAppUpdate } from '../storage/app-update
 import { EMPTY_APP_UPDATE_PREFERENCES } from '../storage/app-update-preferences'
 import type { AppUpdateSource } from './app-update-source'
 import { isNewerReleaseVersion } from './app-update-source'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Same cadence as the desktop updater (src/main/updater/updater-events.ts).
 export const APP_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000

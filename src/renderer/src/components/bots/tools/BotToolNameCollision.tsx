@@ -1,7 +1,7 @@
 // @protected-copy scope=file
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { freeBotToolName } from '../../../../../shared/bot-tools'
+import { freeBotToolName } from '#shared/bot-tools'
 
 /** Says the name is taken, and offers the next free one. */
 export function BotToolNameCollision({

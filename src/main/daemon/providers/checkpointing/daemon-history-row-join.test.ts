@@ -21,6 +21,12 @@ it('keeps rows that only look repeated', () => {
   expect(findRepeatedRows(['a', '', '', ''], ['', '', '', 'b'], 0)).toBeNull()
 })
 
+it('does not add few or equal rows again that live still starts with', () => {
+  expect(findRepeatedRows(['$ agent', ''], ['$ agent', '', ''], 0)).toEqual([0, 1])
+  expect(findRepeatedRows(['ok', 'ok', 'ok'], ['ok', 'ok', 'ok', 'x'], 0)).toEqual([0, 3])
+  expect(findRepeatedRows(['$ ls', 'a.txt'], ['$ ls', 'b.txt'], 0)).toBeNull()
+})
+
 it('keeps blank rows before the repeated ones, and links on their own row', async () => {
   const open = (text: string): DurableHistoryReplayEmulator => {
     const emulator = new DurableHistoryReplayEmulator({ cols: 20, rows: 10, scrollback: 100 })
@@ -35,7 +41,7 @@ it('keeps blank rows before the repeated ones, and links on their own row', asyn
     new ColdRestoreReplayWriter(old),
     live.getSnapshot(),
     null,
-    true
+    { repeatsOldRows: true, onlyIfRepeated: false }
   )
 
   const restored = open(joined.snapshotAnsi)

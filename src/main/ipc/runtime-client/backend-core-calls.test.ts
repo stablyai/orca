@@ -126,9 +126,10 @@ const ONE_PIXEL_PNG = Buffer.from(
 )
 
 function createWorkspaceStore(workspaceDir: string): Store {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Authorization reads only these Store accessors.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Core calls use only this Store subset.
   return {
     getSettings: () => ({ workspaceDir }),
+    onSettingsChanged: () => () => undefined,
     getRepos: () => [],
     getProjects: () => [],
     getProjectGroups: () => [],
@@ -206,6 +207,7 @@ function createCoreCallsPair(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const backendClient = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (
       method: string,
       params: unknown,

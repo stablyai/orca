@@ -5,7 +5,7 @@ import {
   toVisibleTabType,
   type Tab,
   type WorkspaceVisibleTabType
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { HeldDrawnTabs } from './workspace-layout-frame-held-tabs'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'

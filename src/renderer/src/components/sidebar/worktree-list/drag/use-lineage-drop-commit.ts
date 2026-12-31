@@ -1,13 +1,13 @@
-import { settleAllOrThrowFirst } from '../../../../../../shared/concurrency/map-with-concurrency'
+import { settleAllOrThrowFirst } from '#shared/concurrency/map-with-concurrency'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
 import {
   getCachedRowsByIdentity,
   worktreeParentPlacementFor
@@ -20,16 +20,16 @@ import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
 import {
   getCyclicProjectedWorktreeLineageIds,
   getSidebarLineageParentsByIdentity
-} from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+} from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import { getReorderUnnestRows, type WorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import { unnestWorktrees } from '../../workspace-actions/parenting/worktree-unnest'
 import {
   getWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type { WorktreeDragGroup } from './worktree-manual-order'
 import type { WorktreeSidebarLineageDropTarget } from './row-state'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getDropFolderParentsInState } from '../../workspace-actions/parenting/use-eligible-folder-parents'
 

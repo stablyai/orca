@@ -1,11 +1,13 @@
-import { projectRowType } from '../item-detail/mobile-tasks-item-mapping'
+import {
+  hostedStateActionLabel,
+  type HostedItemKind
+} from '../item-detail/mobile-tasks-item-comments'
 import type {
   HostedReviewMergeMethod,
   PendingHostedMerge,
-  PendingHostedStateChange,
-  PendingProjectGitHubMerge
+  PendingHostedStateChange
 } from '../mobile-tasks-project-workspace-types'
-import { GITHUB_PR_MERGE_METHOD_I18N_KEYS } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
+import { GITHUB_PR_MERGE_METHOD_I18N_KEYS } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 
 export function getLinearPriorityLabel(t: Translate, priority: number): string {
@@ -89,26 +91,11 @@ export function getHostedMergeConfirmMessage(t: Translate, pending: PendingHoste
   return mergeConfirmMessage(t, pending.item.provider, pending.method, pending.item.source.number)
 }
 
-export function getProjectGitHubMergeConfirmMessage(
-  t: Translate,
-  pending: PendingProjectGitHubMerge
-): string {
-  return mergeConfirmMessage(t, 'github', pending.method, pending.row.content.number)
-}
-
-type HostedStateChangeKind = 'pr' | 'mr' | 'issue'
-
 function hostedStateChangeKind(pending: PendingHostedStateChange): {
-  kind: HostedStateChangeKind
-  number: number | null
+  kind: HostedItemKind
+  number: number
 } {
-  if (pending.source === 'project') {
-    return {
-      kind: projectRowType(pending.row) === 'pr' ? 'pr' : 'issue',
-      number: pending.row.content.number
-    }
-  }
-  const kind: HostedStateChangeKind =
+  const kind: HostedItemKind =
     pending.item.provider === 'gitlab'
       ? pending.item.source.type === 'mr'
         ? 'mr'
@@ -119,78 +106,25 @@ function hostedStateChangeKind(pending: PendingHostedStateChange): {
   return { kind, number: pending.item.source.number }
 }
 
-const HOSTED_STATE_CONFIRM_COPY = {
-  pr: {
-    closed: {
-      title: (t: Translate) => t('tasks.hostedReview.closePullRequestTitle', 'Close Pull Request'),
-      message: (t: Translate, number: number | null) =>
-        t('tasks.hostedReview.closePrConfirm', 'Close PR #{{number}}?', { number }),
-      label: (t: Translate) => t('tasks.hostedReview.closePrLabel', 'Close PR')
-    },
-    open: {
-      title: (t: Translate) =>
-        t('tasks.hostedReview.reopenPullRequestTitle', 'Reopen Pull Request'),
-      message: (t: Translate, number: number | null) =>
-        t('tasks.hostedReview.reopenPrConfirm', 'Reopen PR #{{number}}?', { number }),
-      label: (t: Translate) => t('tasks.hostedReview.reopenPrLabel', 'Reopen PR')
-    }
-  },
-  mr: {
-    closed: {
-      title: (t: Translate) =>
-        t('tasks.hostedReview.closeMergeRequestTitle', 'Close Merge Request'),
-      message: (t: Translate, number: number | null) =>
-        t('tasks.hostedReview.closeMrConfirm', 'Close MR #{{number}}?', { number }),
-      label: (t: Translate) => t('tasks.hostedReview.closeMrLabel', 'Close MR')
-    },
-    open: {
-      title: (t: Translate) =>
-        t('tasks.hostedReview.reopenMergeRequestTitle', 'Reopen Merge Request'),
-      message: (t: Translate, number: number | null) =>
-        t('tasks.hostedReview.reopenMrConfirm', 'Reopen MR #{{number}}?', { number }),
-      label: (t: Translate) => t('tasks.hostedReview.reopenMrLabel', 'Reopen MR')
-    }
-  },
-  issue: {
-    closed: {
-      title: (t: Translate) => t('tasks.hostedReview.closeIssueTitle', 'Close Issue'),
-      message: (t: Translate, number: number | null) =>
-        t('tasks.hostedReview.closeIssueConfirm', 'Close Issue #{{number}}?', { number }),
-      label: (t: Translate) => t('tasks.hostedReview.closeIssueTitle', 'Close Issue')
-    },
-    open: {
-      title: (t: Translate) => t('tasks.hostedReview.reopenIssueTitle', 'Reopen Issue'),
-      message: (t: Translate, number: number | null) =>
-        t('tasks.hostedReview.reopenIssueConfirm', 'Reopen Issue #{{number}}?', { number }),
-      label: (t: Translate) => t('tasks.hostedReview.reopenIssueTitle', 'Reopen Issue')
-    }
-  }
-} as const
-
-function hostedStateConfirmCopy(pending: PendingHostedStateChange) {
-  // GitLab reopens with 'opened'; every state except 'closed' is a reopen.
-  return HOSTED_STATE_CONFIRM_COPY[hostedStateChangeKind(pending).kind][
-    pending.nextState === 'closed' ? 'closed' : 'open'
-  ]
-}
-
 export function getHostedStateConfirmTitle(
   pending: PendingHostedStateChange,
   t: Translate = translate
 ): string {
-  return hostedStateConfirmCopy(pending).title(t)
-}
-
-export function getHostedStateConfirmMessage(
-  pending: PendingHostedStateChange,
-  t: Translate = translate
-): string {
-  return hostedStateConfirmCopy(pending).message(t, hostedStateChangeKind(pending).number)
+  const { kind, number } = hostedStateChangeKind(pending)
+  const item = `${kind === 'mr' ? '!' : '#'}${number}`
+  return pending.nextState === 'closed'
+    ? t('tasks.hostedReview.closeConfirm', 'Close {{item}}?', { item })
+    : t('tasks.hostedReview.reopenConfirm', 'Reopen {{item}}?', { item })
 }
 
 export function getHostedStateConfirmLabel(
   pending: PendingHostedStateChange,
   t: Translate = translate
 ): string {
-  return hostedStateConfirmCopy(pending).label(t)
+  // GitLab reopens with 'opened'; every state except 'closed' is a reopen.
+  return hostedStateActionLabel(
+    hostedStateChangeKind(pending).kind,
+    pending.nextState === 'closed',
+    t
+  )
 }

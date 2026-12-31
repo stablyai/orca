@@ -6,7 +6,7 @@ import {
   getSecretStore,
   setSecretStore,
   type SecretSealing
-} from '../../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
@@ -69,7 +69,7 @@ import {
 } from '../cloud-auth/profile-cloud-connect-attempts'
 import { OrcaAccountService } from '../orca-account-service'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
-import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
+import { agentCliPolicy } from '#shared/updater/agent-cli-update-mode'
 import {
   readCloudSession,
   signInCloudSession,

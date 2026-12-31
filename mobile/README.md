@@ -146,7 +146,7 @@ Use this when terminal output does not render on device and you need to split se
 
 ```bash
 cd mobile
-ORCA_MOBILE_WS_URL=ws://127.0.0.1:6768 pnpm exec tsx scripts/test-subscribe.ts <deviceToken> <serverPublicKeyB64>
+ORCA_MOBILE_WS_URL=ws://127.0.0.1:6769 pnpm exec tsx scripts/test-subscribe.ts <deviceToken> <serverPublicKeyB64>
 ```
 
 You can pass a worktree selector as the third argument:
@@ -172,7 +172,7 @@ Use this when terminal colors disappear after switching tabs. Open a Claude Code
 
 ```bash
 cd mobile
-ORCA_MOBILE_WS_URL=ws://127.0.0.1:6768 pnpm exec tsx scripts/repro-terminal-colors.ts \
+ORCA_MOBILE_WS_URL=ws://127.0.0.1:6769 pnpm exec tsx scripts/repro-terminal-colors.ts \
   <deviceToken> <serverPublicKeyB64> "id:<worktreeId>"
 ```
 
@@ -188,7 +188,7 @@ pnpm typecheck
 pnpm run check:tests-typecheck
 pnpm lint
 cd ..
-pnpm typecheck:node
+pnpm tc:node
 ```
 
 `pnpm typecheck` reads `tsconfig.json`, which excludes test files so Metro never bundles them.
@@ -272,6 +272,10 @@ pnpm mobile:symbolicate report.txt --maps <dir>    # or use maps already on disk
 ```
 
 Maps are release assets: `orca-mobile-page-sourcemaps-v<desktop>.zip` on the desktop release for page crashes (the report's `Desktop version` and `Page build`), and `orca-mobile-<platform>-sourcemaps-<version>-<build>.zip` on the `android-v*` or `mobile-ios-symbols-v*` release for the app's own JS. The Android zip also holds R8's `mapping.txt` for Kotlin frames (`retrace mapping.txt`), the iOS zip the dSYMs for native frames (`atos`).
+
+On Android 12 and newer, a native signal report can include the crashing thread's relative code offsets in libraries shipped with the app. The report omits memory, registers, absolute addresses and paths. If Android has discarded the trace or no frames match, only the signal remains.
+
+To look up a function, download the matching Android release run's `orca-mobile-aab` artifact. Open `app-release.aab` as a zip and look under `BUNDLE-METADATA/com.android.tools.build.debugsymbols/<ABI>/` (e.g. `arm64-v8a` for `arm64`). Run the NDK's `llvm-addr2line -Cfe <library.so.sym> <offset>`. Some libraries lack symbols and a function name may be available without a line number.
 
 To force a crash on any build, tap the version line in **Settings → About** seven times.
 
@@ -375,6 +379,8 @@ An older desktop may not have the method or field, so decide what the screen sho
 | Wrappers over the keyboard, clipboard, haptics and so on | `src/platform/`                                                                                                                                                    |
 | Our own native modules                                   | `modules/`                                                                                                                                                         |
 | The page's entry point                                   | `web-entry/`                                                                                                                                                       |
+
+Import `src/shared/` as `#shared/<path>` instead of a long `../../` path. The mapping is in `tsconfig.json`, which Metro and the page build read, and again in `vitest.config.ts`. Restart Metro after changing it. The few files that code outside `mobile/` reads keep relative imports; [`relative-shared-imports.mjs`](../config/scripts/workspace/source-imports/relative-shared-imports.mjs) lists them.
 
 What the phone saves:
 
