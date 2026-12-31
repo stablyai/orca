@@ -1,3 +1,4 @@
+import { GITLAB_MERGE_LATEST_START_MS } from '#shared/gitlab/gitlab-merge-rpc-timeout'
 import type { GitLabMergeMRResult } from '#shared/gitlab/gitlab-types'
 import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
@@ -105,6 +106,8 @@ const MR_HEAD_MOVED_MERGE_ERROR =
   'This merge request changed since you loaded it. Refresh and review the latest commits before merging.'
 const MR_HEAD_UNCHECKED_MERGE_ERROR =
   "Nothing was merged, because Orca couldn't check this merge request for newer commits. Try again."
+const MR_MERGE_TOO_LATE_ERROR =
+  'Nothing was merged, because GitLab took too long to answer. Try again.'
 const MR_MERGE_UNANSWERED_ERROR =
   "GitLab didn't answer in time. The merge may still have gone through, so check before you try again."
 
@@ -119,6 +122,7 @@ export async function mergeMR(
   expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabMergeMRResult> {
+  const startedAt = Date.now()
   return withProjectRef<GitLabMergeMRResult>(
     repoPath,
     preference,
@@ -132,18 +136,13 @@ export async function mergeMR(
         // --rebase replaces the head before merging, so --sha would refuse it.
         const headFlag = expectedHeadSha && method !== 'rebase' ? ['--sha', expectedHeadSha] : []
         if (expectedHeadSha && method === 'rebase') {
-          // A slow or repeated check could start the merge after the phone stopped waiting.
           const mayMerge = await glabExecFileAsync(
             [
               'api',
               ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
               `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
             ],
-            {
-              ...glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
-              timeout: 10_000,
-              idempotent: false
-            }
+            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
           )
             .then(({ stdout }) => {
               const { sha, state }: { sha?: string | null; state?: string } = JSON.parse(stdout)
@@ -156,6 +155,9 @@ export async function mergeMR(
           if (!mayMerge) {
             return { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR }
           }
+        }
+        if (Date.now() - startedAt > GITLAB_MERGE_LATEST_START_MS) {
+          return { ok: false, error: MR_MERGE_TOO_LATE_ERROR }
         }
         const { stdout } = await glabExecFileAsync(
           ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag, ...headFlag],
