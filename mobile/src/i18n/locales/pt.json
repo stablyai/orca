@@ -3862,7 +3862,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Falha ao confiar no script de arquivamento.",
       "keptUnconfirmed": "Não foi possível verificar com o Git, então o Orca manteve o espaço de trabalho.",
-      "keptListed": "O Git lista um checkout neste caminho, então o Orca manteve o espaço de trabalho."
+      "keptListed": "O Git lista um checkout neste caminho, então o Orca manteve o espaço de trabalho.",
+      "archiveScriptChanged": "O script de arquivamento não foi executado: orca.yaml mudou depois da sua aprovação. O espaço de trabalho foi mantido. Exclua-o novamente para revisar o novo script."
     }
   },
   "navigation": {
@@ -6856,6 +6857,8 @@
       "loadGitLabTasksFailed": "Falha ao carregar tarefas do GitLab",
       "loadGitHubTasksFailed": "Falha ao carregar tarefas do GitHub",
       "loadLinearContextFailed": "Falha ao carregar contexto do Linear",
+      "linearCredentialLocked": "Não foi possível descriptografar a credencial salva do Linear. Permita o acesso às Chaves ou reconecte o Linear.",
+      "loadLinearIssuesFailed": "Não foi possível carregar as issues do Linear. Tente novamente.",
       "loadMoreGitHubTasksFailed": "Falha ao carregar mais tarefas do GitHub",
       "loadTasksFailed": "Falha ao carregar tarefas",
       "updateIssueSourceFailed": "Falha ao atualizar origem das issues",

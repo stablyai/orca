@@ -3878,7 +3878,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Не удалось добавить скрипт архивации в доверенные.",
       "keptUnconfirmed": "Не удалось выполнить проверку через Git, поэтому Orca сохранила рабочее пространство.",
-      "keptListed": "По данным Git, по этому пути есть рабочая копия, поэтому Orca сохранила рабочее пространство."
+      "keptListed": "По данным Git, по этому пути есть рабочая копия, поэтому Orca сохранила рабочее пространство.",
+      "archiveScriptChanged": "Скрипт архивации не запущен: orca.yaml изменился после вашего одобрения. Рабочее пространство сохранено. Удалите его ещё раз, чтобы проверить новый скрипт."
     }
   },
   "navigation": {
@@ -6947,6 +6948,8 @@
       "loadGitLabTasksFailed": "Не удалось загрузить задачи GitLab",
       "loadGitHubTasksFailed": "Не удалось загрузить задачи GitHub",
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
+      "linearCredentialLocked": "Не удалось расшифровать сохранённые учётные данные Linear. Разрешите доступ к связке ключей или переподключите Linear.",
+      "loadLinearIssuesFailed": "Не удалось загрузить задачи Linear. Повторите попытку.",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
       "updateIssueSourceFailed": "Не удалось обновить источник задач",

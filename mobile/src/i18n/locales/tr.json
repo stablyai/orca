@@ -3702,7 +3702,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Arşiv betiğine güvenilemedi.",
       "keptUnconfirmed": "Git ile kontrol edilemedi, bu yüzden Orca çalışma alanını korudu.",
-      "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu."
+      "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu.",
+      "archiveScriptChanged": "Arşiv betiği çalışmadı: orca.yaml siz onayladıktan sonra değişti. Çalışma alanı korundu. Yeni betiği incelemek için yeniden silin."
     }
   },
   "navigation": {
@@ -6621,6 +6622,8 @@
       "loadGitLabTasksFailed": "GitLab görevleri yüklenemedi",
       "loadGitHubTasksFailed": "GitHub görevleri yüklenemedi",
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
+      "linearCredentialLocked": "Kayıtlı Linear kimlik bilgisinin şifresi çözülemedi. Anahtar zinciri erişimine izin verin veya Linear’ı yeniden bağlayın.",
+      "loadLinearIssuesFailed": "Linear sorunları yüklenemedi. Tekrar deneyin.",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
       "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",

@@ -3698,7 +3698,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
-      "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。"
+      "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
+      "archiveScriptChanged": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。"
     }
   },
   "navigation": {
@@ -6617,6 +6618,8 @@
       "loadGitLabTasksFailed": "載入 GitLab 任務失敗",
       "loadGitHubTasksFailed": "載入 GitHub 任務失敗",
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
+      "linearCredentialLocked": "無法解密已儲存的 Linear 憑證。請允許存取鑰匙圈，或重新連線 Linear。",
+      "loadLinearIssuesFailed": "無法載入 Linear 議題。請再試一次。",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
       "updateIssueSourceFailed": "更新議題來源失敗",

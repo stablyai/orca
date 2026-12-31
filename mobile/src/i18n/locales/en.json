@@ -1363,7 +1363,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Failed to trust archive script.",
       "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
-      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace."
+      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace.",
+      "archiveScriptChanged": "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
     }
   },
   "webShell": {
@@ -6751,6 +6752,8 @@
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",
+      "linearCredentialLocked": "Could not decrypt saved Linear credential. Approve Keychain access or reconnect Linear.",
+      "loadLinearIssuesFailed": "Unable to load Linear issues. Try again.",
       "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
       "loadTasksFailed": "Failed to load tasks",
       "updateIssueSourceFailed": "Failed to update issue source",
