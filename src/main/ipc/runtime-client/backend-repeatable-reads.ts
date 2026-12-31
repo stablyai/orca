@@ -92,8 +92,11 @@ export const isPersonsAct = (name: string): boolean => personsActs.has(name)
 /** Asks before an act: neither changes anything. */
 const questions = new Set(['preflight:detectAgents', 'agentSession.createSupport'])
 
-export const canSendAgain = (name: string): boolean =>
-  questions.has(name) || recordedActs.some((act) => act === name)
+export const canSendAgain = (name: string, params?: unknown): boolean =>
+  questions.has(name) ||
+  (recordedActs.some((act) => act === name) &&
+    // Ending background work notes its time before it reads the receipt.
+    !(typeof params === 'object' && params !== null && 'scope' in params && params.scope))
 
 export function isRepeatableRead(channel: BackendCoreIpcInvokeChannel, args: unknown[]): boolean {
   if (channel === 'session:get') {

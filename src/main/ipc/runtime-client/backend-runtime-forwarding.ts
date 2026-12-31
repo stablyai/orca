@@ -144,7 +144,7 @@ export function createBackendRuntimeForwarder(
                 : backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, undefined, {
                     waitSignal: lifetime.signal,
                     holdUntilBack: isPersonsAct(args.method),
-                    sendAgain: canSendAgain(args.method)
+                    sendAgain: canSendAgain(args.method, args.params)
                   })
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
             return (await response) as RuntimeRpcResponse<unknown>
