@@ -199,12 +199,32 @@ export async function startOrcadAgentSessionRecordStoreOpen(
 }
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
-export async function stopOrcadStructuredAgentSessions(
+async function stopOrcadStructuredAgentSessions(
   reason: AgentSessionResumeTrigger = 'quit'
 ): Promise<void> {
   const { stopHostStructuredAgentSessionsWithRelayHandback } =
     await import('../../provider-relay/host-daemon-provider-relay-route')
   await stopHostStructuredAgentSessionsWithRelayHandback(reason)
+}
+
+export async function stopOrcadWatchersAndChats(
+  disposeWatcherProcessAndWait: () => Promise<void>,
+  reason?: AgentSessionResumeTrigger
+): Promise<void> {
+  // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
+  const results = await Promise.allSettled([
+    disposeWatcherProcessAndWait(),
+    stopOrcadStructuredAgentSessions(reason)
+  ])
+  const failures = results.flatMap((result) =>
+    result.status === 'rejected' ? [result.reason] : []
+  )
+  if (failures.length === 1) {
+    throw failures[0]
+  }
+  if (failures.length > 1) {
+    throw new AggregateError(failures, 'backend_service_cleanup_failed')
+  }
 }
 
 export async function startOrcadWithLifecycle<T extends object>(

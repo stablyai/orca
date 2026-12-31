@@ -16,7 +16,7 @@ import {
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import {
   startOrcadAgentSessionRecordStoreOpen,
-  stopOrcadStructuredAgentSessions
+  stopOrcadWatchersAndChats
 } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { BackendServiceCleanup } from './service-composition'
 import { closeRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
@@ -123,22 +123,7 @@ export async function activateBackendRuntime(
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(profileShutdown.finalize)
-  registerCleanup(async ({ reason }) => {
-    // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
-    const results = await Promise.allSettled([
-      disposeWatcherProcessAndWait(),
-      stopOrcadStructuredAgentSessions(reason)
-    ])
-    const failures = results.flatMap((result) =>
-      result.status === 'rejected' ? [result.reason] : []
-    )
-    if (failures.length === 1) {
-      throw failures[0]
-    }
-    if (failures.length > 1) {
-      throw new AggregateError(failures, 'backend_service_cleanup_failed')
-    }
-  })
+  registerCleanup(({ reason }) => stopOrcadWatchersAndChats(disposeWatcherProcessAndWait, reason))
   // An update's download, staging and collection must not outlive the host that started them.
   registerCleanup(closeRemoteServerUpdater)
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
