@@ -4,6 +4,7 @@ import type {
   ConnectorActionArgs,
   ConnectorActionResponse
 } from '#shared/connector-action-contract'
+import { botSentFilesText } from '#shared/bots/connectors/bot-sent-files'
 import {
   abortedLocalAction,
   USE_REPLY_REFUSAL,
@@ -85,5 +86,10 @@ export async function sendTelegramActionAttach(
   // A group that moved numbers its messages anew, so the old reply chain is not there.
   const at: PostableTelegramRef =
     chatId === dest.chatId ? dest : { kind: 'chat', telegramBotId: dest.telegramBotId, chatId }
-  return telegramActionPosted(stateStore, entry, at, sent.message)
+  return telegramActionPosted(stateStore, entry, at, sent.message, {
+    botId: context.bot.id,
+    text: botSentFilesText([item]),
+    at: Date.now(),
+    from: context.sessionId
+  })
 }

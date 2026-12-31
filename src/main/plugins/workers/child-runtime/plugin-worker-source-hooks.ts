@@ -17,7 +17,7 @@ const NOT_FOUND_CODES: ReadonlySet<unknown> = new Set([
   'ERR_UNSUPPORTED_DIR_IMPORT'
 ])
 
-export type PluginWorkerSourceHooks = { resolve: ResolveHookSync; load: LoadHookSync }
+type PluginWorkerSourceHooks = { resolve: ResolveHookSync; load: LoadHookSync }
 
 const isRelativeSpecifier = (specifier: string): boolean =>
   specifier.startsWith('./') || specifier.startsWith('../')
@@ -40,7 +40,7 @@ function isFile(url: URL): boolean {
  * `util.ts`). Only files under `pluginRoot` are affected; everything Node resolves on its own
  * (builtins, packages, exact paths) resolves exactly as it does for a JavaScript worker.
  */
-export function createPluginWorkerSourceHooks(
+function createPluginWorkerSourceHooks(
   pluginRoot: string,
   transformPluginSource: typeof TransformPluginSource
 ): PluginWorkerSourceHooks {

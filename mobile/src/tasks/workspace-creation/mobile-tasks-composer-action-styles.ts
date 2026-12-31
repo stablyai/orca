@@ -99,9 +99,6 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     paddingVertical: spacing.lg,
     alignItems: 'center'
   },
-  stackedInput: {
-    marginTop: spacing.sm
-  },
   inlineSaveButton: {
     alignSelf: 'flex-start',
     marginTop: spacing.sm,
