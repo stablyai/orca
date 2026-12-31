@@ -5,7 +5,11 @@ import { join } from 'node:path'
 import type * as z from 'zod'
 import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { BotMoveAutomationsSchema, botMoveAutomationInput } from './bot-move-automations'
+import {
+  BotMoveAutomationsSchema,
+  botMoveAutomationInput,
+  botMoveAutomationTarget
+} from './bot-move-automations'
 import { BotMoveLookAroundSchema, withBotMoveLookAround } from './bot-move-look-around'
 import type { BotMoveUnpacking } from './bot-move-target-state'
 
@@ -57,6 +61,9 @@ export async function layBotMoveRegistrations(
       botMoveAutomationInput(automation, { ...to, index })
     )
     await to.record({ automationIds: [...(to.done.automationIds ?? []), made.id] })
+    runtime.parts.host.requireStore().updateAutomation(made.id, {
+      bot: botMoveAutomationTarget(automation, to.bot.id, to.chatIds)
+    })
     if (automation.turnOn) {
       turnOn.push(made.id)
     }

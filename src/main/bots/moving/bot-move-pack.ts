@@ -66,7 +66,7 @@ async function holdMail(runtime: OrcaRuntimeService, bot: Bot, moveId: string): 
   const held = await readHeldMail(moveId)
   const known = new Set(held.map((message) => message.id))
   const taken: BotMoveHeldMail = []
-  for (const record of botMoveBotChats(runtime, bot)) {
+  for (const record of await botMoveBotChats(runtime, bot)) {
     for (const handle of structuredSessionIdleEdgeMailboxes(record.sessionId, () => db)) {
       for (const message of db.inbox.getUndeliveredUnreadMessages(handle)) {
         taken.push({

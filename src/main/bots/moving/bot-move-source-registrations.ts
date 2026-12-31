@@ -13,7 +13,7 @@ export function readBotMoveAutomations(
   targetPlatform: string
 ) {
   const boundNames: string[] = []
-  const { carried, eventNames } = botMoveAutomations(
+  const { carried, eventNames, teammateNames } = botMoveAutomations(
     runtime.parts.host.requireStore().listAutomations(),
     bot.id,
     (automation) => {
@@ -24,7 +24,7 @@ export function readBotMoveAutomations(
       return bound
     }
   )
-  return { carried, eventNames, boundNames }
+  return { carried, eventNames, teammateNames, boundNames }
 }
 
 export function botMoveRegistrationEntries(

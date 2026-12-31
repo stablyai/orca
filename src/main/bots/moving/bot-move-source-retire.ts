@@ -35,11 +35,13 @@ export async function botMoveChatsToRetire(
   })
 }
 
-/** Safe to repeat: one already put away is gone from its place. */
+/** Safe to repeat: one already put away is gone from its place. Fails while any other is left, since
+ *  it would refuse the bot its place when it moves back. */
 export async function retireBotMoveChats(
   moveId: string,
   chats: readonly BotMoveRetiredChat[]
 ): Promise<void> {
+  const failures: unknown[] = []
   for (const { sessionId, path } of chats) {
     const folder = join(botMoveFolder(moveId), 'retired', sessionId)
     const kept = join(folder, basename(path))
@@ -54,8 +56,11 @@ export async function retireBotMoveChats(
       })
     } catch (error) {
       if (!isFileMissing(error)) {
-        console.warn('[bots] a moved bot’s old conversation stayed in place:', sessionId, error)
+        failures.push(error)
       }
     }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, 'A moved bot’s old chats couldn’t be put away yet.')
   }
 }

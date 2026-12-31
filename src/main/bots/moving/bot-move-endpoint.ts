@@ -58,7 +58,7 @@ async function call(
     )
   } catch (error) {
     if (
-      isMethodMissing(error, HOSTS_BEFORE.v1_4_328) ||
+      isMethodMissing(error, HOSTS_BEFORE.v1_4_330) ||
       hasRuntimeRpcErrorCode(error, 'invalid_argument')
     ) {
       throw new BotMoveOutdated()

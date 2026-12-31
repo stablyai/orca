@@ -57,7 +57,7 @@ export async function botMoveLeftovers(
     ...new Set([...(bot.projectId ? [bot.projectId] : []), ...(bot.skillProjects ?? [])])
   ].map((id) => repos.find((repo) => repo.id === id)?.displayName ?? id)
   const tools = await readBotMoveToolNames(botHomeFolder(bot))
-  const otherChats = botMoveBotChats(runtime, bot).filter(
+  const otherChats = (await botMoveBotChats(runtime, bot)).filter(
     (record) =>
       record.lastTurn !== undefined &&
       !input.carriedChats.has(record.sessionId) &&
@@ -67,7 +67,8 @@ export async function botMoveLeftovers(
     code: BotMoveLeftover['code'],
     entries: readonly unknown[],
     names?: string[]
-  ): BotMoveLeftover[] => (entries.length > 0 ? [{ code, ...(names ? { names } : {}) }] : [])
+  ): BotMoveLeftover[] =>
+    entries.length > 0 ? [{ code, ...(names?.length ? { names } : {}) }] : []
   const named = (code: BotMoveLeftover['code'], names: string[]) => list(code, names, names)
   return [
     ...list('slack', botSlackApps(bot)),
@@ -83,7 +84,11 @@ export async function botMoveLeftovers(
     ...named('event-automations', automations.eventNames),
     ...named('computer-automations', automations.boundNames),
     ...named('workspaces', input.home.workspaces),
-    ...list('shares', bot.shares ?? []),
+    ...list(
+      'shares',
+      [...(bot.shares ?? []), ...automations.teammateNames],
+      automations.teammateNames
+    ),
     ...named(
       'other-chats',
       otherChats.map((record) => record.conversationName ?? record.provider)

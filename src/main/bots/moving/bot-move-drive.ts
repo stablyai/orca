@@ -151,7 +151,10 @@ export class BotMoveDriver {
     if (checked.problems.length > 0 || !source || !target) {
       throw new BotMoveRefusal('The bot can’t move right now. Check again to see why.')
     }
-    if ([...this.drives.values()].some((drive) => drive.botId === input.botId && !drive.done)) {
+    const moving = [...this.drives.values()].some(
+      (drive) => drive.botId === input.botId && !drive.done && !drive.released
+    )
+    if (moving) {
       throw new BotMoveRefusal('The bot is already moving.')
     }
     const id = randomUUID()

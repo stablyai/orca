@@ -5,6 +5,7 @@ import { createReadStream } from 'node:fs'
 import { copyFile, link, lstat, mkdir, readdir, rename, rm, rmdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { isFileMissing } from '#shared/errors/errno-code'
 import {
   type BotMoveChatAgent,
   isBotMoveFolderChat,
@@ -23,7 +24,7 @@ export type BotMoveWrittenChat = {
    *  session folder's by relative path. Undo removes a file only while it still holds those bytes
    *  (an inode can be reused once a file is deleted). */
   placed?: Record<string, string>
-  /** Grok: the move made the session folder itself (recorded once it did). */
+  /** The session folder is the move's: recorded once nothing was there, just before it is made. */
   folderMade?: boolean
 }
 
@@ -48,19 +49,36 @@ async function filesUnder(folder: string, prefix = ''): Promise<string[]> {
   return out
 }
 
-/** A hard link: placed only where nothing is, any existing file left untouched. */
+/** A hard link: placed only where nothing is, any existing file left untouched. The caller removes
+ *  `from` once the placement is recorded; until then the shared file is what shows it is the move's. */
 async function placeNew(from: string, to: string): Promise<void> {
   await link(from, to).catch((error: unknown) => {
     throw isExists(error) ? new Error('bot-move-transcript-exists') : error
   })
-  await rm(from, { force: true })
+}
+
+async function statOrNull(path: string) {
+  return lstat(path, { bigint: true }).catch((error: unknown) => {
+    if (isFileMissing(error)) {
+      return null
+    }
+    throw error
+  })
+}
+
+/** Takes back a file placed just before a crash, unrecorded: only while it is the very file still
+ *  at the move's own `from`, so another's is never taken, not even one with the same bytes. */
+async function takeBackUnrecorded(from: string, to: string): Promise<void> {
+  const [own, there] = await Promise.all([statOrNull(from), statOrNull(to)])
+  if (own?.isFile() && there && own.ino !== 0n && own.ino === there.ino && own.dev === there.dev) {
+    await rm(to, { force: true })
+  }
 }
 
 /** Writes a conversation under a name only this move uses (`temp`), then publishes it where nothing
  *  is, never replacing anything: a transcript by a hard link; a session folder by making the folder
- *  exclusively and linking each file into it. Each file, and the folder, is recorded as the move's
- *  only after it was placed: a stop in between leaves a file undo won't touch (the next unpack then
- *  refuses its place, to be cleared by hand), never one undo takes from someone else. */
+ *  exclusively and linking each file into it. Each file is recorded as the move's only after it was
+ *  placed, and stays under `temp` too until then, which is how undo knows one a crash left between. */
 export async function publishBotMoveChat(input: {
   source: string
   written: BotMoveWrittenChat
@@ -92,6 +110,7 @@ export async function publishBotMoveChat(input: {
     }
     placed['.'] = sha256
     await input.owned()
+    await rm(temp, { force: true })
     return
   }
   await rehomeGrokSession({
@@ -101,11 +120,19 @@ export async function publishBotMoveChat(input: {
     ...homes
   })
   await mkdir(dirname(destination), { recursive: true })
-  await mkdir(destination).catch((error: unknown) => {
-    throw isExists(error) ? new Error('bot-move-transcript-exists') : error
-  })
+  if (await statOrNull(destination)) {
+    throw new Error('bot-move-transcript-exists')
+  }
   input.written.folderMade = true
   await input.owned()
+  await mkdir(destination).catch(async (error: unknown) => {
+    if (!isExists(error)) {
+      throw error
+    }
+    input.written.folderMade = false
+    await input.owned()
+    throw new Error('bot-move-transcript-exists')
+  })
   for (const file of await filesUnder(temp)) {
     const from = join(temp, ...file.split('/'))
     const to = join(destination, ...file.split('/'))
@@ -114,6 +141,7 @@ export async function publishBotMoveChat(input: {
     await placeNew(from, to)
     placed[file] = sha256
     await input.owned()
+    await rm(from, { force: true })
   }
   await rm(temp, { recursive: true, force: true })
 }
@@ -158,25 +186,39 @@ async function takeBackFile(path: string, sha256: string, aside: string): Promis
  *  always; each file the move recorded placing, by `takeBackFile`; a session folder the move made,
  *  only if that leaves it empty. */
 export async function unpublishBotMoveChat(written: BotMoveWrittenChat): Promise<void> {
-  await rm(written.temp, { recursive: true, force: true })
   const placed = Object.entries(written.placed ?? {})
+  const recorded = new Set(placed.map(([file]) => file))
+  const folderChat = isBotMoveFolderChat(written.agent)
+  const waiting = folderChat
+    ? written.folderMade
+      ? await filesUnder(written.temp).catch((error: unknown) => {
+          if (isFileMissing(error)) {
+            return []
+          }
+          throw error
+        })
+      : []
+    : ['.']
+  for (const file of waiting.filter((name) => !recorded.has(name))) {
+    const parts = file === '.' ? [] : file.split('/')
+    await takeBackUnrecorded(join(written.temp, ...parts), join(written.destination, ...parts))
+  }
   for (const [index, [file, sha256]] of placed.entries()) {
     const path = file === '.' ? written.destination : join(written.destination, ...file.split('/'))
     await takeBackFile(path, sha256, `${written.temp}.undo-${index}`)
   }
-  if (!isBotMoveFolderChat(written.agent)) {
-    return
-  }
-  const folders = [...new Set(placed.flatMap(([file]) => parentsOf(file)))].sort(
+  const folders = [...new Set([...recorded, ...waiting].flatMap(parentsOf))].sort(
     (left, right) => right.length - left.length
   )
   for (const folder of [
     ...folders.map((relative) => join(written.destination, ...relative.split('/'))),
-    ...(written.folderMade ? [written.destination] : [])
+    ...(folderChat && written.folderMade ? [written.destination] : [])
   ]) {
     // Not recursive: a folder that isn't empty (another wrote into it) stays, with what it holds.
     await rmdir(folder).catch(() => undefined)
   }
+  // Last: until all is taken back, it is what shows an unrecorded file is the move's.
+  await rm(written.temp, { recursive: true, force: true })
 }
 
 function parentsOf(file: string): string[] {

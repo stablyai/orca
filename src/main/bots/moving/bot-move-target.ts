@@ -10,6 +10,7 @@ import { botHomeFolder } from '../workspaces/bot-home'
 import { botMoveReceivedBytes, clearBotMoveInbox, writeBotMovePiece } from './bot-move-inbox'
 import { BOT_MOVE_NOTE_FILE } from './bot-move-note'
 import { BotMoveRefusal } from './bot-move-refusal'
+import { saveBotMoveChanges } from './bot-move-save'
 import {
   readBotMoveTargetState,
   writeBotMoveTargetState,
@@ -159,7 +160,9 @@ export async function installArrivingBot(
     await undoBotMoveUnpack(runtime, bot, state.unpacking)
     await writeBotMoveTargetState(clean)
   }
-  const laid = await unpackBotMove(runtime, bot, clean)
+  // Read again: undoing put back the Home it had.
+  const laid = await unpackBotMove(runtime, arrivingBot(runtime, moveId) ?? bot, clean)
+  await saveBotMoveChanges(runtime)
   await writeBotMoveTargetState({ ...clean, ...laid, installed: true })
   await clearBotMoveInbox(moveId)
   return {}
@@ -171,10 +174,10 @@ export async function startArrivingBot(
   { moveId, schedulesOn }: PeerInput<'to-start'>
 ): Promise<Record<string, never>> {
   const known = await readBotMoveTargetState(moveId)
-  if (known?.started) {
+  const bot = arrivingBot(runtime, moveId)
+  if (known?.started && !bot) {
     return {}
   }
-  const bot = arrivingBot(runtime, moveId)
   if (!known?.installed || known.abandoned) {
     throw new BotMoveRefusal('The bot isn’t set up on the new computer yet.')
   }
@@ -192,10 +195,11 @@ export async function startArrivingBot(
       move: null
     }))
   }
+  await saveBotMoveChanges(runtime)
   // The key and the undo list go: nothing opens the package or takes the bot back any more.
   const { package: _key, unpacking: _undo, ...kept } = known
   await writeBotMoveTargetState({ ...kept, started: true })
-  if (bot && !bot.move?.wasPaused) {
+  if (bot && !known.started && !bot.move?.wasPaused) {
     void sendFirstTurn(runtime, bot, known.peer)
   }
   return {}

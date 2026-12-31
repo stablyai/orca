@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Automation } from '#shared/automations/automation-definition'
 import {
   BotMoveAutomationsSchema,
+  botMoveAutomationInput,
   botMoveAutomationTarget,
   botMoveAutomations
 } from './bot-move-automations'
@@ -85,6 +86,48 @@ describe('a moved bot’s automations', () => {
     })
     // A chat that didn't move: the run goes to the Home Chat.
     expect(botMoveAutomationTarget(carried[1]!, 'new-bot', {}).chat).toBeUndefined()
+  })
+
+  it('keeps a teammate’s schedule theirs and off, and creates one whose place or agent is not the bot’s', () => {
+    const { carried, teammateNames } = botMoveAutomations(
+      [
+        automation({
+          name: 'Theirs',
+          bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat', home: 'teammate-1' }
+        }),
+        automation({
+          name: 'To Slack',
+          bot: {
+            botId: 'b1',
+            runsIn: 'new',
+            resultsTo: { channel: 'C1', ref: 'slack:T1:C1' },
+            agentSetup: { agent: 'codex' }
+          }
+        })
+      ],
+      'b1'
+    )
+    const [theirs, toSlack] = BotMoveAutomationsSchema.parse(JSON.parse(JSON.stringify(carried)))
+    expect(teammateNames).toEqual(['Theirs'])
+    // Without `home` its runs would act for the owner.
+    expect(theirs).toMatchObject({ home: 'teammate-1', turnOn: false })
+    expect(botMoveAutomationTarget(theirs!, 'new-bot', {}).home).toBe('teammate-1')
+
+    // The create names no place to look up, and the agent its own setup runs on.
+    expect(
+      botMoveAutomationInput(toSlack!, {
+        bot: { id: 'new-bot', agent: 'claude' },
+        moveId: 'm',
+        index: 1
+      })
+    ).toMatchObject({
+      agentId: 'codex',
+      bot: { runsIn: 'new', resultsTo: 'chat', agentSetup: { agent: 'codex' } }
+    })
+    expect(botMoveAutomationTarget(toSlack!, 'new-bot', {}).resultsTo).toEqual({
+      channel: 'C1',
+      ref: 'slack:T1:C1'
+    })
   })
 
   it('reads back an unpack record that wrote Codex and Droid chats', () => {

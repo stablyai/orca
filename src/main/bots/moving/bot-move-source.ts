@@ -18,7 +18,8 @@ import {
 } from './bot-move-pack'
 import { readBotMoveRecord, writeBotMoveRecord } from './bot-move-record-file'
 import { BotMoveRefusal } from './bot-move-refusal'
-import { botMoveBotChats } from './bot-move-source-chats'
+import { saveBotMoveChanges } from './bot-move-save'
+import { botMoveBotChats, requireBotMoveChatStore } from './bot-move-source-chats'
 import { botMoveChatsToRetire, retireBotMoveChats } from './bot-move-source-retire'
 
 const RECORD = 'from.json'
@@ -79,6 +80,8 @@ export async function stopLeavingBot(
   if (state?.committed) {
     return { idle: true }
   }
+  // Before the bot stops: a move that can't read its chats never begins.
+  await requireBotMoveChatStore(runtime)
   if (!state) {
     await writeState({ moveId: input.moveId, botId: input.botId })
   }
@@ -101,11 +104,12 @@ export async function stopLeavingBot(
       }
     }
   })
-  return { idle: !hasRunningTurn(runtime, bot) }
+  return { idle: !(await hasRunningTurn(runtime, bot)) }
 }
 
-function hasRunningTurn(runtime: OrcaRuntimeService, bot: Bot): boolean {
-  return botMoveBotChats(runtime, bot).some((record) => botTurns.running(record.sessionId))
+async function hasRunningTurn(runtime: OrcaRuntimeService, bot: Bot): Promise<boolean> {
+  const chats = await botMoveBotChats(runtime, bot)
+  return chats.some((record) => botTurns.running(record.sessionId))
 }
 
 /** The same package while nothing changed since it was made, else a new one. */
@@ -161,12 +165,13 @@ export async function commitLeavingBot(
   }
   if (
     !bot.paused ||
-    hasRunningTurn(runtime, bot) ||
+    (await hasRunningTurn(runtime, bot)) ||
     packed.sha256 !== sha256 ||
     packed.fingerprint !== (await botMoveFingerprint(runtime, bot, packed.targetPlatform))
   ) {
     return { committed: false }
   }
+  await saveBotMoveChanges(runtime)
   await writeState({ ...state, committed: true })
   return { committed: true }
 }
@@ -229,6 +234,8 @@ export async function cancelLeavingBot(
       releaseHeldBotMail(runtime, resumed)
     }
   }
+  // The driver forgets a canceled move, so nothing would free the bot after a crash.
+  await saveBotMoveChanges(runtime)
   await forgetBotMoveOutbox(moveId)
   return { canceled: true }
 }

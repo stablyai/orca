@@ -24,7 +24,7 @@ import {
 } from '@stablyai/playwright-test'
 import { test } from '../../desktop/electron-fixtures/orca-app'
 import { stopServeElectronAppForE2E } from '../../desktop/electron-fixtures/electron-process-shutdown'
-import { structuredAgentSessionCreateParams } from '../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { getOrcaElectronLaunchArgs } from '../../desktop/electron-fixtures/electron-launch-args'
 import { getE2ECompletedOnboardingProfile } from '../../desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import { createElectronHomeIsolation } from '../../desktop/electron-fixtures/electron-home-isolation'
@@ -267,6 +267,16 @@ test('a bot moves to a paired computer and back, and lives on one of them at a t
       dtstart: Date.now(),
       enabled: true
     })
+    // One on another agent than the bot's.
+    await local(page, 'automation.create', {
+      name: 'Codex review',
+      prompt: 'Review the week',
+      agentId: 'codex',
+      bot: { botId: mover.id, runsIn: 'new', resultsTo: 'none', agentSetup: { agent: 'codex' } },
+      rrule: 'FREQ=DAILY;BYHOUR=10',
+      dtstart: Date.now(),
+      enabled: true
+    })
     const paths = await electronApp.evaluate(({ app }) => ({
       home: app.getPath('home'),
       userData: app.getPath('userData')
@@ -306,13 +316,27 @@ test('a bot moves to a paired computer and back, and lives on one of them at a t
     )
     expect(chats.filter((chat) => !chat.home)).toEqual([expect.objectContaining({ closed: true })])
     const { automations } = await onB<{
-      automations: { name: string; enabled: boolean; bot?: { botId: string } }[]
+      automations: {
+        name: string
+        enabled: boolean
+        agentId: string
+        bot?: { botId: string; resultsTo: unknown }
+      }[]
     }>(page, environmentId, 'automation.list', {})
     expect(
       automations
         .filter((automation) => automation.bot?.botId === onServer.id)
-        .map(({ name, enabled }) => ({ name, enabled }))
-    ).toEqual([{ name: 'Morning digest', enabled: true }])
+        .map(({ name, enabled, agentId, bot }) => ({
+          name,
+          enabled,
+          agentId,
+          resultsTo: bot?.resultsTo
+        }))
+        .sort((left, right) => left.name.localeCompare(right.name))
+    ).toEqual([
+      { name: 'Codex review', enabled: true, agentId: 'codex', resultsTo: 'none' },
+      { name: 'Morning digest', enabled: true, agentId: 'claude', resultsTo: 'chat' }
+    ])
     expect(existsSync(path.join(server.userDataDir, 'bots', onServer.folder, 'MEMORY.md'))).toBe(
       true
     )

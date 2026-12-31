@@ -204,6 +204,35 @@ describe('re-homing a Claude transcript', () => {
     await unpublishBotMoveChat(twinChat)
     expect(await readFile(twin, 'utf8')).toBe(`${JSON.stringify({ cwd: '/b' })}\n`)
 
+    // A crash between placing and recording: undo knows the move's own by the file still in `temp`,
+    // so the next unpack finds its place free. Another's file beside it stays.
+    for (const agent of ['claude', 'grok'] as const) {
+      const crashed = chat(agent, join(folder, `${agent}-crashed`))
+      let saved = JSON.stringify(crashed)
+      await expect(
+        publishBotMoveChat({
+          source: agent === 'claude' ? source : session,
+          written: crashed,
+          oldHome: '/a',
+          newHome: '/b',
+          owned: async () => {
+            if (Object.keys(crashed.placed ?? {}).length > 0) {
+              throw new Error('crash')
+            }
+            saved = JSON.stringify(crashed)
+          }
+        })
+      ).rejects.toThrow('crash')
+      expect(await stat(crashed.destination)).toBeTruthy()
+      const restored: BotMoveWrittenChat = JSON.parse(saved)
+      expect(Object.keys(restored.placed ?? {})).toEqual([])
+      await unpublishBotMoveChat(restored)
+      await expect(stat(crashed.destination)).rejects.toThrow()
+      await expect(stat(crashed.temp)).rejects.toThrow()
+      await publish(restored)
+      await unpublishBotMoveChat(restored)
+    }
+
     // A file that can't be moved aside (here a folder that refuses writes) fails undo, to run again.
     // POSIX permissions only, and not as root, who can write anywhere.
     const enforcesModes = process.platform !== 'win32' && process.getuid?.() !== 0

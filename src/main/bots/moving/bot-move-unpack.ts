@@ -34,6 +34,7 @@ import {
 } from './bot-move-package-records'
 import { BotMoveRefusal } from './bot-move-refusal'
 import { botMoveNewRowIds } from './bot-move-row-ids'
+import { saveBotMoveChanges } from './bot-move-save'
 import { botMoveRowSchemas } from './bot-move-row-schemas'
 import {
   layBotMoveRegistrations,
@@ -56,9 +57,14 @@ export async function undoBotMoveUnpack(
   done: BotMoveUnpacking
 ): Promise<void> {
   const { records, botItems, botWork } = runtime.parts.bots
-  if (done.homeChat) {
-    await records.setHome(bot.id, 'owner', { sessionId: done.homeChat, agent: bot.agent })
-  }
+  // Left as its Home, a chat opened here would keep the conversation the next unpack opens.
+  await (done.homeChat
+    ? records.setHome(bot.id, 'owner', { sessionId: done.homeChat, agent: bot.agent })
+    : records.update(bot.id, (current) =>
+        current.chatSessionId && done.chats.includes(current.chatSessionId)
+          ? { forgetHome: true }
+          : null
+      ))
   if (done.itemUids.length > 0) {
     await botItems.store().dropMoveRows(done.itemUids)
   }
@@ -76,6 +82,7 @@ export async function undoBotMoveUnpack(
     records.list().find((entry) => entry.id === bot.id) ?? bot,
     botHomeFolder(bot)
   )
+  await saveBotMoveChanges(runtime)
 }
 
 /** Folders a stopped unpack left hold the opened package: never kept. */

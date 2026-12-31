@@ -13,6 +13,8 @@ import { botHomeFolder } from '../workspaces/bot-home'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { isBotOwnChat } from '../chats/bot-own-chat'
 import type { BotMovePackageEntry } from './bot-move-package'
+import { BotMoveRefusal } from './bot-move-refusal'
+import { requireStructuredHost } from '../hosts/bot-structured-host'
 import { botMoveCodexRolloutPath, readCodexChatRollouts } from './bot-move-codex-chats'
 import {
   botMoveGrokSessionPath,
@@ -22,12 +24,21 @@ import {
   type BotMoveChat
 } from './bot-move-chats'
 
-/** The bot's own chats on this computer. */
-export function botMoveBotChats(runtime: OrcaRuntimeService, bot: Bot) {
+/** The computer's chats. A move without them would leave the bot's behind, so it stops instead. */
+export async function requireBotMoveChatStore(runtime: OrcaRuntimeService) {
+  await requireStructuredHost(runtime).catch((error: unknown) => {
+    console.warn('[bots] a move couldn’t open the chats:', error)
+  })
   const store = readAgentSessionRecordStore()
   if (!store) {
-    return []
+    throw new BotMoveRefusal('Orca can’t open the chats on the bot’s computer.')
   }
+  return store
+}
+
+/** The bot's own chats on this computer. */
+export async function botMoveBotChats(runtime: OrcaRuntimeService, bot: Bot) {
+  const store = await requireBotMoveChatStore(runtime)
   const db = runtime.parts.orchestration.getOrchestrationDb()
   return store
     .listRecords()
@@ -57,10 +68,9 @@ async function folderEntries(folder: string, prefix: string): Promise<BotMovePac
  *  never its Look around and Tidy-up runs, which the new bot's record wouldn't know as runs. */
 export async function readBotMoveTranscripts(runtime: OrcaRuntimeService, bot: Bot) {
   const home = botHomeFolder(bot)
-  const store = readAgentSessionRecordStore()
-  const placeOf = store && sessionTabPlaceCheck(store)
+  const placeOf = sessionTabPlaceCheck(await requireBotMoveChatStore(runtime))
   const found: (Omit<BotMoveChat, 'home'> & { files: BotMovePackageEntry[] })[] = []
-  for (const record of botMoveBotChats(runtime, bot)) {
+  for (const record of await botMoveBotChats(runtime, bot)) {
     if (isBotBackgroundRun(runtime.parts.bots.lookAround, record)) {
       continue
     }
@@ -76,7 +86,7 @@ export async function readBotMoveTranscripts(runtime: OrcaRuntimeService, bot: B
       continue
     }
     const { path, ...ids } = file
-    const place = placeOf?.(record.sessionId) ?? 'tab'
+    const place = placeOf(record.sessionId)
     const chat = {
       sessionId: record.sessionId,
       agent,

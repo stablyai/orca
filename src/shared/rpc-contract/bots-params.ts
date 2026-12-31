@@ -201,6 +201,8 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     cancelledWait?: BotCancelledWait
     /** Host-only: null once the bot is no longer moving. */
     move?: BotMove | null
+    /** Host-only: an undone move takes back the Home it named. */
+    forgetHome?: true
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
 export { BotAvatarRead, BotAvatarUpload } from './bot-avatar-params'
@@ -267,6 +269,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     codeWork,
     questions,
     move,
+    forgetHome,
     ...rest
   } = updates
   const next: Bot = {
@@ -274,7 +277,8 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest,
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
     ...(questions !== undefined ? { questions: questions ?? undefined } : {}),
-    ...(move !== undefined ? { move: move ?? undefined } : {})
+    ...(move !== undefined ? { move: move ?? undefined } : {}),
+    ...(forgetHome ? { chatSessionId: null, chatAgent: undefined, chatStartedAt: undefined } : {})
   }
   if (projectId === null) {
     delete next.projectId

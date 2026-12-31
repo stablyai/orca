@@ -19,7 +19,7 @@ const LEFTOVERS: Record<BotMoveLeftover['code'], string> = {
   'event-automations': 'Automations that start on events: create again',
   'computer-automations': 'Schedules left off because they use something from the old computer',
   workspaces: 'Workspaces in the old home folder: they stay on the old computer',
-  shares: 'Teammates: share again',
+  shares: 'Teammates: share again, then turn on the schedules made for them',
   'other-chats': 'Chats that stay in their agent’s own history on the old computer'
 }
 

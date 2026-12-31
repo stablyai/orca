@@ -17,7 +17,7 @@ export async function botMoveUnsentMessages(
   bot: Bot
 ): Promise<BotMoveHeldMail> {
   const unsent: BotMoveHeldMail = []
-  const records = botMoveBotChats(runtime, bot)
+  const records = await botMoveBotChats(runtime, bot)
   if (records.length === 0) {
     return unsent
   }
