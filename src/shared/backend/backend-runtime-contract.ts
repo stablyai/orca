@@ -333,6 +333,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       message: z.string(),
       code: z.string().nullable()
     }),
+    z.object({
+      op: z.literal('backgroundRunAwake'),
+      held: z.boolean(),
+      sequence: z.number().int().positive()
+    }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
     z.object({ op: z.literal('dashboardPreview'), ptyId: z.string().min(1) }),
     z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),

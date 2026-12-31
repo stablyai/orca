@@ -1,9 +1,15 @@
 import { createBackendSavedBrowserTabs } from '../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
+import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
   setAgentBrowserUseEnabledResolver
 } from '../browser/browser-team-policy'
+import {
+  getConfiguredBrowserExtensionSupport,
+  initializeBrowserExtensionSupportIfEnabled,
+  setBrowserExtensionSupportPolicy
+} from '../browser/extensions/browser-extension-support'
 import {
   browserHubNeededFromLocalFiles,
   configureBrowserHubStartup,
@@ -55,7 +61,6 @@ export function startBackendBrowserStartup(
 
   let confirmedAgentBrowserUseEnabled: boolean | null = null
   let extensionsEnabled: boolean | undefined
-  let appliedExtensionsEnabled: boolean | undefined
   let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
@@ -67,21 +72,22 @@ export function startBackendBrowserStartup(
       nativeSettings.getSettings().agentBrowserUseEnabled === true
   )
 
-  async function applyExtensions(attachToOpenPages: boolean): Promise<void> {
+  function desiredExtensionSupport(): boolean | undefined {
     if (disposed || !areBackendTeamCapabilitiesKnown() || extensionsEnabled === undefined) {
+      return undefined
+    }
+    return extensionsEnabled && !isTeamBrowserExtensionsBlocked()
+  }
+
+  setBrowserExtensionSupportPolicy(() => desiredExtensionSupport() === true)
+
+  async function applyExtensions(attachToOpenPages: boolean): Promise<void> {
+    const enabled = desiredExtensionSupport()
+    const configured = getConfiguredBrowserExtensionSupport()
+    if (enabled === undefined || configured === enabled) {
       return
     }
-    const setting = extensionsEnabled
-    const enabled = setting && !isTeamBrowserExtensionsBlocked()
-    if (appliedExtensionsEnabled === enabled) {
-      return
-    }
-    if (appliedExtensionsEnabled === undefined) {
-      const { initializeBrowserExtensionSupportIfEnabled } =
-        await import('../browser/extensions/browser-extension-support')
-      if (disposed || extensionsEnabled !== setting) {
-        return
-      }
+    if (configured === undefined) {
       await initializeBrowserExtensionSupportIfEnabled({
         enabled,
         attachToOpenPages,
@@ -90,12 +96,8 @@ export function startBackendBrowserStartup(
     } else {
       const { switchBrowserExtensionSupport } =
         await import('../browser/extensions/browser-extension-startup')
-      if (disposed || extensionsEnabled !== setting) {
-        return
-      }
-      await switchBrowserExtensionSupport(enabled)
+      await switchBrowserExtensionSupport(enabled, () => desiredExtensionSupport() === enabled)
     }
-    appliedExtensionsEnabled = enabled
   }
 
   function syncExtensions(enabled: boolean) {
@@ -103,6 +105,10 @@ export function startBackendBrowserStartup(
       return
     }
     extensionsEnabled = enabled
+    queueExtensionChange()
+  }
+
+  function queueExtensionChange(): void {
     if (!getLoadedBrowserHub() && !isBrowserHubLoading()) {
       return
     }
@@ -112,6 +118,8 @@ export function startBackendBrowserStartup(
       .then(() => applyExtensions(true))
       .catch(() => console.warn('[browser-extensions] Could not configure browser extensions'))
   }
+
+  const stopFollowingPolicy = onTeamCapabilitiesInvalidated(queueExtensionChange)
 
   configureBrowserHubStartup({
     orcaProfileId,
@@ -200,6 +208,8 @@ export function startBackendBrowserStartup(
       }
       disposed = true
       savedBrowserTabs.dispose()
+      stopFollowingPolicy()
+      setBrowserExtensionSupportPolicy(() => false)
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)
