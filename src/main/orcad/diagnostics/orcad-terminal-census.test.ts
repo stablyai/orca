@@ -304,4 +304,133 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       relays: [{ relayId: admitted, exit: null }]
     })
   })
+
+  it('warns with counts only when a start is left for a daemon no longer installed', async () => {
+    const ownership = trackManagedProviderRelayOwnership()
+    cleanups.unshift(async () => ownership())
+    const retiring = await daemon()
+    const first = await retiring.start()
+    replaceDaemonProvider(first.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    await expect(
+      spawnSettlingUnanswered(providerRelayChannel(first.client), 'lost-reply', async () => {
+        throw new DaemonRequestTimeoutError('spawn reply lost')
+      })
+    ).rejects.toThrow()
+    replaceDaemonProvider((await (await daemon()).start()).adapter)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(
+      '[orcad] Terminal census unverifiable: uncovered ownership start: 1 starts, 0 without identity, 0 relays, 0 pending spawns, 1 starts with an unanswered spawn'
+    )
+    expect(String(warn.mock.calls[0][0])).not.toContain(first.launchNonce)
+  })
+
+  it('names a pending spawn differently from an unanswered one', async () => {
+    const ownership = trackManagedProviderRelayOwnership()
+    cleanups.unshift(async () => ownership())
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    const pending = Promise.withResolvers<{
+      relayId: string
+      pid: number
+      daemonInstance: string
+    }>()
+    const spawn = spawnSettlingUnanswered(
+      providerRelayChannel(current.client),
+      'pending',
+      () => pending.promise
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    expect(warn).toHaveBeenLastCalledWith(
+      '[orcad] Terminal census unverifiable: relay spawn pending'
+    )
+    pending.reject(new DaemonRequestTimeoutError('spawn reply lost'))
+    await expect(spawn).rejects.toThrow()
+  })
+
+  it('names the protocol and the error when a generation read rejects', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    vi.spyOn(current.adapter, 'listSessionsAndRelays').mockRejectedValue(
+      new Error('inventory socket closed')
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    expect(warn).toHaveBeenCalledWith(
+      `[orcad] Terminal census unverifiable: generation read failed: protocol ${PROTOCOL_VERSION}, inventory socket closed`
+    )
+  })
+
+  it('logs a repeated reason once and again after a verified census', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    const failing = () =>
+      vi
+        .spyOn(current.adapter, 'listSessionsAndRelays')
+        .mockRejectedValue(new Error('inventory socket closed'))
+    const read = failing()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await collectOrcadTerminalCensus(0)
+    await collectOrcadTerminalCensus(0)
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    read.mockRestore()
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    failing()
+    await collectOrcadTerminalCensus(0)
+    expect(warn).toHaveBeenCalledTimes(2)
+  })
+
+  it('stays silent when the caller stops while the census is read', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    vi.spyOn(current.adapter, 'listSessionsAndRelays').mockRejectedValue(
+      new Error('inventory socket closed')
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const stopped = new AbortController()
+    const census = collectOrcadTerminalCensus(0, stopped.signal)
+    stopped.abort()
+
+    await expect(census).rejects.toThrow()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('stays silent when idle retirement finds the same unreadable generation', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    vi.spyOn(current.adapter, 'listSessionsAndRelays').mockRejectedValue(
+      new Error('inventory socket closed')
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('keeps the census unverifiable when the warning itself throws', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    vi.spyOn(current.adapter, 'listSessionsAndRelays').mockRejectedValue(
+      new Error('inventory socket closed')
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {
+      throw new Error('log sink closed')
+    })
+
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
 })

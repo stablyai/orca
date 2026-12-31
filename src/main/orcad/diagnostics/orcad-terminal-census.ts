@@ -14,7 +14,8 @@ import { heldNewerDaemonGenerations } from '../../daemon/providers/routing/daemo
 import { newerDaemonRelayProbes } from '../../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import {
   providerRelaySpawnRevision,
-  providerRelayStartsCovered
+  providerRelayStartsCovered,
+  providerRelayUncoveredStarts
 } from '../../provider-relay/provider-relay-ownership'
 import { remainingDaemonRequestTimeoutMs } from '../../daemon/launch/daemon-request-deadline'
 import {
@@ -25,11 +26,48 @@ import {
 
 export const ORCAD_DAEMON_CENSUS_BUDGET_MS = 5_000
 
+/** Receives the reason a census is unverifiable: the one check that failed. */
+type Report = (reason: string) => void
+
+const BUDGET_REASON = 'budget spent or aborted'
+const NO_PROVIDER_REASON = 'no daemon provider'
+const PROVIDER_REASON = 'provider does not inventory the current daemon'
+const HELD_REASON = 'held newer generation missing or unreadable'
+const SET_CHANGED_REASON = 'provider, adapters or held set changed'
+const IDENTITY_CHANGED_REASON = 'daemon identity changed'
+const HELD_IDENTITY_CHANGED_REASON = 'held newer generation identity changed'
+const SPAWN_PENDING_REASON = 'relay spawn pending'
+const SPAWNED_DURING_ZERO_REASON = 'relay spawned during a zero count'
+const IN_PROCESS_REASON = 'in-process terminal count unavailable'
+
 const UNVERIFIABLE: OrcadTerminalCensus = {
   liveSessions: null,
   startedSinceActivation: null,
   daemonProtocolVersion: null,
   inProcessSessions: null
+}
+
+/** A diagnostic must never change the census, so a throwing reporter is ignored. */
+function reportUnverifiable(report: Report | undefined, reason: string): void {
+  try {
+    report?.(reason)
+  } catch {
+    // Logging failures do not alter the census result or the clients it releases.
+  }
+}
+
+let lastUnverifiableReason: string | null = null
+
+function logUnverifiableCensus(reason: string): void {
+  if (reason !== lastUnverifiableReason) {
+    console.warn(`[orcad] Terminal census unverifiable: ${reason}`)
+    // Recorded only once the warning went out, so a sink that throws is tried again.
+    lastUnverifiableReason = reason
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 async function readInstalledGeneration(
@@ -71,9 +109,18 @@ async function readInstalledGeneration(
 export async function listOrcadDaemonWork(
   provider: DaemonProvider,
   deadlineMs = Date.now() + ORCAD_DAEMON_CENSUS_BUDGET_MS,
-  signal = AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)
+  signal = AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS),
+  report?: Report
 ) {
-  if (signal.aborted || Date.now() >= deadlineMs) {
+  const expired = (): boolean => signal.aborted || Date.now() >= deadlineMs
+  if (expired()) {
+    reportUnverifiable(report, BUDGET_REASON)
+    return null
+  }
+  // The first failed read wins. Errors from an expired budget are reported as the budget instead.
+  const failure: { reason?: string } = {}
+  const fail = (reason: string): null => {
+    reportUnverifiable(report, expired() ? BUDGET_REASON : reason)
     return null
   }
   const revision = providerRelaySpawnRevision()
@@ -94,28 +141,39 @@ export async function listOrcadDaemonWork(
   try {
     const [installed, retained] = await Promise.all([
       listEveryDaemonGeneration(provider, (adapter) =>
-        readInstalledGeneration(adapter, deadlineMs, signal)
+        readInstalledGeneration(adapter, deadlineMs, signal).catch((error: unknown) => {
+          failure.reason ??= `generation read failed: protocol ${adapter.protocolVersion}, ${errorMessage(error)}`
+          throw error
+        })
       ),
       Promise.all(
         newer.map(async (client) => {
-          const instance = held.instances.get(client.protocolVersion)
-          if (!instance) {
-            throw new Error('Held relay daemon identity unavailable')
-          }
-          signal.throwIfAborted()
-          await client.ensureConnectedWithin(remainingDaemonRequestTimeoutMs(deadlineMs)!)
-          const listing = await listOrcadRelays(client, instance, deadlineMs, signal)
-          // This client cannot retire the held generation. Keep even its finished records counted.
-          return {
-            client,
-            instance,
-            count: listing.relays.length
+          try {
+            const instance = held.instances.get(client.protocolVersion)
+            if (!instance) {
+              throw new Error('Held relay daemon identity unavailable')
+            }
+            signal.throwIfAborted()
+            await client.ensureConnectedWithin(remainingDaemonRequestTimeoutMs(deadlineMs)!)
+            const listing = await listOrcadRelays(client, instance, deadlineMs, signal)
+            // This client cannot retire the held generation. Keep even its finished records counted.
+            return {
+              client,
+              instance,
+              count: listing.relays.length
+            }
+          } catch (error) {
+            failure.reason ??= HELD_REASON
+            throw error
           }
         })
       )
     ])
-    if (!installed || newer.length !== held.protocols.length) {
-      return null
+    if (!installed) {
+      return fail(failure.reason ?? PROVIDER_REASON)
+    }
+    if (newer.length !== held.protocols.length) {
+      return fail(HELD_REASON)
     }
     const instances = new Map(installed.map(({ adapter, instance }) => [adapter, instance]))
     const covered = new Set([...instances.values(), ...retained.map(({ instance }) => instance)])
@@ -123,33 +181,75 @@ export async function listOrcadDaemonWork(
       installed.reduce((sum, generation) => sum + generation.outstanding, 0) +
       retained.reduce((sum, generation) => sum + generation.count, 0)
     const terminalCount = installed.reduce((sum, generation) => sum + generation.sessions.length, 0)
-    const coversOwnedStarts = (requireSameSpawns = false): boolean => {
+    /** The first failed check, in the order the census has always applied them. */
+    const ownedStartsFailure = (requireSameSpawns: boolean): string | null => {
       const currentHeld = heldNewerDaemonGenerations()
       const current = getAllDaemonAdapters(provider)
-      return (
-        (!requireSameSpawns || (revision !== null && revision === providerRelaySpawnRevision())) &&
-        getDaemonProvider() === provider &&
-        currentHeld.protocols === held.protocols &&
-        currentHeld.instances === held.instances &&
-        currentHeld.runtimeDir === held.runtimeDir &&
-        current.length === instances.size &&
-        current.every((adapter) => {
-          const instance = instances.get(adapter)
-          const latest = adapter.getDaemonIdentity() ?? adapter.getLastAuthenticatedDaemonIdentity()
-          return instance !== undefined && (!latest || latest.launchNonce === instance)
-        }) &&
-        providerRelayStartsCovered(covered)
-      )
+      if (requireSameSpawns) {
+        const latestRevision = providerRelaySpawnRevision()
+        if (revision === null || latestRevision === null) {
+          return SPAWN_PENDING_REASON
+        }
+        if (revision !== latestRevision) {
+          return SPAWNED_DURING_ZERO_REASON
+        }
+      }
+      if (
+        getDaemonProvider() !== provider ||
+        currentHeld.protocols !== held.protocols ||
+        currentHeld.instances !== held.instances ||
+        currentHeld.runtimeDir !== held.runtimeDir ||
+        current.length !== instances.size
+      ) {
+        return SET_CHANGED_REASON
+      }
+      for (const adapter of current) {
+        const instance = instances.get(adapter)
+        if (instance === undefined) {
+          return SET_CHANGED_REASON
+        }
+        const latest = adapter.getDaemonIdentity() ?? adapter.getLastAuthenticatedDaemonIdentity()
+        if (latest && latest.launchNonce !== instance) {
+          return IDENTITY_CHANGED_REASON
+        }
+      }
+      if (!providerRelayStartsCovered(covered)) {
+        // Counts only: instance identities, relay ids and nonces stay out of the log.
+        const uncovered = providerRelayUncoveredStarts(covered)
+        return `uncovered ownership start: ${uncovered.starts} starts, ${uncovered.withoutIdentity} without identity, ${uncovered.relays} relays, ${uncovered.pendingSpawns} pending spawns, ${uncovered.startsWithUnansweredSpawn} starts with an unanswered spawn`
+      }
+      return null
     }
-    const isCurrent = (): boolean =>
-      !signal.aborted &&
-      Date.now() < deadlineMs &&
-      coversOwnedStarts(liveRelays + terminalCount === 0) &&
-      installed.every(
-        ({ adapter, instance }) => instance === (adapter.getDaemonIdentity()?.launchNonce ?? null)
-      ) &&
-      retained.every(({ client, instance }) => isSameRelayStart(client, instance))
-    if (!isCurrent()) {
+    const coversOwnedStarts = (requireSameSpawns = false): boolean =>
+      ownedStartsFailure(requireSameSpawns) === null
+    const currentFailure = (): string | null => {
+      if (expired()) {
+        return BUDGET_REASON
+      }
+      const owned = ownedStartsFailure(liveRelays + terminalCount === 0)
+      if (owned) {
+        return owned
+      }
+      if (
+        installed.some(
+          ({ adapter, instance }) => instance !== (adapter.getDaemonIdentity()?.launchNonce ?? null)
+        )
+      ) {
+        return IDENTITY_CHANGED_REASON
+      }
+      if (!retained.every(({ client, instance }) => isSameRelayStart(client, instance))) {
+        return HELD_IDENTITY_CHANGED_REASON
+      }
+      return null
+    }
+    const isCurrent = (onFailure?: Report): boolean => {
+      const reason = currentFailure()
+      if (reason !== null) {
+        reportUnverifiable(onFailure, reason)
+      }
+      return reason === null
+    }
+    if (!isCurrent(report)) {
       return null
     }
     leased = true
@@ -164,11 +264,22 @@ export async function listOrcadDaemonWork(
       release
     }
   } catch {
-    return null
+    return fail(failure.reason ?? 'census read failed')
   } finally {
     if (!leased) {
       release()
     }
+  }
+}
+
+function unverifiableCensus(
+  provider: DaemonProvider | null,
+  inProcess: number | null
+): OrcadTerminalCensus {
+  return {
+    ...UNVERIFIABLE,
+    inProcessSessions: inProcess,
+    ...(provider || heldNewerDaemonGenerations().protocols.length > 0 ? { liveRelays: null } : {})
   }
 }
 
@@ -180,21 +291,29 @@ export async function collectOrcadTerminalCensus(
   const provider = getDaemonProvider()
   const signal =
     stopped && AbortSignal.any([stopped, AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)])
+  // A host that is stopping already knows its census is gone, so that gap is not logged.
+  const report: Report = (reason) => {
+    if (!stopped?.aborted) {
+      logUnverifiableCensus(reason)
+    }
+  }
+  if (!provider) {
+    report(NO_PROVIDER_REASON)
+  }
   const [work, inProcess] = await Promise.all([
-    provider ? listOrcadDaemonWork(provider, undefined, signal) : null,
+    provider ? listOrcadDaemonWork(provider, undefined, signal, report) : null,
     countInProcessTerminals().catch(() => null)
   ])
   try {
     stopped?.throwIfAborted()
-    if (!work?.isCurrent() || inProcess === null) {
-      return {
-        ...UNVERIFIABLE,
-        inProcessSessions: inProcess,
-        ...(provider || heldNewerDaemonGenerations().protocols.length > 0
-          ? { liveRelays: null }
-          : {})
-      }
+    if (!work?.isCurrent(report)) {
+      return unverifiableCensus(provider, inProcess)
     }
+    if (inProcess === null) {
+      report(IN_PROCESS_REASON)
+      return unverifiableCensus(provider, inProcess)
+    }
+    lastUnverifiableReason = null
     return summarizeWork(work, inProcess, activatedAt)
   } finally {
     work?.release()
