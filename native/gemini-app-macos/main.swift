@@ -47,6 +47,15 @@ func selected(_ node: AXUIElement) -> Bool {
         (attribute(node, "AXValue") as? Bool) == true
 }
 
+func accessibilityTrustedSettled() -> Bool {
+    let deadline = ProcessInfo.processInfo.systemUptime + 1.5
+    while true {
+        if AXIsProcessTrusted() { return true }
+        if ProcessInfo.processInfo.systemUptime >= deadline { return false }
+        Thread.sleep(forTimeInterval: 0.1)
+    }
+}
+
 // Read only the sidebar selection and the current Tasks pane. Never activate, change
 // conversations, type global keys, touch the clipboard or press approval buttons.
 struct Pane {
@@ -56,7 +65,7 @@ struct Pane {
     let items: [AXUIElement]
 
     init() throws {
-        guard AXIsProcessTrusted() else {
+        guard accessibilityTrustedSettled() else {
             throw Refusal("Allow Orca in System Settings → Privacy & Security → Accessibility, then retry.")
         }
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.GeminiMacOS")

@@ -62,6 +62,9 @@ export function geminiAppLaunchPart(
         args: [join(deps.dataDirectory, 'gemini-app'), sessionId],
         fullAccess: false,
         allowUserOverrides: false,
+        // macOS Accessibility (AXIsProcessTrusted) belongs to the main Orca app bundle,
+        // not the background Orca Agents daemon, so launch the sibling helper directly.
+        appBoundGrants: true,
         accountHome: record.accountHome,
         resume: await resolveAcpLaunchResume({
           agent: spec.agent,
