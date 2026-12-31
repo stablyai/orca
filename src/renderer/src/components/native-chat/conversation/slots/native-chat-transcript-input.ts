@@ -319,6 +319,7 @@ export function createPaintedSuffixCut() {
         hasDrawnSlots: boolean
         hasJournal?: boolean
         readCurrent?: boolean
+        openingTail?: { readonly sequence: number; readonly sequenceIndex?: number }
         structureRows: readonly NativeChatMessage[]
         turnKeys: readonly (string | undefined)[]
         partialTurnKey?: string
@@ -401,14 +402,19 @@ export function createPaintedSuffixCut() {
       if (!first) {
         return
       }
-      let tail: NativeChatMessage['journalPosition']
-      if (args.readCurrent === false) {
-        for (let index = rows.length - 1; index >= 0; index -= 1) {
-          const row = rows[index]!
+      let tail =
+        args.readCurrent === false && args.openingTail
+          ? { sequence: args.openingTail.sequence, index: args.openingTail.sequenceIndex ?? 0 }
+          : undefined
+      if (args.readCurrent === false && !tail) {
+        for (const row of rows) {
           const pos = row.journalPosition
-          if (pos !== undefined && isLoaded(row)) {
+          if (
+            pos &&
+            isLoaded(row) &&
+            (!tail || isPastOpeningTail(pos, tail.sequence, tail.index))
+          ) {
             tail = pos
-            break
           }
         }
       }

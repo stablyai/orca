@@ -6,6 +6,10 @@ export type NativeChatExpandedKeyAlias = {
   readonly to: string
 }
 
+export type NativeChatExpandedKeyAliases =
+  | readonly NativeChatExpandedKeyAlias[]
+  | (() => readonly NativeChatExpandedKeyAlias[] | undefined)
+
 /** Replaces reanchored partial-turn keys with their resolved keys, preserving unrelated keys. */
 export function reconcileNativeChatExpandedKeys(
   current: ReadonlySet<string>,

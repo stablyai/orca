@@ -21,7 +21,6 @@ import {
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
-import type { NativeChatExpandedKeyAlias } from '../../messages/disclosure/native-chat-expanded-keys'
 import {
   useNativeChatCommitPaintedSuffix,
   useNativeChatPaintedSuffixCut
@@ -61,39 +60,46 @@ const NO_THOUGHT_IDS: readonly string[] = []
 
 const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 
+const openingTailOf = (
+  readCurrent?: boolean,
+  items?: UseNativeChatTranscriptSlotsInput['journalItems']
+) => (readCurrent === false ? items?.at(-1) : undefined)
+
 type UseNativeChatTranscriptSlotsInput = Omit<
   NativeChatTranscriptSlotsInput & Parameters<typeof useNativeChatLiveStep>[1],
   'liveThoughtIds' | 'workers' | 'usageLimitNoticeDraws' | 'heldUp' | 'showsMcpApp' | 'paintedCut'
-> & {
-  /** `messages` as of their last change other than a streaming reply's text, row for row. */
-  structureMessages?: readonly NativeChatMessage[]
-  session: {
-    agent: string
-    readPhase: string
-    readCurrent?: boolean
-    transcriptIdentity?: string
-    transcriptGeneration?: number
-    olderHistoryGeneration: number
+> &
+  Pick<
+    Parameters<typeof useNativeChatPaintedSuffixCut>[0],
+    'onToggleExpandedTurn' | 'onReconcileExpandedTurn'
+  > & {
+    /** `messages` as of their last change other than a streaming reply's text, row for row. */
+    structureMessages?: readonly NativeChatMessage[]
+    session: {
+      agent: string
+      readPhase: string
+      readCurrent?: boolean
+      transcriptIdentity?: string
+      transcriptGeneration?: number
+      olderHistoryGeneration: number
+    }
+    /** Pages above the loaded rows remain. */
+    hasOlder: boolean
+    isVisible?: boolean
+    botHome?: { firstScreen: unknown }
+    loadedMessageIds?: ReadonlySet<string>
+    /** The live turn is over, and only drawn as working until it folds. */
+    turnEnded: boolean
+    line: {
+      /** The row drawn under the transcript, if any. */
+      tailRow: 'awaiting-input' | 'activity' | null
+      stopping?: boolean
+      activityText?: string | null
+      retry?: AgentSessionTurnRetryActivity | null
+      waitingFor?: string | null
+      delivering?: boolean
+    }
   }
-  /** Pages above the loaded rows remain. */
-  hasOlder: boolean
-  isVisible?: boolean
-  botHome?: { firstScreen: unknown }
-  loadedMessageIds?: ReadonlySet<string>
-  onToggleExpandedTurn?: (turnKey: string, aliases?: readonly NativeChatExpandedKeyAlias[]) => void
-  onReconcileExpandedTurn?: (aliases: readonly NativeChatExpandedKeyAlias[]) => void
-  /** The live turn is over, and only drawn as working until it folds. */
-  turnEnded: boolean
-  line: {
-    /** The row drawn under the transcript, if any. */
-    tailRow: 'awaiting-input' | 'activity' | null
-    stopping?: boolean
-    activityText?: string | null
-    retry?: AgentSessionTurnRetryActivity | null
-    waitingFor?: string | null
-    delivering?: boolean
-  }
-}
 
 export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlotsInput) {
   const { line, structureMessages, session, isVisible, botHome } = input
@@ -389,6 +395,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     hasDrawnSlots: slots.length > 0,
     hasJournal: !inSubagentSheet && (input.journalItems?.length ?? 0) > 0,
     readCurrent: session.readCurrent,
+    openingTail: openingTailOf(session.readCurrent, input.journalItems),
     structureRows,
     turnKeys,
     partialTurnKey,

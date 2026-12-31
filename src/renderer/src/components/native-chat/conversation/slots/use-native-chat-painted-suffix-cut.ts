@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   reconcileNativeChatExpandedKeys,
-  type NativeChatExpandedKeyAlias
+  type NativeChatExpandedKeyAlias,
+  type NativeChatExpandedKeyAliases
 } from '../../messages/disclosure/native-chat-expanded-keys'
 import {
   createPaintedSuffixCut,
@@ -32,7 +33,7 @@ export function useNativeChatPaintedSuffixCut({
   structureRows: readonly NativeChatMessage[]
   turnKeys: readonly (string | undefined)[]
   expandedTurnKeys: ReadonlySet<string>
-  onToggleExpandedTurn?: (turnKey: string, aliases?: readonly NativeChatExpandedKeyAlias[]) => void
+  onToggleExpandedTurn?: (turnKey: string, aliases?: NativeChatExpandedKeyAliases) => void
   onReconcileExpandedTurn?: (aliases: readonly NativeChatExpandedKeyAlias[]) => void
 }) {
   const visitKey = `${transcriptKey}:${session.transcriptIdentity ?? ''}:${session.transcriptGeneration ?? session.olderHistoryGeneration}`
@@ -45,19 +46,21 @@ export function useNativeChatPaintedSuffixCut({
     () => nativeChatReanchoredExpanded(expandedTurnKeys, paintedCut),
     [expandedTurnKeys, paintedCut]
   )
+  const aliases = paintedCut?.resolvedPartialAliases
+  const aliasesRef = useRef(aliases)
   useLayoutEffect(() => {
+    aliasesRef.current = aliases
     if (reanchored) {
       onReconcileExpandedTurn?.(reanchored)
     }
-  }, [reanchored, onReconcileExpandedTurn])
+  }, [aliases, reanchored, onReconcileExpandedTurn])
   const effectiveExpandedTurnKeys = useMemo(
     () => reconcileNativeChatExpandedKeys(expandedTurnKeys, reanchored),
     [expandedTurnKeys, reanchored]
   )
-  const aliases = paintedCut?.resolvedPartialAliases
   const toggleExpandedTurn = useCallback(
-    (key: string) => onToggleExpandedTurn?.(key, aliases),
-    [aliases, onToggleExpandedTurn]
+    (key: string) => onToggleExpandedTurn?.(key, () => aliasesRef.current),
+    [onToggleExpandedTurn]
   )
   return {
     visitKey,
@@ -81,6 +84,7 @@ export function useNativeChatCommitPaintedSuffix(
     hasDrawnSlots,
     hasJournal,
     readCurrent,
+    openingTail,
     structureRows,
     turnKeys,
     partialTurnKey,
@@ -109,6 +113,7 @@ export function useNativeChatCommitPaintedSuffix(
     hasDrawnSlots,
     hasJournal,
     readCurrent,
+    openingTail,
     structureRows,
     turnKeys,
     partialTurnKey,
