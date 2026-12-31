@@ -1870,6 +1870,29 @@
       "wordsOnly": "Yalnızca metin yazılabilir. Sohbete dosya göndermek için bu çubuğu kapatın.",
       "noLongerOpen": "Artık yanıt gerekmiyor. Sohbete dönmek için bu çubuğu kapatın.",
       "openInItems": "Öğeler bölümünde aç"
+    },
+    "install": {
+      "title": "Sohbete başlamak için {{agent}} yükleyin",
+      "continueTitle": "Devam etmek için {{agent}} yükleyin",
+      "install": "{{agent}} yükle",
+      "installShort": "Yükle",
+      "tryAgain": "Yeniden dene",
+      "failedTitle": "{{agent}} yüklenemedi",
+      "installing": "{{agent}} yükleniyor",
+      "checkCommand": "Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
+      "orCheckCommand": "Ya da Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
+      "website": "{{agent}} web sitesini açar.",
+      "pairedTerminal": "Bu sohbeti çalıştıran bilgisayardaki bir terminalde yüklenir.",
+      "terminalShort": "Bir terminalde yüklenir",
+      "downloading": "{{agent}} indiriliyor",
+      "unpacking": "{{agent}} arşivden çıkarılıyor",
+      "checking": "İndirme kontrol ediliyor",
+      "progressOf": "{{done}} / {{total}} MB",
+      "failed": "Kurulum başarısız oldu. Yeniden deneyin.",
+      "unavailable": "{{agent}} bu ana makinede kullanılamıyor.",
+      "download": "Bir defaya mahsus {{size}} MB indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
+      "downloadNoSize": "Bir defaya mahsus indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
+      "downloadShort": "{{size}} MB indirme"
     }
   },
   "common": {
@@ -6622,6 +6645,8 @@
       "loadGitLabTasksFailed": "GitLab görevleri yüklenemedi",
       "loadGitHubTasksFailed": "GitHub görevleri yüklenemedi",
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
+      "linearCredentialLocked": "Kayıtlı Linear kimlik bilgisinin şifresi çözülemedi. Anahtar zinciri erişimine izin verin veya Linear’ı yeniden bağlayın.",
+      "loadLinearIssuesFailed": "Linear sorunları yüklenemedi. Tekrar deneyin.",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
       "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
@@ -7649,6 +7674,7 @@
         "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp yeniden deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "appLimit": "Bu Slack çalışma alanı uygulama sınırına ulaştı. Slack’te uygulama kaldırarak yer açın veya Slack planını yükseltin, ardından tekrar deneyin.",
         "orcaLimit": "Orca şu anda bu Slack çalışma alanına daha fazla bot ekleyemiyor. Yine de yalnızca bu botu bağlayabilirsiniz."
       },
       "setup": {
