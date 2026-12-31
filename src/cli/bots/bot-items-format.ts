@@ -55,7 +55,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
     [
       `item ${item.number}`,
       STATUS_WORDS[item.status],
-      ...(item.madeBy && item.owner.botId !== item.madeBy.botId
+      ...(view.otherBotOwner || (item.madeBy && item.owner.botId !== item.madeBy.botId)
         ? [`for ${item.owner.name ?? item.owner.botId}`]
         : []),
       ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
@@ -66,6 +66,9 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   ]
   if (view.advice) {
     lines.push(view.advice.tip)
+  }
+  if (view.slackQuestion) {
+    lines.push(view.slackQuestion)
   }
   if (view.intro) {
     lines.push(view.intro)

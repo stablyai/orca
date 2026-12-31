@@ -18,9 +18,9 @@ import { parseTree, type ParseError } from 'jsonc-parser'
 import {
   openCodeServerPluginPaths,
   openCodeTuiPluginDirName
-} from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
-import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
+import { errorMessage } from '#shared/errors/error-message'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
 import {
   findActiveJsonNode,

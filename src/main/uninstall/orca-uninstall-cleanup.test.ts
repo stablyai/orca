@@ -3,7 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runOrcaUninstallStep } from './orca-uninstall-cleanup'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { createBackendCoreIpcHost } from '../backend/backend-core-ipc-host'
+import { registerBackendUninstall } from '../backend/backend-uninstall-ipc-registration'
+import type { Store } from '../persistence/loading-store/store'
+import * as execution from './orca-uninstall-execution'
 import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
 import { isDeferredAdmissionFenced } from '../daemon/providers/lifecycle/daemon-provider-lazy-fences'
 import {
@@ -75,6 +79,50 @@ it('removes a shared Pi extension when uninstall disables hooks', async () => {
   const result = await runOrcaUninstallStep(plan, 'agent-hooks', host)
   expect(result.agents[0].state).toBe('removed')
   expect(existsSync(file)).toBe(false)
+})
+
+it('rejects a destructive confirmation after the core that previewed it exits', async () => {
+  const preview = vi
+    .spyOn(execution, 'previewUninstall')
+    .mockResolvedValue({ plan: empty, targets: [] })
+  const start = () => {
+    const core = createBackendCoreIpcHost()
+    registerBackendUninstall({
+      registrar: core.registrar,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the empty preview reads only launch settings.
+      store: { getSettings: () => ({}) } as Store,
+      userDataPath: 'unused',
+      callHost: async () => identity
+    })
+    return core
+  }
+  const first = start()
+  const replacement = start()
+  const signal = new AbortController().signal
+  try {
+    const plan = await first.invoke(
+      { channel: 'orcaUninstall:getPlan', senderId: 1, args: [] },
+      signal
+    )
+    if (!plan || typeof plan !== 'object' || !('planId' in plan) || !plan.planId) {
+      throw new Error('Missing preview ID')
+    }
+    first.dispose()
+    await expect(
+      replacement.invoke(
+        {
+          channel: 'orcaUninstall:commitPlan',
+          senderId: 1,
+          args: [plan.planId]
+        },
+        signal
+      )
+    ).rejects.toThrow('Uninstall plan expired')
+  } finally {
+    preview.mockRestore()
+    first.dispose()
+    replacement.dispose()
+  }
 })
 
 it('releases the fence for a new daemon and fences deferred startup before idle launchd cleanup', async () => {

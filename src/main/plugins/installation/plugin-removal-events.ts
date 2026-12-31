@@ -12,3 +12,18 @@ export function notifyPluginRemoved(pluginKey: string): void {
     listener(pluginKey)
   }
 }
+
+type RemovingListener = (pluginKey: string) => Promise<void>
+const removingListeners = new Set<RemovingListener>()
+
+/** Runs once nothing new of the plugin is let in and before it is stopped; a rejection stops the uninstall. */
+export function onPluginRemoving(listener: RemovingListener): () => void {
+  removingListeners.add(listener)
+  return () => removingListeners.delete(listener)
+}
+
+export async function preparePluginRemoval(pluginKey: string): Promise<void> {
+  for (const listener of removingListeners) {
+    await listener(pluginKey)
+  }
+}

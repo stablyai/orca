@@ -1,6 +1,7 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { nestEmphasisTags } from './telegram-emphasis-nesting'
+import { findTextBreak } from '../local-connectors/text-break'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import {
   decodeMarkdownAddress,
@@ -131,7 +132,11 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
   )
 }
 
-function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
+function formatTableAsCards(
+  headerLine: string,
+  bodyLines: readonly string[],
+  layout: ReplyLayout
+): string {
   const headers = parseTableRow(headerLine).map((header) =>
     formatInlineMarkdown(header).replaceAll('\n', ' ')
   )
@@ -144,11 +149,11 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
       if (!value) {
         continue
       }
-      const key = headers[i] ?? ''
+      // Telegram's bold sets the first cell apart; plain text needs its heading.
+      const key = i > 0 || layout === 'plain' ? headers[i] : ''
+      const label = key ? `${key}: ` : ''
       const formatted = formatInlineMarkdown(value).replaceAll('\n', '\n  ')
-      lines.push(
-        i === 0 ? `• <b>${formatted}</b>` : key ? `  ${key}: ${formatted}` : `  ${formatted}`
-      )
+      lines.push(i === 0 ? `• <b>${label}${formatted}</b>` : `  ${label}${formatted}`)
     }
     if (lines.length > 0) {
       cards.push(lines.join('\n'))
@@ -227,7 +232,7 @@ export function markdownToTelegramHtml(
       }
       // Why: cards are built from filled body cells, so a table without any keeps its own lines.
       blocks.push(
-        formatTableAsCards(line, bodyLines) ||
+        formatTableAsCards(line, bodyLines, layout) ||
           [
             formatInlineMarkdown(line),
             escapeTelegramHtml(delimiterLine),
@@ -308,17 +313,7 @@ function findSafeSplitIndex(text: string, maxLen: number): number {
   if (text.length <= maxLen) {
     return text.length
   }
-  const minSplit = Math.floor(maxLen * 0.4)
-  let cut = text.lastIndexOf('\n\n', maxLen)
-  if (cut < minSplit) {
-    cut = text.lastIndexOf('\n', maxLen)
-  }
-  if (cut < minSplit) {
-    cut = text.lastIndexOf(' ', maxLen)
-  }
-  if (cut < minSplit) {
-    cut = maxLen
-  }
+  let cut = findTextBreak(text, maxLen)
   // Never split inside an HTML tag or entity.
   const lastOpenLt = text.lastIndexOf('<', cut - 1)
   const lastCloseGt = text.lastIndexOf('>', cut - 1)

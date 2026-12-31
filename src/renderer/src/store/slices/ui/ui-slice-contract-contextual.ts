@@ -23,7 +23,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { UISlicePreferences } from './ui-slice-contract-preferences'
 
-export type AppRailPreferences = Partial<
+type AppRailPreferences = Partial<
   Pick<
     GlobalSettings,
     | 'appRailAutoHide'
@@ -38,7 +38,7 @@ export type AppRailPreferences = Partial<
 
 export type AppRailPreview = Pick<UISliceCore, 'activeView' | 'sidebarOpen'> &
   Pick<UISlicePreferences, 'sidebarBody'> & {
-    workspaceIdAtCursor: string | null
+    workspaceEntryAtCursor: string | null
     workspaceHistory?: Pick<
       WorktreeNavHistorySlice,
       'worktreeNavHistory' | 'worktreeNavHistoryIndex'
@@ -148,8 +148,6 @@ export type UISliceContextual = {
   chatUiLaunchTipVariant: ChatUiLaunchTipVariant | null
   setChatUiLaunchTipVariant: (variant: ChatUiLaunchTipVariant) => void
   featureInteractions: FeatureInteractionState
-  /** Whether the profile had opened the workspace board before this launch; null until persisted UI loads. */
-  workspaceBoardUsedBeforeLaunch: boolean | null
   recordFeatureInteraction: (id: FeatureInteractionId) => Promise<void>
   contextualToursSeenIds: ContextualTourId[]
   contextualToursAutoEligible: boolean | null
@@ -213,20 +211,12 @@ export type UISliceContextual = {
   dismissMobileEmulatorTabIntro: () => void
   mobileEmulatorAgentSetupDismissed: boolean
   dismissMobileEmulatorAgentSetup: () => void
-  projectOrderManualDefaultNoticeDismissed: boolean
-  dismissProjectOrderManualDefaultNotice: () => void
-  usagePercentageDisplayChangeNoticeDismissed: boolean
-  dismissUsagePercentageDisplayChangeNotice: () => void
-  statusBarCompactChangeNoticeDismissed: boolean
-  dismissStatusBarCompactChangeNotice: () => void
   /** Onboarding closed 2+ launches and 24h ago; later nudges wait for it. Read-only, decided by main at launch. */
   onboardingSettled: boolean
   usageEmptyStateDismissed: boolean
   dismissUsageEmptyState: () => void
   codexTerminalServerIsolationNoticeSeen: boolean
   markCodexTerminalServerIsolationNoticeSeen: () => void
-  botFollowUpsChangeNoticeSeen: boolean
-  markBotFollowUpsChangeNoticeSeen: () => void
   codexSharedSettingsNoticeSeen: boolean
   markCodexSharedSettingsNoticeSeen: () => void
   localBaseRefSuggestionFirstSkipped: boolean

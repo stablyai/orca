@@ -1,15 +1,15 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/execution-host/execution-host'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveLocalProjectRuntime } from './local-folder-runtime'
 
-export type ProjectRuntimeLookupStore = {
+type ProjectRuntimeLookupStore = {
   getProjects?: Store['getProjects']
   getSettings?: () => Partial<
     Pick<

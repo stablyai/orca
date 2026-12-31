@@ -33,14 +33,22 @@ function syncSetupCardPosition(
   }
   const rowRect = anchor.getBoundingClientRect()
   const listRect = root.querySelector('[cmdk-list]')?.getBoundingClientRect()
+  const heading = anchor
+    .closest('[role="group"][data-jump]')
+    ?.querySelector<HTMLElement>('[data-section-heading]')
   const rowTop = listRect
-    ? Math.max(listRect.top, Math.min(rowRect.top, listRect.bottom - rowRect.height))
+    ? Math.max(
+        listRect.top + (heading?.offsetHeight ?? 0),
+        Math.min(rowRect.top, listRect.bottom - rowRect.height)
+      )
     : rowRect.top
   const cardHeight = card.offsetHeight
   const rawY = rowTop - originTop + CARD_ALIGN_OFFSET
   const minY = CARD_VIEWPORT_PADDING - originTop
-  const maxY = Math.max(minY, window.innerHeight - CARD_VIEWPORT_PADDING - cardHeight - originTop)
-  const y = Math.round(Math.max(minY, Math.min(rawY, maxY)))
+  const maxY = window.innerHeight - CARD_VIEWPORT_PADDING - cardHeight - originTop
+  // Level with the menu's own bottom edge, unless the card is the taller one.
+  const menuY = Math.max(rootRect.top - 1, rootRect.bottom + 1 - cardHeight) - originTop
+  const y = Math.round(Math.max(minY, Math.min(rawY, maxY, menuY)))
   const shouldSlide =
     animate && wasVisible.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   card.style.transition = shouldSlide ? CARD_SLIDE_TRANSITION : CARD_FADE_TRANSITION
@@ -56,6 +64,7 @@ export function AgentModelPickerSetupDock({
   anchorKey,
   label,
   hasQuery,
+  onSide,
   onClose,
   children
 }: {
@@ -65,6 +74,8 @@ export function AgentModelPickerSetupDock({
   anchorKey: string | undefined
   label: string | undefined
   hasQuery: boolean
+  /** The side of the list the card landed on. */
+  onSide: (side: 'left' | 'right') => void
   onClose: () => void
   children: ReactNode
 }): React.JSX.Element | null {
@@ -76,8 +87,10 @@ export function AgentModelPickerSetupDock({
       wasVisible.current = false
       return
     }
-    const place = (animate: boolean): void =>
+    const place = (animate: boolean): void => {
+      onSide(card.closest<HTMLElement>('[data-side]')?.dataset.side === 'left' ? 'left' : 'right')
       syncSetupCardPosition(card, rootRef.current, anchorRef.current, wasVisible, animate)
+    }
     place(true)
     const wrapper = card.closest('[data-radix-popper-content-wrapper]')
     if (!wrapper) {
@@ -87,7 +100,7 @@ export function AgentModelPickerSetupDock({
     const moved = new MutationObserver(() => place(false))
     moved.observe(wrapper, { attributes: true, attributeFilter: ['style'] })
     return () => moved.disconnect()
-  }, [beside, card, rootRef, anchorRef, anchorKey, children])
+  }, [beside, card, rootRef, anchorRef, anchorKey, onSide, children])
   useEffect(() => {
     if (!beside) {
       return
@@ -110,7 +123,7 @@ export function AgentModelPickerSetupDock({
           tone="bare"
           side="right"
           align="start"
-          sideOffset={12}
+          sideOffset={5}
           collisionPadding={8}
           className="z-[70] w-52"
           aria-label={label}
@@ -131,6 +144,7 @@ export function AgentModelPickerSetupDock({
             className={cn(
               'pointer-events-auto w-52 overflow-hidden will-change-transform has-[[data-agent-model-setup]:empty]:pointer-events-none has-[[data-agent-model-setup]:empty]:opacity-0',
               MENU_SURFACE_CLASS,
+              'p-0',
               !children && 'pointer-events-none opacity-0'
             )}
           >

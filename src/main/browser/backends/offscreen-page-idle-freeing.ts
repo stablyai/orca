@@ -29,7 +29,7 @@ export function memorySaverIdleMs(settings: BrowserMemorySaverGlobalSettings | u
 /** Freeing would retarget page-less commands to another page, or drop the agent's request routes,
  * HAR capture, an open dialog, the page's popups, or what desktop Memory Saver's page check keeps
  * (typed form input, a POST result, picture-in-picture, a PDF, iframes, recent sound). */
-export function mustKeepOffscreenPage(
+function mustKeepOffscreenPage(
   browserPageId: string,
   contents: WebContents,
   deps: {

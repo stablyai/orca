@@ -1,12 +1,14 @@
+import { CONNECTOR_SOURCES } from '../connectors/external-conversation-link'
 import { z } from 'zod'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
+import { APPEARANCE_MENU_KEYS } from '../settings/appearance-menu'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
 import { PATH_EXISTENCE_BATCH_MAX } from '../file-access/path-existence-batch'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import type { SshTarget } from '../remote-runtime/ssh/ssh-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
+const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_TEXT_READ_MAX_BYTES
 )
@@ -17,6 +19,7 @@ export const MAIN_OWNED_UI_KEYS = [
   'dismissedUpdateNudgeId',
   'dismissedUpdateVersion',
   'trayMinimizeNoticeShown',
+  'notificationPermissionRequested',
   'windowMaximized',
   'windowFullScreen',
   'windowBounds',
@@ -47,6 +50,7 @@ export const MainOwnedUiUpdatesSchema = lazyZodSchema(() => {
       dismissedUpdateNudgeId: z.string().nullable().optional(),
       dismissedUpdateVersion: z.string().nullable().optional(),
       trayMinimizeNoticeShown: z.boolean().optional(),
+      notificationPermissionRequested: z.boolean().optional(),
       windowMaximized: z.boolean().optional(),
       windowFullScreen: z.boolean().optional(),
       windowBounds: bounds.nullable().optional(),
@@ -63,8 +67,46 @@ const isSshTargetRecord = (value: unknown): value is SshTarget =>
   typeof value.id === 'string' &&
   value.id.length > 0
 
+const terminalRestoreSteps = ['prepare', 'beforeReconnect', 'afterReconnect'] as const
+export type TerminalRestoreStep = (typeof terminalRestoreSteps)[number]
+
+const conversation = () =>
+  z.object({ source: z.enum(CONNECTOR_SOURCES), externalId: z.string().min(1).max(512) })
+export const BotLinkResultSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('home'),
+      botId: z.string(),
+      conversation: conversation().optional()
+    }),
+    z.object({
+      kind: z.literal('bot-item'),
+      botId: z.string(),
+      botItem: z.number().int().positive()
+    }),
+    z.object({
+      kind: z.literal('chat'),
+      workspaceId: z.string(),
+      sessionId: z.string(),
+      itemId: z.string().optional()
+    })
+  ])
+)
+
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
+    z.object({
+      call: z.literal('prestageBunAotRuntime'),
+      args: z.object({ version: z.string().min(1) })
+    }),
+    z.object({
+      call: z.literal('trustFloatingDirectory'),
+      args: z.object({ path: z.string().min(1) })
+    }),
+    z.object({
+      call: z.literal('toggleAppearance'),
+      args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
+    }),
     z.object({
       call: z.literal('authorizeLocalPath'),
       args: z.object({ path: z.string() })
@@ -80,7 +122,17 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       call: z.literal('saveNativeUiState'),
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
-    z.object({ call: z.literal('prepareRestart') }),
+    z.object({
+      call: z.literal('prepareRestart'),
+      reason: z.literal('windows-administrator').optional()
+    }),
+    z.object({ call: z.literal('settleCloudSessions') }),
+    z.object({ call: z.literal('flushDiagnostics'), cutoffMs: z.number().int().nonnegative() }),
+    z.object({
+      call: z.literal('restoreTerminals'),
+      args: z.object({ step: z.enum(terminalRestoreSteps) })
+    }),
+    z.object({ call: z.literal('recordSystemSessionEnd') }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })
@@ -96,6 +148,18 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
         persist: z.boolean()
       })
     }),
+    z.object({ call: z.literal('listLocalSshTargetIds') }),
+    z.object({
+      call: z.literal('openBotDeepLink'),
+      args: z.object({
+        botId: z.string().min(1).max(128),
+        conversation: conversation().optional(),
+        sessionId: z.string().optional(),
+        itemId: z.string().optional(),
+        botItem: z.number().int().positive().optional()
+      })
+    }),
+    z.object({ call: z.literal('getBrowserStartupState') }),
     z.object({ call: z.literal('canStopAllSessions') }),
     z.object({ call: z.literal('confirmNoDaemonSessionsRemain') })
   ])
@@ -128,3 +192,19 @@ export const ApproveUncHostResultSchema = lazyZodSchema(() =>
   })
 )
 export type ApproveUncHostResult = z.infer<typeof ApproveUncHostResultSchema>
+
+export const ListLocalSshTargetIdsResultSchema = lazyZodSchema(() => z.array(z.string().min(1)))
+export type ListLocalSshTargetIdsResult = z.infer<typeof ListLocalSshTargetIdsResultSchema>
+
+export const BrowserStartupStateResultSchema = lazyZodSchema(() =>
+  z.object({
+    hasSavedBrowserTabs: z.boolean(),
+    restoredLocalTabSessions: z.array(
+      z.object({
+        sessionPartition: z.string().optional(),
+        sessionProfileId: z.string().optional()
+      })
+    )
+  })
+)
+export type BrowserStartupStateResult = z.infer<typeof BrowserStartupStateResultSchema>
