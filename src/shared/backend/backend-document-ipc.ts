@@ -141,9 +141,11 @@ const unavailableMessages = new Set([
   'Orca disconnected. Try again after it reconnects.'
 ])
 
+// Electron keeps only the text of an error, so the whole sentence is what identifies it.
+const IPC_INVOKE_WRAPPER = /^Error invoking remote method '[^']*': Error: /
+
 export function isForwardedCoreDisconnect(message: string): boolean {
-  // Electron keeps only the text of an error, so the sentence is what identifies it.
-  return unavailableMessages.has(message.split(': Error: ').at(-1) ?? '')
+  return unavailableMessages.has(message.replace(IPC_INVOKE_WRAPPER, ''))
 }
 
 export function coreIpcError(error: unknown): unknown {
