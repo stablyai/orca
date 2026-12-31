@@ -91,6 +91,8 @@ export type Tab = {
   viewMode?: 'terminal' | 'chat'
   /** Timestamp when the tab was last focused / activated by the user. */
   lastFocusedAt?: number
+  /** The entity a paired server's frame drew this tab with. In memory only: a tab opened or renamed since does not match. */
+  serverEntityId?: string
 }
 
 export type TabGroup = {

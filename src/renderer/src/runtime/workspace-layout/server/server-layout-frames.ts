@@ -18,7 +18,6 @@ import {
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
-  type HeldServerTabs,
   type ServerLayoutStreamHandle
 } from './server-layout-stream-policy'
 import {
@@ -82,7 +81,7 @@ function openServerFrames(
   store: FramesStore,
   environmentId: string,
   /** A replaced stream's workspaces: this one hands them back if it never takes them over. */
-  inherited: HeldServerTabs,
+  inherited: ReadonlySet<string>,
   onRefused: () => void
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
@@ -90,7 +89,7 @@ function openServerFrames(
   )
   const draws = serverDraws(environmentId)
   const owns = (key: string): boolean => draws(store.getState())(key)
-  let gated: ReadonlySet<string> = new Set(inherited.keys())
+  let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
   /** Empty until the first snapshot gates: tabs opened while no stream ran are handed over first. */
@@ -119,7 +118,6 @@ function openServerFrames(
       getState: () => store.getState(),
       pairedDeviceId: () => pairedDeviceIdOf(store, environmentId),
       serverLayout: (key) => translator.serverLayout(key),
-      heldTabs: (key) => inherited.get(key),
       onAnswered: () => admitNew()
     })
   const awaited = trackAwaitedServerFrames(
@@ -355,9 +353,7 @@ function openServerFrames(
         pureFreeze.unfreeze(false)
       }
       showServerLayoutHeldPanes(environmentId, [])
-      const listed = (key: string) =>
-        translator.serverLayout(key)?.tabs.map((tab) => tab.id) ?? inherited.get(key)
-      return new Map([...gated].map((key) => [key, new Set(listed(key))]))
+      return gated
     }
   }
 }
@@ -378,7 +374,7 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
     (environmentId, held) => {
       setFrameDrawnServerWorkspaces(environmentId, new Set())
       syncPureClientMirrorGate(environmentId, false)
-      const returned = [...held.keys()].filter(serverDraws(environmentId)(store.getState()))
+      const returned = [...held].filter(serverDraws(environmentId)(store.getState()))
       resyncReturnedServerWorkspaces(environmentId, returned)
     }
   )
