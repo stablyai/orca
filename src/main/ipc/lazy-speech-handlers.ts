@@ -3,6 +3,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
 import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { registerLazySpeechMediaPauseHandlers } from './lazy-speech-media-pause-handlers'
 
 import { SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
 
@@ -51,37 +52,5 @@ export function registerLazySpeechHandlers(
     }
   })
 
-  // Apart from the group above so a pause never waits on the speech services loading.
-  registerLazyIpcHandleGroup(['speech:pauseMedia', 'speech:resumeMedia'], async (ipc) => {
-    const [{ pauseSystemMedia, resumeSystemMedia }, { abortWhenRendererGone }] = await Promise.all([
-      import('../speech/system-media-pause'),
-      import('./renderer-requests/renderer-lifetime-abort')
-    ])
-    let activeHoldCleanup: (() => void) | null = null
-    const clearActiveHoldCleanup = (): void => {
-      activeHoldCleanup?.()
-      activeHoldCleanup = null
-    }
-    const releaseHold = async (): Promise<void> => {
-      clearActiveHoldCleanup()
-      await resumeSystemMedia()
-    }
-    ipc.handle('speech:pauseMedia', (event) => {
-      if (event.sender.isDestroyed()) {
-        return false
-      }
-      clearActiveHoldCleanup()
-      const lifetime = abortWhenRendererGone(event.sender)
-      const onRendererGone = (): void => {
-        void releaseHold()
-      }
-      lifetime.signal.addEventListener('abort', onRendererGone, { once: true })
-      activeHoldCleanup = () => {
-        lifetime.signal.removeEventListener('abort', onRendererGone)
-        lifetime.dispose()
-      }
-      return pauseSystemMedia()
-    })
-    ipc.handle('speech:resumeMedia', () => releaseHold())
-  })
+  registerLazySpeechMediaPauseHandlers()
 }

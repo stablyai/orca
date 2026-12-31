@@ -29,6 +29,10 @@ import { createDownloadSessionContext } from '../ipc/filesystem/filesystem-handl
 import { registerLazyFilesystemSecondaryHandlers } from '../ipc/filesystem/lazy-filesystem-secondary-handlers'
 import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 import {
+  SPEECH_MEDIA_PAUSE_IPC_CHANNELS,
+  registerLazySpeechMediaPauseHandlers
+} from '../ipc/lazy-speech-media-pause-handlers'
+import {
   KEYBINDINGS_IPC_CHANNELS,
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
@@ -198,7 +202,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     ...KEYBINDINGS_IPC_CHANNELS,
     ...CLI_IPC_CHANNELS,
     ...DASHBOARD_POPOUT_IPC_CHANNELS,
-    ...DEVELOPER_PERMISSION_CHANNELS
+    ...DEVELOPER_PERMISSION_CHANNELS,
+    ...SPEECH_MEDIA_PAUSE_IPC_CHANNELS
   ])
 
   const initialSettings = nativeSettings.getSettings()
@@ -394,6 +399,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
   registerLazyNativeChatFrameCaptureHandler()
+  registerLazySpeechMediaPauseHandlers()
   const disposeDesktopActions = registerBackendDesktopActions(state.backend, nativeSettings)
   ipcMain.handle('app:restart', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
@@ -467,6 +473,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...CLI_IPC_CHANNELS,
       ...DASHBOARD_POPOUT_IPC_CHANNELS,
       'nativeChat:captureFrame',
+      ...SPEECH_MEDIA_PAUSE_IPC_CHANNELS,
       ...DEVELOPER_PERMISSION_CHANNELS,
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
     ])
