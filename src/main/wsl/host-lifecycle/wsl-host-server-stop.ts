@@ -22,6 +22,8 @@ import { readWslHostPeerDesktops, type WslHostPeerDesktops } from './wsl-host-pe
 
 const CENSUS_ATTEMPTS = 20
 const CENSUS_INTERVAL_MS = 250
+/** Each may take 5 s when the terminal daemon hangs, which is when a user removes a host. */
+const REMOVE_NULL_COUNTS_IN_A_ROW = 3
 
 /** A terminal Orca asked to close but that may still run, named so the user can find it. */
 export type WslHostTerminalLeftover = { handle: string; worktreeId: string; reason: string }
@@ -70,11 +72,17 @@ async function refusalBeforeEnding(
   }
   const restarting = steps.refuseFirstFor === 'restart'
   let chatsSeen = 0
+  let nullsInARow = 0
   // A chat closed just now takes a moment to leave the count.
   const census = await settledCensus(steps, (read) => {
     if (read.liveSessions === null) {
-      return !restarting && !isAnsweredOrcadTerminalCensus(read)
+      nullsInARow += 1
+      return (
+        !restarting &&
+        (!isAnsweredOrcadTerminalCensus(read) || nullsInARow >= REMOVE_NULL_COUNTS_IN_A_ROW)
+      )
     }
+    nullsInARow = 0
     chatsSeen = read.liveRelays ?? 0
     return chatsSeen === 0
   })
