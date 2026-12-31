@@ -2,40 +2,38 @@ import UIKit
 
 private final class LaunchPictureBackgroundTask: @unchecked Sendable {
   private let lock = NSLock()
+  private var application: UIApplication?
   private var id: UIBackgroundTaskIdentifier = .invalid
   private var finished = false
 
   func start() {
-    let started = UIApplication.shared.beginBackgroundTask(
+    let app = UIApplication.shared
+    let started = app.beginBackgroundTask(
       withName: "dev.orca.mobile-web-shell.launch-picture"
     ) {
       self.end()
     }
-    let endNow = lock.withLock {
+    lock.withLock {
       if finished {
-        return true
+        if started != .invalid {
+          app.endBackgroundTask(started)
+        }
+        return
       }
+      application = app
       id = started
-      return false
-    }
-    if endNow, started != .invalid {
-      UIApplication.shared.endBackgroundTask(started)
     }
   }
 
   func end() {
-    let current = lock.withLock { () -> UIBackgroundTaskIdentifier in
+    lock.withLock {
       finished = true
-      let active = id
+      let current = id
+      let app = application
       id = .invalid
-      return active
-    }
-    guard current != .invalid else { return }
-    if Thread.isMainThread {
-      UIApplication.shared.endBackgroundTask(current)
-    } else {
-      DispatchQueue.main.async {
-        UIApplication.shared.endBackgroundTask(current)
+      application = nil
+      if current != .invalid {
+        app?.endBackgroundTask(current)
       }
     }
   }
