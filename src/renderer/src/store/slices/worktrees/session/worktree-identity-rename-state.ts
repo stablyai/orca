@@ -9,12 +9,15 @@ import {
 } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import { workspaceKeyOfRow } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
+import { withRenamedDraftOwner } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import {
   remapClosedTerminalTabSnapshotCwds,
   type ClosedTerminalTabSnapshot
 } from '../../../terminals/tabs/recently-closed-terminal-tabs'
 import { renameWorktreeLayoutKeys } from '../../tabs/rename-worktree-layout'
+import type { WorktreeLayoutPatch } from '../../tabs/worktree-layout-lifecycle'
+import type { WorktreeKeyedField } from '../teardown/per-worktree-state-maps'
+import { rekeyHostQualifiedEntries, renameWorkspaceUnreadState } from './host-qualified-rename'
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { renameCombinedDiffViewOwner } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 
@@ -44,6 +47,7 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'gitBranchCompareSummaryByWorktree',
   'gitBranchCompareRequestKeyByWorktree',
   'gitBranchCompareRequestStatusHeadByWorktree',
+  'gitStatusHugeByWorktree',
   'explorerDisplayRootByWorktree',
   'showDotfilesByWorktree',
   'gitGraphFiltersByWorktree',
@@ -53,6 +57,23 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'recentlyClosedTabKindsByWorktree',
   'recentlyClosedChatTabsByWorktree'
 ] as const satisfies readonly (keyof AppState)[]
+
+/** Moved by their own code in `buildWorktreeRenameState`. */
+type SeparatelyRenamedField =
+  | keyof WorktreeLayoutPatch
+  | 'recentlyClosedTerminalTabsByWorktree'
+  | 'remoteStatusesByWorktree'
+  | 'lastVisitedAtByWorktreeId'
+  | 'workspaceUnreadRaisedByMarkers'
+  | 'workspacesMarkedUnreadByUser'
+
+// A type error here names the field a rename would lose: add it to the list above.
+type FieldLostByRename = Exclude<
+  WorktreeKeyedField,
+  (typeof WORKTREE_ID_KEYED_MAP_KEYS)[number] | SeparatelyRenamedField
+>
+const renameMovesEveryField: [FieldLostByRename] extends [never] ? true : FieldLostByRename = true
+void renameMovesEveryField
 
 /** Rekey worktree maps and valued pointers, preserving tab/file IDs; main counterpart is Store.migrateWorktreeIdentity in persistence.ts. */
 export function buildWorktreeRenameState(
@@ -103,24 +124,11 @@ export function buildWorktreeRenameState(
   for (const key of WORKTREE_ID_KEYED_MAP_KEYS) {
     renameKey(key, renameValueByKey[key] as ((value: unknown) => unknown) | undefined)
   }
-  // Recency keys may carry a host prefix. Preserve that prefix while moving
-  // the path-derived id so a rename cannot merge host twins.
-  const nextVisitRecency = { ...s.lastVisitedAtByWorktreeId }
-  let visitRecencyChanged = false
-  for (const [key, value] of Object.entries(s.lastVisitedAtByWorktreeId)) {
-    const rawId = getWorktreeIdFromVisitKey(key)
-    if (rawId !== oldWorktreeId) {
-      continue
-    }
-    const nextKey =
-      rawId === key ? newWorktreeId : `${key.slice(0, key.length - rawId.length)}${newWorktreeId}`
-    nextVisitRecency[nextKey] = value
-    delete nextVisitRecency[key]
-    visitRecencyChanged = true
-  }
-  if (visitRecencyChanged) {
-    renamed.lastVisitedAtByWorktreeId = nextVisitRecency
-  }
+  const lastVisitedAtByWorktreeId = rekeyHostQualifiedEntries(
+    s.lastVisitedAtByWorktreeId,
+    oldWorktreeId,
+    newWorktreeId
+  )
   // Re-key on rename so a renamed worktree keeps its editor-undo + push/pull state.
   renameKey('recentlyClosedEditorTabsByWorktree', (files: { worktreeId: string }[]) =>
     files.map(withNewWorktreeId)
@@ -227,9 +235,24 @@ export function buildWorktreeRenameState(
       )
     : s.splitLandingGroupIds
 
+  const strandedEditorDrafts = withRenamedDraftOwner(
+    s.strandedEditorDrafts,
+    oldWorktreeId,
+    newWorktreeId
+  )
+  const worktreeNavHistory = s.worktreeNavHistory?.includes(oldWorktreeId)
+    ? s.worktreeNavHistory.map((entry) => (entry === oldWorktreeId ? newWorktreeId : entry))
+    : s.worktreeNavHistory
+
   return {
     ...renameWorktreeLayoutKeys(s, oldWorktreeId, newWorktreeId, withNewBrowserWorktreeId),
     ...(renamed as Partial<AppState>),
+    ...renameWorkspaceUnreadState(s, oldWorktreeId, newWorktreeId),
+    ...(lastVisitedAtByWorktreeId !== s.lastVisitedAtByWorktreeId
+      ? { lastVisitedAtByWorktreeId }
+      : {}),
+    ...(strandedEditorDrafts !== s.strandedEditorDrafts ? { strandedEditorDrafts } : {}),
+    ...(worktreeNavHistory !== s.worktreeNavHistory ? { worktreeNavHistory } : {}),
     ...(browserPagesByWorkspace !== s.browserPagesByWorkspace ? { browserPagesByWorkspace } : {}),
     ...(recentlyClosedBrowserPagesByWorkspace !== s.recentlyClosedBrowserPagesByWorkspace
       ? { recentlyClosedBrowserPagesByWorkspace }

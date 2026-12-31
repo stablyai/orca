@@ -211,4 +211,20 @@ describe('folder upgrade renderer state migration invariants', () => {
         ?.worktreeId
     ).toBe(OLD_ID)
   })
+
+  it('keeps held unsaved texts with their workspace, and a remote twin its own', () => {
+    const local = { ...makeFile('a', '/a/local.ts'), dirtyDraftContent: 'local text' }
+    const remote = { ...local, filePath: '/r/remote.ts', runtimeEnvironmentId: 'env-1' }
+    useAppStore.setState({ strandedEditorDrafts: { [OLD_ID]: [local, remote] } })
+    const state = useAppStore.getState()
+    const moved = { ...local, worktreeId: NEW_ID }
+
+    expect(buildWorktreeRenameState(state, OLD_ID, NEW_ID).strandedEditorDrafts).toEqual({
+      [NEW_ID]: [moved, { ...remote, worktreeId: NEW_ID }]
+    })
+    expect(buildLocalFolderUpgradeRenameState(state, OLD_ID, NEW_ID).strandedEditorDrafts).toEqual({
+      [OLD_ID]: [remote],
+      [NEW_ID]: [moved]
+    })
+  })
 })

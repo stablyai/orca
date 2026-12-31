@@ -22,6 +22,10 @@ import {
 import { getTabIdFromPaneKey } from '../../../terminals/pty/terminal-pty-identities'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../types'
+import { withRenamedDraftOwner } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import type { PersistedUIWriteBaseline } from '../../ui/persisted-ui-write-baseline'
+import { rekeyHostQualifiedEntries, renameWorkspaceUnreadState } from './host-qualified-rename'
+import type { WorktreeKeyedField } from '../teardown/per-worktree-state-maps'
 import {
   copyWorktreeEntry,
   partitionActiveByItems,
@@ -34,6 +38,17 @@ import {
   pruneAndRemapLayoutForGroups,
   remapLocalBrowserPageRecord
 } from './local-folder-upgrade-layout'
+
+/** Saved choices under the shared id: both twins keep them, since no entry names its host. */
+const COPIED_PREFERENCES: Record<
+  Extract<keyof PersistedUIWriteBaseline, WorktreeKeyedField>,
+  true
+> = {
+  explorerDisplayRootByWorktree: true,
+  gitGraphFiltersByWorktree: true,
+  showDotfilesByWorktree: true,
+  notificationsMutedByWorktree: true
+}
 
 function isRemoteHost(executionHostId: string | undefined): boolean {
   return Boolean(executionHostId && executionHostId !== LOCAL_EXECUTION_HOST_ID)
@@ -278,6 +293,36 @@ export function buildLocalFolderUpgradeRenameState(
     patch.sleepingAgentSessionsByPaneKey = replaceRecordEntries(currentSleeping, movedSleeping)
   }
 
+  const strandedEditorDrafts = withRenamedDraftOwner(
+    s.strandedEditorDrafts,
+    oldWorktreeId,
+    newWorktreeId,
+    (draft) => !draft.runtimeEnvironmentId
+  )
+  if (strandedEditorDrafts !== s.strandedEditorDrafts) {
+    patch.strandedEditorDrafts = strandedEditorDrafts
+  }
+  const lastVisited = rekeyHostQualifiedEntries(
+    s.lastVisitedAtByWorktreeId,
+    oldWorktreeId,
+    newWorktreeId,
+    LOCAL_EXECUTION_HOST_ID
+  )
+  if (lastVisited !== s.lastVisitedAtByWorktreeId) {
+    patch.lastVisitedAtByWorktreeId = lastVisited
+  }
+  const copyPreference = <K extends keyof typeof COPIED_PREFERENCES>(key: K): void => {
+    const current: Record<string, unknown> | undefined = s[key]
+    const next = copyWorktreeEntry(current, oldWorktreeId, newWorktreeId)
+    if (next) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the copied entry comes from this same record.
+      patch[key] = next as AppState[K]
+    }
+  }
+  for (const key of Object.keys(COPIED_PREFERENCES) as (keyof typeof COPIED_PREFERENCES)[]) {
+    copyPreference(key)
+  }
+
   if (
     s.activeWorktreeId === oldWorktreeId &&
     !isRemoteHost(s.activeWorkspaceExecutionHostId ?? undefined)
@@ -290,6 +335,7 @@ export function buildLocalFolderUpgradeRenameState(
 
   return {
     ...renameWorktreeLayoutKeys(s, oldWorktreeId, newWorktreeId, remapBrowser, layoutValues),
+    ...renameWorkspaceUnreadState(s, oldWorktreeId, newWorktreeId, LOCAL_EXECUTION_HOST_ID),
     ...patch
   }
 }
