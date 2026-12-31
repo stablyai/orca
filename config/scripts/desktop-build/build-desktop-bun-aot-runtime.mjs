@@ -145,7 +145,7 @@ const bunBuildConfig = {
     ...core.defines
   },
   external: core.externalModules,
-  externalIfImported: BUN_AOT_UNSHIPPED_MODULES,
+  missingModules: BUN_AOT_UNSHIPPED_MODULES,
   compile: {
     outfile: buildBinPath,
     aot: true,
