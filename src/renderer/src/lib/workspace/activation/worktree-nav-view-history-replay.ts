@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
+import { signalPageChosen } from './workspace-activation-signal'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 
 // Replay via setActiveView: open*Page would mutate previousViewBefore* or duplicate history (navigateToIndex).
@@ -8,6 +9,8 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     useAppStore.getState().showStartPage(entry.id)
     return
   }
+  // Moving within Tasks or Automations keeps `activeView`; `showStartPage` signals for itself.
+  signalPageChosen()
   if (entry === 'automations' || entry === 'artifacts' || entry === 'skills') {
     if (entry === 'automations') {
       // Why: Back/Forward is a user navigation; the page focuses its title once it settles.
