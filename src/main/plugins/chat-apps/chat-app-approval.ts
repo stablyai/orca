@@ -2,6 +2,7 @@ import {
   approvedChatAppsSchema,
   findApprovedChatApp,
   mergeApprovedChatApps,
+  takesFilesBack,
   withWithdrawalsOf,
   type ApprovedChatAppEntry,
   type ApprovedChatApps
@@ -23,7 +24,8 @@ const APPROVED_CHAT_APPS: PluginPublishedListKind<ApprovedChatApps> = {
   fileName: 'plugin-approved-chat-apps.json',
   schema: approvedChatAppsSchema,
   merge: mergeApprovedChatApps,
-  mergeRefused: withWithdrawalsOf
+  mergeRefused: withWithdrawalsOf,
+  outdates: takesFilesBack
 }
 
 export class ApprovedChatAppsService extends PluginPublishedList<ApprovedChatApps> {

@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { z } from 'zod'
 import { errorMessage } from '#shared/errors/error-message'
@@ -32,6 +32,8 @@ export type PluginPublishedListKind<List extends PublishedList> = {
   merge?: (current: List, fetched: List) => List
   /** What to take over from a list whose date is wrong; nothing by default. */
   mergeRefused?: (current: List, refused: List) => List
+  /** Whether no list on the disk is safer than `current` once `next` could not be saved. */
+  outdates?: (current: List, next: List) => boolean
 }
 
 /** The last accepted list on disk, or null when there never was one. */
@@ -187,14 +189,22 @@ export class PluginPublishedList<List extends PublishedList> {
       // Put together it can outgrow what the next start reads back.
       throw new Error(`refusing a ${label} that Orca could not load again`)
     }
+    const previous = this.currentList
     // Before it is saved: a full disk must not keep something running that was taken back.
     this.currentList = next
     for (const listener of this.listeners) {
       listener()
     }
     const filePath = join(this.pluginsDataDir, fileName)
-    await mkdir(dirname(filePath), { recursive: true })
-    await writePluginFileAtomically(filePath, text)
+    try {
+      await mkdir(dirname(filePath), { recursive: true })
+      await writePluginFileAtomically(filePath, text)
+    } catch (error) {
+      if (previous && this.kind.outdates?.(previous, next)) {
+        await rm(filePath, { force: true })
+      }
+      throw error
+    }
   }
 
   private async fetchList(): Promise<List> {
