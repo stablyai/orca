@@ -43,7 +43,9 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     ...(spec.dialect.reactiveWakeups || spec.dialect.wakesOnBackgroundExit
       ? { wakesOnBackgroundExit: 'fallback' as const }
       : {}),
-    ...(spec.dialect.steerCommand || spec.dialect.sessionSteering?.live
+    ...(spec.dialect.steerCommand ||
+    spec.dialect.sessionSteering?.live ||
+    spec.dialect.promptSteering?.live
       ? { liveSteering: true as const }
       : {}),
     capabilities: {
@@ -62,7 +64,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       imagePrompts: true,
       steering:
         (spec.dialect.sessionSteering && !spec.dialect.sessionSteering.live) ||
-        spec.dialect.promptSteers
+        (spec.dialect.promptSteers && !spec.dialect.promptSteering?.live)
           ? 'inject'
           : 'queue',
       approvalEnforcement: 'orca'

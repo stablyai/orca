@@ -25,6 +25,7 @@ export function releaseAcpSteerGroup(
   openAcpPromptTurn(ctx.deps.lane, first.send)
   const answer = group.at(-1)!.settled
   for (const entry of group) {
+    entry.spare = entry.settled
     entry.settled = undefined
   }
   const cancelled = cancelling || (answer?.ok && answer.result.stopReason === 'cancelled')

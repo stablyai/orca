@@ -5,7 +5,7 @@ import {
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/tools/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
-import { acpSpecRelays } from '../process/acp-relay-work-markers'
+import { acpSpecReattaches } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
 import {
   overlayEnvironmentVariables,
@@ -112,7 +112,7 @@ async function readAcpLaunchInvocation(
   inheritWindowsDiscoveryPath(env, resolved.env)
   const kept =
     deps.chat !== undefined &&
-    acpSpecRelays(spec) &&
+    acpSpecReattaches(spec) &&
     keptRunningProviderRelayPid(deps.chat) !== null
   let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {

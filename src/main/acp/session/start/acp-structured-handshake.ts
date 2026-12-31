@@ -20,6 +20,7 @@ import {
 } from './acp-session-reopen-failure'
 import { acpStartWarningRows } from './acp-start-warning-rows'
 import { acpTurnsDialectDeps } from './acp-turns-dialect-deps'
+import { acpLivePromptSteeringConfirmed } from '../../acp-dialects/acp-steering-dialect'
 import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
@@ -297,7 +298,7 @@ export async function initializeAcpStructuredSession(
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    ...acpTurnsDialectDeps(launch, child, started.sessionId, steering, now),
+    ...acpTurnsDialectDeps(launch, child, started.sessionId, steering, now, initialized),
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
@@ -324,7 +325,9 @@ export async function initializeAcpStructuredSession(
       ? { promptAfterCompaction: 'opening' as const }
       : {}),
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) ||
+    steering?.live ||
+    acpLivePromptSteeringConfirmed(spec.dialect, initialized)
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: options.modelListing.start(Boolean(connection.kept)),

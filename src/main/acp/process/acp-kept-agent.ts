@@ -11,7 +11,7 @@ import {
 } from '../../provider-relay/app-provider-relays'
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { acpRelayFloors, type AcpRelayTurns } from './acp-relay-turns'
-import { acpRelayWorkMarkers, acpSpecRelays } from './acp-relay-work-markers'
+import { acpRelayWorkMarkers, acpSpecReattaches, acpSpecRelays } from './acp-relay-work-markers'
 import { isJsonRpcAnswerAbove } from '../../provider-relay/relayed-json-rpc-lines'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -122,13 +122,13 @@ export async function launchRelayedAcpAgent(
 ): Promise<AcpRelayedProcess | null> {
   const { spec } = input.deps
   const versionSkipped = takeAcpKeptVersionSkip(input.acquire.identity.sessionId)
-  if (!acpSpecRelays(spec)) {
+  if (!acpSpecReattaches(spec)) {
     return null
   }
-  // Grants no daemon start holds end with this app and a tool-free run's folder goes with its launch,
-  // so neither starts a kept agent; the chat's kept one is still reattached, never a second beside
-  // it, and owes a fresh agent at its next send.
-  const appBound = acpLaunchAppBound(launch)
+  // Grants no daemon start holds end with this app, a tool-free run's folder goes with its launch,
+  // and a prompt-steered agent's prompts overlap, so none starts a kept agent; the chat's kept one
+  // is still reattached, never a second beside it, and owes a fresh agent at its next send.
+  const reattachOnly = acpLaunchAppBound(launch) || !acpSpecRelays(spec)
   const refuse = async (refused: unknown): Promise<never> => {
     // Nothing of this launch ran, so its files go.
     await launch.release?.().catch(() => undefined)
@@ -149,7 +149,7 @@ export async function launchRelayedAcpAgent(
     assertBeforeSpawn: () => assertAcpFullAccessAllowed(launch),
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
-    ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})
+    ...(reattachOnly || launch.kept === 'only' ? { only: 'reattach' as const } : {})
   }
   try {
     input.assertRestart?.()
@@ -194,7 +194,7 @@ export async function launchRelayedAcpAgent(
   }
   const noted = splitAccountNote(relayed?.child.attachResult?.launchNote)
   // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
-  const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, noted.note)
+  const stale = reattachOnly || acpKeptLaunchStale(launch, relayed?.reattached === true, noted.note)
   return (
     relayed && {
       ...relayed,
