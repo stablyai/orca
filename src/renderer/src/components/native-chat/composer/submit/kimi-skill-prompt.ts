@@ -2,7 +2,7 @@ import type { JSONContent } from '@tiptap/react'
 import {
   promptLeafString,
   SKILL_NODE
-} from '../../../../store/native-chat/drafts/native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 // Kimi ACP expands one /skill:name at offset zero. Only move a picked pill, never typed examples.
 export function kimiSkillPrompt(text: string, document: JSONContent | undefined): string {
