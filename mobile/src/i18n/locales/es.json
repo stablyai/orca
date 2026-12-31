@@ -382,7 +382,8 @@
       "typeOnPage": "Escribir en la página",
       "more": "Más",
       "address": "Dirección",
-      "addressPlaceholder": "Busca o introduce una dirección"
+      "addressPlaceholder": "Busca o introduce una dirección",
+      "done": "Listo"
     },
     "pageMenu": {
       "desktopSite": "Sitio de escritorio"

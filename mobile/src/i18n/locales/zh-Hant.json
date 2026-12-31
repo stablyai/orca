@@ -303,7 +303,8 @@
       "typeOnPage": "在網頁上輸入",
       "more": "更多",
       "address": "網址",
-      "addressPlaceholder": "搜尋或輸入網址"
+      "addressPlaceholder": "搜尋或輸入網址",
+      "done": "完成"
     },
     "pageMenu": {
       "desktopSite": "電腦版網站"

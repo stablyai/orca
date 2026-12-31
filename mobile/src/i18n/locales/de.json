@@ -375,7 +375,8 @@
       "typeOnPage": "Auf der Seite tippen",
       "more": "Mehr",
       "address": "Adresse",
-      "addressPlaceholder": "Suchen oder Adresse eingeben"
+      "addressPlaceholder": "Suchen oder Adresse eingeben",
+      "done": "Fertig"
     },
     "pageMenu": {
       "desktopSite": "Desktop-Website"

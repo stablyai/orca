@@ -375,7 +375,8 @@
       "typeOnPage": "ページに入力",
       "more": "その他",
       "address": "アドレス",
-      "addressPlaceholder": "検索またはアドレスを入力"
+      "addressPlaceholder": "検索またはアドレスを入力",
+      "done": "完了"
     },
     "pageMenu": {
       "desktopSite": "デスクトップ用サイト"

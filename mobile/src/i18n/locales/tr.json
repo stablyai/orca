@@ -303,7 +303,8 @@
       "typeOnPage": "Sayfaya yaz",
       "more": "Daha fazla",
       "address": "Adres",
-      "addressPlaceholder": "Arayın veya adres girin"
+      "addressPlaceholder": "Arayın veya adres girin",
+      "done": "Bitti"
     },
     "pageMenu": {
       "desktopSite": "Masaüstü sitesi"

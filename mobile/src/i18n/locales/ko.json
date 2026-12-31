@@ -375,7 +375,8 @@
       "typeOnPage": "페이지에 입력",
       "more": "더 보기",
       "address": "주소",
-      "addressPlaceholder": "검색어 또는 주소 입력"
+      "addressPlaceholder": "검색어 또는 주소 입력",
+      "done": "완료"
     },
     "pageMenu": {
       "desktopSite": "데스크톱 사이트"

@@ -303,7 +303,8 @@
       "typeOnPage": "在页面中输入",
       "more": "更多",
       "address": "地址",
-      "addressPlaceholder": "搜索或输入网址"
+      "addressPlaceholder": "搜索或输入网址",
+      "done": "完成"
     },
     "pageMenu": {
       "desktopSite": "桌面版网站"

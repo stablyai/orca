@@ -382,7 +382,8 @@
       "typeOnPage": "Digitar na página",
       "more": "Mais",
       "address": "Endereço",
-      "addressPlaceholder": "Pesquise ou digite um endereço"
+      "addressPlaceholder": "Pesquise ou digite um endereço",
+      "done": "Concluído"
     },
     "pageMenu": {
       "desktopSite": "Site para computador"

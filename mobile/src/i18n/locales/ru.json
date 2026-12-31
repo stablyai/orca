@@ -311,7 +311,8 @@
       "typeOnPage": "Ввести текст на странице",
       "more": "Ещё",
       "address": "Адрес",
-      "addressPlaceholder": "Поиск или адрес"
+      "addressPlaceholder": "Поиск или адрес",
+      "done": "Готово"
     },
     "pageMenu": {
       "desktopSite": "Версия для компьютера"

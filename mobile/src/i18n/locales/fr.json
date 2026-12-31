@@ -382,7 +382,8 @@
       "typeOnPage": "Saisir sur la page",
       "more": "Plus",
       "address": "Adresse",
-      "addressPlaceholder": "Rechercher ou saisir une adresse"
+      "addressPlaceholder": "Rechercher ou saisir une adresse",
+      "done": "Terminé"
     },
     "pageMenu": {
       "desktopSite": "Version pour ordinateur"

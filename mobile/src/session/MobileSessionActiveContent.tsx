@@ -1,7 +1,7 @@
 import { MobileSessionBotIdentity } from './native-chat/MobileSessionBotIdentity'
 import { MobileBotCardHostProvider } from './native-chat/transcript/bot-cards/MobileBotCardHostProvider'
 import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-runner'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { computeActiveTerminalKeyboardLift } from '../terminal/keyboard/terminal-keyboard-avoidance-lift'
 import {
   terminalPaneDirection,
@@ -153,19 +153,32 @@ export function MobileSessionActiveContent(props: {
   )
   const { presentedConnState, showOfflineState } = controller.presentation
   const { forceReconnectHost } = controller.connection
-  // Done on the browser bar: leave the browser view for the most recent other tab; the tab stays open.
-  const dismissBrowserTab = useCallback(() => {
-    const tabs = controller.tabState.sessionTabs
-    const currentId = controller.selection.activeSessionTab?.id
-    const lastNonBrowser = [...tabs].toReversed().find((tab) => tab.id !== currentId)
-    if (lastNonBrowser) {
-      controller.tabSwitching.switchSessionTab(lastNonBrowser)
+  // Done on the browser bar: leave the browser view for the most recently visited other tab; the tab stays open.
+  const tabVisitSeqRef = useRef(new Map<string, number>())
+  const nextVisitSeqRef = useRef(1)
+  useLayoutEffect(() => {
+    const id = controller.selection.activeSessionTab?.id
+    if (id && !tabVisitSeqRef.current.has(id)) {
+      tabVisitSeqRef.current.set(id, nextVisitSeqRef.current++)
     }
-  }, [
-    controller.selection.activeSessionTab,
-    controller.tabState.sessionTabs,
-    controller.tabSwitching
-  ])
+  }, [controller.selection.activeSessionTab])
+  const dismissTargetTab = useMemo(() => {
+    const currentId = controller.selection.activeSessionTab?.id
+    const others = controller.tabState.sessionTabs.filter((tab) => tab.id !== currentId)
+    if (others.length === 0) {
+      return null
+    }
+    const seq = tabVisitSeqRef.current
+    // Visited tabs rank by visit order; unvisited ones fall back to layout order.
+    return others
+      .map((tab, i) => ({ tab, at: seq.get(tab.id) ?? -(i + 1) }))
+      .reduce((a, b) => (b.at > a.at ? b : a)).tab
+  }, [controller.selection.activeSessionTab, controller.tabState.sessionTabs])
+  const dismissBrowserTab = useCallback(() => {
+    if (dismissTargetTab) {
+      controller.tabSwitching.switchSessionTab(dismissTargetTab)
+    }
+  }, [dismissTargetTab, controller.tabSwitching])
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
@@ -242,7 +255,7 @@ export function MobileSessionActiveContent(props: {
           hostSupport={controller.hostFeatures.browserHostSupport}
           keyboardLift={keyboardLift}
           bottomInset={controller.screenLayout.insets.bottom}
-          onDismiss={dismissBrowserTab}
+          onDismiss={dismissTargetTab ? dismissBrowserTab : undefined}
           onToast={showToast}
         />
         {toast}
