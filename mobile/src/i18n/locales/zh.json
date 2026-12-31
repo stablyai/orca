@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "无法更新通知设置。请重试",
       "progress": "入门引导进度",
       "saveChoiceFailed": "无法保存选择。请重试",
+      "saveChoiceUnconfirmed": "Orca 无法确认你的选择是否已保存",
       "stepProgress": "第 {{step}} 步，共 {{total}} 步"
     },
     "notifications": {
@@ -3416,7 +3417,10 @@
         "openSite": "想打开 {{site}}",
         "useTool": "想使用 {{tool}}"
       },
-      "moreWaiting": "还有 {{count}} 个在等你"
+      "moreWaiting": "还有 {{count}} 个在等你",
+      "previousAsk": "上一个需要你的项目",
+      "nextAsk": "下一个需要你的项目",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新建"
@@ -3424,7 +3428,10 @@
     "beside": {
       "opensFullScreen": "这会全屏打开",
       "nothingOpen": "没有打开的内容",
-      "pickFromList": "从列表中选择一项，在这里打开。"
+      "pickFromList": "从列表中选择一项，在这里打开。",
+      "foldList": "收起列表",
+      "allClear": "全部处理完了。接下来呢？",
+      "whatsNext": "接下来呢？"
     }
   },
   "hooks": {
@@ -3618,6 +3625,7 @@
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
       "muteNotifications": "静音通知",
+      "muteUnconfirmed": "Orca 无法确认你的通知更改是否已保存",
       "unmuteNotifications": "取消静音通知",
       "status": "状态",
       "handOff": "移交",
@@ -3735,6 +3743,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "信任归档脚本失败。",
+      "archiveUnreadable": "归档脚本未运行：无法读取 orca.yaml。工作区已保留。请修复该文件，或再次删除以在不运行脚本的情况下删除。",
       "keptUnconfirmed": "无法通过 Git 确认，因此 Orca 保留了此工作区",
       "keptListed": "Git 在此路径下列出了一个检出目录，因此 Orca 保留了此工作区",
       "archiveScriptChanged": "归档脚本未运行：orca.yaml 在你批准后发生了更改。工作区已保留。再次删除即可查看新脚本。"
@@ -9573,7 +9582,13 @@
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
       "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。",
       "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}。",
-      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。"
+      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。",
+      "deleteChatsUnavailable": "Orca 目前无法打开这个机器人的聊天，因此没有删除任何内容",
+      "deleteWorkerRunning": "它的文件夹中仍有一个不是由它启动的 worker 在运行。请先停止它，再删除机器人",
+      "deleteSharedWorkspace": "另一个机器人正在使用这个机器人的工作区，因此无法删除",
+      "deleteTrashFailed": "无法将它的文件移到废纸篓，因此未删除任何内容",
+      "deleteRecycleBinFailed": "无法将它的文件移到回收站，因此未删除任何内容",
+      "deleteUnfinished": "这个机器人的一个聊天无法删除。请再次删除机器人以完成操作"
     },
     "setup": {
       "for": "用于 {{name}}",
