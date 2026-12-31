@@ -19,7 +19,7 @@ it('finds a host agy in ~/.gemini/bin when that directory is absent from PATH', 
   homes.push(home)
   const bin = join(home, '.gemini', 'bin')
   mkdirSync(bin, { recursive: true })
-  const stub = join(bin, platform === 'win32' ? 'agy.exe' : 'agy')
+  const stub = join(bin, platform === 'win32' ? 'agy.EXE' : 'agy')
   writeFileSync(stub, '#!/bin/sh\n')
   chmodSync(stub, 0o755)
 
