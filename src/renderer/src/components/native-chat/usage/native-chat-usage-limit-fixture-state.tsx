@@ -30,7 +30,7 @@ export type UsageLimitFixtureState = {
   /** The account a switch moved the chat to, itself out of quota for this many minutes. */
   limitedAccount?: { email: string; resetIn: number }
   /** The account the person picked, with no room Orca can see. */
-  picked?: { account?: string }
+  picked?: { account?: string; spent?: boolean }
 }
 
 export function usageLimitFixtureBlock(

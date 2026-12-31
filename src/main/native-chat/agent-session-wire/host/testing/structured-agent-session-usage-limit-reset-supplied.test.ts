@@ -201,6 +201,7 @@ it.each([
     const pick = {
       turnItemId: expect.any(String),
       account: 'b@example.com',
+      ...(limits === null ? {} : { spent: true }),
       ...(autoIn === undefined ? {} : { autoAt: NOW + autoIn })
     }
     await eventually(() =>

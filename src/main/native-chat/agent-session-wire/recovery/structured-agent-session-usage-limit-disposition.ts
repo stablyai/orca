@@ -343,6 +343,7 @@ export function resolveUsageLimitPick(args: {
     turnItemId: cut.turnItemId,
     ...(account.label ? { account: account.label } : {}),
     ...(account.method ? { accountMethod: account.method } : {}),
+    ...(account.spent ? { spent: true as const } : {}),
     ...(planned && !planned.hold.unknownReset
       ? { autoAt: Math.max(planned.at, planned.hold.resetsAt) }
       : {})

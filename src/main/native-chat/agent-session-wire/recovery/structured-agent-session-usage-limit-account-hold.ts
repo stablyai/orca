@@ -354,7 +354,11 @@ export class UsageLimitAccountHolds {
       return undefined
     }
     const saved = move.account ? this.auto?.accountLabel?.(provider, move.account) : undefined
-    return saved ?? { label: picked?.label ?? '', method: undefined }
+    return {
+      label: saved?.label ?? picked?.label,
+      method: saved?.method,
+      spent: move.roomSeen === false
+    }
   }
 
   schedulable = (

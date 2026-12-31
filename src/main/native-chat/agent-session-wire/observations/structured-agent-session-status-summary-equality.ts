@@ -61,7 +61,13 @@ const USAGE_LIMIT_CONTINUE_FIELDS = [
   'limitedAccountMethod'
 ] as const
 
-const USAGE_LIMIT_PICK_FIELDS = ['turnItemId', 'account', 'accountMethod', 'autoAt'] as const
+const USAGE_LIMIT_PICK_FIELDS = [
+  'turnItemId',
+  'account',
+  'accountMethod',
+  'spent',
+  'autoAt'
+] as const
 
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,

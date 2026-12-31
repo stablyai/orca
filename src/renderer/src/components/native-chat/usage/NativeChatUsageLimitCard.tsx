@@ -404,11 +404,15 @@ export function NativeChatUsageLimitCard({
                 ) : null}
               </>
             ) : (
-              <NativeChatInterruptedContinueButton
-                onContinue={view.continueUsageLimit}
-                disabled={!actionable || view.usageLimitContinueDisabled}
-                explanation={continueExplanation(pick, t)}
-              />
+              <>
+                {/* A full account may still be swapped for a third one from here. */}
+                {pick?.spent ? actions?.account : null}
+                <NativeChatInterruptedContinueButton
+                  onContinue={view.continueUsageLimit}
+                  disabled={!actionable || view.usageLimitContinueDisabled}
+                  explanation={continueExplanation(pick, t)}
+                />
+              </>
             )}
           </UsageLimitFocusSlot>
           <UsageLimitMoreMenu

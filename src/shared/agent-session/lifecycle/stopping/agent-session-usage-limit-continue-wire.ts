@@ -26,6 +26,8 @@ export type AgentSessionUsageLimitPick = {
   /** Absent when the account has no name. */
   account?: string
   accountMethod?: AntigravityChatAuthConfig['method']
+  /** The account is known to be out of quota; absent when its usage can't be read. */
+  spent?: true
   /** When Orca tries by itself; absent when it has no try planned. */
   autoAt?: number
 }

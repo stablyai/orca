@@ -43,7 +43,7 @@ export function useNativeChatUsageLimitAutoContinue(
   /** The account the chat moved to, out of quota itself until `continueAt`. */
   limitedAccount: string | undefined
   /** The person picked an account with no known room: Continue tries it now. */
-  pick: { account?: string } | null
+  pick: { account?: string; spent?: boolean } | null
   /** This cut's turn while another saved account may take it over (display only). */
   switchHold: boolean
 } {
@@ -124,6 +124,7 @@ export function useNativeChatUsageLimitAutoContinue(
   const picked = pick !== undefined
   const pickedAccount =
     (pick?.accountMethod && antigravityChatAuthMethodLabel(pick.accountMethod, t)) || pick?.account
+  const pickedSpent = pick?.spent === true
   const autoAt = pick?.autoAt ?? continueAt
   // A row on screen when its cut ages out hides the automatic line; the host alone decides sends.
   // The shared minute clock only re-renders; fresh wall time decides, read on every render.
@@ -234,7 +235,7 @@ export function useNativeChatUsageLimitAutoContinue(
           limitedAccountMethod &&
           antigravityChatAuthMethodLabel(limitedAccountMethod, t)) ||
         limitedAccount,
-      pick: picked ? { account: pickedAccount } : null,
+      pick: picked ? { account: pickedAccount, spent: pickedSpent } : null,
       switchHold
     }),
     [
@@ -246,6 +247,7 @@ export function useNativeChatUsageLimitAutoContinue(
       t,
       picked,
       pickedAccount,
+      pickedSpent,
       switchHold
     ]
   )
