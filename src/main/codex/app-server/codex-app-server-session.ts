@@ -1,4 +1,6 @@
+import { onHostShutdown } from '../../host/host-shutdown-state'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
@@ -201,23 +203,34 @@ async function runCodexAppServerSessionOnce<T>(
     failPending(error)
     rejectDeadline(error)
   }
-  const deadline =
-    invocation.timeoutMs === null
-      ? undefined
-      : setTimeout(
-          () =>
-            endSession(
-              new CodexAppServerTimeoutError(
-                `codex app-server session exceeded ${invocation.timeoutMs}ms (${invocation.command})`
-              )
-            ),
-          invocation.timeoutMs
-        )
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  let finished = false
+  let unsubscribeShutdown = (): void => {}
   const onAbort = (): void => endSession(new Error('codex app-server session stopped'))
   if (invocation.signal?.aborted) {
     onAbort()
   } else {
     invocation.signal?.addEventListener('abort', onAbort, { once: true })
+    unsubscribeShutdown = onHostShutdown(onAbort)
+  }
+  const armDeadline = (): void => {
+    if (finished || timedOut || exited || invocation.timeoutMs === null || deadline !== undefined) {
+      return
+    }
+    deadline = setTimeout(
+      () =>
+        endSession(
+          new CodexAppServerTimeoutError(
+            `codex app-server session exceeded ${invocation.timeoutMs}ms (${invocation.command})`
+          )
+        ),
+      invocation.timeoutMs
+    )
+  }
+  if (child.pid === undefined && child.ready) {
+    void awaitProviderChildSpawn(child).then(armDeadline)
+  } else {
+    armDeadline()
   }
 
   function sendLine(payload: Record<string, unknown>): void {
@@ -321,6 +334,10 @@ async function runCodexAppServerSessionOnce<T>(
     }
     throw error
   } finally {
+    finished = true
+    clearTimeout(deadline)
+    unsubscribeShutdown()
+    invocation.signal?.removeEventListener('abort', onAbort)
     lifetime.abort()
     // A session past its deadline is wedged; its stdin end would only add a grace.
     if (timedOut && managed.supervised && !exited) {
@@ -336,7 +353,5 @@ async function runCodexAppServerSessionOnce<T>(
     }
     // Ends stdin, gives a supervisor its full stop time (a direct child 1.5 s), then the tree.
     await managed.close()
-    clearTimeout(deadline)
-    invocation.signal?.removeEventListener('abort', onAbort)
   }
 }

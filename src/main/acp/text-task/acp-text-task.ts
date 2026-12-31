@@ -85,9 +85,9 @@ export class AcpTextTasks {
         ? input.prompt
         : conversationNameTaskPrompt(input.prompt)
     const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
-    const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+    let deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     const deadline = new AbortController()
-    const timer = setTimeout(
+    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(
       () => deadline.abort(new Error('Chat naming timed out')),
       SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     )
@@ -181,6 +181,14 @@ export class AcpTextTasks {
           : Promise.resolve().then(() => (checkCurrent(), spawn(this.deps.connect))),
         signal
       )
+      if (server.pid === undefined) {
+        const remainingMs = Math.max(1, deadlineAt - Date.now())
+        clearTimeout(timer)
+        timer = undefined
+        await waitForPromiseWithSignal(server.spawned, parent)
+        deadlineAt = Date.now() + remainingMs
+        timer = setTimeout(() => deadline.abort(new Error('Chat naming timed out')), remainingMs)
+      }
       let output = ''
       let failureNoticed = false
       unsubscribe = server.subscribe((event) => {

@@ -11,6 +11,7 @@ import {
   type ManagedProviderProcess
 } from '../provider-process/managed-provider-process'
 import {
+  awaitProviderChildSpawn,
   detachInheritedReadable,
   ignoreProviderTransportError
 } from '../provider-process/provider-child'
@@ -161,10 +162,20 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
       )
       onAbort = () => settle(() => reject(run.signal.reason))
       run.signal.addEventListener('abort', onAbort, { once: true })
-      timer = setTimeout(
-        () => fail('Droid did not finish compacting this chat'),
-        DROID_COMPACTION_TIMEOUT_MS
-      )
+      const armTimer = (): void => {
+        if (settled || timer !== undefined) {
+          return
+        }
+        timer = setTimeout(
+          () => fail('Droid did not finish compacting this chat'),
+          DROID_COMPACTION_TIMEOUT_MS
+        )
+      }
+      if (child.pid === undefined && child.ready) {
+        void awaitProviderChildSpawn(child).then(armTimer)
+      } else {
+        armTimer()
+      }
       child.stdin.on('error', ignoreProviderTransportError)
       child.stdout.on('error', ignoreProviderTransportError)
       child.stderr.on('error', ignoreProviderTransportError)

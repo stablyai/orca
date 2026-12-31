@@ -206,9 +206,11 @@ export async function openWarmSidecarWorker(input: {
         : []
     const failed = new AbortController()
     const deadline = new AbortController()
+    const deadlineStartedAt = Date.now()
+    let remainingMs = input.requestTimeoutMs
     deadlineTimer = setTimeout(
       () => deadline.abort(new Error('Warm sidecar init timed out')),
-      input.requestTimeoutMs
+      remainingMs
     )
     const initSignal = AbortSignal.any([openSignal, failed.signal, deadline.signal])
     const checkCurrent = (): void => {
@@ -255,6 +257,18 @@ export async function openWarmSidecarWorker(input: {
       })
     }
     const opened = await waitForPromiseWithSignal(openConnection(), initSignal)
+    if (opened.pid === undefined) {
+      if (deadlineTimer !== null) {
+        clearTimeout(deadlineTimer)
+        deadlineTimer = null
+      }
+      remainingMs = Math.max(1, remainingMs - Math.max(0, Date.now() - deadlineStartedAt))
+      await waitForPromiseWithSignal(opened.spawned, AbortSignal.any([openSignal, failed.signal]))
+      deadlineTimer = setTimeout(
+        () => deadline.abort(new Error('Warm sidecar init timed out')),
+        remainingMs
+      )
+    }
     const initialized = await waitForPromiseWithSignal(opened.initialize(), initSignal)
     const authMethodId = spec.authMethod?.({
       advertised: initialized.authMethods?.map((method) => method.id) ?? [],

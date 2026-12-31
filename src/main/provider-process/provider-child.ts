@@ -70,7 +70,7 @@ export function directOwnerUnreaped(owner: ProviderOwnerProcess): boolean | unde
 }
 
 /** Native children expose `pid` only once the CLI runs; a failed launch leaves it unset. */
-export async function awaitProviderChildSpawn(child: ProviderChild): Promise<void> {
+export async function awaitProviderChildSpawn(child: Pick<ProviderChild, 'ready'>): Promise<void> {
   await child.ready?.catch(() => {})
 }
 

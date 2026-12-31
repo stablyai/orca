@@ -10,6 +10,7 @@ import type {
   AcpRegistryProbeAuthMethod,
   AcpRegistryProbeResult
 } from '#shared/acp/acp-registry-types'
+import { onHostShutdown } from '../../host/host-shutdown-state'
 import { resolveStructuredAgentCommandAsync } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { AuthMethod, SessionNotification } from '../generated/acp-protocol.generated'
@@ -132,8 +133,15 @@ export async function probeCustomAcpAgent(input: {
   signal?: AbortSignal
 }): Promise<AcpRegistryProbeResult> {
   const tempDir = await mkdtemp(join(tmpdir(), 'orca-acp-probe-'))
-  const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS)
-  const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout
+  const startedAt = Date.now()
+  const shutdown = new AbortController()
+  const unsubscribeShutdown = onHostShutdown(() =>
+    shutdown.abort(new Error('Application is shutting down'))
+  )
+  const cancelSignal = input.signal
+    ? AbortSignal.any([input.signal, shutdown.signal])
+    : shutdown.signal
+  const preSpawnSignal = AbortSignal.any([cancelSignal, AbortSignal.timeout(PROBE_TIMEOUT_MS)])
   const options = new AcpStructuredOptions(GENERIC_ACP_DIALECT)
   let resolveDelayedModels: (() => void) | null = null
   let sessionStarted = false
@@ -178,24 +186,24 @@ export async function probeCustomAcpAgent(input: {
       { command: input.command }
     )
     const resolvedCommand = await new Promise<Awaited<typeof resolvePromise>>((resolve, reject) => {
-      if (signal.aborted) {
-        reject(signal.reason ?? new Error('Probe aborted'))
+      if (preSpawnSignal.aborted) {
+        reject(preSpawnSignal.reason ?? new Error('Probe aborted'))
         return
       }
-      const onResolveAbort = (): void => reject(signal.reason ?? new Error('Probe aborted'))
-      signal.addEventListener('abort', onResolveAbort, { once: true })
+      const onResolveAbort = (): void => reject(preSpawnSignal.reason ?? new Error('Probe aborted'))
+      preSpawnSignal.addEventListener('abort', onResolveAbort, { once: true })
       resolvePromise.then(
         (value) => {
-          signal.removeEventListener('abort', onResolveAbort)
+          preSpawnSignal.removeEventListener('abort', onResolveAbort)
           resolve(value)
         },
         (error) => {
-          signal.removeEventListener('abort', onResolveAbort)
+          preSpawnSignal.removeEventListener('abort', onResolveAbort)
           reject(error)
         }
       )
     })
-    signal.throwIfAborted()
+    preSpawnSignal.throwIfAborted()
     const activeConnection = createAcpAgentConnection(
       {
         command: resolvedCommand.command,
@@ -214,12 +222,36 @@ export async function probeCustomAcpAgent(input: {
       }
     })
 
+    const deadline = new AbortController()
+    const probeSignal = AbortSignal.any([cancelSignal, deadline.signal])
+    const remainingMs = Math.max(1, PROBE_TIMEOUT_MS - (Date.now() - startedAt))
+    let done = false
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined
     const onAbort = (): void => {
       void activeConnection.close().catch(() => undefined)
     }
-    signal.addEventListener('abort', onAbort, { once: true })
+    if (probeSignal.aborted) {
+      onAbort()
+    } else {
+      probeSignal.addEventListener('abort', onAbort, { once: true })
+    }
+    const armDeadline = (): void => {
+      if (done || probeSignal.aborted || deadlineTimer !== undefined) {
+        return
+      }
+      deadlineTimer = setTimeout(
+        () => deadline.abort(new Error('The operation was aborted due to timeout')),
+        remainingMs
+      )
+    }
+    if (activeConnection.pid === undefined) {
+      void activeConnection.spawned.then(armDeadline)
+    } else {
+      armDeadline()
+    }
 
     try {
+      probeSignal.throwIfAborted()
       const initialized = await activeConnection.initialize()
       const authMethods = normalizeAcpProbeAuthMethods(initialized.authMethods, {
         command: input.command,
@@ -296,8 +328,10 @@ export async function probeCustomAcpAgent(input: {
         slashCommandCount: options.readCommands()?.length ?? 0
       }
     } finally {
+      done = true
+      clearTimeout(deadlineTimer)
       unsubscribe()
-      signal.removeEventListener('abort', onAbort)
+      probeSignal.removeEventListener('abort', onAbort)
     }
   } catch (error) {
     return {
@@ -308,6 +342,7 @@ export async function probeCustomAcpAgent(input: {
       error: errorMessage(error)
     }
   } finally {
+    unsubscribeShutdown()
     const active = connection
     if (active && sessionStarted && sessionId && canDelete) {
       await Promise.race([

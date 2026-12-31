@@ -138,7 +138,8 @@ function sendJsonRpcRequest(
     payload: Record<string, unknown>,
     signal: AbortSignal,
     onWrite: () => void
-  ) => Promise<void>
+  ) => Promise<void>,
+  spawnReady?: Promise<void>
 ): Promise<unknown> {
   const key = requestKey(id)
   const timeoutMs =
@@ -197,7 +198,10 @@ function sendJsonRpcRequest(
     }
     signal?.addEventListener('abort', onAbort, { once: true })
     invalidated?.addEventListener('abort', onInvalidated, { once: true })
-    if (timeoutMs !== null) {
+    const armTimer = (): void => {
+      if (settled || timeoutMs === null || timer !== undefined) {
+        return
+      }
       timer = setTimeout(() => {
         const err = withProviderRequestTimeout(new ZcodeAppServerTimeoutError(method, timeoutMs), {
           method,
@@ -205,6 +209,11 @@ function sendJsonRpcRequest(
         })
         rejectOnce(err)
       }, timeoutMs)
+    }
+    if (spawnReady) {
+      void spawnReady.then(armTimer)
+    } else {
+      armTimer()
     }
     pending.set(key, {
       method,
@@ -421,7 +430,8 @@ export function createZcodeAppServerConnection(
         params,
         requestOptions,
         pending,
-        writeLine
+        writeLine,
+        child.pid === undefined && child.ready ? spawned : undefined
       ) as Promise<T>
     },
     notify: (method, params) =>

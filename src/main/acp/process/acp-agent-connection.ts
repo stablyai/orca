@@ -8,6 +8,7 @@ import {
   type ProviderProcessExit
 } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import {
   afterProviderOutputDrains,
@@ -183,10 +184,15 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       const done = (): void => {
         child.removeListener('spawn', done)
         child.removeListener('error', done)
+        child.removeListener('close', done)
         resolve()
       }
       child.once('spawn', done)
       child.once('error', done)
+      child.once('close', done)
+      if (child.ready) {
+        void awaitProviderChildSpawn(child).then(done)
+      }
     })
     child.on('error', (error) => {
       lifecycle.processError ??= error

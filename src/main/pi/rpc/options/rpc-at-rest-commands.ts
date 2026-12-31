@@ -70,7 +70,18 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
         record.provider === 'pi' &&
         supportsSupervisedProviderChildLocation(record.location) &&
         isLegacyAgentSessionAccountHome(record.accountHome),
-      scan: (record, cwd, isCurrent, _generation, contextSignal, admitted, demand) => {
+      scan: (
+        record,
+        cwd,
+        isCurrent,
+        _generation,
+        contextSignal,
+        admitted,
+        demand,
+        _stale,
+        _listedEarly,
+        holdTimeout
+      ) => {
         const signal = AbortSignal.any([lifetime.signal, contextSignal])
         const run = async (): Promise<AtRestCommandScan> => {
           signal.throwIfAborted()
@@ -131,11 +142,16 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
               skillDirs: [...(ownSkills ?? []), ...(linkedRoot ? [linkedRoot.skillsRoot] : [])]
             })
             const result = await runAgentModelCatalogSession(
-              () =>
-                (deps.connect ?? connectPiSessionlessProbe)({
+              () => {
+                const connection = (deps.connect ?? connectPiSessionlessProbe)({
                   ...launch,
                   args: [...launch.args, '--no-session']
-                }),
+                })
+                if (connection.pid === undefined && connection.spawned) {
+                  holdTimeout?.(connection.spawned)
+                }
+                return connection
+              },
               (connection) => readPiRpcCommands(connection),
               { label: 'pi-commands', signal, timeoutMs: PROBE_TIMEOUT_MS }
             )

@@ -112,7 +112,8 @@ async function openEphemeralMuseServe(
     cwd: string
     env: Record<string, string>
   },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  holdTimeout?: (until: Promise<void>) => void
 ): Promise<MspConnection> {
   const procLaunch: ProviderProcessLaunch = {
     command: launch.command,
@@ -123,13 +124,17 @@ async function openEphemeralMuseServe(
   const connection = deps.openConnection
     ? deps.openConnection(procLaunch)
     : new StdioMspConnection(procLaunch)
+  if (connection.pid === undefined) {
+    holdTimeout?.(connection.spawned)
+  }
   try {
     signal?.throwIfAborted()
     await connection.initialize({
       experimentalApi: false,
       userInputDialogs: false,
       requestedCapabilities: [],
-      timeoutMs: PROBE_TIMEOUT_MS
+      timeoutMs: PROBE_TIMEOUT_MS,
+      ...(signal ? { signal } : {})
     })
     return connection
   } catch (error) {
@@ -250,7 +255,18 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
         record.provider === 'muse' &&
         supportsSupervisedProviderChildLocation(record.location) &&
         isLegacyAgentSessionAccountHome(record.accountHome),
-      scan: (record, cwd, isCurrent, _generation, contextSignal, admitted, demand) => {
+      scan: (
+        record,
+        cwd,
+        isCurrent,
+        _generation,
+        contextSignal,
+        admitted,
+        demand,
+        _stale,
+        _listedEarly,
+        holdTimeout
+      ) => {
         const signal = AbortSignal.any([lifetime.signal, contextSignal])
         const run = async (): Promise<AtRestCommandScan> => {
           signal.throwIfAborted()
@@ -276,7 +292,8 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
               connection = await openEphemeralMuseServe(
                 deps,
                 { command, prefixArgs, cwd, env },
-                signal
+                signal,
+                holdTimeout
               )
               const raw = await connection.request(
                 'skill/list',

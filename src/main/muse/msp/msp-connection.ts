@@ -61,6 +61,7 @@ type MspHandshakeOptions = {
   userInputDialogs?: boolean
   requestedCapabilities?: readonly string[]
   timeoutMs?: number
+  signal?: AbortSignal
 }
 
 export type MspRequestOptions = {
@@ -203,7 +204,10 @@ export class StdioMspConnection implements MspConnection {
           requestedCapabilities: [...requestedCapabilities]
         }
       },
-      { timeoutMs: options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS }
+      {
+        timeoutMs: options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+        ...(options.signal ? { signal: options.signal } : {})
+      }
     )
     const parsed = mspInitializeResultSchema.parse(raw)
     this._initializeResult = parsed
@@ -255,7 +259,14 @@ export class StdioMspConnection implements MspConnection {
           writeAbort.abort(new Error(`Muse MSP request ${method} cancelled before write`))
         }
       }
-      if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
+      const armTimer = (): void => {
+        if (
+          !(timeoutMs > 0 && Number.isFinite(timeoutMs)) ||
+          this.pending.get(id) !== entry ||
+          entry.timer !== undefined
+        ) {
+          return
+        }
         entry.timer = setTimeout(() => {
           if (!this.pending.delete(id)) {
             return
@@ -280,6 +291,11 @@ export class StdioMspConnection implements MspConnection {
         entry.cleanupAbort = () => options.signal?.removeEventListener('abort', onAbort)
       }
       this.pending.set(id, entry)
+      if (this.pid === undefined && this.process.child.ready) {
+        void this.spawned.then(armTimer)
+      } else {
+        armTimer()
+      }
       void this.writer
         .write(line, writeAbort.signal, () => {
           written = true

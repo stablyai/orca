@@ -210,10 +210,37 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       this.publish(entry, withKnownAtRestCommands(entry, commands), true)
       entry.settled.forEach((done) => done())
     }
-    const timer = setTimeout(
-      () => attempt.abort(new Error('Command discovery timed out')),
-      this.source.scanTimeoutMs ?? AT_REST_COMMANDS_TTL_MS
-    )
+    const timeoutMs = this.source.scanTimeoutMs ?? AT_REST_COMMANDS_TTL_MS
+    let finished = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let timerStartedAt = this.now()
+    let remainingMs = timeoutMs
+    let heldCount = 0
+    const armTimer = (delayMs: number): void => {
+      if (finished || attempt.signal.aborted) {
+        return
+      }
+      timerStartedAt = this.now()
+      timer = setTimeout(() => attempt.abort(new Error('Command discovery timed out')), delayMs)
+    }
+    armTimer(remainingMs)
+    const holdTimeout = (until: Promise<void>): void => {
+      if (finished || attempt.signal.aborted) {
+        return
+      }
+      if (heldCount === 0 && timer !== undefined) {
+        clearTimeout(timer)
+        timer = undefined
+        remainingMs = Math.max(1, remainingMs - Math.max(0, this.now() - timerStartedAt))
+      }
+      heldCount += 1
+      void until.finally(() => {
+        heldCount = Math.max(0, heldCount - 1)
+        if (heldCount === 0 && !finished && !attempt.signal.aborted) {
+          armTimer(remainingMs)
+        }
+      })
+    }
     let admittedAt: number | undefined
     const admitted = (): void => {
       admittedAt ??= this.now()
@@ -246,7 +273,8 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
           admitted,
           demand,
           stale,
-          listedEarly
+          listedEarly,
+          holdTimeout
         )
       )
       attempt.signal.throwIfAborted()
@@ -283,6 +311,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
         }
       )
       .finally(() => {
+        finished = true
         clearTimeout(timer)
         entry.attempt = undefined
         entry.scanning = false

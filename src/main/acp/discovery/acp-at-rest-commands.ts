@@ -73,7 +73,18 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
           record.location,
           deps.isWindowsProcessStartTimeAvailable
         ),
-      scan: (record, cwd, isCurrent, _generation, contextSignal, _admitted, demand) => {
+      scan: (
+        record,
+        cwd,
+        isCurrent,
+        _generation,
+        contextSignal,
+        _admitted,
+        demand,
+        _stale,
+        _listedEarly,
+        holdTimeout
+      ) => {
         const signal = AbortSignal.any([lifetime.signal, contextSignal])
         const {
           promise: result,
@@ -228,6 +239,9 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             )
             owned = connection
             unclosed.add(connection)
+            if (connection.pid === undefined && connection.spawned) {
+              holdTimeout?.(connection.spawned)
+            }
             const discovery = runAcpSessionDiscovery(connection, gated, (checkSession) =>
               readAcpSessionCommands({
                 connection,

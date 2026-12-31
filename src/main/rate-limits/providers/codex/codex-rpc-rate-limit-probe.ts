@@ -8,6 +8,8 @@ import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail
 } from '../../../../shared/source-control/ai/generation/commit-message-agent-output'
+import { onHostShutdown } from '../../../host/host-shutdown-state'
+import { awaitProviderChildSpawn } from '../../../provider-process/provider-child'
 import { withMacTailscaleDnsHint } from '../../../network/macos-tailscale-dns-diagnostic'
 import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
 import {
@@ -39,6 +41,8 @@ type RpcInputStream = {
 type CodexRpcCloseListener = (code: number | null, signal: NodeJS.Signals | null) => void
 
 export type CodexRpcRateLimitChild = {
+  readonly pid?: number
+  readonly ready?: Promise<void>
   stdin: RpcInputStream
   stdout: RpcDataStream
   stderr: RpcDataStream
@@ -79,12 +83,15 @@ function runCodexAppServerRequest(
     let rpcId = 0
     let requestId: number | null = null
     let timeout: ReturnType<typeof setTimeout> | null = null
+    let unsubscribeShutdown = (): void => {}
 
     function cleanupListeners(): void {
       if (timeout) {
         clearTimeout(timeout)
         timeout = null
       }
+      unsubscribeShutdown()
+      unsubscribeShutdown = () => {}
       signal?.removeEventListener('abort', onAbort)
       child.stdout.off('data', onStdoutData)
       child.stderr.off('data', onStderrData)
@@ -119,6 +126,10 @@ function runCodexAppServerRequest(
       }
       signal.addEventListener('abort', onAbort, { once: true })
     }
+    unsubscribeShutdown = onHostShutdown(onAbort)
+    if (resolved) {
+      return
+    }
 
     function armRpcDeadline(deadlineMs: number): void {
       if (timeout) {
@@ -126,7 +137,16 @@ function runCodexAppServerRequest(
       }
       timeout = setTimeout(() => settle({ kind: 'timeout', stderr }, true), deadlineMs)
     }
-    armRpcDeadline(options.initTimeoutMs)
+    const armInitDeadline = (): void => {
+      if (!resolved && requestId === null) {
+        armRpcDeadline(options.initTimeoutMs)
+      }
+    }
+    if (child.pid === undefined && child.ready) {
+      void awaitProviderChildSpawn(child).then(armInitDeadline)
+    } else {
+      armInitDeadline()
+    }
 
     function sendRpc(method: string, params?: unknown): number {
       const id = ++rpcId
