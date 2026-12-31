@@ -36,6 +36,12 @@ it('keeps nonbreaking spaces in the linked occurrence of a repeated label', () =
       '<input type="checkbox"> <a href="https://example.org/api">API docs</a>'
     )
   ).toBe('☑ [API\u00a0docs](https://example.org/api)')
+  expect(
+    withPastedLinks(
+      '☑ Yesterday 1\u202f000 orders. Today 1 000 orders.',
+      '<input type="checkbox"> Yesterday 1\u202f000 orders. Today <a href="https://example.org/today">1&nbsp;000 orders</a>.'
+    )
+  ).toBe('☑ Yesterday 1\u202f000 orders. Today [1 000 orders](https://example.org/today).')
 })
 
 it('does not skip a link to reach a later label with matching nonbreaking spaces', () => {
@@ -66,6 +72,15 @@ it('keeps every link when many labels differ from a long text in nonbreaking spa
   ).toBe(expected)
   // An unrelated no-break space in the text turns the exact lookup on.
   expect(withPastedLinks(`${linkedText((n) => `API ${n}`)}\u00a0`, html)).toBe(`${expected}\u00a0`)
+  // Many failed exact lookups must leave room to find the last label with ordinary spaces.
+  expect(
+    withPastedLinks(
+      `${linkedText((n) => `API ${n}`)}\nYesterday 1\u202f000 orders. Today 1 000 orders.`,
+      `${html}<p>Yesterday 1\u202f000 orders. Today <a href="https://example.org/today">1&nbsp;000 orders</a>.</p>`
+    )
+  ).toBe(
+    `${expected}\nYesterday 1\u202f000 orders. Today [1 000 orders](https://example.org/today).`
+  )
   expect(
     withPastedLinks(
       linkedText((n) => `API\u00a0${n}`),

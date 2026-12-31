@@ -191,8 +191,9 @@ function searchedAnchorOffsets(anchors: readonly Element[], text: string): numbe
   }
   const foldedText = foldNoBreakSpaces(text)
   const foldedBudget = { left: MAX_SEARCHED_CHARS }
-  // Failed exact lookups must not use up the folded search and drop later links.
+  // Separate budgets: failed lookups of one kind must not use up another search.
   const exactBudget = { left: MAX_SEARCHED_CHARS }
+  const labelBudget = { left: MAX_SEARCHED_CHARS }
   const spacingAware = offsetsInOrder(anchors, (label, from, anchor) => {
     const nearest = findLabel(foldedText, label, from, foldedBudget)
     const literal = anchor.textContent?.trim() ?? ''
@@ -201,7 +202,11 @@ function searchedAnchorOffsets(anchors: readonly Element[], text: string): numbe
       return nearest
     }
     // Prefer the label's own spacing over a differently spaced occurrence.
-    const at = findLabel(text, exact, nearest, exactBudget)
+    let at = findLabel(text, exact, nearest, exactBudget)
+    if (at < 0 && exact !== label) {
+      // The clipboard may have turned the label's no-break spaces into ordinary ones.
+      at = findLabel(text, label, nearest, labelBudget)
+    }
     return at < 0 ? nearest : at
   })
   // An exact match further on can skip past other links; never drop one the ordinary search keeps.
