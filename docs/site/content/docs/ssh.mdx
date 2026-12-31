@@ -21,9 +21,9 @@ Orca can drive agents on remote machines over SSH — useful for long-running bu
 
 1. Open [Settings → Remote hosts](/docs/settings).
 1. Click **Add host**. The host form opens in a modal (not inline under the list), so the host fields, **Advanced**, and the save button (**Add host** for a new target, **Save changes** when editing) stay reachable even with a long host list. Edit uses the same dialog and shows the target label plus `user@host:port`.
-1. Fill in host, user, port, and optional identity file — or prefill from `~/.ssh/config`: open **Add project** at the top of the sidebar, open the project host picker, choose **Add remote host… → Add SSH host**, then choose **Fill from ~/.ssh/config…** to search `~/.ssh/config` (including `Include`d files) and pick a host to fill that form. Hosts already saved in Orca show an **In Orca** badge, and the picker can also add every new host to Orca's host list.
+1. Fill in host, user, port, and optional identity file. To prefill them from `~/.ssh/config` (including `Include`d files) instead, close this form and open **Add project** at the top of the sidebar. In its host picker choose **Add remote host… → Add SSH host → Fill from ~/.ssh/config…**, pick a host, and click **Save**. Hosts already saved in Orca show an **In Orca** badge, and the picker can also add every new host at once.
 1. If the key is passphrase-protected, Orca will prompt the first time.
-1. After saving, verify connectivity with **Test connection** in the target row's **⋯** menu.
+1. After saving, verify connectivity with **Test connection** in the target's **⋯** menu under **Settings → Remote hosts**.
 
 Dirty add/edit forms ignore outside clicks so an accidental click away does not discard your fields; use Escape, Cancel, or × to discard.
 
