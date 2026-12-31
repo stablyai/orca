@@ -473,7 +473,11 @@ describe('expected checkout enforcement (#89648)', () => {
 })
 
 describe('deferred push-target materialization ordering (#89648)', () => {
-  const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 25))
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 10; i += 1) {
+      await Promise.resolve()
+    }
+  }
   const expectedCheckout = {
     recordedInstanceId: 'inst-original',
     recordedCreatedAt: '2026-12-28 12:00:00'
@@ -524,8 +528,8 @@ describe('deferred push-target materialization ordering (#89648)', () => {
       folderToWorktree: () => {
         throw new Error('unexpected folder')
       },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal git worktree row with deferred push target.
       resolveGitWorktree: async () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal git worktree row with deferred push target.
         ({
           id: worktreeId,
           repoId: 'repo-1',
@@ -646,10 +650,10 @@ describe('deferred push-target materialization ordering (#89648)', () => {
         tabs: {
           mobileSessionTabsByWorktree: new Map(),
           storeMobileSessionSnapshot: (_id: string, snapshot: unknown) => snapshot,
-          toMobileSessionTabsResult: (snapshot: { tabs: unknown[] }) => ({
+          toMobileSessionTabsResult: (snapshot: { tabs: Record<string, unknown>[] }) => ({
             ...snapshot,
             tabs: snapshot.tabs.map((tab) => ({
-              ...(tab as Record<string, unknown>),
+              ...tab,
               status: 'ready' as const,
               terminal: args.existingProcesses?.[0]?.terminalHandle ?? 'term-push-1'
             }))

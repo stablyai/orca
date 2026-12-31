@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { CheckoutIdentityChangedError } from '../../../../orchestration/workers/checkout-identity'
+import {
+  CheckoutIdentityChangedError,
+  verifyCheckoutIdentity
+} from '../../../../orchestration/workers/checkout-identity'
 import { AgentSessionResumeClaims } from '../../../../session-lifecycle/projection/agent-session-resume-claims'
 import { WorkspaceAgentSessionResume } from '../../../../session-lifecycle/projection/resume-agent-session-in-workspace'
 import { mapRuntimeError } from '../../../responses/rpc-response'
@@ -18,7 +21,6 @@ import { WorktreeTerminalLeases } from '../../../../terminal/stop/worktree-termi
 import { dispatchPtySpawn } from '../../../../../ipc/pty/spawn/spawn-dispatch'
 import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
-import { verifyCheckoutIdentity } from '../../../../orchestration/workers/checkout-identity'
 import * as ptyRegistry from '../../../../../providers/pty/registry'
 
 const tempDirs: string[] = []
