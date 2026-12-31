@@ -1,5 +1,8 @@
 import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
-import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
+import {
+  getMarkdownFenceRanges,
+  type MarkdownFenceRanges
+} from '../../markdown/markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from '../../markdown/markdown-indented-code-cursor'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../../native-chat/input/composer/agent-image-paste'
 import { mentionStarts } from './bot-group-mention-starts'
@@ -27,6 +30,9 @@ const PAIRED_QUOTED =
 // line led by as many tildes.
 const UNADDRESSED_PROSE =
   /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
+// The line break after a backtick run that ends a line of code, with a closing fence line under it.
+const BREAK_BEFORE_CLOSING_FENCE = /(?<!^[ \t`]*)[ \t]*(?:\r\n?|\n)(?= {0,3}`{3,} *$)/my
+const CLOSING_FENCE = /(?<=[\r\n]) {0,3}(`{3,}) *(?=[\r\n]{0,2}$)/
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
@@ -77,6 +83,15 @@ function maskProse(source: string, pattern: RegExp): string {
   const lastClose = source.lastIndexOf('\u201d')
   let visible = ''
   let from = 0
+  let fences: MarkdownFenceRanges | undefined
+  let nextFence = 0
+  const fenceAt = (index: number) => {
+    fences ??= getMarkdownFenceRanges(source)
+    while (nextFence < fences.length && fences[nextFence][1] <= index) {
+      nextFence += 1
+    }
+    return fences[nextFence]
+  }
   pattern.lastIndex = 0
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     const start = match.index
@@ -86,6 +101,10 @@ function maskProse(source: string, pattern: RegExp): string {
       }
       pattern.lastIndex = source.indexOf('\u201d', start + 1) + 1
     }
+    const ticks = match.groups?.ticks
+    if (ticks) {
+      pattern.lastIndex = fencedBlockEnd(source, start, pattern.lastIndex, ticks.length, fenceAt)
+    }
     // Keep the punctuation next to a real name and the offsets of later handoffs.
     const example = match.groups?.example
     visible +=
@@ -94,6 +113,33 @@ function maskProse(source: string, pattern: RegExp): string {
     from = pattern.lastIndex
   }
   return visible + source.slice(from)
+}
+
+/** Backticks inside a line of code close no fence. Words after them stay prose, as sloppy closes rely on. */
+function fencedBlockEnd(
+  source: string,
+  start: number,
+  end: number,
+  ticks: number,
+  fenceAt: (index: number) => MarkdownFenceRanges[number] | undefined
+): number {
+  BREAK_BEFORE_CLOSING_FENCE.lastIndex = end
+  const fenceBelow = BREAK_BEFORE_CLOSING_FENCE.test(source)
+  const lineBelow = BREAK_BEFORE_CLOSING_FENCE.lastIndex
+  if (!fenceBelow && /^[\s@]?$/.test(source.charAt(end))) {
+    return end
+  }
+  const fence = fenceAt(start)
+  // A fence line is indented by three spaces at most, so a wider gap means another opener.
+  if (!fence || start < fence[0] || start - fence[0] > 3) {
+    return end
+  }
+  const close = CLOSING_FENCE.exec(source.slice(...fence))
+  if (!close || close[1].length < ticks) {
+    return end
+  }
+  const closeStart = fence[0] + close.index
+  return fenceBelow && lineBelow !== closeStart ? end : closeStart + close[0].length
 }
 
 // Native tab stops can leave no gap after a name. Keep the original tab for copying and delivery.
