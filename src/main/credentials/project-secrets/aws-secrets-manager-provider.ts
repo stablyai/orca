@@ -55,10 +55,10 @@ async function defaultFetchAwsSecretString(
   try {
     parsed = JSON.parse(result.stdout)
   } catch {
-    throw new Error(`AWS Secrets Manager returned an invalid response for "${query.secretId}"`)
+    throw new Error(`AWS secret "${query.secretId}" is not valid JSON for key "SecretString"`)
   }
   if (typeof parsed !== 'string') {
-    throw new Error(`AWS secret "${query.secretId}" has no SecretString value`)
+    throw new Error(`AWS secret "${query.secretId}" is missing key "SecretString"`)
   }
   return parsed
 }
