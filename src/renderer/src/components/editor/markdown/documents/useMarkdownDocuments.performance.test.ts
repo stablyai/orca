@@ -3,8 +3,8 @@
 // raises, start no worktree listing (each one spawns ripgrep on main).
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { getMarkdownDocumentIndex, resolveMarkdownDocLink } from './markdown-doc-links'

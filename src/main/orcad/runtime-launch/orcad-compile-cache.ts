@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, rm, statfs, utimes } from 'node:fs/promises'
 import module from 'node:module'
 import { dirname, join } from 'node:path'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { resolveUserDataPath } from '../host-runtime/orcad-app-paths'
 
 const ORCAD_COMPILE_CACHE_DIRNAME = '.orcad-compile-cache'

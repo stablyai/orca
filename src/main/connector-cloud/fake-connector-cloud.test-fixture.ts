@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import {
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_PATHS
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorToken, ConnectorTokenMint } from './connector-transport'
 import { isRecord } from '#shared/validation/record'
@@ -53,6 +53,8 @@ export class FakeConnectorCloud {
   readonly wakeTokens: string[] = []
   /** Hooks of this machine deleted while it was away, as the hello answer lists them. */
   webhookTombstones: string[] | undefined
+  /** The shares the hello answer says the cloud holds; an older cloud says nothing. */
+  sharesHeld: string[] | undefined
   /** The bot ids the cloud holds for this machine, as its last hello listing bots replaced them. */
   registeredBots: string[] = []
   /** Staged pages are lost before their hello, as a sweep would. */
@@ -280,6 +282,7 @@ export class FakeConnectorCloud {
           helloRev: this.hello.rev,
           features: this.features,
           webhookTombstones: this.webhookTombstones,
+          sharesHeld: this.sharesHeld,
           wake: this.wakeOffer
         }
       }

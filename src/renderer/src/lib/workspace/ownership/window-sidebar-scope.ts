@@ -1,16 +1,16 @@
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type {
   ProjectWindowScope,
   ScopedRepoTarget,
   ScopedWorkspaceTarget
-} from '../../../../../shared/sidebar-list/project-window-scope'
+} from '#shared/sidebar-list/project-window-scope'
 import {
   isNonFloatingWindowClaim,
   workspaceIdentityOf,
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   currentWindowKey,
   isProjectWindow,

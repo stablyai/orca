@@ -9,6 +9,7 @@ import type { Project, ProjectHostSetup } from '../../../shared/project/project-
 import type { Repo } from '../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
@@ -81,7 +82,7 @@ export function getBotMcpWorkspaceKey(
 export function resolveBotMcpWorkspaceKey(
   bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'> | null | undefined,
   runtime: {
-    listRepos?: () => readonly Repo[]
+    parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
     listProjects?: () => readonly Project[]
     listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
   }
@@ -89,10 +90,10 @@ export function resolveBotMcpWorkspaceKey(
   if (!bot) {
     return null
   }
-  if (!bot.projectId || !runtime.listProjects || !runtime.listRepos) {
+  if (!bot.projectId || !runtime.listProjects) {
     return folderWorkspaceKey(bot.folderWorkspaceId)
   }
-  const repos = runtime.listRepos()
+  const repos = runtime.parts.catalog.listRepos()
   return getBotMcpWorkspaceKey(bot, {
     getRepo: (repoId) => repos.find((entry) => entry.id === repoId),
     getProjects: () => [...(runtime.listProjects?.() ?? [])],
@@ -102,19 +103,23 @@ export function resolveBotMcpWorkspaceKey(
 
 /** Home folder keys (`folder:<id>`) of bots whose host MCP servers are inherited from a bound project repo. */
 export function listProjectBoundBotHomeKeys(runtime: {
-  bots?: {
-    enabled: () => boolean
-    list: () => readonly Pick<Bot, 'projectId' | 'folderWorkspaceId'>[]
+  parts: {
+    bots: {
+      records: {
+        enabled: () => boolean
+        list: () => readonly Pick<Bot, 'projectId' | 'folderWorkspaceId'>[]
+      }
+    }
+    catalog: Pick<WorkspaceLookupsPart, 'listRepos'>
   }
-  listRepos?: () => readonly Repo[]
   listProjects?: () => readonly Project[]
   listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
 }): string[] {
-  if (!runtime.bots?.enabled()) {
+  if (!runtime.parts.bots.records.enabled()) {
     return []
   }
   const keys: string[] = []
-  for (const bot of runtime.bots.list()) {
+  for (const bot of runtime.parts.bots.records.list()) {
     const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
     if (resolveBotMcpWorkspaceKey(bot, runtime) !== homeKey) {
       keys.push(homeKey)

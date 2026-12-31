@@ -1,5 +1,5 @@
-import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { PRRefreshOutcome } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   classifyPRRefreshError,
   safePRRefreshErrorMessage

@@ -344,3 +344,24 @@ it('keeps a merged PR whose commit list is empty', async () => {
     state: 'merged'
   })
 })
+
+it('falls back to scanning pages when a recently updated closed unmerged PR precedes an open PR', async () => {
+  const head = { ref: 'feature', sha: NEW_HEAD }
+  serve(
+    [
+      { number: 30, closed: true, merged: false, head: { ref: 'feature', sha: OLD_HEAD } },
+      { number: 31, closed: false, merged: false, head }
+    ],
+    []
+  )
+  readHead.mockResolvedValue(NEW_HEAD)
+
+  expect(
+    await getGiteaPullRequestForBranchOrThrow('/repo', 'feature', null, null, {
+      creationBaseBranch: 'main'
+    })
+  ).toMatchObject({
+    number: 31,
+    state: 'open'
+  })
+})

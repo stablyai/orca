@@ -10,10 +10,10 @@ import type {
   AiVaultServiceOperation,
   AiVaultServiceParentMessage
 } from './session-scanner-service-protocol'
-import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 
-export const AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS = 15_000
+const AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS = 15_000
 
 // The pages of each scan answer in flight; a retried send starts over.
 const scanSessionPages = new WeakMap<AiVaultServicePendingCall, AiVaultSession[]>()
@@ -85,14 +85,19 @@ export function sendAiVaultServiceCall(
   child.send(call.request)
 }
 
-export function noteAiVaultServiceScanProgress(
+function noteAiVaultServiceScanProgress(
   call: AiVaultServicePendingCall,
   work: AiVaultScanWork
 ): void {
-  if (call.cancelled || !call.sent || call.request.operation !== 'scan') {
+  if (call.cancelled || !call.sent) {
     return
   }
-  call.scanListener?.work(work)
+  if (call.request.operation === 'titles' && work.contentBytesRead > 0) {
+    // A large transcript may take several deadlines to parse. Only time out a stalled read.
+    call.timer?.refresh()
+  } else if (call.request.operation === 'scan') {
+    call.scanListener?.work(work)
+  }
 }
 
 /** Returns whether the child's answer finished the call. */

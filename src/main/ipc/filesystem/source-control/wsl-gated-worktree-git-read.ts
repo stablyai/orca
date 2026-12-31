@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -14,6 +14,8 @@ import {
   wslDistrosForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
+import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
+import { wslDistrosInUseBy } from '../wsl-distro-still-used'
 import { findCompanionGitMember } from '../../../runtime/workspaces/task-folder/project-worktree-companion-actions'
 
 /**
@@ -47,6 +49,12 @@ export async function readWorktreeGitUnlessWslStopped<T>(
     const gitOptions = getLocalGitOptionsForRepo(store, repo)
     await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
     return read(worktreePath, gitOptions, repo)
+  }).catch((error: unknown) => {
+    void broadcastWhenRefusedWslDistroRuns(error, {
+      key: 'git-read',
+      inUse: wslDistrosInUseBy(store)
+    })
+    throw error
   })
   for (const distro of wakeDistros) {
     noteWslDistroWokenForPath(requestedPath, distro, actStartedAt)

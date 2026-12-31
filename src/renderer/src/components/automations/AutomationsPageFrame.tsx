@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useRef } from 'react'
+import React, { createContext, useContext, useLayoutEffect, useRef } from 'react'
 import { PageBackButton } from '../ui/page-back-button'
 import { cn } from '@/lib/class-names'
 import { RAIL_PAGE_GUTTER_X, RailPageBody } from '@/components/rail-page/RailPage'
@@ -24,6 +24,7 @@ export function AutomationsPageFrame({
   notice,
   bodyScroll = 'page',
   compactBelowPx = COMPACT_HEADER_WIDTH_PX,
+  scrollTopKey,
   children
 }: {
   nav: React.ReactNode
@@ -35,11 +36,19 @@ export function AutomationsPageFrame({
   bodyScroll?: 'page' | 'content'
   /** Header width under which `actions` fold; wider for a longer set of actions. */
   compactBelowPx?: number
+  /** A change returns the 'page' scroller to the top without remounting, so the title keeps focus. */
+  scrollTopKey?: string
   children: React.ReactNode
 }): React.JSX.Element {
   const headerRef = useRef<HTMLDivElement>(null)
   const compact = useIsNarrowerThan(headerRef, compactBelowPx)
   const pageNotice = useContext(AutomationsPageNoticeContext)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (scrollerRef.current) {
+      scrollerRef.current.scrollTop = 0
+    }
+  }, [scrollTopKey])
   return (
     <>
       <RailPageBand>
@@ -51,7 +60,7 @@ export function AutomationsPageFrame({
         </div>
       </RailPageBand>
       {bodyScroll === 'page' ? (
-        <div className="scrollbar-sleek min-h-0 flex-1 overflow-auto">
+        <div ref={scrollerRef} className="scrollbar-sleek min-h-0 flex-1 overflow-auto">
           <div className={cn(AUTOMATIONS_PAGE_CONTAINER_CLASS, 'pb-10')}>
             {pageNotice}
             {notice}

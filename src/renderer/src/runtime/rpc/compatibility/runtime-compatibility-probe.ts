@@ -1,7 +1,8 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
+import { isRelayedHostCatchUpRead } from '../calls/runtime-rpc-background-read'
 import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   canJoinCompatibilityCheck,
@@ -11,8 +12,9 @@ import {
   rememberRuntimeEnvironmentCompatibility,
   runtimeCompatibilityChecks
 } from './runtime-compatibility-cache'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 
 export function isIdleStopRefusal(error: unknown): boolean {
   return (
@@ -38,6 +40,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
      *  a WSL host its machine stopped idle. A person's call probes untagged. */
     background?: boolean
+    onAdmissionSource?: (fromCache: boolean) => void
   } = {}
 ): Promise<RuntimeStatus | null> {
   const background = options.background === true
@@ -49,11 +52,17 @@ export async function ensureRuntimeEnvironmentCompatible(
   if (cached && canJoinCompatibilityCheck(cached, queuedAt)) {
     try {
       await waitForPromiseWithSignal(cached.check, options.admissionSignal)
+      options.onAdmissionSource?.(true)
       return cached.status
     } catch (error) {
       // A probe that met the idle stop proves nothing about compatibility; a wake probes afresh.
       // So does an automatic probe's refusal for a person's call: it was never allowed to wake.
-      if (!(options.wake && isIdleStopRefusal(error)) && !(cached.background && !background)) {
+      // And a failed wake's error is its own caller's: a joiner asks whether the host is still idle.
+      if (
+        !(options.wake && isIdleStopRefusal(error)) &&
+        !(cached.background && !background) &&
+        !(cached.wslWake && !options.wake)
+      ) {
         throw error
       }
     }
@@ -62,6 +71,9 @@ export async function ensureRuntimeEnvironmentCompatible(
   entry.directSendQueuedAt = queuedAt
   if (background) {
     entry.background = true
+  }
+  if (options.wake && isWslOrcadEnvironmentId(environmentId)) {
+    entry.wslWake = true
   }
   const check = (async () => {
     const response = await callRuntimeEnvironmentWithRevision({
@@ -78,7 +90,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
     )
-    assertRuntimeStatusCompatible(status)
+    assertRuntimeStatusCompatible(status, environmentId)
     entry.status = status
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt
@@ -91,6 +103,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     if (runtimeCompatibilityChecks.get(environmentId) === entry) {
       entry.provenCompatible = true
     }
+    options.onAdmissionSource?.(false)
     return entry.status
   } catch (error) {
     if (runtimeCompatibilityChecks.get(environmentId) === entry) {
@@ -111,23 +124,31 @@ export async function ensureRuntimeEnvironmentCompatible(
 export async function getRuntimeEnvironmentStatus(
   environmentId: string,
   timeoutMs?: number,
-  wake?: boolean
+  wake?: boolean,
+  background?: boolean
 ): Promise<RuntimeStatus> {
   const trimmed = environmentId.trim()
   const entry = compatibilityEntry()
+  if (!wake && (background || isRelayedHostCatchUpRead(trimmed, 'status.get'))) {
+    entry.background = true
+  }
+  if (wake && isWslOrcadEnvironmentId(trimmed)) {
+    entry.wslWake = true
+  }
   // Publish before awaiting so concurrent cold capability reads share this status probe.
   const check = (async () => {
     const response = await window.api.runtimeEnvironments.call({
       selector: trimmed,
       method: 'status.get',
       timeoutMs,
+      ...(entry.background ? { background: true, wake: false } : {}),
       // Only an explicit act passes `wake` here.
       ...(wake ? { wake, personAsked: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
     )
-    assertRuntimeStatusCompatible(status)
+    assertRuntimeStatusCompatible(status, trimmed)
     entry.status = status
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt

@@ -1,9 +1,10 @@
 /** Use the host-run recipe root as main workspace, as for direct SSH adoption; create no linked worktree. */
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
-import { getRepoSshConnectionId } from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { composeWorktreeId } from '#shared/worktree/id'
+import type { Repo } from '#shared/repository/repo-types'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   buildProvisionedRootMeta,
   provisionedRootPathsEqual,
@@ -18,7 +19,7 @@ import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-w
 
 export type RuntimeProvisionedRootRequest = ProvisionedRootRequest & { expectedPath: string }
 
-export type RuntimeProvisionedRootPorts = {
+type RuntimeProvisionedRootPorts = {
   store: ProvisionedRootMetaStore & Pick<RuntimeStore, 'getRepo' | 'setWorktreeMeta'>
   resolveRepo: (selector: string) => Promise<Repo>
   listWorktrees: (repoPath: string) => Promise<GitWorktreeInfo[]>
@@ -54,7 +55,7 @@ export async function adoptRuntimeProvisionedRoot(
     projectRoot: request.expectedPath,
     request
   })
-  const worktreeId = `${repo.id}::${gitWorktree.path}`
+  const worktreeId = composeWorktreeId(repo.id, gitWorktree.path)
   ports.store.setWorktreeMeta(
     hostWorktreeTargetForRepo(worktreeId, repo),
     buildProvisionedRootMeta(ports.store, repo, request, {

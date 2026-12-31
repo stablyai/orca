@@ -2,11 +2,11 @@ import { TERMINAL_BUNDLED_FONTS } from '../fonts/terminal-font-face-css.mjs'
 
 // Storage-free so the terminal document can validate what the app sends it.
 
-export type TerminalBundledFontId = keyof typeof TERMINAL_BUNDLED_FONTS
+type TerminalBundledFontId = keyof typeof TERMINAL_BUNDLED_FONTS
 /** `system` is SF Mono on iOS and the system mono stack on Android. */
 export type TerminalFontId = 'system' | 'menlo' | 'courier-new' | TerminalBundledFontId
 
-export const TERMINAL_FONT_IDS: readonly TerminalFontId[] = [
+const TERMINAL_FONT_IDS: readonly TerminalFontId[] = [
   'system',
   'menlo',
   'courier-new',

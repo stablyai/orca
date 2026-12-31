@@ -4,10 +4,10 @@ import {
   assertClipboardTextWriteWithinLimit,
   assertClipboardTextWriteWithinLimitWithYield,
   isClipboardTextWriteTooLargeError
-} from '../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-text'
 import { RuntimeClientError } from '../runtime-client-error'
 
-export function validateComputerClipboardPasteText(text: string): void {
+function validateComputerClipboardPasteText(text: string): void {
   try {
     assertClipboardTextWriteWithinLimit(text)
   } catch (error) {
@@ -18,7 +18,7 @@ export function validateComputerClipboardPasteText(text: string): void {
   }
 }
 
-export async function validateComputerClipboardPasteTextWithYield(text: string): Promise<void> {
+async function validateComputerClipboardPasteTextWithYield(text: string): Promise<void> {
   try {
     // Yield while measuring large payloads so validation does not monopolize the process.
     await assertClipboardTextWriteWithinLimitWithYield(text)

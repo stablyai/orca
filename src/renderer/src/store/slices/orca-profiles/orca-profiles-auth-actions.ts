@@ -9,7 +9,7 @@ import type {
   RefreshCurrentOrcaProfileAuthResult,
   SelectOrcaProfileOrgResult,
   SignOutCurrentOrcaProfileResult
-} from '../../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import type { AppState } from '../../types'
 import { SIGN_IN_FAILED_TOAST_ID } from './orca-sign-in-failed-toast-id'
 

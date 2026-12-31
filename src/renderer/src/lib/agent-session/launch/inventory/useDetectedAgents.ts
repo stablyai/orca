@@ -4,9 +4,9 @@ import { useAppStore } from '@/store/index'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
-import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
 import { getRuntimeAgentInventoryKey } from '@/store/slices/agent-inventory/runtime-agent-inventory-key'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { observedAgentTargetsForGroup } from './observed-agent-targets'
 import { useRelayedWslHostReach } from './use-relayed-wsl-host-unavailable'
 
@@ -55,7 +55,9 @@ export function useDetectedAgents(
   connectionId: AgentDetectionTarget | string | null | undefined,
   inventory: 'enabled' | 'all' = 'enabled',
   /** A tab group's launch surface keeps what it observed across a released layout's remount. */
-  observationGroup?: AgentObservationGroup
+  observationGroup?: AgentObservationGroup,
+  /** False only lists a host that has no list yet. */
+  refreshCached = true
 ): UseDetectedAgentsResult {
   const viewActive = useAppStateViewActive()
   const target = normalizeAgentDetectionTarget(connectionId)
@@ -229,10 +231,10 @@ export function useDetectedAgents(
         if (!failedWhileOffline) {
           void state.ensureRemoteDetectedAgents(targetId)
         }
-      } else if (isNewRemoteTarget && detectedIds.length > 0) {
+      } else if (refreshCached && isNewRemoteTarget && detectedIds.length > 0) {
         // Refresh once when a new launch surface observes a host; cached inventory may predate installs.
         void state.refreshRemoteDetectedAgents(targetId)
-      } else if (isNewRemoteTarget) {
+      } else if (refreshCached && isNewRemoteTarget) {
         // Empty results are intentionally retryable through the normal probe.
         void state.ensureRemoteDetectedAgents(targetId)
       }
@@ -245,10 +247,10 @@ export function useDetectedAgents(
         if (!failedWhileOffline) {
           void state.ensureRuntimeDetectedAgents(targetId, runtimeWorktreeId)
         }
-      } else if (isNewRemoteTarget && detectedIds.length > 0) {
+      } else if (refreshCached && isNewRemoteTarget && detectedIds.length > 0) {
         // Refresh once when a new launch surface observes a host; cached inventory may predate installs.
         void state.refreshRuntimeDetectedAgents(targetId, runtimeWorktreeId)
-      } else if (isNewRemoteTarget) {
+      } else if (refreshCached && isNewRemoteTarget) {
         // Empty results are intentionally retryable through the normal probe.
         void state.ensureRuntimeDetectedAgents(targetId, runtimeWorktreeId)
       }
@@ -273,7 +275,8 @@ export function useDetectedAgents(
     localProbePending,
     localWorktreeId,
     runtimeWorktreeId,
-    localContextKey
+    localContextKey,
+    refreshCached
   ])
 
   return {

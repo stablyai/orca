@@ -1,11 +1,11 @@
 import type { Agent } from 'node:http'
 import { Agent as HttpsAgent } from 'node:https'
 import type WebSocket from 'ws'
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   createEnvProxiedWebSocket,
   resolveEnvProxyUrlForWebSocket
-} from '../../../../shared/network/websocket/env-proxy-websocket-agent'
+} from '#shared/network/websocket/env-proxy-websocket-agent'
 import type { RpcTransport } from '../transport'
 import {
   attachRelayDataSocketLifecycle,
@@ -20,7 +20,7 @@ import type {
 
 const MAX_RELAY_MESSAGE_BYTES = 1024 * 1024
 // Terminate normally closes next tick; cap slow teardown at 5s so dead sockets cannot block stop or quit.
-export const RELAY_SOCKET_CLOSE_TIMEOUT_MS = 5_000
+const RELAY_SOCKET_CLOSE_TIMEOUT_MS = 5_000
 const RELAY_SOCKET_CLOSE_WAIT_CONCURRENCY = 32
 
 /** A relay data socket; without an agent it honors the proxy environment. */
@@ -37,7 +37,7 @@ export function createRelayDataSocket(
   })
 }
 
-export type RelayConnectionOpen = {
+type RelayConnectionOpen = {
   connId: string
   connTicket: string
   kind: 'invite' | 'resume'

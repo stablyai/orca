@@ -1,7 +1,7 @@
 import * as path from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions

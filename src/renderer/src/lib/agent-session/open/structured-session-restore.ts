@@ -1,18 +1,20 @@
-import type { AgentSessionRevealReply } from '../../../../../shared/rpc-contract/structured-agent-session/agent-session-rpc-results'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { AgentSessionRevealReply } from '#shared/rpc-contract/structured-agent-session/agent-session-rpc-results'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,
   type StructuredSessionOpenSource,
   type StructuredSessionOpenTarget
-} from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
-import { STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { OrchestrationPartyLocationResult } from '../../../../../shared/orchestration/orchestration-caller-status'
+} from '#shared/agent-session/view/open-structured-agent-session'
+import { unreachableOpenFailure } from '#shared/agent-session/view/structured-session-open-failure-detail'
+import { STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OrchestrationPartyLocationResult } from '#shared/orchestration/orchestration-caller-status'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -20,7 +22,7 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibilit
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   captureWebSessionCloseIntentSequence,
   clearWebSessionCloseIntentsForSession
@@ -35,6 +37,8 @@ import { framesDrawWorkspace } from '@/runtime/workspace-layout/frames/workspace
 import { frameDrawnServerWorkspaceIds } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
+
+export type RevealTabPlacement = NonNullable<RpcSendParams<'agentSession.reveal'>['tabPlacement']>
 
 export type StructuredSessionInventoryReadOptions = {
   minimumReceivedFrame?: number
@@ -69,7 +73,7 @@ export function callStructuredSessionParty(
   messageIds: readonly string[],
   options?: { beforeSend?: () => void; admissionSignal?: AbortSignal }
 ): Promise<OrchestrationPartyLocationResult> {
-  return callRuntimeRpc<OrchestrationPartyLocationResult>(
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(
     owner,
     method,
     { address, ...(messageIds.length ? { messageIds } : {}) },
@@ -80,6 +84,7 @@ export function callStructuredSessionParty(
 /** Only revealed promises a tab; preserve distinct retry/missing/update outcomes for the other replies. */
 export async function revealStructuredSession(target: {
   worktreeId: string
+  tabPlacement?: RevealTabPlacement
   sessionId: string
   target?: RuntimeClientTarget
   signal?: AbortSignal
@@ -123,7 +128,11 @@ export async function revealStructuredSession(target: {
       // A shared agent's host moves only the asking window, never its owner's.
       {
         sessionId: target.sessionId,
-        ...(answersAsTeammateDevice(host) && { navigation: 'caller' })
+        ...(answersAsTeammateDevice(host)
+          ? { navigation: 'caller' }
+          : target.tabPlacement
+            ? { tabPlacement: target.tabPlacement }
+            : {})
       },
       {
         timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,

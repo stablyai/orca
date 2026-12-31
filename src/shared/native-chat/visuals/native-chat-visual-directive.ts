@@ -3,6 +3,7 @@
 // (no quote/backslash/control characters). file is required; title optional; reject duplicate keys, ignore unknown keys for newer agents.
 
 import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-id-pattern'
+import { NATIVE_CHAT_VISUAL_IMAGE_EXTENSION } from './native-chat-visual-image-extension'
 
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
@@ -31,15 +32,32 @@ export type NativeChatVisualDirective = {
 export type NativeChatWebhookDirective = { hookId: string }
 
 // Why: any script's letters/marks/digits; separators (incl. full-width), controls and format chars stay out.
-const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.html$/u
+const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*$/u
 // Why: Windows maps these base names to devices whatever the extension.
 const WINDOWS_DEVICE_BASE_NAME =
   /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i
 const ATTRIBUTE_PATTERN = /^([a-z]+)="([^"]*)"/
 const LINE_SPACE = /^[ \t]*/
 
-/** One scratch-folder .html basename; reject directories, traversal, drive/UNC/device/stream forms. */
+/** One scratch-folder basename, a page or an image; reject directories, traversal, drive/UNC/device/stream forms. */
 export function isNativeChatVisualFileName(name: string): boolean {
+  return isNativeChatVisualPageFileName(name) || isNativeChatVisualImageFileName(name)
+}
+
+export function isNativeChatVisualPageFileName(name: string): boolean {
+  return name.endsWith('.html') && isScratchBaseName(name)
+}
+
+/** Agents often name a screenshot directly; the host answers with a page that shows it. */
+export function isNativeChatVisualImageFileName(name: string): boolean {
+  return (
+    name.length <= NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH &&
+    NATIVE_CHAT_VISUAL_IMAGE_EXTENSION.test(name) &&
+    isScratchBaseName(name)
+  )
+}
+
+function isScratchBaseName(name: string): boolean {
   if (
     name.length === 0 ||
     name.length > NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH ||

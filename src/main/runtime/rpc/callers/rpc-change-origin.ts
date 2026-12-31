@@ -1,6 +1,6 @@
 // Authoritative host provenance extraction for target-selection and bot-setup changes.
-import type * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection as TargetSel } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type * as ps from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection as TargetSel } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { botOfCaller, botOfToken, type BotCallerRuntime } from '../../../bots/access/bot-of-caller'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RpcContext } from '../core'
@@ -10,7 +10,11 @@ import { isAgentRpcCaller } from './rpc-caller-identity'
 export type ChangeOriginContext = Pick<
   RpcContext,
   'caller' | 'pairedDeviceId' | 'plugin' | 'orchestrationCompatibilityEvidence'
-> & { runtime?: Partial<BotCallerRuntime> }
+> & {
+  runtime?: {
+    parts?: { bots?: Partial<BotCallerRuntime['parts']['bots']> }
+  }
+}
 
 type Opts = { now?: number; botOfTokenFn?: typeof botOfToken }
 
@@ -35,11 +39,19 @@ function resolveOrigin(
   const host = getStructuredAgentSessionHost()
   const sid = claimed && host?.deps.store.getRecord(claimed) ? claimed : undefined
   const rt = ctx.runtime
-  const bots = typeof rt?.bots?.enabled === 'function' ? rt.bots : null
-  const botOf = (id: string) =>
-    bots && rt?.lookAround ? botOfCaller({ bots, lookAround: rt.lookAround }, id, undefined) : null
+  const bots =
+    typeof rt?.parts?.bots?.records?.enabled === 'function' ? rt.parts.bots.records : null
+  const botOf = (id: string) => {
+    const lookAround = rt?.parts?.bots?.lookAround
+    return bots && lookAround
+      ? botOfCaller({ parts: { bots: { records: bots, lookAround } } }, id, undefined)
+      : null
+  }
   const tok = botToken?.trim()
-  const tokRes = tok && bots ? (opts?.botOfTokenFn ?? botOfToken)({ bots }, tok, undefined) : null
+  const tokRes =
+    tok && bots
+      ? (opts?.botOfTokenFn ?? botOfToken)({ parts: { bots: { records: bots } } }, tok, undefined)
+      : null
   if (tokRes?.kind === 'bot') {
     const same = sid && botOf(sid)?.id === tokRes.bot.id
     return { at, via, by: { kind: 'bot', botId: tokRes.bot.id, ...(same && { sessionId: sid }) } }

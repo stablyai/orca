@@ -69,31 +69,20 @@ function getLinkedWorkItemSeedName(
 }
 
 export function getInitialAutoManagedWorkspaceName({
-  draftName,
-  draftLinkedWorkItem,
   initialName,
   initialLinkedWorkItem,
   jiraIssueKeyCasing
 }: {
-  draftName?: string | null
-  draftLinkedWorkItem?: LinkedWorkItemSummary | null
   initialName: string
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   jiraIssueKeyCasing?: JiraIssueKeyCasing
 }): string {
   // Why: a prefilled name counts as user input unless it exactly matches the linked-item seed Orca generated.
-  const candidateName = draftName ?? initialName
-  const seedName = getLinkedWorkItemSeedName(
-    draftLinkedWorkItem ?? initialLinkedWorkItem,
-    jiraIssueKeyCasing
-  )
-  return candidateName && seedName && candidateName === seedName ? candidateName : ''
+  const seedName = getLinkedWorkItemSeedName(initialLinkedWorkItem, jiraIssueKeyCasing)
+  return initialName && seedName && initialName === seedName ? initialName : ''
 }
 
 type InitialWorkspaceRunSeedInput = {
-  draftProjectId?: string | null
-  draftHostId?: string | null
-  draftProjectHostSetupId?: string | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialTaskSourceContext?: Pick<
     TaskSourceContext,
@@ -102,9 +91,6 @@ type InitialWorkspaceRunSeedInput = {
 }
 
 export function resolveInitialWorkspaceRunSeed({
-  draftProjectId,
-  draftHostId,
-  draftProjectHostSetupId,
   initialWorkspaceTarget,
   initialTaskSourceContext
 }: InitialWorkspaceRunSeedInput): {
@@ -115,9 +101,9 @@ export function resolveInitialWorkspaceRunSeed({
   // Why: the linked provider account can belong to a different project or host than creation.
   const initialRunTarget = initialWorkspaceTarget ?? initialTaskSourceContext
   return {
-    projectId: draftProjectId ?? initialRunTarget?.projectId ?? null,
-    hostId: normalizeExecutionHostId(draftHostId ?? initialRunTarget?.hostId),
-    projectHostSetupId: draftProjectHostSetupId ?? initialRunTarget?.projectHostSetupId ?? null
+    projectId: initialRunTarget?.projectId ?? null,
+    hostId: normalizeExecutionHostId(initialRunTarget?.hostId),
+    projectHostSetupId: initialRunTarget?.projectHostSetupId ?? null
   }
 }
 

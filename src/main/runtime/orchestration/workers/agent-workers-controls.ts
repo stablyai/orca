@@ -97,13 +97,14 @@ function createModelWaits(
 }
 
 function createUnconfirmedStarts(
-  { host, orchestration, queries, input }: AgentWorkersDeps,
+  { host, orchestration, queries, input, mail }: AgentWorkersDeps,
   reportDeps: WorkerTurnStopReportDeps
 ) {
   return new UnconfirmedWorkerStartReporter({
     reportDeps,
     getDb: () => orchestration.getExistingOrchestrationDb(),
-    settleRestartCutStart: (db, dispatchId) => settleRestartCutStart(db, dispatchId, host.service),
+    settleRestartCutStart: (db, dispatchId) =>
+      settleRestartCutStart(db, dispatchId, host.service, mail),
     readTerminal: (handle, options) => queries.readTerminal(handle, options),
     readPromptAftermath: (...prompt) => input.readTerminalAgentPromptAftermath(...prompt)
   })
@@ -134,13 +135,15 @@ function createSetupTerminals(
   })
 }
 
-function createProviderSession({ host, records, agents, ptyHost }: AgentWorkersDeps) {
+function createProviderSession({ host, records, agents, ptyHost, launches }: AgentWorkersDeps) {
   return new WorkerTerminalProviderSession({
     getPaneKey: (handle) => records.getTerminalPaneKey(handle),
     getProcessIncarnation: (handle) => records.getTerminalProcessIncarnation(handle),
     getPtyId: (handle) => agents.getTerminalAgentStatusPtyId(handle),
     getPty: (ptyId) => records.ptysById.get(ptyId),
     getWslDistro: (ptyId) => ptyHost.wslDistroOf(ptyId),
+    getLaunchStatement: (paneKey, report) =>
+      launches.getLaunchStatementForPaneKey(paneKey, report, true),
     getPaneStatuses: (paneKey) => host.inputs.getPublicAgentStatusSnapshotForPane?.(paneKey) ?? []
   })
 }

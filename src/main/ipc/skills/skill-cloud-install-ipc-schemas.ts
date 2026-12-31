@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { SkillBundleInstallRequestSchema } from '../../../shared/skills/installation/skill-bundle-install-contract'
-import { SkillInstallDestinationSchema } from '../../../shared/skills/installation/skill-install-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { SkillBundleInstallRequestSchema } from '#shared/skills/installation/skill-bundle-install-contract'
+import { SkillInstallDestinationSchema } from '#shared/skills/installation/skill-install-contract'
 
 export const skillCloudInstallEnvironmentIdSchema = lazyZodSchema(() => z.string().min(1).max(128))
 

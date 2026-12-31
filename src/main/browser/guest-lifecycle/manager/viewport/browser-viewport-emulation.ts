@@ -1,6 +1,6 @@
 import { webContents } from 'electron'
-import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { noteViewportOnlyDebuggerAttach } from '../../../cdp/debugger/electron-debugger-lease'
 import * as viewport from '../../../cdp/debugger/guest-cdp-command'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'

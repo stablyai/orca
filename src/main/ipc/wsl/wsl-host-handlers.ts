@@ -10,7 +10,7 @@ import { noteWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-ac
 import type {
   WslHostAddResult,
   WslHostCapability
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { createWslHostConnector } from '../../wsl/host-lifecycle/wsl-host-connector'
 import {
@@ -42,9 +42,9 @@ import {
 } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { WslHostPhoneGate } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
-import { retireRemovedRuntimeEnvironment } from '../runtime-environments/catalog/runtime-environment-removal-cleanup'
-import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
-import { reconcileWslHostBridgePorts } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { retireRemovedRuntimeEnvironment } from '../../runtime/environments/catalog/runtime-environment-removal-cleanup'
+import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
+import { reconcileWslHostBridgePorts } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { changesWslHostAccounts } from '../../wsl/orcad/wsl-orcad-host-account-push'
 import {
   addWslHostThenSeedPermission,
@@ -55,7 +55,7 @@ import {
 } from './wsl-host-desktop-settings-push'
 import { wslHostConnectOptions } from '../../wsl/host-lifecycle/wsl-host-connect-request'
 import { wireWslNodeRuntimePrefetch } from '../../wsl/execution/wsl-node-runtime-prefetch'
-import { isWslHostsSettingOn } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslHostRuntimeAccess } from './wsl-host-runtime-access'
 import {
   registerWslHostLaunchHandlers,

@@ -1,11 +1,12 @@
 import { session } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { isManagedBrowserProfileOf } from '../../../../shared/browser/profiles/browser-profile-scope'
-import { getOrcaProfileBrowserSessionPartition } from '../../../../shared/orca-profiles/orca-profiles'
+import { isManagedBrowserProfileOf } from '#shared/browser/profiles/browser-profile-scope'
+import { getOrcaProfileBrowserSessionPartition } from '#shared/orca-profiles/orca-profiles'
 import type {
   BrowserSessionProfile,
+  BrowserSessionProfileChange,
   BrowserSessionProfileScope
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { installBrowserSessionPartitionPolicies } from '../partition-policies/browser-session-partition-policies'
 import {
   forgetBrowserSessionProfileMeta,
@@ -25,7 +26,7 @@ export type BrowserSessionProfileLifecycleContext = {
   setDefaultProfileId: (profileId: string | null) => void
   defaultPartition: string
   clearPendingCookieImport: (partition: string) => Promise<void>
-  onProfilesChanged: () => void
+  onProfilesChanged: (change?: BrowserSessionProfileChange) => void
   activeOrcaProfileId: string
 }
 
@@ -91,7 +92,7 @@ export function setDefaultBrowserSessionProfile(
     throw error
   }
   ctx.setDefaultProfileId(next)
-  ctx.onProfilesChanged()
+  ctx.onProfilesChanged({ defaultProfileSet: true })
   return target
 }
 
@@ -169,7 +170,7 @@ export async function deleteBrowserSessionProfile(
   ctx.profiles.delete(profileId)
   const pendingCookieRestore = ctx.lazyInit.forget(profile.partition)
   const fenced = retirement.fenceDeletedBrowserSessionProfileSync(profile)
-  ctx.onProfilesChanged()
+  ctx.onProfilesChanged({ deletedProfileId: profileId })
   await retirement.retireDeletedBrowserSessionProfile(
     profile,
     onProfileDeleted,

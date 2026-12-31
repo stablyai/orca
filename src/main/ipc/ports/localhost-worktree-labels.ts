@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { URL } from 'node:url'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
@@ -6,7 +5,7 @@ import {
   normalizeLocalhostHostname,
   type LocalhostWorktreeLabelResult,
   type LocalhostWorktreeLabelRoute
-} from '../../../shared/workspace/ports/localhost-worktree-labels'
+} from '#shared/workspace/ports/localhost-worktree-labels'
 import type { Store } from '../../persistence/loading-store/store'
 import { localhostWorktreeLabelProxy } from '../../ports/workspace-labels/localhost-worktree-label-proxy'
 import {
@@ -16,7 +15,7 @@ import {
 
 export function registerLocalhostWorktreeLabelHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'localhostWorktreeLabels:register',

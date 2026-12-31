@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 
-export type TerminalScopeCommandResult = {
+type TerminalScopeCommandResult = {
   code: number | null
   timedOut: boolean
   stdout: string

@@ -1,7 +1,7 @@
-import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
+import { cutCooldownResetAt } from '#shared/settings/host-owned-settings'
 import { UNNAMED_LOGIN } from '../../../antigravity/login/agy-login-key'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
@@ -32,14 +32,6 @@ export type InFlightTerminalSwitch = {
 }
 
 type SwitchArgs = Parameters<typeof runTerminalSwitch>[0]
-
-function waiterExclusions(
-  standing: NonNullable<SwitchArgs['adapter']['standing']>,
-  refused: SwitchArgs['limit']['refused'],
-  startedAt: number
-) {
-  return refused?.length ? standing(refused, startedAt) : new Set<string | null>()
-}
 
 const isKnownHost = (agy: boolean, host: string | null) =>
   !agy || (!!host && host !== UNNAMED_LOGIN && !host.startsWith('auth:'))
@@ -89,6 +81,9 @@ async function joinOrRunTerminalSwitch(
     provider === 'claude' ? deriveAccountQuotaDemand({ provider, model: g }).scope : g
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = deps.now()
+    if (terminal.keepsAccount?.()) {
+      return { ok: false as const }
+    }
     const host = terminal.hostAccount()
     const spentHost =
       host !== account &&
@@ -117,12 +112,11 @@ async function joinOrRunTerminalSwitch(
         ) {
           continue
         }
-        const other = value.reasons[0]?.cut.cut.refused
+        const { excluded } = inFlight
         const standing = adapter.standing
-        if (other && standing) {
-          const excluded = (inFlight.excluded ??= standing(other, inFlight.startedAt))
-          const mine = waiterExclusions(standing, limit.refused, inFlight.startedAt)
-          if (!excluded.isSubsetOf(mine)) {
+        if (excluded?.size && standing) {
+          const mine = limit.refused?.length && standing(limit.refused, inFlight.startedAt)
+          if (!mine || !excluded.isSubsetOf(mine)) {
             // Waiting for another message's exclusions doesn't consume our retry.
             attempt--
             continue
@@ -163,13 +157,15 @@ async function joinOrRunTerminalSwitch(
             onwardAccount: host!
           }
         : { ...legacy, onward: undefined, onwardAccount: undefined }
+    const excluded = limit.refused?.length ? adapter.standing?.(limit.refused, now) : undefined
     const promise = runTerminalSwitch({
       ...args,
       ...switchInput,
       hostLaunchHome: deps.hostLaunchHome,
-      isCurrent: () => active && isCurrent()
+      isCurrent: () => active && isCurrent() && !terminal.keepsAccount?.()
     })
-    shared?.set(provider, { startedAt: now, account: host, group: limit.group, spentHost, promise })
+    const { group } = limit
+    shared?.set(provider, { startedAt: now, account: host, group, spentHost, promise, excluded })
     const release = () => {
       if (shared?.get(provider)?.promise === promise) {
         shared.delete(provider)
@@ -277,12 +273,24 @@ export async function continueLimitedTerminal(
   if (agy && !ackFollow()) {
     return UNMOVED
   }
+  const moved = switched.value && !('reasons' in switched.value) ? switched.value : undefined
+  const hop = moved?.hop ?? 0
   const outcome = await moveLimitedTerminalPane({
     ...args,
     mover: deps.paneMover(),
     originalCut,
+    hop,
     originalId
   })
-  trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
-  return outcome
+  if (moved || outcome.outcome === 'moved') {
+    trackTerminalSwitchContinued(
+      adapter.provider,
+      hop,
+      outcome.outcome === 'moved' && outcome.continued,
+      outcome.reason,
+      deps.now() - turnEndedAt
+    )
+  }
+  const { reason: _telemetry, ...result } = outcome
+  return result
 }

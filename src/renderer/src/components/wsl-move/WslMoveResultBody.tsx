@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { wslMoveBrowserLoginsNotCopied, wslMoveRefusalMessage } from './wsl-move-copy'
 import { wslMoveResetReason } from './wsl-move-host-copy'
@@ -158,7 +158,12 @@ export function WslMoveResultBody({
             ) : null}
           </div>
         ) : null}
-        {blockers.length > 0 ? <WslMoveBlockerList blockers={blockers} /> : null}
+        {blockers.length > 0 ? (
+          <WslMoveBlockerList
+            blockers={blockers}
+            usableUntilRestart={result.outcome === 'refused' && result.usableUntilRestart}
+          />
+        ) : null}
         {failure ? (
           <p className="text-destructive" role="alert">
             {failure}

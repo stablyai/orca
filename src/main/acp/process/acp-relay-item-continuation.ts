@@ -12,20 +12,13 @@ import {
   acpChildSessionEnded,
   acpSessionUpdateFields
 } from './acp-session-update-fields'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 const PROMPT = 'session/prompt'
 
 /** More messages than this in one cut replay can't be real; later ones read as started. */
 const MAX_SEEN_MESSAGES = 1_024
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
 
 /**
  * ACP rows of streamed text are keyed by message id; a message has no start line, so the one a
@@ -150,7 +143,7 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
 
   private stillCut(): AcpInheritedCut[] {
     return [...(this.cutKeys ?? [])].flatMap((key) => {
-      const parts: unknown = key === RELAY_CUT_KEYS_OVERFLOW ? null : safeJson(key)
+      const parts: unknown = key === RELAY_CUT_KEYS_OVERFLOW ? null : parseJsonOrNull(key)
       const [session, id] = Array.isArray(parts) ? parts : []
       const child = typeof session === 'string' && this.resumable.children.has(session)
       return typeof session === 'string' && typeof id === 'string'

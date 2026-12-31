@@ -7,7 +7,7 @@ import { TabsContent } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { GitLabMRApprovalState, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabMRApprovalState, GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   dedupeGitLabUsers,
   gitLabUserKey,
@@ -61,6 +61,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
     details,
     detailsSaving,
     editingDetails,
+    error,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -209,8 +210,17 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
         <div className="flex items-center justify-center py-12">
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </div>
-      ) : editingDetails ? (
-        <div className="space-y-3">
+      ) : error && !details ? null : editingDetails ? (
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            setAttempted(true)
+            if (titleDraft.trim()) {
+              void handleSaveDetails()
+            }
+          }}
+        >
           <div>
             <label
               htmlFor={titleFieldId}
@@ -303,17 +313,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
               <X className="size-3.5" />
               {t('auto.components.GitLabItemDialog.f72fad3b16', 'Cancel')}
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={detailsSaving}
-              onClick={() => {
-                setAttempted(true)
-                if (titleDraft.trim()) {
-                  void handleSaveDetails()
-                }
-              }}
-            >
+            <Button type="submit" size="sm" disabled={detailsSaving}>
               {detailsSaving ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
               ) : (
@@ -322,7 +322,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
               {t('auto.components.GitLabItemDialog.93f79a3fc1', 'Save')}
             </Button>
           </div>
-        </div>
+        </form>
       ) : details?.body ? (
         <div>
           {isMR && details ? (

@@ -3,24 +3,27 @@ import { Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/core/use-mobile-bot-usage-limit-stop'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-rows'
+import { homeBotPreview } from './home-bot-row-views'
 import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 
 const NO_ASKS: ReadonlySet<string> = new Set()
 
 /** A live bot's usage-limit stop, which takes its line's place, and the pane its line opens. */
-export function useHomeBotRowLimit(row: HomeBotRow): {
+export function useHomeBotRowLimit(
+  row: HomeBotRow,
+  intlLocale: string
+): {
   limitText: string | null
   previewPaneKey: string | undefined
 } {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
     row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -51,13 +54,14 @@ function HomeBotRowComponent(props: {
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row } = props
   const surface = props.grouped ? colors.sheetGroup : undefined
-  const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  const { limitText, previewPaneKey } = useHomeBotRowLimit(row, intlLocale)
   const state = botFaceState(row, NO_ASKS, row.needsYou > 0)
   // Counted asks stay off the line, as in the Bots tab: the ring says it asks.
-  const said =
-    limitText ?? (row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview)
+  const said = limitText ?? homeBotPreview(row, t, intlLocale)
   return (
     <MobileBotRowView
       avatar={

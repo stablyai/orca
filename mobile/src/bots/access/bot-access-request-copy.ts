@@ -1,27 +1,24 @@
 // The desktop's Request access wording, from the shared table, for the phone's bot sheet.
-import type { BotAccessHost } from '../../../../src/shared/bots/access/bot-access-copy'
-import {
-  accessRequestIdentity,
-  accessRequestPerson
-} from '../../../../src/shared/bots/access/bot-access-request'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { BotAccessHost } from '#shared/bots/access/bot-access-copy'
+import { accessRequestIdentity, accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import {
   botAccessApproval,
   botAccessGrantFacts,
   botAccessScope,
   botAccessTitleId
-} from '../../../../src/shared/bots/access/bot-access-grant'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
+} from '#shared/bots/access/bot-access-grant'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
-import { normalizeMachineName } from '../../../../src/shared/remote-runtime/host-metadata/machine-name'
-import type { AgentChatPermissionMode } from '../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
+import { normalizeMachineName } from '#shared/remote-runtime/host-metadata/machine-name'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   botAccessConfirm,
   CONNECTOR_CONFIRM_COPY,
   botStartingPermission,
   type BotAccessConfirmRow,
   type BotAccessConnector
-} from '../../../../src/shared/bots/access/bot-access-reach'
+} from '#shared/bots/access/bot-access-reach'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   mobileBotAccessCopy,

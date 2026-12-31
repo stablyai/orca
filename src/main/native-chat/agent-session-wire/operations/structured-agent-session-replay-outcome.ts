@@ -1,14 +1,14 @@
 import { rewindRefusal } from '../rewind/structured-rewind-refusal'
-import type { AgentSessionOperationOutcome } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import type { AgentSessionOperationOutcome } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
   agentSessionRefusalFromReference,
   readAgentSessionRefusalReference,
   refuse,
   type AgentSessionRefusalReference,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 
-export type AgentSessionReplayOutcomeDecision<TValue> =
+type AgentSessionReplayOutcomeDecision<TValue> =
   | { decision: 'replay'; value: TValue }
   | { decision: 'rerun' }
   | { decision: 'refuse'; refusal: AgentSessionWireRefusal }
