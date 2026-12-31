@@ -482,10 +482,12 @@ fn parse_endpoint(port: &str, token: &str) -> Option<u16> {
     (port != 0 && valid_token).then_some(port)
 }
 
-// Keep spaces and control bytes out of the HTTP request line.
+// Accept only custom Claude routes; keep spaces and control bytes out of the HTTP request line.
 fn hook_path(source: &str, custom_path: &str) -> String {
     if source == "claude"
-        && custom_path.starts_with('/')
+        && custom_path
+            .strip_prefix("/hook/custom/claude/")
+            .is_some_and(|id| !id.is_empty())
         && custom_path.bytes().all(|b| b.is_ascii_graphic())
     {
         custom_path.to_string()
@@ -667,6 +669,9 @@ mod tests {
         let custom = "/hook/custom/claude/work-claude";
         assert_eq!(hook_path("claude", custom), custom);
         assert_eq!(hook_path("claude", ""), "/hook/claude");
+        assert_eq!(hook_path("claude", "/hook/custom/claude/"), "/hook/claude");
+        assert_eq!(hook_path("claude", "/hook/custom/pi/my-pi"), "/hook/claude");
+        assert_eq!(hook_path("claude", "/hook/custom/status/my-http"), "/hook/claude");
         assert_eq!(hook_path("claude", "/hook/custom/claude/a\r\nX-Injected: 1"), "/hook/claude");
         assert_eq!(hook_path("claude", "/hook/custom/claude/a b"), "/hook/claude");
         assert_eq!(hook_path("codex", custom), "/hook/codex");

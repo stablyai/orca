@@ -5,6 +5,7 @@ import {
 import type { AgentStatusState, AgentType } from '../contracts/agent-status-types'
 import {
   hasOtherAgentProcessOwner,
+  isSameAgentProcess,
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../process/agent-process-presence'
@@ -107,13 +108,17 @@ export function resolveAgentStatusIdentity(args: {
   }
   const owner = args.existing.agentPresence
   if (
-    owner?.session &&
+    owner &&
     !owner.ended &&
-    owner.agent === incomingAgentType &&
-    owner.session === args.incomingSession &&
-    !otherProcessOwner
+    ((owner.process &&
+      args.incomingProcess &&
+      isSameAgentProcess(owner.process, args.incomingProcess)) ||
+      (owner.session &&
+        owner.agent === incomingAgentType &&
+        owner.session === args.incomingSession &&
+        !otherProcessOwner))
   ) {
-    // Why: a child that posted while the owner idled must not silence the owner's own session.
+    // Why: the live owner's own process or session keeps speaking for its pane across a route rename or child turn.
     return { agentType: incomingAgentType, inheritedFromActivePane: false }
   }
   const canonical = resolveCanonicalPaneAgentIdentity({

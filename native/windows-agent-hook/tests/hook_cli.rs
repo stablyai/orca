@@ -414,36 +414,6 @@ fn claude_uses_custom_hook_path_and_keeps_identity_and_late_reports_intact() {
     assert!(reqs[0].starts_with(&format!("POST {custom} HTTP/1.1\r\n")), "got: {}", reqs[0]);
     assert!(reqs[0].contains("paneKey=pane-alias&") && reqs[0].contains("launchToken=launch-alias&"));
 
-    // Unset ORCA_CUSTOM_HOOK_PATH falls back to /hook/claude.
-    let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
-    let envs = [
-        ("ORCA_PANE_KEY", "pane-1"),
-        ("ORCA_AGENT_HOOK_PORT", server.port.as_str()),
-        ("ORCA_AGENT_HOOK_TOKEN", "tok"),
-    ];
-    let run = run_hook(hook_cmd(&["claude"], &envs), payload, true, Duration::from_secs(5));
-    run.write.unwrap();
-    assert_eq!(run.code, Some(0));
-    let reqs = server.join();
-    assert_eq!(reqs.len(), 1);
-    assert!(reqs[0].starts_with("POST /hook/claude HTTP/1.1\r\n"), "got: {}", reqs[0]);
-
-    // A line break cannot alter the HTTP request line; it falls back to /hook/claude.
-    let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
-    let envs = [
-        ("ORCA_PANE_KEY", "pane-1"),
-        ("ORCA_AGENT_HOOK_PORT", server.port.as_str()),
-        ("ORCA_AGENT_HOOK_TOKEN", "tok"),
-        ("ORCA_CUSTOM_HOOK_PATH", "/hook/custom/claude/x HTTP/1.1\r\nX-Injected: 1"),
-    ];
-    let run = run_hook(hook_cmd(&["claude"], &envs), payload, true, Duration::from_secs(5));
-    run.write.unwrap();
-    assert_eq!(run.code, Some(0));
-    let reqs = server.join();
-    assert_eq!(reqs.len(), 1);
-    assert!(reqs[0].starts_with("POST /hook/claude HTTP/1.1\r\n"), "got: {}", reqs[0]);
-    assert!(!reqs[0].contains("X-Injected:"), "injected header survived: {}", reqs[0]);
-
     // Late reports for a custom Claude agent still report canonical agent=claude to /hook-late.
     let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
     let envs = [

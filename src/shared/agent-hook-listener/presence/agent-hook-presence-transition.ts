@@ -222,9 +222,7 @@ function transitionHookPresence(
         ? ownerSession
         : incoming.connectionId
           ? (incoming.agentPresence?.session ?? ownerSession)
-          : owner.agent === incoming.payload.agentType
-            ? (incoming.providerSession?.id ?? ownerSession)
-            : ownerSession
+          : (incoming.providerSession?.id ?? ownerSession)
       return {
         ...incoming,
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }

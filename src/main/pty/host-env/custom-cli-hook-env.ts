@@ -54,7 +54,6 @@ export function applyCustomCliHookPresetEnv(
   opts: BuildPtyHostEnvOptions,
   preexistingPiAgentDir: string | undefined
 ): void {
-  delete baseEnv.ORCA_CUSTOM_HOOK_PATH
   // A resumed custom agent launches as Claude, so the id its settings go by comes first.
   const agentId = baseEnv[CUSTOM_CLI_AGENT_ID_ENV] ?? opts.launchAgent
   if (!opts.agentStatusHooksEnabled || typeof agentId !== 'string') {
