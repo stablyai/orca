@@ -17,3 +17,4 @@ F3 First start after an update with a chat: no terminal takes typing for 8.5 to 
    CORRECTED: the first note said that preparing the copy before the old service gives up its address would remove most of it. From the code it would not: the app installs its terminal
    provider only when the whole launch has returned, whichever address the old service has. Typing worked about 1 s after the new service started in all 10 rounds.
    The lab swaps the app without the updater, so nothing was prepared before the restart. Through the updater, installs with the Bun switch on get their helper checked beforehand; Node ones do not.
+   CLOSED: nothing is built. On real Macs a Node start after an update has a median of 2.5 s (arm64) and 7.5 s (x64), a Bun one 0.5 and 0.8 s (RULE.txt REAL).

@@ -311,7 +311,9 @@ async function one(runtime, withChat, round) {
 const results = []
 say(`#### real update ${FROM} to ${TO} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  const cells = ['bun', 'node'].flatMap((r) => [false, true].map((c) => [r, c]))
+  // RULE.txt REAL: Intel measures Bun only.
+  const runtimes = process.arch === 'x64' ? ['bun'] : ['bun', 'node']
+  const cells = runtimes.flatMap((r) => [false, true].map((c) => [r, c]))
   for (let round = 0; round < ROUNDS; round++) {
     for (const [runtime, withChat] of round % 2 ? cells.toReversed() : cells) {
       results.push(await one(runtime, withChat, round))

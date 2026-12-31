@@ -493,6 +493,10 @@ REAL    Asked for by the coordinator, written before the run. How long does a re
           runs on the expected runtime, and the old one with its chat lives on (or ended, without a chat). Otherwise it is UNANSWERED. After a failure in round 1 the job stops.
           Decision: recommend B only if all three hold: codesign's median is at least 3 s in a Node cell on both chips; users see it (no old screen, or typing lost, during that time);
           and real Macs show it too: median mac_daemon_start duration_ms of at least 3 s for runtime node, node_copy made, first_after_update true. Otherwise recommend nothing.
+          DECIDED by the coordinator while the arm64 job ran, before any of its results were read, from real Macs (mac_daemon_start, launchd, first start after an update, 4 days, v1.4.327 to
+          v1.4.329), median and p90: Node made arm64 2.5 and 4.9 s (4,827 rows of a 10 % sample), Node made x64 7.5 and 13.6 s (102 rows, 10 %), Bun arm64 0.5 and 1.3 s (1,024), Bun x64 0.8
+          and 1.6 s (7). B isn't built. Intel runs only the two Bun cells, 5 updates each, as evidence before macos-daemon-v5-x64 goes above 0; everything else as above. Typing counts as lost
+          when a line typed into a visible terminal in the window never runs, on either chip; that is reported at once.
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one
           terminal A, protocol 75 is Orca's own with one terminal B. "missed" = the older service's socket file is moved away while the app starts, and put back later.
