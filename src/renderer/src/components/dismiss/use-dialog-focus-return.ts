@@ -19,6 +19,21 @@ function dialogOpener(): Opener {
   return { element, label: labelOf(element) }
 }
 
+/** The key that closed the dialog can still be held: only a new press may answer its opener. */
+function ignoreRepeatsUntilPress(opener: HTMLElement): void {
+  const done = new AbortController()
+  const options = { capture: true, signal: done.signal }
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!event.repeat) {
+      return done.abort()
+    }
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  opener.addEventListener('keydown', onKeyDown, options)
+  opener.addEventListener('blur', () => done.abort(), options)
+}
+
 /** `onCloseAutoFocus` for a dialog without a trigger: back to its opener, if that is still there and nothing else took focus. */
 export function useDialogFocusReturn(open: boolean): () => void {
   // Read while rendering: by the dialog's own open event a menu item can already be gone.
@@ -31,8 +46,12 @@ export function useDialogFocusReturn(open: boolean): () => void {
   }
   return () => {
     // The dialog can turn its opener into another button, such as Generate into Stop.
-    if (labelOf(seen.opener?.element) === seen.opener?.label) {
-      returnFocusFromBody(seen.opener?.element)
+    const element = seen.opener?.element
+    if (labelOf(element) === seen.opener?.label) {
+      returnFocusFromBody(element)
+      if (element && element === document.activeElement) {
+        ignoreRepeatsUntilPress(element)
+      }
     }
   }
 }
