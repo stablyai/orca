@@ -15,6 +15,7 @@ import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-
 import {
   agentMenuRowTooOld,
   agentPickerDefaultSurfaceReady,
+  agentPickerLaunchDraftReady,
   agentPickerSurfaceReady,
   type NewTabAgentMenuRow
 } from '#shared/agent-launch/picker/agent-launch-picker-rows'
@@ -190,6 +191,9 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
         }
       }}
       onUse={(draft) => {
+        if (!agentPickerLaunchDraftReady(entry, draft)) {
+          return false
+        }
         const result = runLaunch(pickerLaunchRow(entry, draft.surface), draft, entry)
         if (result !== false) {
           closeMenu()

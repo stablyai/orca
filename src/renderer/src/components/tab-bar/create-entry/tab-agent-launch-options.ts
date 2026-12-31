@@ -13,7 +13,10 @@ import {
 } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import { agentPickerDefaultSurfaceReady } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  agentPickerDefaultSurfaceReady,
+  agentPickerLaunchDraftReady
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -255,7 +258,7 @@ export function configuredAgentPickerLaunchOption(
     {
       ...option,
       defaultSurfacePending: option.pickerEntry
-        ? !agentPickerDefaultSurfaceReady(option.pickerEntry, draft.surface)
+        ? !agentPickerLaunchDraftReady(option.pickerEntry, draft)
         : false,
       row:
         draft.surface === 'chat'

@@ -4,11 +4,19 @@ import { classifyTabEntryQuery, getTabEntryOptions } from './tab-create-entry-cl
 import { ensureListedDomainParserLoaded } from './tab-create-entry-url-classification'
 import {
   buildAgentPickerLaunchOptions,
+  buildTabAgentLaunchOptionsFromRows,
   configuredAgentPickerLaunchOption,
   tabAgentLaunchOptionDisabled
 } from './tab-agent-launch-options'
-import { agentPickerEntriesFromRows } from '#shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerDefaultSurfaceReady } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  agentPickerEntriesFromRows,
+  agentPickerComposerLaunchDraft,
+  agentPickerDraft
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import {
+  agentPickerDefaultSurfaceReady,
+  agentPickerLaunchDraftReady
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 
 const EMPTY_FILES: RuntimeFileListState = {
   files: [],
@@ -51,6 +59,71 @@ it('holds implicit picker and omnibox launches until the host surface settles', 
   const settled = { ...entry, defaultSurfacePending: false }
   expect(agentPickerDefaultSurfaceReady(settled)).toBe(true)
   expect(tabAgentLaunchOptionDisabled(buildAgentPickerLaunchOptions([settled])[0])).toBe(false)
+})
+
+it('keeps composer default intent pending and named surface buttons explicit', () => {
+  const [entry] = agentPickerEntriesFromRows(
+    [{ kind: 'cli', agent: 'claude', chat: true }],
+    ['claude'],
+    () => ({ terminal: {}, structured: {} }),
+    () => 'Claude',
+    null
+  )
+  const pending = { ...entry, defaultSurfacePending: true }
+  const [option] = buildAgentPickerLaunchOptions([pending])
+  const composer = agentPickerComposerLaunchDraft(
+    pending,
+    agentPickerDraft(pending),
+    'terminal',
+    false
+  )
+  expect(composer.surfaceImplicit).toBe(true)
+  expect(agentPickerLaunchDraftReady(pending, composer)).toBe(false)
+  expect(tabAgentLaunchOptionDisabled(configuredAgentPickerLaunchOption(option, composer))).toBe(
+    true
+  )
+  const terminal = agentPickerComposerLaunchDraft(
+    pending,
+    agentPickerDraft(pending),
+    'terminal',
+    true
+  )
+  const chat = agentPickerComposerLaunchDraft(pending, agentPickerDraft(pending), 'chat', true)
+  expect(terminal.surfaceImplicit).toBe(false)
+  expect(chat.surfaceImplicit).toBe(false)
+  expect(agentPickerLaunchDraftReady(pending, terminal)).toBe(true)
+  expect(agentPickerLaunchDraftReady(pending, chat)).toBe(true)
+  expect(tabAgentLaunchOptionDisabled(configuredAgentPickerLaunchOption(option, terminal))).toBe(
+    false
+  )
+  expect(tabAgentLaunchOptionDisabled(configuredAgentPickerLaunchOption(option, chat))).toBe(false)
+  const settled = { ...entry, defaultSurfacePending: false }
+  expect(agentPickerLaunchDraftReady(settled, composer)).toBe(true)
+  expect(
+    tabAgentLaunchOptionDisabled(
+      configuredAgentPickerLaunchOption(buildAgentPickerLaunchOptions([settled])[0], composer)
+    )
+  ).toBe(false)
+})
+
+it('keeps custom explicit surface options launchable while the host default is pending', () => {
+  const [entry] = agentPickerEntriesFromRows(
+    [{ kind: 'cli', agent: 'claude', chat: true }],
+    ['claude'],
+    () => ({ terminal: {}, structured: {} }),
+    () => 'Claude',
+    null
+  )
+  const implicit = buildAgentPickerLaunchOptions([{ ...entry, defaultSurfacePending: true }])[0]
+  const explicit = buildTabAgentLaunchOptionsFromRows([
+    { kind: 'chat', agent: 'custom-chat', custom: true, displayName: 'Custom Chat' },
+    { kind: 'terminal', agent: 'custom-cli', custom: true, displayName: 'Custom Terminal' }
+  ])
+  expect(tabAgentLaunchOptionDisabled(implicit)).toBe(true)
+  expect(explicit[0].setup).toBeUndefined()
+  expect(explicit[1].setup).toBeUndefined()
+  expect(tabAgentLaunchOptionDisabled(explicit[0])).toBe(false)
+  expect(tabAgentLaunchOptionDisabled(explicit[1])).toBe(false)
 })
 
 describe('tab create entry file:// classification', () => {

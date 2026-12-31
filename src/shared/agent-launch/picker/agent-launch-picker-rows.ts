@@ -114,6 +114,13 @@ export function agentPickerDefaultSurfaceReady(
   return !entry.defaultSurfacePending || explicitSurface !== undefined
 }
 
+export function agentPickerLaunchDraftReady(
+  entry: { defaultSurfacePending?: boolean },
+  draft: { surface: AgentPickerSurface; surfaceImplicit?: boolean }
+): boolean {
+  return agentPickerDefaultSurfaceReady(entry, draft.surfaceImplicit ? undefined : draft.surface)
+}
+
 export type NewTabAgentMenuSettings = NativeChatDefaultSettings &
   Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'>>
 

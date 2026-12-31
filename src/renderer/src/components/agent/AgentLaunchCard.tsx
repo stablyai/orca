@@ -13,10 +13,12 @@ import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-compo
 import { acceptAgentPickerArguments } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import {
   agentPickerButtonOrder,
+  agentPickerComposerLaunchDraft,
   type AgentPickerDraft,
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerLaunchDraftReady } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   NATIVE_CHAT_SEND_BINDINGS,
   nativeChatEnterAction,
@@ -141,7 +143,8 @@ export function AgentLaunchCard({
     [autoFocus]
   )
   // The send key launches the default way; a Launch button names its own before it submits the prompt.
-  const surface = useRef(entry.defaultSurface)
+  const surface = useRef<AgentPickerSurface | null>(null)
+  const namedSurface = useRef(false)
   const blocked = (next: AgentPickerSurface) => next === 'terminal' && Boolean(terminalBlocked)
   const launch = (next: AgentPickerSurface): void => {
     if (locked || blocked(next)) {
@@ -149,6 +152,7 @@ export function AgentLaunchCard({
     }
     // The composer resolves pastes and pending files, then sends the captured launch its text.
     surface.current = next
+    namedSurface.current = true
     if (composer.current?.submit) {
       composer.current.submit()
     } else {
@@ -183,6 +187,7 @@ export function AgentLaunchCard({
         onKeyDownCapture={(event) => {
           if (enterAction(event) === 'send') {
             surface.current = entry.defaultSurface
+            namedSurface.current = false
           }
         }}
       >
@@ -191,15 +196,25 @@ export function AgentLaunchCard({
             entry={entry}
             composerRef={attachComposer}
             disabled={locked}
+            pendingDefaultSurface={entry.defaultSurfacePending}
             onUploadingChange={setUploading}
             captureLaunch={() => {
               const current = getDraft()
-              const chosen = surface.current
+              const chosen = surface.current ?? entry.defaultSurface
+              const launchDraft =
+                current &&
+                agentPickerComposerLaunchDraft(
+                  entry,
+                  acceptAgentPickerArguments(entry, current),
+                  chosen,
+                  namedSurface.current
+                )
+              surface.current = null
+              namedSurface.current = false
               return (prompt) =>
-                current && !blocked(chosen)
+                launchDraft && !blocked(chosen) && agentPickerLaunchDraftReady(entry, launchDraft)
                   ? onUse({
-                      ...acceptAgentPickerArguments(entry, current),
-                      surface: chosen,
+                      ...launchDraft,
                       ...(prompt ? { prompt } : {})
                     })
                   : false

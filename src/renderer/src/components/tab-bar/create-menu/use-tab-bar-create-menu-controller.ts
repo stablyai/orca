@@ -218,10 +218,7 @@ export function useTabBarCreateMenuController({
       queueFocusAfterNewTabMenuClose(() => requestNativeChatComposerFocus(tabId), true)
   })
   const launchAgentFromNewTabEntry = (option: TabAgentLaunchOption) => {
-    if (
-      tabAgentLaunchOptionDisabled(option) ||
-      (!option.setup && agentMenu.state === 'settled' && agentMenu.pendingDefaultSurface)
-    ) {
+    if (tabAgentLaunchOptionDisabled(option)) {
       return false
     }
     if (option.row) {

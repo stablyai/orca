@@ -31,6 +31,7 @@ import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/na
 import type { SessionOptionsSurface } from '#shared/native-chat/input/native-chat-session-options'
 import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
   getSnapshot: () => [],
@@ -58,6 +59,7 @@ export function agentLaunchPromptScopeKey(entry: AgentPickerEntry): string {
 type LaunchPromptProps = {
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
+  pendingDefaultSurface?: boolean
   onUploadingChange?: (uploading: boolean) => void
   /** The files did not get through, so nothing was launched; the box says why. */
   onUploadFailed?: () => void
@@ -82,6 +84,7 @@ export function LaunchPromptComposer({
   toolbar,
   composerRef,
   disabled,
+  pendingDefaultSurface,
   onUploadingChange,
   onUploadFailed,
   captureLaunch
@@ -249,9 +252,22 @@ export function LaunchPromptComposer({
     ]
   )
   const notices = useMemo(
-    (): NativeChatComposerNotice[] =>
-      composerError ? [{ key: 'composer-error', kind: 'error', ...composerError }] : [],
-    [composerError]
+    (): NativeChatComposerNotice[] => [
+      ...(pendingDefaultSurface
+        ? [
+            {
+              key: 'host-default-pending',
+              kind: 'host' as const,
+              tone: 'muted' as const,
+              text: terminalPendingLabel()
+            }
+          ]
+        : []),
+      ...(composerError
+        ? [{ key: 'composer-error', kind: 'error' as const, ...composerError }]
+        : [])
+    ],
+    [composerError, pendingDefaultSurface]
   )
   const launchPrompt = useMemo(
     () => ({
