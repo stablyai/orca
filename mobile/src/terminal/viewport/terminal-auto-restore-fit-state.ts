@@ -1,3 +1,4 @@
+import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import {
   terminalAutoRestoreFitRead,
   terminalAutoRestoreFitSave
@@ -7,15 +8,19 @@ type TerminalAutoRestoreFitByHost = Record<string, number | null | undefined>
 
 type TerminalAutoRestoreFitSender = Parameters<typeof terminalAutoRestoreFitRead.request>[0]
 
+/** The computer's Orca predates choosing this from a phone. */
+export class TerminalAutoRestoreFitUnsupportedError extends Error {}
+
 export async function readTerminalAutoRestoreFitMs(
   client: TerminalAutoRestoreFitSender
 ): Promise<number | null> {
-  const reply = terminalAutoRestoreFitRead.interpret(
-    await terminalAutoRestoreFitRead.request(client)
-  )
+  const raw = await terminalAutoRestoreFitRead.request(client)
+  const reply = terminalAutoRestoreFitRead.interpret(raw)
   // Null is a choice of its own (never), so no usable answer has to throw.
   if (!reply) {
-    throw new Error('the computer did not say')
+    throw !raw.ok && isMobileMethodUnavailableError(raw.error.code, raw.error.message)
+      ? new TerminalAutoRestoreFitUnsupportedError()
+      : new Error('the computer did not say')
   }
   return reply.ms
 }

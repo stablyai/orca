@@ -35,9 +35,10 @@ import { useSheetContentPullDown } from './sheet-content-pull-down'
 import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext, useTapHold } from './tap-hold'
 import {
+  DrawerPageBackContext,
   RevealInDrawerContext,
   useBottomDrawerModalHost,
-  useBottomDrawerModalHostBackClaim
+  useDrawerBack
 } from './bottom-drawer-modal-host-scope'
 import {
   PagerScrollContext,
@@ -47,7 +48,6 @@ import {
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { RouteModal } from '../../navigation/route-modal'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   currentSoftKeyboardHeight,
   subscribeSoftKeyboard
@@ -285,15 +285,7 @@ export function MountedBottomDrawer({
   }, [dismissible, onDismissBlocked, onClose, dismissal, motion, visible, onLeave])
 
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
-  useBackClaim(
-    visible && interactive
-      ? () => {
-          dismiss()
-          return true
-        }
-      : null
-  )
-  useBottomDrawerModalHostBackClaim(visible && interactive ? dismiss : null)
+  const { claimPageBack, goBack } = useDrawerBack(visible && interactive, dismiss)
 
   const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
     {
@@ -530,7 +522,9 @@ export function MountedBottomDrawer({
   )
 
   const drawn = (
-    <RevealInDrawerContext.Provider value={reveal}>{overlay}</RevealInDrawerContext.Provider>
+    <DrawerPageBackContext.Provider value={claimPageBack}>
+      <RevealInDrawerContext.Provider value={reveal}>{overlay}</RevealInDrawerContext.Provider>
+    </DrawerPageBackContext.Provider>
   )
 
   // Shared host owns sole Modal/Android Back; nested Modal would restore iOS presentation race.
@@ -545,7 +539,7 @@ export function MountedBottomDrawer({
       animationType="none"
       statusBarTranslucent
       trapsFocus={!leaving}
-      onRequestClose={dismiss}
+      onRequestClose={goBack}
     >
       {drawn}
     </RouteModal>

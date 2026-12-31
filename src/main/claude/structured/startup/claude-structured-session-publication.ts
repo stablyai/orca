@@ -28,6 +28,7 @@ import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-co
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
+import { adoptClaudeModelCommand, endedClaudeModelCommand } from '../turns/claude-model-command'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
 import { isClaudeNoLoginStartFailure } from './claude-structured-init-proof'
 import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from './claude-external-auth'
@@ -231,6 +232,8 @@ export function reportClaudeOptions(
   callbacks: ClaudeAcquireCallbacks
 ): void {
   const sessionId = input.identity.sessionId
+  const command = endedClaudeModelCommand(session)
+  let commandSelection: ReturnType<typeof adoptClaudeModelCommand>
   void refreshClaudeStructuredSessionOptions(
     session,
     timeoutMs,
@@ -239,12 +242,16 @@ export function reportClaudeOptions(
       callbacks.deliver(attempt, sessionId, () =>
         callbacks.emit(session, input.events, {
           type: 'options-reported',
+          ...(commandSelection ? { commandSelection } : {}),
           sessionId,
           fence: session.fence,
           acquisitionGeneration: session.acquisitionGeneration,
           reportedOptions: options.current
         })
-      )
+      ),
+    (settings) => {
+      commandSelection = command && adoptClaudeModelCommand(session, command, settings)
+    }
   ).catch(() => {})
 }
 
