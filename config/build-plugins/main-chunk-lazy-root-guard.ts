@@ -87,7 +87,10 @@ const ISOLATED_LAZY_CHUNKS = [
       'main-lazy-backend-ready',
       'main-lazy-boot',
       'main-lazy-deferred',
-      'packed-backend-lazy-browser-shared'
+      'packed-backend-lazy-browser-shared',
+      // Saved-login vault helpers the browser shares with API keys.
+      `${PACKED_LAZY_CHUNK_PREFIX}password-vault`,
+      `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}password-vault`
     ]),
     why: 'Opening the first tab must not load unrelated desktop features.'
   }
