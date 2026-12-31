@@ -193,6 +193,11 @@ async function fetchWithAuthFallback(
       asked: options.asked,
       excludeTokens: triedTokens
     })
+    // The IDE login may still work, so ask for a click instead of a new CLI sign-in.
+    if (fallback.status === 'error' && fallback.failureKind === 'keychain-permission-needed') {
+      sessionRef.current = initialSession
+      return credentialFailure(fallback) ?? firstRejected
+    }
     if (
       fallback.status !== 'ok' ||
       isCursorSessionTokenExpired(fallback.session.token) ||
