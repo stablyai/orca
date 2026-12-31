@@ -1,5 +1,9 @@
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
+import {
+  refuse,
+  type AgentSessionWireRefusal
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
@@ -8,15 +12,47 @@ import type { StructuredAgentSessionReveal } from '../../../../../native-chat/ag
 import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import type { RpcContext } from '../../../core'
 
-function isTablessBotBackgroundRun(
+type PromotionOpState = 'pending' | 'promoted'
+
+const MAX_TRACKED_PROMOTION_OPS = 512
+const promotionOpsByRuntime = new WeakMap<RpcContext['runtime'], Map<string, PromotionOpState>>()
+
+function promotionOpKey(sessionId: string, clientOperationId: string): string {
+  return `${sessionId}\0${clientOperationId}`
+}
+
+function readPromotionOpState(
+  runtime: RpcContext['runtime'],
+  key: string
+): PromotionOpState | undefined {
+  return promotionOpsByRuntime.get(runtime)?.get(key)
+}
+
+function writePromotionOpState(
+  runtime: RpcContext['runtime'],
+  key: string,
+  state: PromotionOpState
+): void {
+  let ops = promotionOpsByRuntime.get(runtime)
+  if (!ops) {
+    ops = new Map()
+    promotionOpsByRuntime.set(runtime, ops)
+  }
+  ops.delete(key)
+  ops.set(key, state)
+  if (ops.size > MAX_TRACKED_PROMOTION_OPS) {
+    const oldest = ops.keys().next().value
+    if (oldest !== undefined) {
+      ops.delete(oldest)
+    }
+  }
+}
+
+function isSessionTabAbsent(
   runtime: RpcContext['runtime'],
   host: Pick<StructuredAgentSessionHost, 'tabs'>,
   record: AgentSessionConversationView
 ): boolean {
-  const lookAround = runtime.parts.bots?.lookAround
-  if (!lookAround || !isBotBackgroundRun(lookAround, record)) {
-    return false
-  }
   if (
     host.tabs.getSessionTabId(record.sessionId) !== null ||
     host.tabs.isSessionTabVisible?.(record.sessionId) === true
@@ -29,6 +65,45 @@ function isTablessBotBackgroundRun(
       record.sessionId
     ) !== true
   )
+}
+
+function isTablessBotBackgroundRun(
+  runtime: RpcContext['runtime'],
+  host: Pick<StructuredAgentSessionHost, 'tabs'>,
+  record: AgentSessionConversationView
+): boolean {
+  const lookAround = runtime.parts.bots?.lookAround
+  if (!lookAround || !isBotBackgroundRun(lookAround, record)) {
+    return false
+  }
+  return isSessionTabAbsent(runtime, host, record)
+}
+
+function isSessionTabPublished(
+  runtime: RpcContext['runtime'],
+  host: Pick<StructuredAgentSessionHost, 'tabs'>,
+  record: AgentSessionConversationView
+): boolean {
+  return (
+    host.tabs.getSessionTabId(record.sessionId) !== null &&
+    runtime.parts.chats.hasPublishedStructuredAgentSessionTab?.(
+      record.location.workspaceId,
+      record.sessionId
+    ) !== false
+  )
+}
+
+/** Capture tabless background-run eligibility before commands such as `/clear` strip automatic names. */
+export function captureTablessBackgroundRunPromotionEligibility(
+  context: RpcContext,
+  host: StructuredAgentSessionHost,
+  sessionId: string
+): boolean {
+  if (!isPersonRpcCaller(context) || context.orchestrationCaller !== undefined) {
+    return false
+  }
+  const record = host.deps.store.getConversation(sessionId)
+  return record ? isTablessBotBackgroundRun(context.runtime, host, record) : false
 }
 
 /** Return a tabless preview reply when the owner previews a tabless bot background run on mobile. */
@@ -72,44 +147,141 @@ export async function tryRevealTablessBackgroundPreview(input: {
   }
 }
 
-/** Promote a tabless background run (Look around / Tidy-up) into a normal tab once a person engages in it. */
-export async function promoteTablessBackgroundRunTab(
+type TabPromotionOutcome = { ok: true } | { ok: false; refusal: AgentSessionWireRefusal }
+
+async function publishPromotedTabWithRetry(
   context: RpcContext,
   host: StructuredAgentSessionHost,
   sessionId: string
-): Promise<void> {
-  if (!isPersonRpcCaller(context) || context.orchestrationCaller !== undefined) {
-    return
-  }
-  const record = host.deps.store.getConversation(sessionId)
-  if (!record || !isTablessBotBackgroundRun(context.runtime, host, record)) {
-    return
-  }
-  try {
-    const person = callerTabPerson(context.callerScope)
-    let personList: string | undefined
-    await context.runtime.parts.chats.publishStructuredAgentSessionTab({
-      person,
-      workspaceId: record.location.workspaceId,
-      sessionId: record.sessionId,
-      agent: record.provider,
-      capture: (surface) => {
-        personList = surface.personList
-      },
-      activate: false
-    })
-    if (context.caller?.kind === 'paired-device') {
-      await context.runtime.parts.tabEdits?.clientTabNavigation?.selectCreated(
-        personList ?? record.location.workspaceId,
-        { sessionId: record.sessionId },
-        context.caller.deviceId
-      )
+): Promise<
+  { published: true; personList: string | undefined } | { published: false; error: unknown }
+> {
+  const person = callerTabPerson(context.callerScope)
+  let lastError: unknown
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const current = host.deps.store.getConversation(sessionId)
+    if (!current || isSessionTabPublished(context.runtime, host, current)) {
+      return { published: true, personList: undefined }
     }
-  } catch (error) {
+    let personList: string | undefined
+    try {
+      await context.runtime.parts.chats.publishStructuredAgentSessionTab({
+        person,
+        workspaceId: current.location.workspaceId,
+        sessionId: current.sessionId,
+        agent: current.provider,
+        capture: (surface) => {
+          personList = surface.personList
+        },
+        activate: false
+      })
+      return { published: true, personList }
+    } catch (error) {
+      lastError = error
+    }
+  }
+  return { published: false, error: lastError }
+}
+
+function shouldPromoteBackgroundRun(input: {
+  context: RpcContext
+  host: StructuredAgentSessionHost
+  record: AgentSessionConversationView
+  opState: PromotionOpState | undefined
+  replayed: boolean
+  eligibleBeforeMutation: boolean
+}): boolean {
+  const { context, host, record, opState, replayed, eligibleBeforeMutation } = input
+  if (replayed) {
+    if (opState === 'promoted') {
+      return false
+    }
+    if (
+      opState === undefined &&
+      (record.reopenedAt !== undefined ||
+        host.deps.store.isSessionExplicitlyClosed?.(record.sessionId) === true)
+    ) {
+      return false
+    }
+    if (opState === 'pending') {
+      return isSessionTabAbsent(context.runtime, host, record)
+    }
+  }
+  return eligibleBeforeMutation
+    ? isSessionTabAbsent(context.runtime, host, record)
+    : isTablessBotBackgroundRun(context.runtime, host, record)
+}
+
+/** Promote a tabless background run (Look around / Tidy-up) into a normal tab once a person engages in it. */
+export async function promoteTablessBackgroundRunTab(input: {
+  context: RpcContext
+  host: StructuredAgentSessionHost
+  sessionId: string
+  clientOperationId: string
+  replayed: boolean
+  eligibleBeforeMutation: boolean
+}): Promise<TabPromotionOutcome> {
+  const { context, host, sessionId, clientOperationId, replayed, eligibleBeforeMutation } = input
+  if (!isPersonRpcCaller(context) || context.orchestrationCaller !== undefined) {
+    return { ok: true }
+  }
+  const opKey = promotionOpKey(sessionId, clientOperationId)
+  const opState = readPromotionOpState(context.runtime, opKey)
+  const initialRecord = host.deps.store.getConversation(sessionId)
+  if (
+    !initialRecord ||
+    !shouldPromoteBackgroundRun({
+      context,
+      host,
+      record: initialRecord,
+      opState,
+      replayed,
+      eligibleBeforeMutation
+    })
+  ) {
+    return { ok: true }
+  }
+  await context.runtime.parts.chats.prepareStructuredAgentSessionStartupRestoration?.()
+  const record = host.deps.store.getConversation(sessionId)
+  if (!record) {
+    return { ok: true }
+  }
+  if (!isSessionTabAbsent(context.runtime, host, record)) {
+    writePromotionOpState(context.runtime, opKey, 'promoted')
+    return { ok: true }
+  }
+  const result = await publishPromotedTabWithRetry(context, host, sessionId)
+  if (!result.published) {
+    writePromotionOpState(context.runtime, opKey, 'pending')
     host.deps.logger.warn('promoting background run chat tab failed', {
       scope: 'background-run-tab-promote',
       sessionId,
-      error
+      error: result.error
     })
+    return {
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_unknown',
+        { reason: 'tabUnconfirmed' },
+        'The chat may have been created, but its tab could not be confirmed.'
+      )
+    }
   }
+  writePromotionOpState(context.runtime, opKey, 'promoted')
+  if (context.caller?.kind === 'paired-device') {
+    try {
+      await context.runtime.parts.tabEdits?.clientTabNavigation?.selectCreated(
+        result.personList ?? record.location.workspaceId,
+        { sessionId: record.sessionId },
+        context.caller.deviceId
+      )
+    } catch (error) {
+      host.deps.logger.warn('selecting promoted background run chat tab on caller failed', {
+        scope: 'background-run-tab-select',
+        sessionId,
+        error
+      })
+    }
+  }
+  return { ok: true }
 }

@@ -21,7 +21,10 @@ import {
   noteDesktopBrowserBridgeInputRequester
 } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { promoteTablessBackgroundRunTab } from './background-run-tab-promotion'
+import {
+  captureTablessBackgroundRunPromotionEligibility,
+  promoteTablessBackgroundRunTab
+} from './background-run-tab-promotion'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -39,6 +42,11 @@ export async function sendStructuredAgentSessionForClient(
   if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)
   }
+  const eligibleForTabPromotion = captureTablessBackgroundRunPromotionEligibility(
+    context,
+    host,
+    params.envelope.sessionId
+  )
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)
   const result = await host.send(structuredSendCallerFor(context), {
@@ -60,7 +68,17 @@ export async function sendStructuredAgentSessionForClient(
     )
   }
   if (result.ok) {
-    await promoteTablessBackgroundRunTab(context, host, params.envelope.sessionId)
+    const promoted = await promoteTablessBackgroundRunTab({
+      context,
+      host,
+      sessionId: params.envelope.sessionId,
+      clientOperationId: params.envelope.clientOperationId,
+      replayed: result.replayed,
+      eligibleBeforeMutation: eligibleForTabPromotion
+    })
+    if (!promoted.ok) {
+      return promoted
+    }
   }
   const capabilities = context.clientCapabilities ?? []
   if (

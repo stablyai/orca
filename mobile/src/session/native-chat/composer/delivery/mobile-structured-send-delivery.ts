@@ -22,8 +22,12 @@ export function mobileStructuredSendDelivery(
     return { outcome: 'accepted', error: null }
   }
   if (result.status === 'refused') {
+    const tabUnconfirmed =
+      result.failure.kind === 'refused' &&
+      result.failure.code === 'agent_session_operation_unknown' &&
+      result.failure.details?.reason === 'tabUnconfirmed'
     return agentSessionRefusalOperationState(result.code) === 'unknown'
-      ? { outcome: 'unknown', error: null }
+      ? { outcome: 'unknown', error: tabUnconfirmed ? result.message : null }
       : { outcome: 'rejected', error: result.message }
   }
   if (result.status !== 'accepted') {

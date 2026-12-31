@@ -25,15 +25,18 @@ export function useMobilePreviewChatTab(
   const openPreviewChatTab = useCallback(
     (tab: PreviewChatTab) => {
       const s = scopeRef.current
-      const existing = s.tabState.sessionTabsRef.current.find(
-        (candidate) => candidate.type === 'agent-session' && candidate.sessionId === tab.sessionId
+      const previousId = previewChatTabIdRef.current
+      const existingHostTab = s.tabState.sessionTabsRef.current.find(
+        (candidate) =>
+          candidate.type === 'agent-session' &&
+          candidate.sessionId === tab.sessionId &&
+          candidate.id !== previousId
       )
-      if (existing) {
+      if (existingHostTab) {
         previewChatTabRef.current = null
         previewChatTabIdRef.current = null
         return
       }
-      const previousId = previewChatTabIdRef.current
       const preview: PreviewChatTab = { ...tab, isActive: false }
       previewChatTabRef.current = preview
       previewChatTabIdRef.current = preview.id
@@ -64,12 +67,17 @@ export function useMobilePreviewChatTab(
   )
 
   const applyPreviewChatTab = useCallback(
-    (hostTabs: MobileSessionTab[], followsHost: boolean): MobileSessionTab[] => {
+    (
+      hostTabs: MobileSessionTab[],
+      followsHost: boolean,
+      listedHostTabs: readonly MobileSessionTab[]
+    ): MobileSessionTab[] => {
       const s = scopeRef.current
       const previousPreviewId = previewChatTabIdRef.current
       const reconciled = reconcilePreviewChatTab({
         preview: previewChatTabRef.current,
         hostTabs,
+        listedHostTabs,
         followsHost,
         activeTabId: s.tabState.activeSessionTabIdRef.current,
         selectedTabId: s.tabState.selectedSessionTabIdRef.current,

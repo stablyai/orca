@@ -139,7 +139,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           ...nextTabs
         ]
       }
-      nextTabs = applyPreviewChatTab(nextTabs, followsHost)
+      nextTabs = applyPreviewChatTab(nextTabs, followsHost, result.tabs)
       const phoneOwnedTabIds = trackPhoneOwnedDraftTabs(
         draftOwnershipRef,
         `${hostId}\0${worktreeId}`,

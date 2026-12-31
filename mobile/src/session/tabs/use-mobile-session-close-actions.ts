@@ -74,6 +74,11 @@ function closePreviewChatTabLocally(
   const { sessionTabsRef, activeSessionTabIdRef, selectedSessionTabIdRef, setActiveSessionTabId } =
     scope.tabState
   const { activeSessionTabTypeRef, pendingSelectionRef } = scope.selection
+  const chatScope = mobileNativeChatScopeKey(scope.route.hostId, scope.route.worktreeId, tab.id)
+  if (chatScope) {
+    giveUpSavedMobileNativeChatDraft(chatScope, true)
+    closeMobileNativeChatTabDraft(chatScope)
+  }
   const landing =
     activeSessionTabIdRef.current === tab.id
       ? mobileSessionCloseLanding(sessionTabsRef.current, tab.id, closingTogether)

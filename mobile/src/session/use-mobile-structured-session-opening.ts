@@ -15,6 +15,7 @@ import {
 import type { StructuredSessionOpenSource } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { translate } from '../i18n/mobile-i18n'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isStructuredAgentId } from '../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { worktreeIdsEqual } from '../../../src/shared/worktree/id'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
@@ -38,6 +39,25 @@ export type OpenMobileNativeSessionOptions = {
 type MobileNativeSessionStart = (
   hostUpdate: string
 ) => Promise<StructuredSessionOpenSource | { refusal: string | null }>
+
+function buildOpenedStructuredChatTab(
+  resultTab: { id: string; agent: StructuredAgentId; title?: string; tabless?: true },
+  sessionId: string,
+  existing: MobileSessionTab | undefined
+): MobileSessionTab {
+  if (!resultTab.tabless && existing) {
+    return existing
+  }
+  const fallbackTitle = existing?.type === 'agent-session' ? existing.title : undefined
+  return {
+    type: 'agent-session',
+    id: resultTab.id,
+    sessionId,
+    agent: resultTab.agent,
+    title: resultTab.title ?? fallbackTitle ?? resultTab.agent,
+    isActive: false
+  }
+}
 
 export function useMobileStructuredSessionOpening(
   scope: Pick<
@@ -134,6 +154,7 @@ export function useMobileStructuredSessionOpening(
         )
         return
       }
+      const previewTabId = scope.tabApplication?.previewChatTabIdRef?.current
       const result = await openMobileStructuredSession({
         client,
         source,
@@ -142,7 +163,7 @@ export function useMobileStructuredSessionOpening(
         inventory: {
           worktreeId,
           tabs: scope.tabState.sessionTabsRef.current.flatMap((tab) =>
-            tab.type === 'agent-session' && tab.id !== failedTabId
+            tab.type === 'agent-session' && tab.id !== failedTabId && tab.id !== previewTabId
               ? [{ id: tab.id, sessionId: tab.sessionId, agent: tab.agent }]
               : []
           )
@@ -158,15 +179,12 @@ export function useMobileStructuredSessionOpening(
           const existing = scope.tabState.sessionTabsRef.current.find(
             (tab) => tab.id === result.tab.id
           )
-          const tab: MobileSessionTab = existing ?? {
-            type: 'agent-session',
-            id: result.tab.id,
-            sessionId: result.target.sessionId,
-            agent: result.tab.agent,
-            title: result.tab.title ?? result.tab.agent,
-            isActive: false
-          }
-          if (result.tab.tabless && !existing && tab.type === 'agent-session') {
+          const tab = buildOpenedStructuredChatTab(
+            { ...result.tab, agent: result.tab.agent },
+            result.target.sessionId,
+            existing
+          )
+          if (result.tab.tabless && tab.type === 'agent-session') {
             scope.tabApplication?.openPreviewChatTab?.(tab)
             scope.tabState.activeSessionTabIdRef.current = tab.id
             scope.tabState.selectedSessionTabIdRef.current = tab.id
