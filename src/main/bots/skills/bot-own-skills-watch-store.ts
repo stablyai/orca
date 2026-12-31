@@ -2,15 +2,15 @@
 import type { FSWatcher } from 'node:fs'
 import { BoundedMap } from '#shared/collections/bounded-map'
 
-export type SkillsWatchMode = 'attaching' | 'watching' | 'missing-skills-dir' | 'fallback'
+type SkillsWatchMode = 'attaching' | 'watching' | 'missing-skills-dir' | 'fallback'
 export type SkillsDirIdentity = { dev: bigint; ino: bigint }
 
-export const MAX_WATCHED_BOTS = 64
-export const MAX_DIRTY_ENTRIES_BEFORE_FULL = 64
-export const MAX_SEEN_FILE_SIGS = 2_048
+const MAX_WATCHED_BOTS = 64
+const MAX_DIRTY_ENTRIES_BEFORE_FULL = 64
+const MAX_SEEN_FILE_SIGS = 2_048
 export const WATCH_DEBOUNCE_MS = 25
-export const WATCH_FOLLOWUP_GAP_MS = 500
-export const WATCH_IDLE_CLOSE_MS = 10 * 60 * 1_000
+const WATCH_FOLLOWUP_GAP_MS = 500
+const WATCH_IDLE_CLOSE_MS = 10 * 60 * 1_000
 
 export type BotSkillsWatch = {
   botId: string
@@ -58,10 +58,7 @@ export function createBotSkillsWatchEntry(botId: string, home: string): BotSkill
   }
 }
 
-export type SkillWatchEventTarget =
-  | { kind: 'ignore' }
-  | { kind: 'full' }
-  | { kind: 'entry'; name: string }
+type SkillWatchEventTarget = { kind: 'ignore' } | { kind: 'full' } | { kind: 'entry'; name: string }
 
 export function topLevelSkillEntry(
   filename: string | Buffer | null | undefined
@@ -93,7 +90,7 @@ export function closeNativeSkillsWatcher(entry: BotSkillsWatch): void {
   }
 }
 
-export function clearSkillsWatchTimers(entry: BotSkillsWatch): void {
+function clearSkillsWatchTimers(entry: BotSkillsWatch): void {
   if (entry.debounceTimer) {
     clearTimeout(entry.debounceTimer)
     entry.debounceTimer = null
@@ -127,7 +124,7 @@ export function hasPendingSkillsDirty(entry: BotSkillsWatch): boolean {
   return entry.dirtyAll || entry.dirtyEntries.size > 0
 }
 
-export function restoreIncompleteSkillsDirty(
+function restoreIncompleteSkillsDirty(
   entry: BotSkillsWatch,
   changedEntries: ReadonlySet<string> | undefined
 ): void {

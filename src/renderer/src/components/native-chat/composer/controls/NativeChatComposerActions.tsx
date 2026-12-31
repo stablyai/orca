@@ -365,7 +365,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             id: 'cancel',
             priority: 3,
             content: (
-              <Button type="button" variant="ghost" size="sm" onClick={editSession.cancel}>
+              <Button type="button" variant="chat-ghost" size="sm" onClick={editSession.cancel}>
                 {t('common.cancel', 'Cancel')}
               </Button>
             )

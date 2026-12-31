@@ -89,7 +89,7 @@ async function getProjectRefForOtherRemote(
   return null
 }
 
-export type ResolvedIssueSource = {
+type ResolvedIssueSource = {
   source: ProjectRef | null
   /** True when explicit upstream is gone and resolver fell back to origin. */
   fellBack: boolean

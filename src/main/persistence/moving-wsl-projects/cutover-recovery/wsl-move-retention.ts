@@ -26,16 +26,16 @@ import {
 import { errorMessage } from '#shared/errors/error-message'
 
 // Bounded like a desktop rewrite store: a busy profile must not hold every later pass.
-export const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
+const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
 
-export type WslMoveRetentionStore = Pick<
+type WslMoveRetentionStore = Pick<
   Store,
   'getRepos' | 'getFolderWorkspaces' | 'flushPendingOrThrowAsync'
 > &
   StorePartsPick<{ projects: 'setWslMoveRetainedMarks' }> &
   WslMovedRowPurgeStore
 
-export type WslMoveRetentionOptions = {
+type WslMoveRetentionOptions = {
   userDataPath: string
   store: WslMoveRetentionStore
   flushTimeoutMs?: number
@@ -43,7 +43,7 @@ export type WslMoveRetentionOptions = {
   warn?: (message: string) => void
 }
 
-export type WslMoveRetentionReport = {
+type WslMoveRetentionReport = {
   /** Moves this pass advanced to `retained`. */
   retainedMigrationIds: string[]
   /** Rows whose mark this pass wrote or removed. */
@@ -119,7 +119,7 @@ async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetenti
 let passQueue: Promise<unknown> = Promise.resolve()
 
 /** Never throws; serialized, and a no-op with the internal WSL hosts gate closed. */
-export function runWslMoveRetentionPass(
+function runWslMoveRetentionPass(
   options: WslMoveRetentionOptions
 ): Promise<WslMoveRetentionReport | null> {
   if (!wslHostsServing()) {

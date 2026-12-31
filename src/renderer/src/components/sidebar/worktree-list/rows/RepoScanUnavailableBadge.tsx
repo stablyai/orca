@@ -8,8 +8,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeScanFailureKind } from '#shared/worktree/catalog/worktree-scan-failure'
 import type { RepoScanFailure } from '../../../repo/toolchain/repo-scan-failure'
 import {
   handleRepoHeaderActionPointerDown,

@@ -1,8 +1,8 @@
 import { basename, dirname, extname, join } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import { discoverFiles } from '../../../discovery/session-scanner-discovery'
-import { splitOpenCodeSqliteCandidate } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import { isOpenCodeV2DatabaseName } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isOpenCodeV2DatabaseName } from '#shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import {
   listForHost,
   listOpenCodeSqliteSessionsViaWorker,
@@ -15,7 +15,7 @@ import {
   scanIssueTextFromError
 } from '../../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../../scan-lifecycle/ai-vault-scan-cancellation'
-import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type {
   AiVaultScanOptions,
   FileWithMtime,

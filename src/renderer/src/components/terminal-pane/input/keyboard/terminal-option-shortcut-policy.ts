@@ -3,7 +3,7 @@ import {
   KITTY_DISAMBIGUATE_ESCAPE_CODES,
   KITTY_REPORT_EVENT_TYPES,
   kittyReportsAllKeysAsEscapeCodes
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+} from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import {
   encodeTerminalOptionKittyEvent,
   optionKittyPrimaryCharacterFallback,
@@ -26,7 +26,7 @@ type TerminalOptionShortcutEvent = {
   getModifierState?: (key: string) => boolean
 }
 
-export type TerminalOptionShortcutAction =
+type TerminalOptionShortcutAction =
   | {
       type: 'sendInput'
       data: string

@@ -3,11 +3,12 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
-import { sidebarSectionVisibility } from '../sidebar-section-visibility'
+import { selectProjectsListed, sidebarSectionVisibility } from '../sidebar-section-visibility'
 import { appStoreActions } from '@/store/actions'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { finishLauncherIntro, showIntroSaveError, useLauncherIntro } from './launcher-intro'
@@ -38,12 +39,19 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
     }
   }, [preview])
   const outro = useLauncherIntro((state) => state.outro)
-  const launcherShown = useAppStoreFields(['activeView', 'startPages'], selectStartPageShown)
+  const open = useLauncherIntro((state) => state.open)
+  const projectsListed = useAppStoreFields(
+    ['settings', 'orcaProfileAuthStatus'],
+    selectProjectsListed
+  )
+  // The options menu and Settings can answer the hint too; hiding Projects removes its button.
+  const answered =
+    !settings?.experimentalUnifiedSidebar || showsThreadListOnly(settings) || !projectsListed
   useEffect(() => {
-    if (!launcherShown) {
+    if (open && answered) {
       finishLauncherIntro()
     }
-  }, [launcherShown])
+  }, [open, answered])
   const blocked = useAppStoreFields(
     [
       'activeView',
@@ -64,7 +72,7 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
   if (outro && !blocked) {
     return (
       <Suspense fallback={null}>
-        <UnifiedSidebarOutroCard outro={outro} />
+        <UnifiedSidebarOutroCard />
       </Suspense>
     )
   }
@@ -122,7 +130,7 @@ async function answer(accept: boolean): Promise<void> {
       return
     }
     if (!accept) {
-      useLauncherIntro.setState({ outro: 'later' })
+      useLauncherIntro.setState({ outro: true })
       return
     }
     if (

@@ -27,7 +27,7 @@ export type LinearIssueListReadArgs = {
 }
 
 export type LinearIssueReadArgs =
-  | { kind: 'search'; query: string; limit?: number }
+  | { kind: 'search'; query: string; limit?: number; teamIds?: string[] }
   | LinearIssueListReadArgs
 
 export type LinearFetchOptions = {
@@ -39,7 +39,7 @@ export type LinearFetchOptions = {
   // Issue reads only: reject on an undecryptable credential instead of resolving null.
   rejectCredentialError?: boolean
 }
-export type LinearPatchOptions = {
+type LinearPatchOptions = {
   sourceContext?: TaskSourceContext | null
   scope?: LinearReadScope
 }
@@ -92,7 +92,7 @@ export type LinearSlice = {
   searchLinearIssues: (
     query: string,
     limit?: number,
-    options?: LinearFetchOptions
+    options?: LinearFetchOptions & { teamIds?: string[] }
   ) => LinearIssueRead<LinearIssue[]>
   listLinearIssues: (
     args: LinearIssueListReadArgs,

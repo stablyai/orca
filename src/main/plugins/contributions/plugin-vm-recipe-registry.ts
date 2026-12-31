@@ -1,9 +1,9 @@
-import type { OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import { parsePluginVmRecipeArtifact } from '../../../shared/plugins/artifacts/plugin-vm-recipe-artifact'
+import type { OrcaVmRecipe } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { parsePluginVmRecipeArtifact } from '#shared/plugins/artifacts/plugin-vm-recipe-artifact'
 import { PLUGIN_VM_RECIPE_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,

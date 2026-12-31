@@ -1,9 +1,16 @@
 import { useMemo } from 'react'
-import { describe, type SidebarThread, type SavedThread } from './thread-record'
+import {
+  describe,
+  isLaunchRow,
+  resumedRow,
+  type SidebarThread,
+  type SavedThread
+} from './thread-record'
+import { useResumingSessions } from './use-resuming-sessions'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 const NO_PROVIDERS: (string | undefined)[] = []
@@ -81,6 +88,28 @@ function createThreadRecordCache(keepOpenThreads: boolean) {
   }
 }
 
+type ActiveThread = {
+  thread: SidebarThread
+  row: SavedThread | null
+  /** The row it becomes if the session it resumes is already listed. */
+  resumed?: SavedThread
+}
+
+function createActiveThreadCache() {
+  const cache = new WeakMap<SavedThread, { session: string; resumed: SavedThread }>()
+  return (thread: SidebarThread, row: SavedThread | null, session?: string): ActiveThread => {
+    if (!row || !session) {
+      return { thread, row }
+    }
+    let entry = cache.get(row)
+    if (entry?.session !== session) {
+      entry = { session, resumed: resumedRow(row, thread.paneKey, session) }
+      cache.set(row, entry)
+    }
+    return { thread, row, resumed: entry.resumed }
+  }
+}
+
 export function useActiveThreadRecords(
   live: SidebarThread[],
   workers: AgentPaneThread[],
@@ -89,9 +118,18 @@ export function useActiveThreadRecords(
   const reported = useReportedProviders(live)
   const workerProviders = useReportedProviders(workers)
   const recordFor = useMemo(() => createThreadRecordCache(keepOpenThreads), [keepOpenThreads])
+  const sessions = useResumingSessions(live)
+  const activeFor = useMemo(() => createActiveThreadCache(), [])
   const active = useMemo(
-    () => live.map((thread, index) => ({ thread, row: recordFor(thread, reported[index]) })),
-    [live, reported, recordFor]
+    () =>
+      live.map((thread, index) =>
+        activeFor(
+          thread,
+          recordFor(thread, reported[index]),
+          sessions.size && isLaunchRow(thread) ? sessions.get(thread.tab.id) : undefined
+        )
+      ),
+    [live, reported, sessions, recordFor, activeFor]
   )
   const excluded = useMemo(() => {
     const keys = new Set<string>()

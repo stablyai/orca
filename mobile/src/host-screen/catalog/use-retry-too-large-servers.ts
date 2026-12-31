@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { hostScopeKey } from '../../query/host-query-key'
 import { homeWslHostRowsQuery } from '../../home/home-wsl-host-queries'

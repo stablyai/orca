@@ -100,5 +100,5 @@ it('refuses reattach-only launches after an unanswered spawn', async () => {
   listOrphan = true
   await expect(run('reattach')).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
   await new Promise((resolve) => setImmediate(resolve))
-  expect(closed).toEqual([{ relayId: 'orphan-1' }])
+  expect(closed).toEqual([{ relayId: 'orphan-1', waitForLogin: true }])
 })

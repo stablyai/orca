@@ -12,7 +12,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalToolCallItem
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   boundPayload,
   boundToolInput,
@@ -90,6 +90,15 @@ export function shortenedAgentJournalItem(
       : null
   }
   const budget = maxBytes - (jsonBytes({ ...item, body: null, shortened: true }) - jsonBytes(null))
+  const body = bodyShortenedToFit(item, budget)
+  return body && { ...item, body: withoutShortenedPaths(body, item.body), shortened: true }
+}
+
+/** A to-do list keeps its shape when it can, so its labels are cut before its entries are lost. */
+function bodyShortenedToFit(
+  item: AgentJournalRenderItem,
+  budget: number
+): AgentJournalItemBody | null {
   let source = item.body
   let invalidTask = false
   // The first wire limit precedes the smaller phone limit.
@@ -131,36 +140,41 @@ export function shortenedAgentJournalItem(
       budget
     )
   }
-  // A shortened target would link to a different file.
+  return body
+}
+
+/** A shortened target would link to a different file. */
+function withoutShortenedPaths(
+  body: AgentJournalItemBody,
+  original: AgentJournalItemBody
+): AgentJournalItemBody {
   if (
-    body?.kind === 'tool-call' &&
-    item.body.kind === 'tool-call' &&
-    isPlainRecord(body.input) &&
-    isPlainRecord(item.body.input)
+    body.kind !== 'tool-call' ||
+    original.kind !== 'tool-call' ||
+    !isPlainRecord(body.input) ||
+    !isPlainRecord(original.input)
   ) {
-    let input: Record<string, unknown> | undefined
-    for (const key of [
-      'file_path',
-      'filePath',
-      'path',
-      'notebook_path',
-      'target_file',
-      'target_directory'
-    ]) {
-      if (typeof body.input[key] === 'string' && body.input[key] !== item.body.input[key]) {
-        input ??= { ...body.input }
-        // Empty paths keep nullish lookup from promoting a different field into a live image read.
-        input[key] = key === 'target_directory' ? undefined : ''
-        if (key !== 'target_directory' && typeof input.target_file === 'string') {
-          input.target_file = ''
-        }
+    return body
+  }
+  let input: Record<string, unknown> | undefined
+  for (const key of [
+    'file_path',
+    'filePath',
+    'path',
+    'notebook_path',
+    'target_file',
+    'target_directory'
+  ]) {
+    if (typeof body.input[key] === 'string' && body.input[key] !== original.input[key]) {
+      input ??= { ...body.input }
+      // Empty paths keep nullish lookup from promoting a different field into a live image read.
+      input[key] = key === 'target_directory' ? undefined : ''
+      if (key !== 'target_directory' && typeof input.target_file === 'string') {
+        input.target_file = ''
       }
     }
-    if (input) {
-      body = { ...body, input, ...savedImagesForShortenedInput(body, input) }
-    }
   }
-  return body === null ? null : { ...item, body, shortened: true }
+  return input ? { ...body, input, ...savedImagesForShortenedInput(body, input) } : body
 }
 
 // Revision objects are immutable, so readers/subscribers may reuse wire forms.

@@ -1,5 +1,5 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { SSH_PROVIDER_UNREGISTERED_REASON } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import {
   isCurrentPtyExit,
   ptyOwnership,
@@ -14,7 +14,8 @@ import { isPtyAlreadyGoneError, delay, verifyPtyStopped } from '../provider/live
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { PtyExits } from '../../../runtime/terminal/lifecycle/pty-exits-contract'
 import type { PtyHostPart } from '../../../runtime/terminal/lifecycle/pty-host-part'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
+import { TERMINAL_HISTORY_NOT_WRITTEN } from '#shared/workspace/lifecycle/workspace-sleep'
 import {
   PtyExitProof,
   PtyRetirementWithoutProof,
@@ -44,7 +45,11 @@ export function publishSyntheticExit(
     return
   }
   if (evidence instanceof PtyRetirementWithoutProof) {
-    deps.runtime?.parts.ptyHost.markPtyLivenessUnverifiable(ptyId, evidence.unverifiableReason)
+    deps.runtime?.parts.ptyHost.markPtyLivenessUnverifiable(
+      ptyId,
+      evidence.unverifiableReason,
+      incarnationId
+    )
   }
   if (
     evidence instanceof PtyExitProof &&
@@ -174,7 +179,11 @@ export function retireRejectedPtyFromRuntimeController(
       'a follow-up stop was issued but its outcome could not be verified'
     )
     if (!ptyOwnership.has(ptyId)) {
-      runtime?.parts.ptyHost.markPtyLivenessUnverifiable(ptyId, unproven.unverifiableReason)
+      runtime?.parts.ptyHost.markPtyLivenessUnverifiable(
+        ptyId,
+        unproven.unverifiableReason,
+        incarnationId
+      )
       return
     }
     publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
@@ -290,6 +299,9 @@ async function stopAndWaitPty(
   } catch (err) {
     if (!isPtyAlreadyGoneError(err)) {
       console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
+      if (errorMessage(err).includes(TERMINAL_HISTORY_NOT_WRITTEN)) {
+        throw err
+      }
       return false
     }
   }

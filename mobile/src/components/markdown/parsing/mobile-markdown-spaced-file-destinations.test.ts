@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import { routeNativeChatHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { mobileMarkdownImageSources } from '../blocks/mobile-markdown-image-placement'
 import { parseMobileMarkdownTree } from './mobile-markdown-tree'
 
@@ -16,6 +16,12 @@ it.each([
 ])('reads the spaced file path %s in chat only', (path) => {
   expect(imagePaths(`![a](${path})`)).toMatchObject([{ kind: 'file', pathText: path }])
   expect(imagePaths(`![a](${path})`, false)).toEqual([])
+})
+
+it('keeps the full Windows image path after a route group in chat', () => {
+  expect(
+    imagePaths(String.raw`![a](C:\My Repo\app\(auth)\login\page\).png "Login")`)
+  ).toMatchObject([{ kind: 'file', pathText: String.raw`C:\My Repo\app\(auth)\login\page).png` }])
 })
 
 it('keeps the Markdown rules for titles and definitions', () => {

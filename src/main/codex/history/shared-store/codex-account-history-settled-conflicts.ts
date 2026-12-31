@@ -8,12 +8,12 @@ import { readEntries } from './codex-account-history-folder-listing'
 import { WRITER_LOCKS } from './codex-thread-writer-locks'
 
 /** Merge folders a shared pass left holding only kept conflicts, so repeat passes skip their walk. */
-export const SETTLED_CONFLICTS_FILE = '.orca-history-settled-conflicts.json'
+const SETTLED_CONFLICTS_FILE = '.orca-history-settled-conflicts.json'
 // The store may drop a conflicting name later (a deleted thread), so look again now and then; the
 // jitter keeps homes settled in one launch from all walking again in one later launch.
 const RECHECK_MS = 7 * 24 * 60 * 60_000
 const RECHECK_JITTER_MS = RECHECK_MS
-export const SETTLED_CONFLICTS_MAX_RECHECK_MS = RECHECK_MS + RECHECK_JITTER_MS
+const SETTLED_CONFLICTS_MAX_RECHECK_MS = RECHECK_MS + RECHECK_JITTER_MS
 
 type SettledConflicts = { version: 1; storeHome: string; recheckAt: number; folders: string[] }
 

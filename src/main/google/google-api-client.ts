@@ -2,9 +2,9 @@
 // fresh (retrying once when Google refuses a token it still thinks is good), and turns Google's
 // errors into one sentence that says what to do. Every Google tool calls through here.
 import type { z } from 'zod'
-import type { GoogleService } from '../../shared/google/google-scopes'
-import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '../../shared/tool-output-limits'
-import { googleApiEnableUrl } from '../../shared/google/google-scopes'
+import type { GoogleService } from '#shared/google/google-scopes'
+import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '#shared/tool-output-limits'
+import { googleApiEnableUrl } from '#shared/google/google-scopes'
 import {
   defaultGoogleTokenDeps,
   googleAccessToken,

@@ -105,10 +105,6 @@ export function buildWslInteractiveLoginShellCommand(): string {
     'elif [ -n "${ORCA_USER_DATA_PATH:-}" ]; then',
     '  _orca_shell_ready_root="${ORCA_USER_DATA_PATH%/}/shell-ready"',
     'fi',
-    // The guest default can be pinned too. Classify it before login profiles change HOME.
-    '_orca_codex_chosen="${ORCA_CODEX_HOME:-}"',
-    'if [ "$_orca_codex_chosen" = "${HOME%/}/.codex" ]; then _orca_codex_chosen=""; fi',
-    'if [ -n "$_orca_codex_chosen" ]; then export ORCA_CODEX_FILE_AUTH=1; else export ORCA_CODEX_FILE_AUTH=0; fi',
     '_orca_ready_pending=""',
     'case ",${ORCA_SHELL_FEATURES:-}," in',
     '  *,ready,*) _orca_ready_pending=1 ;;',
@@ -142,6 +138,9 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '      export ZDOTDIR="${_orca_shell_ready_root}/zsh"',
     // zsh's wrapper does only what is listed, and the host can't know the guest's shell to list it.
     // A pane with neither stays free of OSC 133, as a plain zsh pane is on the host.
+    // Without a chosen account the host passes the guest's own ~/.codex; .zshrc may name another.
+    '      _orca_codex_chosen="${ORCA_CODEX_HOME:-}"',
+    '      if [ "$_orca_codex_chosen" = "${HOME%/}/.codex" ]; then _orca_codex_chosen=""; fi',
     '      if [ -n "${_orca_ready_pending}${_orca_codex_chosen}${ORCA_OPENCODE_CONFIG_DIR:-}${ORCA_OMP_STATUS_EXTENSION:-}" ]; then',
     '        export ORCA_SHELL_FEATURES="overlay,markers${_orca_ready_pending:+,ready}"',
     '        if [ -z "$_orca_codex_chosen" ]; then ORCA_SHELL_FEATURES="$ORCA_SHELL_FEATURES,user-codex-home"; fi',

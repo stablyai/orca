@@ -48,9 +48,22 @@ export function nativeChatSharesPause(
   return pause !== undefined && pause.startedAt === shown.get(below)?.startedAt
 }
 
+type NativeChatPause = {
+  call: NativeChatToolCallBlock
+  startedAt: number
+  /** Its newest thought. */
+  thoughtId?: string
+}
+
 /** The live turn's newest step: the call running now, or none while it is quiet. */
 export type NativeChatLiveStep = {
   call: NativeChatToolCallBlock | undefined
+  delayingCommand?: boolean
+  /** Set while the pause is too short to draw: `call` just ended, after this long. */
+  endedCallSeconds?: number
+  previousPauseStart?: number
+  /** The pause since the turn's last call ended. */
+  pause?: NativeChatPause
   /** This client's time for the step's start. */
   startedAt: number | null
   shownPauses: NativeChatShownPauses
@@ -67,6 +80,24 @@ export const NativeChatLiveStepContext = createContext<NativeChatLiveStep>({
 export const NativeChatShownPausesContext = createContext<NativeChatShownPauses>(new Map())
 
 export const NativeChatTextsAppearingContext = createContext(0)
+type PauseInRun = 'collapsed' | 'opened' | null
+
+/** A live run draws the pause in its own header, so the live line keeps only its room, or the pause's
+ *  thoughts while the run is opened. */
+export const NativeChatPauseInRunContext = createContext<PauseInRun>(null)
+const SetPauseInRunContext = createContext<((inRun: PauseInRun) => void) | null>(null)
+
+export function useNativeChatPauseInRun(inRun: PauseInRun): void {
+  const set = useContext(SetPauseInRunContext)
+  useLayoutEffect(() => {
+    if (!inRun) {
+      return
+    }
+    set?.(inRun)
+    return () => set?.(null)
+  }, [inRun, set])
+}
+
 const CountTextContext = createContext<React.Dispatch<React.SetStateAction<number>> | null>(null)
 
 /** Holds the live line back while a text of the transcript is still appearing on screen. */
@@ -83,12 +114,17 @@ export function useNativeChatTextAppearing(appearing: boolean): void {
 
 export function NativeChatLiveStepScope(props: { step: NativeChatLiveStep; children: ReactNode }) {
   const [textsAppearing, setTextsAppearing] = useState(0)
+  const [pauseInRun, setPauseInRun] = useState<PauseInRun>(null)
   return (
     <NativeChatLiveStepContext value={props.step}>
       <CountTextContext value={setTextsAppearing}>
         <NativeChatTextsAppearingContext value={textsAppearing}>
           <NativeChatShownPausesContext value={props.step.shownPauses}>
-            {props.children}
+            <SetPauseInRunContext value={setPauseInRun}>
+              <NativeChatPauseInRunContext value={pauseInRun}>
+                {props.children}
+              </NativeChatPauseInRunContext>
+            </SetPauseInRunContext>
           </NativeChatShownPausesContext>
         </NativeChatTextsAppearingContext>
       </CountTextContext>
@@ -105,10 +141,47 @@ function StepSeconds({ seconds }: { seconds: number }): React.JSX.Element {
   )
 }
 
+/** Most real pauses are 4-6 seconds, so only a longer one is worth a change on the line. */
+const LONG_PAUSE_SECONDS = 10
+const LONG_CALL_SECONDS = 5
+
+/** What stands after the call a live run names: how long it has run, or how long the agent has since thought. */
+export function NativeChatRunClock({
+  callStartedAt,
+  pause
+}: {
+  callStartedAt: number | null
+  pause: NativeChatPause | undefined
+}): React.JSX.Element | null {
+  const { shownPauses } = useContext(NativeChatLiveStepContext)
+  const startedAt = pause ? pause.startedAt : callStartedAt
+  const seconds = useNativeChatElapsedSeconds(startedAt, startedAt !== null)
+  const { thoughtId } = pause ?? {}
+  useEffect(() => {
+    // The thoughts of one pause are told apart by its start, whether or not its clock came up.
+    if (thoughtId !== undefined && startedAt !== null && !shownPauses.has(thoughtId)) {
+      shownPauses.set(thoughtId, { startedAt })
+    }
+  }, [thoughtId, startedAt, shownPauses])
+  if (!pause) {
+    return startedAt !== null && seconds >= LONG_CALL_SECONDS ? (
+      <StepSeconds seconds={seconds} />
+    ) : null
+  }
+  return seconds >= LONG_PAUSE_SECONDS ? (
+    <span className="relative shrink-0 text-sm tabular-nums text-muted-foreground duration-150 animate-in fade-in-0 motion-reduce:animate-none">
+      <NativeChatThinkingLabel startedAt={pause.startedAt} thoughtId={thoughtId} />
+    </span>
+  ) : null
+}
+
 /** How long the running call has run. */
-export function NativeChatLiveClock(): React.JSX.Element {
-  const { startedAt } = useContext(NativeChatLiveStepContext)
-  return <StepSeconds seconds={useNativeChatElapsedSeconds(startedAt, true)} />
+export function NativeChatLiveClock(): React.JSX.Element | null {
+  const { startedAt, endedCallSeconds } = useContext(NativeChatLiveStepContext)
+  const counted = useNativeChatElapsedSeconds(startedAt, endedCallSeconds === undefined)
+  const seconds = endedCallSeconds ?? counted
+  // Most calls end within a second, where a clock would only flash.
+  return seconds > 0 ? <StepSeconds seconds={seconds} /> : null
 }
 
 /** Beside the thoughts' own entries: what the line showed last, with or without a thought. */

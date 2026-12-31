@@ -14,7 +14,7 @@ import {
 /** Deferred so a fast local round-trip never flashes a spinner. */
 const REOPEN_PENDING_FEEDBACK_DELAY_MS = 200
 
-export function reopenOnServerLabel(t: Translate = translate): string {
+function reopenOnServerLabel(t: Translate = translate): string {
   return t('browser.reopenOnServer.action', 'Open on server')
 }
 
