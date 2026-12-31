@@ -32,6 +32,23 @@ import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
 import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
 
+/** What made Orca refuse the start. An exiting agent's input closes before its exit is seen, which is no
+ *  refusal by Orca. */
+function startRefusalReader(
+  connection: AcpStructuredConnection | undefined,
+  startTimeUnreadable: boolean
+): () => Error | undefined {
+  const lostToExit =
+    startTimeUnreadable &&
+    connection?.exited === true &&
+    connection.lostBeforeExit instanceof AcpAgentInputClosedError
+  return () => (lostToExit ? undefined : connection?.lostBeforeExit)
+}
+
+async function finalStderr(connection: AcpStructuredConnection): Promise<string> {
+  return connection.stderrTailAfterExit?.() ?? connection.stderrTail()
+}
+
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
   children: AcpStructuredChildren,
@@ -168,12 +185,7 @@ export async function startAcpStructuredSession(
       // Wait briefly for process exit so startup failures include final diagnostics.
       await waitForAcpExit(connection, graceMs(), attempt.signal)
     }
-    // An exiting agent's input closes before its exit is seen, which is no refusal by Orca.
-    const lostToExit =
-      startTimeUnreadable &&
-      connection?.exited === true &&
-      connection.lostBeforeExit instanceof AcpAgentInputClosedError
-    const refusal = () => (lostToExit ? undefined : connection?.lostBeforeExit)
+    const refusal = startRefusalReader(connection, startTimeUnreadable)
     // Orca closing the connection first, such as on a sign-in line it cannot read, is the start's
     // cause; the exit its cleanup then causes is not the agent ending unanswered. Capture
     // spontaneous exit before close can classify it as requested.
@@ -197,9 +209,7 @@ export async function startAcpStructuredSession(
     }
     const unanswered = connection && exitedOnItsOwn && !isAgentSessionPreSpawnError(error)
     // Read before the check below: a close can arrive while the last output drains.
-    const stderr = unanswered
-      ? await (connection.stderrTailAfterExit?.() ?? connection.stderrTail())
-      : ''
+    const stderr = unanswered ? await finalStderr(connection) : ''
     if (attempt.signal.aborted) {
       const closed = new Error(`${acpAgentName(deps.spec.agent)} was closed while starting`, {
         cause: error
