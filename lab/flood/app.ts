@@ -1,4 +1,4 @@
-/* oxlint-disable curly, no-unused-vars, prefer-template, typescript/no-explicit-any -- throwaway measuring code, kept equal to the locally checked version */
+/* oxlint-disable curly, max-lines, no-unused-vars, prefer-template, typescript/no-explicit-any -- throwaway measuring code, kept equal to the locally checked version */
 import {
   bindDesktopCapabilityReplyGate,
   installPaneCapabilityReplies
@@ -471,8 +471,9 @@ else
       dirty = true
     })
     while (
-      performance.now() - t < 20000 &&
-      (performance.now() - t - settle < 3000 || wholes.at(-1)?.[1] !== prev)
+      performance.now() - t < (process.env.LINK ? 60000 : 20000) &&
+      (performance.now() - t - settle < (process.env.LINK ? 12000 : 3000) ||
+        wholes.at(-1)?.[1] !== prev)
     ) {
       await sleep(5)
       if (dirty) {

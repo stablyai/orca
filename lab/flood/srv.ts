@@ -59,6 +59,37 @@ const app: net.Socket = await new Promise((r) => {
   const s = net.connect(appPath!, () => r(s))
 })
 app.setNoDelay(true)
+// LINK: bytes per second from server to app, 0 for no limit. Frames wait in line, as in a socket's send buffer.
+const LINK = +(process.env.LINK ?? 0)
+const traffic = { sent: 0, queued: 0, maxQueued: 0 }
+const line: Buffer[] = []
+let freeAt = 0
+const deliverNext = () => {
+  const frame = line[0]!
+  freeAt += (frame.length / LINK) * 1000
+  setTimeout(() => {
+    line.shift()
+    traffic.queued -= frame.length
+    app.write(frame)
+    if (line.length > 0) {
+      deliverNext()
+    }
+  }, freeAt - performance.now())
+}
+const deliver = (frame: Buffer) => {
+  traffic.sent += frame.length
+  if (LINK === 0) {
+    app.write(frame)
+    return
+  }
+  traffic.queued += frame.length
+  traffic.maxQueued = Math.max(traffic.maxQueued, traffic.queued)
+  line.push(frame)
+  if (line.length === 1) {
+    freeAt = Math.max(freeAt, performance.now())
+    deliverNext()
+  }
+}
 const state: any = {
   runtime,
   streams: new Map(),
@@ -73,7 +104,7 @@ const state: any = {
   sendBinary: (b: Uint8Array) => {
     const h = Buffer.alloc(4)
     h.writeUInt32LE(b.byteLength)
-    app.write(Buffer.concat([h, b]))
+    deliver(Buffer.concat([h, b]))
     return true
   }
 }
@@ -167,6 +198,7 @@ function finish() {
   process.stdout.write(
     JSON.stringify({
       ...stat,
+      ...traffic,
       worst: Math.round(stat.worst),
       cpu: Math.round((c.user + c.system) / 1000),
       rss: Math.round(process.memoryUsage().rss / 1e6)

@@ -5,6 +5,13 @@ import sys
 if sys.argv[1] == "trial":
     known = [("reveal", r, 1000, t) for r in (1, 6, 15, 60) for t in ("node", "bun")] + [("visible", 15, 1000, "node"), ("reveal", 6, 300, "node")]
     groups = [known, known]
+elif sys.argv[1] == "cost":
+    # Three builds. The known rows, a link of 1 Mbit/s, and fast floods, whose pictures follow each other.
+    known = [("reveal", r, 1000, t) for r in (1, 6, 15, 60) for t in ("node", "bun")] + [("visible", 15, 1000, "node"), ("reveal", 6, 300, "node")]
+    slow = [[(s, r, d, t, 125000) for s in ("reveal", "visible") for r in (1, 6)] for d, t in ((50, "node"), (1000, "node"))]
+    fast = [[(s, r, d, t) for s in ("visible", "reveal") for r in (15, 60) for t in ("node", "bun")] for d in (50, 300)]
+    fast.append([("visible", r, 1000, t) for r in (1, 6, 15, 60) for t in ("node", "bun")])
+    groups = [known, *slow, *fast]
 else:
     groups = [[(s, r, d, t) for d in (50, 300, 1000) for t in ("node", "bun")] for s in ("visible", "reveal") for r in (1, 6, 15, 60)]
 if len(sys.argv) > 2:

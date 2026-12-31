@@ -61,6 +61,8 @@ try {
       pictures: s.pictures,
       cpu: s.cpu,
       srvWorst: s.worst,
+      sentKB: Math.round(s.sent / 1000),
+      maxQueuedKB: Math.round(s.maxQueued / 1000),
       ...a,
       right: a.endLine === last,
       completeMs: a.wholes.find(([, w]) => w === last)?.[0] ?? null

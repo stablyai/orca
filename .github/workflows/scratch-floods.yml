@@ -27,7 +27,7 @@ jobs:
         matrix: { group: '${{ fromJSON(needs.plan.outputs.groups) }}' }
       }
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       {
         ORCA_BACKGROUND_LAUNCH: '1',
@@ -45,10 +45,11 @@ jobs:
         run: |
           set -euo pipefail
           export TREES="$RUNNER_TEMP/trees"; mkdir "$RUNNER_TEMP/out"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"
-          bash lab/seeds/trees.sh "$(jq -r .main lab/plan.json)" "$(jq -r .ours lab/plan.json)" | tee "$RUNNER_TEMP/out/trees.txt"
+          bash lab/seeds/trees.sh "$(jq -r .main lab/plan.json)" "$(jq -r .ours lab/plan.json)" "$(jq -r ".fix // empty" lab/plan.json)" | tee "$RUNNER_TEMP/out/trees.txt"
           export MODULES_TREE="$TREES/ours"; echo "MODULES_TREE=$MODULES_TREE" >> "$GITHUB_ENV"; bun="$GITHUB_WORKSPACE/node_modules/bun/bin/bun.exe"; "$bun" --version; echo "BUN_EXE=$bun" >> "$GITHUB_ENV"
           cd lab/flood; ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
           node build.mjs "$TREES/ours" finalg; node build.mjs "$TREES/main" mainfg
+          names="finalg mainfg"; if [ -d "$TREES/fix" ]; then node build.mjs "$TREES/fix" fixg; names="finalg fixg mainfg"; fi; echo "NAMES=$names" >> "$GITHUB_ENV"
           sha256sum app-*.cjs srv-*.mjs one.mjs judge6.py | tee "$RUNNER_TEMP/out/builds.txt"; [ "$(sha256sum app-finalg.cjs srv-finalg.mjs app-mainfg.cjs srv-mainfg.mjs | cut -d' ' -f1 | sort -u | wc -l)" = 4 ]
           nproc; free -m
       - name: Floods, both sides in turn
@@ -56,7 +57,8 @@ jobs:
           set -euo pipefail
           python3 lab/flood/groups.py "$SET" "$GROUP" | tee "$OUT/rows-$GROUP.txt"
           bash lab/flood/rows.sh "$OUT/flood-$GROUP.out" "$OUT/rows-$GROUP.txt" > /dev/null
-          [ "$(grep -vc '"fail"' "$OUT/flood-$GROUP.out")" = "$(($(wc -l < "$OUT/rows-$GROUP.txt") * 10))" ]
+          [ "$(grep -vc '"fail"' "$OUT/flood-$GROUP.out")" = "$(($(wc -l < "$OUT/rows-$GROUP.txt") * 5 * $(wc -w <<< "$NAMES")))" ]
+          if [ "$SET" = cost ]; then python3 lab/flood/cost.py "$OUT/flood-$GROUP.out" | tee "$OUT/cost-$GROUP.txt"; fi
           python3 lab/flood/judge6.py "$OUT/flood-$GROUP.out" | tee "$OUT/judged-$GROUP.txt"
       - if: always()
         uses: actions/upload-artifact@v7

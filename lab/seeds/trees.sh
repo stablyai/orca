@@ -9,12 +9,13 @@ git -C "$root" worktree add -q --detach "$TREES/ours" "$2"
 cmp "$TREES/main/pnpm-lock.yaml" "$TREES/ours/pnpm-lock.yaml"
 cmp "$root/pnpm-lock.yaml" "$TREES/ours/pnpm-lock.yaml"
 # newapp: our app over main's server. oldapp: main's app over our server.
+if [ -n "${3:-}" ]; then git -C "$root" fetch -q --depth=1 origin "$3"; git -C "$root" worktree add -q --detach "$TREES/fix" "$3"; cmp "$root/pnpm-lock.yaml" "$TREES/fix/pnpm-lock.yaml"; fi
 for mixed in newapp oldapp; do git -C "$root" worktree add -q --detach "$TREES/$mixed" "$1"; done
 git -C "$TREES/newapp" checkout -q "$2" -- src/renderer src/shared
 git -C "$TREES/oldapp" checkout -q "$2" -- src/main src/shared
 cd "$root"
 find . -path ./node_modules -prune -o -path ./mobile -prune -o -name node_modules -print -prune > "$TREES/packages"
-for tree in main ours newapp oldapp; do
+for tree in main ours newapp oldapp ${3:+fix}; do
   ln -s "$root/node_modules" "$TREES/$tree/node_modules"
   while read -r package; do
     if [ -d "$TREES/$tree/$(dirname "$package")" ]; then ln -s "$root/$package" "$TREES/$tree/$package"; fi
