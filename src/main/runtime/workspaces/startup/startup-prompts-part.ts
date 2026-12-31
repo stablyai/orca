@@ -173,7 +173,7 @@ function createDraftResolutions({ window, records, events, tabs }: StartupPrompt
       tabs.storeMobileSessionSnapshot(worktreeId, snapshot),
     scheduleMobileSnapshot: (worktreeId) => tabs.sessionTabsPublication.schedule(worktreeId),
     notifyResolved: (owner, resolution, event) => {
-      window.notifier?.nativeChatLaunchDraftResolved?.(owner.tabId, resolution, owner.worktreeId)
+      window.notifier?.nativeChatLaunchDraftResolved(owner.tabId, resolution, owner.worktreeId)
       events.emitClientEvent(event)
     }
   })

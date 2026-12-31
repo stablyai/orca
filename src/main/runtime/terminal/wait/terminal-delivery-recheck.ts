@@ -9,7 +9,7 @@ import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
 
-export type TerminalDeliveryRecheckHost = {
+type TerminalDeliveryRecheckHost = {
   readTextOutputAt(ptyId: string): number | null | undefined
   readOutputClockAt(ptyId: string): number | null
   subscribeToData(ptyId: string, listener: () => void): () => void

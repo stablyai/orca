@@ -148,6 +148,7 @@ async function setup() {
   const forwarded: { inc: string | null; ch: string }[] = []
   const forwarder = createBackendCoreIpcForwarder(
     {
+      readRuntimeControl: (method, params, signal) => backend.mainRpc.call(method, params, signal),
       callRuntimeControl: (method, params, signal) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Forwarder passes `{ channel }` to callRuntimeControl.
         forwarded.push({ inc, ch: (params as { channel?: string }).channel ?? '' })
@@ -306,7 +307,7 @@ it('keeps a refused paired host quiet when a focus re-check fails with backend_u
   const seen: unknown[] = []
   const reads = [
     () => Promise.resolve({ refusedWslDistro: 'orca-qa' }),
-    () => Promise.reject(new Error('backend_unavailable: disconnected')),
+    () => Promise.reject(new Error('Orca backend disconnected. Try again after it reconnects.')),
     () => Promise.resolve({ value: 'ok' })
   ]
   const stop = watchRefusedWslRead<{ refusedWslDistro?: string; value?: string }>({

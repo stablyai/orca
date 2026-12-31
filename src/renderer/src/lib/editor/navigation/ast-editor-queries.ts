@@ -7,12 +7,12 @@ import {
 } from './tree-sitter-document-queries'
 import { nodeToSite, withParsedTree, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
-export type DocumentHighlightSite = SymbolDefinitionSite & {
+type DocumentHighlightSite = SymbolDefinitionSite & {
   /** True when the occurrence is a declaration site (`Write` highlight), false for reads/usages. */
   isDeclaration: boolean
 }
 
-export type LinkedTagRanges = {
+type LinkedTagRanges = {
   open: SymbolDefinitionSite
   close: SymbolDefinitionSite
 }

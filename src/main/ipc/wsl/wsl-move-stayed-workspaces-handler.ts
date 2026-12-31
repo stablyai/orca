@@ -6,7 +6,7 @@ import {
 } from '#shared/wsl-move/wsl-move-stayed-workspace'
 import type { WslMoveRegistrar, WslMoveWindows } from './wsl-move-windows'
 
-export const WSL_MOVE_LIST_STAYED_WORKSPACES_CHANNEL = 'wslMove:listStayedWorkspaces'
+const WSL_MOVE_LIST_STAYED_WORKSPACES_CHANNEL = 'wslMove:listStayedWorkspaces'
 
 const noted = new Map<string, WslMoveStayedWorkspace>()
 

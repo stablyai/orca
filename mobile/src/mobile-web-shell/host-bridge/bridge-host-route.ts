@@ -11,6 +11,7 @@ import {
   ZERO_SAFE_AREA_INSETS,
   type BridgeSafeAreaInsets
 } from '../bridge/page-geometry/bridge-safe-area-insets'
+import type { BridgeKeyboardMove } from '../bridge/page-geometry/bridge-keyboard-inset'
 import {
   sameFoldDivision,
   type BridgeFoldDivision
@@ -29,7 +30,11 @@ export type BridgeHostRoute = {
   // Hold changed insets even when posting fails so the next ready carries them.
   readonly publishSafeAreaInsets: (next: BridgeSafeAreaInsets, deliverable: boolean) => void
   readonly keyboardInset: () => number
-  readonly publishKeyboardInset: (next: number, deliverable: boolean) => void
+  readonly publishKeyboardInset: (
+    next: number,
+    motion: { motionMs?: number; move?: BridgeKeyboardMove },
+    deliverable: boolean
+  ) => void
   /** The fold the next `init` carries; null when none splits the page. */
   readonly pageGeometry: () => BridgePageGeometry
   readonly publishPageGeometry: (next: BridgePageGeometry, deliverable: boolean) => void
@@ -42,8 +47,22 @@ export type BridgeHostRoute = {
   readonly publishTerminalKeyRail: (next: BridgeTerminalKeyRail, deliverable: boolean) => void
   readonly colorScheme: () => BridgeColorScheme
   readonly publishColorScheme: (next: BridgeColorScheme, deliverable: boolean) => void
+  readonly publishFontScale: (next: number, deliverable: boolean) => void
   readonly uiLocale: () => BridgeUiLocale | undefined
   readonly publishUiLocale: (next: BridgeUiLocale, deliverable: boolean) => void
+  /** What `init` says of the view the page is shown in. */
+  readonly shown: () => {
+    safeAreaInsets: BridgeSafeAreaInsets
+    keyboardInset: number
+    keyboardMotionMs: number | undefined
+    keyboardMove: BridgeKeyboardMove | undefined
+    pageGeometry: BridgePageGeometry
+    foldDivision: BridgeFoldDivision | null
+    terminalKeyRail: BridgeTerminalKeyRail
+    colorScheme: BridgeColorScheme
+    fontScale: number
+    uiLocale: BridgeUiLocale | undefined
+  }
 }
 
 // Parse against the page’s route schema before init; interpolated host ids with query/hash/whitespace/dot segments could otherwise leave a blank page asking forever.
@@ -59,19 +78,37 @@ export function createBridgeHostRoute(args: {
   foldDivision?: BridgeFoldDivision | null
   terminalKeyRail?: BridgeTerminalKeyRail
   colorScheme?: BridgeColorScheme
+  fontScale?: number
   uiLocale?: BridgeUiLocale
 }): BridgeHostRoute {
   const parsed = BridgeInitRouteSchema.safeParse(args.opened)
   let route = parsed.success && !args.refused ? parsed.data : null
   let insets = args.safeAreaInsets ?? ZERO_SAFE_AREA_INSETS
   let keyboard = args.keyboardInset ?? 0
+  let keyboardMovesUntil: number | undefined
+  let keyboardMove: BridgeKeyboardMove | undefined
   let geometry = args.pageGeometry ?? EMPTY_PAGE_GEOMETRY
   let fold = args.foldDivision ?? null
   let rail = args.terminalKeyRail ?? []
   let scheme = args.colorScheme ?? 'dark'
+  let fontScale = args.fontScale ?? 1
   let uiLocale = args.uiLocale
   return {
     current: () => route,
+    shown: () => ({
+      safeAreaInsets: insets,
+      keyboardInset: keyboard,
+      // What is left of it, so an init sent after the keyboard has stopped moves nothing.
+      keyboardMotionMs:
+        keyboardMovesUntil === undefined ? undefined : Math.max(0, keyboardMovesUntil - Date.now()),
+      keyboardMove,
+      pageGeometry: geometry,
+      foldDivision: fold,
+      terminalKeyRail: rail,
+      colorScheme: scheme,
+      fontScale,
+      uiLocale
+    }),
     openIssue: () => (parsed.success ? 'unknown' : (parsed.error.issues[0]?.message ?? 'unknown')),
     publish: (next, deliverable) => {
       const update = readBridgeRouteUpdate({ held: route, next, deliverable })
@@ -95,7 +132,10 @@ export function createBridgeHostRoute(args: {
       }
     },
     keyboardInset: () => keyboard,
-    publishKeyboardInset: (next, deliverable) => {
+    publishKeyboardInset: (next, { motionMs, move }, deliverable) => {
+      // Kept for a height already known too: a host built with the keyboard up starts from the height alone.
+      keyboardMovesUntil = motionMs === undefined ? undefined : Date.now() + motionMs
+      keyboardMove = move
       if (keyboard === next) {
         return
       }
@@ -140,6 +180,15 @@ export function createBridgeHostRoute(args: {
         return
       }
       scheme = next
+      if (deliverable) {
+        args.sendInit()
+      }
+    },
+    publishFontScale: (next, deliverable) => {
+      if (fontScale === next) {
+        return
+      }
+      fontScale = next
       if (deliverable) {
         args.sendInit()
       }

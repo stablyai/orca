@@ -10,6 +10,7 @@ import {
   OrcaAccountSignInWaitParams,
   OrcaAccountUnsubscribeParams
 } from '#shared/rpc-contract/orca-account-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Per-process counter: same-millisecond subscriptions must not evict each other's cleanup.
 let subscriptionSeq = 0
@@ -37,7 +38,7 @@ export const ORCA_ACCOUNT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
-    handler: async () => (await server()).status()
+    handler: async (): Promise<RpcResultByMethod['orcaAccount.status']> => (await server()).status()
   }),
   defineMethod({
     name: 'orcaAccount.signIn.start',
@@ -46,7 +47,10 @@ export const ORCA_ACCOUNT_METHODS = [
     // A phone signs in the host it names; that needs the same power as running commands there.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: OrcaAccountSignInStartParams,
-    handler: async ({ switchAccount, approveInBrowser }, ctx) =>
+    handler: async (
+      { switchAccount, approveInBrowser },
+      ctx
+    ): Promise<RpcResultByMethod['orcaAccount.signIn.start']> =>
       (await server()).startSignIn(flowOwner(ctx), switchAccount ? 'switch-account' : 'sign-in', {
         approveInBrowser
       })
@@ -57,7 +61,10 @@ export const ORCA_ACCOUNT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: OrcaAccountSignInWaitParams,
-    handler: async ({ flowId, afterRevision }, ctx) =>
+    handler: async (
+      { flowId, afterRevision },
+      ctx
+    ): Promise<RpcResultByMethod['orcaAccount.signIn.wait']> =>
       (await server()).waitSignIn(flowOwner(ctx), flowId, afterRevision, ctx.signal)
   }),
   defineMethod({
@@ -75,7 +82,8 @@ export const ORCA_ACCOUNT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: OrcaAccountSignInFlowParams,
-    handler: async ({ flowId }, ctx) => (await server()).cancelSignIn(flowOwner(ctx), flowId)
+    handler: async ({ flowId }, ctx): Promise<RpcResultByMethod['orcaAccount.signIn.cancel']> =>
+      (await server()).cancelSignIn(flowOwner(ctx), flowId)
   }),
   defineMethod({
     name: 'orcaAccount.selectOrg',
@@ -83,7 +91,8 @@ export const ORCA_ACCOUNT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: OrcaAccountSelectOrgParams,
-    handler: async ({ orgId }) => (await server()).selectOrg(orgId)
+    handler: async ({ orgId }): Promise<RpcResultByMethod['orcaAccount.selectOrg']> =>
+      (await server()).selectOrg(orgId)
   }),
   defineMethod({
     name: 'orcaAccount.signOut',
@@ -91,7 +100,8 @@ export const ORCA_ACCOUNT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
-    handler: async () => (await server()).signOut()
+    handler: async (): Promise<RpcResultByMethod['orcaAccount.signOut']> =>
+      (await server()).signOut()
   }),
   defineStreamingMethod({
     name: 'orcaAccount.subscribe',
@@ -104,7 +114,7 @@ export const ORCA_ACCOUNT_METHODS = [
       await new Promise<void>((resolve) => {
         const unsubscribe = account.onChanged((status) => emit({ type: 'status', status }))
         const subscriptionId = `orca-account-${connectionId ?? 'inproc'}-${++subscriptionSeq}`
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           subscriptionId,
           () => {
             unsubscribe()
@@ -124,7 +134,7 @@ export const ORCA_ACCOUNT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: OrcaAccountUnsubscribeParams,
     handler: async ({ subscriptionId }, { runtime }) => {
-      runtime.cleanupSubscription(subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(subscriptionId)
       return { unsubscribed: true }
     }
   })

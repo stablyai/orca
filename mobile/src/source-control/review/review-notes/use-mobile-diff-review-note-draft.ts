@@ -1,7 +1,8 @@
 import { useCallback, useState, type SetStateAction } from 'react'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { useDurableDraftField } from '../../../drafts/durable-draft-fields'
 import type { ReviewSheet, ReviewSheetIntents } from '../diff-actions/mobile-diff-review-sheets'
+import type { ComposerState } from '../diff-state/mobile-diff-review-screen-model'
 
 type NoteDraftInput = {
   // Where the new note waits through leaving the review and the app being killed.
@@ -11,7 +12,7 @@ type NoteDraftInput = {
 
 type NewNoteSheet =
   | Extract<ReviewSheet, { kind: 'range' }>
-  | { kind: 'composer'; composer: { mode: 'create'; lineNumber: number } }
+  | { kind: 'composer'; composer: Extract<ComposerState, { mode: 'create' }> }
 
 /** The review's unsaved new note: kept across Cancel, reopen and picking other lines, cleared only once saved. */
 export function useMobileDiffReviewNoteDraft({ draftKey, openSheet }: NoteDraftInput) {

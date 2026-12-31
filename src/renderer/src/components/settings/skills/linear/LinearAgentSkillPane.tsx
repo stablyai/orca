@@ -16,7 +16,7 @@ import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-
 import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
-import { normalizeVisibleTaskProviders } from '../../../../../../shared/work-items/task-providers'
+import { normalizeVisibleTaskProviders } from '#shared/work-items/task-providers'
 import {
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration

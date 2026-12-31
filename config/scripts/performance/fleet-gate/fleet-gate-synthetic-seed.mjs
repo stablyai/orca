@@ -6,7 +6,7 @@ import { lockCacheEntry } from './fleet-gate-cache-lock.mjs'
 import { copyProfile } from './fleet-gate-copies.mjs'
 
 export const SEED_SHAPE = { worktrees: 1_800, folders: 100, chats: 1_800, terminals: 200 }
-const SEED_FORMAT = 2
+const SEED_FORMAT = 3
 
 function git(cwd, args) {
   execFileSync('git', args, { cwd, stdio: 'ignore' })
@@ -81,6 +81,17 @@ export function completedOnboardingProfile() {
     },
     onboarding: { flowVersion: 2, closedAt: 1, outcome: 'completed', lastCompletedStep: 3 },
     ui: {
+      featureTipsSeenIds: [
+        'chat-ui-here',
+        'chat-ui-here-rollout-v1',
+        'chat-ui-here-v2',
+        'bots-teammate',
+        'agent-session-search',
+        'orca-cli',
+        'cmd-j-palette',
+        'voice-dictation'
+      ],
+      worktreeCardsIntroNoticeSeen: true,
       contextualToursSeenIds: [
         'workspace-board',
         'browser',
@@ -88,8 +99,7 @@ export function completedOnboardingProfile() {
         'automations',
         'workspace-creation'
       ],
-      contextualToursAutoEligible: false,
-      projectOrderManualDefaultNoticeDismissed: true
+      contextualToursAutoEligible: false
     }
   }
 }

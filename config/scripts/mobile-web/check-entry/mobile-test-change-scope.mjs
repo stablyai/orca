@@ -19,6 +19,7 @@ const DESKTOP_SUITE_PREFIXES = [
   'src/main/runtime/rpc/',
   'src/main/runtime/agent-session/ownership/agent-session-',
   'src/main/runtime/agent-session/records/agent-session-',
+  'src/main/runtime/agent-session/records/recovery/agent-session-',
   'src/main/native-chat/agent-session-wire/'
 ]
 

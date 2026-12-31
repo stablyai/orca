@@ -26,6 +26,10 @@ import {
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import type { MobileNativeChatSendOutcome } from '../delivery/mobile-native-chat-send'
 import { useMobileStructuredNativeChatSendBridge } from '../delivery/use-mobile-structured-native-chat-send-bridge'
+import { seedLauncherChatDraft } from '../../../../new-workspace/creation/seed-launcher-chat-draft'
+import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
+import { seedMobileCreatedChatDraft } from './mobile-created-chat-draft'
+import { readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
 import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
@@ -34,7 +38,37 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
   return { default: createInMemoryAsyncStorage() }
 })
 
+vi.mock('../../../../device-store/device-store', () => ({
+  processDeviceStore: () => ({
+    read: async () => ({ status: 'ok', values: [null] })
+  })
+}))
+
 const chat = 'host\0workspace\0tab'
+
+it('keeps launcher prompts on their own desktop when workspace and tab IDs match', async () => {
+  expect(await seedMobileCreatedChatDraft('host-a', 'shared', 'tab', 'first')).toBe(true)
+  expect(await seedMobileCreatedChatDraft('host-b', 'shared', 'tab', 'second')).toBe(true)
+
+  expect((await readLegacySlot('orca:terminalDrafts:host-a:shared')).get('tab')?.text).toBe('first')
+  expect((await readLegacySlot('orca:terminalDrafts:host-b:shared')).get('tab')?.text).toBe(
+    'second'
+  )
+})
+
+it('does not restore a consumed handoff when the native launcher opens another chat', async () => {
+  const key = 'orca:terminalDrafts:desktop:project'
+  expect(await seedLauncherChatDraft('desktop', 'project', 'first', 'old')).toBe(true)
+  // The session has read the first handoff and will clear the slot once it commits.
+  expect(await seedLauncherChatDraft('desktop', 'project', 'second', 'new')).toBe(false)
+  expect((await readLegacySlot(key)).get('first')?.text).toBe('old')
+  await persistMirroredReadBack(key, null)
+  expect(await seedLauncherChatDraft('desktop', 'project', 'second', 'new')).toBe(true)
+  expect(await seedLauncherChatDraft('desktop', 'project', 'second', 'overwrite')).toBe(false)
+  const saved = await readLegacySlot(key)
+  expect(saved.has('first')).toBe(false)
+  expect(saved.get('second')?.text).toBe('new')
+})
 
 it('never mixes an answer with the words the chat holds', () => {
   const closeUntouched = answerInMobileNativeChatBox(chat, 'first')
@@ -134,7 +168,7 @@ it('reserves a full pending photo batch only in its own composer until delivery 
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(chat)).toBe(0)
   returnMobileNativeChatDraftAttachments(draftDestination, images, [])
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
-  settleMobileNativeChatInFlightSend(id, 'kept')
+  settleMobileNativeChatInFlightSend(id)
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
   updateMobileNativeChatDraftInputs(draftDestination, (draft) => ({ ...draft, images: [] }))
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(0)

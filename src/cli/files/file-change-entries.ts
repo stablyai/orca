@@ -56,7 +56,11 @@ export async function readFileChanges(client: RuntimeClient, selector: string) {
       includeUpstreamStatus: false,
       wakeWslDistro: true
     })
-    return { status, worktree: selector }
+    // A checkout missing its .git fails the same way, but only a plain folder's row has no HEAD.
+    const isPlainFolder =
+      !row.head && /^fatal: not a git repository \(or any /im.test(status.result.readError ?? '')
+    const readError = isPlainFolder ? undefined : status.result.readError
+    return { status, worktree: selector, readError }
   }
   if (isRemoteExecutionHostId(row.hostId)) {
     throw new RuntimeClientError(

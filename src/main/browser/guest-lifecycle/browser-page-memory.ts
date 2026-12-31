@@ -10,6 +10,7 @@ import { BrowserError } from '../browser-error'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
 import { readBrowserGuestDiscardProtection } from './manager/registration/browser-guest-discard-protection'
+import { isBrowserDocumentUsable, untilLoadedOrUsable } from './browser-guest-document'
 import { waitForBrowserGuestLoad } from './browser-guest-load'
 import {
   claims,
@@ -254,7 +255,8 @@ export async function waitForBrowserPageReady(
   const load = guestLoads.get(guest)
   if (load) {
     try {
-      await load
+      // The end of its load tells whether a page was restored, so commands wait for that.
+      await (page?.history ? load : untilLoadedOrUsable(guest, load))
     } catch (error) {
       if (!recoverFromLoadError) {
         throw error
@@ -265,7 +267,7 @@ export async function waitForBrowserPageReady(
       'browser_navigation_failed',
       'The browser page could not be restored. Try reloading it.'
     )
-  } else if (guest.isLoadingMainFrame()) {
-    await waitForBrowserGuestLoad(guest)
+  } else if (guest.isLoadingMainFrame() && !isBrowserDocumentUsable(guest)) {
+    await untilLoadedOrUsable(guest, waitForBrowserGuestLoad(guest))
   }
 }

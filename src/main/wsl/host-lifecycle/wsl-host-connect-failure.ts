@@ -4,7 +4,7 @@ import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-un
 import {
   WslDistroNotRunningError,
   WslOrcadLaunchDeferredError
-} from '../orcad/wsl-orcad-connection-errors'
+} from '../orcad/connection/wsl-orcad-connection-errors'
 import {
   OrcadManagedIdentityError,
   OrcadManagedPairingRejectedError

@@ -28,6 +28,7 @@ const host = vi.hoisted((): { exec: string[]; log: string } => ({ exec: [], log:
 vi.mock('../install/orcad-remote-runtime-control', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeControl>()),
   execOrcadRemote: async () => host.exec.shift() ?? 'UNKNOWN',
+  readOrcadRemote: async () => host.exec.shift() ?? 'UNKNOWN',
   // The launched orcad exits before readiness, as one refused the instance lock does.
   launchOrcadAndAwaitReadiness: async () => ({ state: 'pending' })
 }))

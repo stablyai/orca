@@ -7,7 +7,6 @@ import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import { getEditorFileTabModeIcon } from '../editor-tabs/editor-file-tab-mode-icon'
 import { TerminalTabLeadingIcon } from '../terminal-tabs/TerminalTabLeadingIcon'
 import type { TerminalTabActivityStatus } from '../terminal-tabs/terminal-tab-activity-status'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
@@ -15,12 +14,13 @@ import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 export type TabLeadingIconSpec =
   | {
       kind: 'terminal'
-      agent: TerminalAgent | null
+      agent: string | null
       activityStatus: TerminalTabActivityStatus
       shell?: TerminalTab['shellOverride']
       showUnreadActivity: boolean
       progress?: number
       identity?: React.ReactNode
+      executionHostId?: string
     }
   | {
       kind: 'browser'
@@ -74,6 +74,7 @@ export function TabLeadingIcon({
         isActive={isActive}
         progress={spec.progress}
         identity={spec.identity}
+        executionHostId={spec.executionHostId}
       />
     )
   }

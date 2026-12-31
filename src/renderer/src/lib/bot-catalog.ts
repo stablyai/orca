@@ -25,6 +25,7 @@ import {
   readBotItemsNeedingOwner,
   readBotWaits,
   readBotPairedServerAsk,
+  readBotTeamsEvents,
   readBotWebhooks,
   readBotWorkIntros,
   readBotWorkSaves,
@@ -32,10 +33,12 @@ import {
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
+  readBotsListedOrPending,
   readHasBot,
   readHasSyncedBot,
   readBotHostIds,
   readBotRoster,
+  readPausedBots,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
@@ -104,6 +107,8 @@ export function useBots(
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
+export const usePausedBots = (): readonly Bot[] => useCatalogRead(readPausedBots)
+
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
 
@@ -131,6 +136,15 @@ export function useHasSyncedConnectorBot(enabled: boolean): boolean {
 export function useHasListedBot(enabled: boolean): boolean {
   const read = enabled ? readHasAnyBot : readFalse
   return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
+}
+
+/** `readBotsListedOrPending`, kept current. Passive: starts no listing itself. */
+export function useBotsListedOrPending(): boolean {
+  return useSyncExternalStore(
+    subscribeToBotChanges,
+    readBotsListedOrPending,
+    readBotsListedOrPending
+  )
 }
 
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder
@@ -257,6 +271,13 @@ export function useBotWebhooks(hostId: ExecutionHostId | null): boolean | undefi
   return useCatalogRead((): boolean | undefined => (hostId ? readBotWebhooks(hostId) : undefined))
 }
 
+/** Whether the host's Orca Cloud sends events of Teams; undefined while that isn't known, or for no host. */
+export function useBotTeamsEvents(hostId: ExecutionHostId | null): boolean | undefined {
+  return useCatalogRead((): boolean | undefined =>
+    hostId ? readBotTeamsEvents(hostId) : undefined
+  )
+}
+
 /** Whether the host must sign in to Orca again before its bots hear anything; re-read on its bots change. */
 export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
   return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
@@ -342,7 +363,8 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
-      ...(updates.questions !== undefined && { questions: before?.questions })
+      ...(updates.questions !== undefined && { questions: before?.questions }),
+      ...(updates.paused !== undefined && before && { paused: before.paused })
     }
     publish(
       readHostBots(hostId).map((entry) =>

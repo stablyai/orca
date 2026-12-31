@@ -1,4 +1,4 @@
-import { AGENT_HOOK_CURL_CONFIG_FILE_NAME } from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
+import { AGENT_HOOK_CURL_CONFIG_FILE_NAME } from '#shared/agent-hook-listener/transport/endpoint-publication'
 
 // Older curl needs C numeric parsing; keep the parent script's UTF-8 locale unchanged.
 export function posixCurlCommand(curlCommand = 'curl'): string {
@@ -35,7 +35,7 @@ export function resolveCurlFdLine(indent: string): string {
   return `${indent}orca_curl_fd=/dev/fd/3; [ -d /dev/fd ] || orca_curl_fd=/proc/self/fd/3`
 }
 
-export type PosixFormHookPostOptions = {
+type PosixFormHookPostOptions = {
   pathname: string
   includeLaunchToken?: boolean
   dataUrlencodeFields: readonly string[]

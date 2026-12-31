@@ -1,3 +1,4 @@
+import { setUnreadableRecord } from './agent-session-store-state'
 import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { isDeepStrictEqual } from 'node:util'
 import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
@@ -26,10 +27,20 @@ export function applyAgentSessionStoreCacheRows(
 ): void {
   for (const [id, json] of writes.records.upsert) {
     const saved: unknown = JSON.parse(json)
-    if (!isReadableAgentSessionStoreRecord(id, saved)) {
-      throw new Error('the writer returned an unreadable record')
+    let past = draft.records.get(id)?.pastConversations
+    if (writes.move === id) {
+      past ??= draft.unreadableRecords.get(id)?.conversation?.pastConversations
+      draft.unreadableRecords = new Map(draft.unreadableRecords)
+      draft.unreadableRecords.delete(id)
     }
-    const past = draft.records.get(id)?.pastConversations
+    if (!isReadableAgentSessionStoreRecord(id, saved)) {
+      if (writes.move !== id) {
+        throw new Error('the writer returned an unreadable record')
+      }
+      draft.records.delete(id)
+      setUnreadableRecord(draft, id, saved, past)
+      continue
+    }
     draft.records.set(id, {
       ...decodePersistedAgentSessionRecord(saved).record,
       ...(past ? { pastConversations: past } : {})
@@ -40,6 +51,10 @@ export function applyAgentSessionStoreCacheRows(
   }
   for (const id of writes.records.remove) {
     draft.records.delete(id)
+    if (draft.unreadableRecords.has(id)) {
+      draft.unreadableRecords = new Map(draft.unreadableRecords)
+      draft.unreadableRecords.delete(id)
+    }
   }
   for (const [key, json] of writes.operations.upsert) {
     const saved: unknown = JSON.parse(json)
@@ -80,7 +95,7 @@ export function applyAgentSessionStoreCacheRows(
   }
 }
 
-/** Unreadable rows are derived at load and never written, so the draft shares them. */
+/** Only moves and their deletion replace the shared map of unreadable rows. */
 export function copyAgentSessionStoreCache(state: AgentSessionStoreState): AgentSessionStoreState {
   return {
     ...state,
@@ -139,6 +154,13 @@ export function prepareAgentSessionStoreCachePatch(
       next.operations.set(key, prior)
     }
   }
+  if (before.unreadableRecords !== next.unreadableRecords) {
+    // A move or delete is a standalone command, including when only an observed row changed.
+    if (acknowledgements.length !== 1) {
+      throw new Error('unexpected grouped move')
+    }
+    return { before, next, writes: acknowledgements[0] }
+  }
   return { before, next, writes: agentSessionStoreRowChanges(before, next) }
 }
 
@@ -147,8 +169,14 @@ export function adoptAgentSessionStoreCachePatch(
   next: AgentSessionStoreState,
   writes: AgentSessionStoreRowWrites
 ): void {
+  published.unreadableRecords = next.unreadableRecords
   for (const [id] of writes.records.upsert) {
-    published.records.set(id, next.records.get(id)!)
+    const row = next.records.get(id)
+    if (row) {
+      published.records.set(id, row)
+    } else {
+      published.records.delete(id)
+    }
   }
   for (const id of writes.records.remove) {
     published.records.delete(id)

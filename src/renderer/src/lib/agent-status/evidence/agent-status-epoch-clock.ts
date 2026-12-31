@@ -1,5 +1,5 @@
 // Sample during render once per freshness epoch so consumers agree and expiry paints immediately without another state update.
-export function createAgentStatusEpochClock(
+function createAgentStatusEpochClock(
   // Call through Date.now so later-installed fake timers replace the clock.
   readNow: () => number = () => Date.now()
 ): (agentStatusEpoch: number) => number {

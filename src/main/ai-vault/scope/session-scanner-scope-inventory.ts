@@ -4,13 +4,13 @@ import {
   type ClaudeArchiveFilter
 } from '../scanners/claude/session-scanner-claude-archive'
 import { claudeProjectBuckets } from '../scanners/claude/claude-project-dir-encoding'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
-import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import { wslGatedReaddir } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { openAiVaultScanSource } from '../scan-lifecycle/ai-vault-scan-progress'
 import { SCAN_ISSUE_LIMIT, recordSessionScanIssue } from '../parsing/session-scan-issues'
-import { createAiVaultScopeCwdMatcher } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { createAiVaultScopeCwdMatcher } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import type { CwdBucketLayout } from './session-cwd-bucket-layouts'
 import type { FileWithMtime } from '../session-scanner-types'
 import {

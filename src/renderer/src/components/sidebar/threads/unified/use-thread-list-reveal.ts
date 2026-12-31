@@ -34,9 +34,11 @@ import { revealElementInScrollContainer } from '../../worktree-list/navigation/w
 import {
   PROJECTS_OPEN,
   EVERY_HEADING_OPEN,
+  NO_PROJECT_MORE_KEY,
   type ThreadListRow,
   type ThreadListRowsBuilder
 } from './unified-thread-rows'
+import type { SidebarThread } from '../thread-record'
 import type { useListedThreads } from './use-listed-threads'
 
 type Request = PendingSidebarWorktreeReveal | PendingSidebarRowReveal
@@ -79,7 +81,7 @@ function headingsAbove(rows: readonly ThreadListRow[], index: number): string[] 
   const { kind, depth } = rows[index]
   const keys: string[] = []
   let below = kind === 'header' ? depth : depth + 1
-  for (let i = index - 1; i >= 0; i -= 1) {
+  for (let i = index - 1; i >= 0 && below > 0; i -= 1) {
     const row = rows[i]
     if (row.kind === 'header' && row.depth < below) {
       keys.push(row.key)
@@ -87,6 +89,65 @@ function headingsAbove(rows: readonly ThreadListRow[], index: number): string[] 
     }
   }
   return keys
+}
+
+/** Whether the thread in front is under Snoozed or Done, in the workspace asked for. */
+function isFrontSetAside(
+  sections: readonly (readonly SidebarThread[])[],
+  repoOf: ReturnType<typeof useListedThreads>['repoOf'],
+  { worktreeId, executionHostId }: PendingSidebarWorktreeReveal,
+  frontKey: string
+): boolean {
+  return sections.some((section) =>
+    section.some(
+      ({ paneKey, worktree }) =>
+        paneKey === frontKey &&
+        worktree.id === worktreeId &&
+        (!executionHostId ||
+          getWorktreeExecutionHostId(worktree, repoOf(worktree)) === executionHostId)
+    )
+  )
+}
+
+function scrollerOf(
+  row: ThreadListRow,
+  list: HTMLElement,
+  snoozed: HTMLElement | null,
+  done: HTMLElement | null
+): HTMLElement | null {
+  if (row.kind !== 'thread') {
+    return list
+  }
+  return row.archived ? done : row.snoozed ? snoozed : list
+}
+
+function revealCappedThread(
+  row: ThreadListRow,
+  heading: string | undefined,
+  groupBy: UnifiedSidebarView['threadGroupBy'],
+  build: ThreadListRowsBuilder,
+  visibleRows: readonly ThreadListRow[] | undefined
+): boolean {
+  if (
+    row.kind !== 'thread' ||
+    row.archived ||
+    row.snoozed ||
+    groupBy === 'none' ||
+    !build.openMore
+  ) {
+    return false
+  }
+  const key = heading ? `${heading}:more` : NO_PROJECT_MORE_KEY
+  if (build.opened?.has(key)) {
+    return false
+  }
+  // A closed heading can hide the thread even when it fits under the cap.
+  const capped = visibleRows ?? build(PROJECTS_OPEN)
+  if (capped.some((candidate) => candidate.key === row.key)) {
+    return false
+  }
+  build.openMore(key)
+  return true
 }
 
 /** The rows have no name to edit in place, so a rename opens the workspace's details. */
@@ -125,19 +186,23 @@ function showRow(
 
 /** Answers "Reveal current" and the app's other reveals with the thread list's own rows. */
 export function useThreadListReveal({
+  visibleRows,
   build,
   groupBy,
   folded,
   frontKey,
   scroller,
+  snoozedScroller,
   doneScroller,
   list
 }: {
+  visibleRows: readonly ThreadListRow[]
   build: ThreadListRowsBuilder
   groupBy: UnifiedSidebarView['threadGroupBy']
   folded: ReadonlySet<string>
   frontKey: string | undefined
   scroller: HTMLElement | null
+  snoozedScroller: HTMLElement | null
   doneScroller: HTMLElement | null
   list: ReturnType<typeof useListedThreads>
 }): { revealedKey: string | null; mountedKey: string | undefined } {
@@ -213,22 +278,20 @@ export function useThreadListReveal({
         openRenameDialog(worktreeRequest)
       }
     }
-    let rows = build(PROJECTS_OPEN, { uncapped: true })
+    let rows = visibleRows
     let index = findRow(rows, request, frontKey, repoOf)
+    // A hidden thread may precede a visible one in the same workspace.
+    if (index === -1 || (worktreeRequest && rows[index].key !== frontKey)) {
+      rows = build(PROJECTS_OPEN, { uncapped: true })
+      index = findRow(rows, request, frontKey, repoOf)
+    }
     if (
       worktreeRequest &&
-      list.archived.length > 0 &&
+      (list.snoozed.length > 0 || list.archived.length > 0) &&
       (index === -1 ||
         (frontKey &&
           rows[index].key !== frontKey &&
-          list.archived.some(
-            (row) =>
-              row.paneKey === frontKey &&
-              row.worktree.id === worktreeRequest.worktreeId &&
-              (!worktreeRequest.executionHostId ||
-                getWorktreeExecutionHostId(row.worktree, repoOf(row.worktree)) ===
-                  worktreeRequest.executionHostId)
-          )))
+          isFrontSetAside([list.snoozed.rows(), list.archived], repoOf, worktreeRequest, frontKey)))
     ) {
       rows = build(EVERY_HEADING_OPEN, { uncapped: true })
       index = findRow(rows, request, frontKey, repoOf)
@@ -243,17 +306,15 @@ export function useThreadListReveal({
       const headings = headingsAbove(rows, index)
       const closed = headings.filter((key) => folded.has(key) !== EVERY_HEADING_OPEN.has(key))
       closed.forEach((key) => toggleCollapsedGroup(key))
-      const moreKey =
-        row.kind === 'thread' && !row.archived && headings[0] ? `${headings[0]}:more` : undefined
-      const hiddenByMore = Boolean(
-        moreKey &&
-        build.openMore &&
-        !build.opened?.has(moreKey) &&
-        !build(PROJECTS_OPEN).some((candidate) => candidate.key === row.key)
-      )
-      if (hiddenByMore && moreKey) {
-        build.openMore?.(moreKey)
-      }
+      const hiddenByMore =
+        rows !== visibleRows &&
+        revealCappedThread(
+          row,
+          headings[0],
+          groupBy,
+          build,
+          closed.length ? undefined : visibleRows
+        )
       const sectionFolded = unfoldProjectsSectionForReveal({
         collapsedGroups: folded,
         toggleGroup: toggleCollapsedGroup
@@ -263,7 +324,7 @@ export function useThreadListReveal({
       }
     }
     const { key } = row
-    const rowScroller = row.kind === 'thread' && row.archived ? doneScroller : scroller
+    const rowScroller = scrollerOf(row, scroller, snoozedScroller, doneScroller)
     setMounted({ key, frontKey })
     if (rowScroller) {
       showRow(rowScroller, key, request.behavior)
@@ -273,10 +334,13 @@ export function useThreadListReveal({
     }
     finishWorkspace()
   }, [
+    visibleRows,
     worktreeRequest,
+    list.snoozed,
     list.archived,
     rowRequest,
     scroller,
+    snoozedScroller,
     doneScroller,
     build,
     groupBy,

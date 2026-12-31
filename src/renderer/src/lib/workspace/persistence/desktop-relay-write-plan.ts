@@ -3,15 +3,15 @@ import type { HostSessionRouting, SessionApi } from './workspace-session-host-pe
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
-} from '../../../../../shared/workspace-session/workspace-session-set'
+} from '#shared/workspace-session/workspace-session-set'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
 import type { SessionRelevantField } from './workspace-session'
 
@@ -38,7 +38,7 @@ export function planAcknowledgedHostPatch(
 }
 
 /** The hosts a save writes a partition for: local always, others when it has their slice. */
-export function slicedHostIds(slices: HostSessionSlices): Set<ExecutionHostId> {
+function slicedHostIds(slices: HostSessionSlices): Set<ExecutionHostId> {
   return new Set([
     LOCAL_EXECUTION_HOST_ID,
     ...nonLocalHostSessionEntries(slices).map(([hostId]) => hostId)

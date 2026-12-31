@@ -1,17 +1,17 @@
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { TerminalPaneLayoutNode } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 import { getTabIdFromPaneKey } from '../pane-authority/agent-status-pane-key-tab-binding'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 // Why: missed pane teardown can leak heavy live rows in any state and amplify every status-map copy (#9872).
 export const MAX_LIVE_AGENT_STATUSES = 500
 
-export type PaneLiveness = 'live' | 'dead' | 'unprovable'
+type PaneLiveness = 'live' | 'dead' | 'unprovable'
 
-export type EvictionCandidateKind = 'dead' | 'unprovable' | 'live-done'
+type EvictionCandidateKind = 'dead' | 'unprovable' | 'live-done'
 
 export type EvictionCandidateSpec = {
   kind: EvictionCandidateKind

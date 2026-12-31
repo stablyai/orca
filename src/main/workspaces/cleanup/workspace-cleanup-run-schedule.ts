@@ -1,4 +1,4 @@
-import type { WorkspaceCleanupRunTrigger } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupRunTrigger } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { awakeNow } from '../../power/awake-clock'
 import { WORKSPACE_CLEANUP_PASS_READ_BUDGET } from './scan/workspace-cleanup-git-evidence-budget'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'

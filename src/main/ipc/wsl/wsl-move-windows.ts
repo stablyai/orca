@@ -24,6 +24,6 @@ export type WslMovePorts = {
   windows: WslMoveWindows
   userDataPath: string
   appVersion: () => string
-  ensureStartup: (userDataPath: string, store: Store) => void
+  ensureStartup: (userDataPath: string, store: Store) => Parameters<typeof connectWslMoveHost>[3]
   connectHost: typeof connectWslMoveHost
 }

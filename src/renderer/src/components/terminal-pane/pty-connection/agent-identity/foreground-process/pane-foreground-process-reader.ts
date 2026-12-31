@@ -1,10 +1,10 @@
 import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import { parseAppSshPtyId } from '../../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { admitRemoteForegroundEvidence } from '../../../../../../../shared/terminal/pty/foreground/remote-foreground-evidence-admission'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { admitRemoteForegroundEvidence } from '#shared/terminal/pty/foreground/remote-foreground-evidence-admission'
 import {
   type TerminalProcessInspection as RuntimeTerminalProcessInspection,
   isClientOnlyUnverifiableInspection
-} from '../../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 type ForegroundReader = (
   ptyId: string,
@@ -13,9 +13,9 @@ type ForegroundReader = (
 
 export function createPaneForegroundProcessReader(deps: {
   readForegroundProcess: ForegroundReader
-  confirmForegroundProcess?: ForegroundReader
-  isRemotePtyId?: (ptyId: string) => boolean
-  getExpectedIncarnationId?: () => string | null
+  confirmForegroundProcess: ForegroundReader
+  isRemotePtyId: (ptyId: string) => boolean
+  getExpectedIncarnationId: () => string | null
 }) {
   let authorityGeneration: string | null = null
   let observationEpoch = -1
@@ -26,10 +26,10 @@ export function createPaneForegroundProcessReader(deps: {
     let processName: string | null = null
     let observedForegroundProcess: string | null = null
     let remoteEvidenceVerdict: 'live' | 'unverifiable' | 'exited' | null = null
-    const expectedIncarnationId = deps.getExpectedIncarnationId?.() ?? null
+    const expectedIncarnationId = deps.getExpectedIncarnationId()
     const options = expectedIncarnationId ? { expectedIncarnationId } : undefined
     const requestStartedAtMonotonic = performance.now()
-    const remote = deps.isRemotePtyId?.(ptyId) === true
+    const remote = deps.isRemotePtyId(ptyId)
     if (remote) {
       const nextBindingKey = `${ptyId}\0${expectedIncarnationId ?? ''}`
       if (bindingKey !== nextBindingKey) {
@@ -41,7 +41,7 @@ export function createPaneForegroundProcessReader(deps: {
     }
     try {
       const reader = requiresConfirmation
-        ? (deps.confirmForegroundProcess ?? deps.readForegroundProcess)
+        ? deps.confirmForegroundProcess
         : deps.readForegroundProcess
       const inspection = await (options ? reader(ptyId, options) : reader(ptyId))
       if (isClientOnlyUnverifiableInspection(inspection)) {

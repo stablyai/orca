@@ -19,6 +19,8 @@ const REPORT_EVERY_MS = 24 * 60 * 60_000
 const REPORT_SLOTS = [
   'user',
   'host-unverified',
+  'distro-stopped',
+  'host-kept-disconnected',
   'host-failed',
   'relayed-phone',
   'relayed-phone-unreadable'
@@ -28,7 +30,11 @@ const REPORT_SLOTS = [
 function reportSlot(
   end: Exclude<
     WslMoveOrchestratorStepEnd,
-    { held: true } | { notRunning: true } | { hostFailed: unknown } | undefined
+    | { held: true }
+    | { notRunning: true }
+    | { hostFailed: unknown }
+    | { keptDisconnected: true }
+    | undefined
   >
 ): (typeof REPORT_SLOTS)[number] {
   if (!('away' in end)) {
@@ -79,8 +85,17 @@ export class WslMoveOrchestratorAwayWaits {
       return
     }
     if ('hostFailed' in end) {
-      const event = { kind: 'host-failed' as const, reason: end.hostFailed }
+      const event = {
+        kind: 'host-failed' as const,
+        reason: end.hostFailed,
+        step: end.step,
+        hang: end.hang
+      }
       this.reportDaily(key, record, 'host-failed', event)
+      return
+    }
+    if ('keptDisconnected' in end) {
+      this.reportDaily(key, record, 'host-kept-disconnected', { kind: 'host-kept-disconnected' })
       return
     }
     const delay =
@@ -91,6 +106,7 @@ export class WslMoveOrchestratorAwayWaits {
           ]
     this.arm(key, record, delay)
     if ('notRunning' in end) {
+      this.reportDaily(key, record, 'distro-stopped', { kind: 'distro-stopped' })
       return
     }
     this.reportDaily(
@@ -185,8 +201,11 @@ export function hostNotReady(
   if (own && readiness === 'not-running') {
     return { notRunning: true }
   }
-  if (typeof readiness === 'object') {
-    return { hostFailed: readiness.failed }
+  if (own && readiness === 'kept-disconnected') {
+    return { keptDisconnected: true }
   }
-  return awayRecheck && readiness === 'unverifiable' ? { unverified: true } : undefined
+  if (typeof readiness === 'object') {
+    return { hostFailed: readiness.failed, step: readiness.step, hang: readiness.hang }
+  }
+  return (own || awayRecheck) && readiness === 'unverifiable' ? { unverified: true } : undefined
 }

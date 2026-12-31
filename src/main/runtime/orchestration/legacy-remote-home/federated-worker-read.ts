@@ -1,14 +1,10 @@
-import type {
-  ORCHESTRATION_WORKER_READ_SOURCES,
-  OrchestrationWorkerReadResult
-} from '#shared/orchestration/workers/orchestration-worker-output'
+import type { ORCHESTRATION_WORKER_READ_SOURCES } from '#shared/orchestration/workers/orchestration-worker-output'
 import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { readLegacyFederatedTerminal } from './worker-legacy-federated-read'
 import type { resolvePinnedFederatedServer } from './pinned-federated-server'
 
 export async function readFederatedWorkerOutput(args: {
@@ -31,63 +27,37 @@ export async function readFederatedWorkerOutput(args: {
     )
   }
   const capabilities = getOrchestrationPeerCapabilityCache(args.runtime)
-  // Older hosts shipped federationReadOutput before its capability; downgrade only on method_not_found.
   const known = capabilities.knownSupport(
     args.federated.peer_fingerprint,
     args.federated.remote_runtime_epoch,
     ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY
   )
   const expectedRuntimeEpoch = known?.runtimeEpoch ?? args.federated.remote_runtime_epoch
-  if (known?.supported === false) {
-    const legacy = await readLegacy(args)
-    projectRemoteRuntimeEpoch(args.db, observationFence, legacy.remoteRuntimeEpoch)
-    if (legacy.remoteRuntimeEpoch !== expectedRuntimeEpoch) {
-      capabilities.observeEpoch(args.federated.peer_fingerprint, legacy.remoteRuntimeEpoch)
-    }
-    return legacy
-  }
-  try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationReadOutput answers this shape.
-    const remote = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
-      args.server.environmentId,
-      'orchestration.federationReadOutput',
-      {
-        dispatchId: args.dispatchId,
-        cursor: args.cursor,
-        limit: args.limit,
-        source: args.source
-      },
-      15_000,
-      undefined,
-      { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-    )) as { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
-    capabilities.remember(
-      args.federated.peer_fingerprint,
-      remote.runtimeEpoch,
-      ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY,
-      true,
-      expectedRuntimeEpoch
-    )
-    projectRemoteRuntimeEpoch(args.db, observationFence, remote.runtimeEpoch)
-    return {
-      ...remote.output,
-      server: { environmentId: args.server.environmentId, name: args.server.name },
-      remoteRuntimeEpoch: remote.runtimeEpoch
-    }
-  } catch (error) {
-    if (!(error instanceof OrchestrationError) || error.code !== 'method_not_found') {
-      throw error
-    }
-    const legacy = await readLegacy(args)
-    capabilities.remember(
-      args.federated.peer_fingerprint,
-      legacy.remoteRuntimeEpoch,
-      ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY,
-      false,
-      expectedRuntimeEpoch
-    )
-    projectRemoteRuntimeEpoch(args.db, observationFence, legacy.remoteRuntimeEpoch)
-    return legacy
+  const remote = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
+    args.server.environmentId,
+    'orchestration.federationReadOutput',
+    {
+      dispatchId: args.dispatchId,
+      cursor: args.cursor,
+      limit: args.limit,
+      source: args.source
+    },
+    15_000,
+    undefined,
+    { expectedEnvironmentPairingRevision: args.server.pairingRevision }
+  )
+  capabilities.remember(
+    args.federated.peer_fingerprint,
+    remote.runtimeEpoch,
+    ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY,
+    true,
+    expectedRuntimeEpoch
+  )
+  projectRemoteRuntimeEpoch(args.db, observationFence, remote.runtimeEpoch)
+  return {
+    ...remote.output,
+    server: { environmentId: args.server.environmentId, name: args.server.name },
+    remoteRuntimeEpoch: remote.runtimeEpoch
   }
 }
 
@@ -100,18 +70,5 @@ function projectRemoteRuntimeEpoch(
 ): void {
   db.observationFences.projectFederatedDispatchObservation(fence, () => {
     db.federatedDispatches.updateFederatedDispatchRuntimeEpoch(fence.dispatch_id, runtimeEpoch)
-  })
-}
-
-function readLegacy(args: Parameters<typeof readFederatedWorkerOutput>[0]) {
-  return readLegacyFederatedTerminal({
-    runtime: args.runtime,
-    server: args.server,
-    federated: args.federated,
-    workerState: args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state ?? 'unknown',
-    dispatchId: args.dispatchId,
-    source: args.source,
-    cursor: args.cursor,
-    limit: args.limit
   })
 }

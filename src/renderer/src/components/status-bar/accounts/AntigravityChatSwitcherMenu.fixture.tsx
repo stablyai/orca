@@ -2,7 +2,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type {
   AntigravityAccountState,
   AntigravityAccountSummary
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { AntigravityChatSwitcherMenu } from './AntigravityChatSwitcherMenu'
 
 const account = (

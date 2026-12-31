@@ -10,7 +10,7 @@ overrides:
   path-to-regexp@>=4.0.0 <6.3.0: 6.3.0
   # Vercel still pins vulnerable Undici 5, including in its latest release.
   '@vercel/node>undici': 6.29.1
-  '@vercel/python-analysis>js-yaml': 4.3.2
+  '@vercel/python-analysis>js-yaml': 4.3.3
   '@vercel/python-analysis>minimatch': 11.0.10
   '@vercel/cli-support>smol-toml': 1.9.1
   '@vercel/cli-support>undici': 6.29.1
@@ -20,7 +20,7 @@ overrides:
   '@vercel/backends>path-to-regexp': 8.4.0
   '@vercel/express>path-to-regexp': 8.4.0
   '@vercel/hono>path-to-regexp': 8.4.0
-  'tar@>=7.0.0 <8.0.0': 8.0.2
+  'tar@>=7.0.0 <8.0.0': 8.2.2
   '@vercel/container>smol-toml': 1.9.1
   # @vercel/node still exact-pins @vercel/nft@1.10.0 (glob ^13.0.0); GHSA-qxr8-q827-836c is fixed in 14.0.6.
   '@vercel/nft>glob': ^14.0.6

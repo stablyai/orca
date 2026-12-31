@@ -4,7 +4,7 @@ import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisio
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type BotReadAuthority =
   | { kind: 'local' }
@@ -13,7 +13,7 @@ export type BotReadAuthority =
   | { kind: 'environment-unavailable'; environmentId: string }
 
 /** Captured synchronously before a read is sent, so a re-pair during it cannot retarget it. */
-export function captureBotReadAuthority(target: RuntimeClientTarget): BotReadAuthority {
+function captureBotReadAuthority(target: RuntimeClientTarget): BotReadAuthority {
   // This app's own runtime: the target lib/bot-hosts resolved is the whole authority.
   if (target.kind === 'local') {
     return target
@@ -48,16 +48,15 @@ export function sameBotReadAuthority(a: BotReadAuthority, b: BotReadAuthority): 
 export async function callBotRpcWithAuthority<Method extends TypedReplyMethod>(
   bot: BotOnHost,
   method: Method,
-  params: RpcSendParams<Method>
+  params: RpcSendParams<Method>,
+  background = false
 ): Promise<{ result: RpcResultByMethod[Method]; authority: BotReadAuthority }> {
   const authority = captureBotReadAuthority(botTarget(bot))
-  const result = await callBotRpc(
-    bot,
-    method,
-    params,
-    authority.kind === 'environment'
+  const result = await callBotRpc(bot, method, params, {
+    ...(authority.kind === 'environment'
       ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
-      : undefined
-  )
+      : {}),
+    ...(background ? { background: true } : {})
+  })
   return { result, authority }
 }

@@ -5,17 +5,17 @@ import type {
   BrowserGotoResult,
   BrowserReloadResult,
   BrowserTabInfo
-} from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
 import { isChromiumErrorPage } from '../describe-page/browser-page-url-display'
 import { deferBrowserPageNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import {
   clearRemoteBrowserPendingInitialOpen,
   writeRemoteBrowserLocalLoading
 } from '@/lib/browser/navigation/remote-browser-initial-open'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import { translate } from '@/i18n/i18n'
 
 export type RemoteAddressSubmission = 'pending' | 'rejected' | null
