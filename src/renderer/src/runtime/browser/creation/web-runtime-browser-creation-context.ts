@@ -57,6 +57,8 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   environmentId?: string | null
   url?: string
   profileId?: string | null
+  /** Replaces `url` and `profileId` once known; the staged tab doesn't wait for it. Must not reject. */
+  shownPage?: Promise<{ url: string; profileId: string } | null>
   targetGroupId?: string
   clientTargetGroupId?: string
   /** Client-only unified tab id the staged row follows; never sent to the host. */

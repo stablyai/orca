@@ -83,12 +83,7 @@ export function useTabGroupCreationCommands({
           const created = await createWebRuntimeSessionBrowserTab({
             worktreeId,
             environmentId: runtimeEnvironmentId,
-            ...(await readDuplicatedRemoteBrowserPage(
-              state,
-              source,
-              worktreeId,
-              runtimeEnvironmentId
-            )),
+            ...readDuplicatedRemoteBrowserPage(state, source, worktreeId, runtimeEnvironmentId),
             targetGroupId: groupId,
             clientAfterTabId: sourceUnifiedTabId
           })
