@@ -27,13 +27,16 @@ function hungChat(stopCaller: string) {
       return () => {}
     }
   }
+  const sleep: { until?: number } = {}
   const moveUnresponsive = vi.fn(async () => 'sent' as const)
   const cancel = vi.fn(async () => ({ ok: true }))
+  const mayStopHungTurn = vi.fn(async () => true)
   const host = {
     mutations: { cancel },
+    reads: { sleepingUntil: () => sleep.until },
     deps: { store: { requireWritableRecord: () => ({ lease: { runtimeFence: 1 } }) } },
     usageLimitContinue: {
-      fallback: { hasNextAgent: () => true, mayStopHungTurn: async () => true, moveUnresponsive }
+      fallback: { hasNextAgent: () => true, mayStopHungTurn, moveUnresponsive }
     },
     conversation: async () => ({
       journal: {
@@ -49,7 +52,7 @@ function hungChat(stopCaller: string) {
     isBotChat: () => true,
     journal
   })
-  return { hung, cancel, moveUnresponsive }
+  return { hung, cancel, moveUnresponsive, mayStopHungTurn, sleep }
 }
 
 it.each([
@@ -77,5 +80,30 @@ it('retries a failed Stop of a still-silent turn after another stretch, three ti
   expect(cancel).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(60 * 60_000)
   expect(cancel).toHaveBeenCalledTimes(3)
+  hung.dispose()
+})
+
+it('never stops a turn in its planned sleep, and stops one still silent 10 minutes after it', async () => {
+  const { hung, cancel, sleep } = hungChat('bot-chat-stall')
+  hung.statusChanged(SESSION, 'working')
+  sleep.until = Date.now() + 30 * 60_000
+  await vi.advanceTimersByTimeAsync(39 * 60_000)
+  expect(cancel).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2 * 60_000)
+  expect(cancel).toHaveBeenCalledTimes(1)
+  hung.dispose()
+})
+
+it('does not stop a turn whose planned sleep starts as the stop is decided, but reports it later', async () => {
+  const { hung, cancel, mayStopHungTurn, sleep } = hungChat('bot-chat-stall')
+  mayStopHungTurn.mockImplementationOnce(async () => {
+    sleep.until = Date.now() + 30 * 60_000
+    return true
+  })
+  hung.statusChanged(SESSION, 'working')
+  await vi.advanceTimersByTimeAsync(49 * 60_000)
+  expect(cancel).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2 * 60_000)
+  expect(cancel).toHaveBeenCalledTimes(1)
   hung.dispose()
 })

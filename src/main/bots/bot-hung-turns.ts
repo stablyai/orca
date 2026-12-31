@@ -9,7 +9,7 @@ import { BotChatStallWatch, type HungBotTurn } from './bot-chat-stall-watch'
 type Host = Pick<
   StructuredAgentSessionHost,
   'mutations' | 'usageLimitContinue' | 'deps' | 'conversation'
->
+> & { reads: Pick<StructuredAgentSessionHost['reads'], 'sleepingUntil'> }
 
 /** Failed Stops of one turn retried, each after another silent stretch. */
 const HUNG_STOP_MAX_FAILURES = 3
@@ -85,6 +85,7 @@ export function createBotHungTurns(deps: {
   const watch = new BotChatStallWatch(
     {
       watches: (sessionId) => deps.isBotChat(sessionId) && hasNextAgent(sessionId),
+      sleepingUntil: (sessionId) => deps.host()?.reads.sleepingUntil(sessionId),
       hung: (sessionId, turn) => {
         void stop(sessionId, turn).catch((error: unknown) => {
           stopFailed(sessionId, turn)
