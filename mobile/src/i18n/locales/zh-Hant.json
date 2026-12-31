@@ -3626,6 +3626,7 @@
       "rename": "重新命名"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "檢查：已取消",
       "checksFailing": "檢查：未通過",
       "checksPassing": "檢查：已通過",
       "checksPending": "檢查：待處理",

@@ -1281,6 +1281,7 @@
       "checksPassing": "Checks: Passing",
       "checksFailing": "Checks: Failing",
       "checksPending": "Checks: Pending",
+      "checksCancelled": "Checks: Cancelled",
       "createdFromCli": "Created from Orca CLI",
       "createdByNamedAutomation": "Created by automation “{{name}}”",
       "createdByAutomation": "Created by automation",

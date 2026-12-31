@@ -67,7 +67,7 @@ function checkLabels(t: Translate): Record<string, string> {
     success: t('hostScreen.workspaceDetailsSheet.checksPassing', 'Checks: Passing'),
     failure: t('hostScreen.workspaceDetailsSheet.checksFailing', 'Checks: Failing'),
     pending: t('hostScreen.workspaceDetailsSheet.checksPending', 'Checks: Pending'),
-    cancelled: t('pullRequest.checkStatus.cancelled', 'Cancelled')
+    cancelled: t('hostScreen.workspaceDetailsSheet.checksCancelled', 'Checks: Cancelled')
   }
 }
 
@@ -174,6 +174,7 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
     <ListRow
       title={item.title ?? item.label}
       subtitle={meta || undefined}
+      subtitleLines={0}
       leading={<LinkIcon item={item} />}
       accessory={url ? <ExternalLink size={14} color={colors.textMuted} /> : undefined}
       onPress={url ? () => onOpen(url) : undefined}
