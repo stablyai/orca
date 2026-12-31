@@ -13,7 +13,6 @@ import {
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import {
-  resolveUsageLimitPick,
   resolveUsageLimitReadState,
   retainUsageLimitShown,
   runUsageLimitContinueSweep,
@@ -39,6 +38,7 @@ import {
   isUsageLimitChatOpen,
   readCleanupUsageLimitWaitForController,
   readUsageLimitCutDispositionForController,
+  resolveUsageLimitPick,
   usageLimitCutContinuable,
   waitingForManualContinue,
   wholeAccountStillSpent,

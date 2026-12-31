@@ -226,12 +226,10 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
-  const antigravityHold = switchTargetHold('antigravity', deps.settings, deps.usageRateLimits)
   const antigravityAdapter: AutomaticSwitchAdapter = {
     provider: 'antigravity',
     label: 'Antigravity',
-    targetHold: antigravityHold,
-    targetRoom: antigravityHold.room,
+    targetHold: switchTargetHold('antigravity', deps.settings, deps.usageRateLimits),
     after: () =>
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,

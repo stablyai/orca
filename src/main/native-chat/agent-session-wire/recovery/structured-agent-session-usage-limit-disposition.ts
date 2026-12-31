@@ -300,6 +300,53 @@ export function resolvePublishedUsageLimitState(args: {
     : published
 }
 
+/** Clients never call a picked account ready unless it shows room. Its time is the one the sweep
+ *  waits for: the first reset, or the picked account's own when that comes later. */
+export function resolveUsageLimitPick(args: {
+  deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>
+  holds: UsageLimitAccountHolds
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
+  id: string
+  active: HostUsageLimitCut | null
+}): AgentSessionStatusSummary['usageLimitPick'] {
+  const { deps, holds, attempts, id, active } = args
+  const { host } = deps
+  if (
+    !active ||
+    active.signedOut ||
+    active.switchOnly ||
+    host.ephemeralSession?.(id) === true ||
+    !pickedAfterCut(host, id, active)
+  ) {
+    return undefined
+  }
+  const now = deps.now()
+  const cut = holds.withSwitchReset(id, active)
+  const account = holds.movedWithoutRoom(id, cut, now)
+  if (!account) {
+    return undefined
+  }
+  const planned =
+    !cut.resetFromSwitch &&
+    usageLimitCutContinuable(host, id, cut) &&
+    !isUsageLimitAttemptExhausted(cut, attempts.get(id)) &&
+    host.chatPaused?.(id) !== true &&
+    holds.schedulable(id, cut, now)
+      ? {
+          at: cut.resetsAt,
+          hold: holds.verdict(id, { ...cut, chain: Math.max(cut.chain, 1) }, now)
+        }
+      : undefined
+  return {
+    turnItemId: cut.turnItemId,
+    ...(account.label ? { account: account.label } : {}),
+    ...(account.method ? { accountMethod: account.method } : {}),
+    ...(planned && !planned.hold.unknownReset
+      ? { autoAt: Math.max(planned.at, planned.hold.resetsAt) }
+      : {})
+  }
+}
+
 export function readUsageLimitCutDispositionForController(
   id: string,
   turnItemId: string,

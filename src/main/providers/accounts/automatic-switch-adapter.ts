@@ -302,13 +302,6 @@ export type AutomaticSwitchAdapter = {
     now: number,
     local?: LocalCooldown
   ): number | null | undefined
-  /** Whether a saved account shows room, where the chat's own home can't tell; a sign-in that never
-   *  reports usage counts as room. */
-  targetRoom?(
-    account: string | null | undefined,
-    group: string | AccountQuotaDemand | undefined,
-    now: number
-  ): boolean
   standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string
   after(): number

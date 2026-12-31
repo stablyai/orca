@@ -8,6 +8,10 @@ import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import * as cdCodec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import {
+  getManagedAccountDisplayName,
+  type ManagedAccountNameSettings
+} from '#shared/agent-accounts/managed-account-display-names'
 import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
@@ -31,7 +35,10 @@ import type { AccountSwitchSettings } from '../../../providers/accounts/automati
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-limit-accounts'
+import {
+  agyUsageLimitAccounts,
+  ANTIGRAVITY_AUTH_ACCOUNT_IDS
+} from '../../../antigravity/accounts/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
@@ -270,8 +277,32 @@ export function earliestOtherCoolingDownAccountResetAt(
   return demandEval.earliestViablePayerResetAt(vs, now)
 }
 
+/** These bill per use, so there is no quota reading to wait for. */
+const AGY_USAGELESS_SIGN_INS: ReadonlySet<string> = new Set([
+  ANTIGRAVITY_AUTH_ACCOUNT_IDS.geminiApiKey,
+  ANTIGRAVITY_AUTH_ACCOUNT_IDS.agentPlatform
+])
+
+function antigravityShowsRoom(
+  rl: Pick<SwitchRateLimits, 'cachedAntigravityAccounts'> | null,
+  saved: string,
+  demand: demandEval.AccountQuotaDemand | undefined,
+  now: number
+): boolean {
+  if (AGY_USAGELESS_SIGN_INS.has(saved)) {
+    return true
+  }
+  const id = cdCodec.canonicalCooldownPayerId('antigravity', saved)
+  const reading = rl?.cachedAntigravityAccounts().find((a) => a.accountId === id)?.rateLimits
+  const o = { staleMs: STALE_THRESHOLD_MS, allowOverage: true, retainStale: false }
+  return (
+    demand !== undefined &&
+    demandEval.evaluatePayerDemand(demand, reading ?? null, now, o).status === 'room'
+  )
+}
+
 export function usageLimitAutoContinueSwitchDeps(
-  settings: () => Partial<AccountSwitchSettings>,
+  settings: () => Partial<AccountSwitchSettings & ManagedAccountNameSettings>,
   rateLimits: () => (SwitchRateLimits & Partial<Pick<RateLimitService, 'onUsageRevision'>>) | null,
   updateSettings?: (patch: Partial<GlobalSettings>) => void,
   recovery?: AccountRecoveryOptions
@@ -296,6 +327,29 @@ export function usageLimitAutoContinueSwitchDeps(
           (a.signedOutAt ?? -Infinity) < a.lastAuthenticatedAt &&
           !switchDestinationBlock(a, readPausedAccountIds(s, provider))
       )
+    },
+    pickedAccount: (
+      provider: string,
+      saved: string | undefined,
+      demand: demandEval.AccountQuotaDemand | undefined,
+      now: number
+    ): { label?: string; room?: boolean } => {
+      if (provider === 'antigravity') {
+        return { room: !!saved && antigravityShowsRoom(rateLimits(), saved, demand, now) }
+      }
+      if (provider !== 'claude' && provider !== 'codex') {
+        return {}
+      }
+      const s = settings()
+      const id = hostSelectionId(provider, s)
+      const accounts = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
+      return id === null
+        ? {}
+        : {
+            label:
+              getManagedAccountDisplayName(s.managedAccountDisplayNames, provider, id) ??
+              accounts?.find((account) => account.id === id)?.email
+          }
     },
     isAutomaticAccountSwitchingOn: (provider?: string) =>
       isAutomaticSwitchingOn(settings(), provider),

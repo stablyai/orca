@@ -34,7 +34,6 @@ export type UsageLimitAccountMove = {
   cut: string
   to: AgentSessionAccountHome
   targetHold?: (now: number) => number | null | undefined
-  targetRoom?: (now: number) => boolean
   at: number
   blockedUntil?: number
 } & Partial<UsageLimitSavedAccountMove> &
@@ -53,11 +52,10 @@ export function noteAccountMove(
     selected?: string
     group: string | AccountQuotaDemand
     targetHold?: AutomaticSwitchAdapter['targetHold']
-    targetRoom?: AutomaticSwitchAdapter['targetRoom']
     label: (account: string) => UsageLimitAccountLabel | undefined
   }
 ): void {
-  const { cut, to, now, savedMove, selected, group, targetHold, targetRoom, label } = args
+  const { cut, to, now, savedMove, selected, group, targetHold, label } = args
   if (!to) {
     moves.delete(id)
     return
@@ -68,8 +66,7 @@ export function noteAccountMove(
     at: savedMove?.limitedUntil ?? now,
     ...savedMove,
     account: selected,
-    targetHold: targetHold ? (time) => targetHold(selected, group, time) : undefined,
-    targetRoom: targetRoom ? (time) => targetRoom(selected, group, time) : undefined
+    targetHold: targetHold ? (time) => targetHold(selected, group, time) : undefined
   }
   const prior = moves.get(id)
   if (
@@ -85,7 +82,6 @@ export function noteAccountMove(
     moves.set(id, { ...move, ...info })
   } else {
     prior.targetHold = move.targetHold
-    prior.targetRoom = move.targetRoom
   }
 }
 

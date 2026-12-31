@@ -52,8 +52,7 @@ export type UsageLimitDeliveryHooks = {
   read: (
     id: string,
     cut: HostUsageLimitCut | null
-  ) => AgentSessionStatusSummary['usageLimitContinue']
-  pick?: StructuredAgentSessionUsageLimitContinue['readPick']
+  ) => Pick<AgentSessionStatusSummary, 'usageLimitContinue' | 'usageLimitPick'>
   holdsEnd?: StructuredAgentSessionUsageLimitContinue['switchHoldsEnd']
 }
 
@@ -187,18 +186,16 @@ type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {
 }
 
 export function published(host: PublishedHost, id: string, cut: HostUsageLimitCut | null) {
-  return cut && isUsageLimitChatOpen(host.deps.store, id)
-    ? host.usageLimitContinue?.readState(id, cut)
-    : undefined
+  const limit = cut && isUsageLimitChatOpen(host.deps.store, id) ? host.usageLimitContinue : null
+  return {
+    usageLimitContinue: limit?.readState(id, cut),
+    usageLimitPick: limit?.readPick(id, cut)
+  }
 }
 
 export function deliveryHooks(host: PublishedHost): UsageLimitDeliveryHooks {
   return {
     read: (id, cut) => published(host, id, cut),
-    pick: (id, cut) =>
-      cut && isUsageLimitChatOpen(host.deps.store, id)
-        ? host.usageLimitContinue?.readPick(id, cut)
-        : undefined,
     holdsEnd: (id, cut) => host.usageLimitContinue?.switchHoldsEnd(id, cut) ?? false
   }
 }

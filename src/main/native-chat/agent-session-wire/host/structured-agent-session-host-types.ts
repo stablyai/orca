@@ -24,6 +24,7 @@ import type { SubmissionRejectionFact } from '../../../../shared/agent-session/f
 import type { AgentSessionOwnerProbe as OwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type * as accounts from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
 import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
@@ -262,7 +263,14 @@ export type StructuredAgentSessionHostDeps = {
       provider: AgentSessionRecord['provider'],
       accountId: string
     ) => usageLimitAccounts.UsageLimitAccountLabel | undefined
-    pickedAccountLabel?: usageLimitAccounts.PickedAccountLabel
+    /** The account a start would use now: its name, and whether it shows room where the chat's own
+     *  home can't tell. `saved` is its id where one home holds several. */
+    pickedAccount?: (
+      provider: AgentSessionRecord['provider'],
+      saved: string | undefined,
+      demand: AccountQuotaDemand | undefined,
+      now: number
+    ) => { label?: string; room?: boolean }
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */

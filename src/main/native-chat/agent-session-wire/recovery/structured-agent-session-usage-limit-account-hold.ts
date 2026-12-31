@@ -201,7 +201,6 @@ export class UsageLimitAccountHolds {
       selected,
       group: demand ?? group,
       targetHold: scope?.nonSubscription ? undefined : adapter?.targetHold,
-      targetRoom: adapter?.targetRoom,
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
@@ -332,24 +331,26 @@ export class UsageLimitAccountHolds {
     )
   }
 
-  /** The chat moved to an account that is spent, or whose usage can't be read. */
-  movedWithoutRoom(id: string, cut: HostUsageLimitCut, now: number): boolean {
+  /** The account the chat moved to, when it is spent or its usage can't be read. */
+  movedWithoutRoom(id: string, cut: HostUsageLimitCut, now: number) {
     const move = this.movesAccount(id, cut) ? this.movedSince.get(id) : undefined
+    const provider = this.providers.get(id)
     const scope = this.scopes.get(id)
     if (
       !move ||
+      !provider ||
       scope?.nonSubscription ||
       scope?.account?.read()?.usageMetadata?.apiKeyBilling === true
     ) {
-      return false
+      return undefined
     }
-    return (
-      move.targetHold?.(now) !== undefined ||
-      !(move.targetRoom ? move.targetRoom(now) : this.readsRoom(id, now))
-    )
+    const picked = this.auto?.pickedAccount?.(provider, move.account, this.demands.get(id), now)
+    if (move.targetHold?.(now) === undefined && (picked?.room ?? this.readsRoom(id, now))) {
+      return undefined
+    }
+    const saved = move.account ? this.auto?.accountLabel?.(provider, move.account) : undefined
+    return saved ?? { label: picked?.label ?? '', method: undefined }
   }
-
-  movedAccount = (id: string): string | undefined => this.movedSince.get(id)?.account
 
   schedulable = (
     id: string,
