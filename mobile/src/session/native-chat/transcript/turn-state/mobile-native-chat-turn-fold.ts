@@ -53,12 +53,14 @@ export function mobileNativeChatFoldBase({
   turnKeys,
   receipts,
   markerAnswers,
+  stoppedTurnKeys,
   botAnswers
 }: {
   rows: readonly NativeChatMessage[]
   turnKeys: readonly (string | undefined)[]
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null | undefined
   markerAnswers: ReadonlyMap<number, number> | undefined
+  stoppedTurnKeys: ReadonlySet<string>
   botAnswers: boolean
 }): MobileNativeChatFoldBase {
   const allTurnKeys = new Set<string>()
@@ -80,6 +82,7 @@ export function mobileNativeChatFoldBase({
     rows: foldRows,
     markerAnswers,
     settledTurnKeys: allTurnKeys,
+    stoppedTurnKeys,
     expandedTurnKeys: NO_EXPANDED_TURNS
   })
   return {

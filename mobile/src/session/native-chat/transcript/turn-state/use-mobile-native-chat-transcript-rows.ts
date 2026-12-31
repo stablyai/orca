@@ -27,7 +27,10 @@ import {
   nativeChatRowRendersProse,
   nativeChatRowSpeaksOrActs
 } from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
-import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import {
+  nativeChatStoppedTurnKeys,
+  type NativeChatTurnStatus
+} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatWorkRunMember,
@@ -153,6 +156,9 @@ export function useMobileNativeChatTranscriptRows({
         : NO_SETTLED_TURNS,
     [completedByTurn, enabled]
   )
+  // Keyed by value: live updates replace `completedByTurn` without stopping a turn.
+  const stoppedKey = nativeChatStoppedTurnKeys(completedByTurn).join('\n')
+  const stoppedTurnKeys = useMemo(() => new Set(stoppedKey.split('\n')), [stoppedKey])
   // A worker's start row folds and counts with the turn that started it.
   const workTurnKeys = useMemo(
     () => mobileNativeChatStartRowTurnKeys(rows, turnKeys),
@@ -166,10 +172,11 @@ export function useMobileNativeChatTranscriptRows({
             turnKeys: workTurnKeys,
             receipts,
             markerAnswers,
+            stoppedTurnKeys,
             botAnswers
           })
         : EMPTY_MOBILE_NATIVE_CHAT_FOLD_BASE,
-    [botAnswers, enabled, markerAnswers, receipts, rows, workTurnKeys]
+    [botAnswers, enabled, markerAnswers, receipts, rows, stoppedTurnKeys, workTurnKeys]
   )
   const fold = useMemo(
     () =>

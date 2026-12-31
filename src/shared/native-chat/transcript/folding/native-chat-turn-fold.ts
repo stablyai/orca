@@ -34,6 +34,7 @@ import { hasNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
 import {
   isBackgroundTaskBlock,
+  isInterruptedStatusMessage,
   isToolCallBlock,
   isSubagentGroupBlock,
   type NativeChatBlock,
@@ -78,6 +79,8 @@ export type NativeChatTurnFoldRow = {
   failedHook: boolean
   /** Whether the row's last tool call failed on its own rather than being stopped; undefined without a call. */
   lastCallFailed?: boolean
+  /** A terminal transcript's record that the person stopped the agent. */
+  interruptsTurn?: boolean
 }
 
 type TurnFoldRowFacts = NativeChatTurnFoldRow & { mcpApps?: readonly NativeChatMcpAppRef[] }
@@ -216,6 +219,7 @@ function deriveTurnFoldRow(
     ),
     failedHook: message.blocks.some(isFailedHookBlock),
     lastCallFailed: lastCallFailed(content.tools),
+    interruptsTurn: isInterruptedStatusMessage(message),
     asks: hasNativeChatAskCall(message.blocks)
   }
   const speaks =
@@ -391,12 +395,15 @@ export function nativeChatTurnFold({
   rows,
   markerAnswers,
   settledTurnKeys,
+  stoppedTurnKeys,
   expandedTurnKeys
 }: {
   rows: readonly NativeChatTurnFoldRow[]
   /** The answer each hidden quiet marker follows (`nativeChatQuietAnswers`). */
   markerAnswers?: ReadonlyMap<number, number>
   settledTurnKeys: ReadonlySet<string>
+  /** Turns cut by a Stop (`nativeChatStoppedTurnKeys`), whose cut call a provider may report as failed. */
+  stoppedTurnKeys?: ReadonlySet<string>
   expandedTurnKeys: ReadonlySet<string>
 }): NativeChatTurnFold {
   const answers = nativeChatTurnAnswerRows(rows, markerAnswers)
@@ -417,7 +424,7 @@ export function nativeChatTurnFold({
     }
     if (row.lastCallFailed && spokenTurns.has(turnKey)) {
       endingFailures.set(turnKey, index)
-    } else if (row.lastCallFailed !== undefined || isAnswerCandidate(row)) {
+    } else if (row.lastCallFailed !== undefined || row.interruptsTurn || isAnswerCandidate(row)) {
       endingFailures.delete(turnKey)
     }
   }
@@ -441,7 +448,7 @@ export function nativeChatTurnFold({
     if (
       (answers.has(index) && !repeatedAfterBoundary(rows, index, answers)) ||
       (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1)) ||
-      endingFailures.get(turnKey) === index
+      (endingFailures.get(turnKey) === index && !stoppedTurnKeys?.has(turnKey))
     ) {
       continue
     }

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '../../../agent-session/journal/agent-session-journal-types'
 import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
-import type {
-  NativeChatMessage,
-  NativeChatTextBlock,
-  NativeChatToolCallBlock
+import {
+  NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
+  type NativeChatMessage,
+  type NativeChatTextBlock,
+  type NativeChatToolCallBlock
 } from '../../native-chat-types'
 import { projectNativeChatTranscriptMessages } from '../native-chat-transcript-projection'
+import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
+import { nativeChatStoppedTurnKeys } from '../turns/native-chat-turn-status'
 import { nativeChatTurnMembership } from '../turns/native-chat-turn-membership'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
@@ -129,7 +132,9 @@ describe('a failed call the agent went silent after', () => {
   const thought = row('thought', 'reasoning', 'Checking.')
   const later = row('later', 'reasoning', 'Checking again.')
 
-  it.each<[string, NativeChatMessage[], string[]]>([
+  const interrupted = row('interrupted', 'system', NATIVE_CHAT_INTERRUPTED_STATUS_TEXT)
+
+  it.each<[string, NativeChatMessage[], string[], AgentTurnOutcome?]>([
     ['silent stop', [words, thought, failed('a')], ['words', 'a']],
     [
       'failure told by its result',
@@ -147,6 +152,9 @@ describe('a failed call the agent went silent after', () => {
       [words, thought, call('a', { state: 'failed', endedAs: 'interrupted' })],
       ['words']
     ],
+    ['Stop reported as a failure', [words, thought, failed('a')], ['words'], 'cancellation'],
+    ['replaced turn', [words, thought, failed('a')], ['words'], 'superseded'],
+    ['interrupted status row', [words, thought, failed('a'), interrupted], ['words']],
     ['no prose', [thought, failed('a')], []],
     [
       'Orca stop row',
@@ -154,7 +162,7 @@ describe('a failed call the agent went silent after', () => {
       ['words', 'a', 'stop']
     ],
     ['provider error row', [words, thought, failed('a'), notice('error', {})], ['words', 'error']]
-  ])('%s', (_name, turn, visible) => {
+  ])('%s', (_name, turn, visible, verdict) => {
     const rows = projectNativeChatTranscriptMessages(
       [row('opener', 'user', 'Check.'), ...turn].map((message, timestamp) => ({
         ...message,
@@ -164,6 +172,11 @@ describe('a failed call the agent went silent after', () => {
     const { foldedRows } = nativeChatTurnFold({
       rows: rows.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
       settledTurnKeys: new Set(['opener']),
+      stoppedTurnKeys: new Set(
+        nativeChatStoppedTurnKeys({
+          opener: { startedAt: 1, thinking: false, workedSeconds: 1, verdict }
+        })
+      ),
       expandedTurnKeys: new Set()
     })
     expect(rows.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
