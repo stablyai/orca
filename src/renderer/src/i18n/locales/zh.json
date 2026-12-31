@@ -29799,6 +29799,17 @@
         "provisionFailed": "虚拟机未创建，或创建过程被中断，请打开设置将其销毁或移除"
       },
       "suspendFailed": "挂起虚拟机工作区失败"
+    },
+    "createRefusal": {
+      "checkedOut": "分支“{{branch}}”已在“{{path}}”中检出。请打开该工作区，或选择“新分支”",
+      "notFoundLocally": "在本地找不到分支“{{branch}}”。请重新选择其远程分支，或选择“新分支”",
+      "reuseNameConflict": "无法使用分支“{{branch}}”，因为其名称与现有分支冲突。请选择其他分支，或选择“新分支”",
+      "blockedByRemoteBranch": "由于已存在远程分支“{{blocking}}”，无法创建分支“{{branch}}”。请选择其他分支名称",
+      "blockedByBranch": "由于已存在分支“{{blocking}}”，无法创建分支“{{branch}}”。请选择其他分支名称",
+      "stillDeleting": "Orca 仍在删除位于 {{path}} 的工作区。清理尚未完成，请稍后重试",
+      "cleanupFailed": "清理位于 {{path}} 的工作区失败。请先重新删除该工作区，再使用其路径或分支",
+      "baseUnavailable": "基础引用“{{base}}”不可用",
+      "baseUnverified": "无法验证基础引用“{{base}}”。请检查你的仓库，然后重试"
     }
   },
   "tabHoverCard": {

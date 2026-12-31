@@ -29799,6 +29799,17 @@
         "provisionFailed": "虛擬機器未建立，或建立過程中斷。請開啟「設定」將其銷毀或移除。"
       },
       "suspendFailed": "無法暫停虛擬機器工作區"
+    },
+    "createRefusal": {
+      "checkedOut": "分支「{{branch}}」已在「{{path}}」中簽出。請開啟該工作區，或選擇「新分支」。",
+      "notFoundLocally": "在本機找不到分支「{{branch}}」。請重新選擇其遠端分支，或選擇「新分支」。",
+      "reuseNameConflict": "無法使用分支「{{branch}}」，因為其名稱與現有分支衝突。請選擇其他分支，或選擇「新分支」。",
+      "blockedByRemoteBranch": "由於已存在遠端分支「{{blocking}}」，無法建立分支「{{branch}}」。請選擇其他分支名稱。",
+      "blockedByBranch": "由於已存在分支「{{blocking}}」，無法建立分支「{{branch}}」。請選擇其他分支名稱。",
+      "stillDeleting": "Orca 仍在刪除位於 {{path}} 的工作區。清理尚未完成，請稍後再試。",
+      "cleanupFailed": "清理位於 {{path}} 的工作區失敗。請先重新刪除該工作區，再使用其路徑或分支。",
+      "baseUnavailable": "基底參照「{{base}}」無法使用。",
+      "baseUnverified": "無法驗證基底參照「{{base}}」。請檢查你的存放庫，然後再試一次。"
     }
   },
   "tabHoverCard": {

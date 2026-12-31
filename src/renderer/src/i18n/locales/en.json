@@ -29830,6 +29830,17 @@
         "provisionFailed": "The VM was not created, or creation was interrupted. Open Settings to destroy or remove it."
       },
       "suspendFailed": "Failed to suspend VM workspace"
+    },
+    "createRefusal": {
+      "checkedOut": "Branch \"{{branch}}\" is already checked out at \"{{path}}\". Open that workspace, or choose New branch.",
+      "notFoundLocally": "Branch \"{{branch}}\" was not found locally. Select its remote branch again, or choose New branch.",
+      "reuseNameConflict": "Branch \"{{branch}}\" can't be used because its name conflicts with an existing branch. Select a different branch, or choose New branch.",
+      "blockedByRemoteBranch": "Branch \"{{branch}}\" is blocked by existing remote branch \"{{blocking}}\". Pick a different branch name.",
+      "blockedByBranch": "Branch \"{{branch}}\" is blocked by existing branch \"{{blocking}}\". Pick a different branch name.",
+      "stillDeleting": "Orca is still deleting the workspace at {{path}}. Cleanup is pending; try again shortly.",
+      "cleanupFailed": "Cleanup failed for the workspace at {{path}}. Retry deleting it before reusing its path or branch.",
+      "baseUnavailable": "Base ref \"{{base}}\" is not available.",
+      "baseUnverified": "Could not verify base ref \"{{base}}\". Check your repository and try again."
     }
   },
   "tabHoverCard": {

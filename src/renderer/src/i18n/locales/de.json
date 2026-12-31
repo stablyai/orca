@@ -29800,6 +29800,17 @@
         "provisionFailed": "Die VM wurde nicht erstellt, oder die Erstellung wurde unterbrochen. Öffne die Einstellungen, um sie zu löschen oder zu entfernen."
       },
       "suspendFailed": "VM-Arbeitsbereich konnte nicht angehalten werden"
+    },
+    "createRefusal": {
+      "checkedOut": "Branch „{{branch}}“ ist bereits in „{{path}}“ ausgecheckt. Öffne diesen Arbeitsbereich oder wähle „Neuer Branch“.",
+      "notFoundLocally": "Branch „{{branch}}“ wurde lokal nicht gefunden. Wähle den Remote-Branch erneut aus oder wähle „Neuer Branch“.",
+      "reuseNameConflict": "Branch „{{branch}}“ kann nicht verwendet werden, weil sein Name mit einem vorhandenen Branch kollidiert. Wähle einen anderen Branch oder „Neuer Branch“.",
+      "blockedByRemoteBranch": "Branch „{{branch}}“ wird durch den vorhandenen Remote-Branch „{{blocking}}“ blockiert. Wähle einen anderen Branch-Namen.",
+      "blockedByBranch": "Branch „{{branch}}“ wird durch den vorhandenen Branch „{{blocking}}“ blockiert. Wähle einen anderen Branch-Namen.",
+      "stillDeleting": "Orca löscht den Arbeitsbereich unter {{path}} noch. Die Bereinigung steht noch aus; versuche es in Kürze erneut.",
+      "cleanupFailed": "Die Bereinigung des Arbeitsbereichs unter {{path}} ist fehlgeschlagen. Lösche ihn erneut, bevor du seinen Pfad oder Branch wiederverwendest.",
+      "baseUnavailable": "Basisreferenz „{{base}}“ ist nicht verfügbar.",
+      "baseUnverified": "Basisreferenz „{{base}}“ konnte nicht überprüft werden. Prüfe dein Repository und versuche es erneut."
     }
   },
   "tabHoverCard": {

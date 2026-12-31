@@ -1,5 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { workspaceCreateRefusalText } from './workspace-create-refusal-copy'
+
 export type WorkspaceCreateErrorDisplay = {
   title: string
   message: string
@@ -55,9 +57,10 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
     }
   }
 
+  const text = workspaceCreateRefusalText(message) ?? message
   return {
-    title: message,
-    message
+    title: text,
+    message: text
   }
 }
 

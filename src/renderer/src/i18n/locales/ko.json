@@ -29793,6 +29793,17 @@
     "sourceSearch": {
       "failed": "{{value0}}을(를) 검색하지 못했습니다.",
       "branches": "브랜치"
+    },
+    "createRefusal": {
+      "checkedOut": "\"{{branch}}\" 브랜치는 이미 \"{{path}}\"에서 체크아웃되어 있습니다. 해당 워크스페이스를 열거나 ‘새 브랜치’를 선택하세요.",
+      "notFoundLocally": "로컬에서 \"{{branch}}\" 브랜치를 찾을 수 없습니다. 원격 브랜치를 다시 선택하거나 ‘새 브랜치’를 선택하세요.",
+      "reuseNameConflict": "\"{{branch}}\" 브랜치는 이름이 기존 브랜치와 충돌하여 사용할 수 없습니다. 다른 브랜치를 선택하거나 ‘새 브랜치’를 선택하세요.",
+      "blockedByRemoteBranch": "기존 원격 브랜치 \"{{blocking}}\" 때문에 \"{{branch}}\" 브랜치를 만들 수 없습니다. 다른 브랜치 이름을 선택하세요.",
+      "blockedByBranch": "기존 브랜치 \"{{blocking}}\" 때문에 \"{{branch}}\" 브랜치를 만들 수 없습니다. 다른 브랜치 이름을 선택하세요.",
+      "stillDeleting": "Orca가 {{path}}의 워크스페이스를 아직 삭제하고 있습니다. 정리가 끝나지 않았습니다. 잠시 후 다시 시도하세요.",
+      "cleanupFailed": "{{path}}의 워크스페이스를 정리하지 못했습니다. 이 경로나 브랜치를 다시 사용하기 전에 워크스페이스를 다시 삭제하세요.",
+      "baseUnavailable": "기준 참조 \"{{base}}\"을(를) 사용할 수 없습니다.",
+      "baseUnverified": "기준 참조 \"{{base}}\"을(를) 확인하지 못했습니다. 저장소를 확인한 후 다시 시도하세요."
     }
   },
   "tabHoverCard": {

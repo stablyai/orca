@@ -30477,6 +30477,17 @@
         "provisionFailed": "La VM no se creó o su creación se interrumpió. Abre Ajustes para destruirla o quitarla."
       },
       "suspendFailed": "No se pudo suspender el espacio de trabajo de la VM"
+    },
+    "createRefusal": {
+      "checkedOut": "La rama «{{branch}}» ya está activa en «{{path}}». Abre ese espacio de trabajo o elige Nueva rama.",
+      "notFoundLocally": "No se encontró la rama «{{branch}}» en local. Vuelve a seleccionar su rama remota o elige Nueva rama.",
+      "reuseNameConflict": "No se puede usar la rama «{{branch}}» porque su nombre entra en conflicto con una rama existente. Selecciona otra rama o elige Nueva rama.",
+      "blockedByRemoteBranch": "La rama remota existente «{{blocking}}» impide crear la rama «{{branch}}». Elige otro nombre de rama.",
+      "blockedByBranch": "La rama existente «{{blocking}}» impide crear la rama «{{branch}}». Elige otro nombre de rama.",
+      "stillDeleting": "Orca aún está eliminando el espacio de trabajo en {{path}}. La limpieza está pendiente; inténtalo de nuevo en unos momentos.",
+      "cleanupFailed": "Falló la limpieza del espacio de trabajo en {{path}}. Vuelve a eliminarlo antes de reutilizar su ruta o su rama.",
+      "baseUnavailable": "La referencia base «{{base}}» no está disponible.",
+      "baseUnverified": "No se pudo verificar la referencia base «{{base}}». Revisa tu repositorio e inténtalo de nuevo."
     }
   },
   "tabHoverCard": {

@@ -29800,6 +29800,17 @@
         "provisionFailed": "Sanal makine oluşturulamadı veya oluşturma işlemi yarıda kesildi. Makineyi yok etmek veya kaydını kaldırmak için Ayarlar’ı açın."
       },
       "suspendFailed": "Sanal makinedeki çalışma alanı askıya alınamadı"
+    },
+    "createRefusal": {
+      "checkedOut": "“{{branch}}” dalı zaten “{{path}}” konumunda açık. O çalışma alanını açın veya “Yeni dal”ı seçin.",
+      "notFoundLocally": "“{{branch}}” dalı yerelde bulunamadı. Uzak dalını yeniden seçin veya “Yeni dal”ı seçin.",
+      "reuseNameConflict": "“{{branch}}” dalı, adı mevcut bir dalla çakıştığı için kullanılamıyor. Farklı bir dal veya “Yeni dal”ı seçin.",
+      "blockedByRemoteBranch": "“{{branch}}” dalı, mevcut “{{blocking}}” uzak dalı nedeniyle oluşturulamıyor. Farklı bir dal adı seçin.",
+      "blockedByBranch": "“{{branch}}” dalı, mevcut “{{blocking}}” dalı nedeniyle oluşturulamıyor. Farklı bir dal adı seçin.",
+      "stillDeleting": "Orca, {{path}} konumundaki çalışma alanını hâlâ siliyor. Temizlik bekliyor; kısa süre sonra tekrar deneyin.",
+      "cleanupFailed": "{{path}} konumundaki çalışma alanı temizlenemedi. Yolunu veya dalını yeniden kullanmadan önce çalışma alanını tekrar silin.",
+      "baseUnavailable": "“{{base}}” temel referansı kullanılamıyor.",
+      "baseUnverified": "“{{base}}” temel referansı doğrulanamadı. Deponuzu kontrol edip tekrar deneyin."
     }
   },
   "tabHoverCard": {

@@ -30477,6 +30477,17 @@
         "provisionFailed": "La VM n'a pas été créée, ou sa création a été interrompue. Ouvrez les Paramètres pour la détruire ou la retirer."
       },
       "suspendFailed": "Impossible de suspendre l'espace de travail VM"
+    },
+    "createRefusal": {
+      "checkedOut": "La branche « {{branch}} » est déjà extraite dans « {{path}} ». Ouvrez cet espace de travail ou choisissez « Nouvelle branche ».",
+      "notFoundLocally": "La branche « {{branch}} » est introuvable en local. Sélectionnez à nouveau sa branche distante ou choisissez « Nouvelle branche ».",
+      "reuseNameConflict": "La branche « {{branch}} » ne peut pas être utilisée, car son nom entre en conflit avec une branche existante. Sélectionnez une autre branche ou choisissez « Nouvelle branche ».",
+      "blockedByRemoteBranch": "La branche « {{branch}} » est bloquée par la branche distante existante « {{blocking}} ». Choisissez un autre nom de branche.",
+      "blockedByBranch": "La branche « {{branch}} » est bloquée par la branche existante « {{blocking}} ». Choisissez un autre nom de branche.",
+      "stillDeleting": "Orca est encore en train de supprimer l’espace de travail situé dans {{path}}. Le nettoyage est en attente ; réessayez dans un instant.",
+      "cleanupFailed": "Le nettoyage de l’espace de travail situé dans {{path}} a échoué. Supprimez-le à nouveau avant de réutiliser son chemin ou sa branche.",
+      "baseUnavailable": "La ref de base « {{base}} » n’est pas disponible.",
+      "baseUnverified": "Impossible de vérifier la ref de base « {{base}} ». Vérifiez votre dépôt, puis réessayez."
     }
   },
   "tabHoverCard": {

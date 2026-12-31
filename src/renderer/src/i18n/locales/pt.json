@@ -30371,6 +30371,17 @@
         "provisionFailed": "A VM não foi criada ou a criação foi interrompida. Abra as Configurações para destruí-la ou removê-la."
       },
       "suspendFailed": "Falha ao suspender o espaço de trabalho da VM"
+    },
+    "createRefusal": {
+      "checkedOut": "A branch “{{branch}}” já é a branch ativa em “{{path}}”. Abra esse espaço de trabalho ou escolha Nova branch.",
+      "notFoundLocally": "A branch “{{branch}}” não foi encontrada localmente. Selecione novamente a branch remota ou escolha Nova branch.",
+      "reuseNameConflict": "A branch “{{branch}}” não pode ser usada porque o nome dela entra em conflito com uma branch existente. Selecione outra branch ou escolha Nova branch.",
+      "blockedByRemoteBranch": "A branch “{{branch}}” está bloqueada pela branch remota existente “{{blocking}}”. Escolha outro nome de branch.",
+      "blockedByBranch": "A branch “{{branch}}” está bloqueada pela branch existente “{{blocking}}”. Escolha outro nome de branch.",
+      "stillDeleting": "O Orca ainda está excluindo o espaço de trabalho em {{path}}. A limpeza está pendente; tente novamente em instantes.",
+      "cleanupFailed": "A limpeza do espaço de trabalho em {{path}} falhou. Exclua-o novamente antes de reutilizar o caminho ou a branch dele.",
+      "baseUnavailable": "A ref base “{{base}}” não está disponível.",
+      "baseUnverified": "Não foi possível verificar a ref base “{{base}}”. Verifique seu repositório e tente novamente."
     }
   },
   "tabHoverCard": {
