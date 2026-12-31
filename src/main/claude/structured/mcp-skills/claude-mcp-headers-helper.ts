@@ -61,7 +61,7 @@ export function createHeadersHelperCheck(
   return async (row: McpServerStatus): Promise<boolean> => {
     // Claude 2.1.248 labels plugins dynamic. The prefix can restrict probing, never grant policy access.
     const legacyPlugin = !row.source && row.scope === 'dynamic' && row.name.startsWith('plugin:')
-    const scope = legacyPlugin ? 'plugin' : (row.source ?? row.scope)
+    const scope = legacyPlugin ? 'plugin' : (row.source ?? row.scope ?? '')
     if (usesHelper(row.config)) {
       if (scope === 'plugin') {
         pluginHelperServers.add(row.name)
