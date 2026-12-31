@@ -120,6 +120,7 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
 export const TEAMMATE_HANDLER_FILTERED: ReadonlySet<string> = new Set([
   'repo.list',
   'worktree.ps',
+  'agentActivity.orchestration',
   'runtime.clientEvents.subscribe',
   'session.tabs.subscribeAll',
   'layout.subscribe',

@@ -18,6 +18,7 @@ import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { makeTestBot } from '../core/bot.test-fixture'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
@@ -45,6 +46,7 @@ const OWNERS_OTHER_CHAT = chat(4)
 
 const device = fake<BotShareDevice>({ botId: SHARED.id, accountId: 'acct-alice', name: 'Alice' })
 const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
+const MEMBER = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'member')
 const CHATS_ONLY = botShareCallerScopeOf(device, [], 'full')
 const OWNER: RpcCallerScope = { kind: 'owner' }
 
@@ -273,6 +275,40 @@ describe('a workspace teammate on a shared agent', () => {
       WORKER,
       OWNERS
     ])
+  })
+
+  it('nests only the agent’s workers; the owner’s other tasks never reach a teammate or a Member', async () => {
+    const paneOf = (tabId: string) => `${tabId}:${chat(9)}`
+    const terminals = new Map([
+      [paneOf('worker-tab'), WORKER],
+      [paneOf('owner-tab'), OWNERS]
+    ])
+    const contexts = Object.fromEntries(
+      [chatPaneKey(OWNERS_WORKSPACE_CHAT), chatPaneKey(OWNERS_OTHER_CHAT), ...terminals.keys()].map(
+        (paneKey) => [paneKey, { taskId: 't', dispatchId: 'd', taskTitle: paneKey }]
+      )
+    )
+    vi.spyOn(runtime.parts.records, 'getTerminalWorktreeIdForPaneKey').mockImplementation(
+      (paneKey) => terminals.get(paneKey) ?? null
+    )
+    vi.spyOn(runtime.parts.crew, 'readAgentOrchestrationSince').mockReturnValue(
+      fake({ contexts, restoredContexts: contexts, revision: 7 })
+    )
+    const theirs = {
+      [chatPaneKey(OWNERS_WORKSPACE_CHAT)]: contexts[chatPaneKey(OWNERS_WORKSPACE_CHAT)],
+      [paneOf('worker-tab')]: contexts[paneOf('worker-tab')]
+    }
+    for (const scope of [TEAMMATE, MEMBER]) {
+      expect(await call(scope, 'agentActivity.orchestration', {})).toEqual({
+        result: { contexts: theirs, restoredContexts: theirs }
+      })
+    }
+    expect(await call(CHATS_ONLY, 'agentActivity.orchestration', {})).toMatchObject({
+      code: 'forbidden'
+    })
+    expect(await call(OWNER, 'agentActivity.orchestration', {})).toEqual({
+      result: { contexts, restoredContexts: contexts, revision: 7 }
+    })
   })
 
   it('streams only the agent’s workspaces’ events and none of the host’s own', async () => {

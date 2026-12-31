@@ -7,6 +7,9 @@ import {
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
+import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agent-activity/agent-activity-params'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import { chatWorkspaceOf } from './teammate-client-events'
 import {
   openTracker,
@@ -68,6 +71,34 @@ function teammateWorkspaceListsOf(set: AgentWorkspaceSet) {
       }
     }
   }
+}
+
+/** The host's worker nesting for the panes and chats in the agent's workspaces; null for anyone but a
+ *  workspace teammate. It names no revision: those workspaces can change while the nesting doesn't. */
+export async function teammateAgentOrchestration(
+  context: Pick<RpcContext, 'callerScope' | 'runtime'>
+): Promise<AgentActivityOrchestrationResult | null> {
+  const lists = await teammateWorkspaceLists(context)
+  if (!lists) {
+    return null
+  }
+  const { crew, records } = context.runtime.parts
+  const isTheirs = (paneKey: string): boolean => {
+    const sessionId = chatPaneKeySessionId(paneKey)
+    const workspaceId = sessionId
+      ? chatWorkspaceOf(sessionId)
+      : records.getTerminalWorktreeIdForPaneKey(paneKey)
+    return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId))
+  }
+  const kept = <T>(contexts: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(Object.entries(contexts).filter(([paneKey]) => isTheirs(paneKey)))
+  const answer = crew.readAgentOrchestrationSince()
+  return answer.unchanged
+    ? { contexts: {} }
+    : {
+        contexts: kept(answer.contexts),
+        ...(answer.restoredContexts ? { restoredContexts: kept(answer.restoredContexts) } : {})
+      }
 }
 
 /** A tab stream's scope for a workspace teammate, once the set is read: the home's own tabs, its
