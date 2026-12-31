@@ -20,19 +20,23 @@ import type { KeptChat } from './use-kept-chat-account'
 const ACCOUNT = '{account}'
 const HOST = '{host}'
 
-/** One line in which the names give way first, then the words around them. */
-function NamedText({ text, names }: { text: string; names: Record<string, string> }) {
+type Words = { text: string; names: Record<string, string>; flows?: boolean }
+/** One line in which the names give way first, then the words around them. `flows`: plain text instead. */
+function NamedText({ text, names, flows }: Words) {
   return text.split(/(\{account\}|\{host\})/).map((part) =>
     part in names ? (
       <bdi
         key={part}
-        className={cn('shrink-[999] truncate', names[part].length < 8 ? 'shrink-0' : 'min-w-[8ch]')}
+        className={cn(
+          !flows && 'shrink-[999] truncate',
+          !flows && (names[part].length < 8 ? 'shrink-0' : 'min-w-[8ch]')
+        )}
         title={names[part]}
       >
         {names[part]}
       </bdi>
     ) : (
-      <span key={part} className="min-w-0 truncate whitespace-pre">
+      <span key={part} className={flows ? undefined : 'min-w-0 truncate whitespace-pre'}>
         {part}
       </span>
     )
@@ -131,8 +135,18 @@ function SignedOut({ account, target }: { account: KeptChatAccount; target: Runt
         )
   return (
     <>
-      <p className="flex min-w-0 flex-1 overflow-hidden select-text py-px leading-5 text-foreground">
-        <NamedText text={text} names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }} />
+      <p
+        className={cn(
+          'min-w-0 flex-1 select-text py-px leading-5 text-foreground',
+          // With a computer's name too, a narrow chat needs a second line.
+          local ? 'flex overflow-hidden' : '[overflow-wrap:anywhere]'
+        )}
+      >
+        <NamedText
+          text={text}
+          names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }}
+          flows={!local}
+        />
       </p>
       {remote?.prompt && <div className="order-last w-full">{remote.prompt}</div>}
       {signIn ? (
