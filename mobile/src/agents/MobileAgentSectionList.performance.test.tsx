@@ -70,6 +70,7 @@ vi.mock('react-native', async () => {
     RefreshControl: 'RefreshControl',
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
     Text: 'Text',
+    useWindowDimensions: () => ({ fontScale: 1 }),
     View: 'View'
   }
 })
