@@ -29,6 +29,7 @@ import { __resetShellStartupEnvCache } from '../shell-startup/shell-startup-env'
 import { ptyHookSettings } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import { randomUUID } from 'node:crypto'
+import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { mergeSessionEnvironment } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { pathToFileURL } from 'node:url'
 import { createDaemonPtyEnvironment } from '../../daemon/pty-subprocess/spawn-environment'
@@ -444,6 +445,21 @@ describe('local plugin selection', () => {
         userStateHome: null,
         userDatabase: '/user/custom.db'
       })
+
+      // A Windows shell snapshot keeps the spelling the user set.
+      const spelled = { xdg_data_home: '/user/data', opencode_db: '/user/custom.db' }
+      const managed = { kind: 'managed', managedProfileId: account.id } as const
+      const platform = process.platform
+      Object.defineProperty(process, 'platform', { value: 'win32' })
+      try {
+        const chat = chatEnvironment(managed, spelled)
+        expect(JSON.parse(chat.ORCA_OPENCODE_ACCOUNT_FOLDERS!)).toMatchObject({
+          userDataHome: '/user/data',
+          userDatabase: '/user/custom.db'
+        })
+      } finally {
+        Object.defineProperty(process, 'platform', { value: platform })
+      }
     }
   )
 
@@ -539,14 +555,19 @@ describe('local plugin selection', () => {
     const config = { OPENCODE_CONFIG: '/project/opencode.json' }
     const chat = (
       locator: Parameters<typeof chatEnvironment>[0],
-      project: Record<string, string>
+      project: Record<string, string>,
+      inherited: Record<string, string> = {}
     ) => {
       const env = environmentForStructuredOpenCodeAccountHome(
         { kind: 'opencode', locator },
-        { managedAccounts: getManagedDataAccountService(), baseEnvironment: {} }
+        { managedAccounts: getManagedDataAccountService(), baseEnvironment: inherited }
       )
-      return mergeSessionEnvironment(project, env, scrubOpenCodeAcpEnvironment(env, {}, userData))
-        .env
+      const removed = scrubOpenCodeAcpEnvironment(env, inherited, userData)
+      const merged = mergeSessionEnvironment(project, env, removed)
+      return resolveProviderChildEnv(
+        { env: merged.env, envToDelete: merged.inheritedEnvToDelete },
+        inherited
+      )
     }
     const start = { launchAgent: 'opencode2', launchCommand: 'opencode2' } as const
     for (const launchWith of [
@@ -557,7 +578,12 @@ describe('local plugin selection', () => {
       expect(own).toMatchObject(config)
       expect(own?.ORCA_OPENCODE_ACCOUNT_FOLDERS).toBeUndefined()
     }
-    expect(chat({ kind: 'unmanaged' }, config)).toMatchObject(config)
+    const system = { kind: 'unmanaged' } as const
+    expect(chat(system, config)).toMatchObject(config)
+    // An Orca started inside an account's terminal inherits Orca's file.
+    const nested = launchOpenCode()
+    expect(chat(system, config, nested)).toMatchObject(config)
+    expect(chat(system, { OTHER: '1' }, nested)).not.toHaveProperty('OPENCODE_CONFIG')
   })
 
   it('never offers the folders config as a file the user can edit', async () => {

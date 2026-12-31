@@ -17,6 +17,7 @@ import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
 } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { userOpenCodeConfigPath } from '#shared/agent-launch/environment/opencode-account-folders-environment'
 import { letProjectOpenCodeConfigWin } from '#shared/agent-launch/environment/managed-data-account-environment'
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../../../shared/agent-launch/environment/structured-session-marker'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -203,6 +204,10 @@ export function mergeSessionEnvironment(
   }
   agentEnv = { ...agentEnv }
   letProjectOpenCodeConfigWin(agentEnv, sessionEnv)
+  if (userOpenCodeConfigPath(sessionEnv, platform)) {
+    // The project's file replaces the inherited one, so removing that would only refuse the project's.
+    inheritedEnvToDelete = inheritedEnvToDelete.filter((key) => key !== 'OPENCODE_CONFIG')
+  }
   const shadowed = new Set(Object.keys(agentEnv).map(normalize))
   const blocked = new Set(inheritedEnvToDelete.map(normalize))
   const filtered: Record<string, string> = {}

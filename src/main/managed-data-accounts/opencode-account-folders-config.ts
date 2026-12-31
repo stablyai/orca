@@ -7,6 +7,7 @@ import {
   type OpenCodeAccountFolders
 } from '#shared/agent-launch/environment/opencode-account-folders-environment'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 import { getOpenCodeAccountFoldersPluginSource } from './opencode-account-folders-plugin-source'
 
@@ -65,8 +66,8 @@ export function applyOpenCodeAccountFolders(
     configPath,
     accountDataHome: account.XDG_DATA_HOME,
     accountStateHome: account.XDG_STATE_HOME,
-    userDataHome: user.XDG_DATA_HOME ?? null,
-    userStateHome: user.XDG_STATE_HOME ?? null,
-    userDatabase: user.OPENCODE_DB ?? null
+    userDataHome: readEnvironmentVariable(user, 'XDG_DATA_HOME') ?? null,
+    userStateHome: readEnvironmentVariable(user, 'XDG_STATE_HOME') ?? null,
+    userDatabase: readEnvironmentVariable(user, 'OPENCODE_DB') ?? null
   } satisfies OpenCodeAccountFolders)
 }
