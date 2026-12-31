@@ -22487,11 +22487,11 @@
           "off": "关闭",
           "fast": "快速",
           "minimal": "最小",
-          "low": "Low",
-          "medium": "Medium",
-          "high": "High",
-          "xhigh": "Extra high",
-          "max": "Max",
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "xhigh": "超高",
+          "max": "最大",
           "ultra": "极致",
           "persistent": "持续",
           "standard": "标准",
@@ -22549,8 +22549,8 @@
         "commandAttachmentsUnsupported": "使用聊天会话命令前，请先移除附件",
         "optionValueShort": {
           "minimal": "最小",
-          "medium": "Med",
-          "xhigh": "XHigh"
+          "medium": "中",
+          "xhigh": "超高"
         },
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后再次发送。",
         "sessionAttachmentsStarting": "{{agent}} 聊天仍在打开中，请等待打开后再次发送。",
@@ -28142,11 +28142,11 @@
     "thinking": {
       "off": "关闭",
       "minimal": "最小",
-      "low": "Low",
-      "medium": "Medium",
-      "high": "High",
-      "max": "Max",
-      "xhigh": "Extra High"
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "max": "最大",
+      "xhigh": "超高"
     },
     "variables": {
       "basePrompt": "Orca 为此操作内置的提示词，包含 Orca 能安全收集的上下文",

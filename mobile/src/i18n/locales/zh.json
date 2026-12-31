@@ -806,11 +806,11 @@
       "effort": "推理强度",
       "fast": "快速",
       "fastMode": "快速模式",
-      "high": "High",
-      "low": "Low",
-      "max": "Max",
-      "medium": "Medium",
-      "mediumShort": "Med",
+      "high": "高",
+      "low": "低",
+      "max": "最大",
+      "medium": "中",
+      "mediumShort": "中",
       "minimal": "最小",
       "minimalShort": "最小",
       "model": "模型",
@@ -833,8 +833,8 @@
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
       "persistent": "持续",
-      "xhigh": "Extra high",
-      "xhighShort": "XHigh"
+      "xhigh": "超高",
+      "xhighShort": "超高"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已发送给智能体 — 尚未确认",
