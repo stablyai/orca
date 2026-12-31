@@ -218,7 +218,8 @@ function getCommandLaunchArgs(
 
 function findCommandIndex(args: readonly string[], commandNames: readonly string[]): number {
   return findCliCommandIndex(
-    args,
+    // `--no-sandbox=` takes no next word, so `serve` after it is never read as its value.
+    args.map((arg) => (DESKTOP_FLAGS.has(arg) ? `${arg}=` : arg)),
     commandNames.map((name) => [name]),
     CLI_LAUNCH_VALUE_FLAG_NAMES
   )
@@ -230,7 +231,8 @@ function stripDesktopFlags(args: readonly string[], commandIndex: number): strin
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!
     if (index < boundary) {
-      if (DESKTOP_FLAGS.has(arg)) {
+      // The CLI has no such flag, and pins X11 itself for serve.
+      if (DESKTOP_FLAGS.has(arg) || arg.startsWith('--ozone-platform=')) {
         continue
       }
       if (DESKTOP_VALUE_FLAGS.has(flagName(arg))) {
