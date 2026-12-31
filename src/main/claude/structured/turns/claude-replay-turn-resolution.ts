@@ -272,7 +272,8 @@ function settleWaiter(
   }
 }
 
-/** A send whose echo comes late, as after a restart, opens or joins a turn like any other. */
+/** A send whose echo comes late joins an open turn like any other. Only one sent before a restart
+ *  can open its own: Claude is done with the rest, so no end would come for that turn. */
 function settleRetiredDispatch(
   session: ClaudeSession,
   waiter: ClaudeDispatchWaiter,
@@ -283,7 +284,8 @@ function settleRetiredDispatch(
 ): ClaudeReplayTurnOrigin | null {
   forgetRetiredWaiter(session, waiter)
   if (isUserReplay) {
-    return settleLiveDispatch(session, waiter, uuid, true, onSettledLate)
+    const origin = settleLiveDispatch(session, waiter, uuid, true, onSettledLate)
+    return waiter.beforeRestart ? origin : null
   }
   if (wasRead || waiter.acceptsResult) {
     settleWaiter(session, waiter, uuid, onSettledLate, answeredTurnFor(session, waiter))

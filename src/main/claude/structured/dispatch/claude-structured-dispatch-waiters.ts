@@ -96,6 +96,7 @@ export function seedRetiredClaudeDispatchWaiters(
       sentUuid,
       dispatchSequence: 0,
       requestedAt: send.requestedAt,
+      beforeRestart: true,
       // Restarted sends may already have started before exit; never reject them as unrun on lifecycle frames.
       commandLifecycle: 'started',
       replayContentKey: UNMATCHABLE_REPLAY_CONTENT_KEY
