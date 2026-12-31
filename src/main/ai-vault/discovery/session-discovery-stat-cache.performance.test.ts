@@ -15,6 +15,7 @@ import {
   SessionDiscoveryStatCache,
   type SessionCommittedStat
 } from './session-discovery-stat-cache'
+import { sessionCandidatesFromDiscoveries } from './session-scanner-candidates'
 import { discoverFiles } from './session-scanner-discovery'
 
 const QUIET_MS = Date.parse('2026-05-01T10:00:00.000Z')
@@ -275,6 +276,87 @@ describe('SessionDiscoveryStatCache leaf-directory and slot-logs perf contract',
           n: 2,
           // Exact literal budgets: 9 at n=2, 81 at 10n=20 (before: 11 at n=2, 101 at 10n=20).
           ceiling: (size) => ({ fs: size === 2 ? 9 : 81, rpc: 0, sql: 0 }),
+          io,
+          cleanup: async ({ root }) => {
+            await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+          }
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  })
+
+  it('performs zero content reads on warm deduplication of dev=0 legacy Codex aliases as pairs scale 10x', async () => {
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          const root = await mkdtemp(join(tmpdir(), 'orca-stat-cache-legacy-meta-perf-'))
+          roots.push(root)
+          const primaryHome = join(root, 'codex-primary')
+          const primarySessions = join(primaryHome, 'sessions')
+          const managedSessions = join(root, 'codex-runtime-home', 'home', 'sessions')
+          await Promise.all([
+            mkdir(primarySessions, { recursive: true }),
+            mkdir(managedSessions, { recursive: true })
+          ])
+
+          const primaryFiles = []
+          const managedFiles = []
+          for (let i = 0; i < size; i += 1) {
+            const name = `rollout-legacy-${String(i).padStart(4, '0')}.jsonl`
+            const line = `${JSON.stringify({ type: 'session_meta', payload: { id: `legacy-${i}` } })}\n`
+            const p1 = join(primarySessions, name)
+            const p2 = join(managedSessions, name)
+            await writeFile(p1, line)
+            await writeFile(p2, line)
+            const bytes = Buffer.byteLength(line)
+            primaryFiles.push({
+              path: p1,
+              mtimeMs: QUIET_MS,
+              modifiedAt: new Date(QUIET_MS).toISOString(),
+              sizeBytes: bytes,
+              dev: 0,
+              ino: 90_000 + i
+            })
+            managedFiles.push({
+              path: p2,
+              mtimeMs: QUIET_MS,
+              modifiedAt: new Date(QUIET_MS).toISOString(),
+              sizeBytes: bytes,
+              dev: 0,
+              ino: 90_000 + i
+            })
+          }
+
+          const discoveries = [
+            { agent: 'codex' as const, rootDir: primarySessions, files: primaryFiles },
+            { agent: 'codex' as const, rootDir: managedSessions, files: managedFiles }
+          ]
+          const statCache = new SessionDiscoveryStatCache(() => undefined)
+          statCache.beginPass(QUIET_CUTOFF_MS, false)
+          const seeded = await sessionCandidatesFromDiscoveries(discoveries, {
+            defaultCodexHomeDir: primaryHome,
+            statCache
+          })
+          statCache.endPass()
+          expect(seeded).toHaveLength(size)
+          return { root, primaryHome, discoveries, statCache }
+        },
+        async ({ primaryHome, discoveries, statCache }, size) => {
+          statCache.beginPass(QUIET_CUTOFF_MS, true)
+          const warm = await sessionCandidatesFromDiscoveries(discoveries, {
+            defaultCodexHomeDir: primaryHome,
+            statCache
+          })
+          statCache.endPass()
+          expect(warm).toHaveLength(size)
+        },
+        {
+          n: 2,
+          // 0 content reads at both 2 and 20 dev=0 legacy alias pairs (without proof cache: 4 / 40 opens+reads).
+          ceiling: { fs: 0, rpc: 0, sql: 0 },
           io,
           cleanup: async ({ root }) => {
             await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })

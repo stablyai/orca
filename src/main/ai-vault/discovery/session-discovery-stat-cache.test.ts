@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as wslFs from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { codexRolloutHardlinkIdentity } from '../scanners/codex/codex-session-root-dedup'
+import { sessionCandidatesFromDiscoveries } from './session-scanner-candidates'
 import { discoverFiles } from './session-scanner-discovery'
 import {
   SessionDiscoveryStatCache,
@@ -66,6 +67,54 @@ describe('SessionDiscoveryStatCache WSL dev=0 and leaf directory invariants', ()
     cache.observeDirectory(dir, { dev: 0, ino: 7002, mtimeMs: QUIET_MS })
     expect(cache.reusable(wslPath)).toBeUndefined()
     expect(cache.reusable(nativePath)).toBeUndefined()
+    cache.endPass()
+  })
+
+  it('revokes file-stat reuse when a second walk of the same directory in one pass sees a changed or null stamp', () => {
+    const dir = join(root, 'shared-pi-omp')
+    const filePath = join(dir, 'session.jsonl')
+    const committed = new Map<string, SessionCommittedStat>([
+      [filePath, { mtimeMs: QUIET_MS, sizeBytes: 120, identity: { dev: 42, ino: 1001 } }]
+    ])
+
+    const cache = new SessionDiscoveryStatCache((candidate) => committed.get(candidate))
+    cache.beginPass(QUIET_CUTOFF_MS, false)
+    cache.observeDirectory(
+      dir,
+      { dev: 42, ino: 7001, mtimeMs: QUIET_MS, ctimeMs: QUIET_MS },
+      undefined,
+      QUIET_CUTOFF_MS
+    )
+    cache.endPass()
+
+    // Walk 1 confirms the baseline, then an atomic replacement updates the directory before Walk 2.
+    cache.beginPass(QUIET_CUTOFF_MS, true)
+    cache.observeDirectory(
+      dir,
+      { dev: 42, ino: 7001, mtimeMs: QUIET_MS, ctimeMs: QUIET_MS },
+      undefined,
+      QUIET_CUTOFF_MS
+    )
+    expect(cache.reusable(filePath)?.file.sizeBytes).toBe(120)
+
+    cache.observeDirectory(
+      dir,
+      { dev: 42, ino: 7001, mtimeMs: QUIET_MS + 5_000, ctimeMs: QUIET_MS + 5_000 },
+      undefined,
+      QUIET_CUTOFF_MS
+    )
+    expect(cache.reusable(filePath)).toBeUndefined()
+
+    // A matching observation followed by an unreadable/null observation in the same pass also revokes reuse.
+    cache.observeDirectory(
+      dir,
+      { dev: 42, ino: 7001, mtimeMs: QUIET_MS, ctimeMs: QUIET_MS },
+      undefined,
+      QUIET_CUTOFF_MS
+    )
+    expect(cache.reusable(filePath)?.file.sizeBytes).toBe(120)
+    cache.observeDirectory(dir, null)
+    expect(cache.reusable(filePath)).toBeUndefined()
     cache.endPass()
   })
 
@@ -291,5 +340,114 @@ describe('SessionDiscoveryStatCache WSL dev=0 and leaf directory invariants', ()
     // Next warm pass must relist and discover second.jsonl instead of replaying stale cached entries.
     const afterSweepWarm = await runPass(true)
     expect(afterSweepWarm.files.map((f) => f.path).sort()).toEqual([quietFile, secondFile].sort())
+  })
+
+  it('reuses signature-scoped legacy Codex session_meta.id proofs for dev=0 aliases and invalidates on stamp change', async () => {
+    const primarySessions = join(root, 'codex-primary', 'sessions')
+    const managedSessions = join(root, 'codex-runtime-home', 'home', 'sessions')
+    await Promise.all([
+      mkdir(primarySessions, { recursive: true }),
+      mkdir(managedSessions, { recursive: true })
+    ])
+    const primaryPath = join(primarySessions, 'rollout-legacy.jsonl')
+    const managedPath = join(managedSessions, 'rollout-legacy.jsonl')
+    const sameMetaLine = `${JSON.stringify({ type: 'session_meta', payload: { id: 'legacy-session-1' } })}\n`
+    await writeFile(primaryPath, sameMetaLine)
+    await writeFile(managedPath, sameMetaLine)
+    const size1 = Buffer.byteLength(sameMetaLine)
+
+    const makeDiscoveries = (managedSize: number, managedMtime: number) => [
+      {
+        agent: 'codex' as const,
+        rootDir: primarySessions,
+        files: [
+          {
+            path: primaryPath,
+            mtimeMs: QUIET_MS,
+            modifiedAt: new Date(QUIET_MS).toISOString(),
+            sizeBytes: size1,
+            dev: 0,
+            ino: 319056
+          }
+        ]
+      },
+      {
+        agent: 'codex' as const,
+        rootDir: managedSessions,
+        files: [
+          {
+            path: managedPath,
+            mtimeMs: managedMtime,
+            modifiedAt: new Date(managedMtime).toISOString(),
+            sizeBytes: managedSize,
+            dev: 0,
+            ino: 319056
+          }
+        ]
+      }
+    ]
+
+    const statCache = new SessionDiscoveryStatCache(() => undefined)
+    // Pass 1 (full sweep): proves both dev=0 legacy aliases share legacy-session-1 and caches their stamps.
+    statCache.beginPass(QUIET_CUTOFF_MS, false)
+    const sweep = await sessionCandidatesFromDiscoveries(makeDiscoveries(size1, QUIET_MS), {
+      defaultCodexHomeDir: join(root, 'codex-primary'),
+      statCache
+    })
+    statCache.endPass()
+    expect(sweep).toHaveLength(1)
+    expect(sweep[0]!.file.path).toBe(primaryPath)
+    expect(sweep[0]!.outrankedCopies?.map((c) => c.file.path)).toEqual([managedPath])
+
+    // Pass 2 (warm): reuses cached proof without synthetic nlink and still deduplicates the alias.
+    statCache.beginPass(QUIET_CUTOFF_MS, true)
+    const warm = await sessionCandidatesFromDiscoveries(makeDiscoveries(size1, QUIET_MS), {
+      defaultCodexHomeDir: join(root, 'codex-primary'),
+      statCache
+    })
+    statCache.endPass()
+    expect(warm).toHaveLength(1)
+    expect(warm[0]!.file.path).toBe(primaryPath)
+
+    // Equal-length in-place rewrite with restored mtime waits for the next full sweep, which must bypass the cache.
+    const sameLengthDifferentMetaLine = `${JSON.stringify({ type: 'session_meta', payload: { id: 'legacy-session-9' } })}\n`
+    expect(Buffer.byteLength(sameLengthDifferentMetaLine)).toBe(size1)
+    await writeFile(managedPath, sameLengthDifferentMetaLine)
+
+    statCache.beginPass(QUIET_CUTOFF_MS, false)
+    const sweepAfterInPlaceRewrite = await sessionCandidatesFromDiscoveries(
+      makeDiscoveries(size1, QUIET_MS),
+      {
+        defaultCodexHomeDir: join(root, 'codex-primary'),
+        statCache
+      }
+    )
+    statCache.endPass()
+    expect(sweepAfterInPlaceRewrite.map((c) => c.file.path).sort()).toEqual(
+      [managedPath, primaryPath].sort()
+    )
+
+    // Restore matching content and prove a warm-pass size/mtime mutation also invalidates immediately.
+    await writeFile(managedPath, sameMetaLine)
+    statCache.beginPass(QUIET_CUTOFF_MS, false)
+    await sessionCandidatesFromDiscoveries(makeDiscoveries(size1, QUIET_MS), {
+      defaultCodexHomeDir: join(root, 'codex-primary'),
+      statCache
+    })
+    statCache.endPass()
+
+    const differentMetaLine = `${JSON.stringify({ type: 'session_meta', payload: { id: 'legacy-session-2-distinct' } })}\n`
+    await writeFile(managedPath, differentMetaLine)
+    const size2 = Buffer.byteLength(differentMetaLine)
+    statCache.beginPass(QUIET_CUTOFF_MS, true)
+    const diverged = await sessionCandidatesFromDiscoveries(
+      makeDiscoveries(size2, QUIET_MS + 1_000),
+      {
+        defaultCodexHomeDir: join(root, 'codex-primary'),
+        statCache
+      }
+    )
+    statCache.endPass()
+    expect(diverged.map((c) => c.file.path).sort()).toEqual([managedPath, primaryPath].sort())
   })
 })

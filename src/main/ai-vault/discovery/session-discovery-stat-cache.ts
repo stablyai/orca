@@ -43,6 +43,10 @@ export const DIRECTORY_MTIME_GRANULARITY_MS = 2_000
 const DIRECTORY_PROBE_BACKOFF_MAX_PASSES = 15
 // Cap retained per-directory listings so giant flat folders do not pin large Dirent arrays in memory.
 const MAX_CACHED_LEAF_ENTRIES = 256
+// Bound signature-scoped legacy Codex session_meta.id proofs retained across warm passes.
+const MAX_CACHED_CODEX_META_IDS = 1_024
+
+type CachedCodexMetaId = { stamp: string; id: string }
 
 /**
  * Lets a walk reuse the committed stat of a quiet file. Directory mtimes expose creates, deletes
@@ -59,6 +63,10 @@ export class SessionDiscoveryStatCache {
   private unsettled = new Set<string>()
   /** A complete restat rebuilds `unsettled` here so vanished paths are not retained. */
   private readonly restatUnsettled = new Set<string>()
+  /** Signature-scoped session_meta.id proofs for contested legacy Codex rollouts across warm passes. */
+  private codexMetaIds = new Map<string, CachedCodexMetaId>()
+  /** A complete restat rebuilds `codexMetaIds` here so vanished paths are not retained. */
+  private readonly restatCodexMetaIds = new Map<string, CachedCodexMetaId>()
   /** Files last modified before this count as quiet. */
   private quietBeforeMs = Number.NEGATIVE_INFINITY
   /** A complete restat reuses nothing and probes nothing; it keeps the baselines of directories it lists. */
@@ -76,6 +84,7 @@ export class SessionDiscoveryStatCache {
     this.unchanged.clear()
     this.pending.clear()
     this.restatUnsettled.clear()
+    this.restatCodexMetaIds.clear()
   }
 
   /** Call only after the pass finished walking; an aborted walk leaves its directories unseen. */
@@ -85,6 +94,8 @@ export class SessionDiscoveryStatCache {
       this.directories.clear()
       this.unsettled = new Set(this.restatUnsettled)
       this.restatUnsettled.clear()
+      this.codexMetaIds = new Map(this.restatCodexMetaIds)
+      this.restatCodexMetaIds.clear()
     }
     for (const [path, observation] of this.pending) {
       if (observation) {
@@ -129,6 +140,7 @@ export class SessionDiscoveryStatCache {
       previous.observedAt - previous.mtimeMs < DIRECTORY_MTIME_GRANULARITY_MS ||
       !matchesDirectoryStamp(previous, stamp)
     ) {
+      this.unchanged.delete(key)
       return undefined
     }
     this.unchanged.add(key)
@@ -171,6 +183,7 @@ export class SessionDiscoveryStatCache {
     const key = directoryKey(path)
     const previous = this.directories.get(key)
     if (stamp === null) {
+      this.unchanged.delete(key)
       if (!previous) {
         return
       }
@@ -222,6 +235,8 @@ export class SessionDiscoveryStatCache {
     })
     if (unchanged) {
       this.unchanged.add(key)
+    } else {
+      this.unchanged.delete(key)
     }
   }
 
@@ -265,6 +280,49 @@ export class SessionDiscoveryStatCache {
     }
   }
 
+  /** Reuse a legacy Codex rollout's verified session_meta.id when its file signature is unchanged. */
+  cachedCodexMetaId(
+    file: Pick<FileWithMtime, 'path' | 'mtimeMs' | 'sizeBytes' | 'dev' | 'ino'>
+  ): string | undefined {
+    if (!this.reuse || this.unsettled.has(file.path)) {
+      return undefined
+    }
+    const stamp = codexMetaStamp(file)
+    if (stamp === null) {
+      return undefined
+    }
+    const hit = this.codexMetaIds.get(file.path)
+    if (hit?.stamp !== stamp) {
+      return undefined
+    }
+    this.codexMetaIds.delete(file.path)
+    this.codexMetaIds.set(file.path, hit)
+    return hit.id
+  }
+
+  /** Cache a verified non-null session_meta.id for a legacy Codex rollout; null clears stale entries. */
+  rememberCodexMetaId(
+    file: Pick<FileWithMtime, 'path' | 'mtimeMs' | 'sizeBytes' | 'dev' | 'ino'>,
+    id: string | null
+  ): void {
+    const target = this.reuse ? this.codexMetaIds : this.restatCodexMetaIds
+    const stamp = id ? codexMetaStamp(file) : null
+    if (stamp === null || !id) {
+      this.codexMetaIds.delete(file.path)
+      this.restatCodexMetaIds.delete(file.path)
+      return
+    }
+    target.delete(file.path)
+    target.set(file.path, { stamp, id })
+    while (target.size > MAX_CACHED_CODEX_META_IDS) {
+      const oldest = target.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      target.delete(oldest)
+    }
+  }
+
   private hasQuietEntry(path: string, entries: readonly Dirent[]): boolean {
     for (const entry of entries) {
       if (entry.isFile() && this.quietRow(join(path, entry.name))) {
@@ -300,6 +358,21 @@ function matchesDirectoryStamp(previous: DirectoryObservation, stamp: DirectoryS
       ? true
       : previous.ctimeMs === stamp.ctimeMs)
   )
+}
+
+function codexMetaStamp(
+  file: Pick<FileWithMtime, 'mtimeMs' | 'sizeBytes' | 'dev' | 'ino'>
+): string | null {
+  if (
+    !Number.isFinite(file.mtimeMs) ||
+    typeof file.sizeBytes !== 'number' ||
+    typeof file.dev !== 'number' ||
+    typeof file.ino !== 'number' ||
+    !hasUsableDirIdentity(file.dev, file.ino)
+  ) {
+    return null
+  }
+  return `${file.mtimeMs}:${file.sizeBytes}:${file.dev}:${file.ino}`
 }
 
 function isCacheableLeafEntries(entries: readonly Dirent[]): boolean {

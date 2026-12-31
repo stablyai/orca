@@ -106,10 +106,23 @@ export async function sessionCandidatesFromDiscoveries(
       }
     }
   }
+  const statCache = options.statCache
+  const readLegacyMetaId = async (
+    filePath: string,
+    candidate: SessionFileCandidate
+  ): Promise<string | null> => {
+    const cached = statCache?.cachedCodexMetaId(candidate.file)
+    if (cached !== undefined) {
+      return cached
+    }
+    const id = await readCodexRolloutSessionMetaId(filePath, options.signal, 'scan')
+    statCache?.rememberCodexMetaId(candidate.file, id)
+    return id
+  }
   const proven = await groupCodexRolloutCopyAliases(
     legacy,
     CODEX_ALIAS_ACCESSORS,
-    (filePath) => readCodexRolloutSessionMetaId(filePath, options.signal, 'scan'),
+    readLegacyMetaId,
     options.signal
   )
   const candidates: SessionFileChoice[] = proven.survivors.map((preferred) => {

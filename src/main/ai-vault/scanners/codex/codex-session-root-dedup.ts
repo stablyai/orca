@@ -192,7 +192,7 @@ type CodexAliasAccessors<T> = {
 export async function groupCodexRolloutCopyAliases<T>(
   candidates: readonly T[],
   accessors: CodexAliasAccessors<T>,
-  readSessionMetaId: (filePath: string) => Promise<string | null>,
+  readSessionMetaId: (filePath: string, candidate: T) => Promise<string | null>,
   signal?: AbortSignal
 ): Promise<{ survivors: readonly T[]; outranked: ReadonlyMap<T, readonly T[]> }> {
   const groups = new Map<string, T[]>()
@@ -243,7 +243,7 @@ export async function groupCodexRolloutCopyAliases<T>(
     COPY_PROOF_READ_CONCURRENCY,
     async (candidate) => {
       throwIfAiVaultScanCancelled(signal)
-      return readSessionMetaId(accessors.getFilePath(candidate))
+      return readSessionMetaId(accessors.getFilePath(candidate), candidate)
     }
   )
   const idByCandidate = new Map<T, string | null>(
