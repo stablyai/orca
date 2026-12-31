@@ -21,7 +21,7 @@ import { replayGlobalTextModelEdits } from './text-actions/source-control-text-a
 import {
   type ActionRecipeDraftState,
   followPersistedRecipeValues,
-  isSameActionRecipeDraft,
+  rebaseTextActionRecipeDraft,
   textActionRecipeDraftPatch,
   readActionRecipeInputValue,
   readActionRecipeInputValues,
@@ -229,12 +229,19 @@ export function useSourceControlActionRecipeDraftState({
         savedValue = readActionRecipeInputValue({ ...current, ...update }, actionId)
         return update
       })
-      setActionRecipeDraftState((current) => ({
-        values: isSameActionRecipeDraft(current.values[actionId], submitted)
-          ? { ...current.values, [actionId]: savedValue }
-          : current.values,
-        baseValues: { ...current.baseValues, [actionId]: savedValue }
-      }))
+      setActionRecipeDraftState((current) => {
+        const draft = current.values[actionId]
+        let value = draft
+        if (textAction) {
+          value = rebaseTextActionRecipeDraft(draft, submitted, savedValue)
+        } else if (JSON.stringify(draft) === JSON.stringify(submitted)) {
+          value = savedValue
+        }
+        return {
+          values: { ...current.values, [actionId]: value },
+          baseValues: { ...current.baseValues, [actionId]: savedValue }
+        }
+      })
     } finally {
       setSavingActionTemplateIds((current) => ({ ...current, [actionId]: false }))
     }

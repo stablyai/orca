@@ -40,6 +40,21 @@ export function textActionRecipeDraftPatch(
   }
 }
 
+/** Fields the draft changed since `base` stay; the rest follow `saved`. */
+export function rebaseTextActionRecipeDraft(
+  draft: ActionRecipeDraftValue,
+  base: ActionRecipeDraftValue,
+  saved: ActionRecipeDraftValue
+): ActionRecipeDraftValue {
+  return {
+    ...saved,
+    ...textActionRecipeDraftPatch(draft, base),
+    ...(draft.modelEdits?.length && draft.modelEdits !== base.modelEdits
+      ? { modelChoice: draft.modelChoice, modelEdits: draft.modelEdits }
+      : {})
+  }
+}
+
 export function followPersistedRecipeValues(
   current: ActionRecipeDraftState,
   persisted: ActionRecipeDraftState['values']
@@ -48,15 +63,8 @@ export function followPersistedRecipeValues(
   for (const id of SOURCE_CONTROL_TEXT_ACTION_IDS) {
     const draft = current.values[id]
     const base = current.baseValues[id]
-    if (draft === base) {
-      continue
-    }
-    values[id] = {
-      ...persisted[id],
-      ...textActionRecipeDraftPatch(draft, base),
-      ...(draft.modelEdits?.length
-        ? { modelChoice: draft.modelChoice, modelEdits: draft.modelEdits }
-        : {})
+    if (draft !== base) {
+      values[id] = rebaseTextActionRecipeDraft(draft, base, persisted[id])
     }
   }
   // Launch choice offsets refer to the exact argument string in the same document.
@@ -98,16 +106,6 @@ export function readActionRecipeInputValues(
       readActionRecipeInputValue(config, actionId)
     ])
   ) as Record<SourceControlActionId, ActionRecipeDraftValue>
-}
-
-/** The model menu passes '' for arguments that were never saved. */
-export function isSameActionRecipeDraft(
-  left: ActionRecipeDraftValue,
-  right: ActionRecipeDraftValue
-): boolean {
-  const serialize = (value: ActionRecipeDraftValue): string =>
-    JSON.stringify({ ...value, agentArgs: value.agentArgs ?? '' })
-  return serialize(left) === serialize(right)
 }
 
 export function serializeActionRecipeInputValues(
