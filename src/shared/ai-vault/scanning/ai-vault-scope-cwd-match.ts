@@ -52,7 +52,7 @@ export function createNormalizedAiVaultScopeCwdMatcher(
     const normalized = cwd
     let namespace: string | undefined
     return matchers.some(({ direct, wsl, linux, mounted }) => {
-      if (direct(normalized)) {
+      if (direct(normalized) || mounted?.(normalized)) {
         return true
       }
       if (!wsl || !cwd.startsWith('/') || cwd.startsWith('//')) {
