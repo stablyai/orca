@@ -57,6 +57,7 @@ export function registerWorktreeRemovalHandlers(
   })
 
   const remove = async (args: RemoveWorktreeArgs): Promise<RemoveWorktreeResult> => {
+    await settleTerminalServiceForRemoval(context, args)
     const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
     const repo = resolveRepoForExecutionHost(store, repoId, args.hostId)
     if (!repo) {
@@ -84,7 +85,6 @@ export function registerWorktreeRemovalHandlers(
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
-      await settleTerminalServiceForRemoval(context, args.worktreeId, removalHostId)
       const nested: NestedWorktreeChildrenRemovalResult = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,

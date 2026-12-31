@@ -6,7 +6,8 @@ import { settleTerminalServiceStart } from '../../../runtime/workspaces/removal/
 import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 import { parseWorktreeId } from '../../paths/worktree-logic'
-import type { WorktreeRemovalContext } from './worktree-removal-request'
+import { resolveRepoForExecutionHost } from '../repo-host-ownership'
+import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -23,17 +24,20 @@ import {
   pruneRemovedWorktreeSnapshots
 } from '../worktree-removal-process-cleanup'
 
-/** A workspace recreated under the same id during the wait is not the one asked for. */
+/** Call before every other check, as if the request had come later. A workspace recreated under the
+ *  same id during the wait is not the one asked for. */
 export async function settleTerminalServiceForRemoval(
   { store, runtime }: WorktreeRemovalContext,
-  worktreeId: string,
-  hostId?: ExecutionHostId
+  { worktreeId, hostId: askedHostId }: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId'>
 ): Promise<void> {
+  const { repoId, worktreePath } = parseWorktreeId(worktreeId)
+  const repo = resolveRepoForExecutionHost(store, repoId, askedHostId)
+  const hostId = repo ? getRepoExecutionHostId(repo) : askedHostId
   const asked = worktreeHostIdentity(store, worktreeId, hostId)
   await settleTerminalServiceStart(runtime, asked.hostId)
   const { identityKey } = worktreeHostIdentity(store, worktreeId, hostId)
   if (asked.identityKey && identityKey && identityKey !== asked.identityKey) {
-    throw differentCheckoutAtPathError(parseWorktreeId(worktreeId).worktreePath)
+    throw differentCheckoutAtPathError(worktreePath)
   }
 }
 
