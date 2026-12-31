@@ -43,6 +43,8 @@ it.skipIf(platform === 'win32')('follows a link before its `..` off Windows', as
     expect(await withoutDotSegments(`${root}/a/link/../proj`)).toBe(join(root, 'other/proj'))
     expect(await withoutDotSegments(`${root}/a/../gone`)).toBe(`${root}/a/../gone`)
     expect(await withoutDotSegments(join(root, 'a/link'))).toBe(join(root, 'a/link'))
+    symlinkSync(join(root, 'other'), `${root}/name\\..`)
+    expect(await withoutDotSegments(`${root}/name\\..`)).toBe(`${root}/name\\..`)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

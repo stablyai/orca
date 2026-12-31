@@ -16,8 +16,9 @@ export function withoutWin32Namespace(path: string): string {
 
 /** The folder a path with `.` or `..` opens, spelled without them, as search results are. Off Windows `link/..` is the link target's parent, so only the disk can tell. */
 export async function withoutDotSegments(path: string): Promise<string> {
-  if (!/(^|[\\/])\.\.?([\\/]|$)/.test(path)) {
+  const onWindows = process.platform === 'win32'
+  if (!path.split(onWindows ? /[\\/]/ : '/').some((part) => part === '.' || part === '..')) {
     return path
   }
-  return process.platform === 'win32' ? win32.normalize(path) : realpath(path).catch(() => path)
+  return onWindows ? win32.normalize(path) : realpath(path).catch(() => path)
 }
