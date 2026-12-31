@@ -124,8 +124,8 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
         }
       }
     }
-    return async (input: { text?: string; files: string[] }) => {
-      replySeq += 1
+    return async (input: { text?: string; files: string[]; again?: true }) => {
+      replySeq += input.again ? 0 : 1
       const params = {
         sessionId: SESSION_ID,
         replyId: `tg-reply-${replySeq}`,
@@ -165,10 +165,13 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
     beforeEach(() => writeFileSync(file(), 'fixture'))
 
     it('names another bot in the message that has the file, and never posts the words again', async () => {
-      expect((await makeRpc(externalId)({ text, files: [file(), file()] })).ok).toBe(true)
+      const reply = makeRpc(externalId)
+      expect((await reply({ text, files: [file(), file()] })).ok).toBe(true)
+      expect((await reply({ text, files: [file()], again: true })).ok).toBe(true)
       await bridge.drainReplies()
       expect(sends()).toEqual([
         ['sendDocument', caption],
+        ['sendDocument', ''],
         ['sendDocument', '']
       ])
       expect(await journal.readOwed(`telegram:${TG_BOT_ID}`, null, 5)).toEqual([])

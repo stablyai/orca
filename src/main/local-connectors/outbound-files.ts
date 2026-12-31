@@ -302,8 +302,9 @@ export async function sendLocalFiles(input: {
   }
   const text = input.text?.trim()
   const reply = { id: localReplyDeliveryId({ paneKey, replyId, turnId }), hasWords: Boolean(text) }
-  // Only Telegram's files can carry them.
-  const words = text && source === 'telegram' ? { id: reply.id, text } : undefined
+  // Only Telegram's files can carry them, and a reply asked again has said them.
+  const isFirst = !connectorPostAttempts.tried(paneKey, replyId)
+  const words = text && source === 'telegram' && isFirst ? { id: reply.id, text } : undefined
   const send = plugin
     ? (files: readonly OutboundFileItem[]) => plugin.send(files, reply)
     : await senderOf(source, input, words)
