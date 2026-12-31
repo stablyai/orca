@@ -11,6 +11,8 @@ import { useLeaveSession } from '../../session/use-leave-session'
 import { withSourceStyle } from '../../components/rich-markdown/source-style'
 import { markdownTabRead, markdownTabSave } from './mobile-markdown-tab-operations'
 import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
+import { lostWriteText } from '../../query/offline-refusal'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { DirtyMarkdownDraft } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
@@ -32,7 +34,7 @@ function markdownSaveErrorMessage(error: unknown): string {
         'files.filePreviewScreen.notUtf8',
         "This file isn't UTF-8 text, so it can't be saved here"
       )
-    : error.message
+    : (lostWriteText(error) ?? error.message)
 }
 
 export function useMobileSessionMarkdownActions(
@@ -69,6 +71,8 @@ export function useMobileSessionMarkdownActions(
   })
   // Tabs typed in while their save was on the wire: that save must not claim the newer text.
   const editedDuringSaveRef = useRef(new Set<string>())
+  // What a save sent when the connection took its answer: the file may hold it already.
+  const lostSavesRef = useRef(new Map<string, string>())
   const updateMarkdownLocalContent = useCallback(
     (tabId: string, content: string) => {
       keepReturnedFile(scopeRef.current.selection.pendingSelectionRef, tabId)
@@ -242,20 +246,25 @@ export function useMobileSessionMarkdownActions(
       })
       triggerSelection()
       const target = { worktree: `id:${scopeRef.current.route.worktreeId}`, tabId: tab.id }
+      const lost = lostSavesRef.current.get(tab.id)
+      let sent: string | undefined
       try {
         // Why re-read: the save still refuses a change made after the one being overwritten.
-        const onFile = overwrite
-          ? markdownTabRead.interpret(await markdownTabRead.request(client, target))
-          : undefined
+        const read =
+          overwrite || lost !== undefined
+            ? markdownTabRead.interpret(await markdownTabRead.request(client, target))
+            : undefined
+        const onFile = overwrite || read?.content === lost ? read : undefined
         const source =
           onFile?.content ?? (current?.status === 'ready' ? current.content : undefined)
+        sent = source === undefined ? edits.content : await withSourceStyle(source, edits.content)
         const response = await markdownTabSave.request(client, {
           ...target,
           baseVersion: onFile?.version ?? edits.baseVersion,
-          content:
-            source === undefined ? edits.content : await withSourceStyle(source, edits.content)
+          content: sent
         })
         const result = markdownTabSave.interpret(response)
+        lostSavesRef.current.delete(tab.id)
         if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
           return false
         }
@@ -292,6 +301,9 @@ export function useMobileSessionMarkdownActions(
         return true
       } catch (error) {
         triggerError()
+        if (sent !== undefined && isRpcDeliveryUnknown(error)) {
+          lostSavesRef.current.set(tab.id, sent)
+        }
         const conflict = error instanceof Error && error.message === 'conflict'
         const message = markdownSaveErrorMessage(error)
         if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {

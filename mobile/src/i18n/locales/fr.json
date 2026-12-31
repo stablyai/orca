@@ -3360,7 +3360,7 @@
       "attachmentNeedsUpdate": "Mettez Orca Mobile à jour pour ouvrir les pièces jointes du chat dans une autre application."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Modifié sur l'ordinateur depuis vos modifications ({{time}})",
+      "changedSince": "Modifié sur votre ordinateur depuis vos modifications ({{time}})",
       "closedSince": "N'est plus ouvert sur votre ordinateur. Vos modifications ({{time}}) ne sont qu'ici.",
       "copyMyEdits": "Copier mes modifications",
       "discard": "Abandonner",
@@ -4822,7 +4822,6 @@
       "checks": "Vérifications"
     },
     "markdownReader": {
-      "changedOnDesktop": "Modifié sur l'ordinateur",
       "copyLoaded": "Copier le contenu chargé",
       "loading": "Chargement du document…",
       "discard": "Abandonner",

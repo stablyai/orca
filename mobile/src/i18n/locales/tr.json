@@ -3140,10 +3140,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "İkili dosya önizlemesi kullanılamıyor",
       "bytes": "{{size}} B",
-      "fileChanged": "Dosya masaüstünde değişti. Kaydetmeden önce önizlemeyi yeniden yükleyin",
+      "fileChanged": "Dosya bilgisayarınızda değişti. Kaydetmeden önce önizlemeyi yeniden yükleyin",
       "fileNotFound": "Dosya bulunamadı",
       "fileTooLarge": "Dosya mobil önizleme için çok büyük",
-      "filesystemUnreachable": "Masaüstü bilgisayarın dosya sistemine erişilemedi",
+      "filesystemUnreachable": "Bilgisayarınızdaki dosyalara erişilemedi",
       "kilobytes": "{{size}} KB",
       "loadFailed": "Önizleme yüklenemedi",
       "megabytes": "{{size}} MB",
@@ -3208,7 +3208,7 @@
       "attachmentNeedsUpdate": "Sohbet eklerini başka bir uygulamada açmak için Orca Mobile'ı güncelleyin."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",
+      "changedSince": "Düzenlemelerinizden ({{time}}) sonra bilgisayarınızda değişti",
       "closedSince": "Artık bilgisayarınızda açık değil. Düzenlemeleriniz ({{time}}) yalnızca burada.",
       "copyMyEdits": "Düzenlemelerimi kopyala",
       "discard": "At",
@@ -4616,7 +4616,6 @@
       "checks": "Kontroller"
     },
     "markdownReader": {
-      "changedOnDesktop": "Masaüstünde değişti",
       "copyLoaded": "Yükleneni kopyala",
       "discard": "At",
       "previewTruncated": "Önizleme kısaltıldı.",
@@ -4772,7 +4771,7 @@
       "copyPath": "Yolu Kopyala",
       "discard": "At",
       "discardChanges": "Değişiklikleri At",
-      "discardMessage": "Telefondaki taslak, masaüstündeki dosyanın en güncel sürümüyle değiştirilsin mi?",
+      "discardMessage": "Telefondaki taslak, bilgisayarınızdaki dosyanın en güncel sürümüyle değiştirilsin mi?",
       "markdownNote": "Markdown Notu",
       "newTab": "Yeni Sekme",
       "notesCopied": "Notlar kopyalandı",
@@ -5210,7 +5209,7 @@
       "markdownFailed": "Markdown yüklenemedi",
       "diffFailed": "Diff önizlemesi yüklenemedi",
       "fileFailed": "Dosya önizlemesi yüklenemedi",
-      "outsideWorkspace": "Bu dosya çalışma alanının dışında. Görüntülemek için masaüstü uygulamasında açın."
+      "outsideWorkspace": "Bu dosya çalışma alanının dışında. Görüntülemek için bilgisayarınızda açın."
     },
     "linkActionSheet": {
       "openInOrca": "Orca tarayıcısında aç",

@@ -3205,10 +3205,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "바이너리 파일을 미리 볼 수 없습니다.",
       "bytes": "{{size}} B",
-      "fileChanged": "데스크톱에서 파일이 변경되었습니다. 저장하기 전에 미리보기를 새로고침하세요.",
+      "fileChanged": "컴퓨터에서 파일이 변경되었습니다. 저장하기 전에 미리보기를 새로고침하세요.",
       "fileNotFound": "파일을 찾을 수 없습니다.",
       "fileTooLarge": "파일이 너무 커서 모바일에서 미리 볼 수 없습니다.",
-      "filesystemUnreachable": "데스크톱 파일 시스템에 연결할 수 없습니다.",
+      "filesystemUnreachable": "컴퓨터의 파일에 연결할 수 없습니다.",
       "kilobytes": "{{size}} KB",
       "loadFailed": "미리보기를 불러올 수 없습니다.",
       "megabytes": "{{size}} MB",
@@ -3273,7 +3273,7 @@
       "attachmentNeedsUpdate": "다른 앱에서 채팅 첨부 파일을 열려면 Orca 모바일을 업데이트하세요."
     },
     "unsavedEditsOffer": {
-      "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",
+      "changedSince": "{{time}} 편집 이후 컴퓨터에서 변경됨",
       "closedSince": "컴퓨터에 더 이상 열려 있지 않습니다. {{time}} 편집 내용은 여기에만 있습니다",
       "copyMyEdits": "내 편집 복사",
       "discard": "버리기",
@@ -4695,7 +4695,6 @@
       "checks": "체크"
     },
     "markdownReader": {
-      "changedOnDesktop": "데스크톱에서 변경됨",
       "copyLoaded": "불러온 내용 복사",
       "loading": "문서 로드 중…",
       "discard": "버리기",
@@ -4860,7 +4859,7 @@
       "copyPath": "경로 복사",
       "discard": "버리기",
       "discardChanges": "변경 사항 버리기",
-      "discardMessage": "휴대폰의 초안을 데스크톱의 최신 파일로 바꾸시겠습니까?",
+      "discardMessage": "휴대폰의 초안을 컴퓨터의 최신 파일로 바꾸시겠습니까?",
       "markdownNote": "Markdown 노트",
       "newTab": "새 탭",
       "notesCopied": "메모를 복사했습니다.",
@@ -5238,7 +5237,7 @@
       "markdownFailed": "Markdown을 불러오지 못했습니다",
       "diffFailed": "차이점 미리보기를 불러오지 못했습니다",
       "fileFailed": "파일 미리보기를 불러오지 못했습니다",
-      "outsideWorkspace": "이 파일은 워크스페이스 밖에 있습니다. 데스크톱에서 열어 확인하세요."
+      "outsideWorkspace": "이 파일은 워크스페이스 밖에 있습니다. 컴퓨터에서 열어 확인하세요."
     },
     "linkActionSheet": {
       "openInOrca": "Orca 브라우저에서 열기",

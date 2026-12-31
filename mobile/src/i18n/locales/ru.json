@@ -4876,7 +4876,6 @@
       "checks": "Проверки"
     },
     "markdownReader": {
-      "changedOnDesktop": "Изменён на компьютере",
       "copyLoaded": "Скопировать загруженное",
       "discard": "Отменить изменения",
       "previewTruncated": "Показана часть файла.",

@@ -3292,10 +3292,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "Vista previa de archivos binarios no disponible",
       "bytes": "{{size}} B",
-      "fileChanged": "El archivo ha cambiado en el escritorio. Recarga la vista previa antes de guardar.",
+      "fileChanged": "El archivo ha cambiado en tu ordenador. Recarga la vista previa antes de guardar.",
       "fileNotFound": "Archivo no encontrado",
       "fileTooLarge": "Archivo demasiado grande para la vista previa en el móvil",
-      "filesystemUnreachable": "No se pudo acceder al sistema de archivos del escritorio",
+      "filesystemUnreachable": "No se pudo acceder a los archivos de tu ordenador",
       "kilobytes": "{{size}} KB",
       "loadFailed": "No se pudo cargar la vista previa",
       "megabytes": "{{size}} MB",
@@ -3360,7 +3360,7 @@
       "attachmentNeedsUpdate": "Actualiza Orca Mobile para abrir adjuntos del chat en otra aplicación."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Modificado en el ordenador después de tus cambios de {{time}}",
+      "changedSince": "Modificado en tu ordenador después de tus cambios de {{time}}",
       "closedSince": "Ya no está abierto en tu ordenador. Tus cambios de {{time}} solo están aquí.",
       "copyMyEdits": "Copiar mis cambios",
       "discard": "Descartar",
@@ -4822,7 +4822,6 @@
       "checks": "Checks"
     },
     "markdownReader": {
-      "changedOnDesktop": "Modificado en el escritorio",
       "copyLoaded": "Copiar lo cargado",
       "discard": "Descartar",
       "previewTruncated": "Vista previa truncada.",
@@ -4979,7 +4978,7 @@
       "copyPath": "Copiar ruta",
       "discard": "Descartar",
       "discardChanges": "Descartar cambios",
-      "discardMessage": "¿Reemplazar el borrador del teléfono por la última versión del archivo del escritorio?",
+      "discardMessage": "¿Reemplazar el borrador del teléfono por la última versión del archivo de tu ordenador?",
       "markdownNote": "Nota en Markdown",
       "newTab": "Nueva pestaña",
       "notesCopied": "Notas copiadas",
@@ -5406,7 +5405,7 @@
       "markdownFailed": "No se pudo cargar el Markdown",
       "diffFailed": "No se pudo cargar la vista previa del diff",
       "fileFailed": "No se pudo cargar la vista previa del archivo",
-      "outsideWorkspace": "Este archivo está fuera del espacio de trabajo. Ábrelo en el escritorio para verlo."
+      "outsideWorkspace": "Este archivo está fuera del espacio de trabajo. Ábrelo en tu ordenador para verlo."
     },
     "linkActionSheet": {
       "openInOrca": "Abrir en el navegador de Orca",

@@ -3292,10 +3292,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "Pré-visualização de arquivos binários indisponível",
       "bytes": "{{size}} B",
-      "fileChanged": "O arquivo foi alterado no desktop. Recarregue a pré-visualização antes de salvar.",
+      "fileChanged": "O arquivo foi alterado no seu computador. Recarregue a pré-visualização antes de salvar.",
       "fileNotFound": "Arquivo não encontrado",
       "fileTooLarge": "Arquivo muito grande para pré-visualização no celular",
-      "filesystemUnreachable": "Não foi possível acessar o sistema de arquivos do desktop",
+      "filesystemUnreachable": "Não foi possível acessar os arquivos do seu computador",
       "kilobytes": "{{size}} KB",
       "loadFailed": "Não foi possível carregar a pré-visualização",
       "megabytes": "{{size}} MB",
@@ -3360,7 +3360,7 @@
       "attachmentNeedsUpdate": "Atualize o Orca Mobile para abrir anexos de chat em outro aplicativo."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Alterado no desktop desde suas edições de {{time}}",
+      "changedSince": "Alterado no seu computador desde suas edições de {{time}}",
       "closedSince": "Não está mais aberto no seu computador. Suas edições de {{time}} estão somente aqui.",
       "copyMyEdits": "Copiar minhas edições",
       "discard": "Descartar",
@@ -4822,7 +4822,6 @@
       "checks": "Verificações"
     },
     "markdownReader": {
-      "changedOnDesktop": "Alterado no desktop",
       "copyLoaded": "Copiar trecho carregado",
       "discard": "Descartar",
       "previewTruncated": "Pré-visualização truncada.",
@@ -4987,7 +4986,7 @@
       "copyPath": "Copiar Caminho",
       "discard": "Descartar",
       "discardChanges": "Descartar alterações?",
-      "discardMessage": "Substituir o rascunho do celular pela versão mais recente do arquivo no desktop?",
+      "discardMessage": "Substituir o rascunho do celular pela versão mais recente do arquivo no seu computador?",
       "markdownNote": "Nota em Markdown",
       "newTab": "Nova Aba",
       "notesCopied": "Notas copiadas",
