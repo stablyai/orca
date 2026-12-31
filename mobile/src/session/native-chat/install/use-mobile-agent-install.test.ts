@@ -120,6 +120,8 @@ vi.mock('#shared/terminal/pty/lifecycle/agent-installer-progress', () => ({
   agentInstallerProgress: () => state.installerProgress
 }))
 
+const defaultTab = { id: 'tab-1', type: 'terminal', terminal: 'term-1' } as const
+const tabState: { sessionTabs: (typeof defaultTab)[] } = { sessionTabs: [defaultTab] }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test controller supplies only fields read by useMobileAgentInstall.
 const controller = {
   connection: { client: {} },
@@ -132,7 +134,7 @@ const controller = {
       nativeChatAgent: 'gemini'
     }
   },
-  tabState: { sessionTabs: [{ id: 'tab-1', type: 'terminal', terminal: 'term-1' }] }
+  tabState
 } as unknown as MobileSessionActiveContentController
 
 const cleanups: (() => void)[] = []
@@ -141,6 +143,7 @@ afterEach(() => {
   cleanups.splice(0).forEach((fn) => fn())
   vi.useRealTimers()
   Object.assign(state, defaultState())
+  tabState.sessionTabs = [defaultTab]
   inspectRequest.mockReset().mockResolvedValue({})
   refreshRequest.mockReset().mockResolvedValue({})
   managedSubscribe.mockReset().mockReturnValue(null)
@@ -152,65 +155,92 @@ const mountInstall = async (program: TestState['program'] = state.program, revis
   state.program = program
   snapshot = makeSnapshot(program, revision)
   const latest: { card: MobileAgentInstall | null } = { card: null }
-  const View = (): null => {
-    latest.card = useMobileAgentInstall(controller)
-    return null
-  }
+  const View = (): null => ((latest.card = useMobileAgentInstall(controller)), null)
   let renderer: ReactTestRenderer | undefined
-  const rerender = async (): Promise<void> => {
-    await act(async () => {
+  const rerender = () =>
+    act(async () => {
       if (renderer) {
         renderer.update(createElement(View))
       } else {
         renderer = create(createElement(View))
       }
     })
-  }
   await rerender()
-  const unmount = (): void => {
-    const current = renderer
-    renderer = undefined
-    act(() => current?.unmount())
-  }
+  const unmount = () => act(() => void renderer?.unmount())
   cleanups.push(unmount)
   return { latest, rerender, unmount }
 }
 
-const publishFrame = async (
-  chatProgram: 'missing' | 'available' = 'missing',
-  revision?: number
-) => {
+const publishFrame = (chatProgram: 'missing' | 'available' = 'missing', revision?: number) => {
   snapshot = makeSnapshot(chatProgram, revision)
-  await act(async () => availabilityListeners.forEach((listener) => listener()))
+  return act(async () => availabilityListeners.forEach((listener) => listener()))
 }
-
-const advance = async (ms: number) =>
-  act(async () => {
-    await vi.advanceTimersByTimeAsync(ms)
-  })
-const startInstall = async (latest: { card: MobileAgentInstall | null }) =>
-  act(async () => {
-    latest.card!.act()
-  })
-
+const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+const startInstall = (latest: { card: MobileAgentInstall | null }) => act(() => latest.card!.act())
 const deferredRecord = () => {
   let resolve!: (value: Record<string, unknown>) => void
-  const promise = new Promise<Record<string, unknown>>((next) => {
-    resolve = next
+  return { promise: new Promise<Record<string, unknown>>((next) => (resolve = next)), resolve }
+}
+const revReply = (availabilityRevision: number) => ({
+  ok: true,
+  result: { agents: [], availabilityRevision }
+})
+const mountReady = async (revision?: number) => {
+  const view = await mountInstall('missing', revision)
+  await publishFrame('missing', revision)
+  return view
+}
+const startAndTick = async (latest: { card: MobileAgentInstall | null }, ms = 3_000) => {
+  await startInstall(latest)
+  await advance(ms)
+}
+const expectSettled = () => {
+  expect(availabilityListeners.size).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+}
+const setRoute = (shown: boolean, rerender: () => Promise<void>) => {
+  state.routeShown = shown
+  return rerender()
+}
+const expectWorking = (latest: { card: MobileAgentInstall | null }) => {
+  expect(latest.card?.card.failed).toBe(false)
+  expect(latest.card?.card.working).toBe(true)
+}
+const clearAvailable = async (
+  latest: { card: MobileAgentInstall | null },
+  rerender: () => Promise<void>,
+  revision?: number
+) => {
+  state.program = 'available'
+  await publishFrame('available', revision)
+  await rerender()
+  await rerender()
+  expect(latest.card).toBeNull()
+  expect(availabilityListeners.size).toBe(0)
+}
+const untaggedPreReplyTimeout = async (
+  latest: { card: MobileAgentInstall | null },
+  rerender: () => Promise<void>
+) => {
+  const pending = deferredRecord()
+  refreshRequest.mockImplementationOnce(() => pending.promise)
+  await startAndTick(latest)
+  snapshot = makeSnapshot('missing')
+  await act(async () => {
+    availabilityListeners.forEach((listener) => listener())
+    pending.resolve({ ok: true, result: { agents: [] } })
   })
-  return { promise, resolve }
+  await advance(10_000)
+  await rerender()
+  expectWorking(latest)
 }
 
 it('stops polling when switching to a ready chat and re-arms on return to missing view', async () => {
-  const { latest, rerender } = await mountInstall()
-
-  await publishFrame()
+  const { latest, rerender } = await mountReady()
   expect(latest.card?.card.working).toBe(false)
-
   await startInstall(latest)
   expect(latest.card?.card.working).toBe(true)
   expect(vi.getTimerCount()).toBe(1)
-
   await advance(3_000)
   expect(inspectRequest).toHaveBeenCalledTimes(1)
 
@@ -232,30 +262,23 @@ it('stops polling when switching to a ready chat and re-arms on return to missin
   expect(inspectRequest).toHaveBeenCalledTimes(3)
 
   // Becoming available clears the running install record and stops polling.
-  state.program = 'available'
-  await rerender()
-  await rerender()
-  expect(latest.card).toBeNull()
+  await clearAvailable(latest, rerender)
   expect(vi.getTimerCount()).toBe(0)
 })
 
 it('pauses 3 s inspection polling while the route is covered and rechecks once on return', async () => {
-  const { latest, rerender } = await mountInstall()
-  await publishFrame()
-
+  const { latest, rerender } = await mountReady()
   await startInstall(latest)
   expect(vi.getTimerCount()).toBe(1)
 
   // Covering the route stops the 3 s inspection interval completely.
-  state.routeShown = false
-  await rerender()
+  await setRoute(false, rerender)
   expect(vi.getTimerCount()).toBe(0)
   await advance(30_000)
   expect(inspectRequest).toHaveBeenCalledTimes(0)
 
   // Returning to the visible route rechecks once immediately and re-arms polling.
-  state.routeShown = true
-  await rerender()
+  await setRoute(true, rerender)
   expect(inspectRequest).toHaveBeenCalledTimes(1)
   expect(vi.getTimerCount()).toBe(1)
 })
@@ -266,20 +289,17 @@ it('correlates a pre-reply availability frame by revision and releases on RPC fa
     rev += 1
     snapshot = makeSnapshot('missing', rev)
     availabilityListeners.forEach((listener) => listener())
-    return { ok: true, result: { agents: [], availabilityRevision: rev } }
+    return revReply(rev)
   })
   const { latest, unmount } = await mountInstall('missing', rev)
   expect(refreshRequest).toHaveBeenCalledTimes(1)
-  expect(availabilityListeners.size).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
+  expectSettled()
 
   // An ended installer resolves immediately as failed when the correlated frame arrives before the reply.
   state.installerProgress = 'ended'
-  await startInstall(latest)
-  await advance(3_000)
+  await startAndTick(latest)
   expect(latest.card?.card.failed).toBe(true)
-  expect(availabilityListeners.size).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
+  expectSettled()
 
   // A failing refresh RPC releases its availability listener immediately.
   refreshRequest.mockRejectedValueOnce(new Error('offline'))
@@ -287,87 +307,46 @@ it('correlates a pre-reply availability frame by revision and releases on RPC fa
   unmount()
   state.active = true
   await mountInstall()
-  expect(availabilityListeners.size).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
+  expectSettled()
 })
 
 it('does not mark an ended install failed from an unrelated pre-reply missing publication', async () => {
-  refreshRequest.mockResolvedValueOnce({
-    ok: true,
-    result: { agents: [], availabilityRevision: 1 }
-  })
-  const { latest, rerender } = await mountInstall('missing', 1)
-  await publishFrame()
+  refreshRequest.mockResolvedValueOnce(revReply(1))
+  const { latest, rerender } = await mountReady(1)
   expect(refreshRequest).toHaveBeenCalledTimes(1)
 
   const pending = deferredRecord()
   refreshRequest.mockImplementationOnce(() => pending.promise)
   state.installerProgress = 'ended'
-  await startInstall(latest)
-  await advance(3_000)
+  await startAndTick(latest)
   expect(refreshRequest).toHaveBeenCalledTimes(2)
 
   // An earlier unrelated pass publishes missing before the requested refresh replies with revision 3.
   snapshot = makeSnapshot('missing', 2)
   await act(async () => {
     availabilityListeners.forEach((listener) => listener())
-    pending.resolve({ ok: true, result: { agents: [], availabilityRevision: 3 } })
+    pending.resolve(revReply(3))
   })
   await rerender()
-  expect(latest.card?.card.failed).toBe(false)
-  expect(latest.card?.card.working).toBe(true)
+  expectWorking(latest)
 
   // The requested derivation's available frame clears the install cleanly.
-  state.program = 'available'
-  await publishFrame('available', 3)
-  await rerender()
-  await rerender()
-  expect(latest.card).toBeNull()
-  expect(availabilityListeners.size).toBe(0)
+  await clearAvailable(latest, rerender, 3)
 })
 
 it('keeps legacy untagged hosts working past an unrelated pre-reply timeout and rechecks on the next tick', async () => {
-  const { latest, rerender } = await mountInstall()
-  await publishFrame()
+  const { latest, rerender } = await mountReady()
+  state.installerProgress = 'ended'
 
   // Case 1: unrelated untagged pre-reply missing + 10 s timeout stays working, then available clears it.
-  const first = deferredRecord()
-  refreshRequest.mockImplementationOnce(() => first.promise)
-  state.installerProgress = 'ended'
-  await startInstall(latest)
-  await advance(3_000)
-  snapshot = makeSnapshot('missing')
-  await act(async () => {
-    availabilityListeners.forEach((listener) => listener())
-    first.resolve({ ok: true, result: { agents: [] } })
-  })
-  await advance(10_000)
-  await rerender()
-  expect(latest.card?.card.failed).toBe(false)
-  expect(latest.card?.card.working).toBe(true)
-  state.program = 'available'
-  await publishFrame('available')
-  await rerender()
-  await rerender()
-  expect(latest.card).toBeNull()
+  await untaggedPreReplyTimeout(latest, rerender)
+  await clearAvailable(latest, rerender)
 
   // Case 2: legitimate early untagged missing times out safely, then the next poll tick resolves failed.
   state.program = 'missing'
   await rerender()
   await publishFrame()
-  const second = deferredRecord()
-  refreshRequest.mockImplementationOnce(() => second.promise)
-  await startInstall(latest)
-  await advance(3_000)
-  snapshot = makeSnapshot('missing')
-  await act(async () => {
-    availabilityListeners.forEach((listener) => listener())
-    second.resolve({ ok: true, result: { agents: [] } })
-  })
-  await advance(10_000)
-  await rerender()
-  expect(latest.card?.card.failed).toBe(false)
-  expect(latest.card?.card.working).toBe(true)
+  await untaggedPreReplyTimeout(latest, rerender)
   await advance(3_000)
   await publishFrame('missing')
   await rerender()
@@ -376,62 +355,90 @@ it('keeps legacy untagged hosts working past an unrelated pre-reply timeout and 
 })
 
 it('skips follow-up refresh RPCs when the route is covered while awaiting inspection and re-enters on return', async () => {
-  const { latest, rerender } = await mountInstall()
-  await publishFrame()
+  const { latest, rerender } = await mountReady()
   expect(refreshRequest).toHaveBeenCalledTimes(1)
 
   let pending = deferredRecord()
-  inspectRequest.mockImplementation(() => {
-    pending = deferredRecord()
-    return pending.promise
-  })
+  inspectRequest.mockImplementation(() => (pending = deferredRecord()).promise)
   state.installerProgress = 'ended'
-  await startInstall(latest)
-  await advance(3_000)
+  await startAndTick(latest)
   expect(inspectRequest).toHaveBeenCalledTimes(1)
 
   // Covering the route before inspection finishes prevents the hidden follow-up refresh RPC.
-  state.routeShown = false
-  await rerender()
-  await act(async () => pending.resolve({}))
-  expect(refreshRequest).toHaveBeenCalledTimes(1)
+  const finishCovered = async (expectedRefreshes: number) => {
+    await setRoute(false, rerender)
+    await act(async () => pending.resolve({}))
+    expect(refreshRequest).toHaveBeenCalledTimes(expectedRefreshes)
+  }
+  await finishCovered(1)
 
   // Returning to the visible route re-enters inspection and runs the refresh while visible.
-  state.routeShown = true
-  await rerender()
+  await setRoute(true, rerender)
   expect(inspectRequest).toHaveBeenCalledTimes(2)
   await act(async () => pending.resolve({}))
   expect(refreshRequest).toHaveBeenCalledTimes(2)
 
   // Also guard the agentInFront branch if covered while awaiting inspection.
   await publishFrame()
-  await startInstall(latest)
   state.installerProgress = 'agentInFront'
-  await advance(15_000)
+  await startAndTick(latest, 15_000)
   expect(inspectRequest).toHaveBeenCalledTimes(3)
-  state.routeShown = false
-  await rerender()
-  await act(async () => pending.resolve({}))
-  expect(refreshRequest).toHaveBeenCalledTimes(2)
+  await finishCovered(2)
 })
 
 it('rechecks once when delayed missing discovery flips actionable true without looping on extra frames', async () => {
   const { latest, rerender } = await mountInstall('available')
   expect(latest.card).toBeNull()
   expect(refreshRequest).toHaveBeenCalledTimes(0)
-
-  // Delayed missing discovery triggers one refresh without requiring a route or agent change.
   state.program = 'missing'
   await rerender()
   expect(latest.card).not.toBeNull()
   expect(refreshRequest).toHaveBeenCalledTimes(1)
-
-  // Additional availability frames while still missing do not re-trigger refreshes.
-  await publishFrame()
-  await rerender()
-  await publishFrame()
-  await rerender()
+  for (let i = 0; i < 2; i++) {
+    await publishFrame()
+    await rerender()
+  }
   expect(refreshRequest).toHaveBeenCalledTimes(1)
+})
+
+it('ignores an unchanged higher-revision cached snapshot after host restart until a new frame matches', async () => {
+  const { latest, rerender } = await mountReady(100)
+  state.installerProgress = 'ended'
+  refreshRequest.mockResolvedValueOnce(revReply(2))
+  await startAndTick(latest)
+  await rerender()
+  expectWorking(latest)
+  expect(availabilityListeners.size).toBe(1)
+  await publishFrame('missing', 1)
+  await rerender()
+  expectWorking(latest)
+  await clearAvailable(latest, rerender, 2)
+})
+
+it('keeps tracking an unlisted newly created installer tab until observed listed and later ended', async () => {
+  tabState.sessionTabs = []
+  const { latest, rerender } = await mountReady()
+  await startAndTick(latest)
+  await rerender()
+  expect(inspectRequest).toHaveBeenCalledTimes(0)
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+  expectWorking(latest)
+  await setRoute(false, rerender)
+  expect(vi.getTimerCount()).toBe(0)
+  await advance(30_000)
+  expect(inspectRequest).toHaveBeenCalledTimes(0)
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+  await setRoute(true, rerender)
+  tabState.sessionTabs = [defaultTab]
+  await advance(3_000)
+  expect(inspectRequest).toHaveBeenCalledTimes(1)
+  expectWorking(latest)
+  tabState.sessionTabs = []
+  await advance(3_000)
+  expect(refreshRequest).toHaveBeenCalledTimes(2)
+  await publishFrame('missing')
+  await rerender()
+  expect(latest.card?.card.failed).toBe(true)
 })
 
 it('announces hero status changes in a polite live region without wrapping actions', () => {

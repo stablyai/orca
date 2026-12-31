@@ -346,7 +346,7 @@ it('forwards backend WSL stop notes preserving monotonic order across IPC lag an
   const note = gate.noteWslDistroMayHaveStopped
   const dispatch = (raw: unknown) => {
     const p = BackendRuntimeCoreIpcHostParamsSchema.parse(raw)
-    return p.op === 'send' ? null : actions.handleDesktopHostAction(p)
+    return p.op === 'send' || p.op === 'plugin' ? null : actions.handleDesktopHostAction(p)
   }
   let [mono, wall, origin, pause] = [500_000, 1_700_000_000_000, 495_000, 0]
   const tick = () => (pause ? ((mono += pause), (pause = 0), mono - 100) : mono)

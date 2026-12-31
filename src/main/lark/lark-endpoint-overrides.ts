@@ -15,7 +15,7 @@ const hasUnsafeUrlChars = (value: string): boolean =>
   /[\s\\]/.test(value) ||
   [...value].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)
 
-export function validateLarkBaseUrlOverride(raw: string, envName: LarkBaseUrlEnvName): string {
+function validateLarkBaseUrlOverride(raw: string, envName: LarkBaseUrlEnvName): string {
   const trimmed = raw.trim()
   function fail(detail: string): never {
     throw new LarkEndpointOverrideError(`Invalid ${envName}: ${detail}`)
@@ -47,14 +47,14 @@ const readOverride = (envName: LarkBaseUrlEnvName, env: NodeJS.ProcessEnv): stri
   return raw === undefined || raw === '' ? null : validateLarkBaseUrlOverride(raw, envName)
 }
 
-export const resolveLarkApiBaseUrl = (
+const resolveLarkApiBaseUrl = (
   defaultBaseUrl: string,
   explicitBaseUrl?: string,
   env: NodeJS.ProcessEnv = process.env
 ): string =>
   stripTrailingSlash(explicitBaseUrl ?? readOverride(LARK_API_BASE_URL_ENV, env) ?? defaultBaseUrl)
 
-export const resolveLarkWsEndpointBaseUrl = (
+const resolveLarkWsEndpointBaseUrl = (
   defaultBaseUrl: string,
   explicitBaseUrl?: string,
   env: NodeJS.ProcessEnv = process.env

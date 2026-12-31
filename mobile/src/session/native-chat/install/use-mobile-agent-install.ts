@@ -143,6 +143,7 @@ function snapshotRevision(snapshot: unknown): number | undefined {
 /** Asks the host again which agents it has; its next correlated availability frame carries the answer. */
 async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise<boolean> {
   const feed = mobileStructuredAgentAvailabilityFeed(client)
+  const before = feed.getSnapshot()
   let targetRevision: number | undefined
   let baselineAfterReply: ReturnType<typeof feed.getSnapshot> | null = null
   let settled = false
@@ -165,7 +166,7 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
   const matchesTarget = (current: ReturnType<typeof feed.getSnapshot>): boolean => {
     if (targetRevision !== undefined) {
       const revision = snapshotRevision(current)
-      return revision !== undefined && revision >= targetRevision
+      return current !== before && revision !== undefined && revision >= targetRevision
     }
     return baselineAfterReply !== null && current !== baselineAfterReply
   }
@@ -257,10 +258,14 @@ export function useMobileAgentInstall(
     setInstall(undefined)
   }
 
+  const seenTabs = useRef<Set<string> | null>(null)
   const installerProgress = async (tabId: string): Promise<AgentInstallerProgress> => {
     const tab = controller.tabState.sessionTabs.find((entry) => entry.id === tabId)
+    if (tab) {
+      ;(seenTabs.current ??= new Set()).add(tabId)
+    }
     if (!tab || !client || tab.type !== 'terminal' || typeof tab.terminal !== 'string') {
-      return tab ? 'running' : 'ended'
+      return !tab && seenTabs.current?.has(tabId) ? 'ended' : 'running'
     }
     const reply = await terminalProcessInspect.request(client, {
       terminal: tab.terminal,
@@ -374,9 +379,10 @@ export function useMobileAgentInstall(
     busy: false,
     act: () => {
       if (command) {
-        nativeChatTerminalRunner(controller)(command, (tabId) =>
+        nativeChatTerminalRunner(controller)(command, (tabId) => {
+          seenTabs.current?.delete(tabId)
           setInstall({ phase: 'running', tabId, at: Date.now() })
-        )
+        })
       } else if (page) {
         openExternalLink(page)
       }
