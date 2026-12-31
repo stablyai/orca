@@ -43,7 +43,8 @@ export function useHostScreenIdentity(args: {
     viewRef,
     setShowPinnedInGroups,
     setWorktrees,
-    setWorktreesLoaded
+    setWorktreesLoaded,
+    setWritesSeen
   } = state
 
   // Cache pins locally only without the feed; view settings come from ui.get.
@@ -89,6 +90,7 @@ export function useHostScreenIdentity(args: {
     // Expo Router can reuse the screen for a new hostId; reseed because the state initializer runs only once.
     const freshCache = cachedHostWorktrees(queryClient, hostId)
     setCatalogError(null)
+    setWritesSeen(0)
     if (freshCache) {
       setWorktrees(freshCache)
       setLastKnownWorktrees(freshCache)

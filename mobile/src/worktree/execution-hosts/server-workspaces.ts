@@ -22,6 +22,8 @@ import { areWorktreeListsEqual } from '../catalog/worktree-list-snapshot'
 export type ServerWorkspaces = {
   hosts: readonly (MobileRelayHost & { rowReturn?: number })[]
   worktrees: readonly Worktree[]
+  /** The last row write this phone had accepted when these rows were asked for. */
+  writesSeen?: number
   /** Servers this phone paired with directly when this was read: a restored reply hides them until
    *  the relay list is read again, so they never flash under the desktop on launch. */
   hiddenHostIds?: readonly string[]
@@ -325,6 +327,7 @@ export function listedServerWorkspaces(
       : {
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
           worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
+          writesSeen: workspaces.writesSeen,
           unlistedHostIds: unlistedIds,
           lineageHosts: workspaces.hosts
         }

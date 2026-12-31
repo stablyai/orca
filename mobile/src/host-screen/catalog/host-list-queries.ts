@@ -17,6 +17,7 @@ import {
   ServerRowSnapshots,
   type ServerWorkspaces
 } from '../../worktree/execution-hosts/server-workspaces'
+import { acceptedRowWrites } from '../../worktree/catalog/accepted-row-writes'
 import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
@@ -98,12 +99,23 @@ function withoutAgentState(row: Worktree): Worktree {
   return keptLine ? { ...rest, keptLine } : rest
 }
 
+/** Notes the last accepted row write a list was read after; one that saw no new write stays the same data. */
+function withWritesSeen<List extends object>(
+  list: List & { writesSeen?: number },
+  writesSeen: number
+): List & { writesSeen?: number } {
+  return (list.writesSeen ?? 0) === writesSeen ? list : { ...list, writesSeen }
+}
+
 export const hostWorktreeCatalogQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
-  WorktreeCatalogSnapshot
+  WorktreeCatalogSnapshot & { writesSeen?: number }
 >({
   family: 'worktree.ps',
-  fetch: (client, _target, _input, previous) => readWorktreeCatalogSnapshot(client, previous),
+  fetch: async (client, _target, _input, previous) => {
+    const writesSeen = acceptedRowWrites()
+    return withWritesSeen(await readWorktreeCatalogSnapshot(client, previous), writesSeen)
+  },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
   // A hidden page reads nothing on change events; coming back reads what it missed.
@@ -188,13 +200,14 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
   fetch: async (client, _target, input, previous) => {
+    const writesSeen = acceptedRowWrites()
     // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
     await Promise.resolve()
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = previous ?? NO_SERVER_WORKSPACES
     if (fetched) {
-      return applyServerWorkspaces(held, fetched)
+      return withWritesSeen(applyServerWorkspaces(held, fetched), writesSeen)
     }
     const worktrees = withoutEmptyChatRows(held.worktrees)
     return worktrees === held.worktrees ? held : { ...held, worktrees }

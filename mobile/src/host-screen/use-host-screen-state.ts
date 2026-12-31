@@ -29,6 +29,8 @@ export function useHostScreenState(
   const [initialCache] = useState(() => cachedHostWorktrees(queryClient, hostId))
   const clientRef = useRef<RpcClient | null>(null)
   const [worktrees, setWorktrees] = useState<Worktree[]>(initialCache ?? [])
+  // The last row write accepted before `worktrees` was asked for.
+  const [writesSeen, setWritesSeen] = useState(0)
   const [worktreesLoaded, setWorktreesLoaded] = useState(initialCache != null)
   // Retain catalog failure codes so broken hosts do not render as empty; clear on success (STA-3123).
   const [catalogError, setCatalogError] = useState<string | null>(null)
@@ -135,6 +137,7 @@ export function useHostScreenState(
     setSleptIds,
     setWorktrees,
     setWorktreesLoaded,
+    setWritesSeen,
     showNewWorktree,
     showWorkspaceOptions,
     showPinnedInGroups,
@@ -144,7 +147,8 @@ export function useHostScreenState(
     viewRef,
     sleptIds,
     worktrees,
-    worktreesLoaded
+    worktreesLoaded,
+    writesSeen
   }
 }
 
