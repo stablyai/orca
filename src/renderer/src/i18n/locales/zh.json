@@ -9164,6 +9164,7 @@
           "workspacesFailed": "无法移除此主机的 {{count}} 个工作区，主机已保留，你可以重试",
           "advanced": "高级",
           "alsoForgetLocalHint": "仅从 Orca 中清除，远程文件、工作树和分支不受影响",
+          "wslHostEndsRunningChats": "正在运行的聊天会随服务器一起结束。如果需要先关闭某个聊天，Orca 不会结束任何内容，并会告知你。聊天历史记录会保留在发行版中；重新添加该发行版即可查看其中的聊天。",
           "wslHostEndsTerminalsUnlessShared": "从 Orca 中移除 {{value0}}。除非此计算机上打开的另一个 Orca 正在使用它，否则还会结束其打开的终端，并停止该发行版中的 Orca 服务器。发行版中的文件不受影响",
           "hostKeepsWorkspaces_other": "从此电脑移除 {{host}} 及其凭据。其 {{count}} 个工作区会保留在 Orca 中，远程文件不会受到影响",
           "alsoRemoveWorkspaces_other": "同时从 Orca 移除这 {{count}} 个工作区",
@@ -15195,6 +15196,7 @@
           "restartAsWslHost": {
             "button": "作为 WSL 主机重启",
             "title": "要作为 WSL 主机重启吗？",
+            "closeChatsFirst": "结束 {{host}} 上的所有终端（包括 SSH 主机打开的终端），然后将 Orca 的服务器作为 WSL 主机重启。请先关闭正在运行的聊天：正在运行的聊天也会被结束，或者会导致服务器无法重启。",
             "cancel": "取消",
             "action": "结束终端并重启"
           },
@@ -27460,8 +27462,11 @@
         "runningListUnavailable": "Windows 未报告该发行版是否正在运行",
         "guestUnanswered": "发行版正在运行，但未响应 Orca 的检查",
         "orcadUnanswered": "发行版中的 Orca 服务器未响应",
+        "restartChatsRunning_other": "未结束任何内容：此主机仍有 {{count}} 个正在运行的聊天。请先关闭这些聊天，然后重试。已关闭的聊天会保留在历史记录中。关闭标签页后，bot 的聊天仍会继续运行；它会按照“空闲智能体停止时间”的设置在空闲时停止。如果该设置为“从不”，请先更改。",
+        "restartCountUnanswered": "未结束任何内容：Orca 的服务器未告知该主机上正在运行什么。请稍后重试。",
         "restartGaveUp_other": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求时，Orca 才会再次启动它。",
+        "removeChatsRunning_other": "Orca 未移除该主机，也未结束任何内容：该主机仍有 {{count}} 个正在运行的聊天。请关闭这些聊天，然后再次移除该主机。如果主机已断开连接，请先连接。已关闭的聊天会保留在历史记录中。关闭标签页后，bot 的聊天仍会继续运行；它会按照“空闲智能体停止时间”的设置在空闲时停止。如果该设置为“从不”，请先更改。",
         "removeCommandFailed": "Orca 无法确认其在 {{distro}} 中的服务器已停止。",
         "removeCommandUnanswered": "{{distro}} 在 Orca 停止其服务器期间未及时响应。",
         "serviceUnconfirmed": "WSL 服务未确认该发行版是否正在运行",
