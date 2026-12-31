@@ -196,7 +196,9 @@ function signedAmounts(locale: string | undefined): RegExp | undefined {
   const amount = `${whole}(?:[${decimal}]\\d+)?`
   // en_US is the one locale whose currency Google documents as `$`.
   const dollars = locale === 'en_US' ? `|-\\$${amount}` : ''
-  return new RegExp(`^(?:[+-]${amount}%?${dollars})$`)
+  // A grouped `+49.301.234.567` is more likely a phone number, so it stays text.
+  const plus = `\\+(?:${amount}%|\\d+(?:[${decimal}]\\d+)?)`
+  return new RegExp(`^(?:-${amount}%?|${plus}${dollars})$`)
 }
 
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
