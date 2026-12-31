@@ -9,6 +9,9 @@ import type {
   ResumableTuiAgent
 } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { getCustomCliAgentConfig } from '../../agent-status/process/custom-cli-process-registry'
+import { customAgentIdOfLaunch } from '../../agent-session/lifecycle/resume/custom-agent-resume'
+import { buildCustomCliLaunchConfig, type CustomCliAgentConfig } from '../custom-cli-agents'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { resolveAgentLaunchCommand, withAgentTerminalInputArgs } from './tui-agent-launch-command'
 import { startupUpdatePromptSuppression } from './agent-startup-update-prompt'
@@ -53,6 +56,8 @@ export function buildAgentResumeStartupPlan(requested: {
   agentArgs?: string | null
   agentEnv?: Record<string, string> | null
   agentCommand?: string | null
+  /** The launch host's custom agents; unset reads this process's own Settings. */
+  customCliAgents?: readonly CustomCliAgentConfig[]
   ompResumeFilePath?: string | null
   sessionOptions?: Record<string, SessionOptionValue>
   listedEfforts?: readonly string[]
@@ -78,7 +83,19 @@ export function buildAgentResumeStartupPlan(requested: {
   typedLineShell?: string
 }): AgentStartupPlan | null {
   const shell = resolveStartupShell(requested.platform, requested.shell)
-  const args = withoutBlockedFullAccess(requested, {
+  const customAgentId = customAgentIdOfLaunch({ agentEnv: requested.agentEnv ?? {} })
+  const customAgent = customAgentId
+    ? (requested.customCliAgents?.find((entry) => entry.id === customAgentId) ??
+      getCustomCliAgentConfig(customAgentId))
+    : null
+  if (customAgentId && !customAgent && !requested.agentCommand?.trim()) {
+    // Removed from Settings: plain Claude could reopen the conversation on another login.
+    return null
+  }
+  const launch = customAgent
+    ? { ...requested, ...buildCustomCliLaunchConfig(customAgent, shell) }
+    : requested
+  const args = withoutBlockedFullAccess(launch, {
     agent: requested.agent,
     platform: requested.platform,
     shell

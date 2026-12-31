@@ -5,6 +5,8 @@ import {
   normalizeCustomCliAgents,
   type CustomCliAgentConfig
 } from './custom-cli-agents'
+import { resumeRecordFromStatus } from '../agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { syncCustomCliProcessConfigs } from '../agent-status/process/custom-cli-process-registry'
 import { buildAgentResumeStartupPlan } from './startup/tui-agent-resume-startup'
 
 describe('normalizeCustomCliAgents', () => {
@@ -173,6 +175,50 @@ describe('buildCustomCliStartupPlan', () => {
       CLAUDE_CONFIG_DIR: '~/.claude-work',
       ORCA_CUSTOM_CLI_AGENT_ID: 'openhands'
     })
+  })
+
+  it('never reopens a saved conversation as plain Claude or sends its first prompt again', () => {
+    const agent: CustomCliAgentConfig = {
+      ...base,
+      command: 'claude',
+      args: ['--verbose'],
+      env: { CLAUDE_CONFIG_DIR: '~/.claude-work' },
+      promptInjectionMode: 'argv',
+      hookPreset: 'claude-hooks'
+    }
+    syncCustomCliProcessConfigs([agent])
+    const record = resumeRecordFromStatus({
+      entry: {
+        paneKey: 'tab-1:1',
+        agentType: agent.id,
+        state: 'working',
+        prompt: 'delete the branch',
+        updatedAt: 1,
+        providerSession: { key: 'session_id', id: 'session-1' }
+      },
+      worktreeId: 'wt-1',
+      capturedAt: 1,
+      launchConfig: buildCustomCliStartupPlan(agent, {
+        platform: 'darwin',
+        prompt: 'delete the branch'
+      }).launchConfig
+    })!
+    const resume = () =>
+      buildAgentResumeStartupPlan({
+        agent: record.agent,
+        providerSession: record.providerSession,
+        cmdOverrides: {},
+        platform: 'darwin',
+        ...record.launchConfig
+      })
+    try {
+      expect(resume()?.launchCommand).toBe("claude '--verbose' '--resume' 'session-1'")
+      expect(resume()?.env).toMatchObject({ CLAUDE_CONFIG_DIR: '~/.claude-work' })
+      syncCustomCliProcessConfigs([])
+      expect(resume()).toBeNull()
+    } finally {
+      syncCustomCliProcessConfigs([])
+    }
   })
 
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {

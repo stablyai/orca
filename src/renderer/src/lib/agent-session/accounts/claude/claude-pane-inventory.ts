@@ -1,4 +1,5 @@
 /** Local terminal panes that run Claude, found from status rows, saved records, process reads or launches. */
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess
@@ -121,6 +122,9 @@ export function* localClaudePanes(
         }
         // Why the record: a dismissed row leaves the saved session the restart itself resumes.
         const record = state.sleepingAgentSessionsByPaneKey[paneKey]
+        if (customAgentIdOfLaunch(record?.launchConfig)) {
+          continue
+        }
         const saved = record?.agent === 'claude' ? record.providerSession : undefined
         const hasClaudeEvidence = hasRowlessClaudeEvidence(state, paneKey, launchAgent)
         if (!entry && !saved && !hasClaudeEvidence) {

@@ -1,3 +1,4 @@
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -218,6 +219,9 @@ export class ClaudeRunningPaneMoves {
       return null
     }
     const record = this.panes.savedSessionOf(pty, recorded)
+    if (customAgentIdOfLaunch(pty.launchConfig ?? record?.launchConfig)) {
+      return null
+    }
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
     const rowSession = normalizeAgentProviderSession(row?.providerSession)
     // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
