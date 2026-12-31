@@ -135,10 +135,13 @@ export function MarkdownPreviewImage({
   )
 }
 
-// Why: splitting a URL that holds a comma can only drop a srcset, never keep a local one.
 function isExternalSrcSet(srcSet: string): boolean {
-  return srcSet.split(',').every((candidate) => {
-    const url = candidate.trim().split(/\s/)[0]
+  let afterUrl = false
+  return srcSet.split(/\s+/).every((word) => {
+    // A comma inside a URL belongs to it; only one at its end or after a descriptor starts the next.
+    const rest = afterUrl ? word.slice(word.indexOf(',') + 1 || word.length) : word
+    const url = rest.replace(/^,+/, '')
+    afterUrl = url ? !url.endsWith(',') : afterUrl && !word.includes(',')
     return !url || isExternalUrl(url)
   })
 }
