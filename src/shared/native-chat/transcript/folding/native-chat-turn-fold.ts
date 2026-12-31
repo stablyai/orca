@@ -240,11 +240,14 @@ export type NativeChatTurnFold = {
   foldedRows: ReadonlySet<number>
   /** Offer disclosure only for turns that actually hide rows. */
   foldableTurnKeys: ReadonlySet<string>
+  /** Failed calls a closed turn keeps below its words, by index. */
+  keptFailures: ReadonlySet<number>
 }
 
 export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
   foldedRows: new Set(),
-  foldableTurnKeys: new Set()
+  foldableTurnKeys: new Set(),
+  keptFailures: new Set()
 }
 
 /** Narration never answers the turn, but the first after a steer and the last before a question stay visible. */
@@ -430,6 +433,7 @@ export function nativeChatTurnFold({
   }
   const foldedRows = new Set<number>()
   const foldableTurnKeys = new Set<string>()
+  const keptFailures = new Set<number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
     const { turnKey } = row
@@ -447,9 +451,14 @@ export function nativeChatTurnFold({
     // No-prose turns fold wholly behind the status anchor instead of leaving every command expanded.
     if (
       (answers.has(index) && !repeatedAfterBoundary(rows, index, answers)) ||
-      (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1)) ||
-      (endingFailures.get(turnKey) === index && !stoppedTurnKeys?.has(turnKey))
+      (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1))
     ) {
+      continue
+    }
+    if (endingFailures.get(turnKey) === index && !stoppedTurnKeys?.has(turnKey)) {
+      if (!expandedTurnKeys.has(turnKey)) {
+        keptFailures.add(index)
+      }
       continue
     }
     foldableTurnKeys.add(turnKey)
@@ -457,5 +466,5 @@ export function nativeChatTurnFold({
       foldedRows.add(index)
     }
   }
-  return { foldedRows, foldableTurnKeys }
+  return { foldedRows, foldableTurnKeys, keptFailures }
 }

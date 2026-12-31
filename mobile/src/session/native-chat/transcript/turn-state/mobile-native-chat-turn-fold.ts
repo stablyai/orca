@@ -16,6 +16,7 @@ type MobileNativeChatFoldBase = {
   foldRows: readonly NativeChatTurnFoldRow[]
   wouldFoldRows: ReadonlySet<number>
   wouldFoldTurnKeys: ReadonlySet<string>
+  wouldKeepFailures: ReadonlySet<number>
   turnsContiguous: boolean
 }
 
@@ -23,6 +24,7 @@ export const EMPTY_MOBILE_NATIVE_CHAT_FOLD_BASE: MobileNativeChatFoldBase = {
   foldRows: [],
   wouldFoldRows: new Set(),
   wouldFoldTurnKeys: new Set(),
+  wouldKeepFailures: new Set(),
   turnsContiguous: true
 }
 
@@ -89,6 +91,7 @@ export function mobileNativeChatFoldBase({
     foldRows,
     wouldFoldRows: allFold.foldedRows,
     wouldFoldTurnKeys: allFold.foldableTurnKeys,
+    wouldKeepFailures: allFold.keptFailures,
     turnsContiguous
   }
 }
@@ -134,5 +137,11 @@ export function mobileNativeChatTurnFold(
       keptOpenRows.delete(index)
     }
   }
-  return { foldedRows, foldableTurnKeys, keptOpenRows }
+  const keptFailures = new Set(
+    [...foldBase.wouldKeepFailures].filter((index) => {
+      const turnKey = turnKeys[index]
+      return turnKey !== undefined && settledTurnKeys.has(turnKey) && !openTurnKeys.has(turnKey)
+    })
+  )
+  return { foldedRows, foldableTurnKeys, keptFailures, keptOpenRows }
 }

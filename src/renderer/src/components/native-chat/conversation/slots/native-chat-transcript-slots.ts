@@ -104,6 +104,8 @@ export type NativeChatMessageSlot = {
   joinsStaying?: boolean
   /** Fold prose/tools behind turn status while retaining work that outlives the turn. */
   folded: boolean
+  /** The failed call its closed turn keeps below its words, which joins their row. */
+  keptFailure?: boolean
   /** False when only turn chrome draws: empty/folded rows or reasoning owned by the live line. */
   drawsMessage: boolean
   /** Whether this row's turn hides anything, so its status row offers a caret. */
@@ -230,7 +232,7 @@ export function buildNativeChatTranscript(
       input.showsMcpApp
     )
   )
-  const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
+  const { foldedRows, foldableTurnKeys, keptFailures } = nativeChatTurnFold({
     rows: foldRows,
     markerAnswers,
     settledTurnKeys,
@@ -315,6 +317,7 @@ export function buildNativeChatTranscript(
         drawsMessage: drawsRow,
         turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
         ...(webhookSetupCard && { webhookSetupCard }),
+        ...(keptFailures.has(index) && { keptFailure: true }),
         ...(turnKey !== undefined && automationTurns.has(turnKey) && { inAutomationTurn: true }),
         ...(turnKey !== undefined && actingTurns.has(turnKey) && { inActingTurn: true }),
         turnDiff,
