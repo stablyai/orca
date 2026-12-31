@@ -216,7 +216,11 @@ export function NativeChatVisualFrame({
   }, [built.channel, theme])
 
   return (
-    <div className="w-full" style={{ height }}>
+    <div
+      className="w-full"
+      style={{ height }}
+      data-native-chat-visual-loading={measuredHeight === undefined ? '' : undefined}
+    >
       <iframe
         key={built.channel}
         ref={frameRef}

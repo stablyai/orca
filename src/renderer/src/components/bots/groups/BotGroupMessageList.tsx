@@ -47,7 +47,9 @@ import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
 type TimelineMessage = BotGroupRoomRow
-type BotGroupReadingAnchor = { atEnd: true } | { atEnd: false; row: string; offsetInRow: number }
+type BotGroupReadingAnchor =
+  | { atEnd: true }
+  | { atEnd: false; row: string; offsetInRow: number; rowSize: number }
 type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
 
@@ -223,6 +225,7 @@ export function BotGroupMessageList({
         ? {
             atEnd: false,
             row: rowKey(message),
+            rowSize: anchor.size,
             offsetInRow: Math.max(0, scrollTop - anchor.start)
           }
         : { atEnd: true }
@@ -261,25 +264,34 @@ export function BotGroupMessageList({
     }
     // Row refs can change sizes after render. Refresh starts before reading the unclamped offset.
     virtualizer.getVirtualItems()
-    const start = virtualizer.measurementsCache[index]?.start
-    if (start === undefined) {
+    const row = virtualizer.measurementsCache[index]
+    if (!row) {
       return
     }
     leaveEnd()
-    restoredAnchorKeyRef.current = virtualizer.itemSizeCache.has(pending.row) ? null : pending.row
-    const target = Math.max(0, start + pending.offsetInRow)
+    const measured = virtualizer.itemSizeCache.has(pending.row)
+    // Keep a loading visual on screen, but let a genuinely shorter revision settle.
+    const loading =
+      pending.offsetInRow >= row.size &&
+      (!measured ||
+        virtualizer.elementsCache
+          .get(pending.row)
+          ?.querySelector('[data-native-chat-visual-loading]'))
+    restoredAnchorKeyRef.current = measured && !loading ? null : pending.row
+    const offset = loading
+      ? Math.max(0, pending.offsetInRow + row.size - pending.rowSize)
+      : pending.offsetInRow
+    const target = Math.max(0, row.start + offset)
     scrollToFn(target, {}, virtualizer)
-    const reached = Math.abs(viewport.scrollTop - target) <= UNSEEN_SCROLL_PX
-    // An estimate can land on target before earlier rows shift the newly mounted row.
-    if (reached && virtualizer.itemSizeCache.has(pending.row)) {
+    if (measured && !loading && Math.abs(viewport.scrollTop - target) <= UNSEEN_SCROLL_PX) {
       latestAnchorRef.current = pending
       cancelPendingRestore()
     }
   })
   useLayoutEffect(() => {
     restoreReadingPosition()
-    // Expanding content at a clamped end can reveal a reading position without scrolling.
-    if (viewport && latestAnchorRef.current.atEnd && !isFollowingEnd()) {
+    // Resizing a row can change the first visible message without a scroll event.
+    if (viewport && !isFollowingEnd()) {
       captureReadingPosition(viewport.scrollTop)
     }
   }, [isFollowingEnd, messages, scrollMargin, showLatest, totalSize, viewport, virtualItems])

@@ -194,6 +194,7 @@ export function NativeChatInlineVisual({
         </>
       ) : (
         <div
+          data-native-chat-visual-loading=""
           role="status"
           aria-label={t('components.native-chat.visualLoading', 'Loading visualization')}
           className="w-full animate-pulse rounded-lg bg-muted/30"

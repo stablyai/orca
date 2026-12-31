@@ -116,10 +116,10 @@ export function useBotTranscriptFollow({
           geometry.scrollTop,
           Math.max(0, geometry.scrollHeight - geometry.clientHeight)
         )
-        if (marked || !previous || geometry.scrollTop >= previous.scrollTop) {
+        if (marked || !previous || geometry.scrollTop === previous.scrollTop) {
           return marked
         }
-        // Drag selection and middle-click autoscroll can leave the end without a wheel gesture.
+        // Tabbing and drag selection can move the reader in either direction without a wheel gesture.
         if (
           event.isTrusted &&
           previous.scrollHeight === geometry.scrollHeight &&
@@ -129,6 +129,7 @@ export function useBotTranscriptFollow({
         }
         // Growing the viewport can clamp it to the tail without any reader input.
         return (
+          geometry.scrollTop < previous.scrollTop &&
           preserveReaderOnViewportResize &&
           geometry.clientHeight > previous.clientHeight &&
           isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
