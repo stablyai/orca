@@ -1254,6 +1254,15 @@
     }
   },
   "editor": {
+    "taskState": {
+      "progressLabel": "In progress, {{task}}",
+      "cancelledLabel": "Cancelled, {{task}}",
+      "toggleLabel": "Toggle task {{task}}",
+      "open": "Open",
+      "inProgress": "In progress",
+      "done": "Done",
+      "cancelled": "Cancelled"
+    },
     "recoveredText": {
       "openedTitle": "Recovered unsaved text from {{workspace}}",
       "openedIn": "Opened in {{target}}: {{files}}",

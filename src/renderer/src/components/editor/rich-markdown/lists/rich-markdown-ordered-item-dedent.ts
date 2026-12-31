@@ -7,7 +7,7 @@ import {
 type Fence = { marker: string; indent: number; outputIndent: number }
 
 export const LIST_ITEM_MARKERS = /^[ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+)+/
-const TASK_LINE = /^[ \t]*[-+*]\s+\[[ xX]\][^\S\r\n]/
+const TASK_LINE = /^[ \t]*[-+*]\s+\[[ xX/-]\][^\S\r\n]/
 
 /** Cut leading spaces and tabs (stops of 4) up to `columns`; other Unicode spaces are text. */
 export function cutColumns(line: string, columns = Infinity): { width: number; rest: string } {

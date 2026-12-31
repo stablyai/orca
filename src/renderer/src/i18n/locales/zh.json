@@ -27737,6 +27737,15 @@
     }
   },
   "editor": {
+    "taskState": {
+      "progressLabel": "进行中，{{task}}",
+      "cancelledLabel": "已取消，{{task}}",
+      "toggleLabel": "切换任务状态 {{task}}",
+      "open": "待处理",
+      "inProgress": "进行中",
+      "done": "已完成",
+      "cancelled": "已取消"
+    },
     "recoveredText": {
       "openedTitle": "已恢复 {{workspace}} 中未保存的文本",
       "openedIn": "已在 {{target}} 中打开：{{files}}",

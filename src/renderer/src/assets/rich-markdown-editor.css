@@ -810,6 +810,26 @@
   transform: rotate(45deg);
 }
 
+.rich-markdown-editor li[data-task-marker] > label input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  inset: 50% 2px auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--foreground);
+  transform: translateY(-50%);
+}
+
+.rich-markdown-editor li[data-task-marker='/'] > label input[type='checkbox']::after {
+  background: var(--primary);
+  transform: translateY(-50%) rotate(-55deg);
+}
+
+.rich-markdown-editor li[data-task-marker='-'] > div > p {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
 .rich-markdown-editor ul[data-type='taskList'] > li > div {
   flex: 1;
   min-width: 0;

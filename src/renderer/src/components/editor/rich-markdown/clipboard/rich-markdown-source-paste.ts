@@ -99,6 +99,7 @@ function createRichMarkdownSourcePaste(codec: RichMarkdownEditorCodec) {
         $from.node(-1).type === firstItem.type
       ) {
         tr.setNodeAttribute($from.before(-1), 'checked', firstItem.attrs.checked)
+        tr.setNodeAttribute($from.before(-1), 'taskMarker', firstItem.attrs.taskMarker)
       }
       view.dispatch(tr.scrollIntoView().setMeta('paste', true))
       return true

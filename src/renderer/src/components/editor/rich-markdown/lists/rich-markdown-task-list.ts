@@ -1,10 +1,12 @@
 import {
+  parseIndentedBlocks,
   findParentNode,
   mergeAttributes,
   type MarkdownLexerConfiguration,
   type MarkdownToken,
   type MarkdownTokenizer
 } from '@tiptap/core'
+import { taskAttributes } from './rich-markdown-task-state'
 import { TaskList } from '@tiptap/extension-list'
 import {
   continueListNumbers,
@@ -93,15 +95,39 @@ export const RichMarkdownTaskList = TaskList.extend({
     ...baseTokenizer,
     // Why: marked probes `start` mid-paragraph, so `\`- [ ] x\`` in inline code split the paragraph and broke the saved file.
     start: () => -1,
-    tokenize(src, tokens, lexer) {
-      // Why: the base tokenizer scans the full remaining source before rejecting a non-list.
-      if (typeof baseTokenizer.start === 'function' && baseTokenizer.start(src) !== 0) {
+    tokenize(src, _tokens, lexer) {
+      if (!/^\s*[-+*]\s+\[[ xX/-]\]\s+/.test(src)) {
         return undefined
       }
-      const token = baseTokenizer.tokenize(src, tokens, lexer)
-      if (token) {
-        normalizeTaskListToken(token, lexer)
+      // Tiptap's built-in task tokenizer only accepts spaces and x inside the brackets.
+      const parsed = parseIndentedBlocks(
+        src,
+        {
+          itemPattern: /^(\s*)[-+*]\s+\[([ xX/-])\]\s+(.*)$/,
+          extractItemData: ([, indent, marker, mainContent]) => ({
+            indentLevel: indent.length,
+            mainContent,
+            ...taskAttributes(marker)
+          }),
+          createToken: ({ indentLevel, mainContent, checked, taskMarker }, nestedTokens) => ({
+            type: 'taskItem',
+            raw: '',
+            indentLevel,
+            mainContent,
+            text: mainContent,
+            checked,
+            taskMarker,
+            tokens: lexer.inlineTokens(mainContent),
+            nestedTokens
+          })
+        },
+        lexer
+      )
+      if (!parsed) {
+        return undefined
       }
+      const token = { type: 'taskList', ...parsed }
+      normalizeTaskListToken(token, lexer)
       return token
     }
   },
