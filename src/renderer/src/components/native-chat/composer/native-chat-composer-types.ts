@@ -1,5 +1,5 @@
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { NativeChatAfterStopSend } from './submit/native-chat-composer-target'
 import type { NativeChatOptimisticSendOutcome } from '../session/terminal/delivery/native-chat-optimistic-send-outcome'
 import type { NativeChatLocalCommandAnswer } from '../session/options/terminal/use-native-chat-local-command-answer'

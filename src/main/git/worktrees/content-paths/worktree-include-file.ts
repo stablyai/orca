@@ -2,8 +2,8 @@ import { lstat, readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { decodeTextWithByteOrderMark } from '../../../../shared/text/byte-order-mark'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { decodeTextWithByteOrderMark } from '#shared/text/byte-order-mark'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   expandAroundLinkedWorktrees,
   listWorktreeIncludePatternCandidates,

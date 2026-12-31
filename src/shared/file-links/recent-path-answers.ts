@@ -1,4 +1,4 @@
-export const RECENT_PATH_ANSWERS_MAX = 1024
+const RECENT_PATH_ANSWERS_MAX = 1024
 
 export function readRecentPathAnswer<T>(cache: Map<string, T>, key: string): T | undefined {
   const value = cache.get(key)

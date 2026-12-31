@@ -8,7 +8,7 @@ export type NativeChatPtySubmissionOutcome = 'not-submitted' | 'uncertain' | 'su
 // Enter cannot land on Claude's model confirmation dialog; cancelled sends report
 // 'not-submitted' through `onPreempted` so their messages show as not sent.
 
-export type NativeChatPtySendQueueHandle = {
+type NativeChatPtySendQueueHandle = {
   /** `keepInput` skips the unsubmitted-input clear, e.g. while a dialog owns the agent's input. */
   cancel: (keepInput?: boolean) => void
   settleAfterMs: number
@@ -20,7 +20,7 @@ export type NativeChatPtySendQueueHandle = {
   finished: () => boolean
 }
 
-export type EnqueueNativeChatPtySendOptions = {
+type EnqueueNativeChatPtySendOptions = {
   /** Clear leftover TUI input only if cancellation follows start but precedes submission. */
   onCancelUnsubmitted?: () => void
   /** Another sequence cancelled this one before it submitted; the outcome is 'not-submitted'. */

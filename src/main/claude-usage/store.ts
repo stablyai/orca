@@ -9,9 +9,9 @@ import type {
   ClaudeUsageSessionRow,
   ClaudeUsageSnapshot,
   ClaudeUsageSummary
-} from '../../shared/agent-usage/analytics/claude-usage-types'
-import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
-import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
+} from '#shared/agent-usage/analytics/claude-usage-types'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
+import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { ClaudeUsagePersistedState } from './types'
 import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'

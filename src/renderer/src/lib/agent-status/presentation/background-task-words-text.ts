@@ -6,7 +6,7 @@ import {
   type BackgroundTaskCopyId,
   type BackgroundTaskCopyValues,
   type BackgroundTaskSay
-} from '../../../../../shared/agent-status/presentation/background-tasks/background-task-copy'
+} from '#shared/agent-status/presentation/background-tasks/background-task-copy'
 
 const PIECES: Record<BackgroundTaskCopyId, (values?: BackgroundTaskCopyValues) => string> = {
   stop: () => translate('components.native-chat.backgroundTasks.stop', COPY.stop),

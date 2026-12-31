@@ -15,7 +15,7 @@ const LAUNCH_WINDOW_BYTES = 64 * 1024
  *  field 22, counted after the last ") " since comm may hold spaces and parens. Builtins only:
  *  minimal distros ship no awk (#65477), and a function keeps the shell's own arguments.
  *  `procRoot` is a test seam. */
-export function wslGuestRootMarkerCommand(procRoot = '/proc'): string {
+function wslGuestRootMarkerCommand(procRoot = '/proc'): string {
   return (
     '{ _orca_root_start() { _orca_start=${20-}; }; _orca_start=; ' +
     `IFS= read -r _orca_boot < ${procRoot}/sys/kernel/random/boot_id && ` +

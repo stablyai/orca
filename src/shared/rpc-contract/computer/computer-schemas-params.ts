@@ -13,11 +13,11 @@ import {
   computerUsePressKeyValidationMessage
 } from '../../computer/computer-use-key-spec'
 
-export const OptionalNonNegativeInt = lazyZodSchema(() => z.number().int().nonnegative().optional())
+const OptionalNonNegativeInt = lazyZodSchema(() => z.number().int().nonnegative().optional())
 
-export const OptionalPositiveInt = lazyZodSchema(() => z.number().int().positive().optional())
+const OptionalPositiveInt = lazyZodSchema(() => z.number().int().positive().optional())
 
-export const ComputerTarget = lazyZodSchema(() =>
+const ComputerTarget = lazyZodSchema(() =>
   z.object({
     app: requiredString('Missing app'),
     session: OptionalString,
@@ -25,7 +25,7 @@ export const ComputerTarget = lazyZodSchema(() =>
   })
 )
 
-export const ComputerObserveTargetBase = lazyZodSchema(() =>
+const ComputerObserveTargetBase = lazyZodSchema(() =>
   ComputerTarget.extend({
     noScreenshot: OptionalBoolean,
     // Older runtimes strip these and return the full-size PNG; the result's screenshot says what it is.
@@ -40,7 +40,7 @@ export const ComputerObserveTargetBase = lazyZodSchema(() =>
   })
 )
 
-export function validateWindowTarget(
+function validateWindowTarget(
   value: { windowId?: number; windowIndex?: number },
   ctx: z.RefinementCtx
 ): void {
@@ -52,7 +52,7 @@ export function validateWindowTarget(
   }
 }
 
-export function validateComputerTarget(
+function validateComputerTarget(
   value: { session?: string; worktree?: string; windowId?: number; windowIndex?: number },
   ctx: z.RefinementCtx
 ): void {

@@ -1,9 +1,6 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import {
-  trimTypedEmail,
-  typedEmailMatchesAccount
-} from '../../../../src/shared/orca-profiles/account-deletion'
+import { trimTypedEmail, typedEmailMatchesAccount } from '#shared/orca-profiles/account-deletion'
 import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-drawer'
 import { TextField } from '../../components/composer-input/TextField'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'

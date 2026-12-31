@@ -91,6 +91,8 @@ type PresentationProps = {
   presentation: MobileNativeChatPickerPresentation | null
   onNavigate: (page: string | null) => void
   onDrawerOpen: (page: string) => void
+  /** The sheet starts to leave and no other takes its place. */
+  onDrawerLeave?: () => void
   onDrawerAfterClose?: () => void
 }
 
@@ -116,7 +118,8 @@ function PickersBody(
     PresentationProps & { pickerData: MobileHarnessSwitchPickerData | null }
 ): React.JSX.Element | null {
   const { controller, sendInFlight = false, harnessSwitch = null, pickerData = null } = props
-  const { title, context, presentation, onNavigate, onDrawerOpen, onDrawerAfterClose } = props
+  const { title, context, presentation, onNavigate, onDrawerOpen } = props
+  const { onDrawerLeave, onDrawerAfterClose } = props
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -149,6 +152,7 @@ function PickersBody(
       : controller.optionSurface?.demandModelCatalog,
     onDismissed: () => {
       onNavigate(null)
+      onDrawerLeave?.()
       onDrawerAfterClose?.()
     }
   })
@@ -275,6 +279,7 @@ function PickersBody(
         fillAvailable={searchSheet}
         contentScrollable={!searchSheet}
         onClose={closePicker}
+        onLeave={modelUpdate.coversPicker ? undefined : onDrawerLeave}
         onAfterClose={() => {
           moreModels.reset()
           setSearchLayout({ page: null, search: false })
@@ -284,7 +289,7 @@ function PickersBody(
         }}
       >
         {sheetVisible ? (
-          <View style={[styles.sheet, searchSheet && styles.sheetFill]}>
+          <View key={presentation?.page} style={[styles.sheet, searchSheet && styles.sheetFill]}>
             <View style={styles.header}>
               <SheetHeader
                 title={

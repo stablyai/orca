@@ -1,8 +1,8 @@
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import {
   isBehindOnlyUpstream,
   shouldForcePushWithLeaseForUpstream
-} from '../../../../../../shared/git/remotes/git-upstream-status'
+} from '#shared/git/remotes/git-upstream-status'
 import type { Translate } from '@/i18n/use-translate'
 
 /** Name the step the commit area offers: Force Push for a rebased branch, Pull when only behind, else Sync. */

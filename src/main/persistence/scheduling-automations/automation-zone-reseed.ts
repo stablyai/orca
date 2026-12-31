@@ -1,11 +1,11 @@
 import type { ProfileLoadFindings } from '../loading-store/profile-loading/profile-load-findings'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import { automationScheduleZone } from './automation-schedule-operations'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
-} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+} from '#shared/automations/scheduling/automation-schedule-occurrences'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS

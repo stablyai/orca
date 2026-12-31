@@ -11,8 +11,8 @@ import { isPlainRecord } from '../../validation/plain-record'
 import { hasExactKeys } from './agent-status-record-keys'
 
 const PROVIDER_ALIAS_KEY_PREFIX = 'agent-status-provider-alias-v1:'
-export type AgentStatusScopedProviderAlias = AgentStatusExecutionScope & AgentStatusProviderAlias
-export type AgentStatusProviderAliasKey = string
+type AgentStatusScopedProviderAlias = AgentStatusExecutionScope & AgentStatusProviderAlias
+type AgentStatusProviderAliasKey = string
 
 /** One provider tuple can resolve to multiple concurrently live run ids. */
 export type AgentStatusRunAliasIndex = Map<AgentStatusProviderAliasKey, Set<AgentStatusRunId>>
@@ -27,7 +27,7 @@ type ProviderAliasKeyTuple = readonly [
   providerId: string
 ]
 
-export function parseAgentStatusScopedProviderAlias(
+function parseAgentStatusScopedProviderAlias(
   value: unknown
 ): AgentStatusScopedProviderAlias | null {
   if (

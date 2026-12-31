@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import {
   createMobileNativeChatOpenCards,
   type MobileNativeChatOpenCards
@@ -16,9 +16,9 @@ import {
 import { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import type { MobileNativeChatRootPosition } from './mobile-native-chat-scroll-root-handle'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-export type MobileNativeChatRunScroll = MobileNativeChatRootPosition
+type MobileNativeChatRunScroll = MobileNativeChatRootPosition
 
 export type MobileNativeChatDisclosureStore = {
   read: (key: string) => boolean | undefined
