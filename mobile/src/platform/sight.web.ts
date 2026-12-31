@@ -30,7 +30,9 @@ const sights = new Map<Element, Sight>()
 let timer: ReturnType<typeof setTimeout> | undefined
 let frame = 0
 let edges: IntersectionObserver | undefined
-/** When the page last changed: rows can slide for a moment after it. */
+let changes: MutationObserver | undefined
+/** When the page last changed: rows can slide for a moment after it. A move nobody noted looks new to the next
+ *  touch, which it ignores, so all that can move something counts. */
 let changedAt = -Infinity
 let scrollingAt = -Infinity
 /** The lists the finger has scrolled since the last look: what lies in them moved with it. */
@@ -133,10 +135,33 @@ function noteChange(): void {
   changedAt = now
 }
 
+/** Only while something watched is on the screen: a terminal that floods changes the page all the time. */
+function listenWhileWatching(): void {
+  if (![...sights.values()].some(({ onScreen }) => onScreen)) {
+    changes?.disconnect()
+    return
+  }
+  changes ??= new MutationObserver((records) => {
+    noteChange()
+    // Sheets, alerts and menus are children of the body for as long as they are drawn.
+    if (records.some(({ type, target }) => type === 'childList' && target === document.body)) {
+      lookAround()
+    }
+  })
+  changes.observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['style', 'class']
+  })
+}
+
 function startWatching(): IntersectionObserver {
   const listen = { capture: true, passive: true }
   const noteScrolling = (): void => void (scrollingAt = performance.now())
   document.addEventListener('visibilitychange', lookAround)
+  window.addEventListener('resize', noteChange)
   document.addEventListener('touchmove', noteScrolling, listen)
   document.addEventListener('wheel', noteScrolling, listen)
   document.addEventListener(
@@ -150,13 +175,6 @@ function startWatching(): IntersectionObserver {
     },
     listen
   )
-  new MutationObserver((changes) => {
-    noteChange()
-    // Sheets, alerts and menus are children of the body for as long as they are drawn.
-    if (changes.some(({ target }) => target === document.body)) {
-      lookAround()
-    }
-  }).observe(document.body, { childList: true, subtree: true })
   return new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
       const sight = sights.get(target)
@@ -164,6 +182,7 @@ function startWatching(): IntersectionObserver {
         sight.onScreen = isIntersecting
       }
     }
+    listenWhileWatching()
     lookAround()
   })
 }
@@ -178,6 +197,7 @@ export function watchSight(
   return () => {
     sights.delete(element)
     edges?.unobserve(element)
+    listenWhileWatching()
   }
 }
 
