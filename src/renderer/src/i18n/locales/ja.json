@@ -17533,9 +17533,9 @@
                   "queueConfirm_other": "{{count}} 件の PR をキューに入れる",
                   "mergeDescription_other": "{{included}}GitHub は {{method}} を使用して {{count}} 件の PR をアトミックにマージします。いずれかをマージできない場合、どの PR もマージされません。",
                   "mergeConfirm_other": "{{count}} 件の PR をマージ",
-                  "queueDescription_one": "{{included}}GitHub が {{count}} 件のプルリクエストをまとめてマージキューに追加します。キューはマージ方法を選択し、別のグループに分けてマージする場合があります。",
+                  "queueDescription_one": "{{included}}GitHub が {{count}} 件の PR をまとめてマージキューに追加します。キューはマージ方法を選択し、別のグループに分けてマージする場合があります。",
                   "queueConfirm_one": "{{count}} 件の PR をキューに追加",
-                  "mergeDescription_one": "{{included}}GitHub が {{method}} を使用して {{count}} 件のプルリクエストをアトミックにマージします。マージできない場合は、いずれもマージされません。",
+                  "mergeDescription_one": "{{included}}GitHub が {{method}} を使用して {{count}} 件の PR をアトミックにマージします。マージできない場合は、いずれもマージされません。",
                   "mergeConfirm_one": "{{count}} 件の PR をマージ"
                 },
                 "merge": {
@@ -24023,7 +24023,7 @@
         "one": "{{name}} を作成しました",
         "hide": "作成した PR を表示しない",
         "hidden": "Orca は今後作成した PR を表示しません",
-        "many_one": "{{count}} 件のプルリクエストを開きました",
+        "many_one": "{{count}} 件の PR を開きました",
         "many_other": "{{count}} 件の PR を作成しました"
       },
       "splitRight": "右に分割",
@@ -24887,7 +24887,7 @@
           "botWorkActiveBlocker": "ボットの作業が進行中",
           "botWorkspaceSharedBlocker": "ボットが必要としています",
           "botStorageUnverifiedBlocker": "ボットの状態が未確認",
-          "openPrBlocker": "オープンなプルリクエスト",
+          "openPrBlocker": "オープンな PR",
           "wslStoppedBlocker": "WSL ディストリビューションを利用できません"
         },
         "confirm": {
@@ -25222,7 +25222,7 @@
         "idleStopSearchTimeout": "タイムアウト",
         "idleStopSearchKeepAlive": "キープアライブ",
         "idleStopNever": "停止しない",
-        "openedPullRequestsTitle": "開いたプルリクエスト",
+        "openedPullRequestsTitle": "開いた PR",
         "openedPullRequestsCopy": "各ターンで作成した PR を、タイトルと行数とともに表示します。",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "プルリクエストカード",
