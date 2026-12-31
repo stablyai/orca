@@ -1,12 +1,12 @@
 import { translate } from '@/i18n/i18n'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import type {
   AttributedProviderUsage,
   HeldTargetUsageLogins,
   ProviderRateLimits,
   TargetUsageReadProvider
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
 import type { WslProviderUsageEntry } from './wsl-owner-usage-store'
 import { isStoppedWslUsage, usageKeptWhileStopped } from './wsl-stopped-usage-reading'

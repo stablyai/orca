@@ -3,7 +3,8 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   currentWindowKey,
   ownerWindowKeyOfWorkspace,
-  splitWindowsElsewhere
+  splitWindowsElsewhere,
+  workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 
 export type RemovalUnsavedFile = Pick<OpenFile, 'id' | 'worktreeId' | 'filePath' | 'relativePath'>
@@ -28,7 +29,10 @@ export async function listOtherWindowUnsavedFiles(
     return NO_UNSAVED_FILES
   }
   const files = new Map<string, RemovalUnsavedFile>()
-  for (const tab of (await window.api.ownership?.listOtherWindowTabs?.()) ?? []) {
+  const tabs = await window.api.ownership?.listOtherWindowTabs?.(
+    targets.map(({ id, hostId }) => workspaceRefForRenderer(id, hostId))
+  )
+  for (const tab of tabs ?? []) {
     const removed = targets.some(
       ({ id, hostId }) => id === tab.workspaceKey && (!hostId || hostId === tab.hostId)
     )

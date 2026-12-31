@@ -4,7 +4,7 @@ import { SendNotesSlot } from '@/components/editor/review-note-delivery/SendNote
 import { useTranslate } from '@/i18n/use-translate'
 import { BrowserAnnotationSendMenu } from './delivery/BrowserAnnotationSendMenu'
 import { browserAnnotationLimitMessage } from './delivery/browser-annotation-limit-message'
-import { isBrowserAnnotationPageFull } from '../../../../../shared/browser/element-grab/browser-grab-types'
+import { isBrowserAnnotationPageFull } from '#shared/browser/element-grab/browser-grab-types'
 import type { useBrowserGuestAnnotateTools } from './use-browser-guest-annotate-tools'
 
 /** The armed picker's guidance and note actions, shown under every surface's toolbar. */

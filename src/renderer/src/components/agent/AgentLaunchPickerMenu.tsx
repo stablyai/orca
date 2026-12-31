@@ -113,7 +113,7 @@ function CustomAgentMenuRows({
               }
             }}
           >
-            <AgentIcon agent={row.agent} label={label} size={16} />
+            <AgentIcon agent={row.agent} label={label} icon={row.icon} size={16} />
             <span className="min-w-0 flex-1 truncate">{label}</span>
             {status ? (
               <span className="shrink-0 text-xs text-muted-foreground">{status}</span>

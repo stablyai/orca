@@ -1,9 +1,6 @@
 import type { IDisposable } from '@xterm/xterm'
 import { registerHibernatedAgentWakeOwner } from '@/lib/agent-session/resume/hibernated-agent-wake-owners'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type WakeablePaneBinding = IDisposable & {
   wakeHibernatedAgentIfArmed?: (

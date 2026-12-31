@@ -169,13 +169,15 @@ export function AppRailAccountMenuContent({
         {settingsLabel}
         {settingsShortcut ? <DropdownMenuShortcut>{settingsShortcut}</DropdownMenuShortcut> : null}
       </DropdownMenuItem>
-      <DropdownMenuItem
-        className={ACCOUNT_ACTION_ROW_CLASS}
-        onSelect={help.itemProps.onOpenFeedback}
-      >
-        <MessageSquareText className="size-3.5" />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
-      </DropdownMenuItem>
+      {isWebClientLocation() ? null : (
+        <DropdownMenuItem
+          className={ACCOUNT_ACTION_ROW_CLASS}
+          onSelect={help.itemProps.onOpenFeedback}
+        >
+          <MessageSquareText className="size-3.5" />
+          {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuSub>
         <DropdownMenuSubTrigger className={ACCOUNT_ACTION_ROW_CLASS}>
           <CircleHelp className="size-3.5" />

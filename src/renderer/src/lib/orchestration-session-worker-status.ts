@@ -2,17 +2,17 @@
 import { translate } from '@/i18n/i18n'
 import { mapAgentStatusStateToVisualStatus } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
-import type { AgentMessageSenderView } from '../../../shared/agent-session/view/messages/agent-message-presentation'
-import { isAgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { WorktreeStatus } from '../../../shared/worktree/row-display/worktree-status-rollup'
+import type { AgentMessageSenderView } from '#shared/agent-session/view/messages/agent-message-presentation'
+import { isAgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import {
   sessionWorkerAgentState,
   sessionWorkerAsksCoordinator,
   sessionWorkerIsRunning,
   type OrchestrationSessionWorker
-} from '../../../shared/orchestration-session-workers'
+} from '#shared/orchestration-session-workers'
 
-export type SessionWorkerStatusGroup = 'needsYou' | 'working' | 'idle' | 'failed'
+type SessionWorkerStatusGroup = 'needsYou' | 'working' | 'idle' | 'failed'
 
 export type SessionWorkerLook = {
   status: WorktreeStatus

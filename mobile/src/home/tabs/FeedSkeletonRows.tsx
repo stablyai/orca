@@ -21,7 +21,7 @@ export function FeedSkeletonRows(props: {
   heights: readonly number[]
   /** Draws its own card: no real row shares it. */
   card?: boolean
-  /** No bot hairlines, as in the Bots tab. */
+  /** No hairlines, as in the Bots tab and a computer's workspaces. */
   plain?: boolean
   revealed: boolean
   pulse: boolean
@@ -46,7 +46,7 @@ export function FeedSkeletonRows(props: {
     >
       {props.heights.map((height, at) => (
         <Fragment key={at}>
-          {kind === 'active' && (at > 0 || !props.card) ? (
+          {kind === 'active' && !props.plain && (at > 0 || !props.card) ? (
             <View style={listStyles.separator} />
           ) : null}
           <View style={[kind === 'bots' ? styles.botRow : styles.row, { height }]}>
@@ -88,7 +88,7 @@ const skeletonSheet = themedStyleSheet((colors) => ({
   botDivider: {
     position: 'absolute',
     top: 0,
-    right: 0,
+    right: spacing.lg,
     left: BOT_DIVIDER_INSET,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator

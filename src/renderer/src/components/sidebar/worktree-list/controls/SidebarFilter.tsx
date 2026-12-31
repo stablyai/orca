@@ -309,9 +309,21 @@ const SidebarFilter = React.memo(function SidebarFilter({
                   setQuery(nextQuery)
                 }}
                 onKeyDown={(event) => {
+                  const { selectionStart, selectionEnd, value } = event.currentTarget
+                  const atStart = selectionEnd === 0
+                  const atEnd = selectionStart === value.length
+                  const up = isPlainKey(event, 'ArrowUp')
+                  const hasPrevious = commandValue !== (filteredRepos[0]?.id ?? '')
+                  // Let cmdk handle the results. Up above the first row still reaches the switches.
+                  if (
+                    isPlainKey(event, 'Enter') ||
+                    (isPlainKey(event, 'ArrowDown') && atEnd) ||
+                    (up && hasPrevious && (atStart || atEnd))
+                  ) {
+                    return
+                  }
                   event.stopPropagation()
-                  // The only keyboard way to the switches above; elsewhere in the text Arrow Up moves the caret.
-                  if (isPlainKey(event, 'ArrowUp') && event.currentTarget.selectionEnd === 0) {
+                  if (up && atStart) {
                     event.preventDefault()
                     lastSwitchIn(event.currentTarget.closest('[role="menu"]'))?.focus()
                   }

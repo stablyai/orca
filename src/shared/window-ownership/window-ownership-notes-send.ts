@@ -14,7 +14,7 @@ export const OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL = 'ownership:sendNote
 export const OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL = 'ownership:sendNotesToAgentReply'
 export const OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL = 'ownership:sendNotesToAgentSettled'
 
-export type CrossWindowNotesMessageTarget =
+type CrossWindowNotesMessageTarget =
   | { readonly kind: 'terminal'; readonly tabId: string; readonly leafId: string }
   | { readonly kind: 'structured-session'; readonly sessionId: string }
 
@@ -62,7 +62,7 @@ export type OwnershipSendNotesToAgentRequest = OwnershipSendNotesToAgentInput & 
   readonly requestId: string
 }
 
-export type OwnershipSendNotesToAgentStatus =
+type OwnershipSendNotesToAgentStatus =
   | 'sent'
   | 'sent-without-all-images'
   | 'empty'

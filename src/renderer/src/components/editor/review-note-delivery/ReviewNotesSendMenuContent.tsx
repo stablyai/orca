@@ -21,7 +21,7 @@ import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-a
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useNow } from '@/lib/window-activity/use-now'
-import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { CrossWindowNotesSendTarget } from '#shared/window-ownership/window-ownership-contracts'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { translate } from '@/i18n/i18n'

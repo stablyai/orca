@@ -47,9 +47,9 @@ export function assertFolderWorkspaceStartup(
   }
 }
 
-export const FolderWorkspaceLinkedTask = lazyZodSchema(() => WorkspaceLinkedItemSchema.nullable())
+const FolderWorkspaceLinkedTask = lazyZodSchema(() => WorkspaceLinkedItemSchema.nullable())
 
-export function assertLinkedTaskSourceContextMatch(
+function assertLinkedTaskSourceContextMatch(
   value: {
     linkedTask?: z.infer<typeof FolderWorkspaceLinkedTask>
     linkedTaskSourceContext?: z.infer<typeof TaskSourceContextSchema> | null
@@ -134,6 +134,8 @@ export const FolderWorkspaceDelete = lazyZodSchema(() =>
     requireUniqueId: RequireUniqueId,
     runHooks: z.boolean().optional(),
     allowFailedArchiveHook: z.boolean().optional(),
+    // This delete is part of deleting that group: refuse while a worker, unsaved text or WSL project move holds any of the group. Older hosts check one workspace.
+    deletingGroupId: z.string().optional(),
     // The caller runs inside the target: reply once every refusal passed, then stop it and forget the row.
     replyBeforeCallerStop: z.boolean().optional()
   })

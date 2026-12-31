@@ -135,7 +135,7 @@ describe('WSL move orchestrator sidecar', () => {
     expect(distrosOnDisk(path)[wslMoveJournalKey('Ubuntu-A')].state).toEqual({ kind: 'pending' })
   })
 
-  it('keeps why a host did not connect across a restart', () => {
+  it('keeps why a host did not connect, and the move it was lost during, across a restart', () => {
     const state = {
       kind: 'backoff',
       nextAttemptAt: 5,
@@ -143,9 +143,9 @@ describe('WSL move orchestrator sidecar', () => {
       error: 'no server'
     } as const
     createWslMoveOrchestratorStore(userDataPath).save(
-      new Map([[wslMoveJournalKey('Ubuntu'), { ...declined('Ubuntu'), state }]])
+      new Map([[wslMoveJournalKey('Ubuntu'), { ...declined('Ubuntu'), state, lostMove: 'm1' }]])
     )
-    expect(stateOf(start(), 'Ubuntu')).toEqual(state)
+    expect(start().list()[0]).toMatchObject({ state, lostMove: 'm1' })
   })
 
   const saveGivenUp = (): void => {

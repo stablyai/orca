@@ -1,6 +1,6 @@
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 
-export function compareRecordedKeys(left: string, right: string): number {
+function compareRecordedKeys(left: string, right: string): number {
   for (let i = 0; i < Math.min(left.length, right.length); i++) {
     const difference = left.charCodeAt(i) - right.charCodeAt(i)
     if (difference !== 0) {
@@ -10,7 +10,7 @@ export function compareRecordedKeys(left: string, right: string): number {
   return left.length - right.length
 }
 
-export function sortRecordedKeys(keys: string[]): string[] {
+function sortRecordedKeys(keys: string[]): string[] {
   let output = keys.slice()
   for (let width = 1; width < keys.length; width *= 2) {
     for (let start = 0; start < keys.length; start += width * 2) {

@@ -16,7 +16,7 @@ import {
   type AiVaultSessionKind,
   type AiVaultSession,
   type AiVaultSort
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 
 // Desktop History's defaults: this workspace, every agent, most recently updated first.
 export const AGENT_HISTORY_DEFAULT_SORT: AiVaultSort = 'updated'
@@ -149,6 +149,7 @@ function AgentHistoryFilterSheet({
           title={t('agentHistory.filterSheet.title', 'Filter & sort')}
           leading={{
             label: t('agentHistory.filterSheet.reset', 'Reset'),
+            symbol: 'reset',
             onPress: () => {
               filters.onSessionKindChange('all')
               onScopeChange(AGENT_HISTORY_DEFAULT_SCOPE)
@@ -157,7 +158,11 @@ function AgentHistoryFilterSheet({
             },
             disabled: agentHistoryFilterCount(filters) === 0
           }}
-          trailing={{ label: t('agentHistory.filterSheet.done', 'Done'), onPress: onClose }}
+          trailing={{
+            label: t('agentHistory.filterSheet.done', 'Done'),
+            symbol: 'check',
+            onPress: onClose
+          }}
         />
       </View>
       <SectionHeader title={t('agentHistory.filterSheet.scope', 'Threads from')} first />

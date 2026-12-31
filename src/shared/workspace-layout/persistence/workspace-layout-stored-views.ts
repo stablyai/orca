@@ -85,11 +85,11 @@ export function readStoredPaneScrollback(
   }
 }
 
-export type ResolvedStoredTab =
+type ResolvedStoredTab =
   | { kind: 'terminal'; row: TerminalTab; entry: Tab }
   | { kind: 'content'; entry: Tab & { contentType: Exclude<Tab['contentType'], 'terminal'> } }
 
-export type ResolvedStoredWorkspaceTabs = {
+type ResolvedStoredWorkspaceTabs = {
   aliases: Map<string, string>
   unified: ResolvedStoredTab[]
   orphanBrowsers: { id: string; record: BrowserWorkspace }[]
@@ -121,11 +121,7 @@ export function resolveStoredWorkspaceTabs(
   const savedEditFilePaths = viewsOf
     ? new Set((ownEntry(session.openFilesByWorktree, key) ?? []).map((file) => file.filePath))
     : null
-  const viewedEntities = viewsOf
-    ? new Set(
-        unifiedEntries.flatMap((entry) => ((viewsOf(key) ?? {})[entry.id] ? [entry.entityId] : []))
-      )
-    : null
+  const views = viewsOf?.(key) ?? {}
 
   let prunedTransientTabs = false
   for (const entry of unifiedEntries) {
@@ -135,9 +131,7 @@ export function resolveStoredWorkspaceTabs(
     if (
       viewsOf &&
       entry.contentType !== 'terminal' &&
-      !restoresSavedContentTab(entry, savedEditFilePaths!, () =>
-        viewedEntities!.has(entry.entityId)
-      )
+      !restoresSavedContentTab(entry, savedEditFilePaths!, () => Object.hasOwn(views, entry.id))
     ) {
       prunedTransientTabs = true
       continue

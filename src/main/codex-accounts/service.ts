@@ -3,8 +3,11 @@ import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
 import type { CodexRateLimitAccountsState } from '../../shared/agent-accounts/managed-account-types'
-import type { CodexRateLimitResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { CodexResetCreditExpectedScope } from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import type { ShownCodexResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  CodexResetCreditExpectedScope,
+  ShownCodexResetOffer
+} from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
@@ -86,7 +89,8 @@ export class CodexAccountService {
     private readonly store: Store,
     rateLimits: RateLimitService,
     private readonly runtimeHome: CodexRuntimeHomeService,
-    lifecycle: CodexAccountServiceLifecycle = {}
+    lifecycle: CodexAccountServiceLifecycle = {},
+    private readonly resolveBaseEnvironment?: () => Promise<Record<string, string>>
   ) {
     this.mutations = new HostAccountMutationQueue('codex', store)
     this.managedHomePaths = new CodexManagedHomePath()
@@ -116,7 +120,7 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       lifecycle,
       resolveSystemDefault: async () =>
-        this.identity.resolveSystemDefault(await this.configMirror.readHostSkipsOpenAiAuth()),
+        this.identity.resolveSystemDefault(await this.configMirror.readHostLoginConfig()),
       readIdentityFromHostHome: (path, accountId, validate) =>
         this.identity.readFromTrustedHome(
           this.managedHomePaths.assertHostOwnership(path, accountId),
@@ -183,9 +187,12 @@ export class CodexAccountService {
     return this.pendingLoginUrl
   }
 
-  /** Listeners live for the process lifetime; no teardown is returned. */
-  onPendingLoginUrlChanged(listener: (url: string | null) => void): void {
+  /** Subscribe to pending sign-in link updates; returns a teardown function. */
+  onPendingLoginUrlChanged(listener: (url: string | null) => void): () => void {
     this.pendingLoginUrlListeners.add(listener)
+    return () => {
+      this.pendingLoginUrlListeners.delete(listener)
+    }
   }
 
   /** The desktop supplies a WSL link opener; orcad leaves it unset. */
@@ -290,8 +297,10 @@ export class CodexAccountService {
     return this.resetCredits.consume(idempotencyKey, expectedScope)
   }
 
-  async consumeCurrentRateLimitResetCredit(): Promise<CodexRateLimitResetResult> {
-    return this.resetCredits.consumeCurrent()
+  consumeShownRateLimitResetCredit(
+    shown: ShownCodexResetOffer | null
+  ): Promise<ShownCodexResetResult> {
+    return this.resetCredits.consumeShown(shown)
   }
 
   private async runCodexLogin(
@@ -311,6 +320,7 @@ export class CodexAccountService {
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
       await runCodexLoginSession(managedHomePath, {
+        resolveBaseEnvironment: this.resolveBaseEnvironment,
         proxyEnv: buildCodexLoginProxyEnv(this.store.getSettings()),
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {

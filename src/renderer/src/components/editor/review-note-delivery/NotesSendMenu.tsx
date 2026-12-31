@@ -69,7 +69,7 @@ function scopePrompt<TNote extends DiffCommentDeliverySnapshot>(
   return notes.length > 0 ? scope.formatPrompt(notes) : ''
 }
 
-export type NotesSendMenuProps<TNote> = {
+type NotesSendMenuProps<TNote> = {
   /** The copy the notes were read from; null while it is unknown, which disables Send without a message. */
   owner: DiffCommentOwner | null
   worktreeId: string
@@ -98,7 +98,7 @@ export type NotesSendMenuProps<TNote> = {
   onDelivered: (notes: readonly TNote[]) => void
 }
 
-export function buildNotesSendTargetModeId(modeIdParts: readonly string[]): string {
+function buildNotesSendTargetModeId(modeIdParts: readonly string[]): string {
   // Length prefixes preserve target boundaries when paths or IDs contain separators.
   return `note-send:${modeIdParts.map((part) => `${part.length}:${part}`).join('|')}`
 }

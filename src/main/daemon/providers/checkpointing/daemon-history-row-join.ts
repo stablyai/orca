@@ -3,7 +3,8 @@ import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-
 import { NORMAL_BUFFER_SEAM } from '../../history/restoration/normal-buffer-seam'
 import type {
   DurableHistoryReplayEmulator,
-  NormalBufferHead
+  NormalBufferHead,
+  NormalBufferRows
 } from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { historyDepthRows, isDeepHistory } from '../../history/restoration/terminal-history-depth'
@@ -94,13 +95,13 @@ function indexUniqueRows(rows: readonly string[]): Map<string, number> {
 
 /** Puts live behind the replayed older rows when output in between is missing, with a note between
  *  them unless they overlap: both stay complete, and rows that both hold are kept once where that is certain. `repeatsOldRows` is false when live
- *  is known to start after the missing output. */
+ *  is known to start after the missing output; `onlyIfRepeated` forgets older rows that live does not repeat. */
 export async function joinLiveOnReplay(
   emulator: DurableHistoryReplayEmulator,
   replay: ColdRestoreReplayWriter,
   live: TerminalSnapshot,
   baseCwd: string | null | undefined,
-  repeatsOldRows: boolean
+  opts: { repeatsOldRows: boolean; onlyIfRepeated: boolean }
 ): Promise<TerminalSnapshot> {
   const depth = historyDepthRows()
   if (isDeepHistory(depth) && live.scrollbackLines >= depth) {
@@ -111,10 +112,13 @@ export async function joinLiveOnReplay(
     // Rows can only be compared when both wrap at the same width.
     await replay.resize(live.cols, live.rows)
     await emulator.limitDeepHistory(replay.replayedBytes)
-    if (repeatsOldRows) {
+    if (opts.repeatsOldRows) {
       const { rows, screenStart } = emulator.readNormalBufferRows()
-      repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
+      repeated = findRepeatedRows(rows, (await readLiveRows(live)).rows, screenStart)
     }
+  }
+  if (!repeated && opts.onlyIfRepeated) {
+    return { ...live, cwd: live.cwd ?? baseCwd ?? null }
   }
   const shownRows = emulator.countShownNormalBufferRows()
   const [start, end] = repeated ?? [shownRows, shownRows]
@@ -145,7 +149,24 @@ function withMissingOutputNote(head: NormalBufferHead, cols: number): NormalBuff
       }
 }
 
-export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
+/** For output replayed right behind the older rows although some in between is missing. */
+export async function writeMissingOutputNote(
+  emulator: DurableHistoryReplayEmulator,
+  replay: ColdRestoreReplayWriter,
+  cols: number
+): Promise<boolean> {
+  if (emulator.countShownNormalBufferRows() === 0) {
+    return true
+  }
+  const inAlternate = emulator.isAlternateScreen
+  if (!(await replay.write(`${inAlternate ? '\x1b[?1049l' : ''}${NORMAL_BUFFER_SEAM}`))) {
+    return false
+  }
+  const note = `${emulator.belowShownNormalBufferRows()}${MISSING_OUTPUT_NOTE.slice(0, cols)}\r\n`
+  return await replay.write(`${note}${inAlternate ? '\x1b[?1049h' : ''}`)
+}
+
+export async function readLiveRows(live: TerminalSnapshot): Promise<NormalBufferRows> {
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
     cols: live.cols,
@@ -156,10 +177,10 @@ export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
     const replay = new ColdRestoreReplayWriter(emulator)
     for (const segment of restoreSegments(live)) {
       if (!(await replay.write(segment))) {
-        return []
+        return { rows: [], screenStart: 0, oldestLineRows: 0 }
       }
     }
-    return emulator.readNormalBufferRows().rows
+    return emulator.readNormalBufferRows()
   } finally {
     emulator.dispose()
   }

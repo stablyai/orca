@@ -23,7 +23,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { UISlicePreferences } from './ui-slice-contract-preferences'
 
-export type AppRailPreferences = Partial<
+type AppRailPreferences = Partial<
   Pick<
     GlobalSettings,
     | 'appRailAutoHide'
@@ -38,7 +38,7 @@ export type AppRailPreferences = Partial<
 
 export type AppRailPreview = Pick<UISliceCore, 'activeView' | 'sidebarOpen'> &
   Pick<UISlicePreferences, 'sidebarBody'> & {
-    workspaceIdAtCursor: string | null
+    workspaceEntryAtCursor: string | null
     workspaceHistory?: Pick<
       WorktreeNavHistorySlice,
       'worktreeNavHistory' | 'worktreeNavHistoryIndex'

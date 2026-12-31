@@ -1,4 +1,5 @@
 import { settlePublishedRestartSelection } from '../delivery/structured-agent-session-input-readiness'
+import { notePublishedStartFailure } from '../startup/structured-agent-session-start-failure-row'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   isDisplayOnlySentRequest,
@@ -81,6 +82,7 @@ export class StructuredAgentSessionConversations extends Map<
     const previous = this.get(sessionId)
     if (previous?.journal === journal) {
       session.lastPlanWrite = previous.lastPlanWrite
+      session.startFailureSavedFor = previous.startFailureSavedFor
       this.touch(sessionId)
       this.delivery.observe?.(sessionId, journal)
       this.delivery.onOpened?.(sessionId)
@@ -111,6 +113,9 @@ export class StructuredAgentSessionConversations extends Map<
       }
       if (owner?.restartSelection && commit.publication) {
         settlePublishedRestartSelection(owner, commit.publication)
+      }
+      if (owner && commit.publication) {
+        notePublishedStartFailure(owner, commit.publication)
       }
       if (!isDisplayOnlySentRequest(commit)) {
         operational = true
@@ -187,8 +192,10 @@ export class StructuredAgentSessionConversations extends Map<
     const adopted = super.set(sessionId, session)
     session.workChanged()
     this.publish(sessionId, 'reset')
-    this.delivery.observe?.(sessionId, journal)
-    this.delivery.onOpened?.(sessionId)
+    if (!journal.locked) {
+      this.delivery.observe?.(sessionId, journal)
+      this.delivery.onOpened?.(sessionId)
+    }
     return adopted
   }
 

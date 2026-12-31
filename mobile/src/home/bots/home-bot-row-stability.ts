@@ -1,5 +1,5 @@
-import type { BotRowLine } from '../../../../src/shared/bots/sidebar/bot-row-line'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { BotRowLine } from '#shared/bots/sidebar/bot-row-line'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-row-views'

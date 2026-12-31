@@ -1,5 +1,5 @@
 import React from 'react'
-import type { Bot, BotLinear } from '../../../../../shared/bot-types'
+import type { Bot, BotLinear } from '#shared/bot-types'
 import { BotWhoCanAskList } from '../access/BotWhoCanAskList'
 import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
 

@@ -11,7 +11,7 @@ import type { HeadlessBrowserTabRows } from './headless-browser-tab-rows'
 import { headlessBrowserTabsUnchanged } from './mobile-session-browser-equality'
 import { withReconciledBrowserTabs } from './mobile-session-browser-group-projection'
 
-export type HeadlessBrowserTabReconciliationHost = {
+type HeadlessBrowserTabReconciliationHost = {
   hasOffscreenBackend(): boolean
   hasAuthoritativeWindow(): boolean
   getAcceptedRendererIdentityKeys(
