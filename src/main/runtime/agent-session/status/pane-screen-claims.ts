@@ -4,14 +4,17 @@ import type { PaneAgentsDeps } from './pane-agents-contract'
 
 /** Undefined when main's copy of the terminal is missing or incomplete, so an "off" proves nothing. */
 export function readPasteMode(
-  screens: PaneAgentsDeps['screens'],
+  { output, screens }: Pick<PaneAgentsDeps, 'output' | 'screens'>,
   ptyId: string
 ): boolean | undefined {
   const emulator = screens.headlessTerminals.get(ptyId)?.emulator
   if (emulator?.takesBracketedPaste) {
     return true
   }
-  return !emulator || emulator.hasWriteGap || screens.prefersProviderSnapshot(ptyId)
+  return !emulator ||
+    emulator.hasWriteGap ||
+    output.outputSequences.hasGap(ptyId) ||
+    screens.prefersProviderSnapshot(ptyId)
     ? undefined
     : false
 }
@@ -36,7 +39,7 @@ export class PaneScreenClaims {
   /** Shells switch bracketed paste on for their prompt and off while a command runs. */
   async shellPaste(ptyId: string): Promise<boolean> {
     const { screens } = this.deps
-    const takesPaste = (): boolean => readPasteMode(screens, ptyId) === true
+    const takesPaste = (): boolean => readPasteMode(this.deps, ptyId) === true
     await screens.headlessTerminals.get(ptyId)?.writeChain
     // A command can start while the host is asked which program is in front.
     return (await this.shellReads(ptyId, takesPaste)) && takesPaste()

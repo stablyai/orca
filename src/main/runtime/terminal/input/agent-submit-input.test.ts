@@ -149,6 +149,23 @@ it('keeps the interrupt behind the text for a hand-started Codex, which would qu
   expect(write.mock.calls.map((call: unknown[]) => call[1])).toEqual(['fix the tests', '\r\x03'])
 })
 
+it('keeps the interrupt behind the text when dropped output may have hidden an agent in a remote shell', async () => {
+  const { runtime, write } = await createRuntime(null, {
+    launchAgent: null,
+    foregroundProcess: 'kubectl',
+    confirmForegroundProcess: async () => 'kubectl'
+  })
+  runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b[?2004hcodex', 2)
+  runtime.parts.ingestion.notePtyDataGap(PTY_ID, 5000)
+  runtime.parts.ingestion.onPtyData(PTY_ID, 'more output', 3)
+  await runtime.parts.input.sendTerminal(
+    TERMINAL_HANDLE,
+    { text: 'fix the tests', enter: true, interrupt: true },
+    { inputKind: 'driving' }
+  )
+  expect(write.mock.calls.map((call: unknown[]) => call[1])).toEqual(['fix the tests', '\r\x03'])
+})
+
 it('pastes a long block into the macOS shell an interrupt brought back, which would run only part of it', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   const foreground: { foregroundKind: 'shell' | 'non-shell'; processName: string } = {

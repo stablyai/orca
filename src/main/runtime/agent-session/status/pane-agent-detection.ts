@@ -30,7 +30,7 @@ export function createPaneAgentDetection({
     pendingAttach: (ptyId) => ptyHost.mainDaemonAttachments.pending(ptyId),
     takesPaste: async (ptyId) => {
       await screens.headlessTerminals.get(ptyId)?.writeChain
-      return readPasteMode(screens, ptyId)
+      return readPasteMode({ output, screens }, ptyId)
     },
     finishDelayedSnapshot: (ptyId, changed) => {
       if (tabs().mobileSessionTabListeners.size > 0) {
