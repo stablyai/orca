@@ -207,7 +207,9 @@ export function useSourceControlDiscardConfirmation({
   const askToDiscardPaths = useCallback(
     (area: DiscardAllArea, paths: readonly string[]): void => {
       // A staged rename discards two paths, but it is one file in the list.
-      const renamedFrom = new Set(grouped[area].map(({ oldPath }) => oldPath))
+      const renamedFrom = new Set(
+        area === 'staged' ? grouped.staged.map(({ oldPath }) => oldPath) : []
+      )
       const fileCount = paths.filter((path) => !renamedFrom.has(path)).length
       setPendingDiscard({ kind: 'area', area, paths: [...paths], fileCount })
     },
