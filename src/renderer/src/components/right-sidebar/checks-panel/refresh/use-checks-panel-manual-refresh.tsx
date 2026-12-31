@@ -20,8 +20,9 @@ import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import {
   checksPanelManualRefreshProvider,
+  isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
-  refreshHostedReviewForClick,
+  refreshFallbackCard,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -107,6 +108,7 @@ export function useChecksPanelManualRefresh(
       panelContextKeyRef.current === panelContextKey
     const refreshStartedAt = Date.now()
     const refreshProvider = checksPanelManualRefreshProvider(groups)
+    const wslHostStoppedOrIdleAtClick = isWslHostStoppedOrIdle(repoOptions.repoOwnerExecutionHostId)
     let refreshOutcome = 'started'
     setIsRefreshing(true)
     recordManualRefreshBreadcrumb(groups, repo.id, refreshProvider, { event: 'start' })
@@ -216,20 +218,17 @@ export function useChecksPanelManualRefresh(
               }
             }
           )
-          // Read this click's settlement now; the key-wide slot can belong to another read after the card read.
+          // A confirmed GitHub PR read also writes the review card.
           const prLookupFailed =
             !refreshedPR && useAppStore.getState().prRefreshStates[prCacheKey]?.status === 'error'
-          if (!isCurrentRequest()) {
-            return
-          }
-          // The PR read above owns GitHub's refresh status, checks and comments; the review card read only refreshes the card.
-          await refreshHostedReviewForClick(
-            groups,
-            repo,
-            branch,
-            refreshedPR?.number ?? fallbackGitHubPRNumber
-          ).catch(() => null)
-          if (!isCurrentRequest()) {
+          if (
+            !(await refreshFallbackCard(
+              groups,
+              refreshedPR?.number ?? null,
+              wslHostStoppedOrIdleAtClick,
+              isCurrentRequest
+            ))
+          ) {
             return
           }
           if (prLookupFailed) {

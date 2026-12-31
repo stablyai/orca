@@ -24,7 +24,7 @@ export type TabDragItemData = {
   fixedFirst?: true
 }
 
-type TabPaneDropData = {
+export type TabPaneDropData = {
   kind: 'pane-body'
   worktreeId: string
   groupId: string
