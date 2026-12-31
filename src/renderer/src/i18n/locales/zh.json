@@ -5209,7 +5209,7 @@
         "gitlabViewIssues": "议题",
         "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "所有人",
-        "gitlabInvolvementReviewing": "审阅中",
+        "gitlabInvolvementReviewing": "评审中",
         "gitlabViewTodos": "我的待办",
         "startWorkspaceFromMr": "从 MR {{number}} 启动工作区",
         "startWorkspaceFromIssue": "从议题 {{number}} 启动工作区",
@@ -14110,7 +14110,7 @@
           "regenerate": "重新生成",
           "generate": "生成二维码",
           "refresh": "刷新网络接口",
-          "overview": "生成二维码，然后在 Orca Mobile 的“配对桌面端”中扫描",
+          "generateAndScan": "生成二维码，然后在 Orca Mobile 中扫描",
           "step1Title": "连接方式",
           "step2Title": "此电脑的地址",
           "step2LocalDescription": "手机必须能通过 Tailscale 或 Wi‑Fi 访问此地址",
@@ -18066,7 +18066,7 @@
           "androidHelp": {
             "guide": "安装指南"
           },
-          "openAppAndScan": "打开 Orca Mobile，点按 <strong>配对桌面</strong>，然后扫描二维码"
+          "scanWithApp": "打开 Orca Mobile，然后扫描此二维码"
         },
         "MobilePage": {
           "e17393c6a3": "手机预览",
@@ -18113,7 +18113,7 @@
             "005afbad3d": "刚刚",
             "04a94cadee": "40 个工作树 · 5 个活跃",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "配对桌面设备",
+            "aefd110ea5": "配对电脑",
             "d08ee9c466": "新工作区",
             "aa44b4a6b2": "浏览议题和评审",
             "eda5c8d01b": "自动化",
@@ -25533,7 +25533,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "可用的环境变量",
-        "saveFailed": "{{name}} 的钩子设置可能尚未保存。请检查后重试。"
+        "saveFailed": "{{name}} 的钩子设置可能尚未保存。请检查后重试。",
+        "savedLater": "{{name}} 中之后的一次保存已成功。之前未能保存的文本仍可复制。"
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "批准",
@@ -27447,6 +27448,9 @@
         "distroListUnavailable": "Windows 没有向 Orca 提供已安装的 WSL 发行版列表。请稍后重试。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支持。请在 Windows 终端中使用以下命令将其转换为 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安装的 WSL 发行版。请在 Windows 终端中运行 {{command}} 查看已安装的发行版，或重新安装它后重试",
+        "serverManagedOverSsh": "{{distro}} 的 Orca 服务器已保存为“{{server}}”，并由此电脑通过 SSH 管理，在此期间 Orca 无法在该发行版中设置 WSL 主机。你可以在“设置 → 远程 Orca 服务器”中找到该服务器。如需改用 WSL 主机，请保存你在该服务器上打开的文件，并关闭其终端和聊天标签页。然后对该服务器选择“停止…”，再重新添加 {{distro}}。该服务器的项目和聊天会保留在发行版中。此电脑为该服务器保留的标签页和未保存的编辑器文本都将丢失。",
+        "serverPairedByLink": "当 {{distro}} 的 Orca 服务器保存为“{{server}}”（你已将其与此电脑配对）时，Orca 无法在该发行版中设置 WSL 主机。你可以在“设置 → 远程 Orca 服务器”中找到该服务器。",
+        "serverSavedHere": "当 {{distro}} 的 Orca 服务器在此电脑上保存为“{{server}}”时，Orca 无法在该发行版中设置 WSL 主机",
         "nodeDownload": "Orca 无法为 {{distro}} 主机下载 Node.js。请检查网络或代理，或设置 Node.js 下载镜像。",
         "nodeDownloadMirrorTried": "Orca 无法为 {{distro}} 主机下载 Node.js，使用你设置的 Node.js 下载镜像也同样失败。请检查网络或代理以及镜像设置。",
         "diskFull": "{{distro}} 没有足够的可用磁盘空间供 Orca 服务器使用。请释放 {{distro}} 中的空间，然后重试。",
@@ -29525,6 +29529,7 @@
       "deletedApproveBody": "工作区已删除，归档脚本未运行。批准后，日后移除工作区时即可运行该脚本。仅在信任 <repo/> 仓库时批准。",
       "inspectionFailed": "无法加载 orca.yaml 以供审批。",
       "inspectionFailedDescription": "请确认仓库所在的主机可访问且 orca.yaml 有效，然后重试。",
+      "unreadableKept": "归档脚本未运行：无法读取 orca.yaml。工作区已保留。请修复该文件，或再次删除以在不运行脚本的情况下删除。",
       "saveFailed": "无法保存 orca.yaml 的批准状态。",
       "saveFailedDescription": "请确认仓库所在的主机可访问，然后重试。"
     },
@@ -31703,7 +31708,7 @@
       },
       "review": {
         "title": "代码评审",
-        "lede": "审阅更改，留下有针对性的反馈，再发送给智能体"
+        "lede": "评审更改，留下有针对性的反馈，再发送给智能体"
       }
     },
     "steps": {
@@ -34300,7 +34305,8 @@
       "picked": "已选择 {{count}} 个",
       "filter": "筛选 bots",
       "pickTwo": "请至少选择 2 个 bot",
-      "sameComputer": "群组中的 bots 必须位于同一台电脑上",
+      "changeOnGroupComputer": "要添加或移除不在 {{host}} 上的 bots，请在该电脑的 Orca 中打开此群组",
+      "notChangeableHere": "无法从此处更改不在群组所在电脑上的 bots",
       "pairedComputersOnly": "群组只能添加来自已配对电脑的 bots",
       "relayedWslUnsupported": "另一台电脑的 WSL 主机上的 bots 只能与同一主机上的 bots 组成群组",
       "needsLocalBot": "此群组至少需要一个位于这台电脑上的 bot",

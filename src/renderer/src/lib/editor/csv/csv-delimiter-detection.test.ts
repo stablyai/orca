@@ -29,6 +29,32 @@ it('keeps a comma in a semicolon CSV header when only semicolons form consistent
   ])
 })
 
+it('keeps tabs inside a product column when a quoted note contains a semicolon', () => {
+  const source =
+    'Order;Product\tSize;Notes\nA103;Tea\t100 g;"Low; reorder"\nA104;Coffee\t500 g;Ready\n'
+  const delimiter = detectCsvDelimiter('orders.csv', source)
+
+  expect(parseCsv(source, delimiter).rows).toEqual([
+    ['Order', 'Product\tSize', 'Notes'],
+    ['A103', 'Tea\t100 g', 'Low; reorder'],
+    ['A104', 'Coffee\t500 g', 'Ready']
+  ])
+})
+
+it('keeps a tab table when a literal closing quote would swallow the rest of the sample', () => {
+  const source = 'Script (build; test; lint)\tStatus\nprintf "done;"\tOK\nmake test\tOK\n'
+  expect(detectCsvDelimiter('commands.csv', source)).toBe('\t')
+})
+
+it('keeps tab columns when only a quote after a tab protects the last semicolon', () => {
+  const source =
+    'Region;Country;City\tDispatch\nEU;FR;"Paris; center"\tReady\nEU;DE;Berlin\t"Hold; review"\n'
+  expect(parseCsv(source, detectCsvDelimiter('routes.csv', source)).rows[2]).toEqual([
+    'EU;DE;Berlin',
+    'Hold; review'
+  ])
+})
+
 it('ignores the cut-off last record of a truncated prefix when breaking a header tie', () => {
   const source = `a;b,c\nx;${'y'.repeat(70_000)},z\n1,2\n3,4\n`
   const prefix = source.slice(0, 64 * 1024)

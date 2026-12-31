@@ -1182,7 +1182,10 @@
         "openSite": "Wants to open {{site}}",
         "useTool": "Wants to use {{tool}}"
       },
-      "moreWaiting": "{{count}} more waiting"
+      "moreWaiting": "{{count}} more waiting",
+      "previousAsk": "Previous one that needs you",
+      "nextAsk": "Next one that needs you",
+      "askPosition": "{{at}} of {{count}}"
     },
     "bottomBar": {
       "new": "New"
@@ -1190,7 +1193,10 @@
     "beside": {
       "opensFullScreen": "This opens full screen",
       "nothingOpen": "Nothing open",
-      "pickFromList": "Pick something from the list to open it here."
+      "pickFromList": "Pick something from the list to open it here.",
+      "foldList": "Fold the list away",
+      "allClear": "All clear. What’s next?",
+      "whatsNext": "What’s next?"
     }
   },
   "hooks": {
@@ -1378,6 +1384,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Failed to trust archive script.",
+      "archiveUnreadable": "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script.",
       "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
       "keptListed": "Git lists a checkout at this path, so Orca kept the workspace.",
       "archiveScriptChanged": "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."

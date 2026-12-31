@@ -15438,7 +15438,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Pair a phone",
-          "overview": "Generate a QR code, then scan it in Orca Mobile under Pair Desktop.",
+          "generateAndScan": "Generate a QR code, then scan it in Orca Mobile.",
           "step1Title": "Connection",
           "step2Title": "This computer’s address",
           "step2LocalDescription": "The phone must be able to reach this address on Tailscale or Wi‑Fi.",
@@ -19414,7 +19414,7 @@
           "androidHelp": {
             "guide": "Install guide"
           },
-          "openAppAndScan": "Open Orca Mobile, tap <strong>Pair Desktop</strong>, and scan the code."
+          "scanWithApp": "Open Orca Mobile and scan this code."
         },
         "MobilePage": {
           "e17393c6a3": "Phone preview",
@@ -19461,7 +19461,7 @@
             "005afbad3d": "now",
             "04a94cadee": "40 worktrees · 5 active",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "Pair a desktop",
+            "aefd110ea5": "Pair a computer",
             "d08ee9c466": "New workspace",
             "aa44b4a6b2": "Browse your issues and reviews",
             "eda5c8d01b": "Automations",
@@ -26895,7 +26895,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables",
-        "saveFailed": "The hook settings for {{name}} may not have been saved. Check them and try again."
+        "saveFailed": "The hook settings for {{name}} may not have been saved. Check them and try again.",
+        "savedLater": "A later save in {{name}} worked. The text that failed before can still be copied."
       },
       "RepositoryHooksSection": {
         "folderRunPolicyDescription": "Default behavior when a new workspace is created.",
@@ -29528,6 +29529,7 @@
       "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
       "inspectionFailed": "Couldn't load orca.yaml for approval.",
       "inspectionFailedDescription": "Check that the repository host is reachable and orca.yaml is valid, then try again.",
+      "unreadableKept": "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script.",
       "saveFailed": "Couldn't save orca.yaml approval.",
       "saveFailedDescription": "Check that the repository host is reachable, then try again."
     },
@@ -33457,7 +33459,8 @@
       "picked": "{{count}} picked",
       "filter": "Filter bots",
       "pickTwo": "Pick 2 or more bots",
-      "sameComputer": "Bots in a group must be on the same computer.",
+      "changeOnGroupComputer": "To add or remove bots that aren't on {{host}}, open this group in Orca there.",
+      "notChangeableHere": "Bots that aren't on the group's computer can't be changed from here.",
       "pairedComputersOnly": "Groups can add bots only from paired computers.",
       "relayedWslUnsupported": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
       "needsLocalBot": "This group needs at least one bot on this computer.",
