@@ -287,8 +287,10 @@ async function readIssueWorkspaces(
   if (results.length === 0 && firstFailure) {
     throw firstFailure
   }
-  // An expired login stays expired until reconnected, so it must not block every write.
-  const unanswered = readFailures.find(({ code }) => code !== 'linear_auth_expired')
+  // Expired logins and refused access can last, so they must not block every write.
+  const unanswered = readFailures.find(
+    ({ code }) => code !== 'linear_auth_expired' && code !== 'linear_permission_denied'
+  )
   if (access === 'write' && results.length === 1 && unanswered && !isLinearUuid(identifier)) {
     throw unanswered
   }
