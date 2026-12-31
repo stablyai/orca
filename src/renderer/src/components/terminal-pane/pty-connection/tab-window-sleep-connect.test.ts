@@ -8,6 +8,7 @@ import {
 import type { TerminalPaneStart } from '@/store/terminals/terminal-state'
 import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
 import { installTerminalLaunchInputAttempt } from './startup/terminal-launch-input-attempt'
+import { onPaneAttachMiss } from './attach/main-pane-attach-miss'
 import { reattachRoutedPaneAfterStart } from './attach/routed-pane-restart-reattach'
 import { offersPaneOwnerRetry } from './host-ownership/pane-owner-recovery'
 import { defersToMainPaneStart } from './spawn/main-pane-start-request'
@@ -21,6 +22,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
 import { getPaneSpawnDeferral } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
+import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
@@ -323,6 +325,56 @@ it('offers Try again on a paired pane only where a retry is registered', () => {
     })
   ).toBe(true)
 })
+
+it.each(['known', 'late'])(
+  'starts a pane once from Try again after an offline project comes back (%s status)',
+  async (status) => {
+    showTab('tab-offline', 'pty-old')
+    const { session, shown } = paneWithErrors('tab-offline')
+    const layout = useAppStore.getState().terminalLayoutsByTabId['tab-offline']!
+    useAppStore.setState({
+      terminalLayoutsByTabId: { 'tab-offline': { ...layout, ptyIdsByLeafId: {} } }
+    })
+    const publish = (start?: TerminalPaneStart): void =>
+      useAppStore.setState({
+        terminalPaneStartsByPaneKey: start ? { [session.cacheKey]: start } : {}
+      })
+    const sent: unknown[] = []
+    Object.assign(window.api, {
+      runtime: {
+        call: async ({ params }: { params: { command: { type: string } } }) => {
+          sent.push(params.command.type)
+          publish()
+          return { ok: true, result: { ok: true, frameSeq: 0, result: {} } }
+        }
+      }
+    })
+    const reason = wslBridgeOfflineMessage('Ubuntu')
+    let attached = 0
+    const miss = (): void =>
+      onPaneAttachMiss(session, { state: 'failed', reason }, async () => {
+        attached += 1
+        return true
+      })
+    if (status === 'known') {
+      publish({ status: 'failed', reason })
+      miss()
+    } else {
+      miss()
+      publish({ status: 'failed', reason })
+    }
+    publish({ status: 'starting' })
+    publish({ status: 'failed', reason: UNREADABLE })
+    expect(shown()?.refusal).toBe('unreadable')
+    expect(offersPaneOwnerRetry(session.transport)).toBe(true)
+    expect(attached).toBe(0)
+
+    expect(await session.transport.retryPaneOwner?.()).toBe(true)
+    expect(sent).toEqual(['startPane'])
+    expect(attached).toBe(1)
+    expect(shown()).toBeNull()
+  }
+)
 
 const freshSpawnStubs = {
   clearPaneMode2031State: () => {},

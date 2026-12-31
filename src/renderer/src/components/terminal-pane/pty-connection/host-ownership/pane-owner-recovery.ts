@@ -18,7 +18,10 @@ export function isPaneOwnerRefusal(message: string): boolean {
 export function offersPaneOwnerRetry(
   transport: Pick<PtyTransport, 'getRuntimeEnvironmentId' | 'retryPaneOwner'> | undefined
 ): boolean {
-  return !transport?.getRuntimeEnvironmentId?.() || transport.retryPaneOwner !== undefined
+  return (
+    transport !== undefined &&
+    (!transport.getRuntimeEnvironmentId?.() || transport.retryPaneOwner !== undefined)
+  )
 }
 
 type PaneOwnerRecoverySession = PaneSessionBase &

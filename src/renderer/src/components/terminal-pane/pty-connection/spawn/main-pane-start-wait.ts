@@ -184,13 +184,14 @@ function startFailureMessage(reason: string | undefined): string {
 export function joinsLateMainPaneStart(
   session: MainPaneStartWaitSession,
   reason: string | undefined,
-  connect: () => void
+  connect: () => void,
+  onFailed: (reason?: string) => void
 ): boolean {
   if (!gated(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)) {
     return false
   }
   clearOfflineStartFailure(session, reason)
-  return waitsForMainPaneStart(session, connect)
+  return waitsForMainPaneStart(session, connect, onFailed)
 }
 
 /** The project is back online: what refused the pane is no longer true. */
