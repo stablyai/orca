@@ -443,4 +443,35 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       )
     }
   )
+
+  it.skipIf(process.getuid?.() === 0)(
+    'keeps the checkpoint it read when another file is locked at the second look',
+    async () => {
+      const { restart, print, printAndSleep, historyPath } = restartableHost()
+      const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+      const first = await restart()
+      await first.spawn({ ...pane, isNewSession: true })
+      print('FIRST-OUTPUT\r\n')
+      await printAndSleep('LAST-CHECKPOINTED')
+      const files = join(historyPath, getHistorySessionDirName('pane'))
+      const { generation } = JSON.parse(readFileSync(join(files, 'checkpoint.json'), 'utf8'))
+      writeFileSync(
+        join(files, 'output.log'),
+        Buffer.concat([
+          encodeLogHeader(generation),
+          encodeLogBatch(1_000_000, [{ kind: 'output', data: 'ONLY-IN-LOG' }])
+        ])
+      )
+      chmodSync(join(files, 'output.log'), 0)
+
+      const second = await restart()
+      releaseLock.run = () => {
+        chmodSync(join(files, 'output.log'), 0o600)
+        chmodSync(join(files, 'meta.json'), 0)
+      }
+      expect((await second.spawn(pane)).coldRestore?.scrollback ?? '').toMatch(
+        /FIRST-OUTPUT[^]*LAST-CHECKPOINTED/
+      )
+    }
+  )
 })

@@ -22,7 +22,10 @@ import type { DaemonPtyProducers } from './daemon-pty-producers'
 import type { DaemonPtySessionProbes } from './daemon-pty-session-probes'
 import type { DaemonPtySpawnContext, DaemonPtySpawnRequest } from './daemon-pty-spawn-request'
 import type { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
-import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
+import type {
+  ColdRestoreDetection,
+  ColdRestoreInfo
+} from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
@@ -66,6 +69,14 @@ type SessionSpawnParts = {
   probes: Pick<DaemonPtySessionProbes, 'canGetSize' | 'getAppliedSize' | 'readAppliedSize'>
   requests: Pick<DaemonPtySpawnRequest, 'createOrAttachSpawn'>
   results: Pick<DaemonPtySpawnResult, 'finishSpawn'>
+}
+
+/** Files can be locked, damaged or gone at a second look; what the first one read must then stay. */
+function isAtLeastAsComplete(second: ColdRestoreDetection, first: ColdRestoreDetection): boolean {
+  if (second.status !== 'restored' || first.status !== 'restored') {
+    return second.status === 'restored'
+  }
+  return !second.couldNotRead && (!second.hasUnreadableRecovery || second.isOnlyCutShort === true)
 }
 
 /** Spawns or attaches a session, reading what history can restore before the daemon is asked. */
@@ -155,12 +166,12 @@ export class DaemonPtySessionSpawn {
       terminalWindowsWslDistro: opts.terminalWindowsWslDistro
     })?.distro
     let activeSpawnContext: DaemonPtySpawnContext | null = null
-    const freezeHistory = async (again = false): Promise<void> => {
+    const freezeHistory = async (): Promise<void> => {
       if (!this.parts.historyManager) {
         return
       }
       const recoverySessionId = activeSpawnContext?.sessionId ?? sessionId
-      if (!again && historyRecovery.freeze?.sessionId === recoverySessionId) {
+      if (historyRecovery.freeze?.sessionId === recoverySessionId) {
         return
       }
       if (historyRecovery.freeze) {
@@ -188,9 +199,14 @@ export class DaemonPtySessionSpawn {
       let detection = await detect()
       if ('couldNotRead' in detection) {
         await reader.waitForLockedFiles(recoverySessionId)
-        // A freeze from before the wait would refuse every later save if the folder changed meanwhile.
-        await freezeHistory(true)
-        detection = await detect()
+        if (historyRecovery.freeze) {
+          // Otherwise a folder that changed during the wait would refuse every later save.
+          this.parts.historyManager?.refreshRecoveryFreeze(historyRecovery.freeze)
+        }
+        const secondLook = await detect().catch(() => detection)
+        if (isAtLeastAsComplete(secondLook, detection)) {
+          detection = secondLook
+        }
       }
       if (detection.status === 'unreadable') {
         historyRecovery.unreadableSessionId = detection.sessionId

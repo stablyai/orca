@@ -126,6 +126,25 @@ export class HistoryManager {
     }
   }
 
+  /** Accepts the folder as it is after a wait; if it cannot be looked at, the earlier look counts. */
+  refreshRecoveryFreeze(freeze: HistoryRecoveryFreeze): void {
+    const activeFreeze = this.recoveryFreezes.get(freeze.sessionId)
+    if (activeFreeze?.handle !== freeze) {
+      return
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        activeFreeze.fingerprint = fingerprintTerminalHistorySession(
+          this.basePath,
+          freeze.sessionId
+        )
+        return
+      } catch {
+        // Another writer renamed a file between the listing and the look at it.
+      }
+    }
+  }
+
   abandonRecoveryFreeze(freeze?: HistoryRecoveryFreeze): void {
     const activeFreeze = freeze ? this.recoveryFreezes.get(freeze.sessionId) : undefined
     if (activeFreeze && activeFreeze.handle === freeze) {
