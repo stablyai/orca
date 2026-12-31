@@ -70,6 +70,13 @@ describe.each<[string, (runtime: Runtime) => void]>([
     expect(runtime.parts.agents.getPaneTerminalAgent(PTY_ID)).toBe(name)
   })
 
+  it('goes with the shell in front even when a prompt send had seen the agent there', async () => {
+    observe(runtime)
+    runtime.parts.records.ptysById.get(PTY_ID)!.foregroundAgent = 'claude'
+    await answer('shell')
+    expect(runtime.parts.agents.getPaneTerminalAgent(PTY_ID)).toBeNull()
+  })
+
   it('stays when a new launch starts while the shell is being read', async () => {
     observe(runtime)
     const { pty, launch } = relaunch(runtime)

@@ -67,6 +67,10 @@ export class PtyHostPart implements PtyHost {
       this.deps.agents().readLaunchedAgentForeground(ptyId, agent, exact),
     retireLaunch: (ptyId, confirmedExit) => {
       this.deps.orchestration.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
+      const pty = this.deps.records.ptysById.get(ptyId)
+      if (pty) {
+        pty.foregroundAgent = null
+      }
       this.deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
     },
     retireLaunchlessAgent: (paneKey) =>
