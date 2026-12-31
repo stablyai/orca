@@ -3,7 +3,7 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { readJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { StructuredAgentSessionUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
@@ -105,6 +105,103 @@ describe('report turn continuation keeps its connector thread link', () => {
       expect(events).toMatchObject([
         { adopted: true, stopReason: 'failure', failure: { category: 'usage_limit' } }
       ])
+    }
+  )
+
+  it.each(['mirror', 'adopted', 'event'])(
+    'keeps the %s audience through a held switch and restart',
+    async (mode) => {
+      const r = rig!
+      const body: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'hello' }]
+      }
+      if (mode === 'event') {
+        const event = { source: 'slack', event: 'message', occurredAt: NOW, conversation: THREAD }
+        body.origin = 'automation-run'
+        body.automationRun = {
+          runId: 'run',
+          trigger: 'event',
+          instructionsLength: 5,
+          automation: {
+            id: 'auto',
+            name: 'Watch',
+            enabled: true,
+            updatedAt: NOW,
+            nextRunAt: NOW,
+            dtstart: NOW,
+            rrule: '',
+            workspaceId: WORKTREE_ID,
+            bot: { botId: 'agent-example' }
+          },
+          event: { ...event, source: 'slack' }
+        }
+        Object.assign(r.store, {
+          getAutomationRunsSnapshot: () => [
+            { id: 'run', chatSessionId: SESSION_ID, resultsTo: 'thread', trigger: 'event', event }
+          ]
+        })
+        r.seam().adoptRun(
+          THREAD,
+          { worktreeId: WORKTREE_ID, sessionId: SESSION_ID, agent: 'antigravity', bot: LINK.bot },
+          'Watch'
+        )
+      }
+      const opener = r.admitMessage('owner', body)
+      if (mode === 'mirror') {
+        r.setLinks([{ ...LINK, mirror: true, mirrorChosen: true }])
+        r.mirror().admitted({
+          workspaceId: WORKTREE_ID,
+          sessionId: SESSION_ID,
+          clientMessageId: 'owner',
+          body,
+          joinsRunningTurn: false
+        })
+        await vi.waitFor(() => expect(r.link()?.mirrorPosts?.[opener.itemId]?.state).toBe('posted'))
+      } else if (mode === 'adopted') {
+        r.setLinks([{ ...LINK, adoptedTurn: { itemId: opener.itemId, at: NOW } }])
+      }
+      r.startTurn(opener, NOW)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the switch verdict is read.
+      setStructuredAgentSessionHost({
+        usageLimitContinue: { noticeAt: async () => 'held' }
+      } as never)
+      try {
+        await r.endTurn({
+          turnItemId: 't1',
+          opener,
+          outcome: 'failure',
+          at: NOW + 1000,
+          usageLimit: true,
+          assistantText: 'partial'
+        })
+        expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+        r.simulateRestartAfterCut()
+        const c = await usageLimitContinue('t1', NOW + 1100)
+        const next = r.admitMessage(c.envelope.clientOperationId, c.body, {
+          continuesTurnItemId: c.usageLimitContinuationOfTurnItemId
+        })
+        r.startTurn(next, NOW + 1200)
+        await r.endTurn({
+          turnItemId: 't2',
+          opener: next,
+          outcome: 'success',
+          at: NOW + 1500,
+          assistantText: 'answer'
+        })
+        expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+          {
+            ...(mode === 'event' ? { origin: 'delivery' } : { [mode]: true }),
+            stopReason: 'success'
+          }
+        ])
+        expect(r.postedThreadReplies().turnEndedMessages).toEqual(
+          mode === 'adopted' ? [] : ['answer']
+        )
+      } finally {
+        setStructuredAgentSessionHost(null)
+      }
     }
   )
 

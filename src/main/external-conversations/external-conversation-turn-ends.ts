@@ -24,6 +24,8 @@ import type { TurnLeave } from './external-conversation-thread-leaves'
 export type { SlackMirrorTurn } from './slack-mirror'
 
 export type ChatTurnEnd = {
+  localAudience?: () => boolean
+  clearAdoption?: () => void
   slackNotice?: SlackNotice
   ended: Omit<Extract<ConversationEvent, { kind: 'turn-ended' }>, 'origin'>
   news: Extract<ChatNews, { kind: 'turn-ended' }>
@@ -37,6 +39,27 @@ export type ChatTurnEnd = {
   current: () => boolean
   /** A leave of its thread made in this turn, confirmed once as the turn ends. */
   leave: TurnLeave
+}
+
+// Without an outbox row, an unreadable or stopped switch must still deliver the original failure.
+async function localEndState(end: ChatTurnEnd, turn: EndedChatTurn) {
+  const state = turnFailure(end, turn)
+  if (
+    state.failure?.category !== 'usage_limit' ||
+    end.ended.conversation.source !== 'slack' ||
+    !turn.turnItemId ||
+    !end.slackNotice
+  ) {
+    return state
+  }
+  const notice = await end.slackNotice(end.news.sessionId, turn.turnItemId).catch(() => undefined)
+  if (notice === 'superseded' && end.current()) {
+    end.clearAdoption?.()
+  }
+  if (notice === 'moved' || notice === 'superseded') {
+    return null
+  }
+  return typeof notice === 'number' ? replyEndState(state.failure, true, notice) : state
 }
 
 /** An adopted turn's end: how it went, never what it said or the links its work opened. A success
@@ -57,8 +80,17 @@ export function endAdoptedTurn(
     if (!end.current()) {
       return
     }
+    // Only a saved adoption can follow a Continue, including after a restart.
+    const state =
+      end.clearAdoption && turn.opener ? await localEndState(end, turn) : turnFailure(end, turn)
+    if (!state || !end.current()) {
+      return
+    }
+    if (!('resumes' in state)) {
+      end.clearAdoption?.()
+    }
     await end.workersChecked()
-    if (!end.current() || !promptsAudience()) {
+    if (!end.current() || !promptsAudience() || end.localAudience?.() === false) {
       return
     }
     end.emit({
@@ -66,7 +98,7 @@ export function endAdoptedTurn(
       ...end.turnFor(turn),
       origin: 'local',
       adopted: true,
-      ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
+      ...state
     })
   })
 }
@@ -92,26 +124,31 @@ export function endMirroredTurn(
   end: ChatTurnEnd,
   mirrored: SlackMirrorTurn,
   link: ExternalConversationLink,
-  shownAsyncIds?: ReadonlySet<string>
+  shownAsyncIds?: ReadonlySet<string>,
+  turn?: EndedChatTurn
 ): Promise<void> {
-  return readTurnWithoutShown(end.news, shownAsyncIds).then(async (read) => {
+  const reading = turn ? Promise.resolve(turn) : readTurnWithoutShown(end.news, shownAsyncIds)
+  return reading.then(async (read) => {
     if (!end.current()) {
       return
+    }
+    const state = await localEndState(end, read)
+    if (!state) {
+      return end.leave.settle()
     }
     await end.workersChecked()
-    if (!end.current()) {
+    if (!end.current() || end.localAudience?.() === false) {
       return
     }
-    const message = turnReply(link, read)
+    const message =
+      'resumes' in state || (turn && !turn.turnBotProse) ? undefined : turnReply(link, read)
     mirrored.release({
       ...end.ended,
       ...end.turnFor(read),
       origin: 'local',
       mirror: true,
       ...(message ? { lastAssistantMessage: message } : {}),
-      ...(end.news.outcome === 'failure'
-        ? { failure: connectorFailure(read.failure, end.agent, end.news.sessionId) }
-        : {})
+      ...state
     })
     // Its line posts on its own once its end is let go and taken, kept owed until it posts.
     end.leave.settle('held')

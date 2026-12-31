@@ -1,3 +1,4 @@
+import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
@@ -33,6 +34,7 @@ import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
+  continuedMessages?: AgentJournalRenderItem[]
   originOpener?: AgentJournalRenderItem | null
   /** The openers of the other turns whose background work the same reply answers. */
   otherOriginOpeners?: (AgentJournalRenderItem | null | undefined)[]
@@ -86,6 +88,43 @@ function isTurnAsyncQuestion(item: AgentJournalRenderItem, turnItemId: string): 
   )
 }
 
+// A host Continue has no new mirror post. Follow only the sends the journal ties to earlier turns.
+async function continuedMessages(
+  chat: ConversationChat,
+  sessionId: string,
+  opener: EndedChatTurn['opener'],
+  cursor: AgentJournalCursor
+) {
+  if (
+    !opener ||
+    !isNativeChatUsageLimitContinue(opener.body) ||
+    (opener.body.kind === 'message' && opener.body.connectorClaim)
+  ) {
+    return undefined
+  }
+  const reads = await chat.journalReads(sessionId)
+  const messages = new Map<string, AgentJournalRenderItem>()
+  while (opener && isNativeChatUsageLimitContinue(opener.body)) {
+    const parent = (await reads.acceptedSendOfRow(opener.itemId))?.continuesTurnItemId
+    if (!parent) {
+      break
+    }
+    const turn = await reads.turnAttribution(parent, cursor.sequence)
+    if (turn.cursor.epoch !== cursor.epoch || !turn.opener || messages.has(turn.opener.itemId)) {
+      break
+    }
+    for (const message of turn.messages ?? []) {
+      if (message.itemId !== turn.opener.itemId) {
+        messages.set(message.itemId, message)
+      }
+    }
+    // Keep the original opener last, even when the owner steered during that turn.
+    messages.set(turn.opener.itemId, turn.opener)
+    opener = turn.opener
+  }
+  return messages.size ? [...messages.values()] : undefined
+}
+
 export async function endedTurn(
   chat: ConversationChat,
   sessionId: string,
@@ -129,6 +168,7 @@ export async function endedTurn(
     : row && !answered.includes(row.itemId)
       ? answered
       : []
+  const continued = await continuedMessages(chat, sessionId, opener, cursor).catch(() => undefined)
   const origins = await readOriginTurns(chat, sessionId, journal, openerRows, originIds)
   const [originOpener, ...otherOriginOpeners] = origins.map((origin) => origin.opener)
   const originAttributionSuppressed = origins.some(
@@ -142,6 +182,7 @@ export async function endedTurn(
     ...(failure ? { failure } : {}),
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
+    ...(continued ? { continuedMessages: continued } : {}),
     ...(originOpener === undefined ? {} : { originOpener }),
     ...(otherOriginOpeners.length ? { otherOriginOpeners } : {}),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),
