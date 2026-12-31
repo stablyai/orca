@@ -205,7 +205,7 @@ export function revealDecorations(
     }
   }
   for (const item of [...syntax.bullets, ...syntax.tasks]) {
-    if (touches({ from: item.from, to: item.to + 1 })) {
+    if (touches(item)) {
       reveal(item.from, item.to)
     }
   }
