@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { appOpenedSchema } from '../../shared/telemetry/schemas/telemetry-app-event-schemas'
+import { appOpenedSchema } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import {
   mapLinuxPackageTypeTelemetry,
   parseLinuxOsRelease,

@@ -9,6 +9,7 @@ import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/ho
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { MiddleEllipsisText } from '../../components/text/MiddleEllipsisText'
 import { LAUNCH_TARGET_PREFIX } from '../tabs/home-skeleton-test-id'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -254,7 +255,9 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
       item.kind === 'placeholder' ? (
         <PlaceholderTile hidden={item.hidden} />
       ) : (
-        <BotTile item={item} onOpenKey={openByKey} />
+        <RowBoundary of={[item]} fallback={<PlaceholderTile hidden />}>
+          <BotTile item={item} onOpenKey={openByKey} />
+        </RowBoundary>
       ),
     [openByKey]
   )

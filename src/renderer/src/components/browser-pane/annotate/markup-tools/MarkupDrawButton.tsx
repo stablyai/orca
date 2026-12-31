@@ -6,7 +6,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkupDrawHintPopover, useMarkupDrawHintState } from './markup-draw-hint-popover'
 
-export type MarkupDrawButtonProps = {
+type MarkupDrawButtonProps = {
   onClick: () => void
   disabled?: boolean
   active?: boolean

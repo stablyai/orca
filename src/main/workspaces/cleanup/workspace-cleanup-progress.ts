@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import type {
   WorkspaceCleanupRun,
   WorkspaceCleanupRunTrigger
-} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import {
   sidecarSnapshotFile,
   withSidecarSnapshotQueue,

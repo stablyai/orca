@@ -1,7 +1,7 @@
-import { useBotWebhooks } from '@/lib/bot-catalog'
+import { useBotTeamsEvents, useBotWebhooks } from '@/lib/bot-catalog'
 import type { Translate } from '@/i18n/use-translate'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { automationWontFire } from '../../automations/details/automation-wont-fire'
 import type { BotAutomationCardRow } from './bot-automation-card'
 import { pausedState, wontFireState } from './bot-automation-row-controls'
@@ -50,6 +50,7 @@ export function useBotAutomationMembership(bot: Bot, hasConnectorNeed: boolean) 
     bot,
     hasConnectorNeed,
     webhooks: useBotWebhooks(bot.hostId),
+    teamsEvents: useBotTeamsEvents(bot.hostId),
     cloudSignedOut: useOrcaCloudSignedOut()
   }
 }
@@ -77,7 +78,13 @@ export function botAutomationMembershipState(
     return { kind: 'running', label: t('bots.automations.running', 'Running') }
   }
   const { automation, needsSignIn } = card.row
-  const wontFire = automationWontFire(automation, [facts.bot], facts.webhooks, facts.cloudSignedOut)
+  const wontFire = automationWontFire(
+    automation,
+    [facts.bot],
+    facts.webhooks,
+    facts.cloudSignedOut,
+    facts.teamsEvents
+  )
   if (wontFire) {
     return wontFireState(wontFire.label)
   }

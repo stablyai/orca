@@ -4,10 +4,10 @@ import { platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
-import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
 import type { Store } from '../persistence/loading-store/store'
 import { prepareClaudeSignInBrowser } from '../claude-accounts/sign-in/claude-sign-in-browser'
 import { signInReason } from './sign-in-failure'
@@ -48,7 +48,7 @@ vi.mock('posthog-node', () => ({
     shutdown = () => Promise.resolve()
   }
 }))
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({
     getVersion: () => '1.5.0',
     isPackaged: () => false,
@@ -58,7 +58,7 @@ vi.mock('../../shared/app-lifecycle/app-environment', () => ({
 }))
 vi.mock('@orca/process-host', () => ({ spawnProcess: () => agyState.child }))
 vi.mock('../codex-cli/command', () => ({
-  resolveCodexCommandAsync: () => Promise.resolve('codex')
+  resolveCodexCommandAsync: () => Promise.resolve(join(tmpdir(), 'codex'))
 }))
 vi.mock('../codex/app-server/codex-app-server-session', () => ({
   runCodexAppServerSession: async (
@@ -638,7 +638,10 @@ describe('account_sign_in_result telemetry', () => {
     const startFailures = [
       [{ syscall: 'write', code: 'EPIPE' }, 'process_exit'],
       [{ syscall: 'read', code: 'ECONNRESET' }, 'process_exit'],
-      [{ providerLaunchFailed: true, code: 'EACCES', path: 'codex' }, 'cli_unrunnable'],
+      [
+        { providerLaunchFailed: true, code: 'EACCES', path: join(tmpdir(), 'codex') },
+        'cli_unrunnable'
+      ],
       [{ providerLaunchFailed: true, code: 'ENOENT', path: 'launcher' }, 'unknown']
     ] as const
     for (const [failure, reason] of startFailures) {
@@ -663,7 +666,7 @@ describe('account_sign_in_result telemetry', () => {
         'error',
         'network'
       ],
-      ['ChatGPT login is disabled. Use API key login instead.', 'error', 'config_blocked']
+      ['ChatGPT login is disabled. Use API key login instead.', 'error', 'policy_blocked']
     ] as const
     for (const [detail, result, reason] of cases) {
       copyCompletion.error = detail
@@ -680,18 +683,30 @@ describe('account_sign_in_result telemetry', () => {
       expect(JSON.stringify(properties)).not.toContain(detail)
     }
     mkdirSync(join(appRoot.dir, '.codex'), { recursive: true })
-    writeFileSync(join(appRoot.dir, '.codex', 'config.toml'), 'model_provider = "private-provider"')
-    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
-    expect(signInEvents().at(-1)!.properties).toMatchObject({
-      result: 'error',
-      reason: 'config_blocked'
-    })
-    expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
+    copyCompletion.error = 'ChatGPT login is disabled. Use API key login instead.'
+    const pin = 'model_provider = "private-provider"'
+    const custom = `${pin}\n[model_providers.private-provider]\nrequires_openai_auth = true`
+    const configs = [
+      [custom, 'policy_blocked'],
+      [pin, 'config_blocked'],
+      [custom.replaceAll('private-provider', 'ollama'), 'config_blocked'],
+      [`${custom}\nbroken =`, 'config_blocked'],
+      [`${custom}\nenv_key = "KEY"`, 'config_blocked'],
+      [`${custom}\nexperimental_bearer_token = "test"`, 'config_blocked'],
+      [`${custom}\nauth = {}`, 'config_blocked'],
+      [`${custom}\naws = {}`, 'config_blocked']
+    ]
+    for (const [config, reason] of configs) {
+      writeFileSync(join(appRoot.dir, '.codex', 'config.toml'), config)
+      await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
+      expect(signInEvents().at(-1)!.properties).toMatchObject({ result: 'error', reason })
+      expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
+    }
     appRoot.dir = makeRoot()
     writeFileSync(join(appRoot.dir, 'codex-accounts'), '')
     await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
     expect(signInEvents().at(-1)!.properties.reason).toBe('storage')
-    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + 2)
+    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + configs.length + 1)
   })
 
   it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, and cancel', async () => {

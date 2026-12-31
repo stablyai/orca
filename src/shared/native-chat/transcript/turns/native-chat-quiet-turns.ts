@@ -4,7 +4,7 @@ import {
   mayEndAsQuietMarker,
   quietBotSaysNothingToReport
 } from '../../../bot-quiet-result'
-import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
+import { isAgentSessionWakeupBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 import {
   extendTaskTeardown,
   type TaskTeardownSuffix
@@ -185,7 +185,7 @@ function turnHasReportBeforeMarker(
     return report === 'prose' || report === 'teardown'
   }
   for (const row of newestFirst) {
-    if (isAgentSessionReplyBoundary(row)) {
+    if (isAgentSessionWakeupBoundary(row)) {
       if (checkStep()) {
         return true
       }
@@ -262,7 +262,7 @@ export function nativeChatQuietTurns(
       key === undefined ||
       !turns.has(key) ||
       !markerEnds.has(key) ||
-      (row?.role !== 'assistant' && !isAgentSessionReplyBoundary(row))
+      (row?.role !== 'assistant' && !isAgentSessionWakeupBoundary(row))
     ) {
       continue
     }
@@ -342,7 +342,7 @@ function heldReply(
   const newest = rows.findLastIndex(
     (row) =>
       row.role === 'assistant' ||
-      isAgentSessionReplyBoundary(row) ||
+      isAgentSessionWakeupBoundary(row) ||
       (row.role !== 'user' &&
         row.role !== 'reasoning' &&
         !isNativeChatOrcaCard(row) &&

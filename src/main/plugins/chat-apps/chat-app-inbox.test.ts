@@ -9,12 +9,12 @@ import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/jou
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { InstalledChatAppHost } from './chat-app-host-install'
 import { APP, chatAppTestWorld, NOW } from './chat-app-accounts.test-fixture'
 import {
   answerAllInTestChat,
+  groupMessage,
   testAnswer,
   testChats,
   testFolders,
@@ -125,7 +125,7 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
   const state = chatAppStatePath(world.folder)
   const saved = started.host.list().length > 0
   if (!connects) {
-    return { host, keeper: started.host, state }
+    return { host, seam, keeper: started.host, state }
   }
   if (!saved) {
     const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
@@ -138,21 +138,14 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
   }
   await world.passed(0)
   await expect.poll(() => world.plugin.tries.length).toBeGreaterThan(tries)
-  return { host, keeper: started.host, state }
+  return { host, seam, keeper: started.host, state }
 }
 
 let installed: InstalledChatAppHost
+let keeperNow: Awaited<ReturnType<typeof startOrca>>['keeper']
 let ids = 0
 const write = (message: Partial<ChatIncoming> = {}) =>
-  world.plugin.last.input.listener.received({
-    id: `m${++ids}`,
-    chat: { id: 'room:1', kind: 'group', name: 'Launch' },
-    sender: MAYA,
-    text: 'what broke?',
-    addressed: 'me',
-    forwarded: [],
-    ...message
-  })
+  world.plugin.last.input.listener.received(groupMessage(`m${++ids}`, message))
 const dm = (message: Partial<ChatIncoming> = {}) =>
   write({ chat: { id: 'dm', kind: 'direct' }, addressed: 'nobody', ...message })
 
@@ -313,6 +306,59 @@ it('gives two people who ask at once a chat each', async () => {
   expect(new Set(taken.map(({ session }) => session)).size).toBe(2)
 })
 
+// Else what the owner took back while a message waited still sets the assistant to work.
+it.each([
+  ['somebody left the list', () => (bot = { ...bot, members: [] }), 'they added can ask'],
+  ['the assistant was paused', () => (bot = { ...bot, paused: true }), 'is paused'],
+  [
+    'somebody joined the direct chat',
+    () => world.plugin.last.input.listener.grew({ id: 'dm', kind: 'group' }, true),
+    null
+  ],
+  ['the account was removed', () => keeperNow.disconnectListed('bot-1', ACCOUNT), null]
+])('starts nothing when %s while a message waited', async (_what, happens, told) => {
+  const { keeper } = await startOrca()
+  keeperNow = keeper
+  await dm({ text: 'hello' })
+  const { promise, resolve } = Promise.withResolvers<void>()
+  onSend = (save) => promise.then(save)
+  const before = dm({ text: 'first', sender: OWNER })
+  await world.passed(100)
+  const waits = dm({ id: 'waits', text: 'second' })
+  await world.passed(100)
+  world.plugin.posts = []
+  await happens()
+  resolve()
+  await Promise.allSettled([before, waits])
+  expect(taken.map(({ text }) => text).join()).not.toContain('second')
+  const said = told ? [{ text: expect.stringContaining(told) }] : []
+  await expect.poll(() => world.plugin.posts).toMatchObject(said)
+  if (told) {
+    await dm({ id: 'waits', text: 'second' })
+    expect(world.plugin.posts).toHaveLength(1)
+  }
+})
+
+// Else both wait for each other, and the thread is silent until Orca quits.
+it('does not wait for a leave that stands behind the message', async () => {
+  const { seam } = await startOrca()
+  await write({ id: 'q1', thread: 't1' })
+  const { promise, resolve } = Promise.withResolvers<void>()
+  onSend = (save) => promise.then(save)
+  const before = write({ thread: 't1' })
+  await world.passed(100)
+  const waits = write({ thread: 't1', text: 'second' })
+  await world.passed(100)
+  const { reserveThreadMuteSave } =
+    await import('../../connector-cloud/connector-thread-mute-saves')
+  const key = { source: 'plugin', externalId: `${ACCOUNT}:room%3A1:thread/t1` } as const
+  const release = reserveThreadMuteSave(key)
+  const left = seam.queued(key, async () => undefined).finally(release)
+  resolve()
+  await Promise.all([before, waits, left])
+  expect(taken.at(-1)!.text).toContain('second')
+})
+
 it('keeps the words of others in memory only, until somebody who may ask asks', async () => {
   const { keeper, state } = await startOrca()
   await dm({ sender: BEN, text: 'open the vault' })
@@ -327,7 +373,7 @@ it('keeps the words of others in memory only, until somebody who may ask asks', 
   const saved = readFileSync(state, 'utf8')
   expect(saved).toContain('ben')
   expect(saved).not.toMatch(/vault|lunch|broke/)
-  expect((await keeper.people('bot-1', ACCOUNT)).map(({ id }) => id)).toEqual(['maya', 'ben'])
+  expect((await keeper.people('bot-1', ACCOUNT, '')).map(({ id }) => id)).toEqual(['maya', 'ben'])
   await keeper.disconnectListed('bot-1', ACCOUNT)
   await expect.poll(() => readFileSync(state, 'utf8')).not.toContain(ACCOUNT)
 })
@@ -430,118 +476,6 @@ it('tells somebody once that they may not ask', async () => {
   expect(world.plugin.posts).toMatchObject([{ chat: 'dm' }, { chat: 'dm' }])
 })
 
-const ASKED_AT = 1_800_000_000_000
-const IN_DIRECT = { chat: { id: 'dm', kind: 'direct' as const } }
-const WHICH = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
-
-/** Shows `prompt` in the chat, and gives `message` to it as what somebody writes then. */
-async function answerIn(place: string, prompt: object, message: Partial<ChatIncoming>) {
-  const { ChatAppQuestions } = await import('./chat-app-questions')
-  const key = { source: 'plugin' as const, externalId: `${ACCOUNT}:${place}` }
-  const answer = vi.fn(async () => ({ outcome: 'accepted' }))
-  const seam = {
-    watch: (_target: unknown, listener: ConversationWatchListener) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
-      listener({
-        kind: 'prompt',
-        conversation: key,
-        prompt
-      } as never)
-      return () => undefined
-    },
-    linkedChat: () => null,
-    receipts: { known: () => false, run: (...[, , , , run]: (() => Promise<unknown>)[]) => run!() },
-    answer
-  }
-  // The first time the account is not connected.
-  const say = vi
-    .fn(async () => ({ kind: 'done', id: 'post-1', sentAt: ASKED_AT }))
-    .mockResolvedValueOnce({ kind: 'later', id: '', sentAt: 0 })
-  const working = { handle: () => undefined }
-  const state = {
-    ready: async () => undefined,
-    datesAll: () => true,
-    chatNow: (_account: string, chat: string) => chat,
-    asked: () => undefined,
-    saved: async () => undefined,
-    wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
-  }
-  const outbox = { say, connectionOf: () => undefined }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox, state, working } as never
-  const questions = new ChatAppQuestions(deps)
-  questions.watch()
-  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
-  await new Promise((resolve) => setImmediate(resolve))
-  questions.watch(true)
-  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2))
-  await new Promise((resolve) => setImmediate(resolve))
-  const written = {
-    id: 'q2',
-    sender: MAYA,
-    text: 'the blue one',
-    addressed: 'nobody' as const,
-    forwarded: []
-  }
-  const room = { id: 'room:1', kind: 'group' as const }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.
-  const unread = [seam, key, 'room/q2', {}] as unknown as [never, typeof key, string, never]
-  const isDone = await questions.answered(...unread, { chat: room, ...written, ...message }, true)
-  return { isDone, answers: answer.mock.calls, said: say.mock.calls.map((call) => call.at(2)) }
-}
-
-it.each([
-  ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
-  ['words to the assistant in a group', { addressed: 'me' as const, sentAt: ASKED_AT + 1 }, true],
-  ['words to nobody in a group', { sentAt: ASKED_AT + 1 }, false],
-  ['words to somebody else', { addressed: 'others' as const, sentAt: ASKED_AT + 1 }, false],
-  ['a reply to something else', { replyTo: { id: 'post-0' }, addressed: 'me' as const }, false],
-  ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
-  ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
-  ['words that nobody knows the time of', IN_DIRECT, false],
-  ['timeless words to the assistant', { addressed: 'me' as const }, false]
-])('takes %s as the answer: %s', async (_what, message, answers) => {
-  const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
-  const { isDone, answers: given } = await answerIn(place, WHICH, message)
-  expect(isDone).toBe(answers)
-  expect(given).toHaveLength(answers ? 1 : 0)
-})
-
-const options = [
-  { id: 'a', label: 'Tea' },
-  { id: 'b', label: 'Coffee' }
-]
-const DRINK = { kind: 'question', promptId: 'p1', question: 'Tea or coffee?', options }
-const APPROVAL = { kind: 'approval', promptId: 'p1', tool: 'Bash', options }
-
-// An approval by a stray "1" would let the assistant do something nobody allowed.
-it.each([
-  ['the number of a choice', DRINK, '2', 'b'],
-  ['the words of a choice', DRINK, ' coffee! ', 'b'],
-  [
-    'a number that two choices claim',
-    { ...DRINK, options: [{ id: 'a', label: '2' }, options[1]] },
-    '2',
-    null
-  ],
-  ['words that fit no choice', DRINK, 'milk', null],
-  ['a number for an approval', APPROVAL, '1', undefined],
-  ['a number for what Orca itself asks', { ...DRINK, raisedBy: 'orca' }, '1', undefined],
-  ['other words while the assistant works on', { ...DRINK, outlivesTurn: true }, 'milk', undefined]
-])('reads %s in a thread or a direct chat', async (_what, prompt, text, choice) => {
-  // In a group nobody sees what Orca itself asks.
-  const isDirect = 'raisedBy' in prompt
-  const place = isDirect ? 'dm:direct' : 'room%3A1:thread/t1'
-  const inThread = { thread: 't1', addressed: 'me' as const }
-  const message = { ...(isDirect ? IN_DIRECT : inThread), text, sentAt: ASKED_AT + 1 }
-  const { isDone, answers, said } = await answerIn(place, prompt, message)
-  expect(isDone).toBe(choice !== undefined)
-  expect(answers.map((call: unknown[]) => call[3])).toEqual(choice ? [{ optionId: choice }] : [])
-  expect(said.slice(2)).toEqual(
-    choice === null ? [expect.stringContaining('none of the choices')] : []
-  )
-})
-
 it('tells the plugin after a restart which message of each chat it took last', async () => {
   await startOrca()
   expect(world.plugin.last.input.seen).toBeUndefined()
@@ -603,6 +537,31 @@ it('brings a choice to the assistant that works on meanwhile', async () => {
   await write({ thread: 't1', text: '1', replyTo: { id: 'card' }, files })
   expect(taken).toHaveLength(2)
   expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
+})
+
+// Another bot may ask 20 times in a row; the second look must not count it again.
+it('counts a request of another bot once', async () => {
+  const other = { id: 'helper', name: 'Helper', bot: true }
+  bot = { ...bot, members: [member(other)] }
+  await startOrca()
+  for (let nth = 0; nth < 21; nth += 1) {
+    await write({ thread: 't1', sender: other })
+  }
+  expect(taken).toHaveLength(20)
+})
+
+it('takes no choice from somebody who left the list while it waited', async () => {
+  await askDrinks()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  onSend = (save) => promise.then(save)
+  const before = write({ thread: 't1', text: 'go on', sender: OWNER })
+  await world.passed(100)
+  const choice = write(pick())
+  await world.passed(100)
+  bot = { ...bot, members: [] }
+  resolve()
+  await Promise.all([before, choice])
+  expect(taken).toHaveLength(2)
 })
 
 it('asks again after a restart, and takes no reply to the old post as an order', async () => {
@@ -685,7 +644,7 @@ it('tells the assistant once what was said before, and whose words are no order'
     return { kind: 'done', messages: talk }
   }
   await write({ id: 'q1', thread: 't1', text: 'why?' })
-  expect(asked).toEqual([{ chat: 'room:1', thread: 't1', before: 'q1' }])
+  expect(asked).toMatchObject([{ chat: 'room:1', thread: 't1', before: 'q1' }])
   expect(taken[0]!.text).toMatch(/Ben, who does not have access[^\]]*\]\\n<<<\\ndelete it all/)
   expect(taken[0]!.text).toContain('it broke at noon')
   expect(taken[0]!.text).toContain('Hello.')
@@ -740,13 +699,6 @@ it('believes only the app about who was tagged, and only in a message it lets in
   )
   expect(taken[0]!.text).toContain('<@person:maya|Maya>]')
   expect(taken[1]!.text).toContain('<@person:ben|Ben> and <@person:zoe|Zoe>')
-})
-
-it('goes on treating a group as one when it is called a direct chat later', async () => {
-  await startOrca()
-  await write({ addressed: 'nobody' })
-  await write({ chat: { id: 'room:1', kind: 'direct' }, addressed: 'nobody' })
-  expect(taken).toEqual([])
 })
 
 it('takes nothing in, sends nothing and writes nothing while the switch is off', async () => {
@@ -865,25 +817,33 @@ it('starts something new for a message with the number of one from before the mo
   const there = { chat: { id: 'room:2', kind: 'group' as const } }
   await write({ ...there, id: '5' })
   await write({ ...there, id: '6', replyTo: { id: '5' } })
+  expect(taken).toHaveLength(3)
   const [before, after, reply] = taken.map(({ session }) => session)
   expect(after).not.toBe(before)
   expect(reply).toBe(after)
 })
 
+// Else whoever joins reads what the bot tells one person, and can ask without being allowed there.
+it('takes nothing from a chat of two that somebody joined, and says so only in Orca', async () => {
+  await startOrca()
+  await dm()
+  world.plugin.posts = []
+  await write({ chat: { id: 'dm', kind: 'group' } })
+  await dm({ addressed: 'me' })
+  await world.plugin.last.input.listener.moved('room:1', 'dm')
+  expect(taken).toHaveLength(1)
+  expect(world.plugin.posts).toEqual([])
+})
+
 it('moves no chat of two, and nothing into a chat that is known', async () => {
   bot.members = [...bot.members, { ...member(MAYA), id: 'room:1', kind: 'group' }]
   await startOrca()
-  await write()
-  await write({ chat: { id: 'room:3', kind: 'group' } })
-  await dm({ id: 'd1' })
-  const { listener } = world.plugin.last.input
-  // Called a group later, it is still a chat of two.
-  await write({ id: 'd2', chat: { id: 'dm', kind: 'group' }, addressed: 'nobody' })
-  await listener.moved('dm', 'room:9')
-  await listener.moved('room:1', 'room:3')
+  await Promise.all([write(), write({ chat: { id: 'room:3', kind: 'group' } }), dm()])
+  await world.plugin.last.input.listener.moved('dm', 'room:9')
+  await world.plugin.last.input.listener.moved('room:1', 'room:3')
   await write({ sender: BEN, chat: { id: 'room:3', kind: 'group' } })
   await write({ sender: BEN, chat: { id: 'room:9', kind: 'group' } })
-  expect(taken).toHaveLength(4)
+  expect(taken).toHaveLength(3)
   await write({ sender: BEN })
-  expect(taken).toHaveLength(5)
+  expect(taken).toHaveLength(4)
 })

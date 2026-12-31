@@ -65,6 +65,8 @@ export function MobileSessionTitleBlock({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  // The line ends in "· Retry", which stays when larger text cuts the reason.
+  const retryAt = showConnectionRetry ? subtitle.lastIndexOf(' · ') : -1
   const subtitleRow = (
     <>
       {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
@@ -74,8 +76,13 @@ export function MobileSessionTitleBlock({
         numberOfLines={1}
         accessibilityLiveRegion={status ? 'polite' : 'none'}
       >
-        {subtitle}
+        {retryAt < 0 ? subtitle : subtitle.slice(0, retryAt)}
       </Text>
+      {retryAt < 0 ? null : (
+        <Text style={[styles.subtitle, styles.retry]} numberOfLines={1}>
+          {`\u00a0${subtitle.slice(retryAt + 1)}`}
+        </Text>
+      )}
     </>
   )
   const side = (row: MobileSessionTabSummary | undefined) =>
@@ -136,10 +143,10 @@ export function MobileSessionTitleBlock({
       </Pressable>
       {showConnectionRetry ? (
         <Pressable
-          style={({ pressed }) => [styles.subtitleRow, pressed && pressedStyle]}
+          style={({ pressed }) => [styles.subtitleRow, styles.retryRow, pressed && pressedStyle]}
           onPress={onRetry}
           accessibilityRole="button"
-          accessibilityLabel={`${t('session.header.reconnectToDesktop', 'Reconnect to desktop')}, ${subtitle}`}
+          accessibilityLabel={`${t('common.offline.reconnect', 'Reconnect')}, ${subtitle}`}
         >
           {subtitleRow}
         </Pressable>
@@ -175,12 +182,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   pathTitle: { flexShrink: 1, minWidth: 0 },
+  // Keeps its line while blank, so the title never moves when the place arrives.
   subtitleRow: {
+    minHeight: type.navSubtitle.lineHeight,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     minWidth: 0,
     maxWidth: '100%'
   },
-  subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary }
+  // A finger's height around the one line, without moving it.
+  retryRow: { paddingTop: 6, marginTop: -6, paddingBottom: 14, marginBottom: -14 },
+  subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary },
+  // Takes back the row's gap: it reads on from the reason.
+  retry: { flexShrink: 0, marginLeft: -5 }
 }))

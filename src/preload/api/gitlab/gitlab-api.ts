@@ -1,5 +1,5 @@
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { ClassifiedError } from '#shared/errors/classified-error'
 import type {
   GetGitLabRateLimitResult,
   GitLabAssignableUser,
@@ -24,9 +24,9 @@ import type {
   ListMergeRequestsResult,
   MRInfo,
   MRListState
-} from '../../../shared/gitlab/gitlab-types'
+} from '#shared/gitlab/gitlab-types'
 
-export type GitLabRepoSelectorArgs = {
+type GitLabRepoSelectorArgs = {
   repoPath: string
   repoId?: string | null
   sourceContext?: TaskSourceContext | null

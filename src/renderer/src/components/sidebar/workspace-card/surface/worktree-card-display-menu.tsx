@@ -8,14 +8,14 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { WorktreeCardProperty } from '#shared/ui-chrome/ui-chrome-types'
 import {
   getWorktreeCardDisplayLabel,
   type CardDisplayChoiceId
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
-import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { hasMultipleVisibleProjects } from '#shared/project/catalog/hidden-projects'
 import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
 import {
   ClosedThreadsProperty,

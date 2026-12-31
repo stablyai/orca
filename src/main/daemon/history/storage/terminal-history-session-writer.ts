@@ -5,7 +5,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 import {
   renameFileWithWindowsRetryAsync,
   retryWindowsFileOperationAsync
-} from '../../../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 import {
   decodeLogHeader,
   encodeLogBatch,
@@ -100,6 +100,15 @@ export class TerminalHistorySessionWriter {
   /** The old files are still the tab's history, so an exit must not mark them ended. */
   get keepsDamagedFiles(): boolean {
     return this.damaged !== null
+  }
+
+  /** Something else shortened the log, maybe between two entries, where a reader cannot tell. */
+  async isLogCut(): Promise<boolean> {
+    if (!this.logBytes) {
+      return false
+    }
+    const size = await fileSize(this.logPath).catch(() => this.logBytes)
+    return (size ?? 0) < this.logBytes
   }
 
   get hasUnsavedOutput(): boolean {

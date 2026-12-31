@@ -1,6 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
-import { isImageDropPath } from '../../../../../shared/terminal/input/image-path-paste'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import { isImageDropPath } from '#shared/terminal/input/image-path-paste'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 
 export type RecentTerminalImage = {
   path: string

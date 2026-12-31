@@ -1,4 +1,4 @@
-export type BrowsePathParts =
+type BrowsePathParts =
   | { kind: 'posix'; segments: string[] }
   | { kind: 'drive'; driveRoot: string; segments: string[] }
 
@@ -9,7 +9,7 @@ export function isDrivePath(p: string): boolean {
   return DRIVE_ANCHOR_RE.test(p)
 }
 
-export function isDriveRoot(p: string): boolean {
+function isDriveRoot(p: string): boolean {
   return /^[A-Za-z]:[\\/]?$/.test(p)
 }
 
@@ -38,12 +38,12 @@ export function splitBrowsePath(
 }
 
 // Backslash targets the remote Windows host regardless of the client's platform.
-export function joinDrivePath(base: string, name: string): string {
+function joinDrivePath(base: string, name: string): string {
   return `${base.replace(/[\\/]+$/, '')}\\${name}`
 }
 
 // Up from a drive root returns to the host drive list.
-export function parentOfDrivePath(p: string): string {
+function parentOfDrivePath(p: string): string {
   if (isDriveRoot(p)) {
     return '/'
   }

@@ -1,16 +1,16 @@
 import type { AppState } from '@/store/types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { SmartSortSources } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { SmartSortSources } from '#shared/sidebar-list/sorting/smart-sort'
 import {
   buildExplicitEntriesByTabId,
   buildExplicitEntriesByWorktreeId
-} from '../../../../../../shared/sidebar-list/sorting/smart-attention'
+} from '#shared/sidebar-list/sorting/smart-attention'
 import {
   EMPTY_MIRRORED_TAB_IDS,
   buildMirroredTabIds,
   resolveWorktreeAttention,
   type SmartAttentionIndexes
-} from '../../../../../../shared/sidebar-list/sorting/smart-attention-scan'
+} from '#shared/sidebar-list/sorting/smart-attention-scan'
 
 type Statuses = AppState['agentStatusByPaneKey']
 type Tabs = AppState['tabsByWorktree']

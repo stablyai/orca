@@ -1,7 +1,7 @@
 // Buttoned prompt cards of desktop connectors (Feishu/Lark, Telegram): one card per prompt, closed
 // when the prompt is answered in Orca, superseded, or its turn ends. The card is recorded before it
 // is posted, so one whose prompt settles mid-post is closed as soon as the post returns.
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
 import type { ConversationEvent } from './external-conversation-events'
 
@@ -39,8 +39,9 @@ export const promptCardPressed = (label: string, person: string, isApproval: boo
   `✓ ${isApproval ? label : `Selected: ${label}`} by ${person}`
 
 export type PromptCardOps<C> = {
-  /** Null when shown as a note that never closes; rejects when nothing was shown. */
-  post: (prompt: ConnectorPrompt) => Promise<C | null>
+  /** Null when shown as a note that never closes; rejects when nothing was shown. `isOpen`: whether it
+   *  still waits for an answer, for a post that takes long. */
+  post: (prompt: ConnectorPrompt, isOpen: () => boolean) => Promise<C | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   /** Called once `post` returned a live button card (not retired mid-post). */
   onShown?: (promptId: string) => void
@@ -165,7 +166,7 @@ export class ConnectorPromptCards<C> {
     await this.retire(externalId, (entry) => entry.promptId !== promptId, { kind: 'closed' }, ops)
     let card: C | null
     try {
-      card = slot.retired ? null : await ops.post(event.prompt)
+      card = slot.retired ? null : await ops.post(event.prompt, () => !slot.retired)
     } catch (error) {
       // Nothing was shown, so a repeat of the event posts again.
       if (this.slots.get(key) === slot) {

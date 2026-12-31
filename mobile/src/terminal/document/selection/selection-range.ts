@@ -1,7 +1,7 @@
 import { getLineText } from '../viewport/cell-geometry'
 import type { TerminalDocumentScope, TerminalDocumentSelection } from '../document-scope'
 import type { TerminalDocumentBuffer, TerminalDocumentLine } from '../document-terminal-shape'
-import { isTerminalWordSeparator } from '../../../../../src/shared/terminal/input/terminal-word-separator'
+import { isTerminalWordSeparator } from '#shared/terminal/input/terminal-word-separator'
 
 // Match xterm double-click: a space grows over spaces, anything else over non-separators.
 // Unwritten cells always separate words in xterm, even when the setting leaves out space.

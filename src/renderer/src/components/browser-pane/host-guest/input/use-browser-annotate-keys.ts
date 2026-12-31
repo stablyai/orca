@@ -11,8 +11,8 @@ import {
   isBrowserGuestToolKey,
   type BrowserAnnotateToolKey,
   type BrowserGrabActionKey
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { layoutLetterFromKeyEvent } from '../../../../../../shared/keybindings/layout-letter'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 
 export function useBrowserAnnotateKeys({
   browserTabId,

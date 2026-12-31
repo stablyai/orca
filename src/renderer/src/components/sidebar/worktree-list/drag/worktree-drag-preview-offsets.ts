@@ -1,6 +1,6 @@
 import { moveWorktreeIdsWithinGroup } from './worktree-manual-order'
 
-export type WorktreeDragPreviewRect = {
+type WorktreeDragPreviewRect = {
   worktreeId: string
   groupIndex: number
   top: number
@@ -68,7 +68,7 @@ function getPreviewLayoutDraggedIds(
   return firstVisibleDraggedId ? [firstVisibleDraggedId] : draggedIds.slice(0, 1)
 }
 
-export type WorktreeDragPreviewLayout = {
+type WorktreeDragPreviewLayout = {
   offsets: Map<string, number>
   // Insertion slot in rect coordinates, or null for no-op; the indicator must match the opened gap.
   placeholderTop: number | null

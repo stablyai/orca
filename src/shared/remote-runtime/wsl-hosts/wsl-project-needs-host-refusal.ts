@@ -1,6 +1,6 @@
-export const WSL_PROJECT_NEEDS_HOST_KIND = 'wsl_project_needs_host'
+const WSL_PROJECT_NEEDS_HOST_KIND = 'wsl_project_needs_host'
 
-export type WslProjectNeedsHostRefusal = {
+type WslProjectNeedsHostRefusal = {
   kind: typeof WSL_PROJECT_NEEDS_HOST_KIND
   distro: string
   linuxPath: string

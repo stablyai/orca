@@ -4,6 +4,7 @@ import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-brow
 import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
+import { enablePageFocusEmulation } from '../../cdp/input/agent-input-focus-guard'
 import {
   runPreparedViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption,
@@ -137,6 +138,11 @@ export class AgentBrowserKeyCommands {
       releaseDebugger = acquireElectronDebugger(wc).release
       const armed = armViewerClipboardCapture(wc, captureClipboard)
       await waitForPagePaint(this.executor.browserManager, wc, target.webContentsId)
+      // Editors like Monaco ignore keys while the page reports that it has no focus.
+      await enablePageFocusEmulation(
+        (method, params) => wc.debugger.sendCommand(method, params),
+        wc
+      )
       // Keys travel apart from frame IPC, so a cold first key waits for the focused frame's bridge.
       if (armed) {
         await armed

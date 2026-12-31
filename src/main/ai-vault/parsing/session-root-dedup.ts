@@ -1,13 +1,13 @@
-import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { antigravitySessionOrigin } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   isAntigravityChunkTranscriptPath,
   isAntigravityFullTranscriptPath,
   isAntigravitySessionSlotTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
-import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { sessionFileExecutionNamespace } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import {
   codexSessionAliasKey,
   codexSessionAliasBeats

@@ -7,13 +7,14 @@ import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import { getMonacoCodebaseSearchQuery } from './monaco-codebase-search'
 import { formatSelectionReference } from '../contextual-copy/selection-copy'
 import { openAddToChatMenuAt } from '../../native-chat/selection-quotes/add-to-chat-point-menu'
-import { formatNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { formatNativeChatQuote } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { getDiffCommentPopoverLeft } from '../../diff-comments/diff-comment-popover-position'
 import {
   installEditorAddReviewNoteShortcut,
   installEditorSaveShortcut,
   installMonacoEditorFindShortcut,
-  installMonacoEditorHistoryBindings
+  installMonacoEditorHistoryBindings,
+  installMonacoEditorReplaceShortcut
 } from '../commands/editor-shortcuts'
 import {
   getMonacoMarkdownSelectionAnnotationTarget,
@@ -92,6 +93,11 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     setSelectionAnnotationTarget(null)
     return true
   })
+  // Let the other editor shortcuts take precedence over an old displaced Replace chord.
+  const cleanupReplaceShortcut = installMonacoEditorReplaceShortcut(
+    editorInstance,
+    () => !readOnlyRef.current && !passiveMirror
+  )
   const searchInFilesAction = editorInstance.addAction({
     id: 'orca.searchInFiles',
     label: translate('auto.components.editor.MonacoEditor.fd68ae03b3', 'Search in Files'),
@@ -180,6 +186,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     disposeInputBindings: () => {
       cleanupSaveShortcut()
       cleanupFindShortcut()
+      cleanupReplaceShortcut()
       cleanupHistoryBindings()
       cleanupAddReviewNoteShortcut()
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })

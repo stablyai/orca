@@ -73,6 +73,43 @@ it.each([
   )
 })
 
+it.each([
+  ['inside', 5],
+  ['right behind the header of', 0]
+])('keeps saving a running shell when the app died %s a log entry', async (_, cutBytes) => {
+  const sessionId = 'killed'
+  const { checkpoints, historyManager } = harness.adapter['parts']
+  await harness.adapter.spawn({ ...size, sessionId })
+  await print(sessionId, 0, 3000)
+  await checkpoints.takeSnapshotAndCheckpoint(sessionId, { teardown: false })
+  await print(sessionId, 3000, 3200)
+  await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  const log = join(harness.options.historyPath, getHistorySessionDirName(sessionId), 'output.log')
+  const headerEnd = statSync(log).size + 9
+  harness.subprocess.emitData('\x1b[H\x1b[2J\x1b[3J')
+  await print(sessionId, 3200, 3300)
+  await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  truncateSync(log, cutBytes ? statSync(log).size - cutBytes : headerEnd)
+  // A killed app does not mark its histories as ended.
+  historyManager!['writers'].clear()
+  harness.adapter.dispose()
+
+  const next = new DaemonPtyAdapter(harness.options)
+  try {
+    await next.spawn({ ...size, sessionId })
+    harness.subprocess.emitData('row 3300;\r\n')
+    await vi.waitFor(async () => {
+      const seen = await next.getBufferSnapshot(sessionId, { scrollbackRows: 24 })
+      expect(seen?.data).toContain('row 3300;')
+    }, 10_000)
+    await next.disconnectOnly()
+    const saved = await next['parts'].historyReader!.detectColdRestore(sessionId)
+    expect(rowsIn(saved?.snapshotAnsi)).toEqual(upTo(3301).slice(3200))
+  } finally {
+    next.dispose()
+  }
+})
+
 it('keeps the older rows of a deep terminal when a burst outruns what the terminal host holds', async () => {
   const sessionId = 'burst'
   await harness.adapter.spawn({ ...size, sessionId })
