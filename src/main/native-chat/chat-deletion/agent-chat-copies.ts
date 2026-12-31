@@ -21,7 +21,7 @@ import type { getStructuredAgentSessionHost } from '../agent-session-wire/host/s
 
 type Store = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['deps']['store']
 
-/** A file written this recently may still be in use, also by an agent that Orca can't see. */
+/** Written this recently by an agent Orca didn't just end itself, a file may still be in use. */
 const IN_USE_MS = 5 * 60_000
 
 /** Answers the agents that still have a file of these chats. */
@@ -29,7 +29,8 @@ export async function deleteAgentCopies(
   runtime: OrcaRuntimeService,
   store: Store,
   bot: Bot,
-  leaving: ReadonlySet<string>,
+  /** The deleted chats' sessions, each with when Orca ended its agent for this delete. */
+  leaving: ReadonlyMap<string, number | undefined>,
   agents: readonly string[]
 ): Promise<string[]> {
   const folders = [botHomeFolder(bot), join(await realpath(botsRootFolder()), bot.folder)]
@@ -43,13 +44,15 @@ export async function deleteAgentCopies(
   const rows = new Map(
     sessions.filter(({ agent }) => agents.includes(agent)).map((row) => [row.sessionId, row])
   )
-  const isIts = (row: AiVaultSession): boolean => {
+  /** The deleted session whose copy this is; none when anyone else holds it too. */
+  const ownerOf = (row: AiVaultSession): string | undefined => {
     const owners = rowConversationOwners(store)(row.agent, row.sessionId)
     // A Codex helper has a file of its own; Claude's go with the chat they belong to.
     const parent = row.agent === 'codex' && rows.get(row.subagent?.parentSessionId ?? '')
-    return owners.length > 0
-      ? owners.every(({ sessionId }) => leaving.has(sessionId))
-      : !!parent && isIts(parent)
+    if (owners.length === 0) {
+      return parent ? ownerOf(parent) : undefined
+    }
+    return owners.every(({ sessionId }) => leaving.has(sessionId)) ? owners[0].sessionId : undefined
   }
   const mayRunElsewhere = async ({ agent, sessionId: id }: AiVaultSession) => {
     const { sleepingAgentSessionsByPaneKey: asleep = {} } = runtime.parts.host
@@ -63,19 +66,21 @@ export async function deleteAgentCopies(
       )
     )
   }
-  const rule = {
-    idleMs: IN_USE_MS,
-    isFolder: (cwd: string) => folders.some((folder) => isPathInsideOrEqual(folder, cwd))
-  }
-  const targets = [...rows.values()].filter(isIts)
+  const isFolder = (cwd: string) => folders.some((folder) => isPathInsideOrEqual(folder, cwd))
+  const targets = [...rows.values()].filter(ownerOf)
   const mayGo = async ({ filePath }: { filePath: string }): Promise<boolean> => {
     const row = targets.find(({ sessionId }) => basename(filePath).includes(sessionId))
-    if (!row || !isIts(row) || (await mayRunElsewhere(row))) {
+    const owner = row && ownerOf(row)
+    if (!owner || (await mayRunElsewhere(row))) {
       return false
     }
+    // Changed after its agent ended: somebody else writes it.
+    const endedAt = leaving.get(owner)
+    const rule = { idleMs: endedAt === undefined ? IN_USE_MS : 0, isFolder }
+    const now = endedAt ?? Date.now()
     return row.agent === 'codex'
-      ? (await checkCodexRolloutStillIdleInGoneFolder(filePath, rule, Date.now())) === 'eligible'
-      : isChatStillIdleInGoneFolder(filePath, rule, Date.now())
+      ? (await checkCodexRolloutStillIdleInGoneFolder(filePath, rule, now)) === 'eligible'
+      : isChatStillIdleInGoneFolder(filePath, rule, now)
   }
   const of = (codex: boolean) => targets.filter(({ agent }) => (agent === 'codex') === codex)
   await deleteHostAiVaultSessionsPermanently(of(false), mayGo)

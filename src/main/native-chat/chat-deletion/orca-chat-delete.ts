@@ -345,6 +345,9 @@ export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
 
 type BotChats = Awaited<ReturnType<typeof readBotChats>>
 
+/** The sessions whose agent this delete ended, and when. */
+export type EndedAgents = { sessions: string[]; at: number }
+
 /** The agents that list a conversation of these chats in a history of their own, by whether it goes too. */
 export function agentCopies({ host, chats }: BotChats): { go: string[]; stay: string[] } {
   const providers = chats.flatMap(({ records }) =>
@@ -360,6 +363,13 @@ export function agentCopies({ host, chats }: BotChats): { go: string[]; stay: st
   return { go: agents.filter(goes), stay: agents.filter((agent) => !goes(agent)) }
 }
 
+/** The sessions of the chats whose agent runs now; one agent serves a chat's whole /clear chain. */
+export const runningBotSessions = ({ host, chats }: BotChats): string[] =>
+  chats.flatMap(({ records }) => {
+    const ids = records.map(({ sessionId }) => sessionId)
+    return ids.some((id) => host.reads.agentRunning(id)) ? ids : []
+  })
+
 /** Whether no agent of these chats is coming up any more: until then they can't be deleted. */
 export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> {
   const ids = chats.flatMap(({ records }) => records.map(({ sessionId }) => sessionId))
@@ -371,7 +381,8 @@ export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> 
 export async function deleteBotChats(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  { host, chats }: BotChats
+  { host, chats }: BotChats,
+  ended?: EndedAgents
 ): Promise<string[]> {
   for (const { records } of chats) {
     if (!(await stopChat(runtime, host, records))) {
@@ -380,14 +391,20 @@ export async function deleteBotChats(
   }
   // Before Orca's own chats, which say whose the copies are, also when a quit cuts this.
   const { go } = agentCopies({ host, chats })
-  const ids = new Set(chats.flatMap(({ records }) => records.map(({ sessionId }) => sessionId)))
+  const leaving = new Map(
+    chats.flatMap(({ records }) =>
+      records.map(({ sessionId: id }) => [id, ended?.sessions.includes(id) ? ended.at : undefined])
+    )
+  )
   const left =
     go.length === 0
       ? []
-      : await deleteAgentCopies(runtime, host.deps.store, bot, ids, go).catch((error: unknown) => {
-          console.warn("[chat-delete] could not delete the agents' own copies", error)
-          return go
-        })
+      : await deleteAgentCopies(runtime, host.deps.store, bot, leaving, go).catch(
+          (error: unknown) => {
+            console.warn("[chat-delete] could not delete the agents' own copies", error)
+            return go
+          }
+        )
   for (const chat of chats) {
     if ((await stopAndForget(runtime, host, chat, true)) !== 'forgotten') {
       throw new BotFailureError('deleteUnfinished')

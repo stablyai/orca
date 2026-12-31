@@ -36,7 +36,9 @@ import {
   agentCopies,
   botChatStartsEnded,
   deleteBotChats,
-  readBotChats
+  readBotChats,
+  runningBotSessions,
+  type EndedAgents
 } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
 import { stopWorkerAndHelpers } from '../../orchestration/worker/worker-stop'
 
@@ -248,6 +250,7 @@ async function deleteWholeBot(
     const plan = await readBotDeletePlan(runtime, bot.id)
     return isDeepStrictEqual(plan, confirmed) ? null : plan
   }
+  let ended: EndedAgents | undefined
   let changed = await changedPlan()
   if (changed) {
     return { deleted: false, changed }
@@ -257,7 +260,9 @@ async function deleteWholeBot(
   try {
     // Paused, no automation, mail or connector starts a turn; marked, nothing new begins in it.
     await markDeleting(runtime, bot, 'preparing', confirmed.chats)
+    const sessions = runningBotSessions(await readBotChats(runtime, bot))
     await stopPausedBot(runtime, bot)
+    ended = { sessions, at: Date.now() }
     if (!(await botChatStartsEnded(await readBotChats(runtime, bot)))) {
       throw new BotFailureError('deleteChatsUnavailable')
     }
@@ -274,7 +279,7 @@ async function deleteWholeBot(
     await keepBot(runtime, bot)
     return { deleted: false, changed }
   }
-  return finishBotDeletion(runtime, bot, confirmed.chats, tools)
+  return finishBotDeletion(runtime, bot, confirmed.chats, tools, ended)
 }
 
 const markDeleting = (
@@ -298,7 +303,8 @@ async function finishBotDeletion(
   runtime: OrcaRuntimeService,
   bot: Bot,
   confirmedChats: string[],
-  tools?: readonly BotToolServer[]
+  tools?: readonly BotToolServer[],
+  ended?: EndedAgents
 ): Promise<BotDeleted> {
   const sessionIds = collectBotSessionIds(bot)
   // Its folder may be gone by now, so no longer "nothing was deleted".
@@ -310,10 +316,8 @@ async function finishBotDeletion(
   // A room closes the member's chat as it leaves, so while that chat is still there.
   await leaveBotGroups({ host: { service: runtime } }, bot.id)
   const { host, chats } = await readChats()
-  const copiesLeft = await deleteBotChats(runtime, bot, {
-    host,
-    chats: chats.filter(({ root }) => confirmedChats.includes(root))
-  })
+  const confirmed = chats.filter(({ root }) => confirmedChats.includes(root))
+  const copiesLeft = await deleteBotChats(runtime, bot, { host, chats: confirmed }, ended)
   if ((await readChats()).chats.length > 0) {
     await keepBot(runtime, bot)
     return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id) }
