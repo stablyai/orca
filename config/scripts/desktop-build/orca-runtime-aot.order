@@ -1633,7 +1633,7 @@ M 748 src/main/daemon/terminal-host/terminal-host-handover-bundle.ts
 F 748 0 b0 - 1:1
 M 749 src/main/daemon/protocol/daemon-launch-note-protocol.ts
 F 749 0 b0 - 1:1
-M 750 src/main/network/macos-system-resolver-health.ts
+M 750 src/main/daemon/health/macos-system-resolver-health.ts
 F 750 0 b0 - 1:1
 M 751 src/main/daemon/health/daemon-health-requests.ts
 F 751 0 b0 - 1:1
