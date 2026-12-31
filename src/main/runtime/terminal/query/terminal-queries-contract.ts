@@ -63,7 +63,7 @@ export type TerminalQueriesDeps = {
   records: TerminalRecords
   catalog: WorkspaceLookups
   ptyHost: PtyHost
-  output: Pick<TerminalOutputPart, 'firstAttachOf'>
+  output: Pick<TerminalOutputPart, 'awaitsSavedText'>
   sessions: SavedSessions
   screens: HeadlessScreens
   input: TerminalInput

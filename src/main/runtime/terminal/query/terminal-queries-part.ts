@@ -8,7 +8,6 @@ import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
 } from '#shared/terminal/runtime/runtime-terminal-contracts'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { LocalTerminalCensus } from '../../session-tabs/inventory/local-terminal-census'
 import type { RestoredTerminalPlacement } from '../../workspaces/persisted-surfaces/restored-terminal-placement'
@@ -17,12 +16,8 @@ import { readHandlePtyId } from '../input/terminal-send-target'
 import type { ActiveTerminalLookup } from '../focus/active-terminal-lookup'
 import type { TerminalFocus } from '../focus/terminal-focus'
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
-import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
 import type { RuntimeClientScrollback } from '../output/runtime-client-scrollback'
-import {
-  numberLinesAfterSavedText,
-  UNJOINED_LINES_START
-} from '../output/tail/terminal-tail-restore-seed'
+import { linePositionIn, UNJOINED_LINES_START } from '../output/tail/terminal-tail-restore-seed'
 import type { TerminalPaneRecovery } from '../recovery/terminal-pane-recovery'
 import type { RestoredHandlePanes } from '../surface/restored-handle-panes'
 import type { TerminalNames } from '../title/terminal-names'
@@ -83,29 +78,15 @@ export class TerminalQueriesPart implements TerminalQueries {
     opts: { cursor?: number; limit?: number; screen?: boolean } = {},
     providerSnapshot: RuntimeProviderSnapshotReadOptions = {}
   ): Promise<RuntimeTerminalRead> {
-    const { records, output, ptyHost } = this.deps
+    const { records, output } = this.deps
     const ptyId = readHandlePtyId(records, handle)
-    const attach = ptyId && output.firstAttachOf(ptyId)
-    // The backend still answers for a terminal that has printed nothing here.
-    if (attach && !opts.screen && !ptyHost.isKnownUnattachedLocalDaemonPty(ptyId)) {
-      await withTimeout(attach, VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS, undefined)
-    }
-    const unjoined =
-      ptyId && (output.firstAttachOf(ptyId) ?? ptyHost.isKnownUnattachedLocalDaemonPty(ptyId))
-    if (unjoined) {
+    if (ptyId && output.awaitsSavedText(ptyId)) {
       const pty = records.ptysById.get(ptyId)
-      numberLinesAfterSavedText([...(pty ? [pty] : []), ...records.getLeavesForPty(ptyId)])
+      for (const record of [...(pty ? [pty] : []), ...records.getLeavesForPty(ptyId)]) {
+        record.tailLinesTotal = linePositionIn(UNJOINED_LINES_START, record.tailLinesTotal)
+      }
     }
-    const read = await this.controls.terminalReads.read(handle, opts, providerSnapshot)
-    if (!unjoined) {
-      return read
-    }
-    // The saved text is still to come, so a reader that has seen nothing stays at the start.
-    const unread =
-      read.tail.length === 0 &&
-      (opts.cursor ?? 0) < UNJOINED_LINES_START &&
-      read.latestCursor === String(UNJOINED_LINES_START)
-    return { ...read, oldestCursor: '0', ...(unread ? { nextCursor: '0' } : {}) }
+    return this.controls.terminalReads.read(handle, opts, providerSnapshot)
   }
 
   inspectTerminalProcess(

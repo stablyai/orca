@@ -1,5 +1,6 @@
 import { sleptCursorCount } from '../recovery/slept-agent-terminal-read'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
+import { linePositionIn } from './tail/terminal-tail-restore-seed'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 
 /** Carries a line count over when a new process takes a terminal over, so older cursors still read. */
@@ -31,9 +32,10 @@ export class TerminalLineCursors {
   continueSavedPane(ptyId: string, tabId: string, leafId: string): number {
     const leaf = this.identity.leaves.get(runtimeLeafKey(tabId, leafId))
     const pty = this.identity.ptys.get(ptyId)
+    const counted = pty?.tailLinesTotal ?? 0
     const linesTotal = Math.max(
-      pty?.tailLinesTotal ?? 0,
-      leaf?.ptyId === null ? leaf.tailLinesTotal : 0
+      counted,
+      leaf?.ptyId === null ? linePositionIn(counted, leaf.tailLinesTotal) : 0
     )
     if (pty) {
       pty.tailLinesTotal = linesTotal

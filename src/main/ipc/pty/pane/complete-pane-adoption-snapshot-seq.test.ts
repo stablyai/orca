@@ -144,7 +144,7 @@ describe('continued attach snapshotSeq during live output', () => {
     }
   })
 
-  it('keeps a line position given out before the saved text is joined', async () => {
+  it('reads everything once from a position given out before the saved text was joined', async () => {
     const runtime = createRuntime()
     const ptyId = 'pty-adopt-position'
     const pty = runtime.parts.registry.recordPtyWorktree(ptyId, WORKTREE_ID, { connected: true })
@@ -156,7 +156,6 @@ describe('continued attach snapshotSeq during live output', () => {
       const provider = {
         spawn: async () => {
           runtime.parts.ingestion.onPtyData(ptyId, 'L3\r\nL4\r\n', 2)
-          // The reader's wait ends before the reply, so its position is among the live lines.
           given = await read(0)
           return {
             id: ptyId,
@@ -179,8 +178,10 @@ describe('continued attach snapshotSeq during live output', () => {
       })
       runtime.parts.ingestion.onPtyData(ptyId, 'L5\r\n', 3)
       expect(given?.tail).toEqual(['L3', 'L4'])
-      expect((await read(Number(given?.nextCursor))).tail).toEqual(['L5'])
-      expect((await read(0)).tail).toEqual(['L1', 'L2', 'L3', 'L4', 'L5'])
+      const joined = await read(Number(given?.nextCursor))
+      expect(joined.tail).toEqual(['L1', 'L2', 'L3', 'L4', 'L5'])
+      runtime.parts.ingestion.onPtyData(ptyId, 'L6\r\n', 4)
+      expect((await read(Number(joined.nextCursor))).tail).toEqual(['L6'])
     } finally {
       clearProviderPtyState(ptyId, { exitProven: true })
       await runtime.parts.exits.onPtyExit(ptyId, 0)

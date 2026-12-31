@@ -125,9 +125,8 @@ export function teammateOfPty(
 }
 
 export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
-  /** Where the saved text ends while live output it already holds is still arriving, and how far
-   *  the line count is off until then, if positions were given out before the join. */
-  tailSeedThrough?: { seq: number; lines: number | null }
+  /** Live output up to this position is already in the saved text the lines start with. */
+  tailSeedThrough?: number
   readonly ptyId: string
   readonly incarnationId: PtyIncarnationId | null
   readonly worktreeId: string

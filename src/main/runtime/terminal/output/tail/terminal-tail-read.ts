@@ -6,7 +6,7 @@ import type {
 import { sliceFromCodeUnitStart } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { trimTerminalLineRight } from './terminal-tail-line-controls'
 import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
-import { UNJOINED_LINES_START } from './terminal-tail-restore-seed'
+import { linePositionIn } from './terminal-tail-restore-seed'
 import {
   DEFAULT_TERMINAL_READ_LIMIT,
   MAX_TERMINAL_PREVIEW_CHARS,
@@ -64,7 +64,8 @@ export function readTerminalTail(args: {
 
   if (typeof args.cursor === 'number' && args.cursor >= 0) {
     const limit = terminalReadLimit(args.limit, MAX_TERMINAL_READ_LIMIT)
-    if (args.cursor > latestCursor) {
+    const cursor = linePositionIn(latestCursor, args.cursor)
+    if (cursor > latestCursor) {
       return {
         handle: args.handle,
         status: args.status,
@@ -78,7 +79,7 @@ export function readTerminalTail(args: {
       }
     }
     // Why: cursor reads return completed lines only, so a partial isn't delivered once as "hel" then again as "hello" after the newline.
-    const startCursor = Math.max(args.cursor, oldestCursor)
+    const startCursor = Math.max(cursor, oldestCursor)
     const startIndex = startCursor - oldestCursor
     const availableCount = Math.max(0, args.completedLines.length - startIndex)
     const tail = sliceTailLines(args.completedLines, startIndex, startIndex + limit)
@@ -87,9 +88,7 @@ export function readTerminalTail(args: {
       handle: args.handle,
       status: args.status,
       tail,
-      // Numbers skipped ahead of saved text name no lines.
-      truncated:
-        args.cursor < oldestCursor && (args.bufferTruncated || latestCursor < UNJOINED_LINES_START),
+      truncated: cursor < oldestCursor,
       limited: tail.length < availableCount,
       oldestCursor: String(oldestCursor),
       nextCursor: String(nextCursor),
