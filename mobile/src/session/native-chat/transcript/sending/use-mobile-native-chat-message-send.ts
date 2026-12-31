@@ -359,7 +359,7 @@ export function useMobileNativeChatMessageSend(args: {
           ) {
             return 'rejected'
           }
-          return typeMobileNativeChatCommandWithOutcome({
+          return await typeMobileNativeChatCommandWithOutcome({
             client,
             terminal,
             command: text,
