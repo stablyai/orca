@@ -3648,6 +3648,10 @@
     },
     "projects": {
       "showCheckouts": "Checkouts für {{name}} anzeigen",
+      "thisComputer": "Dieser Computer",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} weitere",
+      "checkoutsOnMachines": "{{count}} Checkouts: {{machines}}",
       "scripts": "Skripte",
       "overviewDescription": "Wähle ein Projekt, um Repositorys, Secrets, Hooks und Arbeitsbereich-Standards zu bearbeiten."
     },
