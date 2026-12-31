@@ -40,7 +40,6 @@ import {
 import { isSkippedMainOwnedPartition } from '@/lib/workspace/persistence/secondary-window-session-patch'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 
 /** Why the window takes no input: main is about to replace this page. Null when it does. */
@@ -69,11 +68,12 @@ function setLocked(reason: WslMoveTypingLockReason | null): void {
   flushSync(() => useWslMoveTypingLock.setState({ reason }))
 }
 
-/** Whether a save under the lock can store the file's text for its host. */
-function canSave(file: OpenFile, hostId: ExecutionHostId): boolean {
+/** Whether a save under the lock can store texts of the host's projects. */
+function canSaveFor(hostId: ExecutionHostId): boolean {
+  const host = parseExecutionHostId(hostId)
   return (
     !isSkippedMainOwnedPartition(hostId) ||
-    (!!file.runtimeEnvironmentId && sendsPureClientOverlayOf(file.runtimeEnvironmentId))
+    (host?.kind === 'runtime' && sendsPureClientOverlayOf(host.environmentId))
   )
 }
 
@@ -98,6 +98,12 @@ function unsavedFilesOf(
     }
     return texts.get(fileKey)
   }
+  const savableHosts = new Map<ExecutionHostId, boolean>()
+  const canSave = (hostId: ExecutionHostId): boolean => {
+    const known = savableHosts.get(hostId) ?? canSaveFor(hostId)
+    savableHosts.set(hostId, known)
+    return known
+  }
   const files = filesWithUnsavedEdits(state).map((file): WslMoveUnsavedFile => {
     const { worktreeId, relativePath: path } = file
     const fileKey = editorFileKey(file)
@@ -107,7 +113,7 @@ function unsavedFilesOf(
     // Opened here before its project moved: only this computer's session has the text.
     const openedHere =
       !file.runtimeEnvironmentId && parseExecutionHostId(hostId)?.kind === 'runtime'
-    if (text === undefined || (!justSaved && !openedHere && canSave(file, hostId))) {
+    if (text === undefined || (!justSaved && !openedHere && canSave(hostId))) {
       return unsaved
     }
     const isLocal = openedHere || hostId === LOCAL_EXECUTION_HOST_ID
