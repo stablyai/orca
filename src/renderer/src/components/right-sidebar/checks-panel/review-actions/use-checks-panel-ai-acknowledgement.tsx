@@ -14,7 +14,7 @@ import { clearPRCommentsListSelection } from '../comments/pr-comments-list-selec
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksAgentComposerState } from '../panel/panel-state-types'
-import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo as ChecksPanelReview } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function useChecksPanelAiAcknowledgement({

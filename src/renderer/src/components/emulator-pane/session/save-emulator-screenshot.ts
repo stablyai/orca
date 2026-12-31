@@ -3,8 +3,8 @@ import { emulatorHostTarget } from '@/lib/simulator/runtime/emulator-host-contro
 import { streamDownloadedFile } from '@/runtime/files/reads/runtime-remote-file-download'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { EMULATOR_CAPTURE_CHUNK_BYTES } from '../../../../../shared/emulator/emulator-capture'
-import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { EMULATOR_CAPTURE_CHUNK_BYTES } from '#shared/emulator/emulator-capture'
+import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 
 function screenshotFileName(deviceName: string, at = new Date()): string {
   const pad = (value: number): string => String(value).padStart(2, '0')

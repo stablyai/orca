@@ -100,9 +100,7 @@ async function switchRoom() {
     parts: {
       host: { requireStore: () => ({ getSettings: () => ({}) }) },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} }
-    },
-    listAutomationsForScope: () => ({ automations: [] }),
-    listAutomationRunsByAutomation: () => new Map()
+    }
   })
   groups = made.groups
   hooks = botSessionHooks(made.groups.runtime)

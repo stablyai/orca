@@ -1,15 +1,15 @@
 import type { IBuffer } from '@xterm/xterm'
 import { resolveCursorAgentImeAnchor } from '@/lib/pane-manager/terminal-input/terminal-ime-anchor'
-import { CSI_SEQUENCE_PATTERN } from '../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { CSI_SEQUENCE_PATTERN } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 
-export type TerminalWithFocusMode = {
+type TerminalWithFocusMode = {
   textarea?: HTMLTextAreaElement | null
   modes?: {
     sendFocusMode?: boolean
   }
 }
 
-export type TerminalWithInspectableBuffer = {
+type TerminalWithInspectableBuffer = {
   cols: number
   rows: number
   buffer?: {

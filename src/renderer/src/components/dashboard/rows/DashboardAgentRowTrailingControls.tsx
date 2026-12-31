@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react'
 import { Check, ChevronDown, Send, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import type { RowDismissKind } from '@/components/sidebar/threads/unified/use-row-archive'
 import { cn } from '@/lib/class-names'
 import { DashboardAgentChildDisclosure } from './DashboardAgentChildDisclosure'
 
@@ -12,9 +13,7 @@ type DashboardAgentRowTrailingControlsProps = {
   relativeTimestamp: string | null
   expanded: boolean
   hideExpand: boolean
-  /** Subagents have no dismissible store entry; hide the otherwise inert control. */
-  hideDismiss?: boolean
-  archives?: boolean
+  dismissAs: RowDismissKind
   sendTargetStatus?: 'eligible' | 'disabled' | 'sending'
   onDismiss: (paneKey: string) => void
   onToggleExpanded: () => void
@@ -29,14 +28,16 @@ export function DashboardAgentRowTrailingControls({
   relativeTimestamp,
   expanded,
   hideExpand,
-  hideDismiss = false,
-  archives = false,
+  dismissAs,
   sendTargetStatus,
   onDismiss,
   onToggleExpanded,
   onSendTargetClick
 }: DashboardAgentRowTrailingControlsProps): React.JSX.Element {
   const t = useTranslate()
+  const hideDismiss = dismissAs === 'none'
+  const running = dismissAs === 'running'
+  const archives = running || dismissAs === 'archive'
   // Nested controls must not activate the agent row or enclosing worktree card.
   const stopMouseDown = useCallback((event: React.MouseEvent) => {
     event.stopPropagation()
@@ -49,9 +50,11 @@ export function DashboardAgentRowTrailingControls({
   const handleDismiss = useCallback(
     (event: React.MouseEvent) => {
       event.stopPropagation()
-      onDismiss(paneKey)
+      if (!running && event.detail <= 1) {
+        onDismiss(paneKey)
+      }
     },
-    [onDismiss, paneKey]
+    [onDismiss, paneKey, running]
   )
   const handleToggleExpand = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -76,9 +79,11 @@ export function DashboardAgentRowTrailingControls({
   const dismissLabel = archives
     ? t('threads.markDone', 'Mark as done')
     : t('components.dashboard.agentRow.closeAgent', 'Close agent')
-  const dismissTitle = archives
-    ? t('threads.markDone', 'Mark as done')
-    : t('components.dashboard.agentRow.close', 'Close')
+  const dismissTitle = running
+    ? t('threads.archiveRunning', 'This thread is running. Stop it or answer it first.')
+    : archives
+      ? dismissLabel
+      : t('components.dashboard.agentRow.close', 'Close')
   const hasChildDisclosure = Boolean(childAgentCount && onToggleChildAgents)
   const hasSendTargetButton = sendTargetStatus === 'eligible' || sendTargetStatus === 'sending'
 
@@ -87,7 +92,7 @@ export function DashboardAgentRowTrailingControls({
       className={cn(
         // Reserve the disclosure height even when there are no children.
         'relative ml-auto flex h-5 shrink-0 items-center justify-end',
-        hasChildDisclosure ? 'gap-1' : hasSendTargetButton ? 'min-w-12' : 'w-12'
+        hasChildDisclosure ? 'gap-1' : hasSendTargetButton ? 'min-w-12' : 'max-w-16 min-w-12'
       )}
     >
       {hasSendTargetButton && (
@@ -119,52 +124,38 @@ export function DashboardAgentRowTrailingControls({
           {relativeTimestamp}
         </span>
       )}
-      {/* Timestamp and dismiss share a slot; always-visible dismiss controls on touch must hide the timestamp too. */}
-      {!hasChildDisclosure && !sendTargetStatus && !hideDismiss && relativeTimestamp !== null && (
-        <span className="relative grid grid-cols-1 grid-rows-1 shrink-0 items-center justify-items-end">
-          <span
-            className={cn(
-              '[grid-area:1/1] pointer-events-none text-[10px] leading-none text-muted-foreground/60',
-              'transition-opacity duration-150',
-              'group-hover/agent-row:opacity-0 [@media(hover:none)]:opacity-0'
-            )}
-            aria-hidden
-          >
-            {relativeTimestamp}
-          </span>
+      {!sendTargetStatus && !hideDismiss && (
+        <span className="group/dismiss relative grid shrink-0 items-center justify-items-end">
+          {!hasChildDisclosure && relativeTimestamp !== null && (
+            <span
+              className={cn(
+                '[grid-area:1/1] pointer-events-none text-[10px] leading-none text-muted-foreground/60',
+                'transition-opacity duration-150',
+                'group-hover/agent-row:opacity-0 group-has-focus-visible/dismiss:opacity-0 [@media(hover:none)]:opacity-0'
+              )}
+              aria-hidden
+            >
+              {relativeTimestamp}
+            </span>
+          )}
           <button
             type="button"
             onClick={handleDismiss}
             onMouseDown={stopMouseDown}
             onKeyDown={stopKeyDown}
             className={cn(
-              '[grid-area:1/1] inline-flex items-center justify-center text-muted-foreground/70 hover:text-foreground',
+              '[grid-area:1/1] inline-flex items-center justify-center text-muted-foreground/70',
+              running ? 'cursor-not-allowed' : 'hover:text-foreground',
               'can-hover:opacity-0 transition-opacity duration-150',
               'group-hover/agent-row:opacity-100 focus-visible:opacity-100'
             )}
             aria-label={dismissLabel}
+            aria-disabled={running || undefined}
             title={dismissTitle}
           >
-            <DismissIcon className="size-3.5" />
+            <DismissIcon className={cn('size-3.5', running && 'opacity-50')} />
           </button>
         </span>
-      )}
-      {!sendTargetStatus && !hideDismiss && (hasChildDisclosure || relativeTimestamp === null) && (
-        <button
-          type="button"
-          onClick={handleDismiss}
-          onMouseDown={stopMouseDown}
-          onKeyDown={stopKeyDown}
-          className={cn(
-            'inline-flex shrink-0 items-center justify-center text-muted-foreground/70 hover:text-foreground',
-            'can-hover:opacity-0 transition-opacity duration-150',
-            'group-hover/agent-row:opacity-100 focus-visible:opacity-100'
-          )}
-          aria-label={dismissLabel}
-          title={dismissTitle}
-        >
-          <DismissIcon className="size-3.5" />
-        </button>
       )}
       {hasChildDisclosure && (
         <DashboardAgentChildDisclosure

@@ -169,8 +169,9 @@ export function structuredAgentSessionShownSnapshot(
   const fallback =
     declaration !== undefined
       ? declaration
-      : view.record.agent === 'codex' &&
-          view.verifiedModelIds?.includes(model) &&
+      : // Cursor lists each model's own default, which a saved list keeps without the declaration.
+        (view.record.agent === 'cursor' ||
+            (view.record.agent === 'codex' && view.verifiedModelIds?.includes(model))) &&
           effort?.type === 'select' &&
           effort.defaultIsCliDefault
         ? effort.defaultValue
@@ -272,6 +273,7 @@ export function structuredAgentSessionSendSelection(
 const MESSAGE_SELECTION_OPTION_IDS = [
   'model',
   'effort',
+  'ultracode',
   'fastMode',
   'serviceTier',
   'interactionMode'

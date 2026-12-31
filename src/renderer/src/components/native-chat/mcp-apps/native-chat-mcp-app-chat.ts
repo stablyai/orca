@@ -9,8 +9,8 @@ import {
 } from 'react'
 import { completeNativeChatStructuredUserAction } from '../composer/submit/native-chat-structured-user-action'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type NativeChatMcpAppChat = {
   /** Sends text as the person's next message, queued as the composer would; false when nothing was taken. */

@@ -35,6 +35,8 @@ export class RuntimeProjectsPart implements RuntimeProjects {
     resolveRepo: (...args) =>
       this.deps.catalog.managedWorktreeQueries.resolveRepoForConnection(...args),
     notifyReposChanged: () => this.deps.events.notifyReposChanged(),
+    assertNoLiveChildWorker: (targetIds) =>
+      this.deps.workspaceRemoval.nestedWorktreeRemoval.assertNoLiveChildWorker(targetIds),
     resolveFolderConnectionId: (workspace) =>
       this.deps.catalog.workspaceSelection.folderConnectionId(workspace),
     acquireFileWatcherRemoval: (...args) => this.deps.commands.acquireFileWatcherRemoval(...args),

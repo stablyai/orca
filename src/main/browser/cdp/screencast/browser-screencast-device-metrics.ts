@@ -44,7 +44,7 @@ async function needsPaneWidth(webContents: WebContents): Promise<boolean> {
   return result === true
 }
 
-export type BrowserScreencastDeviceMetricsApplyOptions = {
+type BrowserScreencastDeviceMetricsApplyOptions = {
   deadlineAt?: number
   isCancelled?: () => boolean
 }

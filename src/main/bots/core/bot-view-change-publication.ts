@@ -2,7 +2,6 @@
 // titles, which the chat records work out from the bots' share rows, and teammates' usage on this
 // computer, which the Resource Manager names from them.
 import type { Bot } from '#shared/bot-types'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
@@ -16,10 +15,12 @@ import {
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ShareNamesChange } from '../sharing/bot-share-name-changes'
+import type { BotConversationActsForSources } from '../access/bot-conversation-acts-for'
 import { installTeammateResourceReader } from '../team-share/teammate-resource-reader'
 
-type BotViewRuntime = Pick<OrcaRuntimeService, 'listAutomationRuns' | 'showAutomation'> & {
+type BotViewRuntime = {
   parts: {
+    commands: BotConversationActsForSources['parts']['commands']
     bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>
     records: Pick<TerminalRecordsPart, 'ptyRecordOf'>
     host: Pick<RuntimeHostPart, 'botShareDevices'>

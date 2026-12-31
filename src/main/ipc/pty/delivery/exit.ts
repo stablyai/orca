@@ -1,11 +1,7 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
-import {
-  interactiveOutputCharsByPty,
-  lastInputAtByPty,
-  SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
-} from './visibility-state'
+import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
 import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
@@ -14,7 +10,10 @@ import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
-import { isReplacedIntentionalStop } from '../../../runtime/terminal/stop/terminal-intentional-stops'
+import {
+  isReplacedIntentionalStop,
+  SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
+} from '../../../runtime/terminal/stop/terminal-intentional-stops'
 
 export function rememberSyntheticKillExit(
   session: PtyIpcSession,
@@ -126,7 +125,13 @@ function preparePtyExitForRenderer(
 
 function finalizePtyExitForRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
+  payload: {
+    id: string
+    code: number
+    incarnationId?: string
+    hostLost?: true
+    hostStopping?: true
+  }
 ): void {
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   const hadReleasableRendererCredit =
@@ -165,17 +170,18 @@ function finalizePtyExitForRenderer(
       session.schedulePendingDataAfterCreditReport(true)
     }
   }
-  const intentionalStops =
-    session.runtime?.parts.records.intentionalPtyStops.claimExit(
-      payload.id,
-      payload.incarnationId
-    ) ?? []
+  const stops = session.runtime?.parts.records.intentionalPtyStops
+  const intentionalStops = stops?.claimExit(payload.id, payload.incarnationId) ?? []
+  const sleptLate = stops?.endedLateBySleep(payload.id, payload.incarnationId) === true
   try {
     if (slot) {
       slot.webContents.send('pty:exit', {
         ...payload,
         hostId: resolvePtyExecutionHost(payload.id),
-        ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
+        ...(intentionalStops.includes('reversible') && !sleptLate
+          ? { preserveRendererBinding: true }
+          : {}),
+        ...(sleptLate ? { sleptLate: true } : {}),
         ...(isReplacedIntentionalStop(intentionalStops) ? { replacedByRestart: true } : {})
       })
     }
@@ -187,7 +193,13 @@ function finalizePtyExitForRenderer(
 
 export function sendPtyExitToRenderer(
   session: PtyIpcSession,
-  payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
+  payload: {
+    id: string
+    code: number
+    incarnationId?: string
+    hostLost?: true
+    hostStopping?: true
+  }
 ): void {
   session.announcedSpawnedIncarnationByPty.delete(payload.id)
   session.pendingDataDropWarnedPtys.delete(payload.id)

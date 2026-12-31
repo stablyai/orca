@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
-import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
@@ -16,11 +15,9 @@ export function agentPickerRowDraft(
   value: AgentPickerDraft | undefined,
   draftScope: AgentPickerDraftOwner
 ): AgentPickerDraft {
-  const base = ownDraft(entry, value, draftScope)
-  if (patch === null) {
-    return agentPickerDraft(entry, base.surface)
-  }
-  return patch ? applyAgentPickerEdit(entry, base, { kind: 'choice', patch }) : base
+  return patch === null
+    ? agentPickerDraft(entry, ownDraft(entry, value, draftScope).surface)
+    : ownDraft(entry, value, draftScope, patch)
 }
 
 /** `patch` is the row's own choices as JSON, which keeps the result while nothing changes. */

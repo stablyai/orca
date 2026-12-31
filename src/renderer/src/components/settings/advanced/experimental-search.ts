@@ -1,11 +1,10 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
-import { isAnimationOffloadSupported } from '@/app-shell/appearance/animation-offload-document'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
@@ -17,11 +16,6 @@ export function sharedCodexServersSettingAvailable(): boolean {
 
 /** Desktop-only: web clients lack the native preload runtime bridge. */
 export function bunAotRuntimeSettingAvailable(): boolean {
-  return !isWebClientLocation()
-}
-
-/** Changes how this app's own window is drawn, not a browser's. */
-export function animationOffloadSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
@@ -121,20 +115,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.bunAotRuntime.kw.startup', 'startup']
         ])
       },
-      animationOffload: {
-        title: translate('settings.experimental.animationOffload.title', 'Native animations'),
-        description: translate(
-          'settings.experimental.animationOffload.description',
-          'Uses less CPU and battery for spinners and other loading animations.'
-        ),
-        keywords: searchKeywords([
-          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
-          ['settings.experimental.animationOffload.kw.spinner', 'spinner'],
-          ['settings.experimental.animationOffload.kw.animation', 'animation'],
-          ['settings.experimental.animationOffload.kw.battery', 'battery'],
-          ['settings.experimental.animationOffload.kw.cpu', 'cpu']
-        ])
-      },
       macTerminalHostIdentity: {
         title: translate(
           'settings.experimental.macTerminalHostIdentity.title',
@@ -150,24 +130,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.macTerminalHostIdentity.kw.lan', 'lan'],
           ['settings.experimental.macTerminalHostIdentity.kw.noRoute', 'no route to host'],
           ['settings.experimental.macTerminalHostIdentity.kw.terminal', 'terminal']
-        ])
-      },
-      slackQuestionCards: {
-        title: translate(
-          'settings.experimental.slackQuestionCards.title',
-          'Slack question cards for Bots'
-        ),
-        description: translate(
-          'settings.experimental.slackQuestionCards.description',
-          'Bots ask in Slack with a card when an item needs your answer.'
-        ),
-        keywords: searchKeywords([
-          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
-          ['settings.experimental.slackQuestionCards.kw.slack', 'slack'],
-          ['settings.experimental.slackQuestionCards.kw.question', 'question'],
-          ['settings.experimental.slackQuestionCards.kw.cards', 'cards'],
-          ['settings.experimental.slackQuestionCards.kw.bots', 'bots'],
-          ['settings.experimental.slackQuestionCards.kw.items', 'items']
         ])
       },
       shallowCloneRepack: {
@@ -202,13 +164,27 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.unifiedSidebar.kw.archive', 'archive'],
           ['settings.unifiedSidebar.newChatsStartIn', 'New chats start in']
         ])
+      },
+      newAgentLoader: {
+        title: translate('settings.experimental.newAgentLoader.title', 'New agent loader'),
+        description: translate(
+          'settings.experimental.newAgentLoader.description',
+          'Show moving dots instead of a spinning ring while an agent works.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.newAgentLoader.kw.loader', 'loader'],
+          ['settings.experimental.newAgentLoader.kw.spinner', 'spinner'],
+          ['settings.experimental.newAgentLoader.kw.animation', 'animation'],
+          ['settings.experimental.newAgentLoader.kw.working', 'working']
+        ])
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
 /** Experiments new users no longer see. Their rows and search entries stay only for people who
  *  already turned them on, so nobody loses a feature they use. */
-export type OptInOnlyExperimentKey = 'agentDashboard'
+type OptInOnlyExperimentKey = 'agentDashboard'
 
 export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boolean>
 
@@ -248,10 +224,6 @@ export function getExperimentalPaneSearchEntries(
   optInOnlyVisibility: OptInOnlyExperimentVisibility
 ): SettingsSearchEntry[] {
   return getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
-    (isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key]) ||
-    // Not in the cached list above, as it's only known once the main process has answered.
-    (key === 'animationOffload' && !isAnimationOffloadSupported())
-      ? []
-      : [entry]
+    isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
   )
 }

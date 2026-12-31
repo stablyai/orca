@@ -1,14 +1,17 @@
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
+  APPROVAL_WORDS_DRAFT_SCOPE_PREFIX,
   BOT_GROUP_DRAFT_SCOPE_PREFIX,
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
   EDIT_DRAFT_SCOPE_PREFIX,
   SETUP_DRAFT_SCOPE_PREFIX,
   PENDING_CREATION_PREFIX,
+  QUESTION_ANSWER_DRAFT_SCOPE_PREFIX,
+  REPLY_TARGET_DRAFT_SCOPE_PREFIX,
   isReservedDraftTabId
 } from '#shared/native-chat/input/drafts/draft-namespace'
 
@@ -27,6 +30,39 @@ export function structuredAgentSessionDraftScopeKey(sessionId: string): string {
 export function structuredAgentSessionIdOfDraftScope(scopeKey: string): string | null {
   return scopeKey.startsWith(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX)
     ? scopeKey.slice(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX.length)
+    : null
+}
+
+/** The unsent answer to a structured chat's open question, kept apart from its composer draft. */
+export function questionAnswerDraftScopeKey(sessionId: string): string {
+  return `${QUESTION_ANSWER_DRAFT_SCOPE_PREFIX}${sessionId}`
+}
+
+/** The unsent words on a structured chat's open approval, kept apart from its question's answer. */
+export function approvalWordsDraftScopeKey(sessionId: string): string {
+  return `${APPROVAL_WORDS_DRAFT_SCOPE_PREFIX}${sessionId}`
+}
+
+/** The conversation whose open question or approval a draft belongs to, or null for other drafts. */
+export function promptDraftSessionIdOfDraftScope(scopeKey: string): string | null {
+  const prefix = [QUESTION_ANSWER_DRAFT_SCOPE_PREFIX, APPROVAL_WORDS_DRAFT_SCOPE_PREFIX].find(
+    (candidate) => scopeKey.startsWith(candidate)
+  )
+  return prefix ? scopeKey.slice(prefix.length) : null
+}
+
+/** Where the reply of a chat's or group's draft is saved. A pane's address can change, so null for it. */
+export function replyTargetDraftScopeKey(scopeKey: string): string | null {
+  return structuredAgentSessionIdOfDraftScope(scopeKey) !== null ||
+    scopeKey.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
+    ? `${REPLY_TARGET_DRAFT_SCOPE_PREFIX}${scopeKey}`
+    : null
+}
+
+/** The draft whose reply is saved under this key, or null for any other key. */
+export function draftScopeOfReplyTarget(scopeKey: string): string | null {
+  return scopeKey.startsWith(REPLY_TARGET_DRAFT_SCOPE_PREFIX)
+    ? scopeKey.slice(REPLY_TARGET_DRAFT_SCOPE_PREFIX.length)
     : null
 }
 

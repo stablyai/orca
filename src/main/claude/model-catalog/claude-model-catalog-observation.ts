@@ -1,4 +1,4 @@
-import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import type { AgentModelCatalogSuccess } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { CLAUDE_AUTH_ENV_VARS } from '../../claude-accounts/runtime-auth/environment'
 import {
@@ -16,7 +16,8 @@ import { asPlainRecord } from '#shared/validation/plain-record'
 export function readClaudeCatalogObservation(
   replies: ReadonlyMap<string, unknown>,
   env: Readonly<Record<string, string>>,
-  account: AgentSessionAccountKind
+  account: AgentSessionAccountKind,
+  ultracodeAtAnyLevel = false
 ): AgentModelCatalogSuccess {
   const listing = replies.get('orca-model-discovery') ?? replies.get('orca-signin-discovery')
   const models = listedModels(listing)
@@ -37,7 +38,7 @@ export function readClaudeCatalogObservation(
     asPlainRecord(asPlainRecord(replies.get('orca-signin-discovery'))?.account) !== null &&
     asPlainRecord(asPlainRecord(settings)?.effective) !== null
   return {
-    models: wireClaudeModels(models),
+    models: wireClaudeModels(models, ultracodeAtAnyLevel),
     origin: 'probe',
     complete: isCompleteClaudeModelListing(listing) && configured !== undefined && accountKnown,
     accountKnown,

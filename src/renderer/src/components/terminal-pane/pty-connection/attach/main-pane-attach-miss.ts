@@ -8,8 +8,8 @@ import {
   notePaneStartedByMainForWindow,
   takePaneStartAtFirstConnect
 } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
+import type { PaneAttachMiss } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
+import { NEWER_DAEMON_HOLD_ERROR } from '#shared/terminal/daemon/newer-daemon-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import {

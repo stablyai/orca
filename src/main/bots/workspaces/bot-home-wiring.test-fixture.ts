@@ -1,8 +1,8 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { HOST_TEST_LOCATION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { BotController } from '../core/bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
@@ -52,6 +52,7 @@ export async function createBotHarness(
     botAgentChanged: (next) => agentChangedCalls.push(next),
     botsRoot: () => botsRoot,
     slackIconsRoot: () => join(botsRoot, 'icons'),
+    shareRolesFile: () => join(botsRoot, 'bot-share-roles.json'),
     filesystem: localBotHomeFilesystem
   })
   const rootBySession = new Map<string, string>()

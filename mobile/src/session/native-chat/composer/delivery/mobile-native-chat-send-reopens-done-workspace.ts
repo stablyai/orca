@@ -9,7 +9,6 @@ import {
   defineRpcOperation
 } from '../../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result-reader'
-import type { useMobileNativeChatMessageSend } from '../../transcript/sending/use-mobile-native-chat-message-send'
 import { worktreeStatusWrite } from '../../../../host-screen/workspace-actions/workspace-row-menu-operations'
 
 // Undefined: the host did not say, so the status is left alone.
@@ -98,8 +97,6 @@ export function reopenDoneWorkspaceAfterChatSend(
     .finally(() => pending.delete(worktreeId))
 }
 
-type AcceptTerminalSend = Parameters<typeof useMobileNativeChatMessageSend>[0]['acceptSend']
-
 /** Chat messages only, as on desktop: a terminal chat's accepted chat send (picked skills included) and
  *  a structured chat's accepted message; slash commands and goal changes never reopen. */
 export function useReopenDoneWorkspaceOnChatSend<
@@ -107,24 +104,14 @@ export function useReopenDoneWorkspaceOnChatSend<
 >(
   client: RpcClient | null,
   worktreeId: string,
-  acceptSend: AcceptTerminalSend,
   { continuation }: { continuation: Continuation }
 ): {
-  acceptTerminalSend: AcceptTerminalSend
   reopenAfterMessage: () => void
   interruptedContinue: Continuation
 } {
   const reopenAfterMessage = useCallback(
     () => reopenDoneWorkspaceAfterChatSend(client, worktreeId),
     [client, worktreeId]
-  )
-  // The terminal send calls this only for an accepted send its classification reads as chat.
-  const acceptTerminalSend = useCallback<AcceptTerminalSend>(
-    (...args) => {
-      acceptSend(...args)
-      reopenAfterMessage()
-    },
-    [acceptSend, reopenAfterMessage]
   )
   // A Continue the host accepted resumes work, like a sent message.
   const interruptedContinue = useMemo(
@@ -140,5 +127,5 @@ export function useReopenDoneWorkspaceOnChatSend<
     }),
     [continuation, reopenAfterMessage]
   )
-  return { acceptTerminalSend, reopenAfterMessage, interruptedContinue }
+  return { reopenAfterMessage, interruptedContinue }
 }

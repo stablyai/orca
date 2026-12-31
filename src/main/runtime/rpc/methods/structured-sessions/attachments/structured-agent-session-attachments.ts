@@ -2,7 +2,7 @@ import {
   SHARE_BY_ATTACHMENT,
   SHARE_BY_SESSION,
   SHARE_SELF
-} from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+} from '#shared/bots/sharing/bot-share-rpc-methods'
 // Store client chat attachments on this host under the structured-session gate, separate from session-host access.
 // Negotiate attachments.v1; older hosts return method_not_found.
 
@@ -17,15 +17,16 @@ import {
   AttachmentUploadAppendParams,
   AttachmentUploadIdParams,
   AttachmentUploadStartParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
+} from '#shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
 import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
 import type { AgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { receiveAttachmentUploadStream } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-stream-receiver'
-import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '../../../../../../shared/agent-session/agent-session-attachment-upload-stream'
+import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '#shared/agent-session/agent-session-attachment-upload-stream'
 import { ownerActor } from '../../bots/items/owner-person'
 import { resolveItem } from '../../bots/items/write-support'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_OWN, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 async function requireStore(
   ctx: RpcContext
@@ -43,7 +44,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     name: 'agentSessionAttachment.readTextChunk',
     permission: 'workspace',
     share: SHARE_BY_ATTACHMENT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AttachmentTextReadParams,
     handler: async (
       params,
@@ -58,7 +59,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_SESSION,
     // A file the phone attaches is stored on this host; the agent sees only the host path.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AttachmentUploadStartParams,
     handler: async (
       params,
@@ -82,7 +83,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     name: 'agentSessionAttachment.uploadAppend',
     permission: 'workspace',
     share: SHARE_SELF,
-    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_OWN },
     params: AttachmentUploadAppendParams,
     handler: async (
       params,
@@ -96,7 +97,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     name: 'agentSessionAttachment.uploadCommit',
     permission: 'workspace',
     share: SHARE_SELF,
-    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_OWN },
     params: AttachmentUploadIdParams,
     handler: async (
       params,
@@ -110,7 +111,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     name: AGENT_SESSION_ATTACHMENT_STREAM_METHOD,
     permission: 'workspace',
     share: SHARE_SELF,
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: AttachmentUploadIdParams,
     handler: async ({ uploadId }, ctx, emit) => {
       const { registerBinaryMessageHandler, signal } = ctx
@@ -133,7 +134,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     name: 'agentSessionAttachment.uploadAbort',
     permission: 'workspace',
     share: SHARE_SELF,
-    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_OWN },
     params: AttachmentUploadIdParams,
     handler: async (
       params,
@@ -148,7 +149,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_ATTACHMENT,
     // Stored images come back as previews when the phone has no copy of its own.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AttachmentReadParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSessionAttachment.read']> => {
       const { store } = await requireStore(ctx)

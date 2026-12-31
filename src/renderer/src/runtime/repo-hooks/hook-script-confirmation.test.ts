@@ -127,7 +127,8 @@ it('leaves failed local inspection to committed host trust without forwarding re
     const unrelated = { r1: { archive: setupApproved.r1.setup } }
     expect(await inspect(stateWith('folder', unrelated))).toEqual({
       setupDecision: 'skip',
-      trustDecision: 'skip'
+      trustDecision: 'skip',
+      setupNotChecked: true
     })
   } finally {
     vi.unstubAllGlobals()

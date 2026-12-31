@@ -18,7 +18,7 @@ import {
   type TeammateViewCaller
 } from '../../../bots/team-share/teammate-view-caller'
 import { teammateViewWindowMode } from '../../../bots/team-share/teammate-rules'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { SessionTabListsPart } from '../../session-tabs/publication/session-tab-lists-part'
@@ -33,9 +33,10 @@ import { RuntimeBinaryMessageRouter } from '../../rpc/server/runtime-binary-mess
 import { fingerprintAuthenticatedPairingCredential } from '../../rpc/server/pairing/device-principal'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 
-export type TeammateViewHost = {
-  runtime: Pick<OrcaRuntimeService, 'cleanupSubscriptionsForConnection'> & {
+type TeammateViewHost = {
+  runtime: {
     parts: {
+      events: { subscriptions: Pick<RuntimeEvents['subscriptions'], 'cleanupForConnection'> }
       bots: Pick<RuntimeBotsPart, 'records' | 'onBotsWritten'>
       host: Pick<RuntimeHostPart, 'getRuntimeId'>
       tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'>
@@ -214,14 +215,14 @@ export async function answerTeammateViewStatus(
 }
 
 /** Where a view's stream sends what it hears: answers as the window keys them, binary, and its end. */
-export type TeammateViewStreamSink = {
+type TeammateViewStreamSink = {
   response: (response: RpcResponse) => void
   binary: (bytes: Uint8Array<ArrayBufferLike>) => void
   /** Once, when the stream ends for any reason but its own `close`. */
   ended: () => void
 }
 
-export type TeammateViewStream = {
+type TeammateViewStream = {
   /** Bytes for the stream's binary channel, as a device's socket sends them. */
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
   /** A call on the stream's own connection, as a device sends one on the stream's socket. */
@@ -254,7 +255,7 @@ export function openTeammateViewStream(
     closed = true
     controller.abort()
     openStreams.delete(stream)
-    view.current.runtime.cleanupSubscriptionsForConnection(connectionId)
+    view.current.runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
     router.deleteConnection(connectionId)
   }
   const end = (): void => {

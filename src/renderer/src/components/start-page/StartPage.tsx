@@ -118,16 +118,18 @@ function StartPageContent({
     (draft: StartPageDraft) => appStoreActions.reportStartPageDraft(id, draft),
     [id]
   )
+  const reopened = opened > 1
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
+      reopened,
       submitted,
       threadListOnly,
       render: (props: StartPageTaskBoxProps) => (
         <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />
       )
     }),
-    [draftScopeKey, threadListOnly]
+    [draftScopeKey, reopened, threadListOnly]
   )
   const isGone = useCallback(
     () =>
@@ -193,7 +195,8 @@ function StartPageContent({
                 >
                   {/* The form hangs from here, so a longer task only grows it downward. */}
                   <div className="shrink basis-[30%]" />
-                  <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0">
+                  {/* Moves alone, on every showing: the pane's surface behind it never flashes. */}
+                  <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0 animate-in duration-200 ease-out fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none">
                     {form}
                     {shown && showsSetupIssues ? (
                       <div className="@container mt-6 flex justify-center empty:hidden">

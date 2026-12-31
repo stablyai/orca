@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mapMuseModelCatalogEntry, parseMuseModelCatalog } from './msp-options'
+import { initializeAndOpenMuseSession } from './msp-session-lifecycle'
+import { createFakeMuseHarness, stubMspConnection } from './muse-msp-test-harness'
 
 describe('Muse model catalog tolerance', () => {
   it('accepts `tier` where `effort` is expected so one bad variant does not sink model/list', () => {
@@ -41,6 +43,22 @@ describe('Muse model catalog tolerance', () => {
       expect(models[1]!.efforts.map((effort) => effort.value)).toEqual(['low', 'high'])
     }
   )
+
+  it('opens the chat when the model list cannot be read', async () => {
+    const opened = await initializeAndOpenMuseSession({
+      connection: stubMspConnection({
+        request: vi.fn().mockResolvedValue({ models: [{ modelId: 'muse-opus' }] }),
+        command: vi.fn().mockResolvedValue({
+          commandId: 'c1',
+          result: { session: { sessionId: 'muse-s1' }, viewCursor: 'cur-1' }
+        })
+      }),
+      launch: createFakeMuseHarness('core').launch,
+      signal: AbortSignal.timeout(5_000)
+    })
+    expect(opened.session.sessionId).toBe('muse-s1')
+    expect(opened.catalog).toBeNull()
+  })
 
   it('merges plain `variants` into described reasoningEffortVariants', () => {
     const entry = mapMuseModelCatalogEntry({

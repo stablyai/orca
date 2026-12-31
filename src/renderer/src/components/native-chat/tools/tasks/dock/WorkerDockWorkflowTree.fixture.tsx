@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
-import type { AgentChildWorkView } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
 import {
   AUDIT,

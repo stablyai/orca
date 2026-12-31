@@ -3,6 +3,8 @@ import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connectio
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
+import type { OpenTaskItem } from '../item-detail/use-open-task-item'
+import type { OpenProjectRow } from '../project-board/use-open-project-row'
 import type { ProjectBoardState } from '../project-board/use-project-board-state'
 import type { WorkspaceCreationState } from '../workspace-creation/use-workspace-creation-state'
 import { normalizeLinearFilter } from '../item-detail/mobile-tasks-item-mapping'
@@ -20,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
-} from '../../../../src/shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 
 import { translate } from '../../i18n/mobile-i18n'
 import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options'
@@ -37,8 +39,12 @@ export function useMobileTasksRuntimeHydration(
     | 'setGithubProjectHiddenFieldIdsByView'
     | 'setGithubProjectSettings'
     | 'setGithubProjectTable'
-  >
+  >,
+  openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>,
+  openItem: Pick<OpenTaskItem, 'setActionItem'>
 ) {
+  const { setActionItem } = openItem
+  const { clearProjectRowDetail, closeProjectRow } = openRow
   const {
     closeBoardPickers,
     setGithubProjectHiddenFieldIdsByView,
@@ -52,9 +58,8 @@ export function useMobileTasksRuntimeHydration(
     defaultLinearTeamSelectionRef,
     hostId,
     resetGitHubItemsState,
-    setActionItem,
-    setDetailPayload,
     setError,
+    setGithubMissing,
     setGitlabMissing,
     setItems,
     setLinearConnected,
@@ -74,9 +79,6 @@ export function useMobileTasksRuntimeHydration(
     setPendingHostedMerge,
     setPendingHostedStateChange,
     setPendingProjectGitHubMerge,
-    setProjectRepoNotInOrca,
-    setProjectRowDetail,
-    setProjectRowItem,
     setRuntimeTaskSettings,
     setSelectedLinearTeamIds,
     setSelectedLinearWorkspaceId,
@@ -126,6 +128,7 @@ export function useMobileTasksRuntimeHydration(
     setSelectedRepoIds(new Set(settings.defaultRepoSelection ?? []))
     defaultLinearTeamSelectionRef.current = settings.defaultLinearTeamSelection ?? null
     setVisibleProviders(nextVisibleProviders)
+    setGithubMissing(hydration.ghMissing === true)
     setGitlabMissing(preferredProviders.includes('gitlab') && !hydration.glabInstalled)
     setLinearFilter(normalizeLinearFilter(resume.linearPreset))
     setGithubProjectSettings(settings.githubProjects ?? EMPTY_GITHUB_PROJECT_SETTINGS)
@@ -190,9 +193,7 @@ export function useMobileTasksRuntimeHydration(
       clearPendingTrackerSetup()
       setShowFilterSheet(false)
       closeBoardPickers()
-      setProjectRepoNotInOrca(null)
-      setDetailPayload(null)
-      setProjectRowDetail(null)
+      clearProjectRowDetail()
       setShowCreateTargetPicker(false)
       setLinearStatusPickerItem(null)
       setPendingHostedMerge(null)
@@ -210,9 +211,7 @@ export function useMobileTasksRuntimeHydration(
     clearPendingTrackerSetup()
     setShowFilterSheet(false)
     closeBoardPickers()
-    setProjectRepoNotInOrca(null)
-    setDetailPayload(null)
-    setProjectRowDetail(null)
+    clearProjectRowDetail()
     setShowCreateTargetPicker(false)
     setLinearStatusPickerItem(null)
     setPendingHostedMerge(null)
@@ -258,10 +257,8 @@ export function useMobileTasksRuntimeHydration(
         setShowFilterSheet(false)
         closeBoardPickers()
         setActionItem(null)
-        setProjectRowItem(null)
-        setProjectRepoNotInOrca(null)
-        setDetailPayload(null)
-        setProjectRowDetail(null)
+        closeProjectRow()
+        clearProjectRowDetail()
         setShowCreateTask(false)
         setShowCreateTargetPicker(false)
         setLinearStatusPickerItem(null)

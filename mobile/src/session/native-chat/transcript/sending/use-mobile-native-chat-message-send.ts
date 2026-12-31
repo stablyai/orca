@@ -6,6 +6,7 @@ import {
   readMobileNativeChatInputClear,
   sendMobileNativeChatMessageWithOutcome,
   typeMobileNativeChatCommandWithOutcome,
+  type MobileNativeChatOwnInputs,
   type MobileNativeChatSendIntent,
   type MobileNativeChatSendOutcome
 } from '../../composer/delivery/mobile-native-chat-send'
@@ -17,6 +18,7 @@ import { readMobileNativeChatSkillOrigin } from '../../composer/drafts/mobile-na
 import { nativeChatSendTextOwner } from './mobile-native-chat-send-text-owner'
 import {
   beginMobileNativeChatInFlightSend,
+  readMobileNativeChatInFlightSend,
   settleMobileNativeChatInFlightSend
 } from '../../composer/delivery/mobile-native-chat-in-flight-sends'
 import {
@@ -24,6 +26,7 @@ import {
   releaseMobileNativeChatTerminalWrite
 } from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
+import type { MobileNativeChatSendErrorReporter } from '../../composer/delivery/use-mobile-native-chat-send-error'
 import * as sendCopy from '../../composer/delivery/use-mobile-native-chat-unconfirmed-sends'
 import type { MobileNativeChatLaunchDraftSeed } from '../../composer/drafts/use-mobile-native-chat-launch-draft-seed'
 import { buildNativeChatPasteBytes } from '../../../../../../src/shared/native-chat/input/composer/native-chat-paste-bytes'
@@ -62,14 +65,23 @@ export function useMobileNativeChatMessageSend(args: {
     text: string,
     options?: { preserveConversationCommands?: boolean }
   ) => void
-  acceptSend: (origin: MobileNativeChatSendOrigin, text: string, images?: string[]) => void
+  showSend: (
+    id: string,
+    origin: MobileNativeChatSendOrigin,
+    text: string,
+    images?: string[]
+  ) => void
+  refuseSend: (id: string, resend: MobileNativeChatOwnInputs) => void
+  withdrawSend: (id: string) => void
   holdUnconfirmedSend: (
     origin: MobileNativeChatSendOrigin,
     text: string,
     onUnconfirmed: () => void,
     inFlightId?: string | null
   ) => void
-  onSendError: (message: string) => void
+  onSendError: MobileNativeChatSendErrorReporter
+  /** An accepted send read as chat; slash commands never call it. */
+  onMessageAccepted?: () => void
 }): MobileNativeChatMessageSend {
   const {
     client,
@@ -82,9 +94,12 @@ export function useMobileNativeChatMessageSend(args: {
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend,
-    onSendError
+    onSendError,
+    onMessageAccepted
   } = args
 
   const sendMessage = useCallback(
@@ -108,18 +123,7 @@ export function useMobileNativeChatMessageSend(args: {
         onSendError(sendCopy.messageNotSentDisconnectedText())
         return 'rejected'
       }
-      // Heal orphaned input before clearing draft; failed heals preserve typing, and heal/text spend the same action deadline.
       const deadline = sharedDeadline ?? openMobileNativeChatSendBudget()
-      const healArgs = {
-        client,
-        terminal: handle,
-        deviceToken: deviceTokenRef.current,
-        deadline
-      }
-      if (!(await healMobileNativeChatStaleInput(healArgs))) {
-        onSendError(sendCopy.messageNotSentText())
-        return 'rejected'
-      }
       // A picked skill leading the draft is chat, as on desktop; read it before the clear forgets it.
       const owner = nativeChatSendTextOwner(intent, syncComposer ? restoreRejectedDraft : null)
       const skillOrigin =
@@ -138,12 +142,54 @@ export function useMobileNativeChatMessageSend(args: {
             intent
           })
         : null
+      // Drawn in the same commit that empties the box, so the words never leave the screen.
+      const shownId = classification === 'chat' ? inFlightId : null
+      if (shownId) {
+        showSend(shownId, origin, text, images)
+      }
+      const refuse = (): 'rejected' => {
+        if (shownId && !intent?.fromOfflineQueue) {
+          const { images: sentImages = [] } = intent?.queued ?? intent?.carried ?? {}
+          refuseSend(shownId, {
+            id: shownId,
+            images: sentImages,
+            files: [],
+            skills: readMobileNativeChatInFlightSend(shownId)?.send.skills ?? [],
+            skillOrigin
+          })
+          onSendError(sendCopy.messageNotSentText(), { shownInChat: true })
+          return 'rejected'
+        }
+        if (shownId) {
+          withdrawSend(shownId)
+        }
+        if (syncComposer) {
+          owner.giveBack(origin, draftText)
+        }
+        settleMobileNativeChatInFlightSend(inFlightId)
+        onSendError(sendCopy.messageNotSentText())
+        return 'rejected'
+      }
       const typesCodexCommand =
         agent === 'codex' &&
         classification !== 'chat' &&
         isSlashCommandDraft(text) &&
         !images?.length
-      if (!images?.length) {
+      if (intent?.pasteImages) {
+        if (!(await intent.pasteImages())) {
+          return refuse()
+        }
+      } else if (!images?.length) {
+        // A paste an earlier send left in the prompt would ride along with this text.
+        const healed = await healMobileNativeChatStaleInput({
+          client,
+          terminal: handle,
+          deviceToken: deviceTokenRef.current,
+          deadline
+        })
+        if (!healed) {
+          return refuse()
+        }
         const clearInput = await readMobileNativeChatInputClear({
           client,
           terminal: handle,
@@ -160,19 +206,15 @@ export function useMobileNativeChatMessageSend(args: {
             : {})
         })
         if (!cleared) {
-          if (syncComposer) {
-            restoreRejectedDraft(origin, draftText)
-          }
-          settleMobileNativeChatInFlightSend(inFlightId)
-          onSendError(sendCopy.messageNotSentText())
-          return 'rejected'
+          return refuse()
         }
       }
       const mobileClient = deviceTokenRef.current
         ? { id: deviceTokenRef.current, type: 'mobile' as const }
         : undefined
       const resolvedLaunchDraft =
-        syncComposer && typeof seededLaunchDraft?.createdAt === 'number'
+        (syncComposer || (intent?.queued && !intent.fromOfflineQueue)) &&
+        typeof seededLaunchDraft?.createdAt === 'number'
           ? { text: seededLaunchDraft.text, createdAt: seededLaunchDraft.createdAt }
           : undefined
       const outcome = typesCodexCommand
@@ -205,6 +247,9 @@ export function useMobileNativeChatMessageSend(args: {
                 onSendError(sendCopy.unconfirmedSendMessage())
                 return
               }
+              if (shownId) {
+                withdrawSend(shownId)
+              }
               owner.giveBack(origin, draftText)
               onSendError(sendCopy.unconfirmedSendRestoredMessage())
             },
@@ -212,22 +257,19 @@ export function useMobileNativeChatMessageSend(args: {
           )
         } else {
           owner.giveBack(origin, draftText, { preserveConversationCommands: true })
-          settleMobileNativeChatInFlightSend(inFlightId, 'sent')
+          settleMobileNativeChatInFlightSend(inFlightId)
           onSendError(sendCopy.unconfirmedSendMessage())
         }
         return 'unknown'
       }
-      settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
       if (outcome === 'rejected') {
-        if (syncComposer) {
-          restoreRejectedDraft(origin, draftText)
-        }
-        onSendError(sendCopy.messageNotSentText())
-        return 'rejected'
+        return refuse()
       }
+      settleMobileNativeChatInFlightSend(inFlightId)
       if (classification === 'chat') {
-        acceptSend(origin, text, images)
-      } else if (recordControlSend) {
+        onMessageAccepted?.()
+      }
+      if (classification !== 'chat' && recordControlSend) {
         // The session-option catalog can recognize controls omitted from the
         // autocomplete catalog (for example Claude `/model` and `/fast`).
         recordCommand(text.trim())
@@ -235,7 +277,6 @@ export function useMobileNativeChatMessageSend(args: {
       return 'accepted'
     },
     [
-      acceptSend,
       agentRef,
       captureSendOrigin,
       clearDraftForSend,
@@ -245,9 +286,13 @@ export function useMobileNativeChatMessageSend(args: {
       enabled,
       handleRef,
       holdUnconfirmedSend,
+      onMessageAccepted,
       onSendError,
       readSeededLaunchDraftSeed,
-      restoreRejectedDraft
+      refuseSend,
+      restoreRejectedDraft,
+      showSend,
+      withdrawSend
     ]
   )
 

@@ -1,15 +1,15 @@
 import {
   isClaudeManagementTitle,
   isCursorAgentTitle
-} from '../../../../../../shared/agent-status/title/agent-title-core'
-import { containsAgentSpinnerGlyph } from '../../../../../../shared/agent-status/title/agent-title-glyphs'
-import { getAgentLabel } from '../../../../../../shared/agent-status/title/agent-title-identity'
-import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
-import { isSyntheticAgentPermissionTitle } from '../../../../../../shared/agent-status/title/synthetic-agent-title'
+} from '#shared/agent-status/title/agent-title-core'
+import { containsAgentSpinnerGlyph } from '#shared/agent-status/title/agent-title-glyphs'
+import { getAgentLabel } from '#shared/agent-status/title/agent-title-identity'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import { isSyntheticAgentPermissionTitle } from '#shared/agent-status/title/synthetic-agent-title'
 import {
   isJcodeIdentityTerminalTitle,
   jcodePaneTitleStatus
-} from '../../../../../../shared/agent-status/title/providers/jcode-terminal-title'
+} from '#shared/agent-status/title/providers/jcode-terminal-title'
 
 /** True when a title change alters agent activity classification (smart sort & attention inputs). */
 export function isTitleClassificationChanged(previous: string, next: string): boolean {

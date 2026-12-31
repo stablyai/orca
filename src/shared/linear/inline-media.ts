@@ -1,4 +1,4 @@
-export type LinearInlineMediaSource = 'description' | 'comment' | 'child-description'
+type LinearInlineMediaSource = 'description' | 'comment' | 'child-description'
 
 export type LinearInlineMedia = {
   source: LinearInlineMediaSource

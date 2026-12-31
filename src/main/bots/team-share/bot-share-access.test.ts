@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/chats/bot-home-of'
-import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import type { Bot } from '#shared/bot-types'
+import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
 import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
 import { askedByLine } from '../access/bot-owner-writes'
@@ -211,12 +211,15 @@ describe('teammate access from the share list', () => {
       const server = new OrcaRuntimeRpcServer({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.parts.bots.records.list().
         runtime: {
-          configureNotificationDismissalStore: () => {},
           parts: {
             bots: {
               onBotsWritten: () => () => {},
-              records: { list: () => [shared] }
+              records: {
+                list: () => [shared],
+                shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }
+              }
             },
+            events: { mobileNotifications: { configureDismissalStore: () => {} } },
             host: { setHasPairedRemoteClients: () => {} },
             browser: { republishClientHostedBrowserRows: () => {} },
             sidebar: {},
