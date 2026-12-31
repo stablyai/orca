@@ -24,6 +24,8 @@ const { clearToken } = await import('./linear-token-store')
 const { resetCredentialCaches, saveApiKeyRefusal } = await import('./linear-workspace-registry')
 const { RuntimeLinearConnectionCommands } =
   await import('../../runtime/integrations/linear/runtime-linear-connection-commands')
+const { RuntimeLinearIssueCommands } =
+  await import('../../runtime/integrations/linear/runtime-linear-issue-commands')
 const { resolveLinearTeamInput } =
   await import('../../runtime/integrations/linear/linear-team-resolution')
 const { LINEAR_METHODS } = await import('../../runtime/rpc/methods/integrations/linear/linear')
@@ -144,8 +146,12 @@ describe('a saved Linear API key', () => {
           nodes: [{ id: `${organization.id}-team`, name: 'Engineering', key: 'ENG' }],
           pageInfo: { hasNextPage: false }
         }
+        const assignedIssues = {
+          nodes: [{ id: `${organization.id}-issue`, updatedAt: '2026-01-01T00:00:00.000Z' }],
+          pageInfo: { hasNextPage: false }
+        }
         return json(200, {
-          data: { viewer: { id: 'u1', displayName: 'Ada', organization }, teams }
+          data: { viewer: { id: 'u1', displayName: 'Ada', organization, assignedIssues }, teams }
         })
       },
       proxySession: () => null
@@ -261,8 +267,9 @@ describe('a saved Linear API key', () => {
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
     const commands = new RuntimeLinearConnectionCommands()
     const dispatcher = new RpcDispatcher({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these two methods read only the runtime id, the browser routing and the Linear connection commands.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only the runtime id, the browser routing and the Linear connection and issue commands.
       runtime: Object.assign(commands, {
+        linearListIssues: new RuntimeLinearIssueCommands().linearListIssues,
         parts: { host: { getRuntimeId: () => 'runtime-test' }, browser: noClientBrowserPages }
       }) as unknown as OrcaRuntimeService,
       methods: LINEAR_METHODS
@@ -302,6 +309,15 @@ describe('a saved Linear API key', () => {
       expect(reply).toMatchObject(without)
       expect(reply).not.toHaveProperty('credentialError')
     }
+    const listAll = ['linear.listIssues', { filter: 'assigned', workspaceId: 'all' }] as const
+    const healthy = { items: [{ id: 'org-2-issue' }] }
+    expect(await call(newer, ...listAll)).toMatchObject({
+      ...healthy,
+      errors: [{ workspaceId: WORKSPACE, type: 'auth' }]
+    })
+    const olderList = await call(older, ...listAll)
+    expect(olderList).toMatchObject(healthy)
+    expect(olderList).not.toHaveProperty('errors')
 
     await clearToken('org-2')
     expect(await call(older)).toMatchObject({ connected: false, viewer: null, workspaces: [] })

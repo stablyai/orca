@@ -1,9 +1,9 @@
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
-import { defineMethod, type RpcContext } from '../../../core'
+import { defineMethod } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
-import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '#shared/linear/linear-client-capabilities'
 import { LINEAR_PROJECT_CREATE_METHOD } from './linear-project-create'
 import { LINEAR_ISSUE_LIST_METHOD, LINEAR_MCP_ISSUE_LIST_METHOD } from './linear-issue-list-method'
+import { linearStatusOptions, withoutHiddenRefusals } from './linear-refused-workspaces'
 import {
   Connect,
   CreateIssue,
@@ -26,16 +26,6 @@ import {
 // No Settings path: a card there changes the app's default host, which may not be this server.
 const LINEAR_ACCESS_CHANGE_REFUSAL =
   "An agent's CLI cannot change this server's Linear access over a pairing. On the server itself, run the Orca CLI's `linear connect --environment local` with the API key on stdin."
-
-// An older client reads a refused workspace as working and re-reads its status and lists without end.
-const linearStatusOptions = ({
-  clientKind,
-  clientCapabilities
-}: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>) => ({
-  hideRefused:
-    clientKind !== undefined &&
-    clientCapabilities?.includes(LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY) !== true
-})
 
 export const LINEAR_METHODS = [
   defineMethod({
@@ -188,8 +178,17 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ListProjects,
-    handler: async (params, { runtime }) =>
-      runtime.linearListProjects(params?.query, params?.limit, params?.workspaceId, params?.force)
+    handler: async (params, context) =>
+      withoutHiddenRefusals(
+        context.runtime.linearListProjects(
+          params?.query,
+          params?.limit,
+          params?.workspaceId,
+          params?.force
+        ),
+        params?.workspaceId,
+        context
+      )
   }),
   LINEAR_PROJECT_CREATE_METHOD,
   defineMethod({
@@ -221,8 +220,17 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ListCustomViews,
-    handler: async (params, { runtime }) =>
-      runtime.linearListCustomViews(params.model, params.limit, params.workspaceId, params.force)
+    handler: async (params, context) =>
+      withoutHiddenRefusals(
+        context.runtime.linearListCustomViews(
+          params.model,
+          params.limit,
+          params.workspaceId,
+          params.force
+        ),
+        params.workspaceId,
+        context
+      )
   }),
   defineMethod({
     name: 'linear.getCustomView',
