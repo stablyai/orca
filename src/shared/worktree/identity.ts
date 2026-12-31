@@ -45,7 +45,16 @@ export function parseCanonicalWorktreeIdentity(
     const rawHost = decodeURIComponent(match[1])
     const instanceId = decodeURIComponent(match[2])
     const parsedHost = parseExecutionHostId(rawHost)
-    if (!parsedHost || parsedHost.id !== rawHost || !instanceId) {
+    if (
+      !parsedHost ||
+      parsedHost.id !== rawHost ||
+      !instanceId ||
+      canonicalWorktreeIdentity({
+        worktreeId: '',
+        executionHostId: parsedHost.id,
+        instanceId
+      }) !== identity
+    ) {
       return null
     }
     return { executionHostId: parsedHost.id, instanceId }

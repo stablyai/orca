@@ -33,7 +33,9 @@ export class DeviceRegistryStore {
   private hotReadCorrupt = false
   /** Exact raw file bytes observed on a corrupt startup read; cleared on any differing observation or save. */
   private startupCorruptRawBytes: Buffer | null = null
-  /** Monotonic version incremented on every completed disk observation or save, independent of row changes. */
+  /** True once the one-time quarantine backup has been created for `startupCorruptRawBytes`. */
+  private startupCorruptQuarantined = false
+  /** Monotonic version incremented on every disk observation (sync read, async read, writer prep/recheck/CAS, save). */
   private observationVersion = 0
   private readonly writer: DeviceRegistryWriter
 
@@ -90,14 +92,27 @@ export class DeviceRegistryStore {
     this.observationVersion += 1
   }
 
-  /** Single startup-corrupt invalidation gate shared by sync reads, async reads, write prep, torn checks and CAS checks. */
-  private observeDiskRawBytes(rawBytes: Buffer | null): void {
+  /** Single observation entry point advancing ordering and expiring startup recovery on any differing bytes. */
+  private recordDiskObservation(rawBytes: Buffer | null): void {
+    this.observationVersion += 1
     if (
       this.startupCorruptRawBytes !== null &&
       !sameRawBytes(rawBytes, this.startupCorruptRawBytes)
     ) {
       this.startupCorruptRawBytes = null
     }
+  }
+
+  private canRecoverStartupCorrupt(rawBytes: Buffer | null): boolean {
+    return (
+      this.startupCorruptRawBytes !== null &&
+      !this.startupCorruptQuarantined &&
+      sameRawBytes(rawBytes, this.startupCorruptRawBytes)
+    )
+  }
+
+  private isStartupRecoveryStillValid(): boolean {
+    return this.startupCorruptRawBytes !== null
   }
 
   getDevice(deviceId: string): DeviceEntry | null {
@@ -132,14 +147,13 @@ export class DeviceRegistryStore {
     if (!external) {
       return
     }
-    this.observeDiskRawBytes(external.disk.rawBytes ?? null)
+    this.recordDiskObservation(external.disk.rawBytes ?? null)
     if (!external.adopted) {
       this.noteDiskReadCorrupt()
       return
     }
     this.hotReadCorrupt = false
     this.registryDoubtful = this.registryLostRows || external.disk.doubtful
-    this.observationVersion += 1
     if (!sameAdoptedRows(this.rows, external.adopted)) {
       this.applyAdoptedRows(external.adopted)
     }
@@ -147,7 +161,7 @@ export class DeviceRegistryStore {
 
   /** Adopts an already-read disk snapshot while keeping doubtfulness and writer stat cache synchronized BEFORE listeners run. */
   adoptExternalDiskRead(disk: DeviceRegistryFileRead): void {
-    this.observeDiskRawBytes(disk.rawBytes ?? null)
+    this.recordDiskObservation(disk.rawBytes ?? null)
     // Invalidate sync stat cache so later sync reads never mistake an earlier file stamp for this async observation.
     this.writer.invalidateReadStamp()
     if (this.registryUnreadable || disk.unreadable || disk.corruptFilePending || disk.lostRows) {
@@ -157,7 +171,6 @@ export class DeviceRegistryStore {
     // Synchronize evidence trust before publishing structural changes so sync peeks match async reads.
     this.hotReadCorrupt = false
     this.registryDoubtful = this.registryLostRows || disk.doubtful
-    this.observationVersion += 1
     const adopted = mergeDeviceRegistrySave(this.rows, this.rows, disk, this.writer.getRemovedIds())
     if (!sameAdoptedRows(this.rows, adopted)) {
       this.applyAdoptedRows(adopted)
@@ -177,6 +190,7 @@ export class DeviceRegistryStore {
     this.registryDoubtful = read.doubtful
     this.registryLostRows = read.lostRows
     this.startupCorruptRawBytes = read.corruptFilePending ? (read.rawBytes ?? null) : null
+    this.startupCorruptQuarantined = false
     this.observationVersion += 1
     this.rows = withoutEphemeralRows(read.devices)
     for (const device of this.rows) {
@@ -246,10 +260,11 @@ export class DeviceRegistryStore {
     try {
       result = this.writer.write(before, devices, {
         ...options,
-        getStartupCorruptRawBytes: () => this.startupCorruptRawBytes,
-        onDiskObserved: (rawBytes) => this.observeDiskRawBytes(rawBytes),
-        onStartupCorruptConsumed: () => {
-          this.startupCorruptRawBytes = null
+        canRecoverStartupCorrupt: (rawBytes) => this.canRecoverStartupCorrupt(rawBytes),
+        isStartupRecoveryStillValid: () => this.isStartupRecoveryStillValid(),
+        onDiskObserved: (rawBytes) => this.recordDiskObservation(rawBytes),
+        onStartupCorruptQuarantined: () => {
+          this.startupCorruptQuarantined = true
         },
         // Strict writes may throw on post-rename dir sync; reconcile once before surfacing the error.
         onPublished: reconcile
@@ -271,10 +286,11 @@ export class DeviceRegistryStore {
     this.assertReadable()
     try {
       return await this.writer.writeAsync(snapshotDevices, snapshotDevices, {
-        getStartupCorruptRawBytes: () => this.startupCorruptRawBytes,
-        onDiskObserved: (rawBytes) => this.observeDiskRawBytes(rawBytes),
-        onStartupCorruptConsumed: () => {
-          this.startupCorruptRawBytes = null
+        canRecoverStartupCorrupt: (rawBytes) => this.canRecoverStartupCorrupt(rawBytes),
+        isStartupRecoveryStillValid: () => this.isStartupRecoveryStillValid(),
+        onDiskObserved: (rawBytes) => this.recordDiskObservation(rawBytes),
+        onStartupCorruptQuarantined: () => {
+          this.startupCorruptQuarantined = true
         },
         isValid: () => this.unsaved.isCurrent(batch),
         onPublished: (persisted, meta) => {

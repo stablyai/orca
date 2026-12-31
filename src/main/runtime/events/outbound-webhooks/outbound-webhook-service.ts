@@ -159,7 +159,7 @@ export class OutboundWebhookService {
       return
     }
     const enabledIds = [...this.store.getCommittedSnapshot().values()]
-      .filter((record) => record.enabled && !record.revoked && !this.auth.isFenced(record.id))
+      .filter((record) => this.isActiveCandidate(record))
       .map((record) => record.id)
     await Promise.all(enabledIds.map((id) => this.unsealRecordIfNeeded(id)))
   }
@@ -241,35 +241,37 @@ export class OutboundWebhookService {
     await this.ensureStructureLoaded()
     this.store.assertReadable()
     const snapshot = this.store.getCommittedSnapshot()
-    // Active-only listing unseals only active candidates and releases its wait if one is deleted/disabled/revoked.
     if (includeDisabled) {
       await Promise.all([...snapshot.keys()].map((id) => this.unsealRecordIfNeeded(id)))
     } else {
       const activeIds = [...snapshot.values()]
-        .filter((record) => record.enabled && !record.revoked && !this.auth.isFenced(record.id))
+        .filter((record) => this.isActiveCandidate(record))
         .map((record) => record.id)
       await Promise.all(
         activeIds.map((id) => this.activeUnsealWaiters.wait(id, this.unsealRecordIfNeeded(id)))
       )
     }
-    const postUnseal = [...this.store.getCommittedSnapshot().values()]
-    const records = includeDisabled
-      ? postUnseal
-      : postUnseal.filter(
-          (record) =>
-            record.enabled &&
-            !record.revoked &&
-            !this.auth.isFenced(record.id) &&
-            record.url !== null &&
-            record.secret !== null
-        )
+    const selectLiveRecords = (): CommittedWebhookRecord[] =>
+      !includeDisabled && this.disposed
+        ? []
+        : [...this.store.getCommittedSnapshot().values()].filter(
+            (r) =>
+              includeDisabled || (this.isActiveCandidate(r) && r.url !== null && r.secret !== null)
+          )
     return this.auth.buildEffectiveViews({
-      records,
+      getRecords: selectLiveRecords,
       readDiagnostics: (record) => this.diagnostics.read(record),
       aclDegraded: this.store.isAclDegraded(),
       includeDisabled,
-      onRevoked: this.onAuthRevoked
+      onRevoked: this.onAuthRevoked,
+      waitForAuth: includeDisabled
+        ? undefined
+        : (pairedIds, auth) => this.activeUnsealWaiters.waitWhileAnyActive(pairedIds, auth)
     })
+  }
+
+  private isActiveCandidate(record: CommittedWebhookRecord): boolean {
+    return record.enabled && !record.revoked && !this.auth.isFenced(record.id)
   }
 
   async update(

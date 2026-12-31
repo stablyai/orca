@@ -85,16 +85,32 @@ export class OutboundWebhookRegistrationGate {
       args.input
     )
     const opKey = args.input.operationId ? `${callerKey}\0${args.input.operationId}` : null
-    if (opKey) {
-      const existingResult = await this.resolveExistingOperation(
-        args,
-        opKey,
+    // Lookup and reservation share one synchronous branch so two same-turn callers never pass an empty slot together.
+    while (opKey) {
+      const pending = this.inFlight.get(opKey)
+      if (pending) {
+        if (pending.fingerprint !== fingerprint) {
+          throw new OutboundWebhookError(
+            'idempotency_conflict',
+            'operationId is already in use with different parameters'
+          )
+        }
+        return { webhook: (await pending.promise).webhook }
+      }
+      const existing = findCommittedIdempotentRecord(
+        args.getSnapshot(),
         callerKey,
-        fingerprint,
+        args.input.operationId!,
         acceptedFingerprints
       )
-      if (existingResult) {
-        return existingResult
+      if (!existing) {
+        break
+      }
+      await args.refreshTarget(existing.id)
+      args.assertNotDisposed()
+      const latest = args.getSnapshot().get(existing.id)
+      if (latest) {
+        return { webhook: args.toView(latest) }
       }
     }
     if (args.getSnapshot().size >= MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS) {
@@ -114,43 +130,6 @@ export class OutboundWebhookRegistrationGate {
         this.inFlight.delete(opKey)
       }
     })
-  }
-
-  /** Re-checks in-flight and committed state after any await so deleted or replaced records never return ghosts. */
-  private async resolveExistingOperation(
-    args: RegistrationRunArgs,
-    opKey: string,
-    callerKey: string,
-    fingerprint: string,
-    acceptedFingerprints: ReadonlySet<string>
-  ): Promise<RegisterResult | null> {
-    while (true) {
-      const pending = this.inFlight.get(opKey)
-      if (pending) {
-        if (pending.fingerprint !== fingerprint) {
-          throw new OutboundWebhookError(
-            'idempotency_conflict',
-            'operationId is already in use with different parameters'
-          )
-        }
-        return { webhook: (await pending.promise).webhook }
-      }
-      const existing = findCommittedIdempotentRecord(
-        args.getSnapshot(),
-        callerKey,
-        args.input.operationId!,
-        acceptedFingerprints
-      )
-      if (!existing) {
-        return null
-      }
-      await args.refreshTarget(existing.id)
-      args.assertNotDisposed()
-      const latest = args.getSnapshot().get(existing.id)
-      if (latest) {
-        return { webhook: args.toView(latest) }
-      }
-    }
   }
 
   private async executePrepared(

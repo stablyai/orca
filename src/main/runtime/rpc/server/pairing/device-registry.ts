@@ -88,7 +88,7 @@ export class DeviceRegistry {
     if (!this.store.isReadable()) {
       return { statusFor: () => 'indeterminate' }
     }
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       const versionBefore = this.store.getObservationVersion()
       const disk = await readDeviceRegistryFileAsync(this.store.getPath())
       // Check intervening observations BEFORE adopting either valid or corrupt async results.

@@ -207,7 +207,7 @@ export class OutboundWebhookDeliveryEngine {
 
   /** Unified one-shot delivery for synthetic test events under one end-to-end deadline and cancellation handle. */
   async deliverTest(args: {
-    handle?: TestDeliveryHandle
+    handle: TestDeliveryHandle
     subscriptionId: string
     expectedGeneration: number
     eventId: string
@@ -218,28 +218,20 @@ export class OutboundWebhookDeliveryEngine {
     if (this.disposed) {
       return { ok: false, status: null, error: 'aborted', retryable: false }
     }
-    const ownedHandle = args.handle
-      ? null
-      : this.beginTest(args.subscriptionId, args.callerDeviceId)
-    const handle = args.handle ?? ownedHandle!
-    try {
-      if (handle.signal.aborted) {
-        return handle.abortResult()
-      }
-      return await this.executeAttempt({
-        subscriptionId: args.subscriptionId,
-        expectedGeneration: args.expectedGeneration,
-        eventId: args.eventId,
-        rawBody: args.rawBody,
-        allowManuallyDisabled: true,
-        callerDeviceId: args.callerDeviceId,
-        semaphore: this.testSemaphore,
-        externalSignal: handle.signal,
-        timeoutMs: args.timeoutMs
-      })
-    } finally {
-      ownedHandle?.release()
+    if (args.handle.signal.aborted) {
+      return args.handle.abortResult()
     }
+    return await this.executeAttempt({
+      subscriptionId: args.subscriptionId,
+      expectedGeneration: args.expectedGeneration,
+      eventId: args.eventId,
+      rawBody: args.rawBody,
+      allowManuallyDisabled: true,
+      callerDeviceId: args.callerDeviceId,
+      semaphore: this.testSemaphore,
+      externalSignal: args.handle.signal,
+      timeoutMs: args.timeoutMs
+    })
   }
 
   dispose(): void {

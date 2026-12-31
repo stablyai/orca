@@ -287,20 +287,43 @@ export class OutboundWebhookAuthGate {
   }
 
   async buildEffectiveViews(args: {
-    records: readonly CommittedWebhookRecord[]
+    getRecords: () => readonly CommittedWebhookRecord[]
     readDiagnostics: (record: CommittedWebhookRecord) => OutboundWebhookDiagnostics
     aclDegraded: boolean
     includeDisabled: boolean
     onRevoked: (generation: number) => void
+    waitForAuth?: (
+      pairedRecordIds: readonly string[],
+      authPromise: Promise<WebhookAuthSnapshotCheck>
+    ) => Promise<WebhookAuthSnapshotCheck | null>
   }): Promise<OutboundWebhookView[]> {
-    const hasPairedRecords = args.records.some((record) => record.createdByDeviceId !== null)
-    const authSnapshot = hasPairedRecords ? await this.provider.readFreshSnapshot() : null
+    let authSnapshot: WebhookAuthSnapshotCheck | null = null
+    while (authSnapshot === null) {
+      const pairedIds = args
+        .getRecords()
+        .filter((record) => record.createdByDeviceId !== null)
+        .map((record) => record.id)
+      if (pairedIds.length === 0) {
+        break
+      }
+      const authPromise = this.provider.readFreshSnapshot()
+      authSnapshot = args.waitForAuth
+        ? await args.waitForAuth(pairedIds, authPromise)
+        : await authPromise
+      if (args.includeDisabled) {
+        break
+      }
+    }
+    // Re-read live committed records after awaiting pairing so deleted or disabled entries never appear active.
+    const finalRecords = args.getRecords()
     let needsReconcile = false
-    const views = args.records.map((record) => {
+    const views = finalRecords.map((record) => {
       const authStatus =
-        record.createdByDeviceId && authSnapshot
-          ? authSnapshot.statusFor(record.createdByDeviceId)
-          : 'authorized'
+        record.createdByDeviceId === null
+          ? 'authorized'
+          : authSnapshot
+            ? authSnapshot.statusFor(record.createdByDeviceId)
+            : 'indeterminate'
       // Trigger at most one background reconcile per batch, and only for records not yet persisted revoked.
       if (authStatus === 'revoked' && !record.revoked) {
         needsReconcile = true

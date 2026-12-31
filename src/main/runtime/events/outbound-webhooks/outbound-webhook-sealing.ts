@@ -95,32 +95,69 @@ export async function unsealWebhookFieldAsync(
   }
 }
 
-/** Coordinates active-only waiters on shared unseal promises so stopping a subscription wakes them without interrupting shared work. */
+/** Coordinates active-only waiters across unseal and auth awaits so stopping subscriptions wakes them without interrupting shared work. */
 export class SubscriptionUnsealWaiters {
   private readonly waitersById = new Map<string, Set<() => void>>()
 
-  wait(id: string, unseal: Promise<void>): Promise<void> {
-    return new Promise<void>((resolve) => {
+  wait(id: string, work: Promise<void>): Promise<void> {
+    return this.waitWhileAnyActive([id], work).then(() => undefined)
+  }
+
+  /** Resolves with `work`'s result, or `null` immediately once every watched subscription ID has stopped. */
+  waitWhileAnyActive<T>(ids: readonly string[], work: Promise<T>): Promise<T | null> {
+    const remaining = new Set(ids)
+    if (remaining.size === 0) {
+      void work.catch(() => undefined)
+      return Promise.resolve(null)
+    }
+    return new Promise<T | null>((resolve, reject) => {
       let done = false
-      const finish = (): void => {
+      const perId = new Map<string, () => void>()
+      const cleanup = (): void => {
+        for (const [id, wake] of perId) {
+          const waiters = this.waitersById.get(id)
+          waiters?.delete(wake)
+          if (waiters && waiters.size === 0) {
+            this.waitersById.delete(id)
+          }
+        }
+        perId.clear()
+      }
+      const settle = (value: T | null): void => {
         if (done) {
           return
         }
         done = true
-        const waiters = this.waitersById.get(id)
-        waiters?.delete(finish)
-        if (waiters && waiters.size === 0) {
-          this.waitersById.delete(id)
+        cleanup()
+        resolve(value)
+      }
+      for (const id of remaining) {
+        const onStop = (): void => {
+          remaining.delete(id)
+          perId.delete(id)
+          if (remaining.size === 0) {
+            settle(null)
+          }
         }
-        resolve()
+        perId.set(id, onStop)
+        let waiters = this.waitersById.get(id)
+        if (!waiters) {
+          waiters = new Set()
+          this.waitersById.set(id, waiters)
+        }
+        waiters.add(onStop)
       }
-      let waiters = this.waitersById.get(id)
-      if (!waiters) {
-        waiters = new Set()
-        this.waitersById.set(id, waiters)
-      }
-      waiters.add(finish)
-      void unseal.then(finish, finish)
+      work.then(
+        (value) => settle(value),
+        (error) => {
+          if (done) {
+            return
+          }
+          done = true
+          cleanup()
+          reject(error)
+        }
+      )
     })
   }
 
