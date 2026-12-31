@@ -1,6 +1,7 @@
 // orca skills loads detection outside Electron; exclude integration-client dependencies.
 import { homedir } from 'node:os'
 import path from 'node:path'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   getTuiAgentDetectionProbeCommands,
   isDetectionUnsupportedInRuntime,
@@ -17,6 +18,7 @@ import type { TuiAgentDetectionRuntime } from '#shared/agent-launch/catalog/tui-
 import { extractExecutableToken } from '#shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
+import { resolveStepCodeCommand } from './step-code-executable'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -78,6 +80,9 @@ function overrideProbeCommands(
   const platform = runtime === 'wsl' ? 'linux' : process.platform
   const supported = commands.filter((command) => !isDetectionUnsupportedInRuntime(command, runtime))
   for (const id of new Set(supported.map((command) => command.id))) {
+    if (id === 'step') {
+      continue
+    }
     const token = overrideExecutableToken(overrides[id], platform)
     if (!token) {
       continue
@@ -103,7 +108,8 @@ export async function detectInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
 ): Promise<TuiAgent[]> {
-  const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
+  const wsl = getPreflightWslTarget(context)
+  const runtime = wsl ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
   const overrides = overrideProbeCommands(commands, options?.agentCmdOverrides, runtime)
@@ -135,6 +141,19 @@ export async function detectInstalledAgents(
     ) {
       detected.push(id)
     }
+  }
+  const step = options?.agentCmdOverrides?.step?.trim()
+  if ((detected.includes('step') || step) && commands.some(({ id }) => id === 'step')) {
+    // Inventory has no pane shell. A saved Windows path can use any supported quoting;
+    // the launch still verifies it only in the actual pane shell.
+    const shells: AgentStartupShell[] =
+      runtime === 'win32' ? (step ? ['powershell', 'cmd', 'posix'] : ['powershell']) : ['posix']
+    for (const shell of shells) {
+      if (await resolveStepCodeCommand(step || 'step', { shell, wsl })) {
+        return detected.includes('step') ? detected : [...detected, 'step']
+      }
+    }
+    return detected.filter((id) => id !== 'step')
   }
   return detected
 }
