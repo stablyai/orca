@@ -6,14 +6,7 @@ import { isTrustedBrowserRenderer } from '../../../ipc/browser/browser-renderer-
 import { buildEditableContextMenuTemplate } from '../../../window/editing/editable-context-menu'
 import { isAllowedPluginFrameNavigation } from './plugin-frame-request-policy'
 
-/** `did-attach-webview`: per-guest fences the session cannot express, plus Orca's own input. */
-export function installPluginFrameGuestPolicies(
-  guest: WebContents,
-  frameKey: string,
-  host: WebContents,
-  getKeybindings: () => KeybindingOverrides | undefined,
-  getFloatingWorkspaceShortcutsActive: () => boolean = () => false
-): void {
+export function restrictPluginFrameGuest(guest: WebContents, frameKey: string): void {
   // Proxies cannot carry WebRTC UDP; with the refusing proxy no candidate reaches anything.
   guest.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   guest.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -33,6 +26,17 @@ export function installPluginFrameGuestPolicies(
     event.preventDefault()
     callback('')
   })
+}
+
+/** `did-attach-webview`: per-guest fences the session cannot express, plus Orca's own input. */
+export function installPluginFrameGuestPolicies(
+  guest: WebContents,
+  frameKey: string,
+  host: WebContents,
+  getKeybindings: () => KeybindingOverrides | undefined,
+  getFloatingWorkspaceShortcutsActive: () => boolean = () => false
+): void {
+  restrictPluginFrameGuest(guest, frameKey)
   // Why the browser tab path: a focused guest swallows keys, so Orca's shortcuts must be forwarded
   // the same way. Editor save chords are not window shortcuts; they still ride editor.keydown.
   const stopShortcuts = setupGuestShortcutForwarding({

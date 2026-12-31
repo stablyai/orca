@@ -2,11 +2,11 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /**
- * `orca plugin shot --act`: input run against the live components panel before the capture, in
+ * `orca plugin shot --act`: input run on a components panel or an isolated HTML preview, in
  * the test kit's vocabulary: `press(query)`, `type(query, text, { replace, submit })`,
  * `select(query, value)`, `toggle(query)`, `slide(query, value)`, and the Table and Tree verbs
  * (`sort`, `selectRows`, `activateRow`, `loadMore`, `expand`, `collapse`, `selectItem`,
- * `activateItem`). Queries match as the kit's do, with plain strings.
+ * `activateItem`). HTML panels support only press on a visible button or tab.
  */
 
 export const PLUGIN_SHOT_MAX_ACTS = 20

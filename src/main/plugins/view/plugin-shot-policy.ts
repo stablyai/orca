@@ -1,3 +1,4 @@
+import type { PluginShotAct } from '#shared/plugins/view/plugin-shot-acts'
 import type { PluginViewColorScheme } from '#shared/plugins/view/plugin-view-protocol'
 
 export const PLUGIN_SHOT_VISIBLE_THEME_REASON =
@@ -28,16 +29,17 @@ export function isPluginShotWindowShown(window: {
 export const PLUGIN_SHOT_ACT_WINDOW_SHOWN_MESSAGE =
   "shot --act needs Orca's window hidden or minimized, so it never clicks under the user"
 
-/** `--act` drives a components panel, and only while nobody can be using the window. */
+/** Both components and HTML actions require a hidden or minimized owner. */
 export function pluginShotActRefusal(
   ui: 'components' | 'html',
-  windowShown: boolean
+  windowShown: boolean,
+  acts: readonly PluginShotAct[]
 ): { reason: string; message: string; nextSteps: string[] } | null {
-  if (ui !== 'components') {
+  if (ui === 'html' && acts.some((act) => !('press' in act))) {
     return {
       reason: 'act_unsupported',
-      message: 'shot --act drives components panels only; this panel is html.',
-      nextSteps: ['Drive an html panel from its own page script, then run shot without --act.']
+      message: 'shot --act only supports press on HTML panels.',
+      nextSteps: ['Use a press query for a visible button or tab.']
     }
   }
   return windowShown

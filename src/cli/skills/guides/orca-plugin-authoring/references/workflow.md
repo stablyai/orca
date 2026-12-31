@@ -56,8 +56,17 @@ re-checks changed commands and shortcuts), `ORCA plugin dev unload <dir>`.
   panel's atoms are put back, persisted ones included (`restored`; false if it reloaded
   meanwhile), but not what handlers changed elsewhere: a `plugin.request` that wrote worker
   storage stays written. It needs Orca's window hidden or minimized, so it never
-  clicks under the user, and refuses html panels. Acts are not a person's press: a Link's href
+  clicks under the user. Acts are not a person's press: a Link's href
   stays closed and `shell.openExternal` / `files.saveAs` are refused.
+- On HTML panels, use `--act '[{"press":{"role":"tab","text":"Details"}}]'` with Orca
+  hidden or minimized. Only `press` is supported. Match one visible, enabled button or tab by
+  exact `text`, `role`, `label` (aria-label), `testId` (data-testid) or `type` (tag name).
+  Form submit and reset buttons are refused. Set `type="button"` for a tab inside a form.
+  Orca runs the presses in a fresh offscreen copy of the panel, waits two paint frames
+  after each press and discards the copy after capture. The copy has temporary storage
+  and no `window.orca` bridge. Use it for controls that work with the HTML and its own
+  scripts. For panels that depend on worker data or existing state, open the desired
+  view and capture it without `--act`. HTML captures omit `restored`.
 - `ORCA plugin shot <dir> --scenario <name> [--panel <id>] [--theme] [--width] [--out]` shoots
   one scenario of the panel's `<entry>.check.ts` instead of the live panel: the CLI renders it
   as `plugin check` does (the panel and the worker against a stand-in host, so the scenario's
