@@ -29,7 +29,7 @@ import type { MainLayoutTabMoves } from '../../session-tabs/layout/main-layout-s
 import type { PendingMobileTerminalCreate } from '../../construction/runtime-session-state-types'
 import type { MobileTerminalCreateOptions } from './mobile-terminal-create-options'
 
-export type MobileTerminalCreateRunsHost = {
+type MobileTerminalCreateRunsHost = {
   getStore(): RuntimeStore | null
   getNotifier(): Pick<RuntimeNotifier, 'focusTerminal' | 'closeTerminal'> | null
   captureReadyGraphEpoch(): number

@@ -2,13 +2,13 @@ import { webContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import type { CdpTabState } from './cdp-tab-state'
 
-export type CdpQueuedCommand = {
+type CdpQueuedCommand = {
   execute: () => Promise<unknown>
   resolve: (value: unknown) => void
   reject: (reason: unknown) => void
 }
 
-export type CdpBridgeStateBindings = {
+type CdpBridgeStateBindings = {
   getActiveWebContentsId: () => number | null
   setActiveWebContentsId: (webContentsId: number | null) => void
   getRegisteredTabs: () => Map<string, number>

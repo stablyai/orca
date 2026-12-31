@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { providerDetailLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
@@ -16,7 +16,7 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import { codexAuthenticationFailure } from '../session-lifecycle/codex-authentication-failure'
 import { knownModelRequirements } from '../../../agent-cli-update/agent-cli-model-requirements'
 import { CodexUsageLimits } from '../catalog/codex-usage-limits'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   unhandledProviderFrameJournalItem,
   type UnhandledProviderFrameJournalItem

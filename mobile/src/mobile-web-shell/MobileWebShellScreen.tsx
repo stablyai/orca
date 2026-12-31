@@ -21,7 +21,8 @@ import { cancelledShellNavigationTarget } from './routing/cancelled-navigation-t
 import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
-import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
+import { keyboardMotionMs, useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
+import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
 import { useNativeHostFileVerbs } from '../platform/host-file-handoff/use-native-host-file-verbs'
 import { useSupportedVideoSave } from '../platform/file-sharing/native-file-share'
 import { useNativeImageActions } from '../platform/image-actions/native-image-actions'
@@ -69,6 +70,7 @@ import {
   usePublishedSafeAreaInsets
 } from './page-geometry/page-safe-area-insets'
 import { usePageFoldDivision, usePublishedFoldDivision } from './page-geometry/page-fold-division'
+import { usePageFontScale } from './page-geometry/page-font-scale'
 import { usePublishedShellKeyRail, useShellKeyRail } from './terminal-controls/use-shell-key-rail'
 import { hostProfileUnreadableLine, pageFaultSummary } from './diagnostics/shell-lifecycle-log'
 import { recordShellLifecycleLine } from './diagnostics/shell-lifecycle-line-recorder'
@@ -79,7 +81,7 @@ const UPDATE_NOTICE_MESSAGE: Record<MobileWebShellUpdateNotice, string> = {
     "Couldn't download the latest app from this host. Showing the last version that worked."
 }
 
-export type MobileWebShellScreenProps = {
+type MobileWebShellScreenProps = {
   hostId: string
   // Overlay callers draw waiting/exits; stay transparent until the page paints its drawer.
   onOverlayLoad?: (load: ShellOverlayLoad) => void
@@ -112,6 +114,7 @@ export function MobileWebShellScreen({
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   const t = useMobileTranslation()
+  const fontScale = usePageFontScale()
   const uiLocale = useMobileUiLocale()
   const insets = useSafeAreaInsets()
   const overlay = onOverlayLoad !== undefined
@@ -280,6 +283,7 @@ export function MobileWebShellScreen({
     foldDivision: pageFold.division,
     terminalKeyRail: keyRail.keys,
     colorScheme,
+    fontScale,
     uiLocale,
     pageRoutes,
     ...useSupportedVideoSave({ routeGrants, pageRouteGrants }),
@@ -293,8 +297,10 @@ export function MobileWebShellScreen({
     // Never throw from the page error boundary/native frame callback.
     onPageFault: (error, stacks) => {
       recordShellPageFault(hostId, error, stacks, state, pageRoutes, pageRoute.pathname)
-      openTarget.pageLost(false)
-      reportShellFailure('page-fault', false, pageFaultSummary(error))
+      if (!stacks.contained) {
+        openTarget.pageLost(false)
+        reportShellFailure('page-fault', false, pageFaultSummary(error))
+      }
     },
     // init already sees app writes in the map; refresh from persisted storage afterward on every ready, including document reloads.
     onPageReady: () => {
@@ -336,7 +342,8 @@ export function MobileWebShellScreen({
     // Reuse the app’s platform haptics mapping; device failures are already swallowed there.
     onHaptic: playPageHaptic,
     // The page has one history entry; only the native stack can handle Back.
-    onNavigateBack: backOrHome,
+    // A page under another screen may still be finishing something; only the one in front goes back.
+    onNavigateBack: () => (navigation.isFocused() ? backOrHome() : 'nothing-to-pop'),
     // The stream survives dropped frames; keep a count because diagnostics print only once per host.
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
@@ -347,7 +354,10 @@ export function MobileWebShellScreen({
 
   usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)
   const publishKeyboardInset = bridge.publishKeyboardInset
-  useEffect(() => publishKeyboardInset(keyboardInset), [publishKeyboardInset, keyboardInset])
+  useEffect(
+    () => publishKeyboardInset(keyboardInset, keyboardMotionMs()),
+    [publishKeyboardInset, keyboardInset]
+  )
   usePublishedFoldDivision(bridge.publishFoldDivision, pageFold.division)
   usePublishedShellKeyRail(keyRail.keys, bridge, keyRail.inputOwner, keyRail.toolbar)
 

@@ -5,11 +5,11 @@ import {
   BOT_CHAT_MENTION_PREFIX,
   botMentionLabel,
   botMentionAt
-} from '../../../../../src/shared/bots/turns/bot-mention-context'
-import { BOT_ADDRESS_PREFIX } from '../../../../../src/shared/bot-roster'
-import { isEscapedAt } from '../../../../../src/shared/markdown/markdown-plain-delimiters'
-import { SLACK_MENTION_HREF } from '../../../../../src/shared/connectors/slack-message-markup'
-import type { ChatPeople } from '../../../../../src/shared/connectors/slack-mention-tokens'
+} from '#shared/bots/turns/bot-mention-context'
+import { BOT_ADDRESS_PREFIX } from '#shared/bot-roster'
+import { isEscapedAt } from '#shared/markdown/markdown-plain-delimiters'
+import { SLACK_MENTION_HREF } from '#shared/connectors/slack-message-markup'
+import type { ChatPeople } from '#shared/connectors/slack-mention-tokens'
 
 /** The people the chat knows; with them, `<@U…>` tokens in its text draw as names. */
 export const MobileMarkdownSlackPeopleContext = createContext<ChatPeople | null>(null)

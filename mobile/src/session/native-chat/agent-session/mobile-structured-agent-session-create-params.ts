@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
   structuredAgentSessionCreateParams,
   type StructuredAgentSessionCreateParams,
@@ -16,7 +15,7 @@ export type CreateSource = {
 
 /** The create request: a new session id, its source and placement, and the chat's first prompt when given. */
 export function createParamsFor(
-  agent: TuiAgent,
+  agent: string,
   worktree: string,
   source: CreateSource,
   tabPlacement: StructuredAgentSessionCreateParams['tabPlacement'],

@@ -17,7 +17,7 @@ export function workerAgentNotInstalledMessage(agent: TuiAgent, computer: string
 }
 
 /** Null for a value that names no agent Orca launches. */
-export function workerAgentSignInMessage(agent: unknown, computer: string): string | null {
+function workerAgentSignInMessage(agent: unknown, computer: string): string | null {
   if (!isTuiAgent(agent)) {
     return null
   }

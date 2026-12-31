@@ -1,12 +1,12 @@
-import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import {
   codexModelRerouteText,
   readCodexModelReroute
-} from '../../../../shared/native-chat/transcript/notices/codex-model-reroute'
-import { CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
+} from '#shared/native-chat/transcript/notices/codex-model-reroute'
+import { CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND } from '#shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import {
   boundPayload,
   CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS,
@@ -17,11 +17,11 @@ import {
   codexGoalRowText,
   codexThreadGoalState
 } from '../../../codex/structured/journal/codex-goal-journal-rows'
-import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
+import { readCodexAutoReviewDenial } from '#shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { classifyProviderFrame } from './provider-frame-disposition'
-import { hookOutcomeRowBody } from '../../../../shared/agent-session/journal/agent-session-hook-outcome'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { hookOutcomeRowBody } from '#shared/agent-session/journal/agent-session-hook-outcome'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem

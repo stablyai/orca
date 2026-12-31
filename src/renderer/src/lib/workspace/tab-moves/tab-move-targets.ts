@@ -18,7 +18,7 @@ import type { Worktree } from '#shared/worktree/types'
 import { blockedFolderWorkspace } from './folder-workspace-taking-tabs'
 import { workspaceTabCanLeave } from './move-tab-to-workspace'
 
-export type TabMoveTarget = Worktree & { project?: string }
+type TabMoveTarget = Worktree & { project?: string }
 
 function* targetsFrom(
   state: AppState,

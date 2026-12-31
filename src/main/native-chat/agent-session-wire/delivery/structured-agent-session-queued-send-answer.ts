@@ -1,12 +1,12 @@
-import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionSendResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { CommandReceiptRead } from '../../agent-session-journal/writing/command-receipt-table'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   mailRejectionRetry,
   dispatchWasWithdrawn
-} from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { SqlJournalQueuedMessages } from '../../agent-session-journal/store/journal-sql-queued-messages'
 
 type SendAnswerJournal = {

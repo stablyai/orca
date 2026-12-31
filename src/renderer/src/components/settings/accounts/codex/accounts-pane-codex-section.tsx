@@ -2,17 +2,26 @@ import { AlertTriangle } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { OpenAIIcon } from '../../../status-bar/accounts/provider-icons'
-import { renderCodexSystemDefaultButton } from './accounts-pane-codex-system-default'
-import { AccountCardPlaceholder } from '../account-card'
+import {
+  CodexSignInAgain,
+  codexAccountProblem,
+  readCodexAccountSignIn
+} from './codex-sign-in-again'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import {
+  codexSystemDefaultHint,
+  codexSystemDefaultIsShown,
+  codexSystemDefaultSignIn,
+  renderCodexSystemDefaultButton
+} from './accounts-pane-codex-system-default'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
 import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
-import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
+import { getCodexAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
-import { systemDefaultLabel } from '../system-default-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 
@@ -55,32 +64,40 @@ function CodexAccounts({
   }
   const {
     accountRuntime,
-    accountRuntimeSentenceLabel,
     accountRuntimeUnavailable,
-    activeCodexAccountId,
-    activeCodexAuthWarning,
     codexAction,
     codexConfigSync,
     codexConfigSyncWarning,
-    isRemoteAccountScope,
     accountOwner,
-    systemCodexMissingSignIn,
     visibleCodexAccounts,
     wslCapabilitiesLoading
   } = model
-  const systemLabel = systemDefaultLabel(t)
-  const showSystem = match(
-    systemLabel,
-    model.systemCodexIdentity?.email,
-    model.systemCodexIdentity?.workspaceLabel
-  )
+  const systemLabel = cliLoginLabel('codex', t)
+  const accountInUse = visibleCodexAccounts.find(({ id }) => id === summary.accountId)
+  const signInAgain =
+    accountInUse && readCodexAccountSignIn(accountInUse, model).needsSignIn ? (
+      <CodexSignInAgain
+        account={accountInUse}
+        identity={joinAccountDetails([name, summary.current])}
+        problem={codexAccountProblem(accountInUse, true, t, intlLocale)}
+        model={model}
+      />
+    ) : (
+      codexSystemDefaultSignIn(model, t)
+    )
+  const showSystem =
+    codexSystemDefaultIsShown(model) &&
+    match(systemLabel, model.systemCodexIdentity?.email, model.systemCodexIdentity?.workspaceLabel)
   return (
     <AccountProvider
       id="accounts-codex"
       name={name}
       count={summary.count}
       current={summary.current}
-      limits={summary.limits}
+      currentHint={summary.systemActive ? codexSystemDefaultHint(model, t) : undefined}
+      limits={signInAgain ? null : summary.limits}
+      signInAgain={signInAgain}
+      shortSignIn={model.systemCodexMissingSignIn}
       matches={showSystem}
       matchedCount={
         query
@@ -101,29 +118,6 @@ function CodexAccounts({
         )}
         className="@container"
       >
-        {activeCodexAuthWarning ? (
-          <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-            <span>
-              {systemCodexMissingSignIn
-                ? t(
-                    'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
-                    'No Codex sign-in was found for {{value0}}.',
-                    { value0: accountRuntimeSentenceLabel }
-                  )
-                : activeCodexAccountId
-                  ? t(
-                      'auto.components.settings.AccountsPane.75ca9b718e',
-                      'Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.'
-                    )
-                  : t(
-                      'auto.components.settings.AccountsPane.e4a28e8894',
-                      'Sign in to Codex again on {{value0}} before starting new sessions.',
-                      { value0: accountRuntimeSentenceLabel }
-                    )}
-            </span>
-          </div>
-        ) : null}
         {codexConfigSyncWarning ? (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -170,21 +164,6 @@ function CodexAccounts({
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
               getSearchText={searchText}
-              emptyState={
-                <AccountCardPlaceholder>
-                  {isRemoteAccountScope
-                    ? t(
-                        'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
-                        '{{value0}} uses its default Codex login. Add accounts on that server.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.b4c9450319',
-                        '{{value0}} uses its default Codex login until you add an account here.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-                </AccountCardPlaceholder>
-              }
               renderAccount={(account, handle) =>
                 renderCodexAccountRow(account, model, t, intlLocale, handle)
               }

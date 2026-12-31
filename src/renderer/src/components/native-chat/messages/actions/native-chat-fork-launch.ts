@@ -27,7 +27,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type NativeChatForkRequest = {
+type NativeChatForkRequest = {
   agent: TuiAgent
   worktreeId: string
   target: RuntimeClientTarget
@@ -67,7 +67,7 @@ function executionHostIdFor(target: RuntimeClientTarget): ExecutionHostId {
 export type NativeChatSideChatRequest = { question?: string }
 
 /** Whether a side question reached the fork; `unconfirmed` may have. */
-export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
+type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
 
 /** The chat a fork opened (or may have opened), and, for a side question, whether it went out. */
 export type NativeChatForkOutcome = {
