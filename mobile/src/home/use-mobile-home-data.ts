@@ -89,6 +89,10 @@ function normalizedActivityHostFilter(
   return hostFilter != null && hosts.some((host) => host.id === hostFilter) ? hostFilter : null
 }
 
+function activityFilterScopeKey(hostFilter: string | null, botFilter: readonly string[]): string {
+  return JSON.stringify([hostFilter, [...botFilter].sort()])
+}
+
 const EMPTY_ACTIVITY_BOT_SELECTION: readonly string[] = []
 
 function usePruneActivityBotFilter(input: {
@@ -404,24 +408,40 @@ export function useMobileHomeData(options?: {
     [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
   )
   const activityFilters = options?.activityFilters
+  const activityHostFilter = normalizedActivityHostFilter(activityFilters?.hostFilter, sortedHosts)
+  const activityBotFilter = activityFilters?.botFilter ?? EMPTY_ACTIVITY_BOT_SELECTION
+  const activityFilterScope = activityFilterScopeKey(activityHostFilter, activityBotFilter)
   const activityNeedsYou = useActivityNeedsYou({
     agents: agentsNeedingYou,
     botRows: askingBots,
     clients: allClients,
     subscribed: homeFocused,
     now,
-    filters: activityFilters
-      ? {
-          hostFilter: normalizedActivityHostFilter(activityFilters.hostFilter, sortedHosts),
-          botFilter: activityFilters.botFilter
-        }
-      : undefined
+    filters: { hostFilter: activityHostFilter, botFilter: activityBotFilter }
   })
   const watching = useAppInForeground(homeFocused)
   const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
   const liveBotsList = useMemo(
-    () => ({ bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou }),
-    [bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou]
+    () => ({
+      bots,
+      asks,
+      askingBotIds,
+      unfetchedItemsByBot,
+      now,
+      botAsks,
+      activityNeedsYou,
+      activityFilterScope
+    }),
+    [
+      bots,
+      asks,
+      askingBotIds,
+      unfetchedItemsByBot,
+      now,
+      botAsks,
+      activityNeedsYou,
+      activityFilterScope
+    ]
   )
   const settledBotsList = useSettledBotsList({
     current: liveBotsList,
@@ -430,11 +450,17 @@ export function useMobileHomeData(options?: {
     loading: needsYou.loading,
     watching
   })
+  const shownActivityNeedsYou =
+    settledBotsList === null
+      ? 0
+      : settledBotsList.activityFilterScope === activityFilterScope
+        ? settledBotsList.activityNeedsYou
+        : activityNeedsYou
 
   return {
     ...connections,
     hostStates,
-    activityNeedsYou: settledBotsList?.activityNeedsYou ?? 0,
+    activityNeedsYou: shownActivityNeedsYou,
     needsYou,
     /** The Bots tab's badge: the asks its Needs you lists. */
     botAsks: settledBotsList?.botAsks ?? 0,
