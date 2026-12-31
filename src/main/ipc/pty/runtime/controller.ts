@@ -1,3 +1,5 @@
+import { isHostShuttingDown, onHostShutdown } from '../../../host/host-shutdown-state'
+import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { adoptMaterializedRuntimePtySpawn } from './spawn-early'
 import { createRuntimePtySpawnState } from './spawn-state'
 import {
@@ -184,7 +186,20 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
     getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
     awaitLocalPtyProviderStartup: async () => {
-      await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+      const startup = deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+      if (startup) {
+        // Quit drains deletions before the final save, so it must also release their startup wait.
+        const shutdown = Promise.withResolvers<void>()
+        const unsubscribe = onHostShutdown(shutdown.resolve)
+        try {
+          await Promise.race([startup, shutdown.promise])
+        } finally {
+          unsubscribe()
+        }
+      }
+      if (isHostShuttingDown()) {
+        throw new LocalPtyHostShuttingDownError()
+      }
     },
     listProcesses: (hostId, opts) => listProcessesFromRuntimeController(deps, hostId, opts),
     listLocalProcessesForExitProof: () => listLocalProcessesForExitProofFromRuntimeController(deps),
