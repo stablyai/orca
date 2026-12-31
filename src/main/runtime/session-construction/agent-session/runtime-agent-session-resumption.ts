@@ -183,10 +183,21 @@ export class RuntimeAgentSessionResumption {
             resolveLocalLaunchRuntime({ launchRuntime }, workspace, store).wsl?.distro ?? null
           )
         : undefined
+    const { recordedSessionFolder } =
+      await import('../../../ai-vault/scope/recorded-session-folder')
     const startup = buildAgentResumeStartupPlan(
       resolveWslHostAgentResumeInputs({
         agent: request.agent,
-        providerSession: identity.providerSession,
+        // The folder is this host's own record; one sent by a client is never run in.
+        providerSession: {
+          ...identity.providerSession,
+          cwd: await recordedSessionFolder(
+            request.agent,
+            identity.providerSession.id,
+            workspace.path
+          )
+        },
+        launchCwd: workspace.path,
         cmdOverrides: {
           ...settings.agentCmdOverrides,
           ...(installedCommand ? { [request.agent]: installedCommand } : {})
