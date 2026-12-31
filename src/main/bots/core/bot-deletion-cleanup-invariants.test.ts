@@ -256,7 +256,7 @@ describe('bot deletion & group cleanup invariants', () => {
     expect(createdDir && existsSync(createdDir)).toBe(false)
   })
 
-  it('takes away only the real folder of this bot that nothing else uses', async () => {
+  it('takes away only the real folder of this bot that holds no project or workspace', async () => {
     const userData = mkTemp('orca-bot-folder-')
     setAppEnvironment(stub({ getPath: () => userData }))
     initDataPath()
@@ -265,35 +265,39 @@ describe('bot deletion & group cleanup invariants', () => {
     for (const [dir, id] of [
       [join(root, 'mine'), 'bot-1'],
       [join(root, 'taken'), 'bot-2'],
-      [join(root, 'used'), 'bot-1'],
+      [join(root, 'project', 'tool'), 'bot-1'],
+      [join(root, 'worktree', 'tree'), 'bot-1'],
       [elsewhere, 'bot-1']
     ]) {
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'bot.json'), JSON.stringify({ id }))
     }
+    for (const dir of ['project', 'worktree']) {
+      writeFileSync(join(root, dir, 'bot.json'), JSON.stringify({ id: 'bot-1' }))
+    }
     mkdirSync(join(root, 'unnamed'))
     symlinkSync(elsewhere, join(root, 'linked'), 'junction')
+    // A project registered by a path outside that leads into the home.
+    symlinkSync(join(root, 'project', 'tool'), join(userData, 'alias'), 'junction')
     const runtime = stub<OrcaRuntimeService>({
       parts: {
         window: { headlessServer: true },
-        bots: { servedOrcaProfileId: null },
         host: {
           requireStore: () => ({
-            getRepos: () => [{ path: join(root, 'used', 'tool') }],
-            getFolderWorkspaces: () => [{ id: 'fw-1', folderPath: join(root, 'mine') }]
+            getRepos: () => [{ path: join(userData, 'alias') }],
+            getFolderWorkspaces: () => [{ id: 'fw-1', folderPath: join(root, 'mine') }],
+            getAllWorktreeMetaForHost: () => ({
+              [`repo::${join(root, 'worktree', 'tree')}`]: {}
+            })
           })
         }
       }
     })
-    const planned = async (folder: string) => {
-      const plan = await planBotFolder(
-        runtime,
-        stub<Bot>({ id: 'bot-1', folder, folderWorkspaceId: 'fw-1' })
-      )
-      return plan.why ?? plan.result
-    }
-    expect(await planned('mine')).toBe('erased')
-    expect(await planned('used')).toBe('in-use')
+    const planned = (folder: string) =>
+      planBotFolder(runtime, stub<Bot>({ id: 'bot-1', folder, folderWorkspaceId: 'fw-1' }))
+    expect(await planned('mine')).toBe('no-trash')
+    expect(await planned('project')).toBe('in-use')
+    expect(await planned('worktree')).toBe('in-use')
     for (const folder of ['taken', 'unnamed', 'linked', '../elsewhere', '.']) {
       expect(await planned(folder), folder).toBe('not-its-own')
     }

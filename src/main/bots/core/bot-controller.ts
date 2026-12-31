@@ -383,6 +383,16 @@ export class BotController {
     return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
   }
 
+  /** For a delete: in the record only and on the disk, as its folder may be another bot's or gone. */
+  setDeleting(botId: string, state: Pick<Bot, 'paused' | 'deleting'>): Promise<void> {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      store.saveBot({ ...requireStoredBot(store, botId), ...state, updatedAt: Date.now() })
+      this.deps.notifyBotsWritten(false)
+      await persistBotStore(store)
+    })
+  }
+
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
   endFirstRun(botId: string): Promise<void> {
     return this.serialize(async () => {

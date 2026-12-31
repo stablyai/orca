@@ -38,27 +38,18 @@ function resolveProfileStatePaths(userDataPath?: string): ProfileStatePaths {
   }
 }
 
-const standardDataFolders = (paths: ProfileStatePaths): string[] => [
-  join(paths.appData, 'orca'),
-  join(paths.appData, 'orca-dev'),
-  join(paths.home, '.orca'),
-  ...(paths.xdgDataHome ? [join(paths.xdgDataHome, 'Orca')] : [])
-]
-
-/** Every data folder whose Orca keeps its bots in the same place as this one, this one included. */
-export function dataFoldersSharingState(paths = resolveProfileStatePaths()): string[] {
-  return profileStateRoot(paths) === paths.userData
-    ? [paths.userData]
-    : [...new Set([paths.userData, ...standardDataFolders(paths)])]
-}
-
 /** `~/.orca` for every profile a real setup runs on (desktop, shared dev, orcad's defaults,
  *  shared-home servers), `<userData>` for any other data folder so isolated runs stay self-contained. */
 export function profileStateRoot(paths: ProfileStatePaths = resolveProfileStatePaths()): string {
   // Case-folded: app.setName can recase a default profile's path on case-insensitive disks.
   const comparable = (path: string) => normalizeRuntimePathForComparison(path).toLowerCase()
   const userData = comparable(paths.userData)
-  const standardProfiles = standardDataFolders(paths).map(comparable)
+  const standardProfiles = [
+    join(paths.appData, 'orca'),
+    join(paths.appData, 'orca-dev'),
+    join(paths.home, '.orca'),
+    ...(paths.xdgDataHome ? [join(paths.xdgDataHome, 'Orca')] : [])
+  ].map(comparable)
   const machineDataRoot =
     comparable(dirname(paths.userData)) === comparable(paths.home) &&
     MACHINE_DATA_ROOT.test(basename(userData))

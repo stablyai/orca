@@ -1,3 +1,4 @@
+import { BotDeletePlanSchema } from '../bots/deletion/bot-delete-plan'
 import { BotWorkChoicesEditSchema } from '../bots/settings/bot-work-choices'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
@@ -285,9 +286,9 @@ export const BotDelete = lazyZodSchema(() =>
     botId: requiredString('Missing bot id'),
     /** The home folder, soul and memory included, is kept unless this is set. */
     deleteFolder: OptionalBoolean,
-    /** Its chats go for good and its folder to the Trash, as `bots.deletePlan` said; older hosts
-     *  have no plan and ignore this. */
-    everything: OptionalBoolean
+    /** The `bots.deletePlan` answer the person confirmed: its chats and folder go too, unless what would
+     *  happen has changed. Older hosts have no plan and ignore this. */
+    confirmed: BotDeletePlanSchema.optional()
   })
 )
 

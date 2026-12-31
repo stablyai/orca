@@ -40,7 +40,6 @@ import type { PaneAgents } from './status/pane-agents-contract'
 export type RuntimeBots = {
   readonly imessageHost: IMessageHost | null
   readonly records: BotController
-  readonly servedOrcaProfileId: string | null
   readonly botSessions: BotSessionHooks
   /** Each bot's looks and Up next, on this host. */
   readonly lookAround: BotLookAroundStore

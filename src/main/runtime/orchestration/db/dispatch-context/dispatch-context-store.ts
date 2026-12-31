@@ -264,4 +264,19 @@ export class DispatchStore extends OrchestrationStore {
   ): CreatedDispatch[] {
     return listDispatchesCreatedByAny(this.orchestration, creators, recentLimit)
   }
+
+  /** Whether a worker none of these chats started has work open in this workspace. */
+  hasForeignWorkerIn(workspaceId: string, orcaSessionIds: readonly string[]): boolean {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM dispatch_contexts dc JOIN worker_dispatches wd ON wd.dispatch_id = dc.id
+            WHERE dc.status IN ('pending', 'dispatched') AND wd.worktree_id = ?
+              AND (dc.creator_orca_session_id IS NULL
+                OR dc.creator_orca_session_id NOT IN (SELECT value FROM json_each(?)))
+            LIMIT 1`
+        )
+        .get(workspaceId, JSON.stringify(orcaSessionIds)) !== undefined
+    )
+  }
 }

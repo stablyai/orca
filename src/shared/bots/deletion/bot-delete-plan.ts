@@ -1,26 +1,19 @@
-/** What deleting a bot does on its computer, read before the person is asked. */
+import * as z from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
-/** `trash`, `recycle-bin`: moved there. `erased`: this host has none. `stays`: not only this bot's folder.
- *  `gone`: moved or deleted by hand earlier. */
-export type BotDeleteFolder = {
-  path: string
-  result: 'trash' | 'recycle-bin' | 'erased' | 'stays' | 'gone'
-  /** For `stays`: another Orca on the computer has the bot too, a project or workspace uses the
-   *  folder, or it can't be shown to be this bot's. */
-  why?: 'other-orca' | 'in-use' | 'not-its-own'
-}
+/** What deleting a bot does on its computer: read before the person is asked, and sent back as confirmed. */
+export const BotDeletePlanSchema = lazyZodSchema(() =>
+  z.object({
+    /** Others it is shared with lose their chats with it too. */
+    shared: z.boolean(),
+    /** `gone`: moved or deleted by hand earlier. The last three stay where they are: this computer has no
+     *  Trash, a project or workspace is inside, or it can't be shown to be this bot's. */
+    folder: z.enum(['trash', 'recycle-bin', 'gone', 'no-trash', 'in-use', 'not-its-own']),
+    /** Agents that keep their own copy of these chats. */
+    agentsKeepingCopies: z.array(z.string())
+  })
+)
+export type BotDeletePlan = z.infer<typeof BotDeletePlanSchema>
 
-export type BotDeletePlan = {
-  /** People besides the owner whose chats with the bot go too. */
-  people: number
-  folder: BotDeleteFolder
-  /** Agents whose own copy of these chats Orca can't delete. */
-  agentsKeepingCopies: string[]
-}
-
-export type BotDeleted = {
-  deleted: boolean
-  folder?: BotDeleteFolder
-  /** Agents that still hold a copy: `agentsKeepingCopies`, or one still open somewhere. */
-  copiesLeft?: string[]
-}
+/** `changed`: not what was confirmed any more, so nothing was deleted and the person is asked again. */
+export type BotDeleted = { deleted: boolean; changed?: BotDeletePlan }
