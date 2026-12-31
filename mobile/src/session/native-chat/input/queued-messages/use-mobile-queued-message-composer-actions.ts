@@ -9,7 +9,7 @@ export function queuedAlreadySentMessage(inComposer: boolean): string {
       )
     : translate('chat.queuedMessages.alreadySent', 'This message was already sent.')
 }
-import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
 

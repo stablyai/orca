@@ -57,7 +57,7 @@ function armsDshBriefRetry(options: RuntimeAgentPromptWriteOptions): boolean {
   return options.inputKind === 'orchestration' && options.onHeldPromptRetry !== undefined
 }
 
-export type HeldAgentPromptRetriesHost = {
+type HeldAgentPromptRetriesHost = {
   getPtyAgent(ptyId: string): TerminalAgent | null
   getActivity(handle: string, ptyId: string): AgentPromptActivity
   isEarlierPromptTurn(

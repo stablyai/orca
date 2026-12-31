@@ -32,10 +32,10 @@ import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-c
 import { agentHookServer } from '../../../../../agent-hooks/server/agent-hook-server'
 
 /** `address` is the named session's own spelling; the mailbox mail lands in is its identity address. */
-export type SessionRecipient = { sessionId: OrcaSessionId; address: OrcaSessionAddress }
+type SessionRecipient = { sessionId: OrcaSessionId; address: OrcaSessionAddress }
 
 /** Why a known chat takes no mail, as a picker words it: closed, run elsewhere, or not checkable. */
-export type SessionRecipientUnreachable = 'ended' | 'other-host' | 'unverifiable'
+type SessionRecipientUnreachable = 'ended' | 'other-host' | 'unverifiable'
 
 export type SessionRecipientRefusal = {
   code: (typeof CODES)[keyof typeof CODES]

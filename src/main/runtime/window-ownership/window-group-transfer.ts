@@ -37,7 +37,7 @@ import { groupOfTab, ownerOfTab } from './window-group-ownership'
 import { joinGroup, moveIntoTabWindow } from './window-group-join'
 import { moveBack } from './window-group-release'
 
-export type TabsMoveParams = {
+type TabsMoveParams = {
   readonly hostId: ExecutionHostId
   readonly workspaceKey: string
   readonly tabIds: readonly string[]

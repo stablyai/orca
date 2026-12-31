@@ -23,7 +23,7 @@ function nextMountedTerminalHandles(
   return unchanged ? previous : next
 }
 
-// Lives with the terminal frame, so a frame mounted again starts with only its visible panes.
+// Lives with the session, so a terminal comes back as it was left after a file, note or browser tab.
 export function MountedTerminalPanes<T extends { handle: string }>({
   terminals,
   visibleHandles,

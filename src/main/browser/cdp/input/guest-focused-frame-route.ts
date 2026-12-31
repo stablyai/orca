@@ -12,7 +12,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Cross-site frames need their own CDP session; widget input only reaches the guest renderer.
 
-export type FocusedFrameRoute =
+type FocusedFrameRoute =
   // The renderer still validates the editable target when committing text.
   | { kind: 'widget'; hasFocusedLocalFrame: boolean; contextId?: number }
   | { kind: 'session'; sessionId: string }

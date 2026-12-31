@@ -16,9 +16,10 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0
   },
-  // Over the dock, which has a layer of its own.
+  // Over the dock, which has a layer of its own, and over what a chat shows behind the header.
   pendingTabPage: {
     ...StyleSheet.absoluteFill,
+    top: '-100%',
     zIndex: 30,
     backgroundColor: colors.chatCanvas
   },
@@ -42,6 +43,7 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
     position: 'relative',
     overflow: 'hidden'
   },
+  terminalFrameCovered: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   terminalPane: {
     ...StyleSheet.absoluteFill
   },

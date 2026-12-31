@@ -32,14 +32,14 @@ export type PendingAdditionItem = {
   workspace: WorkspaceLayout
 }
 
-export type PlannedReplacedShare = {
+type PlannedReplacedShare = {
   key: string
   slot: number
   oldShare: WorkspaceSurfaces
   newShare: WorkspaceSurfaces
 }
 
-export type PlannedOwnedAddition = {
+type PlannedOwnedAddition = {
   key: string
   partitionIndex: number
   workspace: WorkspaceLayout

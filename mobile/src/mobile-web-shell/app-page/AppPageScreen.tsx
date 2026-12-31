@@ -18,7 +18,10 @@ import { pageFaultLine } from '../diagnostics/shell-lifecycle-log'
 import { createBridgeHost } from '../host-bridge/bridge-host'
 import { playPageHaptic } from '../native-capabilities/page-haptics'
 import { usePageFoldDivision } from '../page-geometry/page-fold-division'
+import { usePageFontScale } from '../page-geometry/page-font-scale'
+import { repeatsLastPush } from '../../navigation/repeated-push'
 import { cancelledShellNavigationTarget } from '../routing/cancelled-navigation-target'
+import { notePageTap } from '../routing/note-page-tap'
 import { useShellPageBack } from '../routing/use-shell-page-back'
 import type { AppPageGeneration } from './app-page-generation'
 import { createComputerBridges } from './computer-bridges'
@@ -92,6 +95,7 @@ export function AppPageScreen({
   const navigation = useNavigation()
   const connections = useRpcClientContext()
   const colorScheme = useMobileColorScheme()
+  const fontScale = usePageFontScale()
   const uiLocale = useMobileUiLocale()
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
   const fold = usePageFoldDivision(generation.routeGrants)
@@ -118,6 +122,7 @@ export function AppPageScreen({
     keyboardInset,
     fold,
     colorScheme,
+    fontScale,
     uiLocale,
     serveNativeVerb,
     waiting,
@@ -175,6 +180,7 @@ export function AppPageScreen({
       pageGeometry: now.fold.geometry,
       foldDivision: now.fold.division,
       colorScheme: now.colorScheme,
+      fontScale: now.fontScale,
       uiLocale: now.uiLocale,
       readAppFacts: () => latestRef.current.facts,
       readClientIdentity: () => null,
@@ -184,7 +190,12 @@ export function AppPageScreen({
       onNavigate: (href, replace) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge has parsed it as a rooted path.
         const target = href as Href
-        void (replace ? router.replace(target) : router.push(target))
+        notePageTap()
+        if (replace) {
+          router.replace(target)
+        } else if (!repeatsLastPush(href)) {
+          router.push(target)
+        }
       },
       onNavigateBack: () => {
         if (!router.canGoBack()) {
@@ -236,8 +247,8 @@ export function AppPageScreen({
     facts,
     refreshStorage: storage.refresh,
     colorScheme,
+    fontScale,
     uiLocale,
-    keyboardInset,
     fold,
     route: { pathname, params: params ?? {} }
   })

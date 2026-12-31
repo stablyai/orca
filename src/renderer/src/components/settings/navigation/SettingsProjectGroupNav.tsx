@@ -13,11 +13,8 @@ import { useAppStore } from '@/store'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { getSettingsProjectNameSuffixes } from './settings-checkout-list'
 import type { SettingsProjectHostSelection } from './settings-project-list'
-import {
-  selectSettingsCheckoutHostLabel,
-  SettingsProjectNavRow,
-  type SettingsProjectNavSection
-} from './SettingsProjectNavRow'
+import { selectSettingsCheckoutHostLabel } from './SettingsCheckoutHostCounts'
+import { SettingsProjectNavRow, type SettingsProjectNavSection } from './SettingsProjectNavRow'
 import {
   buildSettingsProjectGroupAncestors,
   getSettingsProjectNavPaddingStart,

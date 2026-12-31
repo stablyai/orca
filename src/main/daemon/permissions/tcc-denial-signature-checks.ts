@@ -7,7 +7,7 @@ const CODESIGN = '/usr/bin/codesign'
 const CODESIGN_TIMEOUT_MS = 5_000
 const CODESIGN_MAX_OUTPUT_BYTES = 64 * 1024
 
-export type HelperSignatureChecks = {
+type HelperSignatureChecks = {
   live: SignatureCheck
   diskCopy: SignatureCheck
 }
@@ -15,7 +15,7 @@ export type HelperSignatureChecks = {
 type CodesignRun = { code: number | null; timedOut: boolean; output: string } | null
 
 /** `…/X.app/Contents/MacOS/x` → `…/X.app`; null when the path is not inside a bundle. */
-export function bundlePathOf(executablePath: string | null): string | null {
+function bundlePathOf(executablePath: string | null): string | null {
   if (!executablePath) {
     return null
   }
@@ -24,7 +24,7 @@ export function bundlePathOf(executablePath: string | null): string | null {
 }
 
 /** codesign exits 1 on a failed verify and 3 on an unmet requirement; a vanished pid proves nothing. */
-export function classifyCodesignVerify(run: CodesignRun): SignatureCheck {
+function classifyCodesignVerify(run: CodesignRun): SignatureCheck {
   if (
     !run ||
     run.timedOut ||
@@ -38,7 +38,7 @@ export function classifyCodesignVerify(run: CodesignRun): SignatureCheck {
   return run.code === 1 || run.code === 3 ? 'fail' : 'error'
 }
 
-export function designatedRequirementOf(run: CodesignRun): string | null {
+function designatedRequirementOf(run: CodesignRun): string | null {
   if (!run || run.timedOut || run.code !== 0) {
     return null
   }

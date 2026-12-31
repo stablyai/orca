@@ -37,7 +37,7 @@ import {
   BRIDGE_CHAT_DISMISS_ZONE_NOTIFY,
   type BridgeChatDismissZone
 } from '../page-geometry/bridge-chat-dismiss-zone'
-import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
+import type { ConnectorLinkSource } from '#shared/connectors/connector-return-link-url'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
 import { pageFaultStacks } from '../protocol/bridge-page-fault-stacks'
 import {

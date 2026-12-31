@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import {
   ChevronDown,
-  ChevronUp,
   Minus,
   Pencil,
   Plus,
@@ -37,6 +36,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botMemoryHistory, botMemoryUndo } from './bot-memory-operations'
 import type { MemoryActions } from './MobileBotMemory'
+import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -81,7 +81,6 @@ function HistoryRow(props: {
     hour: 'numeric',
     minute: '2-digit'
   }).format(row.at)
-  const Chevron = props.open ? ChevronUp : ChevronDown
   // The desktop's tidy-up line explains Undo; on a phone row the name is enough.
   const author =
     row.by.kind === 'tidy-up' && row.undoable
@@ -99,7 +98,11 @@ function HistoryRow(props: {
         wrapTitle
         subtitle={`${author} · ${time}`}
         subtitleLines={2}
-        accessory={<Chevron size={16} color={colors.textMuted} strokeWidth={2.2} />}
+        accessory={
+          <DisclosureChevron expanded={props.open} collapsedDeg={0} expandedDeg={180}>
+            <ChevronDown size={16} color={colors.textMuted} strokeWidth={2.2} />
+          </DisclosureChevron>
+        }
         onPress={props.onToggle}
       />
       {props.open ? (

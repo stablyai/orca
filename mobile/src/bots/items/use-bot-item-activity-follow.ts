@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { foldHoldMs } from '../../components/list/section-fold'
 import {
@@ -28,10 +28,18 @@ function centringStep(centring: CentringScroll, y: number, max: number) {
   return (y - centring.at) * toward < 0 || (y - target) * toward > 0 ? 'reader' : 'moving'
 }
 
-/** Desktop's item follow: opens at the end of the activity, follows it there, holds a place scrolled up. */
-export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boolean }) {
+/** Desktop's item follow: opens at the end of the activity, follows it there, holds a place scrolled up.
+ *  `fromTop`: it opens on the item itself instead, and follows once the reader goes down. */
+export function useBotItemActivityFollow(args: {
+  scopeKey: string
+  hasItems: boolean
+  fromTop: boolean
+}) {
   const { scopeKey } = args
   const tail = useMobileNativeChatTailFollow(args)
+  const openAt = useRef(args.fromTop ? tail.releaseFollow : tail.pinToTail)
+  // Before paint, so a page that is whole as it opens never shows its top first.
+  useLayoutEffect(() => openAt.current(), [])
   const scroll = useRef<BotItemActivityScrollView | null>(null)
   const offset = useRef(0)
   const viewHeight = useRef(0)

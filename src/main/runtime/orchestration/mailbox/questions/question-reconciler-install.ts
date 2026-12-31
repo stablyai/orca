@@ -9,9 +9,10 @@ import {
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
 import type { QuestionPartyReads } from './question-party-facts'
 import {
-  chatAwaitsPerson,
+  chatMayAnswerAfterPerson,
   chatTurnRunning,
-  type ChatStateReader
+  type ChatStateReader,
+  type ObservedChatStateReader
 } from '../../../../native-chat/agent-session-wire/observations/chat-turn-running'
 
 export type QuestionReconcilerInstall = Omit<
@@ -36,8 +37,15 @@ export function installQuestionReconciler(
   install: QuestionReconcilerInstall
 ): { reconciler: QuestionReconciler; stop: () => void } {
   const terminalParty = (handle: string | null) => (handle ? `terminal:${handle}` : null)
-  let readChat: ChatStateReader | null = null
-  const readChatNow: ChatStateReader = async (sessionId) => (await readChat?.(sessionId)) ?? null
+  let readChat: ObservedChatStateReader | null = null
+  const readChatNow: ChatStateReader = async (sessionId) => {
+    const state = (await readChat?.(sessionId)) ?? null
+    if (state !== 'overtaken') {
+      return state
+    }
+    reconciler.chatReadOvertaken(sessionId)
+    return null
+  }
   const reconciler = new QuestionReconciler(db, {
     ...install,
     notices: (taker, messageIds) => install.notices(taker, messageIds, readChatNow),
@@ -49,7 +57,14 @@ export function installQuestionReconciler(
         if (!state) {
           return null
         }
-        return chatAwaitsPerson(state) ? 'awaits-person' : chatTurnRunning(state)
+        if (chatMayAnswerAfterPerson(state)) {
+          return 'awaits-person'
+        }
+        if (chatTurnRunning(state)) {
+          return true
+        }
+        const last = state.latestRequest
+        return last?.turnState === 'completed' && last.outcome === 'success' ? false : null
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))

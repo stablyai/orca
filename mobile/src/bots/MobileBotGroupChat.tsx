@@ -177,7 +177,10 @@ export function MobileBotGroupChat() {
         {...botGroupNavFaces(listed?.faces ?? [], 0, t)}
       />
       {waiting ? (
-        <MobileStateView loading title={t('common.connectingToHost', 'Connecting to host…')} />
+        <MobileStateView
+          loading
+          title={t('common.connectingToHost', 'Connecting to your computer…')}
+        />
       ) : (
         <MobileOfflineState hostName={hostName} onReconnect={onReconnect} />
       )}

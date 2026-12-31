@@ -11,7 +11,7 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMemoryDrafts } from '../settings/use-bot-draft-back'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
-import { countWords } from '../../../../src/shared/text/word-count'
+import { countWords } from '#shared/text/word-count'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -19,6 +19,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotMemoryBody, MobileBotMemoryEditPage, type MemoryActions } from './MobileBotMemory'
 import { useBotHomeFile, useBotMemoryTopics, type BotHomeFileRead } from './use-bot-home-files'
+import { failToast } from '../../components/feedback/fail-toast'
 
 // File names, never translated.
 const SOUL_FILE = 'SOUL.md'
@@ -154,7 +155,7 @@ export function MobileBotMemoryPage(
 ) {
   const { client, bot } = props
   const memory = useBotHomeFile(client, bot.folderWorkspaceId, MEMORY_FILE, props.reads)
-  const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames)
+  const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames, props.reads)
   return <MemoryEditor {...props} memory={memory} topics={topics} />
 }
 
@@ -181,7 +182,8 @@ function MemoryEditor(
         await change(client)
         return true
       } catch (error) {
-        props.showToast(
+        failToast(
+          props.showToast,
           isHostNotConnectedError(error)
             ? t('bots.items.write.offline', '{{host}} is offline.', { host: props.hostName })
             : error instanceof Error && error.message
