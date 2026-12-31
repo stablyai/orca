@@ -890,7 +890,7 @@
       "showAgentDetails": "显示 {{agent}} 详情",
       "cliUpdateCheck": {
         "title": "智能体 CLI 更新",
-        "description": "在 macOS 和 Linux 上自动更新原生安装的 Claude Code。需手动选择“自动更新”，才能更新经验证的本机安装，包括 OpenCode 2、macOS 上的 Claude Code 应用包，以及在 Apple 芯片 Mac 上通过 npm 安装的 Codex。其他安装需手动更新。",
+        "description": "在 macOS 和 Linux 上自动更新原生安装的 Claude Code。需手动选择“自动更新”，才能自动更新经验证的本机安装，包括 OpenCode 2、macOS 上的 Claude Code 应用包，以及在 Apple 芯片 Mac 上通过 npm 安装的 Codex。其他安装需手动更新。",
         "keywordCli": "cli",
         "keywordUpdate": "更新",
         "keywordUpdates": "更新",
@@ -36754,7 +36754,7 @@
     "unconfirmed": "未确认",
     "loading": "加载中…",
     "choose": "选择…",
-    "automaticHelp": "在 macOS 和 Linux 上，原生安装的 Claude Code 可在会话之间更新。需手动选择“自动更新”，才能更新经验证的本机安装，包括 OpenCode 2、macOS 上的 Claude Code 应用包，以及在 Apple 芯片 Mac 上通过 npm 安装的 Codex。其他安装需手动更新。",
+    "automaticHelp": "在 macOS 和 Linux 上，原生安装的 Claude Code 可在会话之间更新。需手动选择“自动更新”，才能自动更新经验证的本机安装，包括 OpenCode 2、macOS 上的 Claude Code 应用包，以及在 Apple 芯片 Mac 上通过 npm 安装的 Codex。其他安装需手动更新。",
     "automaticOnceChosen": "在设置中重新选择“{{mode}}”即可自动更新：{{clis}}",
     "veto": "{{host}} 无法使用自动更新",
     "saved": "已保存",
