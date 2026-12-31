@@ -2,7 +2,7 @@ import type {
   ClaudeSession,
   ClaudeStructuredSessionAdapterDeps
 } from '../claude-structured-session-state'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { settleClaudeTurnEndWaiters } from './claude-request-end-wait'
 import { isRootClaudeFrame } from './claude-turn-opening'
 
