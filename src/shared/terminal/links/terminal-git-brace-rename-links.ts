@@ -101,8 +101,13 @@ function isUntabbedNumstatRow(lineText: string): boolean {
 }
 
 // Git prints a directory named "~" literally, even when the shell would expand it.
-function gitPathText(path: string): string {
+export function gitPathText(path: string): string {
   return /^~[\\/]/.test(path) ? `./${path}` : path
+}
+
+/** Whether git printed the names on this line from the repo root (`--stat`, `--numstat` or a summary). */
+export function isGitPathRow(lineText: string): boolean {
+  return !isUntabbedNumstatRow(lineText) && readGitPathField(lineText) !== null
 }
 
 /** A complete path printed by Git, including the destination of an unshortened rename. */

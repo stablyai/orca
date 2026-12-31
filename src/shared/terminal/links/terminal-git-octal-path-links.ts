@@ -1,6 +1,7 @@
 import { parseLineColumn } from '../../file-links/file-link-location'
 import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
 import type { DetectedTerminalFileLinkRange } from './terminal-file-link-detection-ranges'
+import { gitPathText, isGitPathRow } from './terminal-git-brace-rename-links'
 import { readGitDiffUnprefixedRange } from './terminal-git-diff-header-path'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
@@ -19,6 +20,7 @@ export function detectGitOctalPathLinks(lineText: string): {
   if (!NON_ASCII_OCTAL_BYTE.test(lineText)) {
     return { fromCwd, fromRepoRoot }
   }
+  const isRepoRootRow = isGitPathRow(lineText)
   for (const match of lineText.matchAll(GIT_QUOTED_PATH_REGEX)) {
     const [, quoted, , lineDigits, columnDigits] = match
     const text = NON_ASCII_OCTAL_BYTE.test(quoted) ? decodeGitCQuotedPath(quoted) : ''
@@ -28,7 +30,7 @@ export function detectGitOctalPathLinks(lineText: string): {
     }
     const endIndex = match.index + quoted.length - 1
     const toLink = (range: DetectedTerminalFileLinkRange): ParsedTerminalFileLink => ({
-      pathText: range.text,
+      pathText: gitPathText(range.text),
       ...parseLineColumn(lineDigits, columnDigits),
       startIndex: range.startIndex + 1,
       endIndex,
@@ -36,7 +38,9 @@ export function detectGitOctalPathLinks(lineText: string): {
     })
     // Why the quote's index: git's header words end there, as before an unquoted path.
     const asWritten = { text, startIndex: match.index, endIndex }
-    const repoRootRange = readGitDiffUnprefixedRange(lineText, asWritten)
+    const repoRootRange = isRepoRootRow
+      ? asWritten
+      : readGitDiffUnprefixedRange(lineText, asWritten)
     fromCwd.push(toLink(asWritten))
     if (repoRootRange) {
       fromRepoRoot.push(toLink(repoRootRange))
