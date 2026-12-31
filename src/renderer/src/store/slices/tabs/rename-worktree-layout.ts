@@ -65,20 +65,28 @@ export function renameWorktreeLayoutKeys(
   const keepsNew =
     !s.unifiedTabsByWorktree[oldWorktreeId]?.length &&
     Boolean(s.unifiedTabsByWorktree[newWorktreeId]?.length)
-  const unlessKept = <T>(map: Record<string, T> | undefined, mapValue: (value: T) => T) =>
-    keepsNew && map && newWorktreeId in map ? () => map[newWorktreeId] : mapValue
-  const rekey = <T>(map: Record<string, T> | undefined, mapValue = (value: T): T => value) =>
-    rekeyWorktreeEntry(map, oldWorktreeId, newWorktreeId, unlessKept(map, mapValue))
+  const unlessKept = <T>(map: Record<string, T>, operations: [string, T | null][]) =>
+    keepsNew && newWorktreeId in map
+      ? operations.filter(([id]) => id !== newWorktreeId)
+      : operations
+  const rekey = <T>(map: Record<string, T> | undefined, mapValue?: (value: T) => T) =>
+    rekeyWorktreeEntry(
+      map,
+      oldWorktreeId,
+      newWorktreeId,
+      keepsNew && map && newWorktreeId in map ? () => map[newWorktreeId] : mapValue
+    )
   const rekeyRecord = <T>(map: Record<string, T>, mapValue: (value: T) => T = (value) => value) => {
-    const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, unlessKept(map, mapValue))
-    return operations && replaceRecordEntries(map, operations)
+    const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, mapValue)
+    return operations && replaceRecordEntries(map, unlessKept(map, operations))
   }
   const rekeyTabBuckets = <T extends { id: string; worktreeId: string }>(
     map: Record<string, T[]>
   ) => {
-    const mapTabs = unlessKept(map, (tabs: T[]) => tabs.map(withNewWorktreeId))
-    const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, mapTabs)
-    return operations && replaceTabBuckets(map, operations)
+    const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, (tabs) =>
+      tabs.map(withNewWorktreeId)
+    )
+    return operations && replaceTabBuckets(map, unlessKept(map, operations))
   }
   const patch: Partial<WorktreeLayoutPatch> = {}
   const assign = <K extends keyof WorktreeLayoutPatch>(
