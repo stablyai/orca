@@ -28,6 +28,7 @@ import {
   peelRecordedAgentCommand,
   resolveAntigravityLiveResumeBaseCommand
 } from './antigravity-live-resume-model'
+import { withLiveClaudeModel } from './claude-live-resume-model'
 import { withPowerShellCallOperator } from './powershell-call-operator'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -127,7 +128,9 @@ export function buildAgentResumeStartupPlan(requested: {
   const recorded =
     args.agent === 'codex' && (explicitlyAsks || (!args.fork && !isAgentFullAccessBlocked()))
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
-      : args
+      : args.agent === 'claude'
+        ? withLiveClaudeModel(args, args.providerSession.model, shell)
+        : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()
   const peeled =
     resolvedAgentCommand && overridesSession
