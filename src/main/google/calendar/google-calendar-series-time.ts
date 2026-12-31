@@ -36,12 +36,17 @@ export function timesOnFirstOccurrence({
   if (!anchor) {
     return { start, end }
   }
-  const clockOf = (event: CalendarEvent) =>
+  const clockIn = (event: CalendarEvent, zone: string) =>
     event.start.dateTime
-      ? new Date(zonedWallMs(instant(event), zones.series)).toISOString().slice(11)
+      ? new Date(zonedWallMs(instant(event), zone)).toISOString().slice(11)
       : null
-  // The series would keep its own start, so an end meant for another one gives a wrong length.
-  if (!start && end?.kind === 'time' && clockOf(occurrence) !== clockOf(series)) {
+  // The series would keep its own start, so an end meant for another one gives a wrong length. With
+  // --tz the end is read in that zone, where a DST change can move only one of the two starts.
+  if (
+    !start &&
+    end?.kind === 'time' &&
+    [zones.series, zones.given].some((zone) => clockIn(occurrence, zone) !== clockIn(series, zone))
+  ) {
     throw new GoogleToolError(
       'That occurrence starts at another time than its series; give --start too.'
     )

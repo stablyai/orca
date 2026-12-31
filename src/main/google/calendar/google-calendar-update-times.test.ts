@@ -266,6 +266,12 @@ it.each([
     'That occurrence starts at another time than its series; give --start too.'
   ],
   [
+    'an end alone in a zone where only one of the two starts moves',
+    tuesdays,
+    { end: '2027-01-06T13:00', tz: 'Asia/Tokyo' },
+    'That occurrence starts at another time than its series; give --start too.'
+  ],
+  [
     'a start the first day skips',
     fromClockChange,
     { start: '2026-03-15T02:30' },
