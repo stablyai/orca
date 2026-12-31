@@ -63,6 +63,10 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
         expect(await resolve()).toMatchObject([{ relativePath: 'discount.py', line: 1 }])
       }
 
+      clearDefinitionResolutionCache()
+      files['/repo/__init__.py'] = 'def helper():\n    from .legacy import discount'
+      expect(await resolve()).toMatchObject([{ relativePath: 'discount.py', line: 1 }])
+
       // A stub alone must not shadow the real source module.
       clearDefinitionResolutionCache()
       delete files['/repo/__init__.py']
