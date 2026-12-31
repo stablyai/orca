@@ -25854,6 +25854,7 @@
         "removed": "Compte supprimé",
         "sendWith": "Envoyer avec {{account}}",
         "signInOnHost": "Connectez-vous à {{account}} sur {{host}}.",
+        "signedOutOnHost": "{{account}} est déconnecté sur {{host}}.",
         "continueWith": "Continuer avec {{account}}"
       }
     },
