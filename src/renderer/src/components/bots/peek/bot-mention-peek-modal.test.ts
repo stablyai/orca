@@ -10,6 +10,7 @@ import {
   takeBotMentionPeekReturnFocus
 } from './bot-mention-peek-modal'
 
+// Pure store and Back-stack state transitions for bot-mention-peek-modal (not Radix DOM focus lifecycle).
 describe('bot-mention-peek-modal state transitions', () => {
   beforeEach(() => {
     takeBotMentionPeekReturnFocus()
