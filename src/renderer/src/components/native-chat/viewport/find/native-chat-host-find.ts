@@ -30,15 +30,17 @@ export type NativeChatHostFind = {
 export const NativeChatHostFindContext = createContext<NativeChatHostFind | null>(null)
 
 const ENTRY_ATTRIBUTE = 'data-native-chat-find-entry'
+const ENTRY_SELECTOR = `[${ENTRY_ATTRIBUTE}]`
 
-/** The stored message whose drawn prose holds this match; null for tool, reasoning and live text. */
-export function nativeChatFindEntryOf(match: Range): string | null {
+// The host skips math, even when a typesetting error leaves the source visible.
+function matchOwner(match: Range): Element | null {
   const start = match.startContainer
-  return (
-    (start instanceof Element ? start : start.parentElement)
-      ?.closest(`[${ENTRY_ATTRIBUTE}]`)
-      ?.getAttribute(ENTRY_ATTRIBUTE) ?? null
-  )
+  const element = start instanceof Element ? start : start.parentElement
+  return element?.closest(`${ENTRY_SELECTOR}, [data-math-source]`) ?? null
+}
+
+export function nativeChatFindEntryOf(match: Range): string | null {
+  return matchOwner(match)?.getAttribute(ENTRY_ATTRIBUTE) ?? null
 }
 
 /** The drawn messages' sequences, first to last, which the host lists its rows between. */
@@ -47,7 +49,7 @@ export function nativeChatFindDrawnRange(
   itemOf: ReadonlyMap<string, AgentJournalRenderItem>
 ): { from: number; to: number } | undefined {
   let range: { from: number; to: number } | undefined
-  for (const element of root.querySelectorAll(`[${ENTRY_ATTRIBUTE}]`)) {
+  for (const element of root.querySelectorAll(ENTRY_SELECTOR)) {
     const sequence = itemOf.get(element.getAttribute(ENTRY_ATTRIBUTE) ?? '')?.sequence
     if (sequence !== undefined) {
       range = {
@@ -98,6 +100,14 @@ export type NativeChatFindMerge = {
   extrasAt: number[]
 }
 
+// Merged mail draws newer messages first. Both index lookups need sorted host offsets.
+function placeExtra(extrasAt: number[], before: number): number {
+  const at = Math.max(before, extrasAt.at(-1) ?? 0)
+  const position = at + extrasAt.length
+  extrasAt.push(at)
+  return position
+}
+
 /** `range` is what `result` answered for; stored rows drawn outside it wait for the next answer. */
 export function mergeNativeChatFindMatches(
   matches: readonly Range[],
@@ -118,7 +128,8 @@ export function mergeNativeChatFindMatches(
   // Until the jump's window is counted, only place extras adjacent to a known message.
   let waitingFrom = landed ? 0 : -1
   for (const match of matches) {
-    const itemId = nativeChatFindEntryOf(match)
+    const owner = matchOwner(match)
+    const itemId = owner?.getAttribute(ENTRY_ATTRIBUTE) ?? null
     const entry = itemId === null ? undefined : covered.get(itemId)
     const item = itemId === null ? undefined : itemOf.get(itemId)
     let settled = false
@@ -134,8 +145,7 @@ export function mergeNativeChatFindMatches(
     if (entry && (item === undefined || settled)) {
       if (waitingFrom !== -1) {
         for (let i = waitingFrom; i < merge.positions.length; i++) {
-          merge.positions[i] = entry.startIndex + merge.extrasAt.length
-          merge.extrasAt.push(entry.startIndex)
+          merge.positions[i] = placeExtra(merge.extrasAt, entry.startIndex)
         }
         waitingFrom = -1
       }
@@ -157,8 +167,15 @@ export function mergeNativeChatFindMatches(
     } else if (waitingFrom !== -1) {
       merge.positions.push(-1)
     } else {
-      merge.positions.push(hostBefore + merge.extrasAt.length)
-      merge.extrasAt.push(hostBefore)
+      const parentId = !itemId && owner?.closest(ENTRY_SELECTOR)?.getAttribute(ENTRY_ATTRIBUTE)
+      const row = parentId && covered.get(parentId)
+      let before = hostBefore
+      if (row) {
+        // Math follows the prose seen so far. Later extras follow even the row's folded hits.
+        hostBefore = row.startIndex + row.count
+        before = Math.min(hostBefore, row.startIndex + (nth.get(row.itemId) ?? 0))
+      }
+      merge.positions.push(placeExtra(merge.extrasAt, before))
     }
   }
   merge.total = result.totalMatches + merge.extrasAt.length
