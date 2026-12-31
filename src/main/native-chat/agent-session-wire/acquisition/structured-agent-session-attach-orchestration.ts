@@ -21,7 +21,7 @@ import type {
 } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import { performAttach } from './structured-agent-session-attach-flow'
-import { endStructuredAgentSessionReleasedChild } from './structured-agent-session-attach-failure'
+import { structuredAgentSessionAttachEnds } from './structured-agent-session-attach-failure'
 import { stampFailedCreateOwnerVerdict } from './structured-agent-session-failed-create-refusal'
 import { pinnedAgentSessionLaunchArgs } from './structured-agent-session-launch-env'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
@@ -224,8 +224,7 @@ async function runAttachUnderAbort(
         }
         return conversation.journal
       },
-      onAcquisitionReleased: (cause, verdict) =>
-        endStructuredAgentSessionReleasedChild(context, sessionId, cause, verdict),
+      ...structuredAgentSessionAttachEnds(context, sessionId),
       onAttached: async (attached, acquisitionGeneration, owner, launched) => {
         const fence = structuredAgentSessionConversationFence(context.deps.store, sessionId)
         const current = context.sessions.get(sessionId)?.child ?? null
