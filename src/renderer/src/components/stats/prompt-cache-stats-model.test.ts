@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { promptCacheProviderViews, promptCacheUnmeasuredRuns } from './prompt-cache-stats-model'
+import { formatSharePercent } from './usage-formatters'
 import type { PromptCacheBreakdown } from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 
 const bucket = (runs: number) => ({
@@ -34,4 +35,11 @@ describe('prompt cache provider rows', () => {
   it('counts runs from other agents', () => {
     expect(promptCacheUnmeasuredRuns(rows)).toBe(6)
   })
+})
+
+it('writes a share the way its locale does, and never rounds a partial hit to 0% or 100%', () => {
+  expect(formatSharePercent(0.9998, 'de-DE')).toBe('99,98\u00a0%')
+  expect(formatSharePercent(0.99999, 'en-US')).toBe('99.99%')
+  expect(formatSharePercent(0.00001, 'en-US')).toBe('0.01%')
+  expect(formatSharePercent(0.5, 'en-US')).toBe('50%')
 })

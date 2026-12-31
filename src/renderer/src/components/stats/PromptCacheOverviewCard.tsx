@@ -83,11 +83,11 @@ export function PromptCacheOverviewSummary({
       <div className="grid grid-cols-2 gap-3 @md:grid-cols-4">
         <Figure
           label={t('auto.components.stats.PromptCacheOverviewCard.firstRate', 'First-run hit rate')}
-          value={formatPromptCacheRate(total.first)}
+          value={formatPromptCacheRate(total.first, intlLocale)}
         />
         <Figure
           label={t('auto.components.stats.PromptCacheOverviewCard.resumedRate', 'Resumed hit rate')}
-          value={formatPromptCacheRate(total.resumed)}
+          value={formatPromptCacheRate(total.resumed, intlLocale)}
         />
         <Figure
           label={t('auto.components.stats.PromptCacheOverviewCard.saved', 'Tokens saved')}
@@ -120,7 +120,7 @@ export function PromptCacheOverviewSummary({
                     <div className="h-full bg-foreground" style={{ width: `${rate * 100}%` }} />
                   </div>
                   <span className="w-24 shrink-0 text-right tabular-nums text-foreground">
-                    {formatSharePercent(rate)}
+                    {formatSharePercent(rate, intlLocale)}
                   </span>
                 </>
               )}
@@ -141,7 +141,7 @@ export function PromptCacheOverviewCard({
   /** Bumped by the overview's Refresh, so the card asks again; a failed read keeps its last answer. */
   refreshKey: number
 }): React.JSX.Element | null {
-  const loaded = usePromptCacheBreakdown(refreshKey)
+  const loaded = usePromptCacheBreakdown(refreshKey, refreshKey > 0)
   return loaded.kind === 'loaded' ? (
     <PromptCacheOverviewSummary breakdown={loaded.breakdown} onViewBreakdown={onViewBreakdown} />
   ) : null

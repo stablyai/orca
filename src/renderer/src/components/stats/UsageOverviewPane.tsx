@@ -275,7 +275,7 @@ export function UsageOverviewPane({
               />
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.70f36452d4', 'Cache share')}
-                value={formatSharePercent(overview.cacheShare)}
+                value={formatSharePercent(overview.cacheShare, intlLocale)}
                 icon={<DatabaseZap className="size-4" />}
               />
             </div>

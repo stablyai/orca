@@ -38,9 +38,11 @@ function Cells({
 }): React.JSX.Element {
   return (
     <>
-      <td className="px-2 py-1 text-right tabular-nums">{formatPromptCacheRate(summary.first)}</td>
       <td className="px-2 py-1 text-right tabular-nums">
-        {formatPromptCacheRate(summary.resumed)}
+        {formatPromptCacheRate(summary.first, intlLocale)}
+      </td>
+      <td className="px-2 py-1 text-right tabular-nums">
+        {formatPromptCacheRate(summary.resumed, intlLocale)}
       </td>
       <td className="px-2 py-1 text-right tabular-nums">
         {formatPromptCacheSaved(summary, intlLocale)}

@@ -80,9 +80,11 @@ function SummaryCells({
   }
   return (
     <>
-      <td className="px-2 py-1 text-right tabular-nums">{formatPromptCacheRate(summary.first)}</td>
       <td className="px-2 py-1 text-right tabular-nums">
-        {formatPromptCacheRate(summary.resumed)}
+        {formatPromptCacheRate(summary.first, intlLocale)}
+      </td>
+      <td className="px-2 py-1 text-right tabular-nums">
+        {formatPromptCacheRate(summary.resumed, intlLocale)}
       </td>
       <td className="px-2 py-1 text-right tabular-nums">
         {formatPromptCacheSaved(summary, intlLocale)}
@@ -104,8 +106,9 @@ function SummaryCells({
   )
 }
 
-/** This host's prompt cache breakdown, asked again while it is still recording. */
-export function usePromptCacheBreakdown(view: number): Loaded {
+/** This host's prompt cache breakdown, asked again while it is still recording. `requested`: the
+ *  person asked for this view, so its first read may wake an idle host; rechecks never do. */
+export function usePromptCacheBreakdown(view: number, requested = false): Loaded {
   const target = useAppStoreKey('statsHost')
   const [loaded, setLoaded] = React.useState<Loaded>({ kind: 'loading' })
   // The recheck budget restarts with each new view or refresh.
@@ -127,7 +130,7 @@ export function usePromptCacheBreakdown(view: number): Loaded {
     let cancelled = false
     const round = { target, view, count: rechecks }
     callRuntimeRpc<unknown>(target, 'automation.promptCacheStats', undefined, {
-      background: true
+      background: !requested || rechecks > 0
     }).then(
       (result) => {
         if (!cancelled) {
@@ -147,7 +150,7 @@ export function usePromptCacheBreakdown(view: number): Loaded {
     return () => {
       cancelled = true
     }
-  }, [target, view, rechecks])
+  }, [target, view, rechecks, requested])
   return loaded
 }
 
@@ -229,7 +232,7 @@ export function PromptCacheStatsTable({
             '{{count}} short runs: {{rate}} from cache, left out above.',
             {
               count: total.short.runs,
-              rate: formatPromptCacheRate(total.short),
+              rate: formatPromptCacheRate(total.short, intlLocale),
               defaultValue_one: '{{count}} short run: {{rate}} from cache, left out above.'
             }
           )}
