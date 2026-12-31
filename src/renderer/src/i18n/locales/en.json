@@ -30919,7 +30919,8 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "workspaceNextWaiting": "Go to next workspace waiting for input"
     },
     "group": {
       "global": "Global",
@@ -37912,5 +37913,8 @@
     "writePermissionDenied": "You don't have permission to change this {{review}}.",
     "writeUnreachable": "Can't reach {{host}}.",
     "writeFailureDetails": "Details"
+  },
+  "workspaces": {
+    "noneWaitingForInput": "No workspace is waiting for input."
   }
 }

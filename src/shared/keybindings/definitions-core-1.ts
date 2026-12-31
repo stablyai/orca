@@ -63,6 +63,24 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     runsInChatPrompt: true
   },
   {
+    id: 'workspace.nextWaiting',
+    title: 'Go to next workspace waiting for input',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: [
+      'workspace',
+      'worktree',
+      'next',
+      'agent',
+      'waiting',
+      'needs you',
+      'permission'
+    ],
+    defaultBindings: platformBindings([]),
+    allowInTextField: 'non-default-chords',
+    runsInChatPrompt: true
+  },
+  {
     id: 'workspace.create',
     title: 'Create worktree',
     group: 'Global',

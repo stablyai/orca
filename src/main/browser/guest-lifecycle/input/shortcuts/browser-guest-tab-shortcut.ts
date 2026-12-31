@@ -40,7 +40,8 @@ export function matchesGuestTabShortcut(
 
 export const GUEST_WORKTREE_NAVIGATION_ACTIONS = [
   'worktree.navigateUp',
-  'worktree.navigateDown'
+  'worktree.navigateDown',
+  'workspace.nextWaiting'
 ] as const satisfies readonly KeybindingActionId[]
 
 /** Main cannot see whether the page is editing text, so it takes only the worktree chords Orca's own
