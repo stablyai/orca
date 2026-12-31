@@ -32,20 +32,23 @@ import {
   type OpenExplorerSearchOptions
 } from './file-explorer-search-shortcut'
 
+// The native toolbar menu owns bare ArrowDown, not any Explorer row shortcut.
+function shouldYieldToolbarMenuArrowDown(event: KeyboardEvent): boolean {
+  return (
+    event.key === 'ArrowDown' &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    Boolean(document.activeElement?.closest('[data-explorer-toolbar] [aria-haspopup="menu"]'))
+  )
+}
+
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
     isEditableTarget(target) ||
     (target instanceof Element &&
       target.closest('[data-ignore-file-explorer-keys="true"]') !== null)
-  )
-}
-
-function isToolbarMenuOpenKey(e: KeyboardEvent, focused: Element | null): boolean {
-  return (
-    e.key === 'ArrowDown' &&
-    !(e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) &&
-    focused !== null &&
-    focused.closest('[data-explorer-toolbar] [aria-haspopup="menu"]') !== null
   )
 }
 
@@ -158,6 +161,9 @@ export function useFileExplorerKeys(opts: {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
         return
       }
+      if (shouldYieldToolbarMenuArrowDown(e)) {
+        return
+      }
       const platform = getShortcutPlatform()
       if (
         tryHandleFileExplorerFindShortcut({
@@ -205,10 +211,6 @@ export function useFileExplorerKeys(opts: {
       }
 
       const focusedButton = document.activeElement
-      // Leave the key unhandled so the menu receives it.
-      if (isToolbarMenuOpenKey(e, focusedButton)) {
-        return
-      }
       const segmentPath =
         focusedButton instanceof HTMLElement ? focusedButton.dataset.compactPath : undefined
       if (
