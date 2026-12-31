@@ -15,7 +15,7 @@ import {
   type MobileClaudeMoveTarget,
   type MobileTerminalClaudeAccountMove
 } from './mobile-terminal-claude-account-move'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type LoadedAccounts = {
   choices: MobileClaudeAccountChoice[]

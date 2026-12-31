@@ -7,15 +7,15 @@ import { AccountsSnapshotSchema, type AccountsSnapshot } from '../../accounts/ac
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
-import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
-import type { ClaudePaneFolder } from '../../../../src/shared/agent-accounts/claude/claude-pane-account-folder'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import type { ClaudePaneFolder } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
   ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
   ClaudeSessionMoveResult,
   ClaudeSessionTerminal
-} from '../../../../src/shared/agent-accounts/claude/claude-session-move'
-import { SESSION_TABS_CLAUDE_ACCOUNT_MOVE_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+} from '#shared/agent-accounts/claude/claude-session-move'
+import { SESSION_TABS_CLAUDE_ACCOUNT_MOVE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 
 /** A Claude terminal the phone can move to another account of the computer it is paired with. */
@@ -25,7 +25,7 @@ export type MobileTerminalClaudeAccountMove = {
 }
 
 /** The picker's value for System default; account ids never start with a colon. */
-export const CLAUDE_SYSTEM_DEFAULT_CHOICE = ':system-default'
+const CLAUDE_SYSTEM_DEFAULT_CHOICE = ':system-default'
 
 export type MobileClaudeAccountChoice = {
   value: string
