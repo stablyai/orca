@@ -30,6 +30,8 @@ type HostModelCatalogForgottenListener = (
   options?: HostModelCatalogForgetOptions
 ) => void
 const forgottenListeners = new Set<HostModelCatalogForgottenListener>()
+type HostModelCatalogListedListener = (hostKey: string, agent: string, worktree: string) => void
+const listedListeners = new Set<HostModelCatalogListedListener>()
 const changes = createListenerSet()
 /** Called after any host's answer is recorded or dropped. */
 export const subscribeHostModelCatalogSnapshots = changes.subscribe
@@ -59,7 +61,8 @@ export function recordHostModelCatalogSnapshot(
   worktree: string | null,
   catalog: AgentSessionModelCatalogResult
 ): void {
-  const key = snapshotKey(structuredAgentSessionHostKey(target), agent)
+  const hostKey = structuredAgentSessionHostKey(target)
+  const key = snapshotKey(hostKey, agent)
   const previous = snapshots.get(key)
   const next = withHostModelCatalogAnswer(previous, worktree, catalog)
   if (worktree !== null && next !== previous && next?.byWorktree.has(worktree)) {
@@ -69,6 +72,19 @@ export function recordHostModelCatalogSnapshot(
     snapshots.set(key, next)
   } else {
     snapshots.delete(key)
+  }
+  if (
+    worktree !== null &&
+    catalog.origin !== 'unknown' &&
+    catalog.models.length > 0 &&
+    !catalog.unavailable &&
+    !catalog.listingInProgress &&
+    !catalog.waitExpired
+  ) {
+    // Before notify: closed pickers re-read during it, and a workspace's listed answer retires its older failure.
+    for (const listener of Array.from(listedListeners)) {
+      listener(hostKey, agent, worktree)
+    }
   }
   // Even with the same lists: why an agent listed none is kept outside them.
   changes.notify()
@@ -164,6 +180,14 @@ export function hostModelCatalogRefreshGeneration(
     (hostWideRefreshGenerations.get(hostKey) ?? 0) +
     (agentRefreshGenerations.get(snapshotKey(hostKey, agent)) ?? 0)
   )
+}
+
+/** Called when a workspace-scoped answer lists models, before subscribers re-read. */
+export function subscribeHostModelCatalogListed(
+  listener: HostModelCatalogListedListener
+): () => void {
+  listedListeners.add(listener)
+  return () => listedListeners.delete(listener)
 }
 
 export function subscribeHostModelCatalogForgotten(

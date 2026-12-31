@@ -2596,19 +2596,6 @@
           "disk": "磁盘"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "保持终端的本地网络访问",
-        "description": "防止 Orca 更新或崩溃后，此 Mac 上的终端无法访问本地网络。",
-        "copy": "关闭此设置时，Orca 更新或终端服务崩溃后，此 Mac 上的终端可能无法访问本地网络（“No route to host”）。开启或关闭后，需要重启终端服务才会生效。重启会结束正在运行的会话；仅退出 Orca 并不够。",
-        "restartBanner": "重启终端服务以应用更改。这会结束正在运行的会话。",
-        "restart": "重启终端",
-        "kw": {
-          "localNetwork": "本地网络",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "终端"
-        }
-      },
       "unifiedSidebar": {
         "title": "统一侧边栏",
         "description": "对话和工作区共用一个侧边栏列表，“新建”会打开起始页而不是创建对话框。替代“对话”分组。对话历史保留在此电脑上。",
@@ -37888,10 +37875,20 @@
     "description": "选择同一主机上的工作区。"
   },
   "pullRequestSidebar": {
+    "changes": "更改",
     "checksPassed": "{{count}} 项已通过",
+    "couldNotLoadChanges": "无法加载已更改的文件",
     "couldNotLoadChecks": "无法加载检查",
+    "loadingChangedFiles": "正在加载已更改的文件",
     "loadingChecks": "正在加载检查",
+    "noChangedFiles": "没有已更改的文件",
     "noChecksYet": "暂无检查",
-    "openOnProvider": "在 {{provider}} 上打开"
+    "openOnProvider": "在 {{provider}} 上打开",
+    "retry": "重试",
+    "statusChangeFailed": "无法更改状态",
+    "statusRefreshFailed": "无法刷新状态",
+    "writePermissionDenied": "你没有权限更改此 {{review}}",
+    "writeUnreachable": "无法连接到 {{host}}",
+    "writeFailureDetails": "详情"
   }
 }

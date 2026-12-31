@@ -1,3 +1,4 @@
+import { botMentionsAt } from '#shared/bots/turns/bot-mention-context'
 import {
   type ComposerHostPairing,
   readComposerHostPairing
@@ -291,7 +292,10 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
                     : 'auto-submit'
               }
             : {}),
-          requestedSurface: choice?.requestedSurface,
+          requestedSurface:
+            choice?.route === 'structured-native-chat' && botMentionsAt(prompt).length
+              ? 'chat'
+              : choice?.requestedSurface,
           selectedExecutionHostId: choice?.executionHostId,
           launchSource: 'new_workspace_composer',
           ...readPickerInputs().launchInputs

@@ -3903,19 +3903,6 @@
           "disk": "磁碟"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "保持終端機的區域網路存取",
-        "description": "防止 Orca 更新或當機後，這部 Mac 上的終端機無法存取區域網路。",
-        "copy": "關閉此設定時，Orca 更新或終端機服務當機後，這部 Mac 上的終端機可能無法存取區域網路（「No route to host」）。開啟或關閉後，需要重新啟動終端機服務才會生效。重新啟動會結束執行中的工作階段；僅結束 Orca 並不夠。",
-        "restartBanner": "重新啟動終端機服務以套用變更。這會結束執行中的工作階段。",
-        "restart": "重新啟動終端機",
-        "kw": {
-          "localNetwork": "區域網路",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "終端機"
-        }
-      },
       "unifiedSidebar": {
         "title": "統一側邊欄",
         "description": "討論串和工作區共用同一個側邊欄清單，「新增」會開啟起始頁而非建立對話框。取代「討論串」區段。討論串歷史記錄會保留在這台電腦上。",
@@ -37884,10 +37871,20 @@
     "description": "選擇同一主機上的工作區。"
   },
   "pullRequestSidebar": {
+    "changes": "變更",
     "checksPassed": "{{count}} 項通過",
+    "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
+    "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
+    "noChangedFiles": "沒有已變更的檔案",
     "noChecksYet": "尚無檢查",
-    "openOnProvider": "在 {{provider}} 上開啟"
+    "openOnProvider": "在 {{provider}} 上開啟",
+    "retry": "重試",
+    "statusChangeFailed": "無法變更狀態",
+    "statusRefreshFailed": "無法重新整理狀態",
+    "writePermissionDenied": "你沒有權限變更此 {{review}}。",
+    "writeUnreachable": "無法連線至 {{host}}。",
+    "writeFailureDetails": "詳細資訊"
   }
 }
