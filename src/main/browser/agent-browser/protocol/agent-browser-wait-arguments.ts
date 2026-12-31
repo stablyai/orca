@@ -9,20 +9,24 @@ import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../helper-process/agent-browser-e
 // Lets agent-browser report its own wait timeout before Orca kills the process.
 const WAIT_PROCESS_TIMEOUT_GRACE_MS = 5_000
 
-/**
- * agent-browser looks again and again until the expression is truthy, which every function and every
- * promise is. So a function is called, and a promise counts with the answer it gave since the last look.
- */
+// agent-browser takes any function or promise as truthy, so call a function written in the
+// condition and wait for a promise to settle.
 function waitCondition(js: string): string {
   const expression = js.trim().replace(/;+$/, '')
-  return `((value) => {
-    const answer = typeof value === 'function' ? value() : value;
-    if (typeof answer?.then !== 'function') return answer;
+  return `((evaluate) => {
     const key = Symbol.for('orca-wait-${randomUUID()}');
     const last = window[key];
-    answer.then((settled) => { window[key] = settled; }, () => {});
-    return last;
-  })((${expression}\n))`
+    if (last?.met) return true;
+    if (last?.pending) return false;
+    const value = evaluate();
+    const written = typeof value === 'function' && ${JSON.stringify(expression)}.includes(String(value));
+    const answer = written ? value() : value;
+    if (typeof answer?.then !== 'function') return written ? !!answer : answer;
+    const look = (window[key] = { pending: true, met: false });
+    const settle = (met) => { look.pending = false; look.met = met; };
+    answer.then((settled) => settle(!!settled), () => settle(false));
+    return false;
+  })(() => (${expression}\n))`
 }
 
 export type AgentBrowserWaitOptions = {
