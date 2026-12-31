@@ -79,27 +79,35 @@ function teammateWorkspaceListsOf(set: AgentWorkspaceSet) {
 export async function teammateAgentOrchestration(
   context: Pick<RpcContext, 'callerScope' | 'runtime'>
 ): Promise<AgentActivityOrchestrationResult | null> {
-  const lists = await teammateWorkspaceLists(context)
-  if (!lists) {
-    return null
-  }
-  const { crew, records } = context.runtime.parts
-  const isTheirs = (paneKey: string): boolean => {
-    const sessionId = chatPaneKeySessionId(paneKey)
-    const workspaceId = sessionId
-      ? chatWorkspaceOf(sessionId)
-      : records.getTerminalWorktreeIdForPaneKey(paneKey)
-    return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId))
-  }
-  const answer = crew.readAgentOrchestrationSince()
-  return answer.unchanged
-    ? { contexts: {} }
-    : {
+  const { catalog, crew, records } = context.runtime.parts
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const revision = catalog.worktreeCatalog.revision()
+    const lists = await teammateWorkspaceLists(context)
+    if (!lists) {
+      return null
+    }
+    // A workspace taken off the agent during the scan is still in this set.
+    if (catalog.worktreeCatalog.revision() !== revision) {
+      continue
+    }
+    const isTheirs = (paneKey: string): boolean => {
+      const sessionId = chatPaneKeySessionId(paneKey)
+      const workspaceId = sessionId
+        ? chatWorkspaceOf(sessionId)
+        : records.getTerminalWorktreeIdForPaneKey(paneKey)
+      return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId))
+    }
+    const answer = crew.readAgentOrchestrationSince()
+    if (!answer.unchanged) {
+      return {
         contexts: nestingOnly(answer.contexts, isTheirs),
         ...(answer.restoredContexts
           ? { restoredContexts: nestingOnly(answer.restoredContexts, isTheirs) }
           : {})
       }
+    }
+  }
+  return { contexts: {} }
 }
 
 /** The edges with both ends in the share, without titles, names or handles: a worker there can have

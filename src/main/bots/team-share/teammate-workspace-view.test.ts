@@ -328,6 +328,43 @@ describe('a workspace teammate on a shared agent', () => {
     })
   })
 
+  it.each([
+    ['full access', TEAMMATE],
+    ['a Member', MEMBER]
+  ])(
+    'never nests a workspace taken off the agent while its repos are still scanned, for %s',
+    async (_, scope) => {
+      const paneOf = (tabId: string) => `${tabId}:${chat(9)}`
+      const [parent, child] = ['parent-tab', 'child-tab'].map(paneOf)
+      vi.spyOn(runtime.parts.records, 'getTerminalWorktreeIdForPaneKey').mockReturnValue(WORKER)
+      const work = { taskId: 't', dispatchId: 'd', parentPaneKey: parent }
+      vi.spyOn(runtime.parts.crew, 'readAgentOrchestrationSince').mockReturnValue(
+        fake({ contexts: { [child]: work }, revision: 7 })
+      )
+      const { catalog } = runtime.parts
+      const row = worktree(WORKER, 'repo-agent')
+      const owned = { ...row, botOwner: { installationId: '', botId: SHARED.id, how: 'created' } }
+      const scanOf = (rows: unknown[]) =>
+        fake<never>({ worktrees: rows, platformByRepoId: new Map() })
+      const read = () => call(scope, 'agentActivity.orchestration', {})
+      vi.mocked(catalog.worktreeCatalog.snapshot).mockRestore()
+      lineage = {}
+
+      const compute = vi.spyOn(catalog.worktreeCatalog, 'compute')
+      compute.mockResolvedValueOnce(scanOf([owned]))
+      expect(await read()).toEqual({ result: { contexts: { [child]: work } } })
+
+      catalog.invalidateResolvedWorktreeCache()
+      const slow = Promise.withResolvers<never>()
+      compute.mockReturnValueOnce(slow.promise).mockResolvedValue(scanOf([row]))
+      const answer = read()
+      await vi.waitFor(() => expect(compute).toHaveBeenCalledTimes(2))
+      catalog.invalidateResolvedWorktreeCache()
+      slow.resolve(scanOf([owned]))
+      expect(await answer).toEqual({ result: { contexts: {} } })
+    }
+  )
+
   it('streams only the agent’s workspaces’ events and none of the host’s own', async () => {
     const summarize = (event: z.infer<typeof StreamedEvent>) =>
       `${event.type}:${event.batch?.worktreeId ?? event.worktreeId ?? event.repoId}`
