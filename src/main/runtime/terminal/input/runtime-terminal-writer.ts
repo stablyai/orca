@@ -52,8 +52,10 @@ export class RuntimeTerminalWriter {
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
     private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
       AGENT_PROMPT_SUBMIT,
-    private readonly getGeneration: (ptyId: string) => number = () => 0,
-    private readonly mayInterruptFirst: (ptyId: string) => Promise<boolean> = async () => false
+    private readonly foreground: {
+      generationOf: (ptyId: string) => number
+      provesNoAgent: (ptyId: string) => Promise<boolean>
+    } = { generationOf: () => 0, provesNoAgent: async () => false }
   ) {}
 
   async writeAction(
@@ -98,16 +100,16 @@ export class RuntimeTerminalWriter {
     if (!action.interrupt || !(action.text || action.enter)) {
       return this.writeActionWithinLimit(ptyId, action, payload, options)
     }
-    const generation = this.getGeneration(ptyId)
+    const generation = this.foreground.generationOf(ptyId)
     // The terminal can restart during a wait; the input was not meant for the new process.
     const assertSameProcess = (): void => {
-      if (this.getGeneration(ptyId) !== generation) {
+      if (this.foreground.generationOf(ptyId) !== generation) {
         throw new Error('terminal_handle_stale')
       }
     }
     // An idle agent such as Codex quits on Ctrl+C and its shell would run the text, so an unproven
     // foreground keeps the interrupt last.
-    const interruptsFirst = await this.mayInterruptFirst(ptyId)
+    const interruptsFirst = await this.foreground.provesNoAgent(ptyId)
     if (options.signal?.aborted) {
       throw new Error('request_aborted')
     }
