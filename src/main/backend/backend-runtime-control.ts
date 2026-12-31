@@ -1,3 +1,8 @@
+import {
+  PLUGIN_DESKTOP_METHOD,
+  type PluginDesktopRequest
+} from '../plugins/plugin-desktop-snapshot'
+import type { BackendExposedCoreServices } from './core-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { savedTabsSaveResult } from './backend-saved-browser-tabs'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
@@ -49,6 +54,7 @@ import type { BackendTelemetryHost } from './backend-telemetry-host'
 
 export function createBackendRuntimeControl(args: {
   incarnation: string
+  plugins: BackendExposedCoreServices['plugins']
   control: BackendPortRpc
   store: Store
   runtime: OrcaRuntimeService
@@ -161,6 +167,15 @@ export function createBackendRuntimeControl(args: {
         const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
+      }
+      if (method === PLUGIN_DESKTOP_METHOD) {
+        const { plugins } = args
+        return plugins?.desktop.receive(
+          plugins.pluginService,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main can call this control method.
+          params as PluginDesktopRequest,
+          signal
+        )
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)

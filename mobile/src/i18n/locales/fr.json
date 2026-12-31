@@ -5231,6 +5231,7 @@
       "pendingWork": "Attendez la fin du travail et des messages en attente avant d'utiliser cette commande.",
       "promptPending": "L'agent attend une réponse à une question ou à une demande d'approbation.",
       "questionChanged": "Cette question a déjà reçu une réponse ou a changé.",
+      "botPaused": "Ce bot est en pause.",
       "queueTooLarge": "Trop de texte est en attente dans la file.",
       "quitTerminalAgent": "Quittez cet agent pour continuer le chat ici.",
       "reattachFile": "Retirez-la et joignez-la à nouveau.",
@@ -7017,7 +7018,7 @@
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
       "newHint": "Créer une nouvelle branche locale",
       "newName": "Nom de la nouvelle branche",
-      "title": "Branche pour cet arbre de travail"
+      "title": "Branche pour ce worktree"
     },
     "activity": {
       "permission": "Autorisation requise"

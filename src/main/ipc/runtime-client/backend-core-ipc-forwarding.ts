@@ -1,3 +1,4 @@
+import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { admitResourceView } from './backend-resource-view'
@@ -16,7 +17,7 @@ import {
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
 import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
-import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
+import { UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-runtime-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
@@ -56,9 +57,6 @@ export type BackendCoreIpcForwarder = {
   listRepos(event: IpcMainInvokeEvent): Promise<unknown>
 }
 
-const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
-  BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
-)
 const BUN_RUNTIME_PREFIX = 'app:bunAotRuntime:'
 const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
@@ -240,6 +238,9 @@ export function createBackendCoreIpcForwarder(
       runtimeStatusOwner = options.getBackendIncarnation()
     }
     options.trackSender(event.sender)
+    const localSave =
+      (channel === 'fs:writeFile' || channel === 'fs:writeFileBytes') &&
+      options.getBackendIncarnation() !== null
     const controller = new AbortController()
     activeControllers.add(controller)
     const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
@@ -284,6 +285,18 @@ export function createBackendCoreIpcForwarder(
     } catch (error) {
       if (resourceView) {
         return null
+      }
+      if (
+        localSave &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        !controller.signal.aborted &&
+        isCurrentRenderer(event)
+      ) {
+        const { confirmInterruptedEditorSave } = await import('./backend-interrupted-editor-save')
+        if (await confirmInterruptedEditorSave(backend, channel, args[0], controller.signal)) {
+          return { ok: true }
+        }
       }
       throw coreIpcError(error)
     } finally {

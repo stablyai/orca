@@ -78,6 +78,7 @@ export async function attachPtyFromRuntimeController(
       )
     }
     if (attachResult) {
+      deps.runtime?.parts.ptyHost.daemonLaunchNotes.recordMainAttach(ptyId, attachResult)
       seedAttachedRuntimeTerminal(deps.runtime, attachResult, sizeBeforeAttach)
     }
     deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')

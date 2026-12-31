@@ -28,7 +28,7 @@ export type BackendDesktopCoreCallsDeps = {
   readonly notifyHost?: (snapshot: SavedBrowserTabs) => Promise<void>
   readonly store: Store
   readonly runtime: OrcaRuntimeService
-  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
+  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome' | 'plugins'>
 }
 
 type BackendDesktopCoreResult =
@@ -60,6 +60,29 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       const req = BackendDesktopCoreCallSchema.parse(raw)
       if (req.call === 'toggleAppearance') {
         toggleAppearanceSetting(store, req.args.key)
+        return true
+      }
+      if (req.call === 'verifyLocalEditorSave') {
+        const { resolveLocalFileRequestPath } =
+          await import('../filesystem/access/local-file-access-resolution')
+        const { localFileHasSavedBytes } =
+          await import('../filesystem/local-file-io/local-disk-bytes-replace')
+        const { guardWslUncPathAccess } = await import('../wsl/filesystem/wsl-unc-access-gate')
+        return guardWslUncPathAccess(req.args.path, async () => {
+          const access = req.args.userFile ? { kind: 'user-file' } : undefined
+          const path = await resolveLocalFileRequestPath(req.args.path, access, store)
+          return localFileHasSavedBytes(path, req.args.sha256)
+        })
+      }
+      if (req.call === 'setPluginShortcuts') {
+        const plugins = services?.plugins
+        if (plugins) {
+          plugins.keybindings = {
+            getOverrides: () => req.args.overrides,
+            committedFloatingWorkspaceShortcutsActive: () => req.args.floating
+          }
+          await plugins.pluginService?.reconcileActivationState()
+        }
         return true
       }
       if (req.call === 'authorizeLocalPath') {

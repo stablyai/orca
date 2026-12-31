@@ -15,10 +15,20 @@ export function useTaskCommentDraft(item: ActionableTaskItem | null) {
   return useDurableDraftField(item && taskCommentDraftKey(taskItemIdentity(item)), 'text')
 }
 
-/** The New issue sheet's title and body, kept until a create succeeds and read only once the sheet opens. */
+/** The New issue sheet's title and body and the repository they are for, kept until a create succeeds and read only
+ *  once the sheet opens. */
 export function useTaskCreateDraft(open: boolean) {
   const key = open ? TASK_CREATE_DRAFT_KEY : null
   const [createTitle, setCreateTitle] = useDurableDraftField(key, 'title')
   const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
-  return { createTitle, setCreateTitle, createBody, setCreateBody }
+  const [repoId, setCreateDraftRepoId] = useDurableDraftField(key, 'repo')
+  return {
+    createTitle,
+    setCreateTitle,
+    createBody,
+    setCreateBody,
+    // Left over from an issue that was created, it says nothing about the next one.
+    createDraftRepoId: createTitle || createBody ? repoId : '',
+    setCreateDraftRepoId
+  }
 }
