@@ -2,6 +2,7 @@ import { getCellHeight, getTotalScale } from '../viewport/cell-metrics'
 import type { TerminalDocumentScope } from '../document-scope'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { touchesInRoot } from '../document-host-seams'
+import { panDesktopRows } from '../viewport/desktop-grid-pan'
 import { clampPan } from '../viewport/fit-scale'
 import { notify } from '../host-bridge/host-notify'
 import { attachSurfaceMouseClickDragHandler } from './mouse-click-drag'
@@ -205,9 +206,12 @@ export function attachSurfaceEventHandlers(
           updateTransform(scope)
         }
 
-        const deltaY = scope.touchGesture.lastY - y
+        const moved = scope.touchGesture.lastY - y
+        const deltaY = panDesktopRows(scope, moved)
         scope.touchGesture.lastTime = now
-        if (shouldRouteScrollToTerminalInput(scope)) {
+        if (deltaY === 0 && moved !== 0) {
+          updateTouchVelocity(scope, moved, dt)
+        } else if (shouldRouteScrollToTerminalInput(scope)) {
           // A sub-row correction can stop queued reports before it produces a report of its own.
           const brake = lastInputLines * deltaY < 0
           if (brake) {
@@ -305,7 +309,11 @@ export function attachSurfaceEventHandlers(
             scope.touchGesture.momentumId = null
             return
           }
-          const delta = vel * elapsed
+          const delta = panDesktopRows(scope, vel * elapsed)
+          if (delta === 0) {
+            scope.touchGesture.momentumId = scheduleDocumentFrame(scope, momentumStep)
+            return
+          }
           if (shouldRouteScrollToTerminalInput(scope)) {
             resetSmoothScrollOffset(scope)
             const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)

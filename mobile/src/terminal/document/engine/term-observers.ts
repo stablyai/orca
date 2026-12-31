@@ -1,6 +1,7 @@
 import { afterWritesDrained, disposeTermObservers } from './write-queue'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { paintBottomRowBackdrop } from '../viewport/bottom-row-backdrop'
+import { followNewestRows } from '../viewport/desktop-grid-pan'
 import { reportScrolledUp, updateScrollIndicator } from '../viewport/viewport-transform'
 import type { TerminalDocumentScope } from '../document-scope'
 import { observeRowMoves } from '../selection/selection-state-and-eviction'
@@ -133,6 +134,7 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
           emitModesIfChanged(scope)
           // Mouse modes decide whether scrollback is the reader's, and output can switch them without a scroll.
           reportScrolledUp(scope)
+          followNewestRows(scope)
           scheduleKeyboardAvoidanceMetrics(scope)
           scheduleObserverVisualSync(scope, false, true)
           reconcileDocumentPredictiveEcho(scope)

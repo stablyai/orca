@@ -1,6 +1,7 @@
 import { getCellHeight, getTotalScale } from '../viewport/cell-metrics'
 import { notify } from '../host-bridge/host-notify'
 import { routeScrollLines, shouldRouteScrollToTerminalInput } from './mouse-input-encoding'
+import { panDesktopRows } from '../viewport/desktop-grid-pan'
 import {
   enqueueNormalBufferScrollDelta,
   resetSmoothScrollOffset
@@ -48,7 +49,7 @@ export function attachSurfaceWheelHandler(
         return
       }
 
-      const deltaY = wheelEventPixelDeltaY(scope, e)
+      const deltaY = panDesktopRows(scope, wheelEventPixelDeltaY(scope, e))
       if (deltaY === 0) {
         return
       }
