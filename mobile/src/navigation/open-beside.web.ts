@@ -23,7 +23,8 @@ export type Beside = {
 /** For the screens beside a list, which lead to one another in place: the list's own path. */
 export const BesideListContext = createContext<string | null>(null)
 
-const useIsBesideHome = (): boolean => useContext(BesideListContext) === '/'
+/** Whether this screen stands beside Home. */
+export const useIsBesideHome = (): boolean => useContext(BesideListContext) === '/'
 
 let opener: { open: (href: Href) => void; opens: (href: string) => boolean } | null = null
 let shown: Beside | null = null

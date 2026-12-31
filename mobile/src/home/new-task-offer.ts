@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createListenerSet } from '#shared/collections/listener-set'
 
 /** What Home offers on the empty side of an opened iPhone Duo. */
@@ -14,10 +14,15 @@ function show(next: NewTaskOffer | null): void {
 
 /** Null without a computer to start one on. */
 export function useOfferNewTask(onNew: (() => void) | null, calm: boolean): void {
+  const latest = useRef(onNew)
   useLayoutEffect(() => {
-    show(onNew && { onNew, calm })
+    latest.current = onNew
+  })
+  const offered = onNew !== null
+  useLayoutEffect(() => {
+    show(offered ? { onNew: () => latest.current?.(), calm } : null)
     return () => show(null)
-  }, [onNew, calm])
+  }, [offered, calm])
 }
 
 export const useNewTaskOffer = (): NewTaskOffer | null =>

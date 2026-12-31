@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react-native'
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
@@ -107,7 +107,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
       feedLead={sharesWorkspace(agentRowWorkspaceKey(agent)) ? 'chat' : 'workspace'}
     />
   )
-  const { openAsk, openBotLine } = useOpenFeedAsk((chat) => {
+  const [openedAsk, setOpenedAsk] = useState<string | null>(null)
+  const { openAsk: show, openBotLine } = useOpenFeedAsk((chat) => {
     if (chat.offline) {
       const desktop = hostById.get(chat.hostId)?.name ?? ''
       Alert.alert(
@@ -118,6 +119,10 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
       props.handlers.onOpen(chat)
     }
   })
+  const openAsk = (ask: FeedAsk) => {
+    setOpenedAsk(ask.key)
+    show(ask)
+  }
   const besideFeed = useShownBeside()
   const askRow = (line: FeedAskRow) => {
     const hostId = askHost(line)
@@ -195,7 +200,13 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   }
   return (
     <>
-      <FeedAskSteps asks={asks} active={props.active} onOpen={openAsk} />
+      <FeedAskSteps
+        asks={asks}
+        active={props.active}
+        ready={!props.asksLoading}
+        opened={openedAsk}
+        onOpen={openAsk}
+      />
       {showNeedsYou ? (
         <>
           <MobileHomeSectionHeading

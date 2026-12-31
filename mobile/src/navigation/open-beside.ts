@@ -5,7 +5,11 @@ export type { Beside }
 // Only Home's page can stand beside the screens it opens (open-beside.web.ts).
 export const useOpenOverHome = (): (() => void) | null => null
 
+export const shownBeside = (): Beside | null => null
+
 export const useShownBeside = (): Beside | null => null
+
+export const useIsBesideHome = (): boolean => false
 
 export const useOpensBeside = (): boolean => false
 
