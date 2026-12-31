@@ -173,7 +173,7 @@ export function armHeldPaneStartRetry(
   const retry = (): Promise<PaneOwnerRetryOutcome> =>
     new Promise((resolve) => {
       const sent = startPaneThroughMain(session, {
-        // Every earlier Retry still waits on main's start; they share one attach.
+        // Retries waiting on the same start share one attach; a refused one is already answered.
         attach: () => resolve((attaching ??= attach())),
         refused: (next) => {
           if (next && next !== shownReason) {

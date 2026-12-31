@@ -326,51 +326,92 @@ it('offers Try again on a paired pane only where a retry is registered', () => {
   ).toBe(true)
 })
 
-it.each(['known', 'late'])(
-  'starts a pane once from Try again after an offline project comes back (%s status)',
-  async (status) => {
-    showTab('tab-offline', 'pty-old')
-    const { session, shown } = paneWithErrors('tab-offline')
-    const layout = useAppStore.getState().terminalLayoutsByTabId['tab-offline']!
+it.each(['offline, known', 'offline, late', 'local, answered', 'local, published'])(
+  'attaches once after ten refused retries without piling up waiters (%s)',
+  async (path) => {
+    showTab('tab-refused-often', 'pty-old')
+    const { session, shown } = paneWithErrors('tab-refused-often')
+    const layout = useAppStore.getState().terminalLayoutsByTabId['tab-refused-often']!
     useAppStore.setState({
-      terminalLayoutsByTabId: { 'tab-offline': { ...layout, ptyIdsByLeafId: {} } }
+      terminalLayoutsByTabId: { 'tab-refused-often': { ...layout, ptyIdsByLeafId: {} } }
     })
     const publish = (start?: TerminalPaneStart): void =>
       useAppStore.setState({
         terminalPaneStartsByPaneKey: start ? { [session.cacheKey]: start } : {}
       })
-    const sent: unknown[] = []
+    const refuse = (): void => publish({ status: 'failed', reason: UNREADABLE })
+    let onStart = (): void => {}
+    let starts = 0
     Object.assign(window.api, {
       runtime: {
-        call: async ({ params }: { params: { command: { type: string } } }) => {
-          sent.push(params.command.type)
-          publish()
+        call: async () => {
+          starts += 1
+          onStart()
           return { ok: true, result: { ok: true, frameSeq: 0, result: {} } }
         }
       }
     })
-    const reason = wslBridgeOfflineMessage('Ubuntu')
+    let registered = 0
+    let armed: PtyTransport['retryPaneOwner']
+    Object.defineProperty(session.transport, 'retryPaneOwner', {
+      get: () => armed,
+      set: (retry: PtyTransport['retryPaneOwner']) => {
+        registered += 1
+        armed = retry
+      }
+    })
     let attached = 0
-    const miss = (): void =>
-      onPaneAttachMiss(session, { state: 'failed', reason }, async () => {
-        attached += 1
-        return true
-      })
-    if (status === 'known') {
-      publish({ status: 'failed', reason })
-      miss()
-    } else {
-      miss()
-      publish({ status: 'failed', reason })
+    const reattach = async (): Promise<boolean> => {
+      attached += 1
+      return true
     }
-    publish({ status: 'starting' })
-    publish({ status: 'failed', reason: UNREADABLE })
+    const offline = wslBridgeOfflineMessage('Ubuntu')
+    if (path === 'local, published') {
+      const connect = (): void => void reattach()
+      refuse()
+      defersToMainPaneStart(session, connect)
+      // A pane may connect again with the same callback while it waits.
+      defersToMainPaneStart(session, connect)
+    } else if (path === 'local, answered') {
+      onPaneAttachMiss(session, { state: 'failed', reason: UNREADABLE }, reattach)
+    } else {
+      if (path === 'offline, known') {
+        publish({ status: 'failed', reason: offline })
+      }
+      onPaneAttachMiss(session, { state: 'failed', reason: offline }, reattach)
+      publish({ status: 'failed', reason: offline })
+      publish({ status: 'starting' })
+      refuse()
+    }
+
+    for (let click = 1; click <= 10; click++) {
+      const refusedBeforeReply = click % 2 === 0
+      onStart = () => {
+        publish({ status: 'starting' })
+        if (refusedBeforeReply) {
+          refuse()
+        }
+      }
+      const outcome = session.transport.retryPaneOwner?.()
+      await vi.advanceTimersByTimeAsync(0)
+      if (!refusedBeforeReply) {
+        refuse()
+      }
+      expect(await outcome).toBe('held')
+      expect(starts).toBe(click)
+    }
     expect(shown()?.refusal).toBe('unreadable')
     expect(offersPaneOwnerRetry(session.transport)).toBe(true)
+
+    registered = 0
+    publish({ status: 'starting' })
+    refuse()
+    expect.soft(registered).toBe(1)
     expect(attached).toBe(0)
 
+    onStart = () => publish()
     expect(await session.transport.retryPaneOwner?.()).toBe(true)
-    expect(sent).toEqual(['startPane'])
+    expect(starts).toBe(11)
     expect(attached).toBe(1)
     expect(shown()).toBeNull()
   }

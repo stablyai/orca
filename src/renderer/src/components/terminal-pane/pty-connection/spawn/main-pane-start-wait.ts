@@ -47,11 +47,20 @@ export function waitsForMainPaneStart(
   }
   const joined = waiting.get(session)
   if (joined) {
+    // The first waiter may use this same connect, and it must stay to attach the pane.
+    const addsConnect = !joined.connects.has(connect)
     joined.connects.add(connect)
     if (onFailed) {
-      joined.failed.add(onFailed)
+      const leaveOnFailure = (reason?: string): void => {
+        joined.failed.delete(leaveOnFailure)
+        if (addsConnect) {
+          joined.connects.delete(connect)
+        }
+        onFailed(reason)
+      }
+      joined.failed.add(leaveOnFailure)
       if (start.status === 'failed') {
-        onFailed(start.reason)
+        leaveOnFailure(start.reason)
       }
     }
     return true
