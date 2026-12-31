@@ -296,7 +296,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
               'terminal.send',
               buildTerminalSendParams({
                 terminal: createdHandle,
-                text: options.initialPrompt,
+                text: options.typedPrompt ?? options.initialPrompt,
                 enter: options.enter !== false,
                 deviceToken: deviceTokenRef.current
               })
