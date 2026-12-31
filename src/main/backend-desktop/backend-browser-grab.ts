@@ -1,3 +1,4 @@
+import { AsyncResource } from 'node:async_hooks'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { BACKEND_BROWSER_VIEWER } from '#shared/backend/backend-runtime-contract'
 import type { BrowserCommandRequest } from '../backend/backend-browser-commands'
@@ -41,9 +42,10 @@ export async function cancelGrabOnDisconnect(
     return value
   }
   if (value && typeof value === 'object' && 'ok' in value && value.ok) {
-    const cancel = (): void => {
+    // The cancel resolves its page from this call's workspace snapshot.
+    const cancel = AsyncResource.bind((): void => {
       void commands.browserGrabCancel({ page, worktree, requestId }).catch(() => {})
-    }
+    })
     pages.set(key, { requestId, cancel })
     if (connection.aborted) {
       cancel()
