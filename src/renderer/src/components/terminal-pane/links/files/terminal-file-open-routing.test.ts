@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { resolveHostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
@@ -127,5 +130,346 @@ describe('openDetectedFilePath confineTo invariants', () => {
     expect(openDetectedFolder).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
     expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+  })
+})
+
+function makeOpenFile(
+  overrides: Partial<OpenFile> & Pick<OpenFile, 'id' | 'filePath' | 'relativePath' | 'worktreeId'>
+): OpenFile {
+  return { language: 'typescript', isDirty: false, mode: 'edit', ...overrides }
+}
+
+function resolveTarget(args: {
+  filePath: string
+  worktreeId: string
+  worktreePath: string
+  runtimeEnvironmentId?: string | null
+  connectionId?: string
+  escapesWorktree?: boolean
+}) {
+  const runtimeId = args.runtimeEnvironmentId ?? null
+  return resolveLinkedFileEditorTarget({
+    filePath: args.filePath,
+    worktreeId: args.worktreeId,
+    worktreePath: args.worktreePath,
+    fileContext: {
+      target: runtimeId ? { kind: 'environment', environmentId: runtimeId } : { kind: 'local' },
+      worktreeId: args.worktreeId,
+      worktreePath: args.worktreePath,
+      ...(args.connectionId ? { connectionId: args.connectionId } : {}),
+      sourceHostResolved: true
+    },
+    sourceRuntimeOwnerId: runtimeId,
+    hostExecutionHostId: undefined,
+    granted: false,
+    escapesWorktree: args.escapesWorktree ?? false
+  })
+}
+
+describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
+  it('routes nested folder links to the most-specific open sibling tab on a paired runtime', () => {
+    const filePath = '/srv/monorepo/packages/app/index.ts'
+    useAppStore.setState({
+      ...initialState,
+      worktreesByRepo: {
+        'repo-remote': [
+          makeWorktree({
+            id: 'wt-parent',
+            repoId: 'repo-remote',
+            path: '/srv/monorepo',
+            hostId: 'runtime:paired-studio',
+            runtimeOwnerEnvironmentId: 'paired-studio'
+          })
+        ]
+      },
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: 'fw-pkgs',
+          folderPath: '/srv/monorepo/packages',
+          executionHostId: 'runtime:paired-studio'
+        }),
+        makeFolderWorkspace({
+          id: 'fw-app',
+          folderPath: '/srv/monorepo/packages/app',
+          executionHostId: 'runtime:paired-studio'
+        })
+      ],
+      openFiles: [
+        makeOpenFile({
+          id: 'tab-pkgs',
+          filePath,
+          relativePath: 'app/index.ts',
+          worktreeId: 'folder:fw-pkgs',
+          runtimeEnvironmentId: 'paired-studio'
+        }),
+        makeOpenFile({
+          id: 'tab-app',
+          filePath,
+          relativePath: 'index.ts',
+          worktreeId: 'folder:fw-app',
+          runtimeEnvironmentId: 'paired-studio'
+        })
+      ]
+    })
+
+    const target = {
+      filePath,
+      worktreeId: 'wt-parent',
+      worktreePath: '/srv/monorepo',
+      runtimeEnvironmentId: 'paired-studio'
+    }
+    expect(resolveTarget(target)).toEqual({
+      worktreeId: 'folder:fw-app',
+      executionHostId: 'runtime:paired-studio',
+      relativePath: 'index.ts'
+    })
+
+    useAppStore.setState({ openFiles: [] })
+    expect(resolveTarget(target)).toEqual({
+      worktreeId: 'wt-parent',
+      executionHostId: 'runtime:paired-studio',
+      relativePath: 'packages/app/index.ts'
+    })
+  })
+
+  it('routes a nested SSH folder file link to its open sibling tab', () => {
+    const filePath = '/srv/monorepo/packages/app/index.ts'
+    useAppStore.setState({
+      ...initialState,
+      worktreesByRepo: {
+        'repo-ssh': [
+          makeWorktree({
+            id: 'wt-ssh',
+            repoId: 'repo-ssh',
+            path: '/srv/monorepo',
+            hostId: 'ssh:devbox'
+          })
+        ]
+      },
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: 'fw-ssh-app',
+          folderPath: '/srv/monorepo/packages/app',
+          executionHostId: 'ssh:devbox'
+        })
+      ],
+      openFiles: [
+        makeOpenFile({
+          id: 'tab-ssh-app',
+          filePath,
+          relativePath: 'index.ts',
+          worktreeId: 'folder:fw-ssh-app',
+          runtimeEnvironmentId: null
+        })
+      ]
+    })
+
+    expect(
+      resolveTarget({
+        filePath,
+        worktreeId: 'wt-ssh',
+        worktreePath: '/srv/monorepo',
+        connectionId: 'devbox'
+      })
+    ).toEqual({
+      worktreeId: 'folder:fw-ssh-app',
+      executionHostId: 'ssh:devbox',
+      relativePath: 'index.ts'
+    })
+  })
+
+  it('matches Windows spelling differences while keeping POSIX filenames case-sensitive', () => {
+    useAppStore.setState({
+      ...initialState,
+      worktreesByRepo: {
+        'repo-win': [
+          makeWorktree({
+            id: 'wt-win',
+            repoId: 'repo-win',
+            path: 'C:\\Repo',
+            hostId: 'ssh:winbox'
+          })
+        ],
+        'repo-linux': [
+          makeWorktree({
+            id: 'wt-linux',
+            repoId: 'repo-linux',
+            path: '/srv/monorepo',
+            hostId: 'ssh:linuxbox'
+          })
+        ]
+      },
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: 'fw-win-app',
+          folderPath: 'C:\\Repo\\Packages\\App',
+          executionHostId: 'ssh:winbox'
+        }),
+        makeFolderWorkspace({
+          id: 'fw-linux-app',
+          folderPath: '/srv/monorepo/packages/app',
+          executionHostId: 'ssh:linuxbox'
+        })
+      ],
+      openFiles: [
+        makeOpenFile({
+          id: 'tab-win-app',
+          filePath: 'C:\\Repo\\Packages\\App\\Index.ts',
+          relativePath: 'Index.ts',
+          worktreeId: 'folder:fw-win-app',
+          runtimeEnvironmentId: null
+        }),
+        makeOpenFile({
+          id: 'tab-linux-app',
+          filePath: '/srv/monorepo/packages/app/Index.ts',
+          relativePath: 'Index.ts',
+          worktreeId: 'folder:fw-linux-app',
+          runtimeEnvironmentId: null
+        })
+      ]
+    })
+
+    expect(
+      resolveTarget({
+        filePath: 'c:/repo/packages/app/index.ts',
+        worktreeId: 'wt-win',
+        worktreePath: 'C:\\Repo',
+        connectionId: 'winbox'
+      })
+    ).toEqual({
+      worktreeId: 'folder:fw-win-app',
+      executionHostId: 'ssh:winbox',
+      relativePath: 'index.ts'
+    })
+
+    expect(
+      resolveTarget({
+        filePath: '/srv/monorepo/packages/app/index.ts',
+        worktreeId: 'wt-linux',
+        worktreePath: '/srv/monorepo',
+        connectionId: 'linuxbox'
+      })
+    ).toEqual({
+      worktreeId: 'wt-linux',
+      executionHostId: 'ssh:linuxbox',
+      relativePath: 'packages/app/index.ts'
+    })
+  })
+
+  it('guards cross-host collisions, symlink escapes, parent fallbacks, and local opens', () => {
+    const filePath = '/srv/monorepo/packages/app/index.ts'
+    const localTab = makeOpenFile({
+      id: 'tab-local-app',
+      filePath,
+      relativePath: 'index.ts',
+      worktreeId: 'folder:fw-local-app',
+      runtimeEnvironmentId: null
+    })
+    useAppStore.setState({
+      ...initialState,
+      worktreesByRepo: {
+        'repo-ssh': [
+          makeWorktree({
+            id: 'wt-ssh',
+            repoId: 'repo-ssh',
+            path: '/srv/monorepo',
+            hostId: 'ssh:devbox'
+          })
+        ],
+        'repo-local': [
+          makeWorktree({
+            id: 'wt-local',
+            repoId: 'repo-local',
+            path: '/srv/monorepo',
+            hostId: 'local'
+          })
+        ]
+      },
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: 'fw-ssh-app',
+          folderPath: '/srv/monorepo/packages/app',
+          executionHostId: 'ssh:devbox'
+        }),
+        makeFolderWorkspace({
+          id: 'fw-other-app',
+          folderPath: '/srv/monorepo/packages/app',
+          executionHostId: 'ssh:otherbox'
+        }),
+        makeFolderWorkspace({
+          id: 'fw-local-app',
+          folderPath: '/srv/monorepo/packages/app',
+          executionHostId: 'local'
+        })
+      ],
+      openFiles: [
+        makeOpenFile({
+          id: 'tab-other-host',
+          filePath,
+          relativePath: 'index.ts',
+          worktreeId: 'folder:fw-other-app',
+          sourceControlOwnerHostId: 'ssh:otherbox',
+          runtimeEnvironmentId: null
+        }),
+        localTab
+      ]
+    })
+
+    const sshParent = {
+      filePath,
+      worktreeId: 'wt-ssh',
+      worktreePath: '/srv/monorepo',
+      connectionId: 'devbox'
+    }
+    expect(resolveTarget(sshParent)).toEqual({
+      worktreeId: 'wt-ssh',
+      executionHostId: 'ssh:devbox',
+      relativePath: 'packages/app/index.ts'
+    })
+
+    useAppStore.setState({
+      openFiles: [
+        makeOpenFile({
+          id: 'tab-ssh-app',
+          filePath,
+          relativePath: 'index.ts',
+          worktreeId: 'folder:fw-ssh-app',
+          runtimeEnvironmentId: null
+        }),
+        makeOpenFile({
+          id: 'tab-ssh-parent',
+          filePath,
+          relativePath: 'packages/app/index.ts',
+          worktreeId: 'wt-ssh',
+          runtimeEnvironmentId: null
+        }),
+        localTab
+      ]
+    })
+
+    expect(resolveTarget({ ...sshParent, escapesWorktree: true })).toEqual({
+      worktreeId: 'wt-ssh',
+      executionHostId: 'ssh:devbox',
+      relativePath: filePath
+    })
+    expect(
+      resolveTarget({
+        filePath,
+        worktreeId: 'folder:fw-ssh-app',
+        worktreePath: '/srv/monorepo/packages/app',
+        connectionId: 'devbox'
+      })
+    ).toEqual({
+      worktreeId: 'folder:fw-ssh-app',
+      executionHostId: 'ssh:devbox',
+      relativePath: 'index.ts'
+    })
+    expect(
+      resolveTarget({ filePath, worktreeId: 'wt-local', worktreePath: '/srv/monorepo' })
+    ).toEqual({
+      worktreeId: 'wt-local',
+      executionHostId: 'local',
+      relativePath: 'packages/app/index.ts'
+    })
   })
 })
