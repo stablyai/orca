@@ -1,7 +1,3 @@
-import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
-import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
-import { onTeamSharingSwitched, teamSharingOn } from '../../bots/team-share/team-sharing-switch'
-import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { holdLaunchReconnectOptOuts } from '../../ssh/application/ssh-host-user-disconnect'
 import type {
   RetainedRemoteRuntimeSubscription,
@@ -27,10 +23,7 @@ import { setSharedControlSshTunnelPreparation } from './connections/runtime-envi
 import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
 import { answersTeammateViewHere } from './teammate-view/teammate-view-channel'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
-import {
-  keptSharedHostEnvironmentIds,
-  setSharedHosts
-} from '#shared/remote-runtime/pairing/shared-host-keys'
+import { keptSharedHostEnvironmentIds } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { clientHostRouteIdentities } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   createRemovedRuntimeEnvironmentReconciler,
@@ -163,7 +156,6 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
-let stopSharingWatch: (() => void) | undefined
 let stopPreferenceWatch: (() => void) | undefined
 let retireRemovedHosts: (() => Promise<void>) | null = null
 let removedServers: RemovedRuntimeEnvironmentReconciler | undefined
@@ -185,45 +177,14 @@ export function retireStateOfEndedSharedHosts(): Promise<void> {
   return retireRemovedHosts?.() ?? Promise.resolve()
 }
 
-export function startBackendSavedRuntimeEnvironments(
-  store: Store,
-  publishCatalogChanged: () => void,
-  hostInitialization: Promise<void>,
-  cloud: Pick<ConnectorCloud, 'knownAccount' | 'onAccountSwitched'> | null
-): Promise<void> {
-  const kept = new SharedBotHostStore(
-    getUserDataPath(),
-    () => cloud?.knownAccount() ?? null,
-    'preserve'
-  )
-  const loaded = kept.load()
-  setSharedHosts(
-    keptSharedHostRegistry(
-      kept,
-      (among) => kept.readable(among),
-      () => loaded,
-      teamSharingOn
-    )
-  )
-  const closeSharedHosts = (): void => {
-    // A teammate view holds its own socket, separate from the shared agent's.
-    const shared = new Set(kept.list().map((entry) => entry.environmentId))
-    for (const id of listHeldEnvironmentIds()) {
-      if (shared.has(id) || (isTeammateViewOwner(id) && !pairedTeammateViewHost(id))) {
-        retireRemoteRuntimeTransports(id)
-        closeSubscriptionsForEnvironment(id)
-      }
+export function closeSharedHosts(shared: ReadonlySet<string>): void {
+  // A teammate view holds its own socket, separate from the shared agent's.
+  for (const id of listHeldEnvironmentIds()) {
+    if (shared.has(id) || (isTeammateViewOwner(id) && !pairedTeammateViewHost(id))) {
+      retireRemoteRuntimeTransports(id)
+      closeSubscriptionsForEnvironment(id)
     }
-    publishCatalogChanged()
   }
-  cloud?.onAccountSwitched(closeSharedHosts)
-  stopSharingWatch?.()
-  stopSharingWatch = onTeamSharingSwitched((on) => {
-    if (!on) {
-      closeSharedHosts()
-    }
-  })
-  return startSavedRuntimeEnvironments(store, publishCatalogChanged, hostInitialization)
 }
 
 /** Saved servers' status and removal, owned by main whether or not a window opens (headless serve). */

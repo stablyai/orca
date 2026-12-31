@@ -1,4 +1,8 @@
 import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
+import {
+  hasPendingElevatedTerminalRestart,
+  clearElevatedTerminalRestart
+} from '../windows/windows-terminal-restart-request'
 import { backendSshHolds } from './backend-ssh-holds'
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
@@ -12,9 +16,9 @@ import {
   backendBootstrapRequirements,
   type BackendBootstrap,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { initializeDesktopCoreOwnerForStartup } from '../startup/desktop-core-owner-store'
 import { orcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
@@ -59,6 +63,12 @@ export function sendBackendBootstrap(
   onFailure: () => void,
   windowRestoresTerminals: boolean
 ): () => void {
+  const restartElevatedTerminals =
+    role === 'runtime' && !hasBootstrappedRuntime && hasPendingElevatedTerminalRestart()
+  if (restartElevatedTerminals) {
+    // Consume before the asynchronous owner check, even if this child dies during bootstrap.
+    clearElevatedTerminalRestart()
+  }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
   const bootstrap = Promise.all([
@@ -91,6 +101,7 @@ export function sendBackendBootstrap(
             ? {
                 desktopLaunchId,
                 browserHostClientId: peekBrowserClientHostId() ?? undefined,
+                ...(restartElevatedTerminals ? { restartElevatedTerminals } : {}),
                 desktopPid: process.pid,
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 windowRestore: readWindowRestore?.(),

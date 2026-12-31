@@ -3,7 +3,6 @@
 // Stored outside profile-state.db and outside remote-server-last-seen.json so typing pauses
 // coalesce and never rewrite multi-MB layout snapshots or clobber sibling windows.
 
-import type { BackendDesktopOverlayPatch } from '#shared/backend/backend-desktop-state-ipc-channels'
 import type {
   PureClientDesktopOverlay,
   PureClientDesktopOverlayPatch
@@ -97,6 +96,10 @@ export class RemoteServerDesktopOverlayStore {
     this.file.runId = runId
   }
 
+  get inDesktopRun(): boolean {
+    return Boolean(this.file.runId)
+  }
+
   async afterPatch(): Promise<void> {
     if (this.file.runId) {
       await Promise.all([this.file.flushPending(), this.tabSelection.flushPending()])
@@ -171,20 +174,14 @@ export class RemoteServerDesktopOverlayStore {
   applyPatch(
     environmentId: string,
     windowKey: string,
-    patch: BackendDesktopOverlayPatch,
+    patch: PureClientDesktopOverlayPatch,
     isWindowLive?: (key: string) => boolean,
     heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
     if (isWindowLive) {
       this.releaseMissingWindows()
     }
-    const { tabSelectionSet, workspacesRemoved = [], draftsRemovedHere, ...sent } = patch
-    if (draftsRemovedHere?.length && sent.draftsRemove) {
-      const own = this.entries.get(environmentId)?.byWindow[windowKey]?.drafts
-      const independent = new Set(draftsRemovedHere)
-      // Retrying or folding can leave only a sibling's unsaved text.
-      sent.draftsRemove = sent.draftsRemove.filter((key) => own?.[key] || !independent.has(key))
-    }
+    const { tabSelectionSet, workspacesRemoved = [], ...sent } = patch
     this.removedHere.note(environmentId, workspacesRemoved, heldOutside?.layoutOf)
     const isRemoved = this.removeWorkspaces(environmentId, workspacesRemoved)
     const contentPatch = this.removedHere.withoutRemoved(environmentId, sent)

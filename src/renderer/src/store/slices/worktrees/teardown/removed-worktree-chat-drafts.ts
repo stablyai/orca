@@ -3,12 +3,12 @@ import {
   nativeChatLaunchPromptDraftOwner,
   launchDraftSource
 } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { AppState } from '../../../types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { isWslMovedFolderChat } from '../../../repos/wsl-moved-folder-chats'
 import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
@@ -75,14 +75,22 @@ export function captureWorkspaceChatDraftKeys(
 }
 
 /** Delete only after success, including in-flight upload chips or their later settlement can resurrect drafts. */
-export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
+export function deleteWorkspaceChatDrafts(
+  keys: WorkspaceChatDraftKeys,
+  options?: { preserveUnsentChatDrafts?: boolean }
+): void {
+  const preserve = options?.preserveUnsentChatDrafts === true
   for (const owner of keys.owners) {
-    deleteNativeChatComposerDraftsOwnedBy(owner)
-    dropNativeChatPendingAttachmentsOwnedBy(owner)
+    deleteNativeChatComposerDraftsOwnedBy(owner, options)
+    if (!preserve) {
+      dropNativeChatPendingAttachmentsOwnedBy(owner)
+    }
   }
   for (const key of keys.conversations) {
-    deleteNativeChatComposerDraft(key)
-    clearNativeChatPendingAttachments(key)
+    deleteNativeChatComposerDraft(key, options)
+    if (!preserve) {
+      clearNativeChatPendingAttachments(key)
+    }
     const sessionId = structuredAgentSessionIdOfDraftScope(key)
     if (sessionId !== null) {
       deleteNativeChatComposerDraft(questionAnswerDraftScopeKey(sessionId))
@@ -90,8 +98,10 @@ export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
     }
   }
   for (const tabId of keys.terminalTabIds) {
-    deleteNativeChatComposerDraftsForTab(tabId)
-    dropNativeChatPendingAttachmentsForTab(tabId)
+    deleteNativeChatComposerDraftsForTab(tabId, options)
+    if (!preserve) {
+      dropNativeChatPendingAttachmentsForTab(tabId)
+    }
   }
 }
 

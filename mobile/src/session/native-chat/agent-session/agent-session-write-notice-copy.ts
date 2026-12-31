@@ -46,7 +46,7 @@ const baseSentencesByTranslator = new WeakMap<
 >()
 
 /** Every write-notice sentence for this translator, built on first use. */
-export function mobileWriteNoticeSentences(
+function mobileWriteNoticeSentences(
   t: Translate
 ): Record<AgentSessionWriteNoticeSentence, () => string> {
   let sentences = baseSentencesByTranslator.get(t)

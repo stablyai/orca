@@ -41,7 +41,7 @@ export type WindowTabStartInputs = {
 }
 
 /** Main refused the window's tab: nothing was written or started. */
-export class WindowTabCreateRefusedError extends Error {
+class WindowTabCreateRefusedError extends Error {
   constructor(readonly code: WindowTabCreateRefusal) {
     super(code)
   }

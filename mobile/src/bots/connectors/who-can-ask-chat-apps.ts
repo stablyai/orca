@@ -9,15 +9,15 @@ import {
   botTelegramHandle,
   discordMembersOf,
   larkMembersOf
-} from '../../../../src/shared/bot-types'
+} from '#shared/bot-types'
 import {
   discordPeopleFound,
   larkPeopleFound,
   telegramPeopleFound,
   type BotPeopleFound
-} from '../../../../src/shared/bots/access/bot-people-found'
-import type { BotSlackResult } from '../../../../src/shared/connector-bot-slack-contract'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../src/shared/connectors/connector-cloud-contract'
+} from '#shared/bots/access/bot-people-found'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

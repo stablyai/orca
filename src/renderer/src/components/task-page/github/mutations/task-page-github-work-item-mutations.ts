@@ -1,8 +1,8 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import {
   buildTaskPageGitHubWorkItemMutationPatch,
   type TaskPageGitHubMutationIntent
@@ -157,6 +157,6 @@ export function beginTaskPageGitHubWorkItemMutation(
   }
 }
 
-export function isTaskPageGitHubMutationPendingKey(key: TaskPageGitHubMutationKey): boolean {
+function isTaskPageGitHubMutationPendingKey(key: TaskPageGitHubMutationKey): boolean {
   return getPendingTaskPageGitHubOp(key) !== undefined
 }

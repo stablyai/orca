@@ -7,22 +7,20 @@ import {
   selectDrawsWorktreeCardV2
 } from '@/store/appearance/worktree-card-style'
 
-export type WorktreeListReviewCacheState = Pick<
+type WorktreeListReviewCacheState = Pick<
   AppState,
   'folderWorkspaces' | 'hostedReviewCache' | 'prCache' | 'settings' | 'worktreeCardsIntroChoice'
 >
 
-export type WorktreeListReviewCacheInputs = {
+type WorktreeListReviewCacheInputs = {
   prCache: AppState['prCache'] | null
   hostedReviewCache: AppState['hostedReviewCache'] | null
 }
 
-export const EMPTY_WORKTREE_LIST_REVIEW_CACHE_INPUTS: WorktreeListReviewCacheInputs = Object.freeze(
-  {
-    prCache: null,
-    hostedReviewCache: null
-  }
-)
+const EMPTY_WORKTREE_LIST_REVIEW_CACHE_INPUTS: WorktreeListReviewCacheInputs = Object.freeze({
+  prCache: null,
+  hostedReviewCache: null
+})
 
 export function selectWorktreeListReviewCacheInputs(
   state: WorktreeListReviewCacheState,

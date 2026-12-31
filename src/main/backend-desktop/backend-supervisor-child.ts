@@ -5,20 +5,20 @@ import { MessageChannelMain, session, utilityProcess, type UtilityProcess } from
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { scheduleCrashpadDumpPrune } from '../crash-reporting/capture/crashpad-capture'
-import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   desktopAppResourcesPathEnv,
   resolveDevBunAotCoreRuntimePath,
   resolveReadyDesktopBunAotRuntimePath
-} from '../../shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
 import {
   BACKEND_UTILITY_PROCESS_NAME,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-service-contract'
+import { BACKEND_RUNTIME_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { backendMessagePort } from '../backend/backend-message-port'
 import {
   currentWorkerEntryLayout,

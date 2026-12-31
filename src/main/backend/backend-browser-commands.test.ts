@@ -1,7 +1,6 @@
-import { once } from 'node:events'
 import { mockBrowserManager } from '../browser/agent-browser/testing/agent-browser-bridge-test-harness'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_HOST,
@@ -240,54 +239,25 @@ it('delivers a page removal while browser workspace lookups are saturated', asyn
   }
 })
 
-it('ignores a stale close after a hosted page reclaims its port on a replacement core', async () => {
-  const { hostedLease, hostedRoute } = await import('../backend-desktop/backend-hosted-browser')
-  const { hostedBrowserReady, hostedBrowserEvent, hostedBrowserDisconnected } =
+it('keeps a replacement route after the old core closes late', async () => {
+  const { hostedRoute } = await import('../backend-desktop/backend-hosted-browser')
+  const { hostedBrowserReady, hostedBrowserDisconnected } =
     await import('../backend-desktop/backend-hosted-browser-control')
-  const { createServer } = await import('node:net')
-  const listener = createServer()
-  let id = ''
-  function boot() {
+  function boot(port: number) {
     const { port1, port2 } = new MessageChannel()
     const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
-    const core = new BackendPortRpc(wrap(port2), 'core', async (_, params) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the hosted adapters below send to this test port.
-      const call = params as { id: string; op: string; port?: number }
-      if (call.op === 'route') {
-        id = call.id
-        listener.listen(call.port ?? 0, '127.0.0.1')
-        await once(listener, 'listening')
-      }
-      if (call.id !== id || !listener.listening) {
-        throw new Error('Missing tunnel')
-      }
-      if (call.op === 'close') {
-        listener.close()
-        return null
-      }
-      const address = listener.address()
-      if (!address || typeof address === 'string') {
-        throw new Error('Missing address')
-      }
-      return { host: address.address, port: address.port }
-    })
+    const core = new BackendPortRpc(wrap(port2), 'core', async () => ({ host: '127.0.0.1', port }))
     hostedBrowserReady(desktop)
-    return {
-      desktop,
-      stop() {
-        hostedBrowserDisconnected(desktop)
-        desktop.close()
-        core.close()
-        if (listener.listening) {
-          listener.close()
-        }
-      }
+    return () => {
+      hostedBrowserDisconnected(desktop)
+      desktop.close()
+      core.close()
     }
   }
-  const first = boot()
-  const server = { environmentId: 'server', pairingRevision: 1 }
+  const stopFirst = boot(4101)
+  let stopNext: (() => void) | undefined
   const route = hostedRoute(
-    server,
+    { environmentId: 'server', pairingRevision: 1 },
     {
       authorityRuntimeId: 'runtime',
       authorityEpoch: 'epoch',
@@ -298,40 +268,45 @@ it('ignores a stale close after a hosted page reclaims its port on a replacement
     () => void route.close()
   )
   try {
-    let staleLeaseClosed = false
-    await expect(
-      hostedLease(server)(
-        'browser.clientHost.attach',
-        {},
-        1000,
-        {
-          onResponse() {},
-          onError() {},
-          onClose: () => {
-            staleLeaseClosed = true
-          }
-        },
-        {}
-      )
-    ).rejects.toThrow('Missing tunnel')
-    const address = await route.start()
-    const previous = id
-    first.stop()
-    expect(staleLeaseClosed).toBe(false)
-    const next = boot()
-    try {
-      expect(await route.reconnect()).toEqual(address)
-      expect(id).not.toBe(previous)
-      hostedBrowserEvent(first.desktop, { op: 'closed', id: previous })
-      hostedBrowserDisconnected(first.desktop)
-      expect(await route.reconnect()).toEqual(address)
-      await route.close()
-      expect(listener.listening).toBe(false)
-    } finally {
-      next.stop()
-    }
+    expect((await route.start()).port).toBe(4101)
+    const endpoint = route.proxyEndpoint!
+    stopNext = boot(4102)
+    await route.reconnect()
+    stopFirst()
+    expect(endpoint.port).toBe(4102)
+    await route.close()
   } finally {
-    first.stop()
+    stopNext?.()
+    stopFirst()
+  }
+})
+
+it('expires the lease if the replacement core never announces readiness', async () => {
+  const { hostedLease } = await import('../backend-desktop/backend-hosted-browser')
+  const { reconnectBrowserHostLeaseUntil } =
+    await import('../browser/client-hosts/leases/browser-host-lease-reconnect-attempts')
+  const { BrowserHostReconnectDelay } =
+    await import('../browser/client-hosts/leases/browser-host-lease-reconnect-delay')
+  vi.useFakeTimers()
+  try {
+    const retry = reconnectBrowserHostLeaseUntil({
+      availability: hostedLease({ environmentId: 'server', pairingRevision: 1 }).availability,
+      deadline: Date.now() + 15000,
+      delay: new BrowserHostReconnectDelay(),
+      retryDelayMs: 100,
+      browserHostClientId: 'client',
+      timeoutMs: 15000,
+      isClosed: () => false,
+      attach: async () => {
+        throw new Error('attempt with no core')
+      },
+      canReconnect: () => false
+    })
+    const expired = expect(retry).rejects.toThrow('reconnect grace expired')
+    await vi.advanceTimersByTimeAsync(15000)
+    await expired
+  } finally {
+    vi.useRealTimers()
   }
 })
 

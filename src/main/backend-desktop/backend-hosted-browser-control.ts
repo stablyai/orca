@@ -13,6 +13,15 @@ type Listener = { receive(event: HostedEvent): unknown; lost(): void }
 const listeners = new Map<string, Listener>()
 let current: BackendPortRpc | undefined
 
+const availabilityListeners = new Set<() => void>()
+export const hostedBrowserAvailability = {
+  ready: () => !!current,
+  watch(listener: () => void) {
+    availabilityListeners.add(listener)
+    return () => availabilityListeners.delete(listener)
+  }
+}
+
 export function hostedBrowserDisconnected(control: BackendPortRpc): void {
   if (control !== current) {
     return
@@ -22,6 +31,7 @@ export function hostedBrowserDisconnected(control: BackendPortRpc): void {
   changes.clear()
   clearTimeout(retry)
   retry = undefined
+  availabilityListeners.forEach((wake) => wake())
   const previous = [...listeners.values()]
   listeners.clear()
   for (const listener of previous) {
@@ -34,6 +44,7 @@ export function hostedBrowserReady(control: BackendPortRpc): void {
     hostedBrowserDisconnected(current)
   }
   current = control
+  availabilityListeners.forEach((wake) => wake())
   full = true
   if (readPages) {
     publishPages()
@@ -121,19 +132,16 @@ export function openHostedHandle(listener: Listener) {
       if (!live()) {
         throw disconnected()
       }
-      try {
-        const result = await control.call(HOSTED_BROWSER, { ...request, id })
-        if (!live()) {
-          throw disconnected()
-        }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private socket service answers the matching operation.
-        return result as T
-      } catch (error) {
-        if (!live()) {
-          throw disconnected()
-        }
-        throw error
+      const result = await control
+        .call(HOSTED_BROWSER, { ...request, id })
+        .catch((error: unknown) => {
+          throw live() ? error : disconnected()
+        })
+      if (!live()) {
+        throw disconnected()
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private socket service answers the matching operation.
+      return result as T
     },
     async close() {
       if (!live()) {
