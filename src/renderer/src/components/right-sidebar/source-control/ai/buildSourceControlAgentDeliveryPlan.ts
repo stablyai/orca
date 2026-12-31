@@ -11,7 +11,7 @@ import {
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { useAppStore } from '@/store/index'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { SourceControlAgentActionDeliveryPlanState } from './SourceControlAgentActionDialogForm'
 import { buildSourceControlAgentConnectionErrorPlan } from './source-control-agent-action-dialog-support'
 

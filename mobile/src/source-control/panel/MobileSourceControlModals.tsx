@@ -20,10 +20,8 @@ export function MobileSourceControlModals({ state }: Props) {
     localBranchesError,
     status,
     loadLocalBranches,
-    createdPrUrl,
-    setCreatedPrUrl,
-    createdPrWarning,
-    setCreatedPrWarning,
+    createdPr,
+    setCreatedPr,
     checkoutBranch,
     runGitAction
   } = state
@@ -63,6 +61,7 @@ export function MobileSourceControlModals({ state }: Props) {
         title={t('sourceControl.modals.switchBranchTitle', 'Switch branch')}
         // Real repos list dozens to hundreds of branches; the check marks the current one.
         searchable
+        searchPlaceholder={t('pullRequest.createSheet.searchBranches', 'Search branches')}
         // No branch name can hold a space, so typed words stand for the dashed name.
         toSearchQuery={(typed) => typed.trim().replace(/ +/g, '-')}
         options={branchOptions}
@@ -81,31 +80,30 @@ export function MobileSourceControlModals({ state }: Props) {
       />
 
       <ConfirmModal
-        visible={createdPrUrl !== null}
-        title={t('sourceControl.modals.prCreatedTitle', 'Pull request created')}
+        visible={createdPr !== null}
+        title={
+          (createdPr?.existing && createdPr.warning) ||
+          t('sourceControl.modals.prCreatedTitle', 'Pull request created')
+        }
         message={
-          createdPrWarning
+          createdPr?.warning && !createdPr.existing
             ? t(
                 'sourceControl.modals.openPrWithWarning',
                 'Open it in your browser?\n\n{{warning}}',
                 {
-                  warning: createdPrWarning
+                  warning: createdPr.warning
                 }
               )
             : t('sourceControl.modals.openPrMessage', 'Open it in your browser?')
         }
         confirmLabel={t('common.open', 'Open')}
         onConfirm={() => {
-          if (createdPrUrl) {
-            openMobilePrUrl(createdPrUrl)
+          if (createdPr) {
+            openMobilePrUrl(createdPr.url)
           }
-          setCreatedPrUrl(null)
-          setCreatedPrWarning(null)
+          setCreatedPr(null)
         }}
-        onCancel={() => {
-          setCreatedPrUrl(null)
-          setCreatedPrWarning(null)
-        }}
+        onCancel={() => setCreatedPr(null)}
       />
     </>
   )

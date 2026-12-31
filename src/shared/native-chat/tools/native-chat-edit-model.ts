@@ -2,7 +2,7 @@ import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** Per-side diff rows: del lacks new number, add lacks old. gap marks skipped regions so concatenated snippets do not imply continuity. */
-export type NativeChatEditLineKind = 'context' | 'add' | 'del' | 'gap'
+type NativeChatEditLineKind = 'context' | 'add' | 'del' | 'gap'
 
 export type NativeChatEditLine = {
   kind: NativeChatEditLineKind
@@ -11,7 +11,7 @@ export type NativeChatEditLine = {
   newLineNumber: number | null
 }
 
-export type NativeChatEditChangeKind = 'added' | 'deleted' | 'edited' | 'renamed'
+type NativeChatEditChangeKind = 'added' | 'deleted' | 'edited' | 'renamed'
 
 export type NativeChatEditFile = {
   path: string
@@ -27,12 +27,12 @@ export type NativeChatEditFile = {
 }
 
 export const MAX_EDIT_LINES = 2_000
-export const MAX_EDIT_CHARS = 96_000
+const MAX_EDIT_CHARS = 96_000
 /** The LCS table is quadratic; above this a linear prefix/suffix diff is used. */
 export const MAX_EDIT_DIFF_CELLS = 200_000
 
 /** Rows of a source string, plus whether it was clipped before splitting. */
-export type EditContentLines = { lines: string[]; truncated: boolean }
+type EditContentLines = { lines: string[]; truncated: boolean }
 
 /** Share CRLF-aware splitting so stray CR never reaches rendered rows, phantom-row checks or clipboard text. */
 export function splitEditContent(content: string): EditContentLines {

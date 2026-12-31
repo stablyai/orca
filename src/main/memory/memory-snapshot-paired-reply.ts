@@ -1,4 +1,4 @@
-import type { MemorySnapshot, WorktreeMemory } from '../../shared/diagnostics/process-stats-types'
+import type { MemorySnapshot, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import { clampMemoryMetric, optionalCommitField } from './memory-snapshot-values'
 
 /** What a sample recorded to rebuild the terminal-only snapshot paired clients have always received. */

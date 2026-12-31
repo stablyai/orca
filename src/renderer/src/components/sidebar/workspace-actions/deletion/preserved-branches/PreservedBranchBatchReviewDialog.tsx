@@ -25,7 +25,7 @@ function selectionKey(branch: PreservedBranchCleanup): string {
   return preservedBranchCleanupKey(branch)
 }
 
-export function splitBranchNameForMiddleTruncation(branchName: string): {
+function splitBranchNameForMiddleTruncation(branchName: string): {
   start: string
   end: string
 } {
@@ -38,7 +38,7 @@ export function splitBranchNameForMiddleTruncation(branchName: string): {
   }
 }
 
-export function formatPreservedBranchMeta(
+function formatPreservedBranchMeta(
   repoLabel: string,
   branchName: string,
   expectedHead?: string

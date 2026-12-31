@@ -5,7 +5,7 @@ import {
   unregisterLivePaneManager,
   type RegisteredPaneManager
 } from '../pane-manager-registry'
-import { setTerminalWebglDiagnosticRecorder } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+import { setTerminalWebglDiagnosticRecorder } from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import {
   createAtlasIntegrityState,
   type AtlasIntegrityDeps

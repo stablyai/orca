@@ -1,6 +1,6 @@
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
-import { isWhitespaceCode } from '../../../../shared/text/whitespace-code'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { isWhitespaceCode } from '#shared/text/whitespace-code'
 
 type RankedAgent = {
   agent: AgentCatalogEntry
@@ -9,7 +9,7 @@ type RankedAgent = {
 }
 
 const NO_MATCH = Number.POSITIVE_INFINITY
-export const AGENT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const AGENT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
 function isAgentPickerQueryTooLarge(
   query: string,

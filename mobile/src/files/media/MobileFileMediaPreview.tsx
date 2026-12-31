@@ -67,7 +67,9 @@ function MediaDownload({
   if (!isSettledMediaState(state) && (!client || (!connected && !('error' in state)))) {
     return (
       <View style={styles.state}>
-        <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
+        <Text style={styles.stateText}>
+          {t('common.waitingForHost', 'Waiting for your computer…')}
+        </Text>
       </View>
     )
   }

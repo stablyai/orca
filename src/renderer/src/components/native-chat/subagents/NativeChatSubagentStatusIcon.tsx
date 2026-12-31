@@ -3,7 +3,7 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { useTranslate } from '@/i18n/use-translate'
 import { WorkerDockGlyph } from '../tools/tasks/dock/WorkerDockGlyph'
 import type { WorkerDockGlyph as WorkerDockGlyphName } from '../tools/tasks/dock/worker-dock-card-order'
-import type { NativeChatSubagentState } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 
 const DOT_STATE: Record<NativeChatSubagentState, AgentDotState> = {
   working: 'working',

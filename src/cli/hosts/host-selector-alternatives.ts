@@ -1,6 +1,6 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeClient } from '../runtime/client'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { isLocalEnvironmentSelector } from './local-environment-selector'
 
@@ -28,7 +28,7 @@ export function formatSavedEnvironmentSelector({ id, name }: EnvironmentSummary)
 
 export const LOCAL_HOST_LIST_NAME = 'this machine'
 
-export type HostAlternatives = {
+type HostAlternatives = {
   sshTargets: readonly SshTargetSummary[]
   environments: readonly EnvironmentSummary[]
 }

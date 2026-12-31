@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { checkedBrowserCommandSignal } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
 import { resolveTabCreateWorkspace } from './browser-tab-on-this-device'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
 import {
   publishCreatedBrowserSessionTab,
   resolveBrowserTabCreateFocus,

@@ -108,7 +108,7 @@ function rememberClaudeBackgroundTaskTerminal(
 }
 
 /** sidechain belongs to a nested run; terminal already emitted its outcome without a live slot. */
-export type ForeignOwner = 'roster' | 'ambient' | 'foreground' | 'sidechain' | 'terminal'
+type ForeignOwner = 'roster' | 'ambient' | 'foreground' | 'sidechain' | 'terminal'
 
 export type ClaudeBackgroundTaskLedgerSizes = {
   readonly generations: number

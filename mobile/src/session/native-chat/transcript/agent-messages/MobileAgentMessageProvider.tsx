@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react'
-import type { ExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostBotsKey } from '../../../../bots/core/host-bots-read'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import { useNow } from '../../../../hooks/use-now'

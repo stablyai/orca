@@ -9,7 +9,7 @@ import {
 import type { AttachProviderSequence, EndpointLoss } from './provider-sequence-reconciliation'
 
 /** What synchronizing with the provider found out about the stream it numbered. */
-export type SynchronizedOutputSequence = {
+type SynchronizedOutputSequence = {
   sequence: number
   wasReconciled: boolean
   /** Output may have crossed the attach unseen, so only a full snapshot is safe. */

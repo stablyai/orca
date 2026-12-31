@@ -8,7 +8,7 @@ import { isAgentSessionContextClear } from '../agent-session/conversation-contex
 /** Whether a chat item can become an `orca agent read` entry by its kind alone: its own
  *  messages, failures, tool calls, approvals and questions, and the `/clear` divider the chat
  *  shows. Other status frames, turn markers and subagent rows never do. */
-export function isAgentChatEntryKind(item: AgentJournalRenderItem): boolean {
+function isAgentChatEntryKind(item: AgentJournalRenderItem): boolean {
   if (!isRootAgentJournalItem(item)) {
     return false
   }

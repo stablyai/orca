@@ -12,7 +12,7 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { BrowserPasswordEntrySummary } from '#shared/browser/passwords/browser-passwords-types'
 import { browserPasswordHostOf } from './browser-passwords-copy'
 
-export type BrowserPasswordRowActions = {
+type BrowserPasswordRowActions = {
   onCopy: (entry: BrowserPasswordEntrySummary) => void
   onEdit: (entry: BrowserPasswordEntrySummary) => void
   onDelete: (entry: BrowserPasswordEntrySummary) => void

@@ -20,11 +20,12 @@ import {
   wslHostAddFailureReason
 } from '../../../wsl/host-lifecycle/wsl-host-failure-note'
 import {
+  sleptDuringWslHostSetUp,
   wslHostFailureReason,
   wslHostHangOf
 } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrator-ports'
 
 export type WslMoveHostReadinessDeps = {
@@ -98,6 +99,10 @@ export async function prepareWslMoveHost(
     }
     if (await deps.keptDisconnected(distro)) {
       return 'kept-disconnected'
+    }
+    // A proven stop goes first; a WSL that doesn't answer yet is normal right after a sleep.
+    if (state !== 'stopped' && sleptDuringWslHostSetUp(at.hang)) {
+      return { ...readiness, slept: true }
     }
     return state === 'running' ? readiness : { ...readiness, maybeStopped: true }
   }

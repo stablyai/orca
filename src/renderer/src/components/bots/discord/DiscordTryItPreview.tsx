@@ -21,7 +21,7 @@ import { discordNeedsHandle } from './discord-setup-step'
 
 const DISCORD_MENTION_PREFIX = '@Orca'
 
-export function DiscordTryItPreview({
+function DiscordTryItPreview({
   bot,
   asker,
   needsHandle

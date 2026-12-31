@@ -2,7 +2,7 @@ import {
   isPtyFencedTerminationOutcome,
   type PtyFencedTerminationRequest,
   type PtyFencedTerminationOutcome
-} from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+} from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
 import { coldRestorePayloadFromInfo } from '../../history/restoration/cold-restore-payload-cache'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'

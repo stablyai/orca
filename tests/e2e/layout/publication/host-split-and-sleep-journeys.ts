@@ -6,8 +6,8 @@ import type { Page } from '@stablyai/playwright-test'
 import '../../desktop/electron-fixtures/orca-app'
 import { expect } from '@stablyai/playwright-test'
 import { RuntimeClient } from '../../../../src/cli/runtime/client'
-import type { RuntimeTerminalListResult } from '../../../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { CreateWorktreeResult } from '../../../../src/shared/worktree/create-types'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import {
   activateWorkspaceByClick,
   sleepWorkspaceViaSidebar

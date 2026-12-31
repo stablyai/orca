@@ -9,7 +9,10 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import {
+  getAutomationRunOccurrenceAt,
+  type AutomationRun
+} from '../../../../../shared/automations/history/automation-run'
 import { automationRunEventSourceKey } from '../../../../../shared/automations/automation-run-row-words'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
@@ -217,7 +220,14 @@ export function AutomationRunDetailsPage({
               </>
             ) : (
               <span>
-                {formatAutomationDateTimeWithRelative(run.scheduledFor, relativeNow, t, intlLocale)}
+                {formatAutomationDateTimeWithRelative(
+                  run.status.startsWith('skipped')
+                    ? getAutomationRunOccurrenceAt(run)
+                    : run.scheduledFor,
+                  relativeNow,
+                  t,
+                  intlLocale
+                )}
                 {dot}
               </span>
             )}

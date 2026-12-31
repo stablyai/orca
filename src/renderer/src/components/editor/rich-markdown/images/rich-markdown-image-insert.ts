@@ -30,7 +30,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
-export type RichMarkdownImageInsertArgs = {
+type RichMarkdownImageInsertArgs = {
   editor: Editor
   filePath: string
   sourcePath: string

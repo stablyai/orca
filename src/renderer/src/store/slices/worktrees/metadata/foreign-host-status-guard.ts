@@ -4,7 +4,7 @@ import {
   withoutForeignHostStatus,
   type StatusColumnOwner
 } from '../../../workspaces/status/host-workspace-status-columns'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState, AppStoreGet } from '../../../types'
 
 /** The card's host and runtime owner; null when neither the caller nor the store knows its host. */
