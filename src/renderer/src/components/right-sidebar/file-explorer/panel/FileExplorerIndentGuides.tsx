@@ -13,7 +13,7 @@ export function FileExplorerIndentGuides({ depth }: { depth: number }): React.JS
         <span
           key={level}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 z-10 w-px bg-border"
+          className="pointer-events-none absolute inset-y-0 z-10 w-px bg-muted-foreground/15"
           style={{ left: `calc(${fileExplorerIndent(level)} + ${CHEVRON_HALF_WIDTH_PX}px)` }}
         />
       ))}

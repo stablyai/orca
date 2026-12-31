@@ -6,7 +6,7 @@ import type { GitFileStatus } from '../../../../../../shared/git/status/git-stat
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { FileExplorerRow, type FileExplorerRowProps } from './FileExplorerRow'
-import { FileExplorerIndentGuides } from './file-explorer-indent-guides'
+import { FileExplorerIndentGuides } from './FileExplorerIndentGuides'
 import { InlineInputRow, type InlineInput } from '../mutations/file-explorer-inline-input-row'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
 import {
