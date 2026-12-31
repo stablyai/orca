@@ -714,7 +714,18 @@
   user-select: none;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox'] {
+.rich-markdown-editor .rich-markdown-cell-checkbox {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -0.2em;
+  margin-right: 0.15em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox'],
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox'],
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox'] {
   appearance: none;
   width: 16px;
   height: 16px;
@@ -727,12 +738,21 @@
   flex-shrink: 0;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked {
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked,
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox']:checked,
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:checked {
   background: var(--primary);
   border-color: var(--primary);
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after {
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after,
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox']:checked::after,
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:checked::after {
   content: '';
   position: absolute;
   left: 4px;
@@ -750,13 +770,36 @@
   min-width: 0;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > div > p {
+.rich-markdown-editor ul[data-type='taskList'] > li > div > p,
+.rich-markdown-editor ol[data-type='taskList'] > li > div > p {
   margin: 0;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li[data-checked='true'] > div {
+.rich-markdown-editor ul[data-type='taskList'] > li[data-checked='true'] > div,
+.rich-markdown-editor ol[data-type='taskList'] > li[data-checked='true'] > div,
+.rich-markdown-editor :is(td, th) > p:has(.rich-markdown-cell-checkbox[data-checked='true']) {
   text-decoration: line-through;
   color: var(--muted-foreground);
+}
+
+/* Why: a numbered checklist (`1. [ ] text`) is an <ol>, so its items stay list items to keep the
+   native number, and the checkbox floats beside the text instead of using the flex row. */
+.rich-markdown-editor ol[data-type='taskList'] > li > label {
+  float: left;
+  display: flex;
+  align-items: center;
+  height: 1.55em;
+  margin-right: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.rich-markdown-editor ol[data-type='taskList'] > li > div {
+  display: flow-root;
+}
+
+.rich-markdown-editor ol[data-type='taskList'][data-delimiter=')'] > li::marker {
+  content: counter(list-item) ') ';
 }
 
 .rich-markdown-editor .orca-details {

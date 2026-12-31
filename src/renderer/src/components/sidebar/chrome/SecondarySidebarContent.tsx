@@ -5,7 +5,7 @@ import {
   windowSupportsWorkspaceHeader,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { SidebarBotsSection } from '../sidebar-lazy-sections'
 import { SidebarLoadingBoundary, SidebarLoadingStatus } from '../SidebarLoadingStatus'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from '../SidebarBotsSplit'

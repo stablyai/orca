@@ -26,7 +26,7 @@ import {
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
+import { showCreatedWorktreeBaseRefNotices } from '@/components/sidebar/workspace-creation/base-ref-update/created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
 import {
   localCompanionSetupApprovals,

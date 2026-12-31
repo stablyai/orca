@@ -1,7 +1,7 @@
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import { showPreservedBranchToast } from '@/components/sidebar/workspace-actions/deletion/preserved-branch-toast'
+import { showPreservedBranchToast } from '@/components/sidebar/workspace-actions/deletion/preserved-branches/preserved-branch-toast'
 import type { AppStoreGet } from '../../../types'
 
 export async function completePreservedBranchCleanup({

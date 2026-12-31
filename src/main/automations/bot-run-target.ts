@@ -1,8 +1,8 @@
-import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { isBotAgent, type Bot } from '#shared/bot-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botLaunchFromChoices, BotLaunchSchema } from '#shared/bots/chats/bot-launch'
 import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
 import {
@@ -15,7 +15,7 @@ import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
   type AutomationRunFailure
-} from '../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 
 export type AutomationBotRunTarget = {
   ok: true

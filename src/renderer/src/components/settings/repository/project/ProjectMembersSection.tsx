@@ -3,16 +3,12 @@ import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import type {
-  Project,
-  ProjectMember,
-  ProjectUpdateArgs
-} from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { Project, ProjectMember, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { errorMessage } from '#shared/errors/error-message'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -21,7 +17,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
-import { searchKeywords } from '../../search/settings-search-keywords'
+import { getProjectMembersSearchEntry } from './project-configuration-search-entries'
 import { ProjectMembersAddMenu } from './ProjectMembersAddMenu'
 import { ProjectMemberCard } from './ProjectMemberCard'
 
@@ -289,28 +285,11 @@ export function ProjectMembersSection({
     void persistMembers((current) => current.filter((member) => member.id !== memberId))
   }
 
-  const sectionTitle = t('settings.project.members.title', 'Repositories & folders')
-  const sectionDescription = t(
-    'settings.project.members.description',
-    'New workspaces include these members. Changes in linked folders are shared.'
-  )
+  const searchEntry = getProjectMembersSearchEntry(t)
+  const { title: sectionTitle, description: sectionDescription } = searchEntry
 
   return (
-    <SearchableSetting
-      title={sectionTitle}
-      description={sectionDescription}
-      keywords={searchKeywords(
-        [
-          ['auto.components.settings.repository.search.6469de5368', 'project'],
-          ['settings.project.search.multiRepo', 'multi-repo'],
-          ['settings.project.search.members', 'members'],
-          ['settings.project.search.repositories', 'repositories'],
-          ['settings.project.search.folders', 'folders']
-        ],
-        t
-      )}
-      forceVisible={forceVisible}
-    >
+    <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
       <div className="space-y-3">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-0.5">

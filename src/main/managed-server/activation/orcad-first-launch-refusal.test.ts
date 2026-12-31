@@ -8,7 +8,7 @@ import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-comma
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import { WslOrcadLaunchDeferredError } from '../../wsl/orcad/wsl-orcad-connection-errors'
+import { WslOrcadLaunchDeferredError } from '../../wsl/orcad/connection/wsl-orcad-connection-errors'
 import { offersSetAsideLeftovers } from '../../wsl/orcad/wsl-orcad-set-aside-leftovers'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
 import { FakeOrcadHost, NEW } from './orcad-activation-host-test-harness'

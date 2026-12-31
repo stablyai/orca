@@ -14,6 +14,7 @@ import { requireMailboxConsumer } from './mailbox-consumer'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
 import type { OrchestrationMessageSummary } from '#shared/orchestration/mailbox/orchestration-check-output'
 import { DELIVERY_COLUMN_LIST, MESSAGE_COLUMN_LIST } from '../row-column-lists'
+import { fitMailBatch } from './mail-batch-size'
 import type { MailTaker } from './mail-taker'
 import {
   selectUnfilteredMailboxMessageIds,
@@ -84,21 +85,24 @@ function selectMailboxDelivery(
     const raw = db.mailboxDeliveries.getDeliveryMessages(existing)
     const messages = params.filterMessages ? params.filterMessages(raw) : raw
     if (!params.filterMessages || messages.length > 0) {
-      return { delivery: exposeDeliveryTimestamps(existing), messages, replayed: true }
+      // One an older version left unfinished can be longer than a batch is now.
+      return {
+        delivery: exposeDeliveryTimestamps(existing),
+        messages: fitMailBatch(messages, [], params.wakeTypes),
+        replayed: true
+      }
     }
     // Cross-audience outstanding delivery: only fence it if this turn has matching mail to take.
     incompatibleOutstandingId = existing.id
   }
-  const selection = params.selectMessageIds
-    ? params.selectMessageIds(limit, params.wakeTypes)
-    : {
-        messageIds: selectUnfilteredMailboxMessageIds(db, params, limit),
-        hasMore: undefined
-      }
-  const { messageIds } = selection
-  if (messageIds.length === 0) {
+  const selection = db.mailboxDeliveries.selectWaitingMessageIds(params, limit)
+  if (selection.messageIds.length === 0) {
     return undefined
   }
+  const waiting = db.mailboxDeliveries.getDeliveryMessages({
+    message_ids: JSON.stringify(selection.messageIds)
+  })
+  const messages = fitMailBatch(waiting, [], params.wakeTypes)
   if (incompatibleOutstandingId) {
     db.db
       .prepare("UPDATE deliveries SET status = 'fenced' WHERE id = ? AND status = 'outstanding'")
@@ -116,15 +120,15 @@ function selectMailboxDelivery(
       params.runId,
       params.mailboxHandle,
       params.consumerGeneration,
-      JSON.stringify(messageIds)
+      JSON.stringify(messages.map(({ id }) => id))
     )
-  const delivery = requireDeliveryRaw(db, deliveryId)
-  const messages = db.mailboxDeliveries.getDeliveryMessages(delivery)
   return {
-    delivery: exposeDeliveryTimestamps(delivery),
+    delivery: exposeDeliveryTimestamps(requireDeliveryRaw(db, deliveryId)),
     messages,
     replayed: false,
-    ...(selection.hasMore !== undefined ? { hasMoreAudienceUnread: selection.hasMore } : {})
+    ...(selection.hasMore !== undefined
+      ? { hasMoreAudienceUnread: selection.hasMore || messages.length < waiting.length }
+      : {})
   }
 }
 
@@ -145,7 +149,7 @@ export class MailboxDeliveryStore extends OrchestrationStore {
       .get(id) as DeliveryRow | undefined
   }
 
-  getDeliveryMessages(delivery: DeliveryRow): MessageRow[] {
+  getDeliveryMessages(delivery: Pick<DeliveryRow, 'message_ids'>): MessageRow[] {
     const ids = JSON.parse(delivery.message_ids) as string[]
     if (ids.length === 0) {
       return []
@@ -160,6 +164,18 @@ export class MailboxDeliveryStore extends OrchestrationStore {
     return exposeMessageListTimestamps(
       ids.map((id) => byId.get(id)).filter((row): row is MessageRow => row !== undefined)
     )
+  }
+
+  selectWaitingMessageIds(
+    params: MailboxDeliveryParams,
+    limit: number
+  ): { messageIds: string[]; hasMore: boolean | undefined } {
+    return params.selectMessageIds
+      ? params.selectMessageIds(limit, params.wakeTypes)
+      : {
+          messageIds: selectUnfilteredMailboxMessageIds(this.orchestration, params, limit),
+          hasMore: undefined
+        }
   }
 
   getOrCreateMailboxDelivery(params: MailboxDeliveryParams): MailboxDeliveryBatch | undefined {
@@ -186,13 +202,9 @@ export class MailboxDeliveryStore extends OrchestrationStore {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       requireMailboxConsumer(this.orchestration, params)
-      const selected = selectMailboxDelivery(this.orchestration, params)
-      const batch = selected && {
-        ...selected,
-        delivery: exposeDeliveryTimestamps(
-          markDeliveryAcknowledged(this.orchestration, selected.delivery, params.taker)
-        )
-      }
+      const claim = selectMailboxDelivery(this.orchestration, params)
+      const batch =
+        claim && this.finalizeMailboxDelivery({ ...params, claim, messages: claim.messages })
       if (batch) {
         params.recordTaken?.(batch)
       }
@@ -290,6 +302,15 @@ export class MailboxDeliveryStore extends OrchestrationStore {
       taker: MailTaker
     }
   ): MailboxDeliveryBatch | undefined {
-    return finalizeMailboxDelivery(this.orchestration, params)
+    const batch = finalizeMailboxDelivery(this.orchestration, params)
+    if (batch && batch.messages.length > 0) {
+      // What this read leaves waiting needs a notice of its own, even if an earlier one counted it.
+      const { messageIds } = this.selectWaitingMessageIds(
+        { ...params, wakeTypes: undefined },
+        ORCHESTRATION_DELIVERY_BATCH_LIMIT
+      )
+      this.orchestration.inbox.markUnheldAsUndelivered(messageIds)
+    }
+    return batch
   }
 }

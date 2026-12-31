@@ -1,3 +1,7 @@
+import type { SshTerminalStream } from '#shared/backend/backend-ssh-ipc-channels'
+import type { AgentHookIpcRegistrar } from '../agent-hooks/agent-hooks'
+import { registerPlainSshTerminalHandlers } from './plain-ssh-terminal-handlers'
+import { registerLegacyRelayBridgeIpc } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-ipc'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { installLegacyRelayBridgeApplication } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-application'
@@ -204,9 +208,13 @@ async function doConnect(
   if (!target) {
     throw new Error(`SSH target "${targetId}" not found`)
   }
+  const admission = automatic ? getSshProviderAuthority(targetId) : undefined
   // Read after the lifecycle wait: a Stop or Forget this connect queued behind wrote the hold.
   if (automatic && (await isManagedServerRemovalHeld(target))) {
     throw createSshUserDisconnectedError(target.label)
+  }
+  if (admission && !isCurrentConnectAttempt(targetId, admission)) {
+    throw createCancelledConnectAttemptError()
   }
   // Managed-orcad and provisioning hosts own connectivity through their runtime tunnel; only bridged leases or interrupted migrations may auto-dial SSH (#71865).
   if (
@@ -219,8 +227,13 @@ async function doConnect(
     throw createSshUserDisconnectedError(target.label)
   }
 
+  // Automatic connects already registered before the removal check finished. Later windows join the rotated attempt.
+  const registered = automatic && !quiet ? connectInFlight.get(targetId) : undefined
   // A quiet retry rotates only once its move succeeds; a refusal must not cancel provider requests.
   let authority = quiet ? getSshProviderAuthority(targetId) : rotateSshProviderAuthority(targetId)
+  if (registered) {
+    registered.authority = authority
+  }
   if (replacePendingTransport) {
     await connectionManager!.disconnect(targetId)
     if (!isCurrentConnectAttempt(targetId, authority)) {
@@ -312,6 +325,15 @@ function adoptCurrentTransport(targetId: string, owner: symbol): void {
   if (current) {
     adoptSshConnection(current, owner)
   }
+}
+
+export function registerSshTerminalHandlers(
+  ipc: AgentHookIpcRegistrar,
+  runtime?: OrcaRuntimeService,
+  stream?: SshTerminalStream
+): void {
+  registerPlainSshTerminalHandlers(ipc, stream)
+  registerLegacyRelayBridgeIpc(ipc, { runtime: () => runtime ?? null, stream })
 }
 
 export function installSshBridgeBeforeReady(store: Store, runtime?: OrcaRuntimeService): void {

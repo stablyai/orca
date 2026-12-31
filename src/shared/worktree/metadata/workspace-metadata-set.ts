@@ -9,7 +9,7 @@ import { isPlainRecord } from '../../validation/plain-record'
 export type WorkspaceMetadataCursor = { epoch: string; seq: number }
 
 /** The workspace-metadata fields a producer publishes today; the row widens without changing the envelope. */
-export type WorkspaceMetadataSetRow = Pick<
+type WorkspaceMetadataSetRow = Pick<
   WorktreeMeta,
   'linkedItems' | 'linkedWorkItem' | 'linkedIssue' | 'linkedTaskSourceContext'
 > & {

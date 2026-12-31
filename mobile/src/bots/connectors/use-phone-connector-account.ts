@@ -2,19 +2,13 @@
 // bot-github-state: read on the route's reads and on refresh; a host the phone can't reach keeps the last.
 // `failed` carries the host's code, linear_off and github_off included.
 import { useCallback, useEffect } from 'react'
-import type { IMessageCard } from '../../../../src/shared/connector-imessage-contract'
-import {
-  BOT_GITHUB_OFF,
-  type ConnectorGitHubState
-} from '../../../../src/shared/connector-bot-github-contract'
-import {
-  BOT_LINEAR_OFF,
-  type ConnectorLinearState
-} from '../../../../src/shared/connector-bot-linear-contract'
+import type { IMessageCard } from '#shared/connector-imessage-contract'
+import { BOT_GITHUB_OFF, type ConnectorGitHubState } from '#shared/connector-bot-github-contract'
+import { BOT_LINEAR_OFF, type ConnectorLinearState } from '#shared/connector-bot-linear-contract'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { HOST_OFFLINE, slackCall } from './bot-slack-operations'
-import type { ConnectorDiscordState } from '../../../../src/shared/connector-bot-discord-contract'
+import type { ConnectorDiscordState } from '#shared/connector-bot-discord-contract'
 import {
   discordStateRead,
   gitHubStateRead,

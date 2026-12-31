@@ -77,7 +77,7 @@ export function botGroupTurnOpenedBy(
 }
 
 /** Whether the agent opened this turn: one a send opened names that send, loaded here or not. */
-export function botGroupOwnTurn(record: AgentJournalRenderItem | undefined): boolean {
+function botGroupOwnTurn(record: AgentJournalRenderItem | undefined): boolean {
   return (
     record?.body.kind === 'turn' &&
     parseAgentJournalItemKey(record.body.userItemId ?? '')?.provider !== 'orca'

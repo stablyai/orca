@@ -26,7 +26,7 @@ import { isBrowserWorkspaceOwnedByPairedServer } from './browser-request-workspa
 import { translate } from '@/i18n/i18n'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
-export type ThisDeviceTarget = { worktreeId: string; executionHostId?: ExecutionHostId }
+type ThisDeviceTarget = { worktreeId: string; executionHostId?: ExecutionHostId }
 
 /** A paired host's row calls that host `local` in its own key; the second key names the host. */
 function identityKeys(row: Worktree, hostId: ExecutionHostId): string[] {

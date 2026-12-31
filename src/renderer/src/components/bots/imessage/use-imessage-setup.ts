@@ -3,10 +3,10 @@ import { connectorHostCall } from '@/lib/bot-connector-host-calls'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { readBotHostStatus } from '@/lib/bot-host-status'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { IMessageAction } from '../../../../../shared/rpc-contract/bots-connector-setup-params'
-import type { IMessageSetupView } from '../../../../../shared/connector-imessage-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import type { IMessageAction } from '#shared/rpc-contract/bots-connector-setup-params'
+import type { IMessageSetupView } from '#shared/connector-imessage-contract'
 
 type Action<T = IMessageAction> = T extends IMessageAction ? Omit<T, 'botId'> : never
 export function useIMessageSetup({ hostId, id }: Bot) {

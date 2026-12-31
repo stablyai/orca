@@ -1,19 +1,46 @@
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import { getActiveWorkspaceExecutionHostId } from './active-workspace-host'
 import { showPaneWithCaret } from './moved-in-pane-caret'
+import { isExecutionHostForWorktree } from './qualified-worktree-execution-owner'
+import { getResolvedExecutionHostIdForWorktree } from './resolved-worktree-execution-host'
 
 const DEFERRED_REVEAL_TIMEOUT_MS = 5_000
 let cancelPendingReveal: (() => void) | null = null
 
-function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
+export function isWorkspaceSelectedForReveal(state: AppState, ref: WindowWorkspaceRef): boolean {
+  const { workspaceKey, hostId } = ref
+  if (state.activeWorktreeId !== workspaceKey) {
+    return false
+  }
+  const selectedHostId =
+    state.activeWorkspaceExecutionHostId ??
+    getResolvedExecutionHostIdForWorktree(state, workspaceKey)
+  return isExecutionHostForWorktree(state, workspaceKey, hostId, selectedHostId)
+}
+
+function trySelectRevealedTab(
+  worktreeId: string,
+  tabId: string,
+  leafId: string | undefined,
+  shouldFocus?: () => boolean
+): boolean {
   const state = useAppStore.getState()
   const tab = findTabByIdOrChatAlias(state.unifiedTabsByWorktree[worktreeId], tabId)
   if (!tab) {
     return false
   }
   if (tab.contentType === 'agent-session') {
+    // Preselecting a tab behind the creation screen must not activate a chat on its host.
+    if (shouldFocus && state.activeWorktreeId !== worktreeId) {
+      return false
+    }
     return activateStructuredAgentSessionTab({ worktreeId, tabId: tab.id })
   }
   state.focusGroup(worktreeId, tab.groupId)
@@ -21,7 +48,9 @@ function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string
   if (tab.contentType === 'terminal') {
     showPaneWithCaret(tab.entityId, leafId, true)
     const { terminalLayoutsByTabId } = useAppStore.getState()
-    focusTerminalTabSurface(tab.entityId, terminalLayoutsByTabId[tab.entityId]?.activeLeafId)
+    focusTerminalTabSurface(tab.entityId, terminalLayoutsByTabId[tab.entityId]?.activeLeafId, {
+      shouldFocus
+    })
   } else if (tab.contentType === 'room') {
     state.setActiveTabType('agent-session', worktreeId)
   }
@@ -32,19 +61,48 @@ function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string
 export function selectRevealedTabInWorktree(
   worktreeId: string,
   tabId: string,
-  leafId?: string
+  leafId?: string,
+  executionHostId?: ExecutionHostId
 ): boolean {
   cancelPendingReveal?.()
   cancelPendingReveal = null
-  if (trySelectRevealedTab(worktreeId, tabId, leafId)) {
+  const initial = useAppStore.getState()
+  const hostId = executionHostId ?? getActiveWorkspaceExecutionHostId(initial, worktreeId)
+  const workspace = hostId ? { workspaceKey: worktreeId, hostId } : null
+  const isStillHere = (state: AppState): boolean =>
+    workspace
+      ? isWorkspaceSelectedForReveal(state, workspace)
+      : state.activeWorktreeId === worktreeId
+  const shouldFocus = executionHostId
+    ? (): boolean => {
+        const state = useAppStore.getState()
+        return selectWorkspaceShown(state, worktreeId) && isStillHere(state)
+      }
+    : undefined
+  const selected = !executionHostId || isStillHere(initial)
+  if (!selected) {
+    // A creation surface can cover a loaded destination while the source is still active.
+    const pending = initial.activePendingCreationId
+    if (
+      initial.activeWorktreeId === worktreeId ||
+      !pending ||
+      initial.pendingWorktreeCreations[pending]?.worktreeId !== worktreeId
+    ) {
+      return false
+    }
+  }
+  if (trySelectRevealedTab(worktreeId, tabId, leafId, shouldFocus)) {
     return true
   }
+  if (!selected) {
+    return false
+  }
   const unsubscribe = useAppStore.subscribe((state) => {
-    if (state.activeWorktreeId !== worktreeId) {
+    if (!isStillHere(state)) {
       cleanup()
       return
     }
-    if (trySelectRevealedTab(worktreeId, tabId, leafId)) {
+    if (trySelectRevealedTab(worktreeId, tabId, leafId, shouldFocus)) {
       cleanup()
     }
   })

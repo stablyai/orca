@@ -1,7 +1,7 @@
 // A command server's arguments as the server page's one line: quoted only where an argument needs it,
 // and read back to the exact argv. Windows hosts keep backslashes as typed (no escapes there).
-import { tokenizeCustomCommandTemplate } from '../../../../../shared/source-control/ai/generation/commit-message-prompt'
-import { quotePosixShellUnlessPlain } from '../../../../../shared/shell/launch/shell-argument-quoting'
+import { tokenizeCustomCommandTemplate } from '#shared/source-control/ai/generation/commit-message-prompt'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 
 function quoteWindowsArg(arg: string): string | null {
   // Bare only when nothing in it is shell syntax the line's reader would refuse.

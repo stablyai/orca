@@ -8,7 +8,7 @@ export type ReferenceWorkspace = Worktree & {
   repo: string
 }
 
-export type RuntimeReferenceEntry = WorkspaceAttachment & { key: string; selected: boolean }
+type RuntimeReferenceEntry = WorkspaceAttachment & { key: string; selected: boolean }
 
 export type RuntimeReferenceAgent = {
   linked: boolean

@@ -4,7 +4,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/se
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** Whether a chat is a fork on this host, so phones draw its fork mark. */
-export type StructuredConversationForked = (sessionId: string) => boolean
+type StructuredConversationForked = (sessionId: string) => boolean
 
 export const structuredConversationForked: StructuredConversationForked = (sessionId) =>
   !!getStructuredAgentSessionHost()?.deps?.store?.getConversation(sessionId)?.forkedFrom

@@ -1,3 +1,5 @@
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { sameNativeChatComposerDraftContent } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import { StartPageComposer } from './StartPageComposer'
 import { useNoProjectChoice } from './use-no-project-choice'
@@ -104,6 +106,11 @@ function useComposerLaunch(
   } = composer
   const [openedInWorkspace] = useState(() => Boolean(useAppStore.getState().activeWorktreeId))
   const requestedProject = hasRequestedProject(modalData)
+  // A bare request for a new workspace needs no project either; one without gets its own folder.
+  const defaultToChat =
+    isGenericStartPage({ ...modalData, startsWorkspace: undefined }) &&
+    composer.projectChips?.ranked.length === 0
+  const startInChat = isGenericStartPage(modalData) && modalData.startInChat === true
   const noProject = useNoProjectChoice({
     onStartPage: renderPage !== undefined && !modalData.lockProject,
     // An environment made on create is not a host yet, so its agents stay unknown.
@@ -119,11 +126,8 @@ function useComposerLaunch(
       ((requestedProject || openedInWorkspace) && cardProps.projectOptions.length > 0),
     startsWorkspace: asksForNewWorkspace(modalData),
     resumed: modalData.resumed,
-    // A bare request for a new workspace needs no project either; one without gets its own folder.
-    defaultToChat:
-      isGenericStartPage({ ...modalData, startsWorkspace: undefined }) &&
-      composer.projectChips?.ranked.length === 0,
-    startInChat: isGenericStartPage(modalData) && modalData.startInChat === true
+    defaultToChat,
+    startInChat
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)
   const { quickAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } = agent
@@ -149,6 +153,10 @@ function useComposerLaunch(
     composer,
     taskBox,
     noProject,
+    // Only the main window opens a chat without a project; New workspace keeps to agents.
+    opensChat:
+      noProject.defaultChatHost !== null &&
+      (startInChat || (defaultToChat && !asksForNewWorkspace(modalData))),
     hostUpdate,
     agent: quickAgent,
     readAgentPick,
@@ -176,6 +184,7 @@ function useComposerLaunch(
   const [folder, setFolder] = useState<Record<string, unknown> | null>(null)
   const addingProject = addProject.addProjectOpen || folder !== null
   const createDisabled =
+    page.composerProps?.botMentionBlocked === true ||
     (startsThread ? page.startDisabled : formDisabled) ||
     (!page.talksToContact &&
       (!launchSelection.ready || hostUpdate?.need === 'start' || hostUpdate?.running === true)) ||
@@ -248,7 +257,16 @@ function useComposerLaunch(
     cardProps,
     createDisabled,
     startsThread ? page.start : createNow,
-    modalData.prefilledNameShortcodes
+    modalData.prefilledNameShortcodes,
+    () => {
+      const sent = taskBox?.submitted?.current
+      return (
+        (quickAgent === null && !page.talksToContact) ||
+        !taskBox ||
+        !sent ||
+        sameNativeChatComposerDraftContent(sent, readNativeChatComposerDraft(taskBox.draftScopeKey))
+      )
+    }
   )
   const busy = cardProps.creating || page.handingOver || submission.waiting
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])

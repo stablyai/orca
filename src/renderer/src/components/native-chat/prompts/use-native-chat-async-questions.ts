@@ -22,16 +22,16 @@ import {
   type AsyncQuestionContributor,
   newestShownAsyncQuestionRow,
   scanPendingAsks
-} from '../../../../../shared/native-chat/input/native-chat-ask'
+} from '#shared/native-chat/input/native-chat-ask'
 import {
   takeNewAsyncQuestions,
   type SeenAsyncQuestions
-} from '../../../../../shared/native-chat/input/questions/native-chat-new-async-questions'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/questions/native-chat-new-async-questions'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { nativeChatPromptDismissals as dismissals } from '@/store/native-chat/prompts/native-chat-prompt-dismissals'
-import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../shared/agent-session/view/structured-agent-session-async-questions'
+import { shownStructuredAgentSessionAsyncQuestions } from '#shared/agent-session/view/structured-agent-session-async-questions'
 import type { StructuredAgentSessionAsyncQuestionSkip } from './use-structured-agent-session-async-question-skip'
-import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { projectionBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   heldSteerQueuedCards,
   isPendingNativeChatUserMessage,
@@ -251,11 +251,10 @@ export function useNativeChatAsyncQuestions({
       ownerKey
     ]
   )
-  const promptForQueue = useCallback(
-    (texts?: readonly string[]) => aggregate(contributors, texts),
-    [aggregate, contributors]
+  const prompt = useMemo(
+    () => aggregate(contributors, queuedTexts),
+    [aggregate, contributors, queuedTexts]
   )
-  const prompt = useMemo(() => promptForQueue(queuedTexts), [promptForQueue, queuedTexts])
   useEffect(() => {
     const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors, structure) : ''
     if (text || (scan && !prompt)) {
@@ -280,7 +279,6 @@ export function useNativeChatAsyncQuestions({
   )
   return {
     prompt,
-    promptForQueue,
     // Withdrawing a queued answer gives back a question that was absent at Submit.
     omittedOccurrences: (included: readonly string[] = []) => {
       const ids = new Set(contributors.map((row) => asyncQuestionOccurrenceId(sourceScope, row)))

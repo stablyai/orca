@@ -26,14 +26,10 @@ export type BackendWindowRelayBroadcastChannel =
   | (typeof EXTRA_BROADCASTS)[number]
 export type BackendWindowRelayWindowSendChannel = (typeof ALL_WINDOW_SENDS)[number]
 /** Notifier channels compile only if listed; later-stage browser names compile for normal mode and are refused in backend mode. */
-export type RuntimeNotifierBroadcastChannel =
-  | BackendWindowRelayBroadcastChannel
-  | 'browser:session:profilesChanged'
+export type RuntimeNotifierBroadcastChannel = BackendWindowRelayBroadcastChannel
 export type RuntimeNotifierWindowChannel =
   | BackendWindowRelayWindowSendChannel
   | 'runtime:clientHostedBrowserRowsChanged'
-  | 'runtime:browserDriverChanged'
-  | 'runtime:browserRemoteViewersChanged'
 
 type Info =
   | {
