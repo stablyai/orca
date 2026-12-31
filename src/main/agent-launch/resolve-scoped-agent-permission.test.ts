@@ -750,7 +750,9 @@ describe('terminal launch wiring with folder and project overrides', () => {
       startupLaunchRuntime: undefined,
       effectiveCreatedWithAgent: 'claude' as const,
       effectiveDraftPaste: undefined,
-      gitBashProbe: undefined
+      gitBashProbe: undefined,
+      effectiveAppliedAgentArgs: undefined,
+      effectiveAppliedExtraAgentArgs: undefined
     }
 
     // (a) Agent startup disabled between pass 1 and pass 2 must not throw and must skip startup with a warning.
@@ -776,7 +778,9 @@ describe('terminal launch wiring with folder and project overrides', () => {
       startupLaunchRuntime: undefined,
       effectiveCreatedWithAgent: 'claude' as const,
       effectiveDraftPaste: { agent: 'claude' as const, content: 'draft' },
-      gitBashProbe: undefined
+      gitBashProbe: undefined,
+      effectiveAppliedAgentArgs: undefined,
+      effectiveAppliedExtraAgentArgs: undefined
     }
     const fallbackDraftBuild = {
       agent: vi.fn(),
