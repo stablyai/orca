@@ -6,7 +6,8 @@ import {
   getTaskEligibleRepos,
   normalizeTaskRepoSelection,
   getInitialTaskRepoSelection,
-  getTaskProjectPickerGroups
+  getTaskProjectPickerGroups,
+  getOneTaskRepoPerId
 } from '../../../../shared/work-items/task-repo-selection'
 import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'
 import { buildSelectedReposKey } from '@/components/task-page/task-page-work-item-pagination'
@@ -53,7 +54,7 @@ export function useTaskPageRepoSelection(
   const { linearStatus, preflightStatus, jiraStatus, preflightStatusCurrent, linearConnected } =
     groups.providerStatus
   const { updateSettings } = appStoreActions
-  const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
+  const eligibleRepos = useMemo(() => getOneTaskRepoPerId(getTaskEligibleRepos(repos)), [repos])
 
   const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
     () =>

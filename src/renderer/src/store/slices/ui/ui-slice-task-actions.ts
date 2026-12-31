@@ -15,7 +15,8 @@ import {
 } from '../../../../../shared/work-items/work-item-pagination'
 import {
   getInitialTaskRepoSelection,
-  getTaskEligibleRepos
+  getTaskEligibleRepos,
+  getOneTaskRepoPerId
 } from '../../../../../shared/work-items/task-repo-selection'
 import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
@@ -182,7 +183,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
       const resolvedSource = taskPageShownSource(state, data.taskSource)
       const resolvedMode = state.taskResumeState?.githubMode ?? 'items'
       if (resolvedSource === 'github' && resolvedMode === 'items') {
-        const eligibleRepos = getTaskEligibleRepos(state.repos)
+        const eligibleRepos = getOneTaskRepoPerId(getTaskEligibleRepos(state.repos))
         const selection = getInitialTaskRepoSelection(
           eligibleRepos,
           data.preselectedRepoId,

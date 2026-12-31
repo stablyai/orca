@@ -39,6 +39,18 @@ export function getTaskEligibleRepos<T extends TaskRepo>(repos: readonly T[]): T
   )
 }
 
+// Why: a selection stores bare ids, so host twins sharing one can't be picked apart; keep the preferred row.
+export function getOneTaskRepoPerId<T extends TaskRepo>(repos: readonly T[]): T[] {
+  const byId = new Map<string, T>()
+  for (const repo of repos) {
+    const current = byId.get(repo.id)
+    if (!current || compareDefaultTaskRepoCandidate(repo, current) < 0) {
+      byId.set(repo.id, repo)
+    }
+  }
+  return repos.filter((repo) => byId.get(repo.id) === repo)
+}
+
 function getDefaultTaskRepoSelection(repos: readonly TaskRepo[]): Set<string> {
   const selectedByProject = new Map<string, TaskRepo>()
   for (const repo of repos) {
