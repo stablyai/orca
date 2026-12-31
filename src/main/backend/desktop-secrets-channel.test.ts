@@ -486,7 +486,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
     expect(recoveryStore.isEncryptionAvailable()).toBe(false)
   })
 
-  it('round-trips all four stored-key stores and readability across main and backend, and fails closed on a lost port', async () => {
+  it('round-trips all three stored-key stores and readability across main and backend, and fails closed on a lost port', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-stored-keys-'))
     const userData = join(dir, 'user-data')
     const previousEnv = hasAppEnvironment() ? getAppEnvironment() : null
@@ -514,10 +514,9 @@ describe('desktop secrets host channel and async Store hydration', () => {
 
     const loadStores = async () => {
       vi.resetModules()
-      const [apiKeyStore, miniMaxStore, zcodeStore, agyStore, readability] = await Promise.all([
+      const [apiKeyStore, miniMaxStore, agyStore, readability] = await Promise.all([
         import('../credentials/encrypted-api-key-file-store'),
         import('../minimax/minimax-cookie-store'),
-        import('../zcode/zcode-plan-api-key-store'),
         import('../antigravity/chat/antigravity-chat-api-key-store'),
         import('../credentials/saved-credential-readability')
       ])
@@ -527,33 +526,30 @@ describe('desktop secrets host channel and async Store hydration', () => {
         providerLabel: 'DeepSeek',
         logScope: 'deepseek'
       })
-      return { deepSeek, miniMaxStore, zcodeStore, agyStore, readability }
+      return { deepSeek, miniMaxStore, agyStore, readability }
     }
     type Stores = Awaited<ReturnType<typeof loadStores>>
 
-    const saveThreeOps = (s: Stores, tag: string): (() => Promise<void>)[] => [
+    // GLM Coding Plans moved to the shared zcode-plans.json list store, so they no longer
+    // round-trip through the desktop secrets channel; their behavior is covered by the
+    // zcode-plan-list-store tests.
+    const saveKeyOps = (s: Stores, tag: string): (() => Promise<void>)[] => [
       () => s.deepSeek.save(`ds-${tag}`),
-      () => s.miniMaxStore.saveMiniMaxSessionCookie(`Cookie: mm=${tag}`),
-      () => s.zcodeStore.saveZcodePlanApiKey(`zc-${tag}`)
+      () => s.miniMaxStore.saveMiniMaxSessionCookie(`Cookie: mm=${tag}`)
     ]
-    const readFour = (s: Stores) =>
+    const readThree = (s: Stores) =>
       Promise.all([
         s.deepSeek.read(),
         s.miniMaxStore.readMiniMaxSessionCookie(),
-        s.zcodeStore.readZcodePlanApiKey(),
         s.agyStore.readAntigravityChatApiKey()
       ])
-    const expectThreeReadable = async (s: Stores) => {
+    const expectReadable = async (s: Stores) => {
       for (const spec of [
         s.deepSeek.envelopeFile(),
         {
           path: s.miniMaxStore.getMiniMaxCookiePath(),
           envelopePrefix: s.miniMaxStore.COOKIE_ENVELOPE_PREFIX,
           legacyRaw: true
-        },
-        {
-          path: s.zcodeStore.getZcodePlanApiKeyPath(),
-          envelopePrefix: s.zcodeStore.API_KEY_ENVELOPE_PREFIX
         }
       ]) {
         expect(await s.readability.savedCredentialUnreadable(spec)).toBeUndefined()
@@ -586,7 +582,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
       setSecretStore(new ElectronSecretStore())
       const normalA = await loadStores()
       await Promise.all([
-        ...saveThreeOps(normalA, 'main-key').map((op) => op()),
+        ...saveKeyOps(normalA, 'main-key').map((op) => op()),
         normalA.agyStore.saveAntigravityChatApiKey('agy-main-key')
       ])
 
@@ -596,13 +592,12 @@ describe('desktop secrets host channel and async Store hydration', () => {
       await prepareDesktopBackendSecrets((m, p, s) => pair.backendRpc.call(m, p, s))
 
       const backend = await loadStores()
-      expect(await readFour(backend)).toEqual([
+      expect(await readThree(backend)).toEqual([
         'ds-main-key',
         'Cookie: mm=main-key',
-        'zc-main-key',
         'agy-main-key'
       ])
-      await expectThreeReadable(backend)
+      await expectReadable(backend)
 
       const foreignPath = join(dir, '.orca', 'foreign-key.enc')
       await writeFile(
@@ -618,14 +613,13 @@ describe('desktop secrets host channel and async Store hydration', () => {
       ).toBe('sealed-elsewhere')
 
       await Promise.all([
-        ...saveThreeOps(backend, 'backend-key').map((op) => op()),
+        ...saveKeyOps(backend, 'backend-key').map((op) => op()),
         backend.agyStore.saveAntigravityChatApiKey('agy-backend-key')
       ])
 
       const paths = [
         backend.deepSeek.envelopeFile().path,
         backend.miniMaxStore.getMiniMaxCookiePath(),
-        backend.zcodeStore.getZcodePlanApiKeyPath(),
         join(userData, 'antigravity-chat', 'gemini-api-key.enc')
       ]
       const snapshotFiles = () => Promise.all(paths.map((p) => readFile(p, 'utf8')))
@@ -637,9 +631,8 @@ describe('desktop secrets host channel and async Store hydration', () => {
       for (const op of [
         () => disconnected.deepSeek.read(),
         () => disconnected.miniMaxStore.readMiniMaxSessionCookie(),
-        () => disconnected.zcodeStore.readZcodePlanApiKey(),
         () => disconnected.agyStore.readAntigravityChatApiKey(),
-        ...saveThreeOps(disconnected, 'should-not-write'),
+        ...saveKeyOps(disconnected, 'should-not-write'),
         () => disconnected.agyStore.saveAntigravityChatApiKey('agy-should-not-write')
       ]) {
         await expect(op()).rejects.toThrow(/Orca disconnected/)
@@ -657,19 +650,19 @@ describe('desktop secrets host channel and async Store hydration', () => {
         /secrets_unavailable/
       )
       staleMixedTrueFalse.close()
-      for (const op of saveThreeOps(await loadStores(), 'stale-mixed')) {
+      for (const op of saveKeyOps(await loadStores(), 'stale-mixed')) {
         await expect(op()).rejects.toThrow(/Orca disconnected/)
       }
 
       const staleMixedFalseTrue = await connectWithCapabilities(false, true)
       staleMixedFalseTrue.close()
-      for (const op of saveThreeOps(await loadStores(), 'stale-mixed-ft')) {
+      for (const op of saveKeyOps(await loadStores(), 'stale-mixed-ft')) {
         await expect(op()).rejects.toThrow(/Orca disconnected/)
       }
 
       const staleBothFalse = await connectWithCapabilities(false, false)
       staleBothFalse.close()
-      for (const op of saveThreeOps(await loadStores(), 'stale-none')) {
+      for (const op of saveKeyOps(await loadStores(), 'stale-none')) {
         await expect(op()).rejects.toThrow(/Orca disconnected/)
       }
       expect(await snapshotFiles()).toEqual(sealedBefore)
@@ -680,20 +673,19 @@ describe('desktop secrets host channel and async Store hydration', () => {
       safeStorage.isEncryptionAvailable.mockClear()
       expect(await normalB.agyStore.readAntigravityChatApiKey()).toBe('agy-backend-key')
       expect(safeStorage.isEncryptionAvailable).not.toHaveBeenCalled()
-      expect(await readFour(normalB)).toEqual([
+      expect(await readThree(normalB)).toEqual([
         'ds-backend-key',
         'Cookie: mm=backend-key',
-        'zc-backend-key',
         'agy-backend-key'
       ])
-      await expectThreeReadable(normalB)
+      await expectReadable(normalB)
 
       // 6. Only electron-sync availability decides sealing vs plaintext:
       // (a) electron-sync true with general false seals like normal mode.
       await connectWithCapabilities(false, true)
       const mixedFalseTrueBackend = await loadStores()
-      await Promise.all(saveThreeOps(mixedFalseTrueBackend, 'mixed-ft').map((op) => op()))
-      for (const file of paths.slice(0, 3)) {
+      await Promise.all(saveKeyOps(mixedFalseTrueBackend, 'mixed-ft').map((op) => op()))
+      for (const file of paths.slice(0, 2)) {
         expect(await readFile(file, 'utf8')).toContain(':encrypted:')
       }
       const mixedFalseTrueReader = await loadStores()
@@ -701,13 +693,12 @@ describe('desktop secrets host channel and async Store hydration', () => {
       expect(await mixedFalseTrueReader.miniMaxStore.readMiniMaxSessionCookie()).toBe(
         'Cookie: mm=mixed-ft'
       )
-      expect(await mixedFalseTrueReader.zcodeStore.readZcodePlanApiKey()).toBe('zc-mixed-ft')
 
       // (b) electron-sync false with general true (e.g. Linux --password-store=basic) saves plaintext like normal mode.
       await connectWithCapabilities(true, false)
       const mixedTrueFalseBackend = await loadStores()
-      await Promise.all(saveThreeOps(mixedTrueFalseBackend, 'mixed-tf').map((op) => op()))
-      for (const file of paths.slice(0, 3)) {
+      await Promise.all(saveKeyOps(mixedTrueFalseBackend, 'mixed-tf').map((op) => op()))
+      for (const file of paths.slice(0, 2)) {
         expect(await readFile(file, 'utf8')).toContain(':plaintext:')
       }
       const mixedTrueFalseReader = await loadStores()
@@ -715,7 +706,6 @@ describe('desktop secrets host channel and async Store hydration', () => {
       expect(await mixedTrueFalseReader.miniMaxStore.readMiniMaxSessionCookie()).toBe(
         'Cookie: mm=mixed-tf'
       )
-      expect(await mixedTrueFalseReader.zcodeStore.readZcodePlanApiKey()).toBe('zc-mixed-tf')
 
       // (c) Connected no-keyring desktop (both capabilities false live) also permits intentional plaintext save.
       await connectWithCapabilities(false, false)

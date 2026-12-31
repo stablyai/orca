@@ -159,9 +159,8 @@ function PlanAccounts({
   const targets = plans.map((plan, index) => ({ ...plan, active: index === 0 }))
   return (
     <AccountSwitchSection
-      heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
-      targets={targets}
-      panelShowsActiveAccount
+      rosterKnown={plans.length > 0}
+      onlyActiveAccount={plans.length === 1}
       onOpenSettings={onOpenSettings}
     >
       {targets.map(({ planId, label, site, active, rateLimits }) => (

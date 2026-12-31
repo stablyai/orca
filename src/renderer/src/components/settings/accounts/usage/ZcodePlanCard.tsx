@@ -84,10 +84,10 @@ export function ZcodePlanCard({
         label={plan.label}
         active={isPrimary}
         editing={editing}
-        attention={Boolean(usageError)}
+        problem={usageError ? { lines: [usageError] } : null}
         tags={
           !detailsUnavailable && plan.unreadable ? (
-            <AccountCardTag tone="attention">
+            <AccountCardTag>
               {t('auto.components.settings.ZcodePlanAccountsSection.unreadableBadge', 'Unreadable')}
             </AccountCardTag>
           ) : undefined
@@ -98,7 +98,7 @@ export function ZcodePlanCard({
         onSelect={credentialEditable && !isPrimary ? onSelect : undefined}
         selecting={selecting}
         selectDisabled={busy || !canEdit}
-        actions={
+        action={
           credentialEditable && !editing ? (
             <AccountRowMoreMenu
               accountLabel={plan.label}
