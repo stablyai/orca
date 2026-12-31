@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   isPluginHostMethodName,
   PLUGIN_HOST_API,
@@ -138,7 +139,7 @@ export type PluginHostServices = {
 
 const api = PLUGIN_HOST_API
 
-const worktreeShowAnswer = z.object({ worktree: z.object({ id: z.string() }) })
+const worktreeShowAnswer = lazyZodSchema(() => z.object({ worktree: z.object({ id: z.string() }) }))
 const OK = { ok: true } as const
 
 const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {

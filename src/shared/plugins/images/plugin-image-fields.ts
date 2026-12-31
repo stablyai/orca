@@ -69,73 +69,75 @@ export function pluginImageRuleError(
   return null
 }
 
-const altSchema = z
-  .string()
-  .min(1)
-  .max(160)
-  .meta(
-    pluginFieldDoc('What the image shows, for screen readers. Required.', NEXT, [
-      'The Dusk theme on a terminal'
-    ])
-  )
+const altSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(160)
+    .meta(
+      pluginFieldDoc('What the image shows, for screen readers. Required.', NEXT, [
+        'The Dusk theme on a terminal'
+      ])
+    )
+)
 
 const imageRuleText = (kind: PluginImageKind): string => {
   const rule = PLUGIN_IMAGE_RULES[kind]
   return `${rule.formats.join(', ').toUpperCase()}, static, at least ${rule.minWidth}×${rule.minHeight}${rule.square ? ', square' : ''}, at most ${Math.round(rule.maxBytes / 1024)} KB.`
 }
 
-/** Manifest image fields: files in the package, so the content hash covers them. */
-export const pluginManifestImageFields = {
-  cover: z
+const manifestScreenshotSchema = lazyZodSchema(() =>
+  z
     .strictObject({
-      path: pluginRelativePathSchema.meta(
+      path: unwrapLazyZodSchema(pluginRelativePathSchema).meta(
         pluginPathFieldDoc(
-          `Cover image shown on the plugin page, 16:10 recommended (1600×1000). ${imageRuleText('cover')}`,
+          `Screenshot, 16:10 recommended (up to 2560×1600). ${imageRuleText('screenshot')}`,
           NEXT,
-          ['images/cover.png']
+          ['images/editor.png']
         )
       ),
-      alt: altSchema
+      alt: unwrapLazyZodSchema(altSchema),
+      caption: z
+        .string()
+        .min(1)
+        .max(120)
+        .optional()
+        .meta(pluginFieldDoc('Short caption under the screenshot.', NEXT, ['Gleam in the editor'])),
+      theme: z
+        .enum(['light', 'dark'])
+        .optional()
+        .meta(pluginFieldDoc('Show this screenshot only with a light or dark Orca theme.', NEXT))
     })
-    .optional()
-    .meta(pluginFieldDoc('Wide image at the top of the plugin page.', NEXT)),
-  screenshots: z
-    .array(
-      z
-        .strictObject({
-          path: pluginRelativePathSchema.meta(
-            pluginPathFieldDoc(
-              `Screenshot, 16:10 recommended (up to 2560×1600). ${imageRuleText('screenshot')}`,
-              NEXT,
-              ['images/editor.png']
-            )
-          ),
-          alt: altSchema,
-          caption: z
-            .string()
-            .min(1)
-            .max(120)
-            .optional()
-            .meta(
-              pluginFieldDoc('Short caption under the screenshot.', NEXT, ['Gleam in the editor'])
-            ),
-          theme: z
-            .enum(['light', 'dark'])
-            .optional()
-            .meta(
-              pluginFieldDoc('Show this screenshot only with a light or dark Orca theme.', NEXT)
-            )
-        })
-        .meta({ id: 'Screenshot', description: 'One screenshot of the plugin in use.' })
-    )
-    .max(PLUGIN_SCREENSHOT_LIMIT)
-    .optional()
-    .meta(
-      pluginFieldDoc(
-        `Screenshots for the plugin page, at most ${PLUGIN_SCREENSHOT_LIMIT}. All images together may be at most ${PLUGIN_IMAGES_TOTAL_MAX_BYTES / 1024 / 1024} MB.`,
-        NEXT
+    .meta({ id: 'Screenshot', description: 'One screenshot of the plugin in use.' })
+)
+
+/** Manifest image fields: files in the package, so the content hash covers them. */
+export function pluginManifestImageFields() {
+  return {
+    cover: z
+      .strictObject({
+        path: unwrapLazyZodSchema(pluginRelativePathSchema).meta(
+          pluginPathFieldDoc(
+            `Cover image shown on the plugin page, 16:10 recommended (1600×1000). ${imageRuleText('cover')}`,
+            NEXT,
+            ['images/cover.png']
+          )
+        ),
+        alt: unwrapLazyZodSchema(altSchema)
+      })
+      .optional()
+      .meta(pluginFieldDoc('Wide image at the top of the plugin page.', NEXT)),
+    screenshots: z
+      .array(unwrapLazyZodSchema(manifestScreenshotSchema))
+      .max(PLUGIN_SCREENSHOT_LIMIT)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          `Screenshots for the plugin page, at most ${PLUGIN_SCREENSHOT_LIMIT}. All images together may be at most ${PLUGIN_IMAGES_TOTAL_MAX_BYTES / 1024 / 1024} MB.`,
+          NEXT
+        )
       )
-    )
+  }
 }
 
 export const PLUGIN_ICON_RULE_TEXT = imageRuleText('icon')
@@ -146,12 +148,12 @@ export const PLUGIN_THEME_BACKGROUND_RULE_TEXT = imageRuleText('theme-background
 const catalogImageSchema = lazyZodSchema(() =>
   z
     .strictObject({
-      path: pluginRelativePathSchema.meta(
+      path: unwrapLazyZodSchema(pluginRelativePathSchema).meta(
         pluginPathFieldDoc('File in the catalog repository, relative to its root.', NEXT, [
           'assets/acme.gleam/cover.png'
         ])
       ),
-      alt: altSchema,
+      alt: unwrapLazyZodSchema(altSchema),
       sha256: z
         .string()
         .regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 hex digest')

@@ -59,6 +59,8 @@ export function resolvePluginEditorTypography(
   }
 }
 
+const editorReadTypographyParams = lazyZodSchema(() => z.strictObject({}).optional())
+
 /** Read-only and non-sensitive, so no capability; spread into the host API table. */
 export const PLUGIN_EDITOR_TYPOGRAPHY_API = {
   'editor.readTypography': spec({
@@ -69,7 +71,7 @@ export const PLUGIN_EDITOR_TYPOGRAPHY_API = {
     capability: null,
     mutation: false,
     surfaces: ALL_SURFACES,
-    params: z.strictObject({}).optional(),
+    params: editorReadTypographyParams,
     result: pluginEditorTypographySchema
   })
 }

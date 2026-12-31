@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import {
   pluginFieldDoc,
@@ -56,18 +57,20 @@ export function pluginEventCapabilityGranted(
   return Boolean(granted) && (required === null || granted?.includes(required) === true)
 }
 
-export const pluginEventContributionSchema = z
-  .object({
-    on: z.enum(PLUGIN_EVENT_NAMES).meta({
-      ...pluginFieldDoc('Event delivered to the plugin worker.', PLUGIN_SCHEMA_SINCE_V1),
-      [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_EVENT_SINCE
+export const pluginEventContributionSchema = lazyZodSchema(() =>
+  z
+    .object({
+      on: z.enum(PLUGIN_EVENT_NAMES).meta({
+        ...pluginFieldDoc('Event delivered to the plugin worker.', PLUGIN_SCHEMA_SINCE_V1),
+        [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_EVENT_SINCE
+      })
     })
-  })
-  .strict()
-  .meta({
-    id: 'EventContribution',
-    description:
-      "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
-  })
+    .strict()
+    .meta({
+      id: 'EventContribution',
+      description:
+        "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
+    })
+)
 
 export type PluginEventContribution = z.infer<typeof pluginEventContributionSchema>

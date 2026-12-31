@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { pluginRelativePathSchema } from '../manifest/plugin-manifest-fields'
 import { pluginFieldDoc, pluginPathFieldDoc } from '../manifest/plugin-schema-field-docs'
 
@@ -57,78 +58,82 @@ export function pluginFontFormat(path: string, bytes: Uint8Array): PluginFontFor
 const FONT_FAMILY_RE = /^[A-Za-z0-9](?:[A-Za-z0-9 _.-]{0,46}[A-Za-z0-9])?$/
 const FONT_WEIGHT_RE = /^(?:[1-9]\d{0,2}|1000)(?: (?:[1-9]\d{0,2}|1000))?$/
 
-const pluginFontFaceSchema = z
-  .object({
-    path: pluginRelativePathSchema
-      .regex(/\.woff2?$/i, 'must be a .woff or .woff2 file')
-      .meta(
-        pluginPathFieldDoc(
-          `WOFF or WOFF2 file, at most ${PLUGIN_FONT_FILE_MAX_BYTES / 1024 / 1024} MB; its first bytes must match its extension. TTF, OTF and font collections are refused.`,
-          SINCE,
-          ['fonts/Geist-Variable.woff2']
-        )
-      ),
-    weight: z
-      .string()
-      .regex(FONT_WEIGHT_RE, {
-        error: 'must be a weight from 1 to 1000, or a range such as "100 900"',
-        abort: true
-      })
-      .refine((value) => {
-        const space = value.indexOf(' ')
-        if (space === -1) {
-          return true
-        }
-        return Number(value.slice(0, space)) <= Number(value.slice(space + 1))
-      }, 'must list the lower weight first')
-      .optional()
-      .meta(
-        pluginFieldDoc(
-          'CSS weight this file draws, or a range for a variable font. Defaults to `400`.',
-          SINCE,
-          ['400', '100 900']
-        )
-      ),
-    style: z
-      .enum(['normal', 'italic'])
-      .optional()
-      .meta(pluginFieldDoc('Whether this file is the italic face. Defaults to `normal`.', SINCE))
-  })
-  .strict()
-  .meta({ id: 'FontFaceContribution', description: 'One file of a font family.' })
+const pluginFontFaceSchema = lazyZodSchema(() =>
+  z
+    .object({
+      path: unwrapLazyZodSchema(pluginRelativePathSchema)
+        .regex(/\.woff2?$/i, 'must be a .woff or .woff2 file')
+        .meta(
+          pluginPathFieldDoc(
+            `WOFF or WOFF2 file, at most ${PLUGIN_FONT_FILE_MAX_BYTES / 1024 / 1024} MB; its first bytes must match its extension. TTF, OTF and font collections are refused.`,
+            SINCE,
+            ['fonts/Geist-Variable.woff2']
+          )
+        ),
+      weight: z
+        .string()
+        .regex(FONT_WEIGHT_RE, {
+          error: 'must be a weight from 1 to 1000, or a range such as "100 900"',
+          abort: true
+        })
+        .refine((value) => {
+          const space = value.indexOf(' ')
+          if (space === -1) {
+            return true
+          }
+          return Number(value.slice(0, space)) <= Number(value.slice(space + 1))
+        }, 'must list the lower weight first')
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            'CSS weight this file draws, or a range for a variable font. Defaults to `400`.',
+            SINCE,
+            ['400', '100 900']
+          )
+        ),
+      style: z
+        .enum(['normal', 'italic'])
+        .optional()
+        .meta(pluginFieldDoc('Whether this file is the italic face. Defaults to `normal`.', SINCE))
+    })
+    .strict()
+    .meta({ id: 'FontFaceContribution', description: 'One file of a font family.' })
+)
 
-export const pluginFontContributionSchema = z
-  .object({
-    family: z
-      .string()
-      .regex(
-        FONT_FAMILY_RE,
-        'must be 1-48 ASCII letters, digits, spaces, dots, dashes or underscores'
-      )
-      .meta(
-        pluginFieldDoc(
-          'Family name shown in the font pickers. Orca adds the plugin id, so a plugin font never replaces an installed or built-in font of the same name.',
-          SINCE,
-          ['Geist']
+export const pluginFontContributionSchema = lazyZodSchema(() =>
+  z
+    .object({
+      family: z
+        .string()
+        .regex(
+          FONT_FAMILY_RE,
+          'must be 1-48 ASCII letters, digits, spaces, dots, dashes or underscores'
         )
-      ),
-    faces: z
-      .array(pluginFontFaceSchema)
-      .min(1)
-      .max(PLUGIN_FONT_FACE_LIMIT)
-      .meta(
-        pluginFieldDoc(
-          `The family's files, at most ${PLUGIN_FONT_FACE_LIMIT}. All of a plugin's font files together may be at most ${PLUGIN_FONTS_TOTAL_MAX_BYTES / 1024 / 1024} MB.`,
-          SINCE
+        .meta(
+          pluginFieldDoc(
+            'Family name shown in the font pickers. Orca adds the plugin id, so a plugin font never replaces an installed or built-in font of the same name.',
+            SINCE,
+            ['Geist']
+          )
+        ),
+      faces: z
+        .array(unwrapLazyZodSchema(pluginFontFaceSchema))
+        .min(1)
+        .max(PLUGIN_FONT_FACE_LIMIT)
+        .meta(
+          pluginFieldDoc(
+            `The family's files, at most ${PLUGIN_FONT_FACE_LIMIT}. All of a plugin's font files together may be at most ${PLUGIN_FONTS_TOTAL_MAX_BYTES / 1024 / 1024} MB.`,
+            SINCE
+          )
         )
-      )
-  })
-  .strict()
-  .meta({
-    id: 'FontContribution',
-    description:
-      'A font family the user can pick for the terminal, editor or interface. It applies only once picked.'
-  })
+    })
+    .strict()
+    .meta({
+      id: 'FontContribution',
+      description:
+        'A font family the user can pick for the terminal, editor or interface. It applies only once picked.'
+    })
+)
 
 /** For clients re-checking a host's list: the same rules the manifest enforces. */
 export function isPluginFontFamilyLabel(family: string): boolean {

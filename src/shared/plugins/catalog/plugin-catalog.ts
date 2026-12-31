@@ -1,13 +1,13 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { pluginCatalogReleaseSchema, type PluginCatalogRelease } from './plugin-catalog-release'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import {
   catalogV2GitSourceSchema,
   marketplaceCategorySchema,
-  marketplaceEntryFields,
   marketplaceHeaderFields,
+  marketplacePluginIdSchema,
   PLUGIN_MARKETPLACE_CATEGORY_LIMIT,
   PLUGIN_MARKETPLACE_ENTRY_LIMIT
 } from './plugin-marketplace'
@@ -44,8 +44,8 @@ function tolerantList<Item extends z.ZodType>(item: Item, limit: number) {
 export const pluginCatalogEntrySchema = lazyZodSchema(() =>
   z
     .object({
-      id: marketplaceEntryFields.id,
-      source: catalogV2GitSourceSchema,
+      id: unwrapLazyZodSchema(marketplacePluginIdSchema),
+      source: unwrapLazyZodSchema(catalogV2GitSourceSchema),
       ownerId: z
         .number()
         .int()
@@ -64,7 +64,10 @@ export const pluginCatalogEntrySchema = lazyZodSchema(() =>
         .optional()
         .catch(undefined)
         .meta(pluginFieldDoc('Listing text shown in the catalog.', NEXT)),
-      categories: tolerantList(marketplaceCategorySchema, PLUGIN_MARKETPLACE_CATEGORY_LIMIT)
+      categories: tolerantList(
+        unwrapLazyZodSchema(marketplaceCategorySchema),
+        PLUGIN_MARKETPLACE_CATEGORY_LIMIT
+      )
         .default([])
         .meta({
           ...pluginFieldDoc(
@@ -76,7 +79,7 @@ export const pluginCatalogEntrySchema = lazyZodSchema(() =>
           maxItems: PLUGIN_MARKETPLACE_CATEGORY_LIMIT
         }),
       releases: z
-        .array(pluginCatalogReleaseSchema.optional().catch(undefined))
+        .array(unwrapLazyZodSchema(pluginCatalogReleaseSchema).optional().catch(undefined))
         .transform((releases) =>
           releases.filter((release) => release !== undefined).slice(0, PLUGIN_CATALOG_RELEASE_LIMIT)
         )
@@ -112,10 +115,10 @@ export const pluginCatalogDocumentSchema = lazyZodSchema(() =>
       .max(2048)
       .optional()
       .meta(pluginFieldDoc('JSON Schema URL for editor completion. Ignored by Orca.', NEXT)),
-    catalogVersion: catalogVersionSchema,
-    ...marketplaceHeaderFields,
+    catalogVersion: unwrapLazyZodSchema(catalogVersionSchema),
+    ...marketplaceHeaderFields(),
     plugins: z
-      .array(pluginCatalogEntrySchema)
+      .array(unwrapLazyZodSchema(pluginCatalogEntrySchema))
       .max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
       .meta(
         pluginFieldDoc(
@@ -134,17 +137,18 @@ function rawPluginId(entry: unknown): string | undefined {
 /** Runtime parse of the same document: entries parse one by one, so one bad or newer entry
  *  never hides the rest; duplicates keep the first; the list is trimmed to the limit. */
 export const pluginCatalogSchema = lazyZodSchema(() =>
-  pluginCatalogDocumentSchema
+  unwrapLazyZodSchema(pluginCatalogDocumentSchema)
     .omit({ $schema: true })
     .extend({ plugins: z.array(z.unknown()) })
     .transform((catalog) => {
+      const entrySchema = unwrapLazyZodSchema(pluginCatalogEntrySchema)
       const seen = new Set<string>()
       const plugins = catalog.plugins.flatMap((raw) => {
         const id = rawPluginId(raw)
         if (id === undefined || seen.has(id) || seen.size >= PLUGIN_MARKETPLACE_ENTRY_LIMIT) {
           return []
         }
-        const parsed = pluginCatalogEntrySchema.safeParse(raw)
+        const parsed = entrySchema.safeParse(raw)
         if (!parsed.success) {
           return []
         }

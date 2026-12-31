@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
 import {
   pluginMarketplaceGitSourceSchema,
@@ -21,37 +21,39 @@ export const PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN = /^[0-9a-f]{32}$/
 const sourceIdSchema = lazyZodSchema(() => z.string().regex(PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN))
 const registeredSourceSchema = lazyZodSchema(() =>
   z.strictObject({
-    id: sourceIdSchema,
-    source: pluginMarketplaceGitSourceSchema,
+    id: unwrapLazyZodSchema(sourceIdSchema),
+    source: unwrapLazyZodSchema(pluginMarketplaceGitSourceSchema),
     addedAt: z.number().finite().nonnegative()
   })
 )
 const sourceFileSchema = lazyZodSchema(() =>
   z.strictObject({
     schemaVersion: z.literal(1),
-    sources: z.array(registeredSourceSchema).max(PLUGIN_MARKETPLACE_SOURCE_LIMIT)
+    sources: z
+      .array(unwrapLazyZodSchema(registeredSourceSchema))
+      .max(PLUGIN_MARKETPLACE_SOURCE_LIMIT)
   })
 )
-const snapshotFields = {
-  sourceId: sourceIdSchema,
-  source: pluginMarketplaceGitSourceSchema,
+const snapshotFields = () => ({
+  sourceId: unwrapLazyZodSchema(sourceIdSchema),
+  source: unwrapLazyZodSchema(pluginMarketplaceGitSourceSchema),
   marketplaceCommit: z.string().regex(PLUGIN_COMMIT_PATTERN),
   fetchedAt: z.number().finite().nonnegative()
-}
+})
 // Why two cache keys: builds that predate release records parse `<id>.json` strictly, so a
 // downgrade must find only v1-shaped data there and refetch rather than fail.
 const legacySnapshotSchema = lazyZodSchema(() =>
   z.strictObject({
     schemaVersion: z.literal(1),
-    ...snapshotFields,
-    marketplace: pluginMarketplaceSchema
+    ...snapshotFields(),
+    marketplace: unwrapLazyZodSchema(pluginMarketplaceSchema)
   })
 )
 const cachedSnapshotSchema = lazyZodSchema(() =>
   z.strictObject({
     schemaVersion: z.literal(2),
-    ...snapshotFields,
-    marketplace: pluginMarketplaceListingSchema
+    ...snapshotFields(),
+    marketplace: unwrapLazyZodSchema(pluginMarketplaceListingSchema)
   })
 )
 

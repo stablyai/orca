@@ -11,7 +11,7 @@ import {
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_SCHEMA_SINCE_V1
 } from '../manifest/plugin-schema-field-docs'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const PLUGIN_COMMAND_LIMIT = 256
 /** First release that reads `commands[].replaces`. */
@@ -30,50 +30,56 @@ export const PLUGIN_COMMAND_WHEN_SINCE = {
   [PLUGIN_ENUM_SINCE_KEY]: { global: PLUGIN_SCHEMA_SINCE_V1, workspace: PLUGIN_MANIFEST_V2_SINCE }
 }
 
-export const pluginCommandContributionSchema = z
-  .object({
-    id: pluginCommandIdSchema.meta(
-      pluginFieldDoc(
-        "Command id, unique among this plugin's commands. Dotted namespaces are allowed.",
-        PLUGIN_SCHEMA_SINCE_V1,
-        ['jupyter.restartKernel']
-      )
-    ),
-    title: safePluginDisplayText(z.string().min(1).max(256)).meta(
-      pluginFieldDoc('Title shown in the command palette.', PLUGIN_SCHEMA_SINCE_V1, [
-        'Restart kernel'
-      ])
-    ),
-    when: pluginCommandWhenSchema.optional().meta({
-      ...pluginFieldDoc(
-        'Where the command is available. `workspace` hides it when no workspace is active. Defaults to `global`.',
-        PLUGIN_SCHEMA_SINCE_V1
+export const pluginCommandContributionSchema = lazyZodSchema(() => {
+  const commandId = unwrapLazyZodSchema(pluginCommandIdSchema)
+  return z
+    .object({
+      id: commandId.meta(
+        pluginFieldDoc(
+          "Command id, unique among this plugin's commands. Dotted namespaces are allowed.",
+          PLUGIN_SCHEMA_SINCE_V1,
+          ['jupyter.restartKernel']
+        )
       ),
-      ...PLUGIN_COMMAND_WHEN_SINCE
-    }),
-    action: pluginCommandIdSchema.optional().meta({
-      ...pluginFieldDoc(
-        'Built-in Orca action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`.',
-        PLUGIN_SCHEMA_SINCE_V1,
-        ['view.tasks']
+      title: safePluginDisplayText(z.string().min(1).max(256)).meta(
+        pluginFieldDoc('Title shown in the command palette.', PLUGIN_SCHEMA_SINCE_V1, [
+          'Restart kernel'
+        ])
       ),
-      // Why: the runtime refinement accepts exactly this set, so editors can complete it.
-      enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS],
-      [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_COMMAND_ACTION_SINCE
-    }),
-    replaces: pluginCommandIdSchema.optional().meta({
-      ...pluginFieldDoc(
-        'Built-in Orca action this worker command runs in place of, from its shortcut, the palette or a menu. To also run Orca’s own, the command calls `commands.run` with the action (`workspace:write`); that never reaches a replacement. If the worker fails or takes over 2 s, Orca runs its own. The person sees it before approving and can turn it off in Settings; when two plugins replace one action, the one installed first does.',
-        PLUGIN_COMMAND_REPLACES_SINCE,
-        ['view.tasks']
-      ),
-      enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS]
+      when: unwrapLazyZodSchema(pluginCommandWhenSchema)
+        .optional()
+        .meta({
+          ...pluginFieldDoc(
+            'Where the command is available. `workspace` hides it when no workspace is active. Defaults to `global`.',
+            PLUGIN_SCHEMA_SINCE_V1
+          ),
+          ...PLUGIN_COMMAND_WHEN_SINCE
+        }),
+      action: commandId.optional().meta({
+        ...pluginFieldDoc(
+          'Built-in Orca action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`.',
+          PLUGIN_SCHEMA_SINCE_V1,
+          ['view.tasks']
+        ),
+        // Why: the runtime refinement accepts exactly this set, so editors can complete it.
+        enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS],
+        [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_COMMAND_ACTION_SINCE
+      }),
+      replaces: commandId.optional().meta({
+        ...pluginFieldDoc(
+          'Built-in Orca action this worker command runs in place of, from its shortcut, the palette or a menu. To also run Orca’s own, the command calls `commands.run` with the action (`workspace:write`); that never reaches a replacement. If the worker fails or takes over 2 s, Orca runs its own. The person sees it before approving and can turn it off in Settings; when two plugins replace one action, the one installed first does.',
+          PLUGIN_COMMAND_REPLACES_SINCE,
+          ['view.tasks']
+        ),
+        enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS]
+      })
     })
-  })
-  .strict()
-  .meta({
-    id: 'CommandContribution',
-    description: 'A command palette entry. Requires the `declarative` execution profile or higher.'
-  })
+    .strict()
+    .meta({
+      id: 'CommandContribution',
+      description:
+        'A command palette entry. Requires the `declarative` execution profile or higher.'
+    })
+})
 
 export type PluginCommandContribution = z.infer<typeof pluginCommandContributionSchema>

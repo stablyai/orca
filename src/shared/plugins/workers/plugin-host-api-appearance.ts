@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** First release with the appearance methods (v1.4.251), the floor for `appearance:write`. */
@@ -13,11 +13,25 @@ const artifact = lazyZodSchema(() =>
 )
 
 /** Conditional-update params: the read revision must still be current at apply time. */
-export const pluginAppearanceApplyParams = lazyZodSchema(() =>
+export const pluginAppearanceApplyParams = lazyZodSchema(() => {
+  const artifactSchema = unwrapLazyZodSchema(artifact)
+  return z.strictObject({
+    expectedRevision: unwrapLazyZodSchema(revision),
+    app: artifactSchema,
+    terminal: artifactSchema
+  })
+})
+
+const appearanceReadParams = lazyZodSchema(() => z.strictObject({}).optional())
+const appearanceReadResult = lazyZodSchema(() =>
+  z.strictObject({ revision: unwrapLazyZodSchema(revision) })
+)
+const appearanceApplyResult = lazyZodSchema(() =>
   z.strictObject({
-    expectedRevision: revision,
-    app: artifact,
-    terminal: artifact
+    revision: unwrapLazyZodSchema(revision),
+    themeId: z.templateLiteral(['plugin:', z.string()]),
+    mode: z.enum(['dark', 'light']),
+    delivery: z.literal('published')
   })
 )
 
@@ -30,8 +44,8 @@ export const PLUGIN_APPEARANCE_API = {
     capability: 'appearance:write',
     mutation: false,
     surfaces: WORKER_ONLY,
-    params: z.strictObject({}).optional(),
-    result: z.strictObject({ revision })
+    params: appearanceReadParams,
+    result: appearanceReadResult
   }),
   'appearance.apply': spec({
     summary:
@@ -42,11 +56,6 @@ export const PLUGIN_APPEARANCE_API = {
     mutation: true,
     surfaces: WORKER_ONLY,
     params: pluginAppearanceApplyParams,
-    result: z.strictObject({
-      revision,
-      themeId: z.templateLiteral(['plugin:', z.string()]),
-      mode: z.enum(['dark', 'light']),
-      delivery: z.literal('published')
-    })
+    result: appearanceApplyResult
   })
 }

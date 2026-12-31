@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { PluginCatalogType } from '../catalog/plugin-catalog-types'
 import {
   PLUGIN_CHAT_APP_LIMIT,
@@ -145,7 +146,7 @@ function contributionList<Item extends z.ZodType>(
   since: string
 ) {
   return z
-    .array(item)
+    .array(unwrapLazyZodSchema(item))
     .max(limit)
     .default([])
     .meta(pluginFieldDoc(`${description} At most ${limit}.`, since))
@@ -154,115 +155,108 @@ function contributionList<Item extends z.ZodType>(
 const V1 = PLUGIN_SCHEMA_SINCE_V1
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
-export const pluginContributesFields = {
-  panels: contributionList(
-    pluginPanelContributionSchema,
-    PLUGIN_PANEL_LIMIT,
-    'Sidebar panels.',
-    V1
-  ),
-  commands: contributionList(
-    pluginCommandContributionSchema,
-    PLUGIN_COMMAND_LIMIT,
-    'Command palette entries.',
-    V1
-  ),
-  events: contributionList(
-    pluginEventContributionSchema,
-    PLUGIN_EVENT_SUBSCRIPTION_LIMIT,
-    'Events delivered to the plugin worker.',
-    V1
-  ),
-  hooks: contributionList(
-    pluginHookContributionSchema,
-    PLUGIN_HOOK_LIMIT,
-    'Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one.',
-    PLUGIN_HOOKS_SINCE
-  ),
-  languagePacks: contributionList(
-    pluginLanguagePackContributionSchema,
-    PLUGIN_LANGUAGE_PACK_LIMIT,
-    'Interface translations.',
-    V1
-  ),
-  keybindings: contributionList(
-    pluginKeybindingContributionSchema,
-    PLUGIN_KEYBINDING_LIMIT,
-    'Keyboard shortcuts for contributed commands.',
-    V1
-  ),
-  vmRecipes: contributionList(
-    pluginVmRecipeContributionSchema,
-    PLUGIN_VM_RECIPE_LIMIT,
-    'Virtual machine environment recipes.',
-    V1
-  ),
-  themes: contributionList(
-    pluginThemeContributionSchema,
-    PLUGIN_THEME_LIMIT,
-    'App color themes.',
-    NEXT
-  ),
-  terminalThemes: contributionList(
-    pluginThemeContributionSchema,
-    PLUGIN_TERMINAL_THEME_LIMIT,
-    'Terminal ANSI palettes.',
-    NEXT
-  ),
-  iconThemes: contributionList(
-    pluginThemeContributionSchema,
-    PLUGIN_ICON_THEME_LIMIT,
-    'File icon themes.',
-    NEXT
-  ),
-  fonts: contributionList(
-    pluginFontContributionSchema,
-    PLUGIN_FONT_LIMIT,
-    'Font families for the terminal, editor and interface font pickers.',
-    PLUGIN_FONTS_SINCE
-  ),
-  syntaxes: contributionList(
-    pluginSyntaxContributionSchema,
-    PLUGIN_SYNTAX_LIMIT,
-    'Syntax highlighting for editor languages.',
-    NEXT
-  ),
-  customEditors: contributionList(
-    pluginCustomEditorContributionSchema,
-    PLUGIN_CUSTOM_EDITOR_LIMIT,
-    'Editors that open files of given types in the editor tab.',
-    NEXT
-  ),
-  newFiles: contributionList(
-    pluginNewFileContributionSchema,
-    PLUGIN_NEW_FILE_LIMIT,
-    'Untitled files the user can create from the + menu and the command palette.',
-    NEXT
-  ),
-  settings: contributionList(
-    pluginSettingContributionSchema,
-    PLUGIN_SETTING_LIMIT,
-    'Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`).',
-    PLUGIN_PANEL_BRIDGE_SINCE
-  ),
-  statusBarItems: contributionList(
-    pluginStatusBarItemContributionSchema,
-    PLUGIN_STATUS_BAR_ITEM_LIMIT,
-    'Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled.',
-    PLUGIN_STATUS_BAR_SINCE
-  ),
-  mcpServers: contributionList(
-    pluginMcpServerContributionSchema,
-    PLUGIN_MCP_SERVER_LIMIT,
-    'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
-    PLUGIN_MCP_SERVERS_SINCE
-  )
-} satisfies Record<Exclude<PluginContributionPoint, 'chatApps'>, z.ZodType>
+export function pluginContributesFields() {
+  const theme = unwrapLazyZodSchema(pluginThemeContributionSchema)
+  return {
+    panels: contributionList(
+      pluginPanelContributionSchema,
+      PLUGIN_PANEL_LIMIT,
+      'Sidebar panels.',
+      V1
+    ),
+    commands: contributionList(
+      pluginCommandContributionSchema,
+      PLUGIN_COMMAND_LIMIT,
+      'Command palette entries.',
+      V1
+    ),
+    events: contributionList(
+      pluginEventContributionSchema,
+      PLUGIN_EVENT_SUBSCRIPTION_LIMIT,
+      'Events delivered to the plugin worker.',
+      V1
+    ),
+    hooks: contributionList(
+      pluginHookContributionSchema,
+      PLUGIN_HOOK_LIMIT,
+      'Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one.',
+      PLUGIN_HOOKS_SINCE
+    ),
+    languagePacks: contributionList(
+      pluginLanguagePackContributionSchema,
+      PLUGIN_LANGUAGE_PACK_LIMIT,
+      'Interface translations.',
+      V1
+    ),
+    keybindings: contributionList(
+      pluginKeybindingContributionSchema,
+      PLUGIN_KEYBINDING_LIMIT,
+      'Keyboard shortcuts for contributed commands.',
+      V1
+    ),
+    vmRecipes: contributionList(
+      pluginVmRecipeContributionSchema,
+      PLUGIN_VM_RECIPE_LIMIT,
+      'Virtual machine environment recipes.',
+      V1
+    ),
+    themes: contributionList(theme, PLUGIN_THEME_LIMIT, 'App color themes.', NEXT),
+    terminalThemes: contributionList(
+      theme,
+      PLUGIN_TERMINAL_THEME_LIMIT,
+      'Terminal ANSI palettes.',
+      NEXT
+    ),
+    iconThemes: contributionList(theme, PLUGIN_ICON_THEME_LIMIT, 'File icon themes.', NEXT),
+    fonts: contributionList(
+      pluginFontContributionSchema,
+      PLUGIN_FONT_LIMIT,
+      'Font families for the terminal, editor and interface font pickers.',
+      PLUGIN_FONTS_SINCE
+    ),
+    syntaxes: contributionList(
+      pluginSyntaxContributionSchema,
+      PLUGIN_SYNTAX_LIMIT,
+      'Syntax highlighting for editor languages.',
+      NEXT
+    ),
+    customEditors: contributionList(
+      pluginCustomEditorContributionSchema,
+      PLUGIN_CUSTOM_EDITOR_LIMIT,
+      'Editors that open files of given types in the editor tab.',
+      NEXT
+    ),
+    newFiles: contributionList(
+      pluginNewFileContributionSchema,
+      PLUGIN_NEW_FILE_LIMIT,
+      'Untitled files the user can create from the + menu and the command palette.',
+      NEXT
+    ),
+    settings: contributionList(
+      pluginSettingContributionSchema,
+      PLUGIN_SETTING_LIMIT,
+      'Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`).',
+      PLUGIN_PANEL_BRIDGE_SINCE
+    ),
+    statusBarItems: contributionList(
+      pluginStatusBarItemContributionSchema,
+      PLUGIN_STATUS_BAR_ITEM_LIMIT,
+      'Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled.',
+      PLUGIN_STATUS_BAR_SINCE
+    ),
+    mcpServers: contributionList(
+      pluginMcpServerContributionSchema,
+      PLUGIN_MCP_SERVER_LIMIT,
+      'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
+      PLUGIN_MCP_SERVERS_SINCE
+    )
+  } satisfies Record<Exclude<PluginContributionPoint, 'chatApps'>, z.ZodType>
+}
 
 const chatAppsField = () => ({
   // Why no empty list: an older Orca refuses the key even then, and the floor skips empty lists.
   chatApps: z
-    .array(pluginChatAppContributionSchema)
+    .array(unwrapLazyZodSchema(pluginChatAppContributionSchema))
     .min(1)
     .max(PLUGIN_CHAT_APP_LIMIT)
     .optional()
@@ -275,18 +269,22 @@ const chatAppsField = () => ({
 })
 
 /** Points behind a switch, in the shape only while it is on. */
-export const pluginSwitchedContributesFields = PLUGIN_CHAT_APPS_ENABLED
-  ? chatAppsField()
-  : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: its one field is optional, so parsed values fit the type with or without it.
-    ({} as ReturnType<typeof chatAppsField>)
+export function pluginSwitchedContributesFields(): ReturnType<typeof chatAppsField> {
+  return PLUGIN_CHAT_APPS_ENABLED
+    ? chatAppsField()
+    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: its one field is optional, so parsed values fit the type with or without it.
+      ({} as ReturnType<typeof chatAppsField>)
+}
 
-export const pluginReservedContributesFields = {
-  agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),
-  skills: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.skills),
-  taskSources: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.taskSources),
-  connections: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.connections),
-  sidebarCards: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.sidebarCards)
-} satisfies Record<PluginReservedContributionPoint, z.ZodType>
+export function pluginReservedContributesFields() {
+  return {
+    agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),
+    skills: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.skills),
+    taskSources: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.taskSources),
+    connections: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.connections),
+    sidebarCards: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.sidebarCards)
+  } satisfies Record<PluginReservedContributionPoint, z.ZodType>
+}
 
 type ContributionPointPolicy = {
   /** Least execution profile allowed to carry a non-empty list of this point. */

@@ -1,5 +1,5 @@
 import { z, type RefinementCtx } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
@@ -19,44 +19,61 @@ const SINCE = PLUGIN_STATUS_BAR_SINCE
 
 /** The fields a worker may change at runtime; the manifest declares their first values. */
 export const pluginStatusBarItemDisplayFields = {
-  text: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH))
-    .optional()
-    .meta(
-      pluginFieldDoc(
-        `Short label shown in the status bar. At most ${PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH} characters.`,
-        SINCE,
-        ['3 blocked']
+  text: lazyZodSchema(() =>
+    safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH))
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          `Short label shown in the status bar. At most ${PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH} characters.`,
+          SINCE,
+          ['3 blocked']
+        )
       )
-    ),
-  icon: z
-    .enum(PLUGIN_PANEL_ICONS)
-    .optional()
-    .meta(pluginFieldDoc('Icon shown before the text, from the panel icon set.', SINCE, ['bell'])),
-  tone: z
-    .enum(PLUGIN_DECLARATIVE_TONES)
-    .optional()
-    .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning'])),
-  tooltip: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
-    .optional()
-    .meta(
-      pluginFieldDoc(
-        `Shown on hover. Defaults to the plugin name. At most ${PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH} characters.`,
-        SINCE
+  ),
+  icon: lazyZodSchema(() =>
+    z
+      .enum(PLUGIN_PANEL_ICONS)
+      .optional()
+      .meta(pluginFieldDoc('Icon shown before the text, from the panel icon set.', SINCE, ['bell']))
+  ),
+  tone: lazyZodSchema(() =>
+    z
+      .enum(PLUGIN_DECLARATIVE_TONES)
+      .optional()
+      .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning']))
+  ),
+  tooltip: lazyZodSchema(() =>
+    safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          `Shown on hover. Defaults to the plugin name. At most ${PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH} characters.`,
+          SINCE
+        )
       )
-    )
+  )
+}
+
+function unwrappedDisplayFields() {
+  return {
+    text: unwrapLazyZodSchema(pluginStatusBarItemDisplayFields.text),
+    icon: unwrapLazyZodSchema(pluginStatusBarItemDisplayFields.icon),
+    tone: unwrapLazyZodSchema(pluginStatusBarItemDisplayFields.tone),
+    tooltip: unwrapLazyZodSchema(pluginStatusBarItemDisplayFields.tooltip)
+  }
 }
 
 export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
   z
     .object({
-      id: pluginIdSchema.meta(
+      id: unwrapLazyZodSchema(pluginIdSchema).meta(
         pluginFieldDoc(
           "Item id, unique among this plugin's status bar items; `statusBar.update` names it.",
           SINCE,
           ['blocked-count']
         )
       ),
-      ...pluginStatusBarItemDisplayFields,
+      ...unwrappedDisplayFields(),
       alignment: z
         .enum(PLUGIN_STATUS_BAR_ITEM_ALIGNMENTS)
         .optional()
@@ -67,7 +84,7 @@ export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
             ['left']
           )
         ),
-      command: pluginCommandIdSchema
+      command: unwrapLazyZodSchema(pluginCommandIdSchema)
         .optional()
         .meta(
           pluginFieldDoc(
@@ -90,7 +107,7 @@ export type PluginStatusBarItemContribution = z.infer<typeof pluginStatusBarItem
 /** What `statusBar.update` sets; an absent field keeps its value, `visible: false` hides it. */
 export const pluginStatusBarItemPatchSchema = lazyZodSchema(() =>
   z.strictObject({
-    ...pluginStatusBarItemDisplayFields,
+    ...unwrappedDisplayFields(),
     visible: z.boolean().optional()
   })
 )

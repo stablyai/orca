@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { PluginSurface } from '../frames/plugin-protocol'
 import * as stored from './plugin-host-api-storage-schemas'
 import { PLUGIN_PANEL_BRIDGE_API } from './plugin-host-api-panel-methods'
@@ -44,21 +45,25 @@ export {
  */
 
 export const PANEL_ACTION_TEXT_MAX_LENGTH = 4096
-const workspaceReadContextParams = z.strictObject({}).optional()
+const workspaceReadContextParams = lazyZodSchema(() => z.strictObject({}).optional())
 
-const terminalSendTextParams = z.strictObject({
-  /** Explicit target prevents delayed writes following focus changes into another pane. */
-  terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH),
-  text: z.string().min(1).max(PANEL_ACTION_TEXT_MAX_LENGTH),
-  enter: z.boolean().default(false)
-})
-const terminalSendTextResult = z.object({ accepted: z.boolean() })
+const terminalSendTextParams = lazyZodSchema(() =>
+  z.strictObject({
+    /** Explicit target prevents delayed writes following focus changes into another pane. */
+    terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH),
+    text: z.string().min(1).max(PANEL_ACTION_TEXT_MAX_LENGTH),
+    enter: z.boolean().default(false)
+  })
+)
+const terminalSendTextResult = lazyZodSchema(() => z.object({ accepted: z.boolean() }))
 
-const notificationsShowParams = z.strictObject({
-  title: z.string().min(1).max(120),
-  body: z.string().max(1000).optional()
-})
-const notificationsShowResult = z.object({ delivered: z.boolean() })
+const notificationsShowParams = lazyZodSchema(() =>
+  z.strictObject({
+    title: z.string().min(1).max(120),
+    body: z.string().max(1000).optional()
+  })
+)
+const notificationsShowResult = lazyZodSchema(() => z.object({ delivered: z.boolean() }))
 
 export {
   PLUGIN_STORAGE_KEY_LIMIT,
@@ -77,38 +82,43 @@ export const PLUGIN_EXTERNAL_URL_MAX_LENGTH = 8192
 export const PLUGIN_EXTERNAL_URL_PROTOCOLS: readonly string[] = ['http:', 'https:', 'mailto:']
 export const PLUGIN_SAVE_AS_MAX_BYTES = 64 * 1024 * 1024
 
-const shellOpenExternalParams = z.strictObject({
-  url: z
-    .string()
-    .min(1)
-    .max(PLUGIN_EXTERNAL_URL_MAX_LENGTH)
-    .refine(isPluginExternalUrl, 'url must be an http:, https: or mailto: URL')
-})
+const shellOpenExternalParams = lazyZodSchema(() =>
+  z.strictObject({
+    url: z
+      .string()
+      .min(1)
+      .max(PLUGIN_EXTERNAL_URL_MAX_LENGTH)
+      .refine(isPluginExternalUrl, 'url must be an http:, https: or mailto: URL')
+  })
+)
 /** `reason`, when not opened: the person said no, or nobody could be asked (Orca's window hidden). */
-const shellOpenExternalResult = z.object({
-  opened: z.boolean(),
-  reason: z.enum(['cancelled', 'consent-unavailable']).optional()
-})
+const shellOpenExternalResult = lazyZodSchema(() =>
+  z.object({
+    opened: z.boolean(),
+    reason: z.enum(['cancelled', 'consent-unavailable']).optional()
+  })
+)
 
-const saveAsDataSchema = z.union([
-  z.string().max(PLUGIN_SAVE_AS_MAX_BYTES),
-  // Why Uint8Array too: IPC between Orca's own processes may hand bytes over as a view.
-  z
-    .custom<ArrayBuffer | Uint8Array>(
-      (value) => value instanceof ArrayBuffer || value instanceof Uint8Array,
-      'data must be a string or ArrayBuffer'
-    )
-    .refine((value) => value.byteLength <= PLUGIN_SAVE_AS_MAX_BYTES, 'data exceeds 64 MiB')
-    // Names the type in the generated reference, which otherwise prints unrepresentable as JSON.
-    .meta({ type: 'ArrayBuffer' })
-])
-const filesSaveAsParams = z.strictObject({
-  suggestedName: z.string().min(1).max(255).optional(),
-  mimeType: z.string().min(1).max(255).optional(),
-  data: saveAsDataSchema
-})
+const filesSaveAsParams = lazyZodSchema(() =>
+  z.strictObject({
+    suggestedName: z.string().min(1).max(255).optional(),
+    mimeType: z.string().min(1).max(255).optional(),
+    data: z.union([
+      z.string().max(PLUGIN_SAVE_AS_MAX_BYTES),
+      // Why Uint8Array too: IPC between Orca's own processes may hand bytes over as a view.
+      z
+        .custom<ArrayBuffer | Uint8Array>(
+          (value) => value instanceof ArrayBuffer || value instanceof Uint8Array,
+          'data must be a string or ArrayBuffer'
+        )
+        .refine((value) => value.byteLength <= PLUGIN_SAVE_AS_MAX_BYTES, 'data exceeds 64 MiB')
+        // Names the type in the generated reference, which otherwise prints unrepresentable as JSON.
+        .meta({ type: 'ArrayBuffer' })
+    ])
+  })
+)
 /** The chosen path never reaches the plugin; a cancelled dialog is a result, not an error. */
-const filesSaveAsResult = z.object({ status: z.enum(['saved', 'cancelled']) })
+const filesSaveAsResult = lazyZodSchema(() => z.object({ status: z.enum(['saved', 'cancelled']) }))
 
 export function isPluginExternalUrl(url: string): boolean {
   try {
