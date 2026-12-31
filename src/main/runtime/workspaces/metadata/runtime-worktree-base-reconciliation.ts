@@ -8,7 +8,7 @@ import type {
   RuntimeRemoteFetchController
 } from '../../repositories/runtime-remote-fetch-controller'
 
-export type WorktreeBaseReconciliationArgs = {
+type WorktreeBaseReconciliationArgs = {
   repoId: string
   repoPath: string
   worktreeId: string

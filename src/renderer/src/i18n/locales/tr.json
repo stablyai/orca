@@ -2886,6 +2886,7 @@
         "showLess": "Daha az göster"
       },
       "fileChangedOnDisk": "{{file}} diskte değişti.",
+      "soulEditKept": "Düzenlemeniz korunuyor. Kaydetmek için Kişilik sayfasını yeniden açın.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
       "agentModelDescription": "Bot sohbetleri ve otomasyonlar için geçerlidir. Mevcut Ana sohbetler ve gruplar bir sonraki mesajda güncellenir.",
