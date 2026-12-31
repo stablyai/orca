@@ -301,7 +301,12 @@ export async function resolveImportTargetPath(
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
     if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
-      relCandidates = buildRelativeImportCandidates(currentRelativePath, targetPath, family)
+      relCandidates = buildRelativeImportCandidates(
+        currentRelativePath,
+        targetPath,
+        family,
+        passive
+      )
     } else if (family === 'ecmascript') {
       // TypeScript tries `paths` before package imports, whose `#/` target may be unbuilt or null.
       const isSlashSubpath = targetPath.startsWith('#/')

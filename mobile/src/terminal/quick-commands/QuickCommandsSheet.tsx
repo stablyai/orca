@@ -2,7 +2,7 @@ import { useQuickCommandEditor, type QuickCommandSession } from './quick-command
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { ConfirmContent, useDiscardQuestion } from '../../components/sheets/ConfirmModal'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
@@ -202,15 +202,30 @@ export function QuickCommandsSheet(props: Props) {
     (['label', 'command', 'prompt'] as const).some(
       (field) => draft[field].trimEnd() !== draft.initial[field].trimEnd()
     )
+  const close = () => setVisible(false)
+  const guard = useDiscardQuestion({
+    unsaved: Boolean(hasUnsavedText),
+    subject: title,
+    onClose: close
+  })
+  const dismissProps =
+    view === 'delete'
+      ? { dismissible: false, onDismissBlocked: () => setView('editor') }
+      : guard.dismissProps
 
   return (
-    <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={() => setVisible(false)}>
+    <BottomDrawer visible={visible} question={guard.question} {...dismissProps} onClose={close}>
       <Fragment key={view}>
         {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
         {visible && view === 'editor' && draft ? (
           <SheetHeader
             title={title}
-            leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: backToList }}
+            leading={{
+              label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: () => guard.leave(backToList),
+              takesBack: true
+            }}
             trailing={
               retry
                 ? { label: t('common.retry', 'Retry'), symbol: 'reset', onPress: retry }
@@ -249,6 +264,7 @@ export function QuickCommandsSheet(props: Props) {
             loading={loading}
             disabled={!ready}
             error={error}
+            onRetry={retry}
             onQueryChange={setQuery}
             onLaunch={handleLaunch}
             onEdit={openEditor}
