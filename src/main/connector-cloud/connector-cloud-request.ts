@@ -143,8 +143,18 @@ function readRetryAfterMs(response: Response): number | null {
     return null
   }
   // Retry-After is delay-seconds or an HTTP-date (RFC 9110 §10.2.3).
-  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
-  return Number.isFinite(ms) && ms > 0 ? Math.min(ms, CONNECTOR_MAX_RETRY_AFTER_MS) : null
+  if (/^\d+$/.test(value)) {
+    const ms = Number(value) * 1000
+    return ms > 0 ? Math.min(ms, CONNECTOR_MAX_RETRY_AFTER_MS) : null
+  }
+  const at = Date.parse(value)
+  // Date.parse normalizes impossible dates (31 Feb becomes 3 Mar); only an exact
+  // IMF-fixdate round-trip is a real HTTP-date.
+  if (new Date(at).toUTCString() !== value) {
+    return null
+  }
+  const ms = at - Date.now()
+  return ms > 0 ? Math.min(ms, CONNECTOR_MAX_RETRY_AFTER_MS) : null
 }
 
 async function readJson(response: Response): Promise<unknown> {

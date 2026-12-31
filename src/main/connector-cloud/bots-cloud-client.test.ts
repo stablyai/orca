@@ -80,4 +80,10 @@ it('honours an HTTP-date Retry-After, clamped to the cap', async () => {
   if (!far.ok) {
     expect(far.retryAfterMs).toBe(600_000)
   }
+  // Date.parse would normalize this to 3 Mar 2027; an impossible date is no wait.
+  const impossible = await answering('Wed, 31 Feb 2027 12:00:00 GMT')
+  expect(impossible.ok).toBe(false)
+  if (!impossible.ok) {
+    expect(impossible.retryAfterMs).toBeNull()
+  }
 })
