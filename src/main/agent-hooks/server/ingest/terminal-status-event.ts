@@ -1,5 +1,8 @@
 import { agentSubagentsEqual } from '#shared/agent-status/contracts/agent-status-subagent-snapshot'
-import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import {
+  statusHarnessOf,
+  type ParsedAgentStatusPayload
+} from '#shared/agent-status/contracts/agent-status-types'
 import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { terminalStatusPayloadMatchesHook } from '#shared/agent-status/lifecycle/agent-terminal-status-equivalence'
 import { isClaudeApprovalHookRetired } from '../program-status/claude-approval-hook-state'
@@ -74,32 +77,38 @@ export function payloadForRow(
   if (payload.agentType === 'opencode' && recorded?.payload.agentType === 'opencode2') {
     return { ...payload, agentType: 'opencode2' }
   }
+  // Claude's OSC 7501 reports `claude`; a live custom Claude row keeps its own agentType and harness.
+  const effectivePayload =
+    payload.agentType === 'claude' && previous?.payload.harness === 'claude'
+      ? { ...payload, agentType: previous.payload.agentType, harness: previous.payload.harness }
+      : payload
   // Copilot's reports name no prompt or tool, so a row they take over mid-turn keeps the hooks'.
   if (
-    payload.agentType === 'copilot' &&
+    effectivePayload.agentType === 'copilot' &&
     previous?.payload.agentType === 'copilot' &&
     previous.payload.state !== 'done'
   ) {
     const { prompt, toolName, toolInput } = previous.payload
     // A waiting row's tool may be the one just approved; Escape's idle report ends the turn's tool.
-    return payload.state === 'waiting' || payload.sessionBoundary === true
-      ? { ...payload, prompt }
-      : { ...payload, prompt, toolName, toolInput }
+    return effectivePayload.state === 'waiting' || effectivePayload.sessionBoundary === true
+      ? { ...effectivePayload, prompt }
+      : { ...effectivePayload, prompt, toolName, toolInput }
   }
   // Claude's reports name no prompt, model or reply either; its hooks list its helpers in more detail.
   if (
     isClaudeApprovalHookRetired() &&
-    payload.agentType === 'claude' &&
-    previous?.payload.agentType === 'claude' &&
+    statusHarnessOf(effectivePayload) === 'claude' &&
+    previous !== undefined &&
+    statusHarnessOf(previous.payload) === 'claude' &&
     previous.payload.state !== 'done'
   ) {
     const { prompt, model, lastAssistantMessage, lastAssistantMessageIsToolOutput, subagents } =
       previous.payload
     return {
-      ...payload,
+      ...effectivePayload,
       prompt,
       ...(model ? { model } : {}),
-      ...(payload.state === 'waiting'
+      ...(effectivePayload.state === 'waiting'
         ? {
             ...(lastAssistantMessage
               ? { lastAssistantMessage, lastAssistantMessageIsToolOutput }
@@ -109,7 +118,7 @@ export function payloadForRow(
         : {})
     }
   }
-  return payload
+  return effectivePayload
 }
 
 /** OpenCode 1 run loads hooks in-process; a hook during the command owns its status. */
@@ -125,8 +134,9 @@ export function hookOwnsCommand({ event, previous }: TerminalReport): boolean {
 export function claudeChildWorkHoldsRow({ event, payload, previous }: TerminalReport): boolean {
   return (
     event.fromProgramStatus !== true &&
-    previous?.payload.agentType === 'claude' &&
-    payload.agentType === 'claude' &&
+    previous !== undefined &&
+    statusHarnessOf(previous.payload) === 'claude' &&
+    statusHarnessOf(payload) === 'claude' &&
     isAgentStatusHeldOpenByChildWork(previous.payload) &&
     previous.payload.subagents?.some((subagent) => subagent.state === 'working') === true
   )
