@@ -43,7 +43,7 @@ export function EmptyState({ title }: { title: string }): React.JSX.Element {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 text-center text-muted-foreground">
       <ArchiveRestore className="mb-3 size-7 opacity-50" />
-      <p className="text-sm font-medium">{title}</p>
+      <p className="text-sm font-medium wrap-anywhere">{title}</p>
     </div>
   )
 }
