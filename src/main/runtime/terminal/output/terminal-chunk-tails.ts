@@ -91,7 +91,7 @@ export class TerminalChunkTails {
     )
     // The snapshot may already show this live output. Only the line buffers skip it.
     let tail: NormalizedChunk | null = normalized
-    const covered = (pty.tailSeedThrough ?? 0) - (seq - rawLength)
+    const covered = (pty.tailSeed?.through ?? 0) - (seq - rawLength)
     if (covered > 0 && covered >= rawLength) {
       tail = null
     } else if (covered > 0 && (transformed || rawLength !== data.length)) {
