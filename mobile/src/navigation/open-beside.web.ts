@@ -23,6 +23,9 @@ export type Beside = {
 /** True for the screens beside Home, which lead to one another in place. */
 export const BesideHomeContext = createContext(false)
 
+/** Whether this screen stands beside Home. */
+export const useIsBesideHome = (): boolean => useContext(BesideHomeContext)
+
 let opener: ((href: Href) => void) | null = null
 let shown: Beside | null = null
 const listeners = createListenerSet()

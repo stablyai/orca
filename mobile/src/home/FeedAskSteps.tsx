@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
 import { StyleSheet, Text, View } from 'react-native'
 import { useSegments } from 'expo-router'
@@ -9,11 +9,13 @@ import { NavRailSlot } from '../layout/nav-rail'
 import {
   openUnasked,
   setStepping,
+  shownBeside,
   useHasBeside,
   useOpensBeside,
   useShownBeside,
   type Beside
 } from '../navigation/open-beside'
+import { isHomeInView } from '../navigation/restore/launch-place-session'
 import { useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { type } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -26,26 +28,30 @@ const Count = asNavBarButton(function Count({ children }: { children: ReactNode 
 
 const LED_ON = new Set(['files', 'source-control', 'review', 'agent-history'])
 
-function isWorkspaceBeside(ask: FeedAsk, beside: Beside | null): boolean {
+/** Whether this ask's chat, or its bot, is what stands beside Feed. */
+export function isAskBeside(ask: FeedAsk, beside: Beside | null): boolean {
   return ask.kind === 'agent'
-    ? beside?.hostId === ask.row.hostId && beside.targetId === ask.row.entry.worktreeId
+    ? beside?.hostId === ask.row.hostId &&
+        beside.targetId === ask.row.entry.worktreeId &&
+        beside.paneKey === ask.row.entry.agent.paneKey
     : beside?.hostId === ask.bot.pairedHostId && beside.targetId === botHomeWorktreeId(ask.bot.bot)
 }
-
-/** Whether this ask's chat, or its bot, is what stands beside Feed. */
-export const isAskBeside = (ask: FeedAsk, beside: Beside | null): boolean =>
-  isWorkspaceBeside(ask, beside) &&
-  (ask.kind !== 'agent' || beside?.paneKey === ask.row.entry.agent.paneKey)
 
 /** On an opened iPhone Duo: the first thing that needs you opens beside Feed by itself, and the side strip steps through the rest. */
 export function FeedAskSteps({
   asks,
   active,
+  ready,
+  opened,
   onOpen
 }: {
   asks: readonly FeedAsk[]
   /** Feed is the tab in view. */
   active: boolean
+  /** Every computer that answers has said what waits there. */
+  ready: boolean
+  /** The ask last opened, for the bots, whose asks all stand beside Feed as the bot. */
+  opened: string | null
   onOpen: (ask: FeedAsk) => void
 }) {
   const t = useMobileTranslation()
@@ -54,25 +60,26 @@ export function FeedAskSteps({
   const hasBeside = useHasBeside()
   const beside = useShownBeside()
   const focused = useAppScreenFocused()
-  // Which of a bot's asks was opened; what stands beside Feed names only the bot.
-  const last = useRef<string | null>(null)
-  const open = (ask: FeedAsk) => {
-    last.current = ask.key
-    onOpen(ask)
-  }
-  const first = asks[0]
-  // Once each time the phone opens on Feed: going Back leaves that side empty.
+  const first = asks.find((ask) => ask.kind !== 'agent' || !ask.row.offline)
+  // Once each time the phone is opened, and only for what waits then: nothing opens by itself later, or after Back.
   const settled = useRef(false)
+  const openFirst = useEffectEvent(async (ask: FeedAsk) => {
+    if ((await isHomeInView('feed')) && shownBeside() === null) {
+      openUnasked(() => onOpen(ask))
+    }
+  })
   useEffect(() => {
     if (!opensBeside) {
       settled.current = false
     } else if (hasBeside) {
       settled.current = true
-    } else if (active && focused && first && !settled.current) {
-      settled.current = true
-      openUnasked(() => open(first))
+    } else if (active && focused && !settled.current) {
+      settled.current = first !== undefined || ready
+      if (first) {
+        void openFirst(first)
+      }
     }
-  })
+  }, [active, first, focused, hasBeside, opensBeside, ready])
   // A screen that led on, to a file or the changes, has its own Back and tools there.
   const segments: string[] = useSegments()
   const steps = opensBeside && active && asks.length > 0 && !LED_ON.has(segments[2] ?? '')
@@ -83,9 +90,8 @@ export function FeedAskSteps({
   if (!steps) {
     return null
   }
-  const shown = asks.filter((ask) => isWorkspaceBeside(ask, beside))
-  const current =
-    shown.find((ask) => ask.key === last.current) ?? shown.find((ask) => isAskBeside(ask, beside))
+  const shown = asks.filter((ask) => isAskBeside(ask, beside))
+  const current = shown.find((ask) => ask.key === opened) ?? shown[0]
   const at = current ? asks.indexOf(current) : -1
   const before = at > 0 ? asks[at - 1] : undefined
   const after = asks[at + 1]
@@ -96,7 +102,7 @@ export function FeedAskSteps({
           icon={ChevronUp}
           accessibilityLabel={t('home.feed.previousAsk', 'Previous one that needs you')}
           disabled={!before}
-          onPress={() => before && open(before)}
+          onPress={() => before && onOpen(before)}
         />
         <Count>
           <Text
@@ -116,7 +122,7 @@ export function FeedAskSteps({
           icon={ChevronDown}
           accessibilityLabel={t('home.feed.nextAsk', 'Next one that needs you')}
           disabled={!after}
-          onPress={() => after && open(after)}
+          onPress={() => after && onOpen(after)}
         />
       </NavBarButtonGroup>
     </NavRailSlot>

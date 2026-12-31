@@ -22,7 +22,7 @@ import {
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { useOpenOverHome } from '../navigation/open-beside'
+import { useIsBesideHome } from '../navigation/open-beside'
 import {
   MobileSessionSidebar,
   type MobileSessionSidebarController
@@ -131,7 +131,7 @@ export function MobileSessionSurface({
     [itemsOnPhone, routeBotId, openBotPanel, automationIds]
   )
   // With Home's list folded away a lone chat stays as wide as reads well, in the middle.
-  const besideHome = useOpenOverHome() !== null
+  const besideHome = useIsBesideHome()
   const alone = !sidebarOpen && controller.screenLayout.activePanel === null
   const margin =
     besideHome && alone && controller.nativeChat.showNativeChat
