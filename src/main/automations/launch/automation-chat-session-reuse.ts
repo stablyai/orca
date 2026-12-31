@@ -1,5 +1,6 @@
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { withChatModel } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRunCompletionObservation } from '../observation/run-completion-watcher'
@@ -120,6 +121,9 @@ export async function reuseAutomationChat(
       const operationId = automationRunOperationId(run, 'reuse-send')
       const callerKey = rpcCallerOperationKey(AUTOMATION_AGENT_CALLER)
       gate.check()
+      // An unconfigured send follows later chat edits. Keep a saved model and its effort
+      // together while the prompt waits behind a running turn.
+      const modelOptions = withChatModel(undefined, chatOptions)
       const sent = await host.send(
         { callerKey },
         {
@@ -128,6 +132,7 @@ export async function reuseAutomationChat(
             clientOperationId: operationId,
             expectedRuntimeFence: current.currentFence,
             delivery: 'queue-if-active',
+            ...(Object.keys(modelOptions).length ? { options: modelOptions } : {}),
             body: structuredAgentSessionSendBody(automation.prompt, [])
           }),
           // Asked again once a mutation queued ahead of it lets the send run, and as it commits.
