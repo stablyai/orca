@@ -13,6 +13,7 @@ describe('normalizeCustomCliAgents', () => {
       '"C:\\Program Files\\Agent\\agent.exe"',
       '"\\\\server\\share\\agent.exe"',
       '"agent"',
+      '"C:\\Agent\\agent.exe" --dir "C:\\work"',
       '"/usr/local/bin/agent"'
     ]
     const agents = normalizeCustomCliAgents(
@@ -23,6 +24,7 @@ describe('normalizeCustomCliAgents', () => {
       'C:\\Program Files\\Agent\\agent.exe',
       '\\\\server\\share\\agent.exe',
       '"agent"',
+      '"C:\\Agent\\agent.exe" --dir "C:\\work"',
       '"/usr/local/bin/agent"'
     ])
   })
