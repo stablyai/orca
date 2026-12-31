@@ -5,6 +5,7 @@ import { codexCollabRowAgentIds } from '#shared/agent-hook-listener/providers/co
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
+  chatSleepEndAfter,
   clearChatWorkerModelWaitStalls,
   reportChatWorkerModelWaitElapsed,
   ChatWorkerRetryNote,
@@ -322,8 +323,8 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const sleepEnd = this.deps.chatSleepingUntil?.(sessionId) ?? 0
-    if (sleepEnd > watch.activityAt) {
+    const sleepEnd = chatSleepEndAfter(this.deps, sessionId, watch.activityAt)
+    if (sleepEnd !== undefined) {
       watch.activityAt = Math.min(sleepEnd, this.now())
       clearChatWorkerModelWaitStalls(watch)
     }

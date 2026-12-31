@@ -28,6 +28,8 @@ export type WorkerModelWaitNotice = {
   toolName?: string
   /** Claude's transcript shows no model request since its last tool returned, at this time. */
   toolReturnedAt?: number
+  /** Asked whenever the recorded stall is read: false once the worker sleeps as planned. */
+  stillSilent?: () => boolean
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
   onStallRecorded?: (clear: () => void) => void
   /** Receives a disposer that puts back the progress note this retry replaced. */
@@ -73,7 +75,8 @@ export function reportWorkerModelWait(
       dispatchId,
       notice.toolReturnedAt === undefined
         ? { since }
-        : { since, toolReturnedAt: notice.toolReturnedAt }
+        : { since, toolReturnedAt: notice.toolReturnedAt },
+      notice.stillSilent
     )
     notice.onStallRecorded(clear)
   }

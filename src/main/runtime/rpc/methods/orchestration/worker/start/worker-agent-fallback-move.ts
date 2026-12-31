@@ -58,7 +58,7 @@ async function moveUnlessStopped(
   const db = runtime.parts.orchestration.getOrchestrationDb()
   // The move runs later than the stop it answers: a worker stopped, settled or resumed since stays put.
   const current = db.dispatches.getDispatchContextById(dispatch.id)
-  // A hang counts only while its silence lasts: output since then keeps the worker where it is.
+  // A hang counts only while its silence lasts: output or a planned sleep since then keeps the worker.
   const resumed =
     (move.trigger === 'hung' && readWorkerModelWaitStall(dispatch.id) === undefined) ||
     (move.presence !== undefined && move.presence.current() !== move.presence.generation)
