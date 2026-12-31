@@ -26930,7 +26930,8 @@
       "project": "Proyecto",
       "workspaceStatus": "Estado del espacio de trabajo",
       "reviewStatus": "Estado de PR / MR",
-      "clearAll": "Limpiar todos los filtros"
+      "clearAll": "Limpiar todos los filtros",
+      "showAllProjects": "Mostrar todos los proyectos ({{total}})"
     },
     "search": {
       "placeholder": "Buscar worktree, proyecto o agente…",

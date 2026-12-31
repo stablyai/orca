@@ -27799,7 +27799,8 @@
       "project": "Proje",
       "workspaceStatus": "Çalışma alanı durumu",
       "reviewStatus": "PR / MR durumu",
-      "clearAll": "Tüm filtreleri temizle"
+      "clearAll": "Tüm filtreleri temizle",
+      "showAllProjects": "Tüm projeleri göster ({{total}})"
     },
     "search": {
       "placeholder": "Worktree, proje veya ajan ara…",

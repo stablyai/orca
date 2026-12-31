@@ -28809,7 +28809,8 @@
       "project": "Проект",
       "workspaceStatus": "Статус рабочего пространства",
       "reviewStatus": "Статус PR / MR",
-      "clearAll": "Очистить все фильтры"
+      "clearAll": "Очистить все фильтры",
+      "showAllProjects": "Показать все проекты ({{total}})"
     },
     "search": {
       "placeholder": "Найти рабочее дерево, проект или агента…",

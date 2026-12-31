@@ -27799,7 +27799,8 @@
       "project": "Projekt",
       "workspaceStatus": "Arbeitsbereichsstatus",
       "reviewStatus": "PR-/MR-Status",
-      "clearAll": "Alle Filter zurücksetzen"
+      "clearAll": "Alle Filter zurücksetzen",
+      "showAllProjects": "Alle Projekte anzeigen ({{total}})"
     },
     "search": {
       "placeholder": "Worktree, Projekt oder Agenten suchen…",

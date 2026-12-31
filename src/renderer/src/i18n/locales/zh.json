@@ -26487,7 +26487,8 @@
       "project": "项目",
       "workspaceStatus": "工作区状态",
       "reviewStatus": "PR / MR 状态",
-      "clearAll": "清除所有筛选条件"
+      "clearAll": "清除所有筛选条件",
+      "showAllProjects": "显示所有项目（{{total}}）"
     },
     "search": {
       "placeholder": "搜索工作树、项目或智能体…",

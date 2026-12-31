@@ -27718,7 +27718,8 @@
       "project": "Projet",
       "workspaceStatus": "Statut de l'espace de travail",
       "reviewStatus": "Statut PR / MR",
-      "clearAll": "Effacer tous les filtres"
+      "clearAll": "Effacer tous les filtres",
+      "showAllProjects": "Afficher tous les projets ({{total}})"
     },
     "search": {
       "placeholder": "Rechercher un worktree, un projet ou un agent…",

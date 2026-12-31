@@ -1599,7 +1599,8 @@
       "project": "Projeto",
       "workspaceStatus": "Status do espaço de trabalho",
       "reviewStatus": "Status de PR / MR",
-      "clearAll": "Limpar todos os filtros"
+      "clearAll": "Limpar todos os filtros",
+      "showAllProjects": "Mostrar todos os projetos ({{total}})"
     },
     "search": {
       "placeholder": "Pesquisar worktree, projeto ou agente…",

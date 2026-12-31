@@ -1,5 +1,5 @@
 import { ChevronDown, ListFilter, Search, X } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -32,6 +32,7 @@ import {
   workspaceStatusOptions
 } from './agent-dashboard-filter-options'
 import { AgentDashboardFilterChips } from './AgentDashboardFilterChips'
+import { AgentDashboardProjectFilterSection } from './AgentDashboardProjectFilterSection'
 import { FilterOptionCount } from './FilterOptionCount'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 
@@ -70,6 +71,7 @@ export function AgentDashboardToolbar({
     [cards, filterOptions?.workspaceStatuses, t]
   )
   const reviewCounts = useMemo(() => reviewCountsByState(cards), [cards])
+  const [filterMenuOpens, setFilterMenuOpens] = useState(0)
   const activeCount = activeDashboardFilterCount(filters)
   const toggleProject = (id: string): void =>
     onFiltersChange({ ...filters, projects: toggleDashboardFilter(filters.projects, id) })
@@ -135,7 +137,13 @@ export function AgentDashboardToolbar({
           </span>
         ) : null}
         {filterControl ?? (
-          <DropdownMenu>
+          <DropdownMenu
+            onOpenChange={(open) => {
+              if (open) {
+                setFilterMenuOpens((opens) => opens + 1)
+              }
+            }}
+          >
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
@@ -156,21 +164,13 @@ export function AgentDashboardToolbar({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64" sideOffset={6}>
-              <DropdownMenuLabel>
-                {t('dashboardPopout.filters.project', 'Project')}
-              </DropdownMenuLabel>
-              {projects.map((option) => (
-                <DropdownMenuCheckboxItem
-                  key={option.id}
-                  checked={filters.projects.includes(option.id)}
-                  onCheckedChange={() => toggleProject(option.id)}
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  <span className="truncate">{option.label}</span>
-                  <FilterOptionCount count={option.count} />
-                </DropdownMenuCheckboxItem>
-              ))}
-              <DropdownMenuSeparator />
+              {/* Keyed per open: reopening during the close animation keeps the content mounted. */}
+              <AgentDashboardProjectFilterSection
+                key={filterMenuOpens}
+                projects={projects}
+                selectedIds={filters.projects}
+                onToggle={toggleProject}
+              />
               <DropdownMenuLabel>
                 {t('dashboardPopout.filters.workspaceStatus', 'Workspace status')}
               </DropdownMenuLabel>

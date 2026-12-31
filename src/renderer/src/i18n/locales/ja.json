@@ -26480,7 +26480,8 @@
       "project": "プロジェクト",
       "workspaceStatus": "ワークスペースのステータス",
       "reviewStatus": "PR / MR ステータス",
-      "clearAll": "すべてのフィルターをクリア"
+      "clearAll": "すべてのフィルターをクリア",
+      "showAllProjects": "すべてのプロジェクトを表示（{{total}}）"
     },
     "search": {
       "placeholder": "ワークツリー、プロジェクト、Agent を検索…",

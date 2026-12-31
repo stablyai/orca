@@ -26480,7 +26480,8 @@
       "project": "프로젝트",
       "workspaceStatus": "워크스페이스 상태",
       "reviewStatus": "PR / MR 상태",
-      "clearAll": "모든 필터 지우기"
+      "clearAll": "모든 필터 지우기",
+      "showAllProjects": "모든 프로젝트 표시 ({{total}})"
     },
     "search": {
       "placeholder": "워크트리, 프로젝트 또는 에이전트 검색…",

@@ -7,7 +7,7 @@ import type {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardReviewFilter } from './agent-board-filtering'
 
-type FilterOption = { id: string; label: string; count: number; color?: string }
+export type FilterOption = { id: string; label: string; count: number; color?: string }
 
 function countBy(
   cards: DashboardCard[],

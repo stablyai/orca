@@ -27813,7 +27813,8 @@
       "project": "Project",
       "workspaceStatus": "Workspace status",
       "reviewStatus": "PR / MR status",
-      "clearAll": "Clear all filters"
+      "clearAll": "Clear all filters",
+      "showAllProjects": "Show all projects ({{total}})"
     },
     "search": {
       "placeholder": "Search worktree, project, or agent…",

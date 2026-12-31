@@ -27798,7 +27798,8 @@
       "project": "專案",
       "workspaceStatus": "工作區狀態",
       "reviewStatus": "PR / MR 狀態",
-      "clearAll": "清除所有篩選條件"
+      "clearAll": "清除所有篩選條件",
+      "showAllProjects": "顯示所有專案（{{total}}）"
     },
     "search": {
       "placeholder": "搜尋工作樹、專案或代理程式…",
