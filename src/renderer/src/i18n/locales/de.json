@@ -2804,6 +2804,8 @@
       "defaultSaveFailed": "Diese Einstellung konnte für deine Bots nicht gespeichert werden.",
       "trackTasksDescription": "Bots listen sie unter „Braucht dich“ und „In Bearbeitung“. Wenn deaktiviert, erscheinen sie nur im Chat.",
       "onlyForBot": "Nur für {{name}}",
+      "keepOwnSetting_one": "{{names}} behält die eigene Einstellung.",
+      "keepOwnSetting_other": "{{names}} behalten ihre eigene Einstellung.",
       "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "soulEditKept": "Deine Änderung bleibt erhalten. Öffne die Seele erneut, um sie zu speichern.",

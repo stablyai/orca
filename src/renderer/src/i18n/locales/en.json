@@ -2919,6 +2919,8 @@
       "defaultSaveFailed": "Couldn’t save this setting for your bots.",
       "trackTasksDescription": "Bots list them under Needs you and In progress. When off, they are only in the chat.",
       "onlyForBot": "Only for {{name}}",
+      "keepOwnSetting_one": "{{names}} keeps its own setting.",
+      "keepOwnSetting_other": "{{names}} keep their own setting.",
       "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
     },
     "windowMaterial": {

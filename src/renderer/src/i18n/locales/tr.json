@@ -2796,6 +2796,8 @@
       "defaultSaveFailed": "Bu ayar botlarınız için kaydedilemedi.",
       "trackTasksDescription": "Botlar bunları “Sizi bekliyor” ve “Devam ediyor” altında listeler. Kapalıyken yalnızca sohbette görünürler.",
       "onlyForBot": "Yalnızca {{name}} için",
+      "keepOwnSetting_one": "{{names}} kendi ayarını koruyor.",
+      "keepOwnSetting_other": "{{names}} kendi ayarlarını koruyor.",
       "permissionDefaultTooltipTeamDisabled": "Ekibiniz “{{configured}}” modunu kapattığı için bot “{{mode}}” modunda başlar.",
       "tidyUp": {
         "readChats_one": "{{count}} sohbet okundu",

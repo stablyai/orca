@@ -8,8 +8,8 @@ import {
   SettingsInsetRow
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
-import { type Translate, useTranslate } from '@/i18n/use-translate'
-import { useBotWorkSaves } from '@/lib/bot-catalog'
+import { type Translate, useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useBotWorkSaves, useHostBots } from '@/lib/bot-catalog'
 import { botWorkSaveKey } from '@/lib/bot-catalog-snapshot'
 import { useLitBotWorkPlace } from '@/lib/bots/settings/bot-settings-place'
 import type { Bot } from '#shared/bot-types'
@@ -48,6 +48,32 @@ export function botWorkChoiceCopy(
       }
 }
 
+/** The bots a default doesn't reach; `count` is the names shown, so "A, B and 19 more" stays plural. */
+function OwnSettingLine({ names }: { names: readonly string[] }): React.JSX.Element | null {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  if (names.length === 0) {
+    return null
+  }
+  const shown = names.length > 3 ? names.slice(0, 2) : names
+  const listed =
+    shown.length < names.length
+      ? t('bots.batchMenu.andMore', '{{names}} and {{count}} more', {
+          names: shown.join(', '),
+          count: names.length - shown.length
+        })
+      : new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(shown)
+  return (
+    <span className="mt-1 block wrap-anywhere">
+      {t('settings.bots.keepOwnSetting', '{{names}} keep their own setting.', {
+        names: listed,
+        count: shown.length,
+        defaultValue_one: '{{names}} keeps its own setting.'
+      })}
+    </span>
+  )
+}
+
 /** The default for every bot on one computer. */
 export function BotWorkChoiceDefaultRows({
   hostId,
@@ -61,6 +87,7 @@ export function BotWorkChoiceDefaultRows({
 }): React.JSX.Element {
   const t = useTranslate()
   const choices = botWorkChoices(null, settings)
+  const bots = useHostBots(hostId)
   return (
     <div id={botWorkChoicesRowId(hostId)} data-settings-target-rows="">
       {BOT_WORK_SWITCHES.map(({ key, isOn, editDefault }) => {
@@ -70,7 +97,14 @@ export function BotWorkChoiceDefaultRows({
             key={key}
             id={botWorkChoicesRowId(hostId, key)}
             label={title}
-            description={description}
+            description={
+              <>
+                {description}
+                <OwnSettingLine
+                  names={bots.filter((bot) => bot[key] !== undefined).map((bot) => bot.name)}
+                />
+              </>
+            }
             checked={settings !== null && isOn(choices)}
             disabled={settings === null}
             onChange={() => onChange(editDefault(!isOn(choices)))}

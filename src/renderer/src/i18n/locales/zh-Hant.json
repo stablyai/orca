@@ -2449,6 +2449,8 @@
       "defaultSaveFailed": "無法為你的 bots 儲存此設定。",
       "trackTasksDescription": "bots 會將任務與問題列在「需要你」和「進行中」下。關閉時，只會出現在聊天中。",
       "onlyForBot": "僅適用於 {{name}}",
+      "keepOwnSetting_one": "{{names}} 保留自己的設定。",
+      "keepOwnSetting_other": "{{names}} 保留各自的設定。",
       "permissionDefaultTooltipTeamDisabled": "你的團隊已關閉「{{configured}}」，因此 bot 會以「{{mode}}」模式啟動。",
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "soulEditKept": "你的編輯已保留。請重新開啟「靈魂」以儲存。",
