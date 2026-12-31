@@ -12,7 +12,7 @@ import {
   resolveSignInOverrideHead
 } from './agent-session-sign-in-override'
 
-/** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer URL; `windowsInstallCommand` is a direct PowerShell command line for installers that publish no .ps1. */
+/** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer, `windowsInstallCommand` a line every Windows shell runs, and `windowsPowerShellInstallCommand` a PowerShell line for installers that publish no .ps1. */
 export const AGENT_SESSION_SETUP_COMMANDS = [
   {
     agent: 'claude',
@@ -39,7 +39,13 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://opencode.ai/install | bash'
   },
   { agent: 'opencode2', loginCommand: ['opencode2', 'auth', 'login'] },
-  { agent: 'pi', loginCommand: ['pi'], slashCommand: '/login' },
+  {
+    agent: 'pi',
+    loginCommand: ['pi'],
+    slashCommand: '/login',
+    installCommand: 'curl -fsSL https://pi.dev/install.sh | sh',
+    windowsInstallScript: 'https://pi.dev/install.ps1'
+  },
   { agent: 'omp', loginCommand: ['omp'], slashCommand: '/login' },
   {
     agent: 'copilot',
@@ -102,8 +108,19 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand:
       'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3'
   },
-  { agent: 'muse', loginCommand: ['muse', 'login'] },
-  { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
+  {
+    agent: 'muse',
+    loginCommand: ['muse', 'login'],
+    installCommand: 'curl -fsSL https://dev.meta.ai/install.sh | bash',
+    windowsInstallScript: 'https://dev.meta.ai/install.ps1'
+  },
+  {
+    agent: 'gemini',
+    loginCommand: ['gemini'],
+    slashCommand: '/auth',
+    installCommand: 'npm install -g @google/gemini-cli',
+    windowsInstallCommand: 'npm.cmd install -g @google/gemini-cli'
+  },
   {
     agent: 'droid',
     loginCommand: ['droid'],
@@ -168,7 +185,7 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     // its install path; double quotes let PowerShell expand $env:USERPROFILE, and the whole line
     // runs via -EncodedCommand, so no quoting is lost whatever shell types it in.
     // uv's tool bin is %USERPROFILE%\.local\bin, which installDirectories already searches on win32.
-    windowsInstallCommand:
+    windowsPowerShellInstallCommand:
       'irm https://astral.sh/uv/install.ps1 | iex; & "$env:USERPROFILE/.local/bin/uv.exe" tool install --python 3.12 mistral-vibe'
   },
   {
@@ -343,14 +360,17 @@ export function agentSessionInstallCommand(
     return null
   }
   if (hostPlatform === 'win32') {
+    if ('windowsInstallCommand' in entry) {
+      return entry.windowsInstallCommand
+    }
     // Why powershell.exe: one line that runs the same from PowerShell, cmd and Git Bash terminals.
     if ('windowsInstallScript' in entry) {
       return `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm ${entry.windowsInstallScript} | iex"`
     }
-    if ('windowsInstallCommand' in entry) {
+    if ('windowsPowerShellInstallCommand' in entry) {
       // EncodedCommand keeps the script intact whatever Windows shell types it in; cmd.exe does
       // not expand $env: inside a -Command argument.
-      return `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodePowerShellCommand(entry.windowsInstallCommand)}`
+      return `powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encodePowerShellCommand(entry.windowsPowerShellInstallCommand)}`
     }
     return null
   }

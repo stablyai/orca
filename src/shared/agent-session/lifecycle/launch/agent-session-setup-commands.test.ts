@@ -149,6 +149,12 @@ describe('sign-in honors the Command setting', () => {
       }
     }
   )
+
+  it('uses npm.cmd for Gemini installs on Windows so Restricted PowerShell skips npm.ps1', () => {
+    expect(agentSessionInstallCommand('gemini', 'win32')).toBe(
+      'npm.cmd install -g @google/gemini-cli'
+    )
+  })
 })
 
 const VIBE_WINDOWS_INSTALL =
@@ -161,7 +167,7 @@ describe('agentSessionInstallCommand', () => {
     )
   })
 
-  it('encodes a windowsInstallCommand so any Windows shell can run it', () => {
+  it('encodes a windowsPowerShellInstallCommand so any Windows shell can run it', () => {
     // Hardcoded UTF-16LE base64 of VIBE_WINDOWS_INSTALL, so a wrong encoder cannot pass this test.
     expect(agentSessionInstallCommand('mistral-vibe', 'win32')).toBe(
       'powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ' +

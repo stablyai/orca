@@ -23,7 +23,7 @@ async function readTextOrNull(path: string): Promise<string | null> {
   }
 }
 
-async function readShellStartupFileContents(
+export async function readShellStartupFileContents(
   home: string,
   shell: string | undefined,
   configHome: string | undefined

@@ -86,6 +86,7 @@ export async function moveLauncherDraft(
   }
   updateDurableDraftField(target, 'runHost', LOCAL_EXECUTION_HOST_ID, to)
   updateDurableDraftField(target, 'project', project ?? '', to)
+  updateDurableDraftField(target, 'place', '', to)
   const { [to]: saidOfTarget, ...saidOfOthers } = filesLines(origin.filesOn)
   const files = {
     ...filesLines(before.filesOn),
@@ -112,6 +113,7 @@ export async function moveLauncherDraft(
       'botChoice',
       'runHost',
       'project',
+      'place',
       'notice',
       'filesOn'
     ]))
