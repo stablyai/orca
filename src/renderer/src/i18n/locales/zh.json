@@ -14767,7 +14767,7 @@
           "signInAgain": "重新登录",
           "signIn": "登录 Orca",
           "howToTitle": "如何分享技能",
-          "howToDescription": "通过一个链接发布单个技能或包含多个技能的技能包",
+          "howToDescription": "通过一个链接发布单个技能或技能包，例如包含 30 个技能的集合",
           "openSkillsDescription": "发布技能包、从链接安装，或管理已安装和已分享的技能",
           "searchDescription": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装",
           "linksReconnect": "请重新登录以管理分享链接",
@@ -22362,6 +22362,7 @@
         "waitForBackgroundTasks": "请等待后台任务完成",
         "messagesUnsettled": "你之前发送的一条消息尚未确认",
         "settleEarlierMessage": "请等待之前的消息送达，或重试该消息",
+        "botPaused": "这个机器人已暂停",
         "queueTooLarge": "队列中等待的文本过多",
         "shrinkQueue": "请删除一条排队的消息，或等待其送达，然后重试",
         "messageTooLarge": "超过了单条消息 256 KB 的上限",
@@ -37738,6 +37739,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "要发送，请切换回原电脑上的聊天，或移除对 bot 的提及",
     "searchingFor": "正在搜索“{{query}}”…",
     "chatWith": "与 {{name}} 对话",
     "messageContact": "给 {{name}} 发消息",
