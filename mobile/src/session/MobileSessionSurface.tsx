@@ -190,7 +190,9 @@ export function MobileSessionSurface({
           </BotItemOpenContext.Provider>
         </SessionStepStage>
       </MobileSessionSidebarStage>
-      {inRail ? <SessionThreads controller={controller} /> : null}
+      {inRail ? (
+        <SessionThreads controller={controller} covered={sidebar.open && !sidebar.docked} />
+      ) : null}
       <MobileSessionSheets
         controller={controller}
         onShowNote={() => {
