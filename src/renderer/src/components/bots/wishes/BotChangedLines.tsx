@@ -21,14 +21,12 @@ export function BotChangedLines({ rows }: { rows: readonly BotChangedRow[] }): R
     <div className="overflow-hidden rounded-md font-mono text-2xs leading-[17px]">
       {rows.map(({ kind, parts }, at) => (
         <div
-          // oxlint-disable-next-line react-doctor/no-array-index-as-key -- a line and its words have no identity but their place.
           key={at}
           className={cn('flex gap-1.5 px-2 py-1 whitespace-pre-wrap wrap-anywhere', ROW[kind].row)}
         >
           <span className="w-[1ch] shrink-0 select-none">{ROW[kind].sign}</span>
           <span className="min-w-0">
             {parts.map(({ text, strong }, part) => (
-              // oxlint-disable-next-line react-doctor/no-array-index-as-key -- a line and its words have no identity but their place.
               <span key={part} className={strong ? cn('rounded-xs', ROW[kind].strong) : undefined}>
                 {/* An empty line that goes or comes. */}
                 {text || (kind === 'same' ? '' : '↵')}
