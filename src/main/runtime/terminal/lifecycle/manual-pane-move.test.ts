@@ -68,10 +68,10 @@ it.each([
   ['reassigned after commit', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['failed create', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['stuck create', 'working', 'working', 'stopped', 'unconfirmed', 'timeout'],
-  ['superseded', 'working', 'working', 'stopped', 'none', 'superseded'],
+  ['superseded', 'working', 'working', 'moved', 'started', 'superseded'],
   ['early timeout', 'working', 'working', 'untouched', 'none', 'timeout'],
   ['history', 'rest', 'rest', 'untouched', 'none', 'history_unavailable'],
-  ['late stop', 'working', 'working', 'stopped', 'none', 'timeout'],
+  ['late stop', 'working', 'working', 'moved', 'refused', 'timeout'],
   ['late bind', 'working', 'working', 'moved', 'refused', 'timeout'],
   ['new input', 'working', 'working', 'moved', 'refused', 'followup_refused'],
   ['dialog', 'working', 'working', 'moved', 'refused', 'followup_refused'],
@@ -108,6 +108,13 @@ it.each([
         runtime.parts.restarts.paneRestartAdmission.refusalBeforeStop(p),
       restartAgentPaneInPlace: (...args) => runtime.parts.restarts.restartAgentPaneInPlace(...args)
     })
+    Object.assign(runtime.parts.host.inputs, {
+      retireAgentHookCompatibilityAuthority: (key: string, options?: { userEnded?: number }) => {
+        if (options?.userEnded !== undefined) {
+          runtime.parts.resume.retireExitedPaneResume(key, Date.now())
+        }
+      }
+    })
     const prompts: string[] = []
     const saved = () =>
       store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]?.providerSession
@@ -140,6 +147,12 @@ it.each([
       }
       if (scenario === 'late stop') {
         vi.setSystemTime(1_800_000_005_000)
+      }
+      if (scenario === 'failed create') {
+        // The stopped agent quits cleanly, and its shell says so before it ends too.
+        const quit = { kind: 'command-finished', exitCode: 0 } as const
+        runtime.parts.ingestion.emitDaemonPtyTransientFact(ptyId, quit)
+        await vi.advanceTimersByTimeAsync(0)
       }
       await runtime.parts.exits.onPtyExit(ptyId, 0, 'mailbox-incarnation', {
         hostExitConfirmed: true
@@ -194,6 +207,7 @@ it.each([
       })
     })
     Object.assign(agents, {
+      readCommandMarkForeground: async () => 'shell',
       readLaunchedAgentForeground: async () => {
         if (scenario === 'new input') {
           runtime.parts.records.terminalRunFacts.recordInput('new', 'driving', 'my draft')
