@@ -249,8 +249,12 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       settleEvictedModalData(evicted)
     },
     askHookQuestion: (question) => {
-      const { activeModal, modalData, openModal } = get()
-      if (activeModal === 'new-workspace-composer' && !modalData.directSetup) {
+      const { activeModal, openModal } = get()
+      // While its chunk loads there is no text to keep, and it would mount over the question.
+      if (
+        activeModal === 'new-workspace-composer' &&
+        document.querySelector('[role="dialog"] [data-workspace-composer-root]')
+      ) {
         set({ hookQuestionOverComposer: question })
       } else {
         openModal('confirm-orca-yaml-hooks', question)
