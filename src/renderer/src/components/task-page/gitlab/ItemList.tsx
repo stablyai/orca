@@ -72,12 +72,12 @@ export function TaskPageGitLabItemList({
           <span />
         </div>
         {gitlabError ? (
-          <div className="border-b border-border px-4 py-4 text-sm text-destructive wrap-anywhere">
+          <div className="border-b border-border rail-page-row-gutter sticky left-0 py-4 text-sm text-destructive wrap-anywhere">
             {errorText(gitlabError)}
           </div>
         ) : null}
         {gitlabPartialFailure ? (
-          <div className="border-b border-status-warning-border bg-status-warning-background px-4 py-3 text-sm text-status-warning-text wrap-anywhere">
+          <div className="border-b border-status-warning-border bg-status-warning-background rail-page-row-gutter sticky left-0 py-3 text-sm text-status-warning-text wrap-anywhere">
             {t(
               'auto.components.TaskPage.projectsFailedToLoad',
               '{{failed}} of {{count}} projects failed to load',
