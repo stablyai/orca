@@ -1,11 +1,11 @@
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type {
   GitLabAssignableUser,
   GitLabMRApprovalState,
   GitLabProjectRef
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/gitlab/gitlab-types'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { defineHostQuery } from '../../../query/host-query'
 import type { HostQueryParams } from '../../../query/host-query-key'
 import { takeUserOpen, userOpenKey } from '../../../query/user-open-intent'

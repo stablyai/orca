@@ -3,12 +3,12 @@ import {
   continueNativeChatToolRunClause,
   nativeChatToolRunSentence as sharedRunSentence,
   type NativeChatToolRunSentenceWords
-} from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
-import type { NativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
+} from '#shared/native-chat/tools/native-chat-tool-run-sentence'
+import type { NativeChatToolCategory } from '#shared/native-chat/tools/native-chat-tool-icon'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
 import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
@@ -64,7 +64,7 @@ export function nativeChatRunCallWords(
   }
 }
 
-/** Extraction requires literal keys/fallbacks; parity tests keep these clauses aligned with mobile’s shared record. */
+/** Extraction requires literal keys/fallbacks; keep these clauses the same as mobile’s native-chat-tool-run-words.ts. */
 function clause(category: NativeChatToolCategory, count: number, live: boolean): string {
   const one = count === 1
   if (live) {

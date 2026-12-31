@@ -1,12 +1,12 @@
-import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import { listedModelDescribing } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
-import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { keptSetupCatalog } from '../../../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { keptSetupCatalog } from '#shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import {
   agentPickerEntryOptions,
   agentPickerModels
-} from '../../../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
-import type { SessionOptionDescriptor } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { HostModelChoices } from '../../../../bots/settings/use-bot-model-choices'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 

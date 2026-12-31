@@ -6,7 +6,7 @@ import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { projectClientHostedBrowserRows } from './client-hosted-browser-row-projection'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 
-export type ClientHostedBrowserRowPublicationHost = {
+type ClientHostedBrowserRowPublicationHost = {
   listClientPages(worktreeId?: string): readonly RuntimeBrowserClientPage[]
   getClientPage(browserPageId: string): RuntimeBrowserClientPage | undefined
   hasLivePlacement(browserPageId: string): boolean

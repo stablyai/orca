@@ -22,7 +22,7 @@ const ADMIN_SCAN_CONCURRENCY = 16
 const MAX_SYMREF_HOPS = 5
 const PER_WORKTREE_REF_PATTERN = /^refs\/(?:worktree|bisect|rewritten)\//
 
-export type WorktreeAdminBranchUsage =
+type WorktreeAdminBranchUsage =
   | { status: 'free' }
   | { status: 'in-use' }
   | {

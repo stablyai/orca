@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 
 /** English sentinel from shortcut formatters; translate only at display sites. */
-export const UNASSIGNED_SHORTCUT_SENTINEL = 'Unassigned'
+const UNASSIGNED_SHORTCUT_SENTINEL = 'Unassigned'
 
 export function translateUnassignedLabel(): string {
   return translate('common.unassigned', 'Unassigned')

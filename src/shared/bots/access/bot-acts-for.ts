@@ -17,9 +17,36 @@ export type BotRequestPerson = {
   placeKind?: ConnectorAskerPlaceKind
   /** The Orca account their connector login is linked to, as the cloud stamped it. */
   viaAccount?: string
+  /** Orca doesn't know that they wrote it themself, such as a request another assistant passed on: no
+   *  permission of theirs comes with it. */
+  relayed?: true
+  /** The work is theirs. Without it, as in any list from before the mark, they count only for what it may
+   *  read and say, as the chat's own people do. */
+  asked?: true
 }
 
-export type BotRequestAsker = { kind: 'owner' } | BotRequestPerson | { kind: 'unknown' }
+/** `notOwner`: Orca can't name them, but knows they aren't the owner. */
+export type BotRequestAsker =
+  | { kind: 'owner' }
+  | BotRequestPerson
+  | { kind: 'unknown'; notOwner?: true }
+
+/** The people of a list who asked, without the mark; the owner needs none. */
+export const whoAsked = (people: readonly BotRequestAsker[]): BotRequestAsker[] =>
+  people.flatMap((one): BotRequestAsker[] => {
+    if (one.kind !== 'person') {
+      return one.kind === 'owner' ? [one] : []
+    }
+    const { asked, ...person } = one
+    return asked ? [person] : []
+  })
+
+export const askedBy = (one: BotRequestAsker): BotRequestAsker =>
+  one.kind === 'person' ? { ...one, asked: true } : one
+
+/** The same people, none of whom wrote what now comes for them: no permission of theirs comes with it. */
+export const passedOn = (people: readonly BotRequestAsker[]): BotRequestAsker[] =>
+  people.map((one) => (one.kind === 'person' ? { ...one, relayed: true } : one))
 
 export const OWNER_ACTS_FOR: readonly BotRequestAsker[] = [{ kind: 'owner' }]
 
@@ -82,18 +109,19 @@ export function threadActsFor(
 
 /** Every asker once, the first kept: a list of people a request is held to, all of them at once. */
 export function distinctAskers(askers: readonly BotRequestAsker[]): BotRequestAsker[] {
-  const seen = new Set<string>()
-  return askers.filter((asker) => {
+  const seen = new Map<string, BotRequestAsker>()
+  for (const asker of askers) {
     const key =
       asker.kind === 'person'
         ? `person:${asker.source}:${asker.userId}:${asker.workspaceId ?? ''}:${asker.role ?? ''}`
-        : asker.kind
-    if (seen.has(key)) {
-      return false
-    }
-    seen.add(key)
-    return true
-  })
+        : `${asker.kind}${asker.kind === 'unknown' && asker.notOwner ? ':not-owner' : ''}`
+    const known = seen.get(key)
+    const relayed = known?.kind === 'person' && asker.kind === 'person' && asker.relayed
+    const one: BotRequestAsker =
+      known?.kind === 'person' && relayed ? { ...known, relayed } : (known ?? asker)
+    seen.set(key, asker.kind === 'person' && asker.asked ? askedBy(one) : one)
+  }
+  return [...seen.values()]
 }
 
 /** What started an automation run, as the host recorded it ("Slack message from Carol in #orca"):

@@ -8,7 +8,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { HostKindIcon } from '../../components/icons/HostKindIcon'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -214,11 +214,13 @@ export function launcherPlaceChoice(
     }
   }
   return {
-    label: placement.missing
-      ? t('newWorkspace.launcher.placeGone', 'Choose a workspace')
-      : place
-        ? launcherPlaceName(place, selectedRepoIsGit, t)
-        : typedName || newWorkspaceLabel,
+    label: placement.loading
+      ? t('common.loading', 'Loading…')
+      : placement.missing
+        ? t('newWorkspace.launcher.placeGone', 'Choose a workspace')
+        : place
+          ? launcherPlaceName(place, selectedRepoIsGit, t)
+          : typedName || newWorkspaceLabel,
     icon: <LauncherPlaceIcon place={place} isGit={selectedRepoIsGit} size={15} />,
     menu:
       placement.places.length > 0 || placement.missing
@@ -299,6 +301,7 @@ export function launcherTags(args: LauncherBoxArgs): LauncherBoxModel['tags'] {
       ? [
           {
             key: 'source',
+            kind: composer.smartNameSelection.kind,
             label: composer.smartNameSelection.label,
             onPress: () => openView('details'),
             onRemove: args.clearSource
@@ -310,6 +313,7 @@ export function launcherTags(args: LauncherBoxArgs): LauncherBoxModel['tags'] {
       ? [
           {
             key: 'note',
+            kind: 'note' as const,
             label: t('newWorkspace.launcher.noteTag', 'Note: {{note}}', {
               note: note.trim()
             }),

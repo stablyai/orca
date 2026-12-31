@@ -133,6 +133,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       reportsChildExitStatus: spawned.reportsChildExitStatus,
       requestedCwd: opts.cwd,
       sessionId: opts.sessionId,
+      isAgent: Boolean(opts.launchAgent || launch.startupAgentRecognition),
       startupAgentRecognition: launch.startupAgentRecognition,
       // Claimed here, synchronously with the handle's own subscription, so no event falls between.
       ...(spawned.claimStartupEvents ? { startupEvents: spawned.claimStartupEvents() } : {})

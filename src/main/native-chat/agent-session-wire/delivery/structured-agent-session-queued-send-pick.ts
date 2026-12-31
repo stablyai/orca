@@ -1,5 +1,4 @@
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   refuse,
   refuseUnclassified,
@@ -13,7 +12,7 @@ import type { contextStructuredAgentSessionCurrentWork } from '../observations/s
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
 import { markPickedSteer } from '../providers/structured-agent-session-dispatch-input'
 import { queuedSendOptions } from './structured-agent-session-queued-send-options'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import {
   captureCodexSteeringInputs,
   codexChoicesDifferFromOpeningSends,
@@ -43,6 +42,11 @@ export function queuedCardPicksOtherAgent(
   return Boolean(
     picksApply && row.targetSelection && record && row.targetSelection.agent !== record.provider
   )
+}
+
+/** Another agent's mail, sent with no agent or model of its own. */
+export function isUnpickedAgentMail(row: QueuedMessageRow): boolean {
+  return Boolean(row.followsChatModel && row.body.from && !row.targetSelection)
 }
 
 /** Whether a turn runs, or a send already entered will open one. */
@@ -207,13 +211,14 @@ export async function queuedCardFit(
   return { kind: waits ? 'wait' : 'send', ...sent }
 }
 
-/** Only a returned message follows the staged switch on Retry. Commands act on the current chat. */
+/** `row` carries the target this Send goes to, staged switch included. */
 export async function prepareQueuedSendDispatch(args: {
   context: StructuredAgentSessionMutationContext
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>
   sessionId: string
   record: AgentSessionRecord | null
   row: QueuedMessageRow
+  picksApply: boolean
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
   journal: SqlAgentSessionJournal
   submissionId: string
@@ -227,18 +232,11 @@ export async function prepareQueuedSendDispatch(args: {
       targetSelection?: QueuedMessageRow['targetSelection']
     }
 > {
-  const { context, caller, sessionId, record, row, work, journal, submissionId } = args
-  const picksApply =
-    !row.body.command &&
-    (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  const { context, caller, sessionId, record, row, picksApply, work, journal, submissionId } = args
   const returned = row.state === 'returned'
-  const retargeted =
-    picksApply && returned && record?.stagedTargetSelection
-      ? { ...row, targetSelection: record.stagedTargetSelection }
-      : row
-  const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
+  const picksOtherAgent = queuedCardPicksOtherAgent(record, row, picksApply)
   const refusal = picksOtherAgent
-    ? await queuedSendPickRefusal(context, caller, sessionId, retargeted, work)
+    ? await queuedSendPickRefusal(context, caller, sessionId, row, work)
     : null
   if (refusal) {
     return { kind: 'refused', refusal }
@@ -247,7 +245,7 @@ export async function prepareQueuedSendDispatch(args: {
     context,
     sessionId,
     record,
-    retargeted,
+    row,
     work,
     picksOtherAgent,
     picksApply
@@ -255,7 +253,7 @@ export async function prepareQueuedSendDispatch(args: {
   if (kind === 'join') {
     markPickedSteer(journal, submissionId)
   } else if (kind !== 'send') {
-    assertUpdateAllowsSend(context, sessionId, picksOtherAgent)
+    assertChatTakesSend(context, sessionId, picksOtherAgent)
     // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
     if (returned) {
       return {

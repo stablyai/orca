@@ -1,6 +1,9 @@
 import React from 'react'
 import { Loader2 } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { LOCAL_STAGED_IMAGE_CONTEXT } from '@/components/native-chat/media/images/transcript-image-source'
+import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import {
@@ -40,11 +43,11 @@ import {
 } from '@/components/native-chat/appearance/native-chat-appearance-style'
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
 import { agentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
-import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
 import { PendingCreationStatusLine } from './PendingCreationStatusLine'
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
@@ -291,6 +294,9 @@ export default function PendingNativeChatCreation({
                             creationId={creationId}
                             text={heldMessage}
                             images={entry.heldChatAttachments}
+                            launchHostId={
+                              entry.heldChatMessage === undefined ? executionHostId : undefined
+                            }
                           />
                         ) : null}
                         {steps}
@@ -352,11 +358,13 @@ export default function PendingNativeChatCreation({
   )
 }
 
-function HeldMessageRow({
+const HeldMessageRow = React.memo(function HeldMessageRow({
   creationId,
   text,
-  images
+  images,
+  launchHostId
 }: {
+  launchHostId?: ExecutionHostId
   creationId: string
   text: string
   images?: readonly NativeChatComposerDraftImage[]
@@ -366,11 +374,28 @@ function HeldMessageRow({
     () => pendingNativeChatHeldMessage(creationId, text, images),
     [creationId, images, text]
   )
+  // Launch images already live on the selected host. Pasting into this pane uses its staging scope.
+  const imageContext = React.useMemo(() => {
+    if (!images?.length || images.some((image) => image.connectionId)) {
+      return null
+    }
+    const host = parseExecutionHostId(launchHostId)
+    if (host?.kind !== 'runtime') {
+      return host?.kind === 'local' ? LOCAL_STAGED_IMAGE_CONTEXT : null
+    }
+    const { environmentId } = host
+    return {
+      target: { kind: 'environment' as const, environmentId },
+      worktreeId: null,
+      worktreePath: null,
+      expectedEnvironmentPairingRevision: getRuntimeEnvironmentRegistration(environmentId)?.revision
+    }
+  }, [images, launchHostId])
   const { markdown, prose } = deriveNativeChatRowContent(message.blocks)
   return (
     <NativeChatUserMessageRow
       message={message}
-      runtimeContext={null}
+      runtimeContext={imageContext}
       pendingStagedScope={pendingCreationChatDraftScopeKey(creationId)}
       markdown={markdown}
       prose={prose}
@@ -378,4 +403,4 @@ function HeldMessageRow({
       onRefolded={() => {}}
     />
   )
-}
+})

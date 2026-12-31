@@ -170,6 +170,7 @@ it('brings every choice of a draft back after a restart', async () => {
     parentWorktreeId: PARENT,
     note: 'a note',
     sparseSelectedPresetId: 'api',
+    sparseSelectedPresetName: 'api only',
     quickAgent: 'codex',
     startPage: { startsThread: false }
   })

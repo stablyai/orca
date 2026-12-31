@@ -1,7 +1,7 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getWorktreeGitHubIssueRepository } from '../../../../../shared/worktree/github-issue-repository'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getWorktreeGitHubIssueRepository } from '#shared/worktree/github-issue-repository'
 import { buildPRRefreshCandidate, findWorktreeReviewOwner } from './worktree-refresh'
 import { issueCacheKey } from '../cache/cache-identity'
 import { evictStaleEntries } from '../cache/cache-policy'
@@ -60,16 +60,16 @@ export const createRefreshSweepActions = (
     const ownerRepo = getWorktreeGitHubIssueRepository(worktree)
     const prKey = candidate.cacheKey
     const issueKey = worktree.linkedIssue
-      ? issueCacheKey(
-          repo.path,
-          repo.id,
-          worktree.linkedIssue,
-          ownerSettings,
-          repo.connectionId,
-          repo.executionHostId,
-          true,
+      ? issueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: worktree.linkedIssue,
+          settings: ownerSettings,
+          connectionId: repo.connectionId,
+          executionHostId: repo.executionHostId,
+          hasRepoOwner: true,
           ownerRepo
-        )
+        })
       : ''
 
     set((s) => {

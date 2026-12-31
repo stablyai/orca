@@ -16,6 +16,7 @@ import { CrewDatabaseWatch } from './crew/crew-database-watch'
 import type { RuntimeAgentOrchestrationDependencies } from './crew/runtime-agent-orchestration-projection'
 import type { IncrementalConversion } from './db/maintenance/orchestration-db-incremental-conversion'
 import { OrchestrationDatabase } from './db/orchestration-database'
+import { hasSavedSleepingPane } from './db/maintenance/settled-run-pane-liveness'
 import type { OrchestrationDb } from './db/orchestration-db'
 import { whenOrchestrationDbClassLoads } from './db/orchestration-db-class'
 import { orchestrationDbFile } from './db/orchestration-db-file'
@@ -62,7 +63,9 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     path: () => this.orchestrationDbPath(),
     liveness: {
       isLiveHandle: (handle) => this.isLiveOrchestrationHandle(handle),
-      isLivePane: (paneKey) => this.deps.records().hasLiveTerminalForPaneKey(paneKey),
+      isLivePane: (paneKey) =>
+        this.deps.records().hasLiveTerminalForPaneKey(paneKey) ||
+        hasSavedSleepingPane(this.deps.host.store, paneKey),
       waitedMailboxes: () => this.deps.input().messageWaiters.map.keys()
     },
     getItemDispatchHolds: () => this.deps.bots().botItemDispatchHolds,

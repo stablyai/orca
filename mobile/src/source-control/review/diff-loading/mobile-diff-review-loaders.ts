@@ -16,6 +16,7 @@ import type { MobileReviewGitDiffResult } from './diff-review-reply-schema'
 import type { MobileGitBranchCompareReply as MobileGitBranchCompareResult } from '../../branches/git-compare-reply-schema'
 import {
   resolveMobileBranchBaseRefs,
+  type MobileBaseRefReads,
   type MobileBranchCompareTarget
 } from '../../branches/mobile-branch-base-ref'
 import { isMobileGitUnavailable } from '../../changes/mobile-git-status'
@@ -50,8 +51,8 @@ export type MobileReviewDiffInput = {
   filePath: string
   oldPath: string | null
   deleted: boolean
-  // Worktree diffs move with the files, so they hold only for the status read the queue came from.
-  statusRevision: number | null
+  // Worktree diffs move with the files, so they are kept for the state status last gave this one.
+  contentId: string | null
   baseRef: string | null
   baseOid: string | null
   headOid: string | null
@@ -69,31 +70,29 @@ type PendingFileDiff = {
 export async function loadMobileDiffReviewBranchCompare(
   client: RpcClient,
   worktreeId: string,
-  compare?: MobileBranchCompareTarget,
-  options?: {
-    worktreeShow?: Promise<RpcResponse>
+  compare: MobileBranchCompareTarget,
+  options: {
+    baseRefs: MobileBaseRefReads
     // Read once the base ref is known, so the compare base never waits on status. Null: no git status, so no compare.
-    head?: () => Promise<string | undefined | null>
+    head: () => Promise<string | undefined | null>
     cache?: MobileBranchCompareCache
   }
 ): Promise<BranchCompareLoadResult> {
   try {
     const { compareBaseRef, missingReviewBaseFallback } = await resolveMobileBranchBaseRefs(
-      client,
-      worktreeId,
-      compare,
-      options?.worktreeShow
+      options.baseRefs,
+      compare
     )
     if (!compareBaseRef) {
       return { result: null }
     }
-    const head = await options?.head?.()
+    const head = await options.head()
     if (head === null) {
       return { result: null }
     }
     const load = (baseRef: string) => {
       const read = () => readBranchCompare(client, worktreeId, baseRef)
-      return head && options?.cache ? options.cache({ baseRef, head }, read) : read()
+      return head && options.cache ? options.cache({ baseRef, head }, read) : read()
     }
     const loaded = await load(compareBaseRef)
     return missingReviewBaseFallback && loaded.result?.summary.status === 'invalid-base'
@@ -148,7 +147,6 @@ export function mobileReviewDiffInput(
   context: {
     branchCompare: MobileGitBranchCompareResult | null
     commit: MobileDiffReviewCommit | null
-    statusRevision: number
     ignoreTrimWhitespace: boolean
   }
 ): MobileReviewDiffInput {
@@ -160,8 +158,7 @@ export function mobileReviewDiffInput(
     filePath: item.filePath,
     oldPath: item.oldPath ?? null,
     deleted: item.status === 'deleted',
-    statusRevision:
-      item.scope === 'unstaged' || item.scope === 'staged' ? context.statusRevision : null,
+    contentId: item.scope === 'unstaged' || item.scope === 'staged' ? item.diffIdentity : null,
     baseRef: summary?.baseRef ?? null,
     baseOid: summary?.baseOid ?? null,
     headOid: summary?.headOid ?? null,

@@ -1,11 +1,19 @@
 import { join } from 'node:path'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { wslDistroHoldMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
+import type { DaemonProvider } from '../../../daemon/providers/lifecycle/daemon-provider-routing'
+import {
+  disconnectDaemon,
+  replaceDaemonProvider
+} from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  SessionNotFoundError,
+  TerminalSessionOwnerUnverifiedError
+} from '../../../daemon/protocol/daemon-errors'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { HistoryManager } from '../../../daemon/history/storage/history-manager'
 import {
@@ -36,7 +44,7 @@ const PANE = makePaneKey('t1', LEAF)
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 
 let dir: string
-let spawnPane: () => Promise<unknown>
+let spawnPane: (sessionId?: string) => Promise<unknown>
 let runtime: OrcaRuntimeService
 let store: Store
 
@@ -64,7 +72,7 @@ function installHost(failure: Error): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused start reaches only these members.
   setLocalPtyProvider(provider as unknown as IPtyProvider)
   installPtyIpc({ runtime, store, getSettings: () => store.getSettings() })
-  spawnPane = () =>
+  spawnPane = (sessionId) =>
     handlers.get('pty:spawn')!(undefined, {
       cols: 80,
       rows: 24,
@@ -72,6 +80,7 @@ function installHost(failure: Error): void {
       worktreeId: WORKTREE,
       tabId: 't1',
       leafId: LEAF,
+      sessionId,
       env: { ORCA_PANE_KEY: PANE, ORCA_TAB_ID: 't1', ORCA_WORKTREE_ID: WORKTREE }
     })
 }
@@ -160,6 +169,32 @@ describe('a start of a pane whose terminal is gone', () => {
 
     expect(await savedText()).toContain('kept text')
   })
+
+  it.each([
+    ['ended', [], 'WSL_BRIDGE_OFFLINE'],
+    ['may still run', [{ id: SESSION }], 'terminal_pane_owner_unverified']
+  ])(
+    'keeps the saved text reachable when a terminal it was reattaching %s',
+    async (_state, afterwards, message) => {
+      noteWslBridgeOffline(true)
+      installHost(new Error('unreachable'))
+      const spawn = vi
+        .fn()
+        .mockRejectedValueOnce(new SessionNotFoundError(SESSION))
+        .mockRejectedValue(new TerminalSessionOwnerUnverifiedError(SESSION))
+      const listProcesses = async () =>
+        spawn.mock.calls.length > 1 ? afterwards : [{ id: SESSION }]
+      const daemon = { spawn, listProcesses, disconnectOnly: async () => {} }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused attach reaches only these members.
+      replaceDaemonProvider(daemon as unknown as DaemonProvider)
+      onTestFinished(disconnectDaemon)
+
+      await expect(spawnPane(SESSION)).rejects.toThrow(message)
+
+      expect(spawn).toHaveBeenCalledTimes(2)
+      expect(await savedText()).toContain('kept text')
+    }
+  )
 
   it('keeps the saved text reachable when Restart is refused offline', async () => {
     noteWslBridgeOffline(true)
