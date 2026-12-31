@@ -32,6 +32,8 @@ import { sideChatBoundAutomations } from '../runs/bot-side-chat-handover'
 import { savedSessionId } from '../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration'
 import { chatPersonOf } from '../team-share/chat-tab-person'
 
+const OWES =
+  'It has running workers, an unfinished task, unread mail or an unanswered request. In that chat, start an unfinished task again or end it: orca orchestration task-update --id <task_id> --status failed --result cancelled'
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
 const UNKNOWN = 'Orca cannot tell yet whether it is working. Try again.'
 const CHANGED = 'It changed while it was being closed. Try again.'
@@ -106,8 +108,8 @@ export async function closeBotChatOnRequest(
     ) {
       return 'An automation runs in it.'
     }
-    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
-      return 'It has running workers, unread mail or an unanswered request.'
+    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds, 'unfinished')) {
+      return OWES
     }
     const status = host.readStatusSummary(sessionId)
     if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {

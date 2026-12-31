@@ -1,5 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
+import {
+  clearUndecidedGoneWorker,
+  recordUndecidedGoneWorker
+} from '../worker-presence/worker-presence-store'
 import { activeRunIds } from './active-runs'
 
 let db: OrchestrationDb
@@ -60,7 +64,10 @@ it.each<[string, string, [string, string?][], boolean]>([
   ['stopped, then crashed', 'ready', [['stopped'], ['failed', 'exited']], true]
 ])('a Task whose worker was %s', (_name, status, attempts, open) => {
   db = new OrchestrationDb(':memory:')
-  expect(isOpen(runWithTask(status, attempts).runId)).toBe(open)
+  const { runId } = runWithTask(status, attempts)
+  expect(isOpen(runId)).toBe(open)
+  // Closing by itself asks without 'unfinished', and still keeps every one of them.
+  expect(activeRunIds(db, [runId])).toEqual([runId])
 })
 
 it.each<[string, string, [string, string?]]>([
@@ -116,3 +123,13 @@ it.each<[string, string | null, number, number, boolean]>([
     expect(isOpen(runId)).toBe(open)
   }
 )
+
+it('stays open until it is reported that a closed worker is gone', () => {
+  db = new OrchestrationDb(':memory:')
+  const { runId, taskId } = runWithTask('ready', [['failed', 'operator_close']])
+  const { id } = db.dispatches.getDispatchContext(taskId)!
+  recordUndecidedGoneWorker(db, id)
+  expect(isOpen(runId)).toBe(true)
+  clearUndecidedGoneWorker(db, id)
+  expect(isOpen(runId)).toBe(false)
+})

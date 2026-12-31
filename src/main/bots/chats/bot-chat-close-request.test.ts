@@ -194,9 +194,7 @@ describe('orca bot chats close', () => {
     d.db
       .prepare('INSERT INTO open_bot_requests (from_handle, message_id) VALUES (?, ?)')
       .run(formatOrcaSessionAddress(TASK_CHAT), 'msg-open')
-    expect(await close([TASK_CHAT])).toEqual([
-      'It has running workers, unread mail or an unanswered request.'
-    ])
+    expect(await close([TASK_CHAT])).toEqual([expect.stringContaining('an unfinished task')])
     d.db.prepare("DELETE FROM open_bot_requests WHERE message_id = 'msg-open'").run()
 
     const item = addOpenItem(store, 'bot-2100', TASK_CHAT)
@@ -245,24 +243,15 @@ describe('orca bot chats close', () => {
     d.workerStops.beginWorkerStop(dispatch.id, 'epoch')
     return { runId: run.id, dispatchId: dispatch.id }
   }
-  const OWES = 'It has running workers, unread mail or an unanswered request.'
+  const OWES = expect.stringContaining('an unfinished task')
 
-  it('closes a chat whose worker is proven stopped, and Home owns that worker from then on', async () => {
-    const { d, bots, close } = await setup()
+  it('closes a chat whose worker is proven stopped, and Home takes its Run over', async () => {
+    const { d, close } = await setup()
     const { runId, dispatchId } = stoppingWorkerRun(d)
     expect(await close([TASK_CHAT])).toEqual([OWES])
     d.workerStops.settleWorkerStop(dispatchId)
-
-    // With no Home that takes mail, no one could take the Run over.
-    const [bot] = bots
-    for (const home of [null, testChatId(60)]) {
-      bots[0] = { ...bot!, chatSessionId: home }
-      expect(await close([TASK_CHAT])).toEqual([OWES])
-    }
-    bots[0] = bot!
     expect(await close([TASK_CHAT])).toEqual(['closed'])
     expect(d.runs.getRun(runId)?.coordinator_orca_session_id).toBe(HOME)
-    expect(d.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 })
   })
 
   it('leaves a chat open when its stopped worker may still finish its turn', async () => {

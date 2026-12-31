@@ -13,8 +13,6 @@ import { activeRunIds } from '../../runtime/orchestration/db/runs/active-runs'
 
 export type SideChatRuns = {
   runIds: string[]
-  /** False when `runIds` only have Tasks left behind by workers that provably ended. */
-  unfinished: boolean
   finished: string[]
   workers: { id: string; title: string | null }[]
 }
@@ -34,7 +32,7 @@ export type SideChatNoticeWork = {
 
 const LIMIT = 10
 const J = 'IN (SELECT value FROM json_each(?))'
-const EMPTY_RUNS: SideChatRuns = { runIds: [], unfinished: false, finished: [], workers: [] }
+const EMPTY_RUNS: SideChatRuns = { runIds: [], finished: [], workers: [] }
 
 const strCol = (row: unknown, key: string) => {
   const v = row && typeof row === 'object' ? Object.getOwnPropertyDescriptor(row, key)?.value : null
@@ -173,7 +171,7 @@ export function sideChatOwesNoRunsOrAutomations(
   botId: string,
   fromIds: readonly OrcaSessionId[],
   matchIds: ReadonlySet<string>,
-  homeTakesRuns: () => boolean
+  only?: 'unfinished'
 ): boolean {
   if (db) {
     const directStmt = db.db.prepare(DIRECT_CHAT_DEBT_SQL)
@@ -183,9 +181,8 @@ export function sideChatOwesNoRunsOrAutomations(
       }
     }
   }
-  const { runIds, unfinished } = readSideChatRuns(db, fromIds, false)
   return (
-    (runIds.length === 0 || (!unfinished && homeTakesRuns())) &&
+    readSideChatRuns(db, fromIds, false, only).runIds.length === 0 &&
     !sideChatBoundAutomations(automations, botId, matchIds).some((a) => a.enabled)
   )
 }
@@ -193,7 +190,8 @@ export function sideChatOwesNoRunsOrAutomations(
 export function readSideChatRuns(
   db: OrchestrationDb | null,
   from: readonly OrcaSessionId[],
-  includeWorkers = true
+  includeWorkers = true,
+  only?: 'unfinished'
 ): SideChatRuns {
   if (!db) {
     return EMPTY_RUNS
@@ -210,11 +208,10 @@ export function readSideChatRuns(
   if (!bound.length) {
     return EMPTY_RUNS
   }
-  const runIds = activeRunIds(db, bound)
-  const unfinished = activeRunIds(db, runIds, 'unfinished').length > 0
+  const runIds = activeRunIds(db, bound, only)
   const finished = bound.filter((id) => !runIds.includes(id))
   if (!includeWorkers || !runIds.length) {
-    return { runIds, unfinished, finished, workers: [] }
+    return { runIds, finished, workers: [] }
   }
   const t = `COALESCE(NULLIF(TRIM(t.display_name), ''), NULLIF(TRIM(t.task_title), ''))`
   const wSql = `SELECT d.id AS id, ${t} AS title FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id AND t.run_id = d.run_id WHERE d.run_id ${J} AND d.status IN ('pending', 'dispatched') UNION ALL SELECT rd.dispatch_id AS id, ${t} AS title FROM remote_dispatches rd LEFT JOIN tasks t ON t.id = rd.task_id AND t.run_id = rd.run_id WHERE rd.run_id ${J} AND rd.status IN ('pending', 'dispatched') AND rd.task_settled_here = 0 LIMIT ?`
@@ -225,5 +222,5 @@ export function readSideChatRuns(
     .flatMap((row) =>
       strCol(row, 'id') ? [{ id: strCol(row, 'id')!, title: clipTitle(strCol(row, 'title')) }] : []
     )
-  return { runIds, unfinished, finished, workers }
+  return { runIds, finished, workers }
 }

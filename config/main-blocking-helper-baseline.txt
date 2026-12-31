@@ -98,7 +98,7 @@
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/bots/look-around/bot-look-around-store.ts
 11 src/main/bots/requests/bot-replaced-home-requests.ts
-3 src/main/bots/runs/bot-side-chat-active-runs.ts # the same indexed Run check, asked once more for Runs still open when a chat closes
+2 src/main/bots/runs/bot-side-chat-active-runs.ts
 13 src/main/bots/runs/bot-side-chat-handover.ts
 1 src/main/bots/shared-with-me/shared-bot-host-store.ts # per pairing or held-message change writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/sharing/bot-package-apply.ts

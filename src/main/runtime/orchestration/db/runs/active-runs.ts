@@ -27,11 +27,12 @@ const activeRunSql = (openTask: string): string => `SELECT 1 WHERE
 
 const ACTIVE_RUN_SQL = activeRunSql("t.status IN ('pending', 'ready', 'dispatched', 'blocked')")
 const UNFINISHED_RUN_SQL = activeRunSql(`t.status IN ('pending', 'dispatched')
+    OR (t.status IN ('ready', 'blocked') AND EXISTS (SELECT 1 FROM undecided_gone_workers WHERE run_id = t.run_id))
     OR (t.status = 'blocked' AND ${WORKER_ENDED_SQL} IS NULL)
     OR (t.status = 'ready' AND ${WORKER_ENDED_SQL} IS NOT 'closed')`)
 
 /** The Runs with work still open: a worker, Task, gate, question, bot request or unread mail. With
- *  `unfinished`, not one that only has a Task left behind by a worker that provably ended. */
+ *  `unfinished`, not one that only has a Task whose worker provably ended, once that is reported. */
 export function activeRunIds(
   db: OrchestrationDb,
   runIds: readonly string[],
