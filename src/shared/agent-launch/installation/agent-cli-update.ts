@@ -6,7 +6,7 @@ export const AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY = 'agent-cli-update.mobi
 export const AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY =
   'agent-cli-update.finish-event.v1' as const
 
-/** Every agent whose own CLI a native chat runs. */
+/** Every agent whose own CLI a native chat runs, and Vibe, which runs in terminals. */
 export const AGENT_CLI_UPDATE_AGENTS = [
   'claude',
   'codex',
@@ -25,6 +25,7 @@ export const AGENT_CLI_UPDATE_AGENTS = [
   'qwen-code',
   'devin',
   'codebuddy',
+  'mistral-vibe',
   'antigravity',
   'dsh'
 ] as const

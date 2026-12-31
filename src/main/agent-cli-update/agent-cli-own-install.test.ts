@@ -156,3 +156,40 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'pins the active uv tool directory behind a link and respects the Vibe alias',
+  async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-vibe-')))
+    try {
+      const tools = join(home, 'uv', 'tools')
+      const program = join(tools, 'mistral-vibe', 'bin', 'mistral-vibe')
+      await mkdir(dirname(program), { recursive: true })
+      await writeFile(program, '')
+      await symlink(tools, join(home, 'linked'))
+      resolveCliCommandAsync.mockImplementation(async (name: string) =>
+        name === 'mistral-vibe' ? program : name
+      )
+      launchEnv.UV_TOOL_DIR = join(home, 'linked')
+      const found = await findOwnAgentCli('mistral-vibe', {})
+      expect(found?.env.UV_TOOL_DIR).toBe(tools)
+      expect(updatePlan('mistral-vibe', found!, '3.2.3')).toEqual({
+        runnable: true,
+        program: 'uv',
+        args: ['tool', 'upgrade', 'mistral-vibe']
+      })
+      delete launchEnv.UV_TOOL_DIR
+      launchEnv.XDG_DATA_HOME = join(home, 'other')
+      const other = await findOwnAgentCli('mistral-vibe', {})
+      expect(updatePlan('mistral-vibe', other!, '3.2.3')).toEqual({
+        runnable: false,
+        command: 'mistral-vibe update'
+      })
+    } finally {
+      delete launchEnv.UV_TOOL_DIR
+      delete launchEnv.XDG_DATA_HOME
+      resolveCliCommandAsync.mockReset()
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)

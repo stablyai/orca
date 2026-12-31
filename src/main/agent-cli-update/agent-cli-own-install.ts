@@ -6,6 +6,10 @@ import { homedir } from 'node:os'
 import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import {
+  getTuiAgentDetectCommands,
+  TUI_AGENT_CONFIG
+} from '#shared/agent-launch/catalog/tui-agent-config'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { packagedCommandFile } from '../../shared/shell/command-resolution/packaged-command-file'
@@ -135,7 +139,10 @@ export async function findOwnAgentCli(
   const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
   const homePath = env.HOME ?? env.USERPROFILE
   // ACP chats also search their installers' folders after PATH.
-  const command = spec?.command ?? agent
+  const commands =
+    agent === 'mistral-vibe'
+      ? getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
+      : [spec?.command ?? agent]
   const pathEnv = [
     readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
     ...(spec?.installDirectories({ env, homePath: homePath ?? homedir() }) ?? [])
@@ -143,10 +150,19 @@ export async function findOwnAgentCli(
     .filter(Boolean)
     .join(delimiter)
   const effectivePathEnv = pathEnv || null
-  const program = await resolveCliCommandAsync(command, {
-    pathEnv: effectivePathEnv,
-    ...(homePath ? { homePath } : {})
-  })
+  let command = commands[0]!
+  let program = ''
+  for (const candidate of commands) {
+    const resolved = await resolveCliCommandAsync(candidate, {
+      pathEnv: effectivePathEnv,
+      ...(homePath ? { homePath } : {})
+    })
+    if (isAbsolute(resolved)) {
+      command = candidate
+      program = resolved
+      break
+    }
+  }
   if (
     !isAbsolute(program) ||
     WINDOWS_DRIVE_MOUNT.test(program) ||
@@ -190,18 +206,29 @@ export async function findOwnAgentCli(
             ''
         )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
+  const uvTools =
+    agent === 'mistral-vibe' && process.platform !== 'win32'
+      ? await effectiveUvToolDirectory(env)
+      : undefined
   const windowsNpmPrefix = windowsNpmPrefixOf(programRealPath, realPath)
   return {
     program,
     realPath,
     ...(packageManager ? { packageManager } : {}),
     ...(windowsNpmPrefix ? { windowsNpmPrefix } : {}),
-    env,
+    env: uvTools === undefined ? env : { ...env, UV_TOOL_DIR: uvTools },
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
     ...(unwritableDirectory ? { unwritableDirectory } : {}),
     ...(managedPackage ? { managedPackage } : {})
   }
+}
+
+// Pin the same canonical tools directory for detection and for the uv process.
+async function effectiveUvToolDirectory(env: Record<string, string>): Promise<string> {
+  const data = env.XDG_DATA_HOME || join(env.HOME || homedir(), '.local', 'share')
+  const tools = env.UV_TOOL_DIR || join(data, 'uv', 'tools')
+  return isAbsolute(tools) ? realpath(tools).catch(() => '') : ''
 }
 
 async function systemPackageOf(realPath: string): Promise<ManagedPackage | null> {

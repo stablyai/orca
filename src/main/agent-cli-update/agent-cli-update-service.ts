@@ -41,7 +41,11 @@ import {
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
-import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
+import {
+  agentCliUpdateCommand,
+  agentCliUpdaterLaunch,
+  resolveUpdaterProgram
+} from './agent-cli-updater-environment'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import { errorMessage } from '#shared/errors/error-message'
@@ -237,13 +241,16 @@ async function updateAgentCli(
         return { ok: false, output: 'Update deferred' }
       }
       const launch = local ?? (await agentCliUpdaterLaunch(agent, cli))
+      const program = plan.program
+        ? await resolveUpdaterProgram(plan.program, launch.env)
+        : launch.program
       result = await runAgentCliUpdater({
         valid,
         onStart: () => {
           run.started = true
           run.auto?.onStart()
         },
-        program: launch.program,
+        program,
         args: local?.agent === 'opencode2' && auto ? ['upgrade', auto.targetVersion] : plan.args,
         cwd: homedir(),
         env: await watchNpmRuns(auto ? null : npm, agent, launch.env)
@@ -274,6 +281,18 @@ async function updateAgentCli(
       return { ok: true, version: after }
     }
     const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
+    if (
+      agent === 'mistral-vibe' &&
+      (!found || !after || !latest || !isValidAppVersion(after) || !isValidAppVersion(latest))
+    ) {
+      return {
+        ok: false,
+        output:
+          result.stoppedBecause ??
+          "Couldn't verify the installed Mistral Vibe version against the latest release.",
+        command
+      }
+    }
     const answer = await manualUpdateResult(agent, updated, after, latest, result, command, npm)
     return answer.ok && after ? { ...answer, version: after } : answer
   } finally {
