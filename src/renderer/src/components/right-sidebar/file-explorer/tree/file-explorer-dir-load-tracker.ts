@@ -6,10 +6,10 @@ export type FileExplorerDirLoadToken = {
   session: number
 }
 
-export type FileExplorerDirLoadSession = number
+type FileExplorerDirLoadSession = number
 
 /** Subtrees invalidated after a watch began, for work that captured dirs before an await. */
-export type FileExplorerDirInvalidationWatch = {
+type FileExplorerDirInvalidationWatch = {
   invalidatedSince: (dirPath: string) => boolean
   end: () => void
 }

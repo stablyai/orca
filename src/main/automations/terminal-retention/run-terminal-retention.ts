@@ -106,6 +106,10 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     ) {
       return false
     }
+    // A user may open the terminal while the shell probe is pending.
+    if (deps.terminalClientUse(run) !== 'unused') {
+      return false
+    }
     // Closing a finished run's own workspace would lose its resumable session.
     if (automationRunTurnEnded(run) && deps.runOwnsWorkspace(run)) {
       return deps.sleepRunWorkspace(run)

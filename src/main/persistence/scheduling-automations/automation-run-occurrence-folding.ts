@@ -1,13 +1,13 @@
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
-} from '../../../shared/automations/history/automation-run'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/automations/history/automation-run'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   runHasEvent,
   withFoldedEvent,
   type AutomationRunEvent
-} from '../../../shared/automation-event-triggers'
+} from '#shared/automation-event-triggers'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { isSessionOnlyRunUpdate } from './automation-run-session-update'
 import type { AutomationRunOperations } from './automation-run-operations'

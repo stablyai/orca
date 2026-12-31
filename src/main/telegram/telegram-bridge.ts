@@ -1,7 +1,7 @@
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 // Bridges TelegramRouter events to ExternalConversationSeam, live status, inline buttons & outbox.
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -157,6 +157,7 @@ export class TelegramBridge {
     if (seam.receipts.known(key, deliveryId)) {
       return
     }
+    const sentBefore = this.deps.stateStore.postsBefore(telegramBotId, target.chatId, msgId)
     const ack = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))
@@ -180,7 +181,7 @@ export class TelegramBridge {
         this.deps.host(),
         key,
         deliveryId,
-        buildTelegramStartInput(routed, text, images),
+        { ...buildTelegramStartInput(routed, text, images), sentBefore },
         routed.isNewThread
       )
       if (res.outcome !== 'accepted') {
@@ -207,6 +208,7 @@ export class TelegramBridge {
         }
         return
       }
+      this.deps.stateStore.forgetPostsBefore(telegramBotId, target.chatId, msgId)
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
       if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {
         slot ??= await openSlot()

@@ -3,17 +3,26 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import { createRunTerminalRetention, type RunTerminalRetentionDeps } from './run-terminal-retention'
 
 function completedRun(): AutomationRun {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention reads only these fields.
   return {
     id: 'run',
     automationId: 'automation',
+    title: 'Automation run',
+    scheduledFor: 1,
     status: 'completed',
+    trigger: 'scheduled',
+    workspaceId: 'workspace',
+    sessionKind: 'terminal',
+    chatSessionId: null,
+    terminalSessionId: 'tab',
     terminalPaneKey: 'tab:pane',
     terminalPtyId: 'pty',
+    outputSnapshot: null,
+    usage: null,
+    error: null,
     createdAt: 1,
     startedAt: 1,
     dispatchedAt: 1
-  } as AutomationRun
+  }
 }
 
 function retentionDeps(run: AutomationRun): RunTerminalRetentionDeps {
@@ -39,17 +48,34 @@ function retentionDeps(run: AutomationRun): RunTerminalRetentionDeps {
   }
 }
 
-function drainWith(holdsLiveWork: boolean): Promise<number> {
+function drainWith(overrides: Partial<RunTerminalRetentionDeps> = {}): Promise<number> {
   return createRunTerminalRetention({
     ...retentionDeps(completedRun()),
-    runPaneHoldsLiveWork: () => holdsLiveWork
+    ...overrides
   }).drain()
 }
 
 describe('run terminal retention', () => {
   it('never releases a completed run whose pane still runs the work its turn left behind', async () => {
-    expect(await drainWith(true)).toBe(0)
-    expect(await drainWith(false)).toBe(1)
+    expect(await drainWith({ runPaneHoldsLiveWork: () => true })).toBe(0)
+    expect(await drainWith()).toBe(1)
+  })
+
+  it('keeps a run terminal its user opens while the idle shell probe is pending', async () => {
+    let clientUse: 'used' | 'unused' = 'unused'
+    expect(
+      await drainWith({
+        runPaneHoldsLiveWork: () => true,
+        terminalClientUse: () => clientUse,
+        shellAloneAtPrompt: async () => {
+          clientUse = 'used'
+          return true
+        }
+      })
+    ).toBe(0)
+    expect(
+      await drainWith({ runPaneHoldsLiveWork: () => true, shellAloneAtPrompt: async () => true })
+    ).toBe(1)
   })
   it('never closes a PTY a person typed in during an earlier run that a later run reuses', async () => {
     const earlier = {

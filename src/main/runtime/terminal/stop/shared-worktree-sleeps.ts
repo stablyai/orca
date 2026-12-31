@@ -7,7 +7,7 @@ import type { PtyList } from '../records/runtime-terminal-state-records'
 import { resolveSleepScope, type WorktreeTerminalSleepOptions } from './worktree-terminal-sleep-key'
 import { isWorkspaceSelectorNotFound } from '../../workspaces/catalog/workspace-selector-candidates'
 
-export type SharedWorktreeSleepsHost = {
+type SharedWorktreeSleepsHost = {
   getRepos(): readonly LaunchHostRepo[]
   resolveWorkspaceSelector(selector: string): Promise<ResolvedWorktree>
   /** The saved row of a workspace only this computer can own, read without Git; null while it is being created. */

@@ -1,9 +1,9 @@
 import {
   LINEAR_AUTHENTICATION_ERROR,
   isIntegrationCredentialDecryptionError
-} from '../../../shared/secure-storage/integration-credential-errors'
-import type { LinearIssue } from '../../../shared/linear/issue-types'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+} from '#shared/secure-storage/integration-credential-errors'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 import {
   isSmartWorkspaceLinearIssueIntentMatch,
   parseBoundedSmartWorkspaceLinearIssueUrlIntent

@@ -41,7 +41,7 @@ const taggedId = ({ source, userId }: Pick<ConnectorMessageAsker, 'source' | 'us
 export type ChatPeople = { slack: SlackPeople | null; teams: SlackPeople | null }
 
 /** The people a chat knows, as read from its messages so far. */
-export type SlackPeopleScan = {
+type SlackPeopleScan = {
   first: AskedMessage | undefined
   scanned: number
   people: ChatPeople | null
@@ -64,7 +64,7 @@ function namesAfter(known: SlackPeople | null) {
 /** The people a chat knows: the askers on its messages; null when none. Given the scan of an
  *  earlier array of the same chat, reads only messages added since (and the last, which may still be
  *  growing), and keeps the same people while no one new appears. */
-export function scanSlackPeople(
+function scanSlackPeople(
   messages: readonly AskedMessage[],
   previous: SlackPeopleScan | null = null
 ): SlackPeopleScan {
