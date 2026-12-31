@@ -1,12 +1,12 @@
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import * as z from 'zod'
-import { BOT_ACCESS_LINK_COPY } from '../../../../src/shared/bots/access/bot-access-link-copy'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { BOT_ACCESS_LINK_COPY } from '#shared/bots/access/bot-access-link-copy'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { LogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
-import { BOTS_DISABLED_CODE } from '../../../../src/shared/bots-switch'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../../src/shared/remote-runtime/remote-runtime-client-error-classification'
+import { BOTS_DISABLED_CODE } from '#shared/bots-switch'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import type { BotLinkHostAnswers } from './use-bot-link-host-answers'
 import { connectionHostStatus, readHostStatusReply } from '../../query/host-status-query'
 import { readProbedHostStatus } from '../../transport/connection/host-status-probe-operations'
@@ -15,14 +15,14 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { liveAlternate, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import { isRelayRedeemRefusal } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { isRelayRedeemRefusal } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { waitForRpcClientReconnected } from '../../transport/rpc/rpc-client-reconnect-wait'
 import { botListEpoch, botRelayFeed, readHostBots, relayInstall } from '../core/host-bots-read'
 import {
   resolveBotLink,
   type BotLinkResolution,
   type AccessRequestRedeemOutcome
-} from '../../../../src/shared/bots/links/bot-link-resolution'
+} from '#shared/bots/links/bot-link-resolution'
 
 // Navigation has no delivery acknowledgement. Keep the receipt until expiry, never the token.
 const pending = new Map<string, { botId: string; runtime: string; expires: number }>()

@@ -36,7 +36,7 @@ type PaneHookOwner = {
 }
 type UnprovenMailHookOwner = { owner: PaneHookOwner; detached: boolean; outputSequence: number }
 
-export type MailForegroundHost = {
+type MailForegroundHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getPtyController(): RuntimePtyController | null
   getOutputSequence(ptyId: string): number
@@ -49,7 +49,7 @@ export type MailForegroundHost = {
 }
 
 /** What the agent hooks last reported for a pane. */
-export type MailHookReads = {
+type MailHookReads = {
   checkPresence(paneKey: string): Promise<'live' | 'unverifiable' | 'exited' | null> | undefined
   observed(paneKey: string): ObservedAgentStatusPaneIdentity
   paneIdentity(paneKey: string): PaneAgentIdentity | null

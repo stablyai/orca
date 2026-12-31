@@ -19,7 +19,7 @@ import {
 import { useRowScrollWatch } from './use-row-scroll-watch'
 
 /** From the pointer reaching a row to its card opening; moving within the row doesn't restart it. */
-export const HOVER_CARD_OPEN_DELAY_MS = 600
+const HOVER_CARD_OPEN_DELAY_MS = 600
 /** To cross from an open card back to its row. */
 export const HOVER_CARD_CLOSE_GRACE_MS = 100
 // The progress line waits this long so crossing rows doesn't flash it.

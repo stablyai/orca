@@ -1,8 +1,8 @@
 import {
   SharedBotPhoneRequest,
   type SharedBotPhoneRequest as ShareRequest
-} from '../../../../src/shared/bots/sharing/bot-share-phone'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
+} from '#shared/bots/sharing/bot-share-phone'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { readPageComputers } from '../../mobile-web-shell/bridge/app-page/page-computers'
 import type { BridgeRpcClient } from '../../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import {

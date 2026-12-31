@@ -1,12 +1,9 @@
-import { pickCheckedSetupApproval } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  GitHubPrStartPoint,
-  GitLabMrStartPoint
-} from '../../../../../../shared/worktree/types'
-import type { WorkspaceSource } from '../../../../../../shared/workspace/creation/workspace-source'
-import type { SetupDecision } from '../../../../../../shared/worktree/create-types'
+import { pickCheckedSetupApproval } from '#shared/worktree/creation/approved-setup-hashes'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitHubPrStartPoint, GitLabMrStartPoint } from '#shared/worktree/types'
+import type { WorkspaceSource } from '#shared/workspace/creation/workspace-source'
+import type { SetupDecision } from '#shared/worktree/create-types'
 import type { AppState } from '@/store/types'
 import { gitLabIssueNumber } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
 import type { LaunchableWorkItem } from '@/lib/workspace/creation/work-item/launch-work-item-direct-types'

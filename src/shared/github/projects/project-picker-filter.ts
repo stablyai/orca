@@ -6,9 +6,9 @@ import {
 } from '../../quick-open/quick-open-path-search'
 import { githubProjectIdentityKey, type GitHubProjectIdentity } from './project-identity'
 
-export const GITHUB_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const GITHUB_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
-export function isGitHubProjectPickerQueryTooLarge(
+function isGitHubProjectPickerQueryTooLarge(
   query: string,
   maxBytes = GITHUB_PROJECT_PICKER_QUERY_MAX_BYTES
 ): boolean {

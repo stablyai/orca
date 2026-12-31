@@ -1,17 +1,17 @@
 import { useAppStore } from '@/store'
 import { StrictDescendantPathIndex } from '@/lib/workspace/paths/strict-descendant-path-index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
-import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
 import { isConfirmedWorktree, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
@@ -136,7 +136,13 @@ function planDeleteOrder(
 
 export async function runWorktreeDeletesInParallel(
   targets: readonly WorktreeDeleteTarget[],
-  options: WorktreeDeleteWithToastOptions = {},
+  {
+    mayForce,
+    ...options
+  }: WorktreeDeleteWithToastOptions & {
+    /** Narrows `force` to the targets whose changes the user confirmed. */
+    mayForce?: (target: WorktreeDeleteTarget) => boolean
+  } = {},
   /** Delete with Descendants: each child's lineage parent, which must wait for the child and stay if it stays. */
   lineageParentIdentityByIdentity?: ReadonlyMap<HostScopedWorktreeKey, HostScopedWorktreeKey>
 ): Promise<WorktreeRemovalTarget[]> {
@@ -250,8 +256,10 @@ export async function runWorktreeDeletesInParallel(
           target.displayName,
           {
             ...options,
-            // A normal confirmation never waives fresh dirty checks for a multi-repo task.
-            ...(currentTarget.taskFolderRoot ? { force: false } : {}),
+            // A normal confirmation never waives fresh dirty checks for a multi-repo task, or for changes it did not show.
+            ...(currentTarget.taskFolderRoot || mayForce?.(target) === false
+              ? { force: false }
+              : {}),
             suppressPreservedBranchToast: aggregatePreservedBranches,
             ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
             onPreservedBranch

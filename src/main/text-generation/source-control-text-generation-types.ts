@@ -1,15 +1,15 @@
-import type { GenerationArgument } from '../../shared/source-control/ai/generation/generation-argument'
+import type { GenerationArgument } from '#shared/source-control/ai/generation/generation-argument'
 import type { ProviderChild } from '../provider-process/provider-child'
 import type { ChildProcess } from 'node:child_process'
 import type { EventEmitter } from 'node:events'
-import type { AgentSessionUnavailable } from '../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import type { AgentGenerationFailureOutput } from './failures/agent-failure-output'
 import type {
   CommitMessageAgentCapability,
   CommitMessageModelCapability
-} from '../../shared/source-control/ai/generation/commit-message-agent-spec'
-import type { CommitMessagePlan } from '../../shared/source-control/ai/generation/commit-message-plan'
-import type { TextGenerationFailureFields } from '../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
+import type { TextGenerationFailureFields } from '#shared/text-generation/text-generation-failure-copy'
 
 export type GenerateCommitMessageResult =
   | { success: true; message: string; agentLabel?: string }
@@ -80,7 +80,8 @@ export type InternalTextGenerationResult =
     } & TextGenerationFailureFields)
 
 export type GenerateBranchNameResult =
-  | { success: true; slug: string; rawOutput: string; agentLabel?: string }
+  /** `name` is a branch slug, or a display title when the context is `titleOnly`. */
+  | { success: true; name: string; rawOutput: string; agentLabel?: string }
   | ({
       success: false
       canceled?: boolean

@@ -12,7 +12,7 @@ import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/termi
 import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
 
-export type HeadlessTerminalLiveOutputHost = {
+type HeadlessTerminalLiveOutputHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getSpawnCommand(ptyId: string): string | undefined
   readStatusRow(ptyId: string, pty: RuntimePtyWorktreeRecord): AgentStatusIpcPayload | undefined

@@ -1,4 +1,4 @@
-import type { MobilePushFilter } from '../../../../src/shared/notifications/mobile-push-contract'
+import type { MobilePushFilter } from '#shared/notifications/mobile-push-contract'
 import { createStoredSetting } from '../../storage/create-stored-setting'
 
 export type NotificationDeliveryPreferences = {

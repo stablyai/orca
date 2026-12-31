@@ -1,4 +1,4 @@
-import { AntigravityAccountReorderParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import { AntigravityAccountReorderParams } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import { defineMethod } from '../../core'
 import { withAntigravityChatBackend } from './antigravity-chat-backend'

@@ -29,9 +29,9 @@ export type JournalPreviewKind = Exclude<
  * required identifiers alone pass the ceiling stays past it. Its revision is the whole item's, but
  * its body is not: read the item whole to compare, copy or save a body.
  */
-export type JournalPreviewItem = AgentJournalRenderItem
+type JournalPreviewItem = AgentJournalRenderItem
 
-export type JournalPreviewProjection = {
+type JournalPreviewProjection = {
   item: JournalPreviewItem
   /** UTF-8 length of `JSON.stringify(item)`. */
   bytes: number

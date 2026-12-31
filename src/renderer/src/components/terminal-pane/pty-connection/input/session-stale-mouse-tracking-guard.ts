@@ -1,5 +1,5 @@
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
-import { RESET_MOUSE_REPORTING } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
+import { RESET_MOUSE_REPORTING } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { createStaleMouseTrackingGuard } from './stale-mouse-tracking-guard'

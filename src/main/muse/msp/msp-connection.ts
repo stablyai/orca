@@ -32,16 +32,16 @@ import {
 const BASE_MAX_LINE_BYTES = 16 * 1024 * 1024
 const BASE_MAX_QUEUED_WRITE_BYTES = 8 * 1024 * 1024
 // Match Pi RPC framing: a turn carrying up to 64 MiB of raw images expands 4/3 in base64 plus JSON envelope.
-export const MSP_MAX_LINE_BYTES =
+const MSP_MAX_LINE_BYTES =
   BASE_MAX_LINE_BYTES +
   Math.ceil(AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES / 3) * 4 +
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT * 128 +
   1024
-export const MSP_MAX_QUEUED_WRITE_BYTES = BASE_MAX_QUEUED_WRITE_BYTES + MSP_MAX_LINE_BYTES
+const MSP_MAX_QUEUED_WRITE_BYTES = BASE_MAX_QUEUED_WRITE_BYTES + MSP_MAX_LINE_BYTES
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const MAX_PENDING_REQUESTS = 256
 
-export type MspRequestContext = {
+type MspRequestContext = {
   id: string | number
   signal: AbortSignal
 }
@@ -54,7 +54,7 @@ export type MspConnectionHandlers = {
   onExit?: (error: Error, info: { expected: boolean; exit: ProviderProcessExit }) => void
 }
 
-export type MspHandshakeOptions = {
+type MspHandshakeOptions = {
   clientName?: string
   clientVersion?: string
   experimentalApi?: boolean

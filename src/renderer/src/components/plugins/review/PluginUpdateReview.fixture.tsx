@@ -1,15 +1,12 @@
 import { XIcon } from 'lucide-react'
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
-import type { PluginUpdateAccessGrowth } from '../../../../../shared/plugins/approval/plugin-update-access-growth'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginUpdateAccessGrowth } from '#shared/plugins/approval/plugin-update-access-growth'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Button } from '../../ui/button'
 import { pluginListEntryFromInstalled } from '../list/plugin-list-entries'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import type { PluginUpdateReviewNotice } from '../../../../../shared/plugins/catalog/plugin-update-policy'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { PluginUpdateReviewNotice } from '#shared/plugins/catalog/plugin-update-policy'
 import { PluginUpdateReview } from './PluginUpdateReview'
 import { PluginUpdateReviewToast } from './PluginUpdateReviewToast'
 

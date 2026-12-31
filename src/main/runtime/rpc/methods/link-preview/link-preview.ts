@@ -1,5 +1,5 @@
 import { defineMethod } from '../../core'
-import { LinkPreviewGetParams } from '../../../../../shared/rpc-contract/link-preview/link-preview-params'
+import { LinkPreviewGetParams } from '#shared/rpc-contract/link-preview/link-preview-params'
 import { getLinkPreview, getLinkPreviewImage } from '../../../../link-preview/link-preview'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 

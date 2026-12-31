@@ -5,7 +5,7 @@
 import type {
   GlobalWindowsRuntimeDefault,
   LocalWindowsRuntimePreference
-} from '../../../../../../shared/execution-host/project-runtime-preference'
+} from '#shared/execution-host/project-runtime-preference'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

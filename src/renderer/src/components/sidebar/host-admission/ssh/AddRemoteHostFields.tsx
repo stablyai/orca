@@ -12,7 +12,7 @@ import {
   translateRemotePairingEndpointKind
 } from '@/lib/remote-pairing/remote-pairing-copy'
 import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
-import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import type { ParseHostAccessLinkResult } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import {
   applySshHostInput,
   shouldRevealPastedJumpHost
