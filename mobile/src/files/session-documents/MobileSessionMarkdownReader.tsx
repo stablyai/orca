@@ -97,7 +97,7 @@ export function MobileSessionMarkdownPane({
       orphanedDrafts={orphanedDrafts}
       onRefresh={() => void controller.documentReaders.readMarkdownTab(tab)}
       onChange={(content) => controller.markdownActions.updateMarkdownLocalContent(tab.id, content)}
-      onSave={() => void controller.markdownActions.saveMarkdownTab(tab)}
+      onSave={(overwrite) => void controller.markdownActions.saveMarkdownTab(tab, overwrite)}
       onCopy={(text) => void controller.markdownActions.copyMarkdownText(text)}
       onDiscard={() => controller.markdownActions.discardMarkdownLocalContent(tab)}
       onDiscardOffer={() => controller.tabApplication.forgetIndexedMarkdownDraft(tab.id)}
@@ -155,7 +155,7 @@ export function MarkdownReader({
   orphanedDrafts?: readonly OrphanedMarkdownDraft[]
   onRefresh: () => void
   onChange: (content: string) => void
-  onSave: () => void
+  onSave: (overwrite: boolean) => void
   onCopy: (text: string) => void
   onDiscard: () => void
   onDiscardOffer?: () => void
@@ -328,11 +328,14 @@ function noteBar(
   t: Translate,
   locale: SupportedUiLocale,
   colors: MobilePalette,
-  actions: { onSave: () => void; onDiscard: () => void; onRefresh: () => void }
+  actions: { onSave: (overwrite: boolean) => void; onDiscard: () => void; onRefresh: () => void }
 ): MobileMarkdownNoteBarProps | null {
   const status = markdownReaderStatusText(doc, t, locale)
   const reason = status
-    ? { text: status, color: doc.saveError ? colors.statusRed : undefined }
+    ? {
+        text: status,
+        color: doc.saveError ? colors.statusRed : doc.conflict ? colors.statusAmberText : undefined
+      }
     : undefined
   if (doc.isDirty || doc.saving) {
     return {
@@ -343,10 +346,12 @@ function noteBar(
         onPress: actions.onDiscard
       },
       primary: {
-        label: t('common.save', 'Save'),
+        label: doc.conflict
+          ? t('files.filePreviewScreen.overwrite', 'Overwrite')
+          : t('common.save', 'Save'),
         pending: doc.saving,
         disabled: !doc.editable,
-        onPress: actions.onSave
+        onPress: () => actions.onSave(doc.conflict === true)
       }
     }
   }
@@ -354,7 +359,7 @@ function noteBar(
     return null
   }
   // Only a desktop change has a next step here; read-only and truncated notes just say so.
-  return doc.stale
+  return doc.stale || doc.conflict
     ? {
         reason,
         primary: {
@@ -376,7 +381,7 @@ function offerBar(
   return {
     reason: {
       text: documentEditDraftOfferText(offer, t, intlLocale),
-      color: offer.baseMatches ? undefined : colors.statusAmber
+      color: offer.baseMatches ? undefined : colors.statusAmberText
     },
     quiet: { label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: actions.onDiscard },
     primary: offer.baseMatches
