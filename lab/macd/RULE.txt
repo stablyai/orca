@@ -476,6 +476,10 @@ WAIT    Asked for by the coordinator, written before the run. Is the wait seen i
           A regression if the 18:01 median is more than 2 s above the 17:01 median, or if only 18:01 gives "runtime_unavailable". A round that didn't move aside is UNANSWERED.
           Recorded only: the same from the launch (the first answer itself comes at different moments), when the old service gave up its address, when the new one started, and which
           helper commands the app ran meanwhile, looked at five times a second in both.
+          RESULT, run 53037372650, job 164228293580, macOS 15.8.3 x64: NOT a regression; 10 of 10 rounds moved aside, same shell. From the first answer until typing works: 17:01 9.0 12.2 12.6
+          12.8 9.3 s, median 12.2; 18:01 9.4 12.9 9.9 8.5 11.0 s, median 9.9. "runtime_unavailable" in every round of both, 22 25 28 25 23 and 26 23 23 24 20.
+          Cause, alike in both: the old service gives up its address, and only then the app checks the signature of the new version's copied helper (codesign --verify --strict), 7 to 9 s here.
+          v1.4.329 has the same code (move aside and check). Times are from a CI Mac; how long it takes on users' Macs is not measured.
           (A first draft of PANES 3 and CLEANUP, with v1.4.327 only, stood here beside this one by mistake; removed before any run.)
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one
