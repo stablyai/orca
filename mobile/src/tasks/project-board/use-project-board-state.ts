@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../../src/shared/github/projects/project-identity'
+import type { HostedItemState } from '../item-detail/mobile-tasks-item-mapping'
+import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectTable } from '../mobile-tasks-view-state-types'
 import {
   EMPTY_GITHUB_PROJECT_SETTINGS,
@@ -11,6 +13,7 @@ import type {
   GitHubProjectSummary,
   GitHubProjectViewSummary
 } from './github-project-reference'
+import { withProjectItemState } from './project-row-task'
 
 /** The board's project, view and table, and its pickers. Apart from `useProjectBoard`, as hydration sets it first. */
 export function useProjectBoardState(hostId: string) {
@@ -57,6 +60,12 @@ export function useProjectBoardState(hostId: string) {
     setPendingGitHubProjectViewSelection(null)
   }, [])
 
+  const setProjectItemState = useCallback(
+    (item: ActionableTaskItem, state: HostedItemState) =>
+      setGithubProjectTable((table) => table && withProjectItemState(table, item, state)),
+    []
+  )
+
   const [boardHostId, setBoardHostId] = useState(hostId)
   if (boardHostId !== hostId) {
     setBoardHostId(hostId)
@@ -85,6 +94,7 @@ export function useProjectBoardState(hostId: string) {
     setGithubProjectViews,
     githubProjectTable,
     setGithubProjectTable,
+    setProjectItemState,
     githubProjectError,
     setGithubProjectError,
     githubProjectPartialFailures,

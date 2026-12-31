@@ -23,6 +23,7 @@ import {
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
   mobileNativeChatOfflineSendScopes,
+  pauseMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
@@ -68,8 +69,9 @@ function reconcileSubmittedNotes(scope: string, draft: MobileNativeChatSavedDraf
 
 setMobileNativeChatDraftSource({
   move: moveMobileNativeChatTabDraft,
+  pause: pauseMobileNativeChatOfflineSends,
   held: () => [...mobileNativeChatDraftDestinationScopes(), ...mobileNativeChatOfflineSendScopes()],
-  saved: () => {
+  saved: (only) => {
     const saved = new Map<string, MobileNativeChatSavedDraft>()
     const inFlightByScope = readMobileNativeChatInFlightSendsByScope()
     const scopes = [
@@ -78,7 +80,7 @@ setMobileNativeChatDraftSource({
       ...inFlightByScope.keys(),
       ...mobileNativeChatOfflineSendScopes()
     ]
-    for (const scope of new Set(scopes)) {
+    for (const scope of new Set(only ?? scopes)) {
       const inFlight = inFlightByScope.get(scope) ?? []
       const inputs = readMobileNativeChatDraftInputs(scope)
       const current = userDraft(readMobileNativeChatDraft(scope, null))

@@ -172,7 +172,11 @@ export function useMobileStructuredSendWithOutcome(args: {
       const fenceless = hostSupport?.sendsWithoutFence === true
       const currentFence = stateRef.current.fence
       if (!client || !sessionId || !enabled || (currentFence === null && !fenceless)) {
-        onSendError(sendCopy.messageNotSentDisconnectedText())
+        // Connected with no fence, the chat itself is not loaded yet.
+        const connected = client?.getState() === 'connected'
+        onSendError(
+          connected ? sendCopy.messageNotSentText() : sendCopy.messageNotSentDisconnectedText()
+        )
         return 'rejected'
       }
       const explicitTarget = intent?.targetSelection ?? intent?.queued?.targetSelection
@@ -223,9 +227,11 @@ export function useMobileStructuredSendWithOutcome(args: {
           : null
       const pickedModeSkill =
         parsedInteraction !== null &&
-        pickedSkills?.some(
-          (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
-        ) === true
+        (intent?.skillOrigin?.toLowerCase() === parsedInteraction.token ||
+          // A rewound message brings back its skill files, not which one led it.
+          pickedSkills?.some(
+            (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
+          ) === true)
       const interactionModePrefix =
         parsedInteraction?.prompt &&
         !pickedModeSkill &&

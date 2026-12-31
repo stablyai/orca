@@ -110,6 +110,7 @@ export function MobileNativeChatComposerActionRow({
           onAttachFiles={structured?.onAttachFiles}
           structured={structured !== null}
           isAttaching={isAttaching}
+          field={{ focused, ref: fieldRef }}
           disabled={disabled || offline}
           menu={menu}
           plan={modes.plan}

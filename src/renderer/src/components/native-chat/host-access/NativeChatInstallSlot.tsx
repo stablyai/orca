@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { CollapsePresence } from '@/components/ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -12,8 +12,12 @@ import {
   useManagedRuntimeInstall,
   type ManagedRuntimeInstallObservation
 } from '@/runtime/hosts/installation/use-managed-runtime-install'
-import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
 import { NativeChatInstallStrip } from './NativeChatInstallStrip'
+import {
+  useNativeChatTerminalInstall,
+  type NativeChatTerminalInstall
+} from './use-native-chat-terminal-install'
 import {
   NativeChatSignInStrip,
   useAntigravityChatSignInStrip,
@@ -34,15 +38,36 @@ export type NativeChatInstallSlotState =
       state: ManagedRuntimeInstallState
       layout: ManagedRuntimeInstallLayout
     }
+  /** The agent's own installer, in a terminal on the chat's computer. */
+  | {
+      kind: 'terminalInstall'
+      agent: string
+      install: NativeChatTerminalInstall
+      layout: ManagedRuntimeInstallLayout
+    }
 
 export type NativeChatInstallSlotInstall = Extract<NativeChatInstallSlotState, { kind: 'install' }>
+export type NativeChatInstallSlotShown = Extract<
+  NativeChatInstallSlotState,
+  { kind: 'install' | 'terminalInstall' }
+>
+
+/** Install shows in the slot, whichever way this agent installs. */
+export function nativeChatInstallShown(
+  slot: NativeChatInstallSlotState
+): slot is NativeChatInstallSlotShown {
+  return slot.kind === 'install' || slot.kind === 'terminalInstall'
+}
 
 const NONE: NativeChatInstallSlotState = { kind: 'none' }
 const RESERVED: NativeChatInstallSlotState = { kind: 'reserved' }
 
 /** Reserve unknown readiness with an editable composer and held sends; missing runtimes show installation, while read failures leave it alone. */
 export function useNativeChatInstallSlot(
-  props: Pick<NativeChatStructuredViewProps, 'target' | 'agent' | 'isVisible' | 'sessionId'>,
+  props: Pick<
+    NativeChatStructuredViewProps,
+    'target' | 'agent' | 'isVisible' | 'sessionId' | 'groupId'
+  > & { worktreeId: string | null; startFoundNone: boolean },
   layout: ManagedRuntimeInstallLayout,
   sessionActive: boolean,
   /** The gate follows a pick for the next message, so its send can carry the switch. */
@@ -52,6 +77,8 @@ export function useNativeChatInstallSlot(
   agent: string
   agentLabel: string
   slot: NativeChatInstallSlotState
+  /** The host has the agent, so an older failure row's Install has done its work. */
+  agentFound: boolean
   signIn: NativeChatSignInStripState | null
   sendBlockedReason: string | null
   unavailableHint: string | undefined
@@ -63,7 +90,21 @@ export function useNativeChatInstallSlot(
   const installAgent = harnessSwitch?.pendingSwitch?.agent ?? props.agent
   const agentLabel = structuredAgentLabel(installAgent)
   const observation = useManagedRuntimeInstall(props.target, installAgent, props.isVisible)
-  const slot = nativeChatInstallSlotState(observation, layout)
+  const { agentFound, install: terminalInstall } = useNativeChatTerminalInstall({
+    target: props.target,
+    agent: installAgent,
+    agentLabel,
+    worktreeId: props.worktreeId,
+    groupId: props.groupId,
+    isVisible: props.isVisible,
+    startFoundNone: props.startFoundNone,
+    // The running session is the chat's own agent; it doesn't vouch for a picked one.
+    covered: observation.kind !== 'inactive' || (sessionActive && installAgent === props.agent),
+    layout
+  })
+  const slot: NativeChatInstallSlotState = terminalInstall
+    ? { kind: 'terminalInstall', agent: installAgent, install: terminalInstall, layout }
+    : nativeChatInstallSlotState(observation, layout)
   // The chat's own Antigravity keeps its auth chip and recovery rows while another agent is picked.
   const antigravity =
     (props.agent === 'antigravity' || installAgent === 'antigravity') && props.isVisible
@@ -77,11 +118,16 @@ export function useNativeChatInstallSlot(
   const unavailableHint =
     slot.kind === 'install'
       ? managedRuntimeInstallCard(slot.state, agentLabel, slot.layout, undefined, t).title
-      : undefined
+      : terminalInstall?.card.title
   return {
     agent: installAgent,
     agentLabel,
     slot,
+    agentFound:
+      agentFound ||
+      (observation.kind === 'active' &&
+        observation.snapshot.kind === 'known' &&
+        observation.snapshot.state.source !== null),
     signIn,
     sendBlockedReason: unavailableHint ?? installSlotSendBlockedReason(slot, agentLabel, t),
     unavailableHint:
@@ -132,7 +178,7 @@ function installSlotSendBlockedReason(
 }
 
 type ActiveInstallStrip =
-  | { kind: 'install'; slot: NativeChatInstallSlotInstall; agentLabel: string }
+  | { kind: 'install'; slot: NativeChatInstallSlotShown; agentLabel: string }
   | { kind: 'signIn'; state: NativeChatSignInStripState; agentLabel: string }
 
 /** Setup stays reachable whenever the empty pane is not showing the hero. */
@@ -146,13 +192,15 @@ export function NativeChatInstallSlot(props: {
   inCard?: boolean
 }): React.JSX.Element | null {
   const { slot, signIn, agentLabel } = props.install
-  const active: ActiveInstallStrip | null = props.inCard
-    ? null
-    : slot.kind === 'install' && slot.layout === 'strip'
-      ? { kind: 'install', slot, agentLabel }
-      : signIn
-        ? { kind: 'signIn', state: signIn, agentLabel }
-        : null
+  // A bot's setup card offers only the agents Orca downloads.
+  const active: ActiveInstallStrip | null =
+    props.inCard && slot.kind !== 'terminalInstall'
+      ? null
+      : nativeChatInstallShown(slot) && slot.layout === 'strip'
+        ? { kind: 'install', slot, agentLabel }
+        : signIn && !props.inCard
+          ? { kind: 'signIn', state: signIn, agentLabel }
+          : null
   const [strip, setStrip] = useState({ present: active !== null, animateArrival: false })
   if (active !== null && !strip.present) {
     setStrip({ present: true, animateArrival: true })

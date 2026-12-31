@@ -2,13 +2,13 @@ import { accountDistroKey } from '#shared/agent-accounts/runtime-selection'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   isSameUsageSlot,
   readingSlot
 } from '#shared/agent-usage/rate-limits/account-usage-observations'
-import { resolveLocalAccountRuntimeTarget } from '../../../../../shared/agent-accounts/local-account-runtime'
-import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
+import { resolveLocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
+import { claudeInactiveUsageId } from '#shared/agent-accounts/claude/claude-system-default-usage'
 import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'
 import { translate } from '@/i18n/i18n'
 import { getHostRuntimeLabel } from '../../../lib/provider-accounts/account-runtime-label'

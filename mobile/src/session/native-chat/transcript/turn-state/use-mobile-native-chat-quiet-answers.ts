@@ -2,12 +2,12 @@ import { useMemo } from 'react'
 import {
   isBackgroundTaskBlock,
   type NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatWorkRunMember } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
-import { nativeChatAutomationTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
-import { nativeChatQuietAnswers } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
-import { nativeChatUndrawnQuietAnswers } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
-import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+} from '#shared/native-chat/native-chat-types'
+import { nativeChatWorkRunMember } from '#shared/native-chat/transcript/folding/native-chat-work-run'
+import { nativeChatAutomationTurnKeys } from '#shared/native-chat/transcript/turns/native-chat-automation-turns'
+import { nativeChatQuietAnswers } from '#shared/native-chat/transcript/turns/native-chat-acting-turns'
+import { nativeChatUndrawnQuietAnswers } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
 import { useMobileNativeChatLatestTask } from '../tool-results/mobile-native-chat-launched-tasks'
 import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'

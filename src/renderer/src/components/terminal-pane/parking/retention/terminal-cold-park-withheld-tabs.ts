@@ -1,12 +1,12 @@
 /** Keep panes mounted when watchers cannot cover them or flip damping pins them; return pin expiry because settled damping removes the other wakeups. */
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   getParkVerdictUnparkPinUntilMs,
   type ParkVerdictFlipRecord
 } from '../verdict/terminal-park-verdict-flip-telemetry'
 import { canWatcherCoverParkedTerminalTab } from '../output-watchers/parked-terminal-tab-coverage'
 
-export type WithheldTerminalTabParking = {
+type WithheldTerminalTabParking = {
   parkedTabIds: Set<string>
   parkVerdictPinUntilMsByTabId: Map<string, number>
 }

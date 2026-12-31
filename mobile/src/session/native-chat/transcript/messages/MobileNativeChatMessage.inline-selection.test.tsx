@@ -13,13 +13,19 @@ vi.mock('react-native', () => ({
   ScrollView: 'ScrollView',
   StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',
+  useWindowDimensions: () => ({ width: 390, height: 844, scale: 2, fontScale: 1 }),
   View: 'View'
 }))
 vi.mock('react-native-reanimated', () => ({
-  default: { View: 'AnimatedView', ScrollView: 'AnimatedScrollView' },
+  default: {
+    View: 'AnimatedView',
+    ScrollView: 'AnimatedScrollView',
+    createAnimatedComponent: (component: unknown) => component
+  },
   useSharedValue: (v: number) => ({ value: v }),
   useAnimatedStyle: () => ({}),
   withTiming: (v: number) => v,
+  cubicBezier: () => ({}),
   Easing: { bezier: () => (t: number) => t },
   ReduceMotion: { Never: 'never' }
 }))
@@ -30,6 +36,22 @@ vi.mock('react-native-gesture-handler', () => ({
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
+}))
+vi.mock('expo-modules-core', () => ({
+  requireOptionalNativeModule: () => null
+}))
+vi.mock('expo-network', () => ({
+  getNetworkStateAsync: vi.fn(async () => ({ isConnected: true })),
+  addNetworkStateListener: vi.fn(() => ({ remove: vi.fn() }))
+}))
+vi.mock('expo-file-system', () => ({
+  File: class {},
+  Directory: class {},
+  Paths: { cache: '', document: '' }
+}))
+vi.mock('expo-notifications', () => ({
+  dismissNotificationAsync: vi.fn(async () => {}),
+  getPresentedNotificationsAsync: vi.fn(async () => [])
 }))
 vi.mock('expo-localization', () => ({
   getLocales: () => [{ languageCode: 'en', languageTag: 'en-US' }]

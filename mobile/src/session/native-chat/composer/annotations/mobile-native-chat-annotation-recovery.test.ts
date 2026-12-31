@@ -132,7 +132,7 @@ it('keeps a recovered private body out of legacy drafts and queues across anothe
   expect(restored.drafts.readMobileNativeChatDraftText(scope)).toBe(body)
   expect(restored.drafts.privateDraft(scope)).toBe(true)
   expect(restored.offline.readMobileNativeChatOfflineSends(scope)).toMatchObject([
-    { text: body, omitFromHistory: true, paused: 'closed' }
+    { text: body, omitFromHistory: true }
   ])
 })
 

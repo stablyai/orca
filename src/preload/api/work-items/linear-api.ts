@@ -1,13 +1,13 @@
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { LinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
-import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
-import type { LinearComment, LinearIssue } from '../../../shared/linear/issue-types'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { LinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
 import type {
   LinearCustomViewModel,
   LinearCustomViewSummary,
   LinearProjectDetail,
   LinearProjectSummary
-} from '../../../shared/linear/project-types'
+} from '#shared/linear/project-types'
 import type {
   LinearCollectionResult,
   LinearConnectionStatus,
@@ -17,7 +17,7 @@ import type {
   LinearViewer,
   LinearWorkflowState,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
+} from '#shared/linear/workspace-types'
 
 export type LinearLinkedIssueUpdated = Extract<
   RuntimeClientEvent,

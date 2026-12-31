@@ -9,9 +9,9 @@ import {
   BOT_GITHUB_OFF,
   GITHUB_BOT_MENTION,
   type ConnectorGitHubInstallation
-} from '../../../../src/shared/connector-bot-github-contract'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
-import { joinSentences } from '../../../../src/shared/text/sentence-joining'
+} from '#shared/connector-bot-github-contract'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -300,8 +300,12 @@ export function MobileBotGitHubSetup(props: {
         subtitle={t('bots.setup.for', 'for {{name}}', { name: bot.name })}
         leading={
           step === 'waiting'
-            ? { label: t('bots.connect.cancel', 'Cancel'), onPress: cancel }
-            : { label: t('bots.github.setup.close', 'Close'), onPress: props.onClose }
+            ? { label: t('bots.connect.cancel', 'Cancel'), symbol: 'close', onPress: cancel }
+            : {
+                label: t('bots.github.setup.close', 'Close'),
+                symbol: 'close',
+                onPress: props.onClose
+              }
         }
         trailing={
           step === 'turn-on'
@@ -309,6 +313,7 @@ export function MobileBotGitHubSetup(props: {
                 label: bot.github
                   ? t('bots.github.setup.finish', 'Done')
                   : t('bots.connect.turnOnShort', 'Turn on'),
+                symbol: bot.github ? 'check' : undefined,
                 busy: saving,
                 disabled: !props.online,
                 onPress: () => void turnOn()

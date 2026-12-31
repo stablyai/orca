@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 
-export type LocalBrowserWebRtcPolicy = 'default' | 'disable_non_proxied_udp'
+type LocalBrowserWebRtcPolicy = 'default' | 'disable_non_proxied_udp'
 
 export type TrackedGuestState = {
   appliedPolicy: LocalBrowserWebRtcPolicy | null
@@ -18,7 +18,7 @@ export type TrackedGuestState = {
   baselineCheckRequested: boolean
 }
 
-export type GuestProbeTarget = {
+type GuestProbeTarget = {
   mainUrl: string
   urls: string[]
 }
@@ -197,10 +197,7 @@ export function collectGuestProbeTarget(
   return { mainUrl, urls: [...urls] }
 }
 
-export type SessionProbeSnapshots = Map<
-  WebContents,
-  { target: GuestProbeTarget | null; guestGen: number }
->
+type SessionProbeSnapshots = Map<WebContents, { target: GuestProbeTarget | null; guestGen: number }>
 
 export function collectSessionProbeSnapshots(
   guests: Map<WebContents, TrackedGuestState>,
@@ -257,7 +254,7 @@ export function applySessionProbeSnapshots(
   }
 }
 
-export function applyGuestWebRtcPolicy(
+function applyGuestWebRtcPolicy(
   guest: WebContents,
   state: TrackedGuestState,
   policy: LocalBrowserWebRtcPolicy

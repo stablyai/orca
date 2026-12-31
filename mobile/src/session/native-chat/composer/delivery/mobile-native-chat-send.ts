@@ -52,6 +52,8 @@ export type MobileNativeChatSendIntent = {
   goal?: true
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true
+  /** The skill picked to lead the text, which may share a mode command's name. */
+  skillOrigin?: string | null
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */
   usageLimitContinuationOfTurnItemId?: string
   /** A structured send's journal id, minted by the caller so it can be saved before the send leaves. */
@@ -61,6 +63,10 @@ export type MobileNativeChatSendIntent = {
   onHandBack?: () => void
   /** Reports the transport's real send outcome so callers can distinguish accepted/queued from unknown/rejected. */
   onOutcome?: (outcome: MobileNativeChatSendOutcome) => void
+  /** Runs when the offline queue takes the message instead of sending it. */
+  onQueued?: () => void
+  /** A terminal chat's images, pasted into the agent's prompt ahead of the text; false when they didn't go in. */
+  pasteImages?: () => Promise<boolean>
   /** Runs when a goal is refused because the agent's own config turns goals off. */
   onGoalsDisabled?: () => void
   /** The chips this send carries, saved with it so a kill mid-send can return them. */
@@ -77,18 +83,21 @@ export type MobileNativeChatSendIntent = {
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Sent by the offline queue's drain, so a send cut off by a restart goes back to that queue. */
   fromOfflineQueue?: true
-  /** A message the phone queued offline: it carries its own inputs and the send never touches the composer. */
-  // Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
-  queued?: {
-    id: string
-    omitFromHistory?: boolean
-    sessionId?: string
-    images: readonly PendingNativeChatImage[]
-    files: readonly PendingNativeChatFile[]
-    skills: readonly AgentJournalSkillRef[]
-    skillOrigin: string | null
-    targetSelection?: StructuredAgentSessionTargetSelection
-  }
+  /** A message the phone queued offline, or one sent again: it carries its own inputs and the send never touches the composer. */
+  queued?: MobileNativeChatOwnInputs
+}
+
+// Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
+export type MobileNativeChatOwnInputs = {
+  id: string
+  omitFromHistory?: boolean
+  sessionId?: string
+  images: readonly PendingNativeChatImage[]
+  files: readonly PendingNativeChatFile[]
+  skills: readonly AgentJournalSkillRef[]
+  skillOrigin: string | null
+  targetSelection?: StructuredAgentSessionTargetSelection
+  clientMessageId?: string
 }
 
 export type MobileNativeChatWriteOutcome = Exclude<MobileNativeChatSendOutcome, 'queued'>

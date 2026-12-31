@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeMap } from '../../../store/slices/worktrees/listing/use-worktree-catalog'
@@ -24,8 +24,8 @@ import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-wor
 import { folderWorkspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
-import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type { AppState } from '../../../store/types'
 
 /** Activation admits detected rows the sidebar hides; without a surface the active workspace renders blank. */

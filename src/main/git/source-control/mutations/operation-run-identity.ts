@@ -4,10 +4,10 @@ import * as path from 'node:path'
 import {
   OPERATION_RUN_CHANGED_ERROR,
   type GitConflictOperation
-} from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { resolveGitDir } from '../resolve-git-dir'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /**
  * The first rebase dir that exists. With `missingOnly`, only a dir that is missing lets the next
@@ -126,7 +126,7 @@ export async function readOperationRunIdentity(
 type MarkerStat = Pick<BigIntStats, 'ino' | 'birthtimeNs' | 'ctimeNs' | 'mtimeNs'>
 
 /** The identity of one marker file reading, or null when the reading is too weak to use. */
-export function markerIdentity(marker: string, info: MarkerStat): string | null {
+function markerIdentity(marker: string, info: MarkerStat): string | null {
   if (isWeakReading(info.birthtimeNs, info.mtimeNs, info.ctimeNs)) {
     return null
   }

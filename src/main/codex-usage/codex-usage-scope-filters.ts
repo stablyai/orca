@@ -1,7 +1,7 @@
 import type {
   CodexUsageRange,
   CodexUsageScope
-} from '../../shared/agent-usage/analytics/codex-usage-types'
+} from '#shared/agent-usage/analytics/codex-usage-types'
 import type { CodexUsagePersistedState } from './types'
 import {
   filterUsageDaily,

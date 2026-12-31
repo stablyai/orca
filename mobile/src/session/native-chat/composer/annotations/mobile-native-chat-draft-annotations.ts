@@ -223,17 +223,14 @@ export function unsentMobileNativeChatDraftAnnotations(
 }
 
 export function bindSendDraftRestore<
-  TOrigin extends { readonly draftDestination: MobileNativeChatDraftDestination }
+  TOrigin extends { readonly draftDestination: MobileNativeChatDraftDestination },
+  TReturned = { preserveConversationCommands?: boolean }
 >(
-  restore: (
-    origin: TOrigin,
-    text: string,
-    options?: { preserveConversationCommands?: boolean }
-  ) => void,
+  restore: (origin: TOrigin, text: string, returned: TReturned) => void,
   intent?: MobileNativeChatSendIntent
-): (origin: TOrigin, text: string, options?: { preserveConversationCommands?: boolean }) => void {
-  return (origin, text, options) => {
-    restore(origin, composerDraftTextForSend(text, intent), options)
+): (origin: TOrigin, text: string, returned: TReturned) => void {
+  return (origin, text, returned) => {
+    restore(origin, composerDraftTextForSend(text, intent), returned)
     restoreMobileNativeChatIntentAnnotations(origin.draftDestination, intent)
   }
 }

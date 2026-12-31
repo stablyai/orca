@@ -24,3 +24,15 @@ export function isAutomaticSwitchingOn(
   const provider = choices && switchProviderForAgent(agent)
   return !provider || choices?.[provider] !== false
 }
+
+export function normalizeSwitchingByProvider(
+  raw: AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']
+): NonNullable<AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']> {
+  const choices: NonNullable<AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']> = {}
+  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    if (raw?.[provider] === false) {
+      choices[provider] = false
+    }
+  }
+  return choices
+}

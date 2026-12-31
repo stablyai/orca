@@ -11,7 +11,7 @@ import { MobileNativeChatQuoteTab, quoteTabStylesSheet } from '../quotes/MobileN
 import { MobileNativeChatAnnotationsTab } from '../annotations/MobileNativeChatAnnotationsTab'
 import type { MobileNativeChatAnnotationSelection } from '../annotations/mobile-native-chat-annotations'
 import type { MobileNativeChatHiddenCharacters } from './use-mobile-native-chat-hidden-characters'
-import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 
 /** The composer's top-edge tabs about text added from outside: the selected-reply quote offer and
  *  what hidden characters left the draft. */

@@ -66,6 +66,18 @@ export function hasPrivateBody(draft: MobileNativeChatSavedDraft): boolean {
   return !!(
     draft.omitFromHistory ||
     draft.inFlight.some((send) => send.omitFromHistory) ||
-    draft.queued?.some((send) => send.omitFromHistory)
+    draft.queued?.some((send) => send.submittedNotes?.length || send.omitFromHistory)
   )
+}
+
+export function draftsNeedAnnotationLoad(drafts: Iterable<MobileNativeChatSavedDraft>): boolean {
+  for (const draft of drafts) {
+    if (
+      draft.inFlight.some((send) => send.omitFromHistory) ||
+      draft.queued?.some((send) => send.submittedNotes?.length)
+    ) {
+      return true
+    }
+  }
+  return false
 }

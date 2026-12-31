@@ -1,10 +1,7 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef } from 'react'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
-import type {
-  SearchFileResult,
-  SearchMatch
-} from '../../../../../../shared/file-search/code-search-types'
+import type { SearchFileResult, SearchMatch } from '#shared/file-search/code-search-types'
 import { cancelRevealFrame, openMatchResult } from '../content-search/search-match-open'
 import { appStoreActions } from '@/store/actions'
 

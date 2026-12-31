@@ -3,12 +3,12 @@ import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAgentMessageSender } from '@/lib/agent-session/open/open-agent-message-sender'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   foldedMailSenderLabel,
   type FoldedMailItem
-} from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
+} from '#shared/agent-session/view/messages/folded-mail-card'
 import { useAgentMessageSenderName } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderOpens } from '../agent-senders/native-chat-agent-message-sender-view'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'

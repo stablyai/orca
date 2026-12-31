@@ -1,4 +1,3 @@
-import 'react'
 import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 
 import { translate } from '@/i18n/i18n'

@@ -666,7 +666,7 @@ describe('targeted annotation recovery', () => {
       await restored.draftPersistence.flushMobileNativeChatDraftSave(scope)
       const restarted = await bootAndLoad(store, 'h', 'w')
       expect(restarted.offlineSends.readMobileNativeChatOfflineSends(scope)).toMatchObject([
-        { text: composed, targetSelection, paused: 'closed', omitFromHistory: true }
+        { text: composed, targetSelection, paused: 'failed', omitFromHistory: true }
       ])
       expect(readNotes(restarted, scope)).toEqual([newer])
       expect(restarted.draftStore.readMobileNativeChatDraftText(scope)).toBe('new draft')

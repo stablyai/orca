@@ -14,7 +14,7 @@ import {
 // Longer than a viewer's reply round trip over a slow link.
 const HOST_PANE_REVEAL_GRACE_MS = 2_000
 
-export type TerminalModelQueryAuthoritySettings = Pick<
+type TerminalModelQueryAuthoritySettings = Pick<
   GlobalSettings,
   'terminalMainSideEffectAuthority' | 'terminalHiddenDeliveryGate' | 'terminalModelQueryAuthority'
 >

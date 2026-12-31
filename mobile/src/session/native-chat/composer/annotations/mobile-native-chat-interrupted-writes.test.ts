@@ -173,9 +173,11 @@ it.each([main, annotations, legacyMain, legacyNotes])(
     const restored = await store.boot(useDevice)
     expect(restored.read()).toEqual([])
     const [queued] = restored.queue.readMobileNativeChatOfflineSends(scope)
-    expect(queued).toMatchObject({ text, paused: 'closed', omitFromHistory: true })
-    expect(restored.queue.beginMobileNativeChatOfflineSend(scope, queued.id, false)).toBeUndefined()
-    expect(restored.queue.beginMobileNativeChatOfflineSend(scope, queued.id, true)?.text).toBe(text)
+    expect(queued).toMatchObject({ text, omitFromHistory: true })
+    expect(queued?.paused).toBeUndefined()
+    expect(restored.queue.beginMobileNativeChatOfflineSend(scope, queued.id, false)?.text).toBe(
+      text
+    )
     store.refused.add(key)
     restored.queue.settleMobileNativeChatOfflineSend(scope, queued.id, true)
     await restored.flush()
@@ -317,9 +319,7 @@ it('retries a blocked transfer before retiring the original tray', async () => {
   expect(app.failed()).toBe(false)
   const after = await store.boot()
   expect(after.read()).toEqual([])
-  expect(after.queue.readMobileNativeChatOfflineSends(scope)).toMatchObject([
-    { text, paused: 'closed' }
-  ])
+  expect(after.queue.readMobileNativeChatOfflineSends(scope)).toMatchObject([{ text }])
 })
 
 it('keeps a newer edit when a previous revision is already queued on disk', async () => {
@@ -354,9 +354,7 @@ it.each(['queued', 'held'])(
       expect(after.read()).toEqual([note])
       expect(after.drafts.readMobileNativeChatDraftText(scope)).toBe('intro')
     } else {
-      expect(after.queue.readMobileNativeChatOfflineSends(scope)).toMatchObject([
-        { text, paused: 'closed' }
-      ])
+      expect(after.queue.readMobileNativeChatOfflineSends(scope)).toMatchObject([{ text }])
     }
   }
 )

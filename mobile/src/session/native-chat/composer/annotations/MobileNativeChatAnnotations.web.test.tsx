@@ -28,6 +28,9 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
     await import('../../../../test-support/in-memory-async-storage')
   return { default: createInMemoryAsyncStorage() }
 })
+vi.mock('expo-modules-core', () => ({
+  requireOptionalNativeModule: () => null
+}))
 vi.mock('expo-localization', () => ({
   getLocales: () => [{ languageCode: 'en', languageTag: 'en-US' }]
 }))
@@ -39,7 +42,8 @@ vi.mock('../../../../i18n/use-mobile-translation', () => ({
         : fallback
 }))
 vi.mock('../../../../platform/haptics/haptics', () => ({
-  triggerSelection: hapticsSelection
+  triggerSelection: hapticsSelection,
+  triggerStart: vi.fn()
 }))
 vi.mock('../../../../layout/side-safe-area', () => ({
   useWindowSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 })
@@ -75,10 +79,11 @@ vi.mock('react-native-reanimated', async () => {
   // @ts-expect-error TS7016: react-native-web ships no type declarations.
   const rnw = await import('react-native-web')
   return {
-    default: { View: rnw.View },
+    default: { View: rnw.View, createAnimatedComponent: (component: unknown) => component },
     useSharedValue: (v: number) => ({ value: v }),
     useAnimatedStyle: () => ({}),
     withTiming: (v: number) => v,
+    cubicBezier: () => ({}),
     Easing: { bezier: () => (t: number) => t },
     ReduceMotion: { Never: 'never' }
   }
@@ -87,6 +92,7 @@ vi.mock('lucide-react-native', () => {
   const icon = () => null
   return {
     ArrowUp: icon,
+    Check: icon,
     ChevronDown: icon,
     ChevronLeft: icon,
     ChevronUp: icon,

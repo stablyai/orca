@@ -1,4 +1,4 @@
-import { draftTabsFor, reopenedTabs } from '../drafts/mobile-native-chat-draft-tabs'
+import { draftConversationsFor, reopenedTabs } from '../drafts/mobile-native-chat-draft-tabs'
 import { sendIdentity } from '../delivery/mobile-native-chat-send-key'
 import {
   CHAT_ANNOTATIONS_STORAGE_PREFIX,
@@ -227,7 +227,7 @@ function tabOf(scope: string): { workspace: Workspace; tabId: string } | null {
 
 function restore(workspace: Workspace, value: unknown, merge = false): void {
   const tabs = parseSavedAnnotations(value)
-  const reopened = reopenedTabs(draftTabsFor(workspace.hostId, workspace.worktreeId), tabs)
+  const reopened = reopenedTabs(draftConversationsFor(workspace.hostId, workspace.worktreeId), tabs)
   for (const [tabId, saved] of tabs) {
     const target = reopened.get(tabId) ?? tabId
     const live = workspace.retainedTabs?.has(target) ?? true
@@ -243,7 +243,7 @@ function restore(workspace: Workspace, value: unknown, merge = false): void {
 
 function snapshot(workspace: Workspace): unknown {
   const tabs = new Map<string, MobileNativeChatSavedTabAnnotations>()
-  const { sessions } = draftTabsFor(workspace.hostId, workspace.worktreeId)
+  const { sessions } = draftConversationsFor(workspace.hostId, workspace.worktreeId)
   for (const [scope, saved] of source?.saved() ?? []) {
     const tab = tabOf(scope)
     if (tab?.workspace === workspace) {

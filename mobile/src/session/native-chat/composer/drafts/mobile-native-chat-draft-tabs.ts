@@ -1,30 +1,29 @@
 import {
   isStructuredAgentSessionHostTabId,
   structuredAgentSessionHostTabId
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
-
-export type ListedChat = { id: string; sessionId: string }
-export type DraftTabs = {
-  listedChats: readonly ListedChat[]
-  sessions: Map<string, string>
-}
+} from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import {
+  newDraftConversations,
+  reopenedTabs as reopenedDraftConversations,
+  type DraftConversations
+} from './mobile-native-chat-draft-conversations'
 
 // Either row can load first, and a chat with only annotations has no saved text row.
-const workspaces = new Map<string, DraftTabs>()
+const workspaces = new Map<string, DraftConversations>()
 
-export function draftTabsFor(hostId: string, worktreeId: string): DraftTabs {
+export function draftConversationsFor(hostId: string, worktreeId: string): DraftConversations {
   const key = JSON.stringify([hostId, worktreeId])
-  let tabs = workspaces.get(key)
-  if (!tabs) {
-    tabs = { listedChats: [], sessions: new Map() }
-    workspaces.set(key, tabs)
+  let conversations = workspaces.get(key)
+  if (!conversations) {
+    conversations = newDraftConversations()
+    workspaces.set(key, conversations)
   }
-  return tabs
+  return conversations
 }
 
 /** Unlisted tabs whose chat is listed under another id, with that id. */
 export function reopenedTabs(
-  { listedChats, sessions }: DraftTabs,
+  conversations: DraftConversations,
   saved?: ReadonlyMap<string, { sessionId?: string }>
 ): Map<string, string> {
   for (const [tabId, { sessionId }] of saved ?? []) {
@@ -34,18 +33,9 @@ export function reopenedTabs(
       (isStructuredAgentSessionHostTabId(tabId)
         ? tabId.slice(structuredAgentSessionHostTabId('').length)
         : undefined)
-    if (session && !sessions.has(tabId)) {
-      sessions.set(tabId, session)
+    if (session && !conversations.sessions.has(tabId)) {
+      conversations.sessions.set(tabId, session)
     }
   }
-  const listed = new Set(listedChats.map((chat) => chat.id))
-  const tabOfSession = new Map(listedChats.map((chat) => [chat.sessionId, chat.id]))
-  const reopened = new Map<string, string>()
-  for (const [tabId, sessionId] of sessions) {
-    const current = tabOfSession.get(sessionId)
-    if (current !== undefined && !listed.has(tabId)) {
-      reopened.set(tabId, current)
-    }
-  }
-  return reopened
+  return reopenedDraftConversations(conversations)
 }

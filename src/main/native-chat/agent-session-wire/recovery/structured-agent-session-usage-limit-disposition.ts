@@ -4,6 +4,9 @@ import type {
   SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
+  attemptIdentity,
+  matchesUsageLimitReply,
+  usageLimitReplyTurns,
   isEligibleSwitchChain,
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
@@ -12,7 +15,7 @@ import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cool
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
 /** Whether the connector requests a usage-limit cut owes still wait for its automatic continue. */
@@ -130,6 +133,8 @@ export function usageLimitCutContinuable(
     (selected || host.usageLimitAutoContinue?.isEnabled(record?.provider) === true) &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
+    // Imported turns have no local owner. Only a new limit here can restart a moved chat.
+    !(cut.fence === 0 && 'movedFrom' in record) &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
@@ -167,7 +172,7 @@ export function usageLimitCutDisposition(facts: {
   const { cut, attempt } = facts
   if (
     !cut ||
-    cut.turnItemId !== facts.turnItemId ||
+    !matchesUsageLimitReply(cut, facts.turnItemId) ||
     !facts.continuable ||
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
     cancelsCut(facts.cancel, cut) ||
@@ -184,14 +189,16 @@ export type UsageLimitContinueAttempt = {
   unconfirmed?: boolean
 }
 
-function isUsageLimitAttemptExhausted(
+export const canRetryUsageLimitAttempt = (attempt?: UsageLimitContinueAttempt) =>
+  !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
+
+export function isUsageLimitAttemptExhausted(
   cut: HostUsageLimitCut,
   attempt: UsageLimitContinueAttempt | undefined
 ): boolean {
   return (
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
-    (attempt?.identity === switchFreeIdentity(cut) &&
-      (attempt.count >= 5 || attempt.unconfirmed === true))
+    (attempt?.identity === attemptIdentity(cut) && !canRetryUsageLimitAttempt(attempt))
   )
 }
 
@@ -249,14 +256,18 @@ export function readUsageLimitCutDispositionForController(
   deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
-  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
-): Promise<UsageLimitCutDisposition> {
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  switching: (id: string, cut: HostUsageLimitCut) => boolean
+): Promise<{ disposition: UsageLimitCutDisposition; turnItemId: string }> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
+    if (active?.signedOut && matchesUsageLimitReply(active, turnItemId) && switching(id, active)) {
+      return { disposition: 'pending', turnItemId: active.turnItemId }
+    }
     const cut = active && !active.signedOut ? active : null
     const attempt = attempts.get(id)
-    return usageLimitCutDisposition({
+    const disposition = usageLimitCutDisposition({
       cut,
       turnItemId,
       continuable:
@@ -270,6 +281,7 @@ export function readUsageLimitCutDispositionForController(
       cancel: record?.usageLimitContinueCancel,
       attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
     })
+    return { disposition, turnItemId: cut ? usageLimitReplyTurns(cut).turnId : turnItemId }
   })
 }
 

@@ -123,7 +123,8 @@ export function parseArgs(
     }
     const hasNext = i + 1 < argv.length
     const next = argv[i + 1]
-    if (!hasNext || next.startsWith('--')) {
+    // Why: `-h` after a flag that takes a value is a help request, not the value.
+    if (!hasNext || next === '-h' || next.startsWith('--')) {
       flagEntries.push([flag, true])
       continue
     }

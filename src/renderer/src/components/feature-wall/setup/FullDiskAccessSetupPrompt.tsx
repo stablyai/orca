@@ -24,13 +24,11 @@ type FullDiskAccessButtonState = {
 
 const FULL_DISK_ACCESS_PERMISSION_ID: DeveloperPermissionId = 'full-disk-access'
 
-export function isFullDiskAccessSetupVisible(
-  status: DeveloperPermissionStatus | undefined
-): boolean {
+function isFullDiskAccessSetupVisible(status: DeveloperPermissionStatus | undefined): boolean {
   return status !== undefined && status !== 'unsupported' && !isFullDiskAccessReady(status)
 }
 
-export function isFullDiskAccessReady(status: DeveloperPermissionStatus | undefined): boolean {
+function isFullDiskAccessReady(status: DeveloperPermissionStatus | undefined): boolean {
   return status === 'granted' || status === 'ready'
 }
 
