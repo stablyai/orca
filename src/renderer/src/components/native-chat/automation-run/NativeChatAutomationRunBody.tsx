@@ -44,9 +44,16 @@ function CopyTextButton({ text, label }: { text: string; label: string }): React
   const copied = status === 'copied'
   return (
     <>
-      <button type="button" className={RUN_LINK_BUTTON} onClick={() => void copyText()}>
+      <button
+        type="button"
+        className={cn(RUN_LINK_BUTTON, 'relative')}
+        onClick={() => void copyText()}
+      >
         {label}
-        {copied && <Check className="size-3 text-status-success" aria-hidden />}
+        {copied && (
+          // Drawn in the gap after the link, so showing it moves nothing.
+          <Check className="absolute start-full ms-0.5 size-2.5 text-status-success" aria-hidden />
+        )}
       </button>
       <span role="status" className="sr-only">
         {copied && (
@@ -133,7 +140,8 @@ function RunActions({
     return null
   }
   return (
-    <div className="mt-2 flex flex-wrap gap-3.5">
+    // The end padding keeps a check after the last link inside the card.
+    <div className="mt-2 flex flex-wrap gap-3.5 pe-1">
       {openOn ? (
         <button
           type="button"
