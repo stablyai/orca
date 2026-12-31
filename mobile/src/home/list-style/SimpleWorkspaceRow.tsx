@@ -102,6 +102,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   unsavedName?: string
   /** The paired computer the row came from, handed back with each act: a kept row object can't be looked up. */
   computerId?: string
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  onPressIn?: (item: Worktree) => void
   onPress: (item: Worktree, computerId?: string) => void
   onLongPress?: (item: Worktree, computerId?: string) => void
   /** Home's swipe; it only asks. A computer's page swipes to `swipe` instead. */
@@ -259,6 +261,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               when ? (spokenBase ? `${spokenBase}, ${when}` : when) : spokenBase
             }
             disabled={props.isReadOnly}
+            onPressIn={() => props.onPressIn?.(item)}
             onPress={guardPress(() => props.onPress(item, computerId))}
             onLongPress={longPress}
             {...(onDelete && homeRowActions(name, longPress, deleteAction, t))}
