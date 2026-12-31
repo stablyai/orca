@@ -192,12 +192,13 @@ function signedAmounts(locale: string | undefined): RegExp | undefined {
     return undefined
   }
   // Space and apostrophe grouping has several spellings, so only ungrouped amounts are sure there.
-  const whole = /^[.,]$/.test(group) ? `(?:[1-9]\\d{0,2}(?:[${group}]\\d{3})+|\\d+)` : '\\d+'
-  const amount = `${whole}(?:[${decimal}]\\d+)?`
+  const grouped = /^[.,]$/.test(group) ? `[1-9]\\d{0,2}(?:[${group}]\\d{3})+` : undefined
+  const fraction = `[${decimal}]\\d+`
+  const amount = `(?:${grouped ? `${grouped}|` : ''}\\d+)(?:${fraction})?`
   // en_US is the one locale whose currency Google documents as `$`.
   const dollars = locale === 'en_US' ? `|-\\$${amount}` : ''
-  // A grouped `+49.301.234.567` is more likely a phone number, so it stays text.
-  const plus = `\\+(?:${amount}%|\\d+(?:[${decimal}]\\d+)?)`
+  // A grouped `+49.301.234.567` is more likely a phone number, so it stays text without a fraction.
+  const plus = `\\+(?:${amount}%|\\d+(?:${fraction})?${grouped ? `|${grouped}${fraction}` : ''})`
   return new RegExp(`^(?:-${amount}%?|${plus}${dollars})$`)
 }
 

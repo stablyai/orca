@@ -64,9 +64,7 @@ test('sends signed amounts as numbers only where the sheet locale reads them as 
     await appendedCells('en_US', ['-1,2,3', '-12,34', '-$', '-5%%', '-5%+1', '+1 (555) 010-0100'])
   ).toEqual(["'-1,2,3", "'-12,34", "'-$", "'-5%%", "'-5%+1", "'+1 (555) 010-0100"])
   expect(await appendedCells('en_US', ['-2024-01-02'])).toEqual(["'-2024-01-02"])
-  expect(await appendedCells('de_DE', ['+49.301.234.567', '+1.234,5%', '+15,5'])).toEqual([
-    "'+49.301.234.567",
-    '+1.234,5%',
-    '+15,5'
-  ])
+  expect(
+    await appendedCells('de_DE', ['+49.301.234.567', '+1.234,56', '+1.234,5%', '+15,5'])
+  ).toEqual(["'+49.301.234.567", '+1.234,56', '+1.234,5%', '+15,5'])
 })
