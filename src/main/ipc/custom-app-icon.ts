@@ -16,7 +16,7 @@ import {
 } from '../window/desktop-integration/custom-app-icon'
 
 export function registerCustomAppIconHandlers(
-  store: Store,
+  store: Pick<Store, 'getSettings'>,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('appIcon:importCustom', async (event): Promise<CustomAppIconImportResult | null> => {

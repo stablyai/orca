@@ -9,11 +9,11 @@ import type {
   GmailReadView,
   GmailSenderCheck,
   GmailSearchView
-} from '../../shared/google/google-read-types'
-import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { formatFileSize } from '../../shared/text/format-bytes'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '../../shared/tool-output-limits'
+} from '#shared/google/google-read-types'
+import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
+import { formatFileSize } from '#shared/text/format-bytes'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '#shared/tool-output-limits'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 

@@ -15,7 +15,7 @@ import { pruneMigrationUnsupportedEntries } from '../retirement/agent-status-mig
 import { liveResumeRecord } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 
-export type AgentStatusLiveFacts = {
+type AgentStatusLiveFacts = {
   existingSleepingRecord: SleepingAgentSessionRecord | undefined
   liveRecoveryRecord: SleepingAgentSessionRecord | null
   migrationUnsupported: ReturnType<typeof pruneMigrationUnsupportedEntries>
@@ -25,7 +25,7 @@ export type AgentStatusLiveFacts = {
   boundaryResolved: boolean
 }
 
-export type AgentStatusLiveFactsArgs = {
+type AgentStatusLiveFactsArgs = {
   state: AppState
   paneKey: string
   entry: AgentStatusEntry

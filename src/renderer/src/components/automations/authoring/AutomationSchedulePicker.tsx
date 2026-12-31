@@ -22,7 +22,7 @@ import { getUiWeekdayNames } from '@/i18n/weekday-names'
 const FIELD_CONTROL_CLASS = 'border-input bg-input/30 shadow-xs dark:bg-input/30'
 const AUTOMATION_WEEKDAY_VALUES = ['0', '1', '2', '3', '4', '5', '6'] as const
 
-export const AUTOMATION_SCHEDULE_PRESET_OPTIONS = [
+const AUTOMATION_SCHEDULE_PRESET_OPTIONS = [
   ['hourly', 'Hourly', 'auto.components.automations.AutomationSchedulePicker.55b2ef82a4'],
   ['daily', 'Daily', 'auto.components.automations.AutomationSchedulePicker.f0202f3a89'],
   ['weekdays', 'Weekdays', 'auto.components.automations.AutomationSchedulePicker.57e83307d0'],
@@ -30,7 +30,7 @@ export const AUTOMATION_SCHEDULE_PRESET_OPTIONS = [
   ['custom', 'Custom cron', 'auto.components.automations.AutomationSchedulePicker.ddba78647e']
 ] as const satisfies readonly (readonly [AutomationSchedulePreset, string, string])[]
 
-export function getAutomationSchedulePresetLabel(
+function getAutomationSchedulePresetLabel(
   [, fallbackLabel, labelKey]: readonly [AutomationSchedulePreset, string, string],
   t: Translate = translate
 ): string {
@@ -54,7 +54,7 @@ function buildCustomScheduleSeed(draft: AutomationDraft): string {
   })
 }
 
-export function getSchedulePresetDraft(
+function getSchedulePresetDraft(
   current: AutomationDraft,
   preset: AutomationSchedulePreset
 ): Pick<AutomationDraft, 'preset' | 'customSchedule' | 'scheduleWarning'> {

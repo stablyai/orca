@@ -25,7 +25,7 @@ function analysisRepoKey(entry: { repoId: string; executionHostId?: ExecutionHos
   return JSON.stringify([entry.executionHostId, entry.repoId])
 }
 
-export function isPersistableWorktreeRow(value: unknown): value is WorkspaceSpaceWorktree {
+function isPersistableWorktreeRow(value: unknown): value is WorkspaceSpaceWorktree {
   return (
     isPlainRecord(value) &&
     typeof value.worktreeId === 'string' &&

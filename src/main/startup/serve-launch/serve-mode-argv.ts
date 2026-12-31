@@ -63,7 +63,7 @@ function requestsHelp(argv: readonly string[]): boolean {
 }
 
 /** Find the first positional serve, excluding values. Detection must skip a superset of rewrite-consumed values or normalization can lose --serve (#12677). */
-export function findServeSubcommandIndex(argv: readonly string[]): number {
+function findServeSubcommandIndex(argv: readonly string[]): number {
   if (requestsHelp(argv)) {
     return -1
   }

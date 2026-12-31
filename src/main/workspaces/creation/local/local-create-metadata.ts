@@ -1,5 +1,5 @@
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { GitPushTarget, GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { GitPushTarget, GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { mergeWorktree } from '../../catalog/worktree-metadata-merge'
 import { buildCreatedWorktreeMeta } from '../worktree-create-meta'
@@ -20,7 +20,7 @@ import type { LocalCreateBase } from './local-create-base'
 import type { LocalWorktreeCreate } from './local-create-context'
 import type { LocalCreateName } from './local-create-name'
 
-export type LocalCreateSparseCheckout = { directories: string[]; presetId: string | undefined }
+type LocalCreateSparseCheckout = { directories: string[]; presetId: string | undefined }
 
 export function resolveLocalCreateSparseCheckout({
   args,

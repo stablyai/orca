@@ -1,6 +1,6 @@
 // This ancestor can stop every guest’s screencast; required retention fields make missing call-site updates fail typechecking.
 
-export type HiddenBrowserWorktreeSurfaceState = {
+type HiddenBrowserWorktreeSurfaceState = {
   shouldMeasureHiddenWorktree: boolean
   needsBrowserGuestPaint: boolean
 }
@@ -12,7 +12,7 @@ export function shouldKeepHiddenWorktreeSurfacePaintable({
   return shouldMeasureHiddenWorktree || needsBrowserGuestPaint
 }
 
-export type RetainedBrowserOverlayMountState = {
+type RetainedBrowserOverlayMountState = {
   isWorktreeVisible: boolean
   // Why: deferral is the budgeted path; without a budget every tab mounts anyway.
   hasDeferredBackgroundMounts: boolean

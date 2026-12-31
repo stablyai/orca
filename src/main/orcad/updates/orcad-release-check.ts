@@ -1,6 +1,7 @@
 import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '#shared/errors/error-message'
 import { normalizeTagToVersion } from '#shared/updater/release-channel'
+import { updateDelayDaysToMs } from '#shared/updater/update-delay'
 import type { UpdateStatus } from '#shared/updater/update-status-types'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type {
@@ -87,4 +88,45 @@ function isNewerPin(targetTag: string | undefined, currentVersion: string): bool
     isValidAppVersion(currentVersion) &&
     compareAppVersions(requested, currentVersion) > 0
   )
+}
+
+/**
+ * The newest release this server may move to by itself after `delayMs`. The team's rules answer first,
+ * with their forced and minimum versions; only when they hold a release back is an older one looked for.
+ */
+export async function answerNewestOrcadReleaseCheck(
+  delayMs: number,
+  answerCheck: (targetTag: string | undefined) => Promise<OrcadReleaseCheckAnswer>,
+  newestAged: (delayMs: number) => Promise<string | null | undefined>
+): Promise<OrcadReleaseCheckAnswer> {
+  const newest = delayMs === 0 ? await answerCheck(undefined) : null
+  if (newest && teamDelayMs(newest) === 0) {
+    return newest
+  }
+  const answerAged = async (ms: number): Promise<OrcadReleaseCheckAnswer> => {
+    const aged = await newestAged(ms)
+    if (typeof aged === 'string') {
+      return answerCheck(`v${aged}`)
+    }
+    return aged === null
+      ? (newest ?? { release: null, status: { state: 'not-available', userInitiated: true } })
+      : {
+          release: null,
+          status: {
+            state: 'error',
+            ...updaterCodedMessage('updateServerUnreachable'),
+            retryable: true
+          }
+        }
+  }
+  const answer = await answerAged(newest ? teamDelayMs(newest) : delayMs)
+  const held = teamDelayMs(answer)
+  // The team waits longer than this server's own setting.
+  return !newest && held > delayMs ? answerAged(held) : answer
+}
+
+function teamDelayMs({ status }: OrcadReleaseCheckAnswer): number {
+  return status.state === 'not-available'
+    ? updateDelayDaysToMs(status.delayedUpdate?.delayDays ?? 0)
+    : 0
 }

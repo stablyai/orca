@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-// Where sharing an agent failed, in closed enums only: no share, account or device ids, no names,
-// emails, URLs, error text or message content.
+// Where sharing an agent failed, in closed enums and the host's own method names only: no share, account
+// or device ids, no people's names, emails, URLs, error text or message content.
 
 /** An Orca Cloud answer that wasn't the one asked for. */
 export const AGENT_SHARE_CLOUD_REASONS = [
@@ -39,7 +39,7 @@ export const agentShareFailedSchema = lazyZodSchema(() =>
       'method_not_found',
       'path_not_found',
       'host_window'
-    ]),
+    ]).extend({ method: z.string().max(64).optional() }),
     // Owner: a held message delivered through Orca Cloud was refused.
     stage('held_delivery_refused', [
       'host_key_unavailable',

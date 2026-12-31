@@ -1,8 +1,8 @@
 import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
-import type { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import type { ClaimedAgentPtyOwnerRegistry } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import type { Session } from '../sessions/session'
 import type { SessionInfo } from '../protocol/daemon-session-info'
-import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
+import type { WslGuestRoot } from '#shared/shell/wsl/wsl-guest-root-marker'
 
 // Why a side table: only the listing reads it, and Session is at its max-lines cap.
 const spawnPaneKeys = new WeakMap<Session, string>()

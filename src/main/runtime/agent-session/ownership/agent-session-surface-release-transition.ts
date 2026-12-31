@@ -15,7 +15,7 @@ import {
 import { assertFence, withLease } from './agent-session-lease-transitions'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 
-export type AgentSessionRecordTransitionStore = Pick<AgentSessionRecordStore, 'updateRecord'>
+type AgentSessionRecordTransitionStore = Pick<AgentSessionRecordStore, 'updateRecord'>
 
 /** Only this host's owned lease is releasable; handoffs and free leases use other transitions. */
 export function isSurfaceReleasableAgentSessionRecord(record: AgentSessionRecord): boolean {
