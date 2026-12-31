@@ -23,6 +23,11 @@ import {
   canonicalTrustedFloatingTerminalCwd,
   normalizeFloatingWorkspaceTrustedCwds
 } from '../../restoring-sessions/floating-workspace-normalization'
+import {
+  isActualPlainObject,
+  isLoadedCommitMessageAiSettings,
+  isLoadedSourceControlAiSettings
+} from '#shared/settings/desktop-settings-value-checks'
 
 export type PreparedLoadedTerminalSettings = {
   defaults: PersistedState
@@ -90,29 +95,11 @@ export function prepareLoadedTerminalSettings(
   if (migratedTerminalTuiScrollSensitivity.needsSave) {
     markNeedsSave()
   }
-  const rawSourceControlAi = parsed.settings?.sourceControlAi
-  const rawSourceControlAiMissing = rawSourceControlAi === undefined
-  const rawSourceControlAiActionsMissing =
-    rawSourceControlAi !== undefined && rawSourceControlAi.actions === undefined
-  if (rawSourceControlAiMissing || rawSourceControlAiActionsMissing) {
-    markNeedsSave()
-  }
-  const legacyCommitMessageAi = parsed.settings?.commitMessageAi
-  const sourceBeforeNormalization = rawSourceControlAiMissing
-    ? sourceControlAiSettingsFromLegacy(legacyCommitMessageAi ?? defaults.settings.commitMessageAi)
-    : rawSourceControlAi
-  const sourceActions = {
-    ...sourceBeforeNormalization.launchActionDefaults,
-    ...sourceBeforeNormalization.actions
-  }
-  const actions = migrateActionPermissionArgs(sourceActions)
-  if (actions !== sourceActions) {
-    markNeedsSave()
-  }
-  const sourceWithActions = { ...sourceBeforeNormalization, actions }
-  const migratedSourceControlAi = rawSourceControlAiMissing
-    ? sourceWithActions
-    : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyCommitMessageAi)
+  const migratedSourceControlAi = resolveLoadedSourceControlAi(
+    parsed.settings,
+    defaults,
+    markNeedsSave
+  )
   migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((loaded) => {
     const worktreeBasePath = expandWorktreeBasePathHome(loaded)
     const repo =
@@ -219,4 +206,47 @@ export function prepareLoadedTerminalSettings(
     migratedFloatingTerminalTrustedCwds,
     osc52ClipboardNoticePending
   }
+}
+
+function resolveLoadedSourceControlAi(
+  settings: GlobalSettings | undefined,
+  defaults: PersistedState,
+  markNeedsSave: () => void
+): NonNullable<GlobalSettings['sourceControlAi']> {
+  const rawSourceControlAi: unknown = settings?.sourceControlAi
+  const validSourceControlAi = isLoadedSourceControlAiSettings(rawSourceControlAi)
+    ? rawSourceControlAi
+    : undefined
+  const rawSourceControlAiMissing = validSourceControlAi === undefined
+  const rawSourceControlAiActionsMissing =
+    validSourceControlAi !== undefined && validSourceControlAi.actions === undefined
+  if (rawSourceControlAiMissing || rawSourceControlAiActionsMissing) {
+    markNeedsSave()
+  }
+  const rawCommitMessageAi: unknown = settings?.commitMessageAi
+  const legacyCommitMessageAi = isLoadedCommitMessageAiSettings(rawCommitMessageAi)
+    ? rawCommitMessageAi
+    : undefined
+  if (rawCommitMessageAi !== undefined && legacyCommitMessageAi === undefined) {
+    markNeedsSave()
+  }
+  const sourceBeforeNormalization = rawSourceControlAiMissing
+    ? sourceControlAiSettingsFromLegacy(legacyCommitMessageAi ?? defaults.settings.commitMessageAi)
+    : validSourceControlAi
+  const sourceActions = {
+    ...(isActualPlainObject(sourceBeforeNormalization.launchActionDefaults)
+      ? sourceBeforeNormalization.launchActionDefaults
+      : {}),
+    ...(isActualPlainObject(sourceBeforeNormalization.actions)
+      ? sourceBeforeNormalization.actions
+      : {})
+  }
+  const actions = migrateActionPermissionArgs(sourceActions)
+  if (actions !== sourceActions) {
+    markNeedsSave()
+  }
+  const sourceWithActions = { ...sourceBeforeNormalization, actions }
+  return rawSourceControlAiMissing
+    ? sourceWithActions
+    : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyCommitMessageAi)
 }
