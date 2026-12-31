@@ -99,14 +99,13 @@ export type AgentJournalMessageItem = {
   completedAt?: number
 } & AgentJournalBotMessageFields
 
-/** A message on its way to the agent, never stored. `beside`: the same message with what Orca adds
- *  taken out of `blocks`, for an agent that takes that apart from the words. */
+/** A message on its way to the agent, never stored. `beside`: the same message with its worker mail
+ *  as one line each in `blocks`, for an agent that takes the mail apart from the words. `rule` is
+ *  Orca's own, not the workers'. */
 export type OutgoingAgentMessage = AgentJournalMessageItem & {
   beside?: {
     blocks: NativeChatBlock[]
-    soul?: string
-    notes?: string
-    mail?: { id: string; text: string }
+    mail: { id: string; text: string; rule: string }
   }
 }
 

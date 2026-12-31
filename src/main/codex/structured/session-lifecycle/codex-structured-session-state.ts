@@ -23,7 +23,6 @@ import {
   createCodexTurnOpenWaits,
   type CodexTurnOpenWaits
 } from '../turns/codex-structured-turn-open-wait'
-import type { CodexContextEntry } from '../turns/codex-turn-context-input'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
@@ -168,7 +167,6 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   auth?: CodexSessionAuthState
   /** CLI binary/version identity captured at launch for upgrade detection. */
   launchedCli?: CodexLaunchedCli
-  unreadMail?: ReadonlyMap<string, Record<string, CodexContextEntry>>
   /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
   backgroundCompactionApplied?: boolean
   connection: CodexAppServerConnection

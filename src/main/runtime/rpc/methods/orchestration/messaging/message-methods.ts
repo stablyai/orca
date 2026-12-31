@@ -28,11 +28,8 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: InboxParams,
-    access: {
-      kind: 'reads',
-      targets: { terminal: 'party', run: 'run', id: 'message' },
-      collection: true
-    },
+    // `id` is no target: a paired server's question is stored here too, and is read here.
+    access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
     handler: async (params, { runtime, signal }) => {
       const db = runtime.parts.orchestration.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".

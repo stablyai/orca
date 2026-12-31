@@ -113,12 +113,11 @@ export function withBotRulesUpdate(
   if (!send && rules.recorded === key) {
     return plan
   }
-  const withRules = (text?: string) =>
-    [send ? formatBotRulesUpdate(rules) : null, text].filter(Boolean).join('\n\n')
   return {
     ...plan,
-    text: withRules(plan?.text),
-    ...(plan?.apart ? { apart: { ...plan.apart, rest: withRules(plan.apart.rest) } } : {}),
+    text: [...(send ? [formatBotRulesUpdate(rules)] : []), ...(plan?.text ? [plan.text] : [])].join(
+      '\n\n'
+    ),
     instructionsKey: key,
     given: (receipt) => {
       plan?.given(receipt)

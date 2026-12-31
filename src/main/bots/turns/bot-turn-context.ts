@@ -192,18 +192,11 @@ export function createBotTurnContext(
     }
     const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
     const said = text.filter(Boolean)
-    const [soulNow, memoryNow, topicsNow] = home.updates
-    const joined = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join('\n\n')
     if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
       return withOrcaRules(sessionId, entry, held, null, id)
     }
     const plan: TurnPlan = {
       text: said.join('\n\n'),
-      apart: {
-        ...(soulNow ? { soul: soulNow } : {}),
-        notes: joined([memoryNow, lists?.text]),
-        rest: joined([rules, topicsNow, skillsNow?.text, work, unanswered?.text])
-      },
       ...(home.note ? { note: home.note } : {}),
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {

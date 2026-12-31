@@ -25,7 +25,7 @@ import {
   sendCarriesRideAlong,
   withRideAlong
 } from './structured-agent-session-automation-results'
-import { besideWords } from './structured-agent-session-beside-words'
+import { workerMailLine } from './structured-worker-mail-line'
 import {
   markReplacementCaughtUp,
   readReplacementCatchUp,
@@ -167,6 +167,8 @@ export function structuredAgentSessionRideAlong(
       catchUp = prepared
     },
     outgoing: (sent, handoff) => {
+      // A plan may only vouch for what the launch gave, with nothing to say.
+      const text = plan?.text || null
       const source =
         body.origin === 'automation-run'
           ? '[Orca sent this automation run. No person sent a new message.]'
@@ -181,30 +183,24 @@ export function structuredAgentSessionRideAlong(
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
-      const compose = (words: AgentJournalMessageItem, text = ''): AgentJournalMessageItem =>
-        !carried && text
-          ? // One context block ahead of the words: merging them would glue it on with a single `\n`.
-            {
-              ...words,
-              blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...words.blocks]
-            }
-          : prepend(
-              withRideAlong(words, [
-                ...(text ? [text] : []),
-                ...automationResultsRideAlong(results)
-              ]),
-              ahead
-            )
-      // A plan may only vouch for what the launch gave, with nothing to say.
-      const whole = compose(sent, plan?.text)
-      const apart =
-        ctx.record?.()?.provider === 'codex' ? besideWords(ctx.sessionId, sent, plan) : null
-      return apart
-        ? {
-            ...whole,
-            beside: { ...apart.beside, blocks: compose(apart.words, apart.text).blocks }
+      const compose = (words: AgentJournalMessageItem): AgentJournalMessageItem => {
+        if (!carried && text) {
+          // One context block ahead of the words: merging them would glue it on with a single `\n`.
+          return {
+            ...words,
+            blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...words.blocks]
           }
-        : whole
+        }
+        return prepend(
+          withRideAlong(words, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
+          ahead
+        )
+      }
+      const line = ctx.record?.()?.provider === 'codex' ? workerMailLine(ctx.sessionId, sent) : null
+      return {
+        ...compose(sent),
+        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {})
+      }
     },
     uncertain: async () => {
       const keys = plan?.uncertain?.()

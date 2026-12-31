@@ -6,7 +6,6 @@ import {
   codexMessageInputOptions,
   compileCodexMessageOptions
 } from '#shared/agent-session/options/codex-message-compiler'
-import { forgetCodexMail } from './codex-turn-context-input'
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -285,7 +284,6 @@ export async function dispatchCodexTurn(
     if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
       // Codex answered and declined, so no echo for this write can arrive.
       session.dispatchEchoes.disarm(input.clientMessageId)
-      forgetCodexMail(session, input.body)
       // Declined requests recorded no input; carried stopped messages remain owed.
       return {
         state: 'rejected',

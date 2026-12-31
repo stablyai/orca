@@ -8,6 +8,8 @@ import {
   handleOrchestrationRead
 } from '../../../../orchestration/db/reader-worker/orchestration-reader-entry'
 import type { OrchestrationReaderRequest } from '../../../../orchestration/db/reader-worker/orchestration-reader-protocol'
+import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
+import { routeRemoteOwnedCall } from '../../../../orchestration/federation/remote-owned/remote-owned-route'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 
 describe('orchestration.inbox --terminal names the Run and Dispatch mailboxes holding the mail', () => {
@@ -100,5 +102,38 @@ describe('orchestration.inbox --terminal names the Run and Dispatch mailboxes ho
     await expect(
       harness.call('orchestration.inbox', { id: 'msg_000000000000' }, ctx)
     ).resolves.toEqual({ messages: [], count: 0 })
+  })
+
+  it("reads a paired server's question by id here, with that server away", async () => {
+    const { db, ctx, activeRunId, runtime } = harness.setup(true, null, filename)
+    const link = openRemoteRunLink(db, activeRunId!, {
+      environmentId: 'env_box',
+      name: 'Box',
+      peerFingerprint: 'fp-host',
+      homePeerFingerprint: 'fp-home',
+      pairingRevision: 1
+    })
+    const { id } = db.messages.insertMessage({
+      from: 'term_remote',
+      to: `run:${activeRunId}`,
+      subject: 'Question',
+      body: 'Old or new bucket?',
+      type: 'question'
+    })
+    db.db
+      .prepare(
+        `INSERT INTO remote_owned_questions (message_id, conversation_id, run_id, environment_id, dispatch_id)
+         VALUES (?, ?, ?, 'env_box', 'ctx_remote')`
+      )
+      .run(id, link.conversation_id, activeRunId!)
+
+    const method = harness.findMethod('orchestration.inbox')
+    const request = { id: 'r', authToken: 't', method: method.name, params: { id } }
+    await expect(routeRemoteOwnedCall(runtime, method, request, { id }, ctx)).resolves.toEqual({
+      handled: false
+    })
+    await expect(harness.call(method.name, { id }, ctx)).resolves.toMatchObject({
+      messages: [{ id, body: 'Old or new bucket?' }]
+    })
   })
 })
