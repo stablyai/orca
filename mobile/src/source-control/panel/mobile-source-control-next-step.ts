@@ -212,7 +212,7 @@ function remoteButton(action: MobileSourceControlPrimaryAction): MobileNextStepB
   const icon: MobileNextStepIcon =
     action.kind === 'pull' ? 'pull' : action.kind === 'sync' ? 'sync' : 'push'
   return button({
-    id: action.kind,
+    id: action.requiresForceWithLease ? 'force_push' : action.kind,
     label: action.label,
     icon,
     disabled: action.disabled,
@@ -254,7 +254,7 @@ function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNe
   const method = resolveGitHubPRMergeMethods(pr.mergeMethodSettings ?? null).defaultMethod
   const merge = presentPrMerge(pr, method, t, provider)
   return button({
-    id: ready ? 'merge' : 'merge_blocked',
+    id: ready ? `merge:${method}` : 'merge_blocked',
     label: ready ? merge.label : t('sourceControl.nextStep.merge', 'Merge'),
     icon: 'merge',
     tone: 'merge',

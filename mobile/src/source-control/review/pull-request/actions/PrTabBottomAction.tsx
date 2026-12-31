@@ -185,7 +185,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   if (merge.enabled) {
     action = (
       <ActionButton
-        id="merge"
+        id={`merge:${defaultMethod}`}
         tone="merge"
         icon={GitMerge}
         label={merge.label}
@@ -216,7 +216,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   } else if (githubDecision && githubDecision.autoMergeAction !== null && merge.showAutoMerge) {
     action = (
       <ActionButton
-        id="mergeWhenReady"
+        id={`mergeWhenReady:${defaultMethod}`}
         tone="secondary"
         icon={GitMerge}
         label={t('pullRequest.tab.mergeWhenReady', 'Merge when ready')}
@@ -260,11 +260,12 @@ function ActionButton({
 }) {
   const styles = useThemedStyles(prTabStylesSheet)
   const colors = useMobileColors()
-  // Merge when ready takes the place of Ready for review.
+  // Merge when ready takes the place of Ready for review. Keyed too, so a key held on the one can't press the other.
   const press = usePressOnce(id)(onPress ?? noop)
   if (tone !== 'secondary') {
     return (
       <SheetPrimaryButton
+        key={id}
         tone={tone === 'merge' ? 'merge' : 'default'}
         icon={Icon}
         label={label}
@@ -276,6 +277,7 @@ function ActionButton({
   }
   return (
     <MobilePendingButton
+      key={id}
       label={label}
       icon={Icon ? <Icon size={17} color={colors.textPrimary} strokeWidth={2.2} /> : undefined}
       style={[styles.actionSecondary, grow && styles.actionGrow]}

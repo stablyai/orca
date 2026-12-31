@@ -168,6 +168,7 @@ export function MobileSourceControlNextStepBar({
               />
             ) : view.kind === 'button' ? (
               <BarButton
+                key={view.id}
                 label={view.label}
                 Icon={ICONS[view.icon]}
                 tone={view.tone}
