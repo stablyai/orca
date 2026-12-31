@@ -166,6 +166,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** When the chat last got a tab after having none; restarts quiet-chat close and keeps a finished
    *  task chat open. */
   reopenedAt?: number
+  /** True while a tabless background run still owes a durable tab after an accepted person engagement. */
+  tabPromotionPending?: true
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
@@ -320,34 +322,36 @@ export function isPersistedAgentSessionObservationRecord(
     return false
   }
   const record = value
-  if (!(
-    record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
-    isAgentSessionId(record.sessionId) &&
-    isAgentSessionExecutionLocation(record.location) &&
-    isStructuredAgentId(record.provider) &&
-    isAgentSessionAccountHome(record.accountHome) &&
-    isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
-    (record.launchDirectory === undefined ||
-      isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-    (record.options === undefined || isAgentSessionOptions(record.options)) &&
-    (record.permissionMode === undefined ||
-      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
-    isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
-    (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
-    (record.providerContextBoundary === undefined ||
-      isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
-    (record.conversationCommand === undefined ||
-      isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-    (record.movedFrom === undefined || isMovedFrom(record.movedFrom)) &&
-    hasValidOptionalConversationNamingFields(record) &&
-    (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
-    hasValidOptionalProviderSwitchFields(record) &&
-    !Object.hasOwn(record, 'launchEnv') &&
-    isPersistedAgentSessionObservationLease(record.lease) &&
-    record.lease.sessionId === record.sessionId &&
-    Number.isSafeInteger(record.createdAt) &&
-    Number.isSafeInteger(record.updatedAt)
-  )) {
+  if (
+    !(
+      record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+      isAgentSessionId(record.sessionId) &&
+      isAgentSessionExecutionLocation(record.location) &&
+      isStructuredAgentId(record.provider) &&
+      isAgentSessionAccountHome(record.accountHome) &&
+      isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
+      (record.launchDirectory === undefined ||
+        isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
+      (record.options === undefined || isAgentSessionOptions(record.options)) &&
+      (record.permissionMode === undefined ||
+        isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
+      isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
+      (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
+      (record.providerContextBoundary === undefined ||
+        isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
+      (record.conversationCommand === undefined ||
+        isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
+      (record.movedFrom === undefined || isMovedFrom(record.movedFrom)) &&
+      hasValidOptionalConversationNamingFields(record) &&
+      (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+      hasValidOptionalProviderSwitchFields(record) &&
+      !Object.hasOwn(record, 'launchEnv') &&
+      isPersistedAgentSessionObservationLease(record.lease) &&
+      record.lease.sessionId === record.sessionId &&
+      Number.isSafeInteger(record.createdAt) &&
+      Number.isSafeInteger(record.updatedAt)
+    )
+  ) {
     return false
   }
   // The row holds stored handles; validate the chain they decode to.

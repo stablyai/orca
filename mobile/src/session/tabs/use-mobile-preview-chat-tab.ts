@@ -23,11 +23,11 @@ export function useMobilePreviewChatTab(
   }, [hostId, worktreeId])
 
   const openPreviewChatTab = useCallback(
-    (tab: PreviewChatTab) => {
+    (tab: PreviewChatTab): PreviewChatTab => {
       const s = scopeRef.current
       const previousId = previewChatTabIdRef.current
       const existingHostTab = s.tabState.sessionTabsRef.current.find(
-        (candidate) =>
+        (candidate): candidate is PreviewChatTab =>
           candidate.type === 'agent-session' &&
           candidate.sessionId === tab.sessionId &&
           candidate.id !== previousId
@@ -35,7 +35,12 @@ export function useMobilePreviewChatTab(
       if (existingHostTab) {
         previewChatTabRef.current = null
         previewChatTabIdRef.current = null
-        return
+        const nextTabs = withoutPreviewChatTab(s.tabState.sessionTabsRef.current, previousId)
+        if (nextTabs.length !== s.tabState.sessionTabsRef.current.length) {
+          s.tabState.sessionTabsRef.current = nextTabs
+          s.tabState.setSessionTabs(nextTabs)
+        }
+        return existingHostTab
       }
       const preview: PreviewChatTab = { ...tab, isActive: false }
       previewChatTabRef.current = preview
@@ -44,6 +49,7 @@ export function useMobilePreviewChatTab(
       const nextTabs = [...base, preview]
       s.tabState.sessionTabsRef.current = nextTabs
       s.tabState.setSessionTabs(nextTabs)
+      return preview
     },
     [scopeRef]
   )

@@ -48,6 +48,23 @@ function writePromotionOpState(
   }
 }
 
+function markSessionPromoted(
+  runtime: RpcContext['runtime'],
+  sessionId: string,
+  opKey: string
+): void {
+  const ops = promotionOpsByRuntime.get(runtime)
+  if (ops) {
+    const prefix = `${sessionId}\0`
+    for (const [key, state] of ops) {
+      if (state === 'pending' && key.startsWith(prefix)) {
+        ops.set(key, 'promoted')
+      }
+    }
+  }
+  writePromotionOpState(runtime, opKey, 'promoted')
+}
+
 function isSessionTabAbsent(
   runtime: RpcContext['runtime'],
   host: Pick<StructuredAgentSessionHost, 'tabs'>,
@@ -67,6 +84,32 @@ function isSessionTabAbsent(
   )
 }
 
+function isOwnerDurableTabConfirmed(
+  runtime: RpcContext['runtime'],
+  host: Pick<StructuredAgentSessionHost, 'tabs'>,
+  record: AgentSessionConversationView
+): boolean {
+  return (
+    host.tabs.getSessionTabId(record.sessionId) !== null &&
+    host.tabs.isSessionTabVisible?.(record.sessionId) !== false &&
+    runtime.parts.chats.hasPublishedStructuredAgentSessionTab?.(
+      record.location.workspaceId,
+      record.sessionId
+    ) !== false
+  )
+}
+
+function needsTabForCaller(
+  runtime: RpcContext['runtime'],
+  host: Pick<StructuredAgentSessionHost, 'tabs'>,
+  record: AgentSessionConversationView,
+  person: ReturnType<typeof callerTabPerson>
+): boolean {
+  return person === 'owner'
+    ? !isOwnerDurableTabConfirmed(runtime, host, record)
+    : isSessionTabAbsent(runtime, host, record)
+}
+
 function isTablessBotBackgroundRun(
   runtime: RpcContext['runtime'],
   host: Pick<StructuredAgentSessionHost, 'tabs'>,
@@ -79,18 +122,34 @@ function isTablessBotBackgroundRun(
   return isSessionTabAbsent(runtime, host, record)
 }
 
-function isSessionTabPublished(
+function isBotBackgroundRunNeedingTab(
   runtime: RpcContext['runtime'],
   host: Pick<StructuredAgentSessionHost, 'tabs'>,
-  record: AgentSessionConversationView
+  record: AgentSessionConversationView,
+  person: ReturnType<typeof callerTabPerson>
 ): boolean {
-  return (
-    host.tabs.getSessionTabId(record.sessionId) !== null &&
-    runtime.parts.chats.hasPublishedStructuredAgentSessionTab?.(
-      record.location.workspaceId,
-      record.sessionId
-    ) !== false
-  )
+  const lookAround = runtime.parts.bots?.lookAround
+  if (!lookAround || !isBotBackgroundRun(lookAround, record)) {
+    return false
+  }
+  return needsTabForCaller(runtime, host, record, person)
+}
+
+async function persistTabPromotionPending(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  pending: boolean
+): Promise<void> {
+  try {
+    await host.deps.store.setTabPromotionPending?.(sessionId, pending)
+  } catch (error) {
+    host.deps.logger.warn('persisting background run tab promotion state failed', {
+      scope: 'background-run-tab-promote-pending',
+      sessionId,
+      pending,
+      error
+    })
+  }
 }
 
 /** Capture tabless background-run eligibility before commands such as `/clear` strip automatic names. */
@@ -103,7 +162,14 @@ export function captureTablessBackgroundRunPromotionEligibility(
     return false
   }
   const record = host.deps.store.getConversation(sessionId)
-  return record ? isTablessBotBackgroundRun(context.runtime, host, record) : false
+  if (!record) {
+    return false
+  }
+  const person = callerTabPerson(context.callerScope)
+  if (record.tabPromotionPending === true) {
+    return needsTabForCaller(context.runtime, host, record, person)
+  }
+  return isBotBackgroundRunNeedingTab(context.runtime, host, record, person)
 }
 
 /** Return a tabless preview reply when the owner previews a tabless bot background run on mobile. */
@@ -122,6 +188,7 @@ export async function tryRevealTablessBackgroundPreview(input: {
   if (
     !backgroundPreview ||
     person !== 'owner' ||
+    record.tabPromotionPending === true ||
     !ctx.runtime.parts.bots?.lookAround ||
     !isBotBackgroundRun(ctx.runtime.parts.bots.lookAround, record)
   ) {
@@ -129,7 +196,11 @@ export async function tryRevealTablessBackgroundPreview(input: {
   }
   await ctx.runtime.parts.chats.prepareStructuredAgentSessionStartupRestoration?.()
   check()
-  if (!isTablessBotBackgroundRun(ctx.runtime, host, record)) {
+  const current = host.deps.store.getConversation(record.sessionId) ?? record
+  if (
+    current.tabPromotionPending === true ||
+    !isTablessBotBackgroundRun(ctx.runtime, host, current)
+  ) {
     return null
   }
   for (const id of new Set([requestedSessionId, revealed.sessionId])) {
@@ -143,7 +214,7 @@ export async function tryRevealTablessBackgroundPreview(input: {
     agent,
     readable,
     tabless: true,
-    title: record.conversationName ?? defaultAgentChatLabel(agent)
+    title: current.conversationName ?? defaultAgentChatLabel(agent)
   }
 }
 
@@ -160,7 +231,7 @@ async function publishPromotedTabWithRetry(
   let lastError: unknown
   for (let attempt = 0; attempt < 2; attempt++) {
     const current = host.deps.store.getConversation(sessionId)
-    if (!current || isSessionTabPublished(context.runtime, host, current)) {
+    if (!current || !needsTabForCaller(context.runtime, host, current, person)) {
       return { published: true, personList: undefined }
     }
     let personList: string | undefined
@@ -175,7 +246,14 @@ async function publishPromotedTabWithRetry(
         },
         activate: false
       })
-      return { published: true, personList }
+      if (personList !== undefined) {
+        return { published: true, personList }
+      }
+      const after = host.deps.store.getConversation(sessionId)
+      if (!after || isOwnerDurableTabConfirmed(context.runtime, host, after)) {
+        return { published: true, personList: undefined }
+      }
+      lastError = new Error('Promoted chat tab durable visibility was not committed')
     } catch (error) {
       lastError = error
     }
@@ -192,24 +270,30 @@ function shouldPromoteBackgroundRun(input: {
   eligibleBeforeMutation: boolean
 }): boolean {
   const { context, host, record, opState, replayed, eligibleBeforeMutation } = input
+  const person = callerTabPerson(context.callerScope)
   if (replayed) {
     if (opState === 'promoted') {
       return false
     }
+    if (record.tabPromotionPending === true) {
+      return needsTabForCaller(context.runtime, host, record, person)
+    }
     if (
-      opState === undefined &&
-      (record.reopenedAt !== undefined ||
-        host.deps.store.isSessionExplicitlyClosed?.(record.sessionId) === true)
+      record.reopenedAt !== undefined ||
+      host.deps.store.isSessionExplicitlyClosed?.(record.sessionId) === true
     ) {
       return false
     }
     if (opState === 'pending') {
-      return isSessionTabAbsent(context.runtime, host, record)
+      return needsTabForCaller(context.runtime, host, record, person)
     }
   }
+  if (record.tabPromotionPending === true) {
+    return needsTabForCaller(context.runtime, host, record, person)
+  }
   return eligibleBeforeMutation
-    ? isSessionTabAbsent(context.runtime, host, record)
-    : isTablessBotBackgroundRun(context.runtime, host, record)
+    ? needsTabForCaller(context.runtime, host, record, person)
+    : isBotBackgroundRunNeedingTab(context.runtime, host, record, person)
 }
 
 /** Promote a tabless background run (Look around / Tidy-up) into a normal tab once a person engages in it. */
@@ -246,13 +330,20 @@ export async function promoteTablessBackgroundRunTab(input: {
   if (!record) {
     return { ok: true }
   }
-  if (!isSessionTabAbsent(context.runtime, host, record)) {
-    writePromotionOpState(context.runtime, opKey, 'promoted')
+  const person = callerTabPerson(context.callerScope)
+  if (!needsTabForCaller(context.runtime, host, record, person)) {
+    markSessionPromoted(context.runtime, sessionId, opKey)
+    if (person === 'owner' && record.tabPromotionPending === true) {
+      await persistTabPromotionPending(host, sessionId, false)
+    }
     return { ok: true }
   }
   const result = await publishPromotedTabWithRetry(context, host, sessionId)
   if (!result.published) {
     writePromotionOpState(context.runtime, opKey, 'pending')
+    if (person === 'owner') {
+      await persistTabPromotionPending(host, sessionId, true)
+    }
     host.deps.logger.warn('promoting background run chat tab failed', {
       scope: 'background-run-tab-promote',
       sessionId,
@@ -267,7 +358,13 @@ export async function promoteTablessBackgroundRunTab(input: {
       )
     }
   }
-  writePromotionOpState(context.runtime, opKey, 'promoted')
+  markSessionPromoted(context.runtime, sessionId, opKey)
+  if (
+    result.personList === undefined &&
+    host.deps.store.getConversation(sessionId)?.tabPromotionPending === true
+  ) {
+    await persistTabPromotionPending(host, sessionId, false)
+  }
   if (context.caller?.kind === 'paired-device') {
     try {
       await context.runtime.parts.tabEdits?.clientTabNavigation?.selectCreated(

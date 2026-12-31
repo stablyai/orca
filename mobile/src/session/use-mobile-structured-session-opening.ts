@@ -186,15 +186,18 @@ export function useMobileStructuredSessionOpening(
             result.target.sessionId,
             existing
           )
-          if (result.tab.tabless && tab.type === 'agent-session') {
-            scope.tabApplication?.openPreviewChatTab?.(tab)
-            scope.tabState.activeSessionTabIdRef.current = tab.id
-            scope.tabState.selectedSessionTabIdRef.current = tab.id
+          const openedTab =
+            result.tab.tabless && tab.type === 'agent-session'
+              ? (scope.tabApplication?.openPreviewChatTab?.(tab) ?? tab)
+              : tab
+          if (result.tab.tabless) {
+            scope.tabState.activeSessionTabIdRef.current = openedTab.id
+            scope.tabState.selectedSessionTabIdRef.current = openedTab.id
           }
-          if (tab.type === 'agent-session') {
-            options?.onOpened?.(tab)
+          if (openedTab.type === 'agent-session') {
+            options?.onOpened?.(openedTab)
           }
-          switchSessionTab(tab, { activate: false })
+          switchSessionTab(openedTab, { activate: false })
         }
       } else if (result.kind === 'room') {
         // The workspace router adds this route's server, so the room opens on the same computer.

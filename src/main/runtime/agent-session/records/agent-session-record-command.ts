@@ -117,6 +117,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
+  | { kind: 'tab-promotion-pending'; pending: boolean }
   | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
@@ -139,6 +140,20 @@ export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand>
   : C extends { kind: 'name-if-current' | 'sleep' }
     ? AgentSessionRecord | null
     : AgentSessionRecord
+
+function applyTabPromotionPending(
+  record: AgentSessionRecord,
+  pending: boolean
+): AgentSessionRecord {
+  if (pending) {
+    return record.tabPromotionPending === true ? record : { ...record, tabPromotionPending: true }
+  }
+  if (record.tabPromotionPending === undefined) {
+    return record
+  }
+  const { tabPromotionPending: _cleared, ...rest } = record
+  return rest
+}
 
 export function applyAgentSessionRecordCommand(
   record: AgentSessionRecord,
@@ -256,6 +271,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'skip-async-questions':
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
+      break
+    case 'tab-promotion-pending':
+      next = applyTabPromotionPending(record, command.pending)
       break
     case 'last-turn': {
       const { lastTurn: previous, ...rest } = record

@@ -215,6 +215,49 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
   }
 }
 
+function withoutTabPromotionPending(record: AgentSessionRecord): AgentSessionRecord {
+  const { tabPromotionPending: _cleared, ...rest } = record
+  return rest
+}
+
+function clearTabPromotionPending(state: AgentSessionStoreState, sessionId: string): void {
+  const record = state.records.get(sessionId)
+  if (record?.tabPromotionPending === true) {
+    state.records.set(sessionId, withoutTabPromotionPending(record))
+  }
+}
+
+function showSessionTabsAndClearPendingPromotion(
+  state: AgentSessionStoreState,
+  command: Extract<AgentSessionStoreCommand, { kind: 'tabs-show' }>
+): void {
+  showAgentSessionTabs(state, command.sessionIds, command.legacyTabIds)
+  for (const sessionId of command.sessionIds) {
+    clearTabPromotionPending(state, sessionId)
+  }
+}
+
+function updateRecordOnTabVisibility(
+  state: AgentSessionStoreState,
+  command: Extract<AgentSessionStoreCommand, { kind: 'tab-visibility' }>,
+  retired: string | null
+): void {
+  const record = state.records.get(command.sessionId)
+  if (!record) {
+    return
+  }
+  // Every reopen as a tab is recorded, even seconds after the last: finished-task close keeps a
+  // chat reopened after its newest item closed, and quiet-chat close restarts from it.
+  const reopened = command.visible && retired === null && command.now !== undefined
+  const clearPending =
+    record.tabPromotionPending === true && (command.visible || command.background !== true)
+  if (!reopened && !clearPending) {
+    return
+  }
+  const base = clearPending ? withoutTabPromotionPending(record) : record
+  state.records.set(command.sessionId, reopened ? { ...base, reopenedAt: command.now } : base)
+}
+
 export function applyAgentSessionStoreCommand(
   state: AgentSessionStoreState,
   command: AgentSessionStoreCommand
@@ -274,7 +317,7 @@ export function applyAgentSessionStoreCommand(
       }
       return
     case 'tabs-show':
-      return showAgentSessionTabs(state, command.sessionIds, command.legacyTabIds)
+      return showSessionTabsAndClearPendingPromotion(state, command)
     case 'tab-visibility': {
       const retired =
         effectiveAgentSessionTabs(state, command.legacyTabIds).tabIdFor(command.sessionId) ?? null
@@ -286,14 +329,7 @@ export function applyAgentSessionStoreCommand(
         command.legacyTabIds,
         command.background === true
       )
-      // Every reopen as a tab is recorded, even seconds after the last: finished-task close keeps a
-      // chat reopened after its newest item closed, and quiet-chat close restarts from it.
-      if (command.visible && retired === null && command.now !== undefined) {
-        const record = state.records.get(command.sessionId)
-        if (record) {
-          state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
-        }
-      }
+      updateRecordOnTabVisibility(state, command, retired)
       return command.visible ? (state.sessionTabs?.tabIdFor(command.sessionId) ?? null) : retired
     }
     case 'tabs-background-backfill':

@@ -786,4 +786,168 @@ describe('preview lifecycle hooks and error delivery (#96700 review fixes)', () 
       error: "Orca couldn't confirm what happened. Check the chat."
     })
   })
+
+  it('selects the existing host tab when a snapshot publishes the session before tabless reveal settles', async () => {
+    const hostId = 'host-race-promoted'
+    const home = makeChatTab(`agent-session:${HOME_SESSION_ID}`, HOME_SESSION_ID, 'Home Chat', true)
+    const promoted = makeChatTab('agent-chat-tab-v1-promoted', LOOK_SESSION_ID, 'Look around')
+    let releaseReveal!: () => void
+    const revealGate = new Promise<void>((resolve) => {
+      releaseReveal = resolve
+    })
+    let revealStarted!: () => void
+    const revealEntered = new Promise<void>((resolve) => {
+      revealStarted = resolve
+    })
+    const client = createFakeRpcClient()
+    client.sendRequest = async (method) => {
+      if (method === 'status.get') {
+        return {
+          id: 'status',
+          ok: true,
+          result: {
+            capabilities: [AGENT_SESSION_REVEAL_BACKGROUND_PREVIEW_RUNTIME_CAPABILITY]
+          }
+        }
+      }
+      if (method === 'session.tabs.list') {
+        return {
+          id: 'tabs',
+          ok: true,
+          result: {
+            tabs: [
+              {
+                type: 'agent-session',
+                id: home.id,
+                sessionId: HOME_SESSION_ID,
+                agent: 'claude'
+              }
+            ]
+          }
+        }
+      }
+      if (method === 'orchestration.partyLocation') {
+        return {
+          id: 'loc',
+          ok: true,
+          result: {
+            location: { kind: 'chat', sessionId: LOOK_SESSION_ID, worktreeId: WORKTREE_ID }
+          }
+        }
+      }
+      if (method === 'agentSession.reveal') {
+        revealStarted()
+        await revealGate
+        return {
+          id: 'reveal',
+          ok: true,
+          result: {
+            ok: true,
+            sessionId: LOOK_SESSION_ID,
+            workspaceId: WORKTREE_ID,
+            agent: 'claude',
+            readable: true,
+            tabless: true,
+            title: 'Look around'
+          }
+        }
+      }
+      throw new Error(`unexpected method: ${method}`)
+    }
+
+    const switched: MobileSessionTab[] = []
+    const opened: { id: string; sessionId: string }[] = []
+    let openNative!: ReturnType<typeof useMobileStructuredSessionOpening>
+    let previewIdRef!: ReturnType<typeof useMobilePreviewChatTab>['previewChatTabIdRef']
+    let activeIdRefOut!: { current: string | null }
+    let selectedIdRefOut!: { current: string | null }
+    let tabsRefOut!: { current: MobileSessionTab[] }
+    let pushHostTabs!: (next: MobileSessionTab[]) => void
+
+    const Harness = (): null => {
+      const [tabs, setTabs] = useState<MobileSessionTab[]>([home])
+      const [activeId, setActiveId] = useState<string | null>(home.id)
+      const tabsRef = useRef(tabs)
+      const activeIdRef = useRef(activeId)
+      const selectedIdRef = useRef<string | null>(home.id)
+      const pendingSelectionRef = useRef(null)
+      const tabSwitchSeqRef = useRef(0)
+      useEffect(() => {
+        tabsRef.current = tabs
+        activeIdRef.current = activeId
+      })
+      const appScopeRef = useRef(
+        mountFixture<Parameters<typeof useMobilePreviewChatTab>[2]['current']>({
+          tabState: {
+            sessionTabsRef: tabsRef,
+            setSessionTabs: setTabs,
+            activeSessionTabIdRef: activeIdRef,
+            selectedSessionTabIdRef: selectedIdRef
+          },
+          selection: { pendingSelectionRef }
+        })
+      )
+      const previewHook = useMobilePreviewChatTab(hostId, WORKTREE_ID, appScopeRef)
+      const openingScope = mountFixture<Parameters<typeof useMobileStructuredSessionOpening>[0]>({
+        route: { hostId, worktreeId: WORKTREE_ID },
+        connection: { client, connState: 'connected' },
+        tabState: {
+          sessionTabsRef: tabsRef,
+          activeSessionTabIdRef: activeIdRef,
+          selectedSessionTabIdRef: selectedIdRef,
+          tabSwitchSeqRef
+        },
+        selection: { pendingSelectionRef },
+        feedback: { showToast: () => true },
+        tabSwitching: {
+          switchSessionTab: (tab: MobileSessionTab) => {
+            switched.push(tab)
+            activeIdRef.current = tab.id
+            setActiveId(tab.id)
+          }
+        },
+        tabApplication: previewHook
+      })
+      openNative = useMobileStructuredSessionOpening(openingScope)
+      previewIdRef = previewHook.previewChatTabIdRef
+      activeIdRefOut = activeIdRef
+      selectedIdRefOut = selectedIdRef
+      tabsRefOut = tabsRef
+      pushHostTabs = (next: MobileSessionTab[]) => {
+        tabsRef.current = next
+        setTabs(next)
+      }
+      return null
+    }
+
+    act(() => {
+      renderer = create(createElement(Harness))
+    })
+
+    const opening = openNative(
+      {
+        kind: 'history',
+        structuredSession: { sessionId: LOOK_SESSION_ID, workspaceId: WORKTREE_ID }
+      },
+      { onOpened: (chat) => opened.push(chat) }
+    )
+    await revealEntered
+    // Intervening host snapshot publishes the session under a real host tab id while reveal is pending.
+    act(() => {
+      pushHostTabs([home, promoted])
+    })
+    releaseReveal()
+    await act(async () => {
+      await opening
+    })
+
+    expect(previewIdRef.current).toBeNull()
+    expect(activeIdRefOut.current).toBe(promoted.id)
+    expect(selectedIdRefOut.current).toBe(promoted.id)
+    expect(switched.at(-1)?.id).toBe(promoted.id)
+    expect(opened).toEqual([
+      expect.objectContaining({ id: promoted.id, sessionId: LOOK_SESSION_ID })
+    ])
+    expect(tabsRefOut.current.map((t) => t.id)).toEqual([home.id, promoted.id])
+  })
 })

@@ -241,6 +241,9 @@ export class AgentSessionRecordStore {
   skipAsyncQuestions = (id: string, itemId: string) =>
     this.updateRecord(id, { kind: 'skip-async-questions', itemId })
 
+  setTabPromotionPending = (sessionId: string, pending: boolean) =>
+    this.updateRecord(sessionId, { kind: 'tab-promotion-pending', pending })
+
   /** The journal commit revealing a stopped cut co-writes its withdrawal; a saved one needs none. */
   usageLimitContinueCancelReceipt = (
     id: string,
