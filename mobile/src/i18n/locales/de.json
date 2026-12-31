@@ -108,6 +108,7 @@
     },
     "usage": {
       "percentLeft": "{{value}} % übrig",
+      "resetsIn": "Zurücksetzung in {{duration}}",
       "balance": "Guthaben",
       "balanceBreakdown": "Aufgeladen: {{toppedUp}} · Gewährt: {{granted}}",
       "currencyBalance": "Guthaben ({{currency}})",

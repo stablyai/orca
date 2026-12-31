@@ -36,6 +36,7 @@
     },
     "usage": {
       "percentLeft": "剩餘 {{value}}%",
+      "resetsIn": "{{duration}}後重設",
       "noBalanceReported": "未回報餘額",
       "insufficientBalance": "餘額不足，無法呼叫 API",
       "currencyBalance": "餘額（{{currency}}）",

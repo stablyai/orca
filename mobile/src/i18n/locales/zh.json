@@ -36,6 +36,7 @@
     },
     "usage": {
       "percentLeft": "剩余 {{value}}%",
+      "resetsIn": "{{duration}}后重置",
       "balance": "余额",
       "balanceBreakdown": "充值 {{toppedUp}} · 发放 {{granted}}",
       "currencyBalance": "余额（{{currency}}）",

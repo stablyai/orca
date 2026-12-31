@@ -108,6 +108,7 @@
     },
     "usage": {
       "percentLeft": "残り {{value}}%",
+      "resetsIn": "{{duration}}後にリセット",
       "balance": "残高",
       "balanceBreakdown": "チャージ分 {{toppedUp}} · 付与分 {{granted}}",
       "currencyBalance": "残高（{{currency}}）",

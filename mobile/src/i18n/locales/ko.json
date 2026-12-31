@@ -108,6 +108,7 @@
     },
     "usage": {
       "percentLeft": "{{value}}% 남음",
+      "resetsIn": "{{duration}} 후 초기화",
       "balance": "잔액",
       "balanceBreakdown": "충전액 {{toppedUp}} · 지급액 {{granted}}",
       "currencyBalance": "잔액 ({{currency}})",

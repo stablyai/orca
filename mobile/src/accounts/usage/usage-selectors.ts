@@ -1,5 +1,5 @@
 // Keep shapes aligned with shared types/rate-limit-types without pulling Electron-coupled desktop graph into mobile.
-import { formatResetCountdown } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { formatResetDuration } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
 import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 import {
@@ -13,6 +13,7 @@ import {
   type ProviderRateLimits,
   type RateLimitWindow
 } from '../accounts-snapshot'
+import type { Translate } from '../../i18n/mobile-i18n'
 
 export type ProviderKey = 'claude' | 'codex'
 
@@ -157,12 +158,28 @@ export function getUsageBarState(
   }
 }
 
-// Use desktop formatResetCountdown copy with injectable now; return null without a pending reset to retain bars-only UI.
-export function getWindowResetLabel(window: RateLimitWindow | null, now: number): string | null {
+function formatResetUnit(value: number, unit: 'minute' | 'hour' | 'day', t: Translate): string {
+  if (unit === 'minute') {
+    return t('home.stats.minutes', '{{minutes}}m', { minutes: value })
+  }
+  return unit === 'hour'
+    ? t('home.stats.hours', '{{hours}}h', { hours: value })
+    : t('home.stats.days', '{{days}}d', { days: value })
+}
+
+/** "Resets in 3h 54m" in the app's language; null without a pending reset, which keeps the bars-only UI. */
+export function getWindowResetLabel(
+  window: RateLimitWindow | null,
+  now: number,
+  t: Translate
+): string | null {
   if (window?.resetsAt == null || window.resetsAt <= now) {
     return null
   }
-  return formatResetCountdown(window.resetsAt - now)
+  const duration = formatResetDuration(window.resetsAt - now, (value, unit) =>
+    formatResetUnit(value, unit, t)
+  )
+  return t('accounts.usage.resetsIn', 'Resets in {{duration}}', { duration })
 }
 
 function isUnsupportedUsageNotice(limits: ProviderRateLimits): boolean {
