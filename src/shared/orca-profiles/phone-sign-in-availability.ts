@@ -9,7 +9,7 @@ import type { OrcaProfileAuthStatus } from './orca-profiles'
 export function phoneSignInEmail(auth: OrcaProfileAuthStatus | null): string | null {
   const available =
     auth?.state === 'connected' &&
-    auth.capabilities?.flags[ORCA_CLOUD_PHONE_SIGN_IN_FLAG] === true &&
+    auth.capabilities?.flags?.[ORCA_CLOUD_PHONE_SIGN_IN_FLAG] === true &&
     !isOrcaCloudTeamFeatureBlocked(auth, ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
-  return available ? (auth.cloud?.email ?? null) : null
+  return (available && auth.cloud?.email.trim()) || null
 }

@@ -16,8 +16,8 @@ import {
   getMobileViewsSearchEntry
 } from './mobile-settings-search'
 import { useTranslate } from '@/i18n/use-translate'
-import { phoneSignInEmail } from '#shared/orca-profiles/phone-sign-in-availability'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { usePhoneSignInEmail } from '../../mobile/use-phone-sign-in-email'
 import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotice'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
@@ -41,9 +41,8 @@ export function MobileSettingsPane({
       ? hostScope.target.environmentId
       : null
 
-  const accountEmail = useAppStoreKey('orcaProfileAuthStatus', phoneSignInEmail)
-  const signInEmail =
-    remoteEnvironmentId === null && !isPairedWebClientWindow() ? accountEmail : null
+  const accountEmail = usePhoneSignInEmail()
+  const signInEmail = remoteEnvironmentId === null ? accountEmail : null
 
   return (
     <div className="space-y-10">
@@ -62,7 +61,7 @@ export function MobileSettingsPane({
           className="py-3"
         >
           <div className="space-y-2 text-xs text-muted-foreground">
-            <p>
+            <p className="wrap-anywhere">
               {t(
                 'auto.components.settings.MobileSettingsPane.installIntro',
                 'Install Orca Mobile from the'

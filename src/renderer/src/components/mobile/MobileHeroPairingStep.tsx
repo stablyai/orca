@@ -19,8 +19,7 @@ import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile
 import { i18n, translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { phoneSignInEmail } from '#shared/orca-profiles/phone-sign-in-availability'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { usePhoneSignInEmail } from './use-phone-sign-in-email'
 
 /** Why: one full sentence per device kind so translators own word order and punctuation. */
 function pairDeviceHeading(t: Translate = translate): string {
@@ -145,8 +144,7 @@ export function MobileHeroPairingStep({
   const networkDisclosurePinned = selectedAddressIsCustom
   // A browser client has no interface list; the server it is paired to picks the address.
   const showNetworkRow = !isPairedWebClientWindow()
-  const accountEmail = useAppStoreKey('orcaProfileAuthStatus', phoneSignInEmail)
-  const signInEmail = isPairedWebClientWindow() ? null : accountEmail
+  const signInEmail = usePhoneSignInEmail()
   const emptyQrMessage =
     !pairLoading && pairQrDataUrl == null
       ? emptyPairingQrMessage(
@@ -222,7 +220,7 @@ export function MobileHeroPairingStep({
                 'Open Orca Mobile and sign in as <strong>{{email}}</strong>, or scan this code.'
               )}
               values={{ email: signInEmail }}
-              components={{ strong: <strong /> }}
+              components={{ strong: <strong className="wrap-anywhere" /> }}
             />
           ) : (
             t(
