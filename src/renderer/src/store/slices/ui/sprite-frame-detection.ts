@@ -1,7 +1,7 @@
 // Without manifest grids, split keyed transparent gutters into bands/frames for canvas animation.
 
 export type DetectedFrame = { x: number; y: number; w: number; h: number }
-export type DetectedSprite = { frames: DetectedFrame[] }
+type DetectedSprite = { frames: DetectedFrame[] }
 
 const ALPHA_EMPTY = 16
 const MIN_DIM = 8

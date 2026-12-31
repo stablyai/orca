@@ -1,15 +1,15 @@
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import {
   parseOpenCodeGoUsageApiPayload,
   type OpenCodeGoUsageWindows
 } from './opencode-go-status-parsing'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
-import type { UsageRateLimitFailureKind } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import type { UsageRateLimitFailureKind } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const OPENCODE_GO_USAGE_API_URL = 'https://opencode.ai/zen/go/v1/usage'
 const API_TIMEOUT_MS = 15_000
@@ -93,7 +93,7 @@ async function fetchUsageResponse(
 ): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await getMainHttpClient().fetch(OPENCODE_GO_USAGE_API_URL, {
+      return await getRateLimitHttpClient().fetch(OPENCODE_GO_USAGE_API_URL, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${apiKey}`,

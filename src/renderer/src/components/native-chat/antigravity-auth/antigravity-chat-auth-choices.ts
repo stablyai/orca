@@ -41,7 +41,7 @@ export function antigravityChatAuthAlternatives(
   return alternatives
 }
 
-export type AntigravityChatAuthMenuItem = {
+type AntigravityChatAuthMenuItem = {
   method: Method
   active: boolean
   /** The host has credentials this method would use. */

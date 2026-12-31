@@ -1,12 +1,12 @@
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { PLUGIN_LANGUAGE_PACK_MIN_COVERAGE } from '../../../../../shared/plugins/languages/plugin-language-pack-usability'
-import type { PluginContributionSummaryItem } from '../../../../../shared/plugins/contributions/plugin-contribution-summary'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-release'
+import { PLUGIN_LANGUAGE_PACK_MIN_COVERAGE } from '#shared/plugins/languages/plugin-language-pack-usability'
+import type { PluginContributionSummaryItem } from '#shared/plugins/contributions/plugin-contribution-summary'
 import {
   PLUGIN_CONTRIBUTION_POINT_POLICY,
   type PluginContributionPoint
-} from '../../../../../shared/plugins/contributions/plugin-contribution-points'
-import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
-import { pluginMcpServerListing } from '../../../../../shared/plugins/contributions/plugin-mcp-server-contribution'
+} from '#shared/plugins/contributions/plugin-contribution-points'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { pluginMcpServerListing } from '#shared/plugins/contributions/plugin-mcp-server-contribution'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { languageDisplayName } from '@/i18n/ui-intl-formatters'

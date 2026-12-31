@@ -8,7 +8,7 @@ import {
 
 type ScopeStore = Parameters<typeof snapshotProjectBoundBotMcpScopes>[1]
 
-export type ProjectBoundBotMcpScopesHost = {
+type ProjectBoundBotMcpScopesHost = {
   readonly bots: Pick<BotController, 'enabled' | 'list'>
   getStore(): ScopeStore
   notifyMcpServersChanged(): void

@@ -10,7 +10,7 @@ export type RunTarget = {
   from: string
   to: string
 }
-export type TargetPhase = 'queued' | 'running' | 'failed' | 'done'
+type TargetPhase = 'queued' | 'running' | 'failed' | 'done'
 
 /** One CLI on one host. */
 export function agentCliUpdateRowKey({

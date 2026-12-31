@@ -3,7 +3,7 @@ import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess
 } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-import { isFreshNonDoneAgentStatus } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
 import { createAgentCompletionCoordinator } from '../../agent-completion/agent-completion-coordinator'
 import { dispatchAgentHookTerminalLifecycle } from '../../agent-completion/agent-hook-terminal-lifecycle'
 import { subscribePaneAgentStatus } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
@@ -11,10 +11,10 @@ import {
   hookLaneOwnsAgentTurnEnds,
   hookLaneTitleTurnEndEvidence
 } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-turn-end-ownership'
-import { resolveCompatibleAgentTypeForOwner } from '../../../../../../shared/agent-status/title/agent-title-owner'
+import { resolveCompatibleAgentTypeForOwner } from '#shared/agent-status/title/agent-title-owner'
 import { isAgentTaskCompleteTrackingEnabled } from '../notifications/agent-task-complete-settings'
 import { isAgentProcessInspectionCostly } from '../../agent-completion/process-inspection/agent-process-inspection-cost'
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 import {
   retireLiveAgentRowOnConfirmedProcessExit,
   type ConfirmedProcessExitRowRetireSession

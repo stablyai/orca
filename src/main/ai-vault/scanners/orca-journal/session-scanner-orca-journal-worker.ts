@@ -1,9 +1,6 @@
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { locateForeignSqliteReaderEntry } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
 import {
   recordLongJournalReadSnapshot,

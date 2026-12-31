@@ -39,7 +39,7 @@ import {
   type WslMoveRestoreHintPane
 } from './wsl-move-restore-hints'
 
-export type WslMoveSleptBuffer = { path: string; sha256: string; byteLength: number }
+type WslMoveSleptBuffer = { path: string; sha256: string; byteLength: number }
 
 export type WslMoveSleptHistoryProblem = {
   exportReason: WslMoveExportReason
@@ -64,7 +64,7 @@ export const WSL_MOVE_SLEPT_SPOOL_DIR = 'wsl-move-slept-scrollback'
 const HISTORY_REREAD_MS = 1_000
 const MAX_HISTORY_BYTES = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['terminal-history'].maxBytes
 
-export function emptyWslMoveSleptScrollback(): WslMoveSleptScrollback {
+function emptyWslMoveSleptScrollback(): WslMoveSleptScrollback {
   return { buffers: new Map(), problems: [], rereadChanged: async () => {}, dispose: () => {} }
 }
 

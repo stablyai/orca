@@ -7,10 +7,10 @@
  * - `stream`: a subscription that lives on the host owning the subscribed resource.
  * - `scope-picked`: row-less work whose host comes from an explicit picker, never from focus.
  */
-export type HostOperationOwnership = 'host' | 'credential' | 'client' | 'stream' | 'scope-picked'
+type HostOperationOwnership = 'host' | 'credential' | 'client' | 'stream' | 'scope-picked'
 
 /** By runtime RPC namespace; client effects by their preload API name. */
-export const HOST_OPERATION_OWNERSHIP = {
+const HOST_OPERATION_OWNERSHIP = {
   accounts: 'host',
   agent: 'host',
   agentActivity: 'host',

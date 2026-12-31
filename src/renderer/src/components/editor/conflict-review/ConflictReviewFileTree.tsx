@@ -2,6 +2,7 @@ import React from 'react'
 import { ChevronDown, PanelLeftClose } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { HorizontalCollapse } from '@/components/ui/collapse'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 import {
@@ -25,7 +26,7 @@ const CONFLICT_REVIEW_TREE_INDENT_PX = 12
 const CONFLICT_REVIEW_DIRECTORY_PADDING_PX = 8
 const CONFLICT_REVIEW_FILE_PADDING_PX = 20
 // Status badges need one extra pixel beyond the directory rows’ 24px height.
-export const CONFLICT_REVIEW_ROW_HEIGHT_PX = 25
+const CONFLICT_REVIEW_ROW_HEIGHT_PX = 25
 
 const getConflictRowKey = (node: ConflictReviewTreeNode): string => node.key
 
@@ -104,18 +105,25 @@ function ConflictReviewFileTreePanel({
         </div>
         <div className="flex items-center gap-2">
           <div className="text-[11px] text-muted-foreground tabular-nums">{entries.length}</div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t(
-              'auto.components.editor.ConflictReviewFileTree.a54551c5a6',
-              'Collapse file tree'
-            )}
-            onClick={() => onCollapsedChange(true)}
-          >
-            <PanelLeftClose className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t(
+                  'auto.components.editor.ConflictReviewFileTree.a54551c5a6',
+                  'Collapse file tree'
+                )}
+                onClick={() => onCollapsedChange(true)}
+              >
+                <PanelLeftClose className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {t('auto.components.editor.ConflictReviewFileTree.a54551c5a6', 'Collapse file tree')}
+            </TooltipContent>
+          </Tooltip>
         </div>
       </div>
       <div ref={setListScrollElement} className="min-h-0 flex-1 overflow-auto py-1 scrollbar-sleek">

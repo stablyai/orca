@@ -1,18 +1,15 @@
-import type { QualifiedFolderHostState } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import type { QualifiedFolderHostState } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId,
   type ParsedExecutionHost
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   findIndexedFolderWorkspaceOwner,
   findIndexedProjectGroupOwner

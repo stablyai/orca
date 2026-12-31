@@ -96,7 +96,7 @@ export function agentSessionThreadGoalStartsTurns(item: GoalCandidate | undefine
 }
 
 /** Paused/stalled/usage-limited goals can resume; completed or token-budget-spent goals can only clear or be replaced. */
-export function agentSessionThreadGoalStatusChange(
+function agentSessionThreadGoalStatusChange(
   status: AgentJournalThreadGoalStatus
 ): 'active' | 'paused' | null {
   switch (status) {

@@ -1,4 +1,4 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { keptProviderRelayUnreachableErrorWithin } from '../../../provider-relay/provider-relay-kept-rebind'
 import { providerRelayPlacementLogFields } from '../../../provider-relay/provider-relay-placed-records'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
@@ -7,8 +7,8 @@ import {
   AgentSessionAcquisitionRootExitObservedError
 } from './structured-agent-session-acquisition-errors'
 import { rethrowAfterAgentSessionAcquisitionCleanup } from '../termination/structured-agent-session-provider-exit-proof'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '#shared/errors/error-message'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionStopVerdict } from '../host/structured-agent-session-host-types'
 import { endProviderChild } from '../host/structured-agent-session-provider-child'

@@ -4,7 +4,7 @@ import {
   type PluginGitInstallInputError
 } from '#shared/plugins/installation/plugin-git-install-input'
 
-export type PluginInstallSourceParseResult =
+type PluginInstallSourceParseResult =
   | { ok: true; source: { kind: 'local-path'; path: string } }
   /** `ref` is empty when the input names no version; main picks the newest version tag. */
   | { ok: true; source: { kind: 'git' } & PluginGitInstallInput }

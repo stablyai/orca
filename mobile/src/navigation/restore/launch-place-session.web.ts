@@ -16,6 +16,10 @@ export function recordHomeTab(tab: string): void {
     .catch(() => undefined)
 }
 
+export function useReopenedTrail(): string[] | undefined {
+  return undefined
+}
+
 export function useRecordedPageSession(): (href: string) => void {
   return () => {}
 }

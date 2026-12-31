@@ -1,6 +1,6 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getWorktreeRemovalGitOptions } from '../../../workspaces/removal/worktree-removal-git-options'

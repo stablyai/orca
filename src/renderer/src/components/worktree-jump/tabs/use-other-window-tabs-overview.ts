@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
+import type { Worktree } from '#shared/worktree/types'
 import type { SearchableBrowserPage } from '@/lib/browser/palette/browser-palette-search'
 import type { SearchableSimulatorTab } from '@/lib/simulator/search/simulator-palette-search-types'
 import type { SearchableWorkspaceTab } from '@/lib/workspace/search/tabs/workspace-tab-search-types'
@@ -17,7 +17,7 @@ import { buildOtherWindowPaletteEntries } from './other-window-palette-entries'
 const EMPTY_OVERVIEW: readonly OtherWindowTabOverview[] = []
 
 /** Fetch cross-window tab overview for split workspaces and other bot windows while Cmd+J is open; zero IPC otherwise. */
-export function useOtherWindowTabsOverview(session: object | null): {
+function useOtherWindowTabsOverview(session: object | null): {
   entries: readonly OtherWindowTabOverview[]
   ready: boolean
 } {

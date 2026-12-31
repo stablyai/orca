@@ -233,7 +233,7 @@ export function parseLinearCustomViewInput(input: string): ParsedLinearCustomVie
   }
 
   try {
-    const url = new URL(trimmed)
+    const url = new URL(soleLinkField(trimmed))
     const pathMatch =
       /^\/([^/]+)(?:\/team\/[^/]+)?\/view\/([^/]+)(?:\/(?:issues|projects))?\/?$/.exec(url.pathname)
     if (

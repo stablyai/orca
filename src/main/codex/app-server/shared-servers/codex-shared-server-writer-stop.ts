@@ -1,4 +1,4 @@
-import { mapSettledWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type {
   CodexAppServerConnection,
   CodexThreadSpawnSources
@@ -17,7 +17,7 @@ const TURN_STOP_PROOF_MS = 10_000
 
 type Reads = Pick<CodexAppServerConnection, 'request'>
 
-export type StopCodexLeaseWriterOptions = {
+type StopCodexLeaseWriterOptions = {
   quietOnly?: (threads: readonly string[]) => boolean
   spawnSources?: CodexThreadSpawnSources
   isHeldByOther?: (threadId: string) => boolean
@@ -56,7 +56,7 @@ async function isCodexEphemeralThreadIdle(
 /** Turns that started before this app attached (or via a subagent mailbox after an interrupt) may
  *  have no live notification yet: each thread with none known is read, and a running one noted.
  *  False when a read failed (its state is unknown). */
-export async function seedRunningCodexTurns(
+async function seedRunningCodexTurns(
   reads: Reads,
   threads: Iterable<string>,
   turns: CodexSharedServerTurns,
@@ -154,7 +154,7 @@ export async function stopCodexLeaseWriter(
       writerOptions.quietOnly([...lease.threads, ...lease.abandonedThreads])
     )
   }
-  // Opens that answer from here on are abandoned (lease.ts), so none outlives the chat.
+  // Opens that answer from here on are abandoned (codex-shared-server-lease.ts), so none outlives the chat.
   await turns.waitUntil(
     () => lease.pendingOpens.size === 0 && !turns.anyStartPending([...lease.threads]),
     requestTimeoutMs

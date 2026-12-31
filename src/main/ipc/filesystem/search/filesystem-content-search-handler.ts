@@ -1,5 +1,5 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { SearchResult } from '../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '#shared/file-search/code-search-types'
 import {
   createLatestTextSearches,
   type TextSearchRequest

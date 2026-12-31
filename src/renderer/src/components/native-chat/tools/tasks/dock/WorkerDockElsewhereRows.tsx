@@ -11,23 +11,23 @@ import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/nativ
 import { cn } from '@/lib/class-names'
 
 /** Whether a row can open its chat: only one whose workspace is known. */
-export function workerDockElsewhereOpenable(entry: { workspaceId?: string }): boolean {
+function workerDockElsewhereOpenable(entry: { workspaceId?: string }): boolean {
   return Boolean(entry.workspaceId)
 }
 
 /** A row's id in the card's keyboard order and focus tracking, apart from any worker's. */
-export function workerDockElsewhereRowId(entry: { source: string }): string {
+function workerDockElsewhereRowId(entry: { source: string }): string {
   return `elsewhere:${entry.source}`
 }
 
-export function workerDockElsewhereTitle(t: Translate, entry: { title?: string }): string {
+function workerDockElsewhereTitle(t: Translate, entry: { title?: string }): string {
   return entry.title?.trim() || t('components.native-chat.workerDock.untitledChat', 'Untitled chat')
 }
 
 const NO_ELSEWHERE: readonly WorkerDockElsewhereEntry[] = []
 
 /** How many run in delegated chats, all together. */
-export function workerDockElsewhereRunning(entries: readonly WorkerDockElsewhereEntry[]): number {
+function workerDockElsewhereRunning(entries: readonly WorkerDockElsewhereEntry[]): number {
   return entries.reduce((sum, entry) => sum + entry.running, 0)
 }
 

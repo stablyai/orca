@@ -15,7 +15,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { SetupScriptCodeBlock } from './SetupScriptCodeBlock'
 
-export type SetupScriptReviewDialogProps = {
+type SetupScriptReviewDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   repoDisplayName: string

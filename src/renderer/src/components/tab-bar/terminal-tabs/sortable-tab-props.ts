@@ -18,6 +18,7 @@ export type SortableTabProps = {
   signalTitle?: string
   /** The tab's agent, resolved by the caller from its own source of truth (pane signals or the chat's provider). */
   agent: string | null
+  executionHostId?: string
   unifiedTabId: string
   groupId: string
   tabCount: number

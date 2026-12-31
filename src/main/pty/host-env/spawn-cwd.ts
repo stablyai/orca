@@ -43,8 +43,11 @@ import {
   type WslBridgeOfflineSubject
 } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
-/** `live-session`: a move holds the workspace, but this start only attaches to a running session. */
-export type PtyStartAdmission = 'live-session' | void
+/**
+ * `live-session`: a move holds the workspace, but this start only attaches to a running session.
+ * `elseRefuse`: the project is offline, so this start is refused if that session has ended.
+ */
+export type PtyStartAdmission = 'live-session' | { elseRefuse: WslBridgeOfflineError } | void
 
 /** A move took the workspace after this start's first check, which must be asked again. */
 export class PtyStartMetMoveError extends Error {
@@ -60,7 +63,7 @@ export function assertNoMoveMetPtyStart(
   args: Parameters<typeof isPtyStartHeldByMove>[1],
   admission: PtyStartAdmission
 ): void {
-  if (!args.connectionId && admission !== 'live-session' && isPtyStartHeldByMove(store, args)) {
+  if (!args.connectionId && !admission && isPtyStartHeldByMove(store, args)) {
     throw new PtyStartMetMoveError()
   }
 }
@@ -92,6 +95,9 @@ export function assertWorkspaceAcceptsNewPty(
 ): Promise<PtyStartAdmission> | void {
   // A teammate's own workspace runs in its Home's folder.
   worktreeId = worktreeId && physicalWorkspaceOf(worktreeId)
+  const offline = connectionId ? null : wslBridgeOfflineSubjectOfPty(store, worktreeId, cwd)
+  const refusal =
+    offline && new WslBridgeOfflineError(offline.distro, offline.drive, offline.driveProject)
   const moveEnd = connectionId ? null : endOfWslMoveHolding(store, worktreeId, cwd)
   if (moveEnd) {
     const committed = !!worktreeId && isWslMoveWorkspaceHostOwned(worktreeId)
@@ -109,7 +115,7 @@ export function assertWorkspaceAcceptsNewPty(
           )
         }
         await assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
-        return 'live-session'
+        return refusal ? { elseRefuse: refusal } : 'live-session'
       }
     )
   }
@@ -121,13 +127,12 @@ export function assertWorkspaceAcceptsNewPty(
     )
   }
   // An offline bridge project starts no terminal or agent here; only a live session reattaches.
-  const offline = connectionId ? null : wslBridgeOfflineSubjectOfPty(store, worktreeId, cwd)
-  if (offline) {
+  if (refusal) {
     return isDaemonSessionProvenLive(sessionId).then((live): PtyStartAdmission => {
       if (!live) {
-        throw new WslBridgeOfflineError(offline.distro, offline.drive, offline.driveProject)
+        throw refusal
       }
-      return 'live-session'
+      return { elseRefuse: refusal }
     })
   }
   if (isPtyStartHeldByMove(store, { worktreeId, cwd, connectionId })) {

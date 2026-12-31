@@ -2,7 +2,7 @@ import type {
   AgentListPublication,
   AgentPaneActivityChange,
   AgentPaneActivityReply
-} from '../../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/agent-status/presentation/agent-list-status'
 import { requestRendererReply } from './renderer-reply-request'
 import type { RendererRelayWindow, RendererReplySource } from './renderer-reply-source'
 

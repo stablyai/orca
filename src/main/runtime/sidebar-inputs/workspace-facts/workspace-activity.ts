@@ -26,7 +26,7 @@ export type WorkspaceActivityDeps = {
   sessionTabsPublication: Pick<SessionTabsPublication, 'onPublished'>
 }
 
-export type ShownPanes = {
+type ShownPanes = {
   tabs: TerminalIdentitySource['tabs']
   leaves: TerminalIdentitySource['leaves']
 }

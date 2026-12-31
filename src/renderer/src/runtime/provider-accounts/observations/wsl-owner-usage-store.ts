@@ -1,7 +1,7 @@
 import type {
   ProviderRateLimits,
   TargetUsageReadProvider
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
 import { isStoppedWslUsage } from './wsl-stopped-usage-reading'
 import { manualLoginsHeld, usageAfterRead, type ManualUsageLogin } from './wsl-manual-usage-reading'

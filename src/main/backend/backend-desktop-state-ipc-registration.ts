@@ -1,15 +1,16 @@
+import { flushPluginSettings } from './backend-plugins-ipc-registration'
 import {
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile
 } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   BACKEND_UI_JIRA_FILTER_IPC_CHANNELS
-} from '../../shared/backend/backend-desktop-state-ipc-channels'
-import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend-runtime-contract'
-import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+} from '#shared/backend/backend-desktop-state-ipc-channels'
+import type { BackendCoreIpcHostSendChannel } from '#shared/backend/backend-runtime-contract'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isHookStartupQuitting } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
 import { setMainUiLanguage } from '../i18n/main-i18n'
@@ -125,7 +126,7 @@ export async function registerBackendDesktopStateIpcHandlers(
     )
   const appliedLanguage = store.getSettings().uiLanguage
   await applyInitialUiLanguage(appliedLanguage)
-  registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender)
+  registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender, true)
   ensureChatUiLaunchTipCohort(store)
   registerOnboardingHandlers(store, registrar)
 
@@ -151,6 +152,9 @@ export async function registerBackendDesktopStateIpcHandlers(
     const edit = await handleSettingsSet(store, undefined, event, args, pendingRailSaves, {
       applySideEffects: applyBackendSettingsSideEffects
     })
+    if (args && Object.hasOwn(args, 'pluginSystemEnabled')) {
+      await flushPluginSettings(store)
+    }
     await deliverAgentHookSettingsEditNotice(store, event.sender, edit)
     return readSettledSettings()
   })

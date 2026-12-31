@@ -1,8 +1,8 @@
 // Return best-effort gateway outcomes instead of throwing through notification fan-out.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import type { E2EEKeypair } from '../rpc/server/pairing/e2ee-keypair'
 import type {
   MOBILE_PUSH_PROMPT_CATEGORY,
@@ -11,7 +11,7 @@ import type {
   MobilePushPlatform,
   MobilePushPrompt,
   MobilePushSource
-} from '../../../shared/notifications/mobile-push-contract'
+} from '#shared/notifications/mobile-push-contract'
 import {
   PUSH_REQUEST_DEADLINE_MS,
   readPushGatewayJson,
@@ -75,7 +75,7 @@ export class PushGatewayClient {
 
   constructor(options: PushGatewayClientOptions) {
     this.origin = new URL(options.gatewayUrl).origin
-    this.fetchImpl = options.fetch ?? mainSessionFetch
+    this.fetchImpl = options.fetch ?? cloudSessionFetch
     this.session = new PushGatewaySession({
       origin: this.origin,
       keypair: options.keypair,

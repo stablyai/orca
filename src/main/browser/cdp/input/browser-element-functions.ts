@@ -68,7 +68,9 @@ export const SELECT_ALL_ELEMENT_FUNCTION = `function () {
   this.focus();
   const active = this.getRootNode().activeElement;
   const selectable = typeof this.select === 'function';
-  const focused = (selectable || this.isContentEditable) && (active === this || this.contains(active));
+  // Monaco takes its text through an EditContext, which leaves the element itself not editable.
+  const editable = selectable || this.isContentEditable || Boolean(this.editContext);
+  const focused = editable && (active === this || this.contains(active));
   if (selectable) { this.select(); return focused; }
   const selection = this.ownerDocument.defaultView?.getSelection?.();
   if (!selection) return 'its text selection is unavailable';
@@ -84,15 +86,21 @@ export const SELECT_OPTION_TARGET_FUNCTION = `function () {
   return this.matches(':disabled') ? 'it is disabled' : null;
 }`
 
-// Scrolls the panel a mouse wheel in the middle of the view would reach. Returns false where the page
-// itself can scroll, or no panel is there.
-export const SCROLL_PANEL_FUNCTION = `function (distance) {
+// Scrolls what a mouse wheel in the middle of the view would reach. Instant, because the next scroll
+// would cut a smooth one short. Returns false in a selected iframe if the outer page has to scroll.
+export const SCROLL_VIEW_FUNCTION = `function (distance) {
   const doc = this.ownerDocument;
   const view = doc.defaultView;
+  const by = { top: distance, behavior: 'instant' };
+  const scrollPage = () => {
+    if (view !== view.top) return false;
+    view.scrollBy(by);
+    return true;
+  };
   const overflow = (node) => view.getComputedStyle(node).overflowY;
   const page = doc.scrollingElement ?? this;
   const pageOverflow = overflow(this) === 'visible' && doc.body ? overflow(doc.body) : overflow(this);
-  if (page.scrollHeight - page.clientHeight > 1 && !/hidden|clip/.test(pageOverflow)) return false;
+  if (page.scrollHeight - page.clientHeight > 1 && !/hidden|clip/.test(pageOverflow)) return scrollPage();
   const x = view.innerWidth / 2;
   const y = view.innerHeight / 2;
   let node = doc.elementFromPoint(x, y);
@@ -104,13 +112,13 @@ export const SCROLL_PANEL_FUNCTION = `function (distance) {
       // Also at its end: the page locked behind a dialog must not move instead.
       hasPanel = true;
       const before = node.scrollTop;
-      node.scrollBy({ top: distance, behavior: 'instant' });
+      node.scrollBy(by);
       if (node.scrollTop !== before || /contain|none/.test(style.overscrollBehaviorY)) break;
     }
     // A fixed dialog does not scroll with the panel it sits in.
     if (style.position === 'fixed') break;
   }
-  return hasPanel;
+  return hasPanel || scrollPage();
 }`
 
 // Returns true for a file input; anything else is clicked so the picker it opens can be caught.
@@ -134,4 +142,44 @@ export const READ_ELEMENT_VALUE_FUNCTION = `function () {
     return { value: value.length > 0 ? ${JSON.stringify(PASSWORD_VALUE_MASK)} : '' };
   }
   return { value };
+}`
+
+// Returns the element's middle, counted from the page, after scrolling there if allowed and needed.
+// A frame of another origin hides its place from script: reachesPage is then false.
+export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
+  // A hollow element is hit only through its parent. Its other ancestors are hit even when a panel clips it.
+  const isInView = (node, x, y) => {
+    const parent = node.ownerSVGElement ?? node.parentElement;
+    const hit = node.getRootNode().elementFromPoint(x, y);
+    if (hit === null || node.contains(hit)) return hit !== null;
+    return hit === parent && node.ownerDocument.defaultView.getComputedStyle(node).visibility === 'visible';
+  };
+  const locate = () => {
+    // The box around a wrapped link can have its middle beside every line.
+    const box = [...this.getClientRects()].reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
+    let x = box.x + box.width / 2;
+    let y = box.y + box.height / 2;
+    let inView = isInView(this, x, y);
+    let view = this.ownerDocument.defaultView;
+    for (let frame = view.frameElement; frame; frame = view.frameElement) {
+      view = frame.ownerDocument.defaultView;
+      const outer = frame.getBoundingClientRect();
+      const { paddingLeft, paddingTop } = view.getComputedStyle(frame);
+      const left = frame.clientLeft + parseFloat(paddingLeft);
+      const top = frame.clientTop + parseFloat(paddingTop);
+      x = outer.x + (left + x) * (outer.width / frame.offsetWidth || 1);
+      y = outer.y + (top + y) * (outer.height / frame.offsetHeight || 1);
+      inView &&= isInView(frame, x, y);
+    }
+    return { x, y, inView, reachesPage: view === view.top };
+  };
+  if (this.getClientRects().length === 0) return 'it is not visible';
+  const place = locate();
+  if (place.inView || !mayScroll) return place;
+  // The least scrolling first: centering can push the other element of a drag under a sticky header.
+  this.scrollIntoViewIfNeeded(true);
+  const nearest = locate();
+  if (nearest.inView) return nearest;
+  this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  return locate();
 }`

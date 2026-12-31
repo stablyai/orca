@@ -14,7 +14,7 @@ import {
   PR_AUTO_REFRESH_KEYWORDS
 } from './pr-auto-refresh-search'
 
-export type PRAutoRefreshControlProps = {
+type PRAutoRefreshControlProps = {
   cadence: PRAutoRefreshCadence | null
   onChange: (cadence: PRAutoRefreshCadence) => void
   remoteHostName: string | null

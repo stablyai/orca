@@ -8,11 +8,13 @@ import { SkillDisclosureTrigger } from './SkillDisclosureTrigger'
 export function SkillShareReleaseNotesField({
   value,
   newVersion,
+  readOnly,
   onChange,
   onSubmit
 }: {
   value: string
   newVersion: boolean
+  readOnly: boolean
   onChange: (value: string) => void
   onSubmit: () => void
 }): React.JSX.Element {
@@ -34,6 +36,7 @@ export function SkillShareReleaseNotesField({
         <ImeTextarea
           id="skill-release-notes"
           value={value}
+          readOnly={readOnly}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             // Provide a shortcut back to Publish without stealing Enter while IME composition commits a candidate.

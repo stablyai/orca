@@ -1,4 +1,4 @@
-import { cookieImportSite } from '../../../../../shared/browser/cookies/cookie-import-sites'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
 
 /** The site a page's cookie import can be limited to; null for blank, file and internal pages. */
 export function browserCookieImportPageSite(url: string | null | undefined): string | null {

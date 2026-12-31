@@ -297,10 +297,14 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         return { dispatch }
       }
       const ctx = db.dispatches.getDispatchContext(params.task)
+      const task = db.tasks.getTask(params.task)
+      // Why: "no Dispatch" for a mistyped Task, or one of another Orca, invites a second worker.
+      if (!ctx && !task) {
+        throw new OrchestrationError('task_not_found', `Task ${params.task} was not found.`)
+      }
 
       // Why: the preamble is derived from the current task spec, so it can be regenerated deterministically even after dispatch completes.
       if (params.preamble) {
-        const task = db.tasks.getTask(params.task)
         if (!task) {
           throw new Error(`Task not found: ${params.task}`)
         }

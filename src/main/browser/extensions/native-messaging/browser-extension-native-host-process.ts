@@ -20,14 +20,14 @@ const CLOSE_GRACE_MS = 2_000
 const START_TIMEOUT_MS = 15_000
 const STDERR_LOG_BUDGET_BYTES = 4 * 1024
 
-export type NativeHostLaunch = {
+type NativeHostLaunch = {
   /** Host name, for logs. */
   name: string
   program: string
   args: string[]
 }
 
-export type NativeHostHandlers = {
+type NativeHostHandlers = {
   onMessage: (json: string) => void
   /** Once, when the host side ends the channel; never after close(). */
   onClose: (error: string) => void
@@ -39,7 +39,7 @@ export type NativeHostConnection = {
   close: () => void
 }
 
-export type NativeHostSpawner = (spec: PipedProcessSpec) => ChildProcessWithoutNullStreams
+type NativeHostSpawner = (spec: PipedProcessSpec) => ChildProcessWithoutNullStreams
 
 const liveHosts = new Map<ChildProcessWithoutNullStreams, () => void>()
 

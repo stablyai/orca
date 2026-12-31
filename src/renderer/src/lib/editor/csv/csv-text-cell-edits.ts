@@ -1,4 +1,4 @@
-import { measureUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { assertCsvTableEditBytes } from './csv-table-edit-budget'
 import { CSV_RECORD_BYTES } from './csv-byte-index'
 import {
@@ -34,6 +34,10 @@ export function editCsvTextCells(
       changed.set(edit.row, [...document.rows[edit.row]!])
     }
     const row = changed.get(edit.row)!
+    // A short row shows blank cells without storing the extra separators.
+    if (edit.value === (row[edit.column] ?? '')) {
+      continue
+    }
     while (row.length <= edit.column) {
       row.push('')
     }
@@ -109,10 +113,14 @@ function preserveCsvDelimiter(
       const field = when === 'before' ? original : value
       return value !== original && otherDelimiters.some((delimiter) => field.includes(delimiter))
     })
-  // Auto skips blank records, so a plain label can change which rows break a header tie.
+  // Auto skips blank records and ignores edge tabs when breaking a header tie.
   const changesSample = entries.some(([row], index) => {
     const before = document.source.slice(document.starts[row], document.contentEnds[row])
-    return isBlankCsvSniffText(before) !== isBlankCsvSniffText(parts[index * 2 + 1]!)
+    const after = parts[index * 2 + 1]!
+    return (
+      isBlankCsvSniffText(before) !== isBlankCsvSniffText(after) ||
+      (document.delimiter === '\t' && before.trim().includes('\t') && !after.trim().includes('\t'))
+    )
   })
   if (
     !changesSample &&

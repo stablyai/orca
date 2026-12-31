@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
-import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
+import type { WorkspaceViewChoice } from '#shared/workspace-view/workspace-view-options'
 
 export function CheckRow(props: {
   label: string

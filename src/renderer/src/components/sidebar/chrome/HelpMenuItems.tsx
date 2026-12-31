@@ -202,14 +202,12 @@ export function HelpMenuItems({
         <Keyboard className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.e565171a7c', 'Keyboard Shortcuts')}
       </DropdownMenuItem>
-      {showAll ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onOpenFeedback}>
-            <MessageSquareText className="size-3.5" />
-            {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
-          </DropdownMenuItem>
-        </>
+      {showAll ? <DropdownMenuSeparator /> : null}
+      {showAll && !isWebClientLocation() ? (
+        <DropdownMenuItem onSelect={onOpenFeedback}>
+          <MessageSquareText className="size-3.5" />
+          {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
+        </DropdownMenuItem>
       ) : null}
       {milestones ? <MilestonesMenuItemContent milestones={milestones} /> : null}
       <DropdownMenuItem

@@ -5,7 +5,7 @@ import { useWindowStreamVisible } from '@/lib/window-activity/use-window-stream-
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { isHostTooOldError, sessionSearchPollIntervalMs } from './session-search-status'
 
-export type SessionSearchStatusRead = {
+type SessionSearchStatusRead = {
   status: AiVaultSearchStatus | null
   failed: boolean
   /** The host answered that it has no session search at all; polling stops. */

@@ -3,16 +3,16 @@ import type {
   OrchestrationPartyLocationResult,
   OrchestrationSessionActiveRunsResult,
   OrchestrationSessionAddressResult
-} from '../../../../../shared/orchestration/orchestration-caller-status'
+} from '#shared/orchestration/orchestration-caller-status'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import {
   PartyLocationParams,
   SessionAddressParams
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
+} from '#shared/rpc-contract/orchestration/orchestration-params'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { activeRunIds } from '../../../orchestration/db/runs/active-runs'
 import { localOrchestrationCliCommand } from '../../../orchestration/workers/launch/orchestration-cli-command'

@@ -3,9 +3,9 @@
 // in the chat the request landed in, right after it is stored and before that chat is woken. A crash
 // between the two leaves mail naming an item never made.
 import { randomUUID } from 'node:crypto'
-import type { BotItemsAddParams } from '../../../../../../shared/rpc-contract/bots-items-params'
+import type { BotItemsAddParams } from '#shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
-import { BOT_ITEM_LIMITS } from '../../../../../../shared/bots/items/bot-items'
+import { BOT_ITEM_LIMITS } from '#shared/bots/items/bot-items'
 import { botItemHandoffMailId } from '#shared/bots/items/bot-item-note-runs'
 import { botItemRequestMail } from '../../../../../bots/items/bot-items-mail-text'
 import {
@@ -14,7 +14,7 @@ import {
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../../../core'
 import { decideBotWorkIntro } from '../work-intro'
 import type { BotItemWriter } from './items-caller'

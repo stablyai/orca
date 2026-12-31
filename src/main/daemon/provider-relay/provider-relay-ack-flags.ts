@@ -1,7 +1,7 @@
 import { readProviderRelayCutKeys } from '../protocol/daemon-provider-relay-protocol'
 import type { ProviderRelay } from './provider-relay'
 
-export type ProviderRelayAckWireFlags = {
+type ProviderRelayAckWireFlags = {
   cut?: unknown
   held?: unknown
   cutKeys?: unknown

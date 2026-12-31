@@ -1,32 +1,32 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { HiddenProjects } from '../../../../../shared/project/catalog/hidden-projects'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorktreeLineage } from '../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HiddenProjects } from '#shared/project/catalog/hidden-projects'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
 import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
-} from '../../../../../shared/sidebar-list/selection/visible-worktrees'
+} from '#shared/sidebar-list/selection/visible-worktrees'
 import {
   withoutPoppedOutAncestorMap,
   withoutPoppedOutWorktrees
-} from '../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
+} from '#shared/sidebar-list/windows/popped-out-workspace-filter'
 import {
   withoutRelayedWslCopies,
   type RelayedWslCopies
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
+} from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { withoutCompanionCheckouts } from '#shared/worktree/visibility/companion-checkouts'
-import type { WindowOwnershipLookup } from '../../../../../shared/window-ownership/window-ownership-lookup'
-import type { SidebarLineageParentIdentities } from '../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import type { WindowOwnershipLookup } from '#shared/window-ownership/window-ownership-lookup'
+import type { SidebarLineageParentIdentities } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import type { BrowserActivityTab } from './visible-worktree-activity-inputs'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
 import { sidebarWorkspaceRowFilters } from './sidebar-filter-actions'

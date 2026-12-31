@@ -1,4 +1,8 @@
-import { ThreadsChangeParams, ThreadsListParams } from '#shared/rpc-contract/threads/threads-params'
+import {
+  ThreadsChangeParams,
+  ThreadsListParams,
+  ThreadsSyncParams
+} from '#shared/rpc-contract/threads/threads-params'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 
@@ -22,6 +26,19 @@ export const THREAD_METHODS = [
         throw new InvalidArgumentError('Only a person can change threads.')
       }
       return context.runtime.parts.threads.change(params)
+    }
+  }),
+  defineMethod({
+    name: 'threads.sync',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ThreadsSyncParams,
+    handler: (params, context) => {
+      if (context.plugin || !isPersonCaller(context)) {
+        throw new InvalidArgumentError("Only a person's own computer can share threads.")
+      }
+      return context.runtime.parts.threads.sync(params)
     }
   })
 ]

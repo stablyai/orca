@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CALM_STATUS_REVEAL_DELAY_MS } from '../../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
+import { CALM_STATUS_REVEAL_DELAY_MS } from '#shared/remote-runtime/connection-status/calm-status-reveal'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { classifyConnection, isConnectionDialing } from './connection-health'

@@ -114,7 +114,7 @@ export type PairedServerWorkspaceRow = z.infer<typeof PairedServerWorkspaceRowSc
 export type PairedServerRowsSnapshot = z.infer<typeof PairedServerRowsSnapshotSchema>
 
 /** A paired server's workspace as the window holds it, in the shape the server's own list reports. */
-export function pairedServerRowOfWorktree(
+function pairedServerRowOfWorktree(
   worktree: Worktree,
   kind: PairedServerWorkspaceRow['kind'],
   repo: Pick<Repo, 'kind'> | undefined,

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalOrphanRecoveryCall } from './adoption/web-session-terminal-orphan-recovery-adoption'
 import type { TerminalOrphanRecoveryState } from './surfaces/web-session-terminal-orphan-recovery-surface'
 import { recoverWebSessionTerminalOrphansBeforeApply } from './web-session-terminal-orphan-recovery'

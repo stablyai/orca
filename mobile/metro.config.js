@@ -42,22 +42,27 @@ const config = getDefaultConfig(projectRoot)
 // Watch repo root: mobile source-control uses desktop’s pure prompt builders, outside Metro’s default mobile-only scope.
 config.watchFolders = Array.from(new Set([...(config.watchFolders ?? []), sharedRoot]))
 
-// RN 0.88 registers assets through the bare `react-native/asset-registry` import, which Metro resolves from
-// the asset's own folder. Shared assets live outside mobile/, so fall back to mobile's react-native.
-// React Compiler also compiles those shared files, whose `react/compiler-runtime` import must reach mobile's React.
-config.resolver.extraNodeModules = {
-  ...config.resolver.extraNodeModules,
-  react: path.join(projectRoot, 'node_modules', 'react'),
-  'react-native': path.join(projectRoot, 'node_modules', 'react-native')
-}
-
 const defaultResolveRequest = config.resolver.resolveRequest
 const lucideIconsPrefix = 'lucide-react-native/dist/esm/icons/'
 const lucideIconsDir = fs.realpathSync(
   path.join(projectRoot, 'node_modules', 'lucide-react-native', 'dist', 'esm', 'icons')
 )
 
-config.resolver.resolveRequest = (context, moduleName, platform) => {
+// One copy each, whoever imports them: from src/shared, Metro would also find the root install's React.
+const mobilePackage = path.join(projectRoot, 'package.json')
+const singlePackageOwners = {
+  react: mobilePackage,
+  'react-native': mobilePackage,
+  // Compiled code imports these helpers, but mobile does not declare them.
+  '@babel/runtime': require.resolve('expo/package.json')
+}
+const singlePackagePattern = new RegExp(`^(${Object.keys(singlePackageOwners).join('|')})(?:/|$)`)
+
+config.resolver.resolveRequest = (requestContext, moduleName, platform) => {
+  const singlePackage = singlePackagePattern.exec(moduleName)?.[1]
+  const context = singlePackage
+    ? { ...requestContext, originModulePath: singlePackageOwners[singlePackage] }
+    : requestContext
   if (moduleName === 'expo-router/_ctx' && (platform === 'android' || platform === 'ios')) {
     return {
       type: 'sourceFile',

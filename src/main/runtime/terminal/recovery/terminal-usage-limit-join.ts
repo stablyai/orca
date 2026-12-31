@@ -1,7 +1,7 @@
-import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
+import { cutCooldownResetAt } from '#shared/settings/host-owned-settings'
 import { UNNAMED_LOGIN } from '../../../antigravity/login/agy-login-key'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
@@ -253,7 +253,7 @@ export async function continueLimitedTerminal(
     return UNMOVED
   }
   const denied = prediction || onward?.cause === 'quota'
-  const reason = terminalSwitchReasonOutcome(switched.value, adapter, denied)
+  const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
   const freshLimit = recordOffHost()
   if (
     reason &&

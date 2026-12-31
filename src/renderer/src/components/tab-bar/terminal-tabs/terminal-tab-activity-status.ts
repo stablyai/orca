@@ -233,7 +233,7 @@ export function isTerminalTabActivityLive(status: TerminalTabActivityStatus): bo
 }
 
 /** Map attention to state glyphs or unread bells; seen done and quiet activity leave identity icons unobscured. */
-export type TerminalTabAttentionDotState =
+type TerminalTabAttentionDotState =
   | 'working'
   | 'monitoring'
   | 'permission'
@@ -336,7 +336,7 @@ function getUnreadAgentCompletionTabIds(
 }
 
 /** Match pane-level unread completion markers to their owning terminal tab. */
-export function hasUnreadAgentCompletionForTerminalTab(
+function hasUnreadAgentCompletionForTerminalTab(
   unreadAgentCompletionPanes: Record<string, ReadableAgentAttentionUnread> | undefined,
   tabId: string
 ): boolean {

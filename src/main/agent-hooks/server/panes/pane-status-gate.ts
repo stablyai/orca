@@ -17,7 +17,7 @@ import { movePaneEntry } from '../persistence/revisioned-map'
 import type { PaneKeyAliases } from './pane-key-aliases'
 import type { PaneRetirementFences } from './pane-retirement-fences'
 
-export type AgentStatusDispositionEvent = {
+type AgentStatusDispositionEvent = {
   source?: AgentHookSource
   /** Distinguish absent legacy source from unknown or malformed wire values. */
   rawSource?: unknown

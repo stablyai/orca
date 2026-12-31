@@ -1,11 +1,11 @@
 import * as wakes from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { useAppStore } from '@/store'
-import { parseLegacyNumericPaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { isWorkspaceSleepRecord } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { getProviderSessionClaimKey } from '../../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentTurnEndedUncleanly } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseLegacyNumericPaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isWorkspaceSleepRecord } from '#shared/workspace/lifecycle/workspace-sleep'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentTurnEndedUncleanly } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { runRequestedPaneWake } from '../spawn/deferred-spawn-release'
 import { pendingSpawnByPaneKey } from '../spawn/pending-pane-spawn'
 import {
@@ -36,7 +36,7 @@ export function noteArmsHibernatedPaneWake(record: SleepingAgentSessionRecord): 
 }
 
 /** A pane's own Agent Sleep record: a targeted wake resumes it. Workspace Sleep waits for its tab. */
-export function resumesSleptAgentRecord(record: SleepingAgentSessionRecord): boolean {
+function resumesSleptAgentRecord(record: SleepingAgentSessionRecord): boolean {
   return record.origin === 'worktree-sleep' && !isWorkspaceSleepRecord(record)
 }
 

@@ -22,7 +22,7 @@ const MAX_SCOPED_PREFIX_LENGTH = MAX_SCOPED_NAME_LENGTH - SCOPE_SUFFIX_LENGTH - 
 const utf8Bytes = (cp: number): number => (cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4)
 
 /** Splits `payload` into env entries each strictly <= `maxChunkBytes` UTF-8 bytes without splitting surrogates. */
-export function encodeStdioTargetEnv(
+function encodeStdioTargetEnv(
   payload: string,
   maxChunkBytes = MAX_ENV_CHUNK_BYTES
 ): { name: string; value: string }[] {

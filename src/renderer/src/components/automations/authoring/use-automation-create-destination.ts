@@ -32,11 +32,11 @@ export type AutomationCreateDestinationControl = {
   recordedProject?: { id: string; label: string }
 }
 
-export type AutomationCreateDestinationCheck =
+type AutomationCreateDestinationCheck =
   | { ok: true; destination: AutomationCreateDestination }
   | { ok: false; notice: AutomationActionNotice }
 
-export type AutomationCreateDestinationInput = {
+type AutomationCreateDestinationInput = {
   /** False whenever the dialog is closed or is not creating an Orca automation. */
   open: boolean
   catalog: AutomationHostCatalog
@@ -48,7 +48,7 @@ export type AutomationCreateDestinationInput = {
   projects: readonly Repo[]
 }
 
-export type AutomationCreateDestinationState = {
+type AutomationCreateDestinationState = {
   control: AutomationCreateDestinationControl
   check: (projectId: string) => AutomationCreateDestinationCheck
 }

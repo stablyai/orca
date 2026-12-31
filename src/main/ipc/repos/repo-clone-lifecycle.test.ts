@@ -1,10 +1,12 @@
 import type * as FsPromises from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { Store } from '../../persistence/loading-store/store'
+import { abortActiveDesktopClones } from './repo-clone-abort-state'
 import { registerRepoCloneHandlers } from './repo-clone-lifecycle'
 
 // Stands for Windows reporting an existing WSL folder missing: it looks absent and mkdir "makes" it.
@@ -89,4 +91,24 @@ it('leaves no folder behind when a clone fails on a share that changes creation 
   await expect(clone(join(parent, 'nowhere'))).rejects.toThrow('Clone failed')
 
   expect(await readdir(parent)).toEqual([])
+})
+
+it('ends a cancelled clone whose server never answers, so the same folder can be used again', async () => {
+  const asked = Promise.withResolvers<void>()
+  const server = createServer(() => asked.resolve())
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const address = server.address()
+    const port = typeof address === 'object' && address ? address.port : 0
+    const cancelled = clone(`http://127.0.0.1:${port}/silent.git`)
+    await Promise.race([asked.promise, cancelled])
+    abortActiveDesktopClones()
+
+    await expect(cancelled).rejects.toThrow('Clone aborted')
+    expect(await readdir(parent)).toEqual([])
+    await expect(clone(join(parent, 'nowhere'))).rejects.toThrow('Clone failed')
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
 })

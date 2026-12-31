@@ -50,7 +50,7 @@ export type LegacyJournalRetirementOutcome = Pick<
   elapsedMs: number | null
 }
 
-export function legacyJournalRetirementEvent(
+function legacyJournalRetirementEvent(
   input: Partial<LegacyJournalRetirementOutcome> & Pick<LegacyJournalRetirementOutcome, 'deletes'>
 ): LegacyJournalRetirementEvent {
   const outcome: LegacyJournalRetirementOutcome = {
@@ -114,9 +114,7 @@ function logLegacyJournalRetirement(event: LegacyJournalRetirementEvent): void {
 }
 
 /** True only when the usage client took the event (consent given, under its limits). */
-export async function sendLegacyJournalRetirement(
-  event: LegacyJournalRetirementEvent
-): Promise<boolean> {
+async function sendLegacyJournalRetirement(event: LegacyJournalRetirementEvent): Promise<boolean> {
   // Reporting never fails the cleanup.
   try {
     return (await host?.report?.(event)) === true

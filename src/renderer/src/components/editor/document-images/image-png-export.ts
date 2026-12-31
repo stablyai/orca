@@ -16,10 +16,10 @@ const MAX_CANVAS_SIDE = 16384
 // Main's per-call bound for preview range reads.
 const PREVIEW_RANGE_READ_MAX_BYTES = 4 * 1024 * 1024
 
-export type ImagePngLayout = { width: number; height: number; pixelRatio: number }
+type ImagePngLayout = { width: number; height: number; pixelRatio: number }
 
 /** Vectors render at 2x for crisp text, scaled down to fit the clipboard pixel budget and Chromium's canvas limit. */
-export function imagePngLayout(
+function imagePngLayout(
   size: PanZoomSize,
   maxPixels = CLIPBOARD_IMAGE_MAX_PIXELS
 ): ImagePngLayout | null {

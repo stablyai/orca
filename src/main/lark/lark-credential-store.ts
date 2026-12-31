@@ -7,8 +7,8 @@ import {
   LarkRegionSchema,
   type LarkGroupMsgStatus,
   type LarkRegion
-} from '../../shared/connector-bot-lark-contract'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+} from '#shared/connector-bot-lark-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { CredentialRecordFile } from '../credentials/credential-record-file'

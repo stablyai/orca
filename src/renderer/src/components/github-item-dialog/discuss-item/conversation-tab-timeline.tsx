@@ -11,7 +11,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getTimelineTargetLabel } from './issue-conversation-entries'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-export function renderTimelineTarget(
+function renderTimelineTarget(
   target: GitHubIssueTimelineTarget | undefined,
   t?: Translate
 ): React.JSX.Element | null {
@@ -165,7 +165,7 @@ export function renderTimelineActivityMessage(
   )
 }
 
-export function renderTimelineActivity(
+function renderTimelineActivity(
   activity: GitHubIssueTimelineItem,
   t?: Translate
 ): React.JSX.Element {

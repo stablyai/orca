@@ -2,16 +2,13 @@ import { toast } from 'sonner'
 import type {
   GoogleCookieClearTarget,
   GoogleCookieClearResult
-} from '../../../../../shared/browser/cookies/browser-google-cookie-clear'
-import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/cookies/browser-google-cookie-clear'
+import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'

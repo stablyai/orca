@@ -1,17 +1,17 @@
-import { legacyBaseRefSearchResult } from '../../../../../src/shared/worktree/base-refs/base-ref-search-result'
+import { legacyBaseRefSearchResult } from '#shared/worktree/base-refs/base-ref-search-result'
 import { translate } from '../../../i18n/mobile-i18n'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
-import { resolveCreateReviewSeedFromCommits } from '../../../../../src/shared/source-control/hosted-review/hosted-review-create-seed'
+import { resolveCreateReviewSeedFromCommits } from '#shared/source-control/hosted-review/hosted-review-create-seed'
 import {
   hostedReviewBaseForGeneration,
   normalizeCreateReviewBaseSearchResults
-} from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
-import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../src/shared/text-generation/text-generation-client-timeout'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
+import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '#shared/text-generation/text-generation-client-timeout'
 import {
   hostedReviewProviderSupportsDraft,
   type HostedReviewProvider
-} from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { fetchMobileGitHistory } from '../../history/mobile-git-history'
 import type {
@@ -163,7 +163,7 @@ export async function searchMobilePrBaseRefs(
 }
 
 // The ahead count names the branch's own commits only in linear history; a merge in range means unknown.
-export function branchCommitsSinceBase(
+function branchCommitsSinceBase(
   result: MobileGitHistoryResult,
   commitsAhead: number | null | undefined
 ): MobileGitHistoryItem[] {

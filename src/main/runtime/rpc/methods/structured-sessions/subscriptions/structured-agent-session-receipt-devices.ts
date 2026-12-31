@@ -1,15 +1,15 @@
-import { isNativeChatLocalResolver } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
+import { isNativeChatLocalResolver } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type {
   AgentJournalRenderItem,
   AgentJournalResolution
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionAttachResult,
   AgentSessionHistoryPage,
   AgentSessionHistoryResult,
   AgentSessionMutationResult,
   AgentSessionSubscribeEvent
-} from '../../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,

@@ -21,7 +21,7 @@ import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserViewportPresetId
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { RemoteRuntimeEgressIndicator } from '../assemble-chrome/feedback/browser-egress-indicator'
 import { BrowserReloadControl } from '../assemble-chrome/toolbar/browser-reload-control'
 import { useBrowserReloadControlLabels } from '../navigate/use-browser-reload-control-labels'
@@ -30,7 +30,7 @@ import {
   resolveBrowserReloadIntent
 } from '../navigate/browser-reload-action'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type {
   BrowserChromeElementTools,
   BrowserChromeMarkupTool,

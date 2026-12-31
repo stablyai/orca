@@ -1,12 +1,12 @@
 import type {
   AutomationRunEvent,
   AutomationRunWebhookCall
-} from '../../shared/automation-event-triggers'
-import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '../../shared/automation-event-triggers'
+} from '#shared/automation-event-triggers'
+import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '#shared/automation-event-triggers'
 import { TEAMS_ID } from '#shared/connector-bot-teams-contract'
-import { fenceQuotedText } from '../../shared/quoted-text-fence'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { botMembersFrom, type BotMember } from '../../shared/bot-types'
+import { fenceQuotedText } from '#shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { botMembersFrom, type BotMember } from '#shared/bot-types'
 
 export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'], string> = {
   slack: 'Slack',

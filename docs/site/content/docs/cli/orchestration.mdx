@@ -20,7 +20,7 @@ Use it when you need ownership, completion tracking, or a DAG. To send another a
   the Run + worker-start flow below.
 </Callout>
 
-Workers can start helper workers up to the **Nested worker depth** in Settings. The default is 4; profiles previously set to 1 move to 4 once, and later choices are kept. Stopping a worker also stops its helpers.
+Workers can start helper workers up to the **Worker nesting limit** in Settings. The default is 4; profiles previously set to 1 move to 4 once, and later choices are kept. Stopping a worker also stops its helpers.
 
 ## Output
 
@@ -117,7 +117,7 @@ When a worker stops at a permission prompt, the escalation names the prompt. Onl
 orca orchestration deny --dispatch <dispatchId> --prompt <approvalId> --reason "<what to do instead>"
 ```
 
-If the user turns on **Let coordinators approve worker permission prompts** in Orca's orchestration settings, the coordinator may also allow it with a reason. The user still sees Allow and Deny, and the first answer wins. The machine running the worker applies its own setting:
+If the user turns on **Let coordinators approve worker permissions** in Orca's orchestration settings, the coordinator may also allow it with a reason. The user still sees Allow and Deny, and the first answer wins. The machine running the worker applies its own setting:
 
 ```bash
 orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reason "<reason>"

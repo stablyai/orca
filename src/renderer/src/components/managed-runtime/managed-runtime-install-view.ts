@@ -7,7 +7,7 @@ export type ManagedRuntimeInstallAction =
   | { kind: 'install'; label: string }
   | { kind: 'cancel'; label: string; operationId: string }
 
-export type ManagedRuntimeInstallView = {
+type ManagedRuntimeInstallView = {
   status: string | null
   /** What a screen reader hears for the status, when the visible text leaves out the agent the row sits under. */
   spokenStatus: string | null

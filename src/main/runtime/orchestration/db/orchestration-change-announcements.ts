@@ -6,7 +6,7 @@ import { AgentOrchestrationSnapshotRevision } from '../../workspaces/persisted-s
 import type { DispatchRowNotice } from './worker-status-notice'
 import type { OrchestrationDb } from './orchestration-db'
 
-export type OrchestrationChangeAudience = {
+type OrchestrationChangeAudience = {
   getDb(): OrchestrationDb | null
   getStore(): Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'> | null
   readLineageByPaneKey(): Record<string, AgentStatusOrchestrationContext> | undefined

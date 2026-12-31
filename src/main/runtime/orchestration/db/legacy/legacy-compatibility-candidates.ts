@@ -56,7 +56,7 @@ export class LegacyCandidateStore extends OrchestrationStore {
         ? [this.orchestration.dispatches.getDispatchContextById(params.dispatchId)].filter(
             (row): row is DispatchContextRow => row !== undefined
           )
-        : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The existing complete Dispatch projection is pinned to this table's schema by row-column-lists.test.ts.
+        : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every column of DispatchContextRow.
           (this.db
             .prepare(
               `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts

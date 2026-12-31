@@ -1,5 +1,5 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   linearError,
   sanitizeLinearErrorMessage,

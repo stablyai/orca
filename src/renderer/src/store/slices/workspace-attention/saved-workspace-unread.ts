@@ -1,4 +1,4 @@
-import type { WorktreeUnreadChange } from '../../../../../shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeUnreadChange } from '#shared/worktree/metadata/worktree-unread-change'
 import type { AppState } from '../../types'
 import { createSavedWorkspaceFieldSync } from '../worktrees/metadata/saved-workspace-field-sync'
 
