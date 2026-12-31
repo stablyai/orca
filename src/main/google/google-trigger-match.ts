@@ -12,6 +12,11 @@ import {
   googleEmailKey,
   type GoogleDefaultRead
 } from '#shared/google/google-bot-accounts'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import type { UpcomingEvent } from './calendar/google-calendar-changes'
 import type { GoogleDefaultAccount } from './google-credential-store'
 import type { NewMail } from './google-gmail-changes'
@@ -154,14 +159,14 @@ export function gmailRuleMatches(
       return false
     }
   }
-  if (
-    rule.subjectContains &&
-    !mail.subject.toLowerCase().includes(rule.subjectContains.toLowerCase())
-  ) {
-    return false
+  if (rule.subjectContains) {
+    const query = toComposedSearchQuery(foldSearchText(rule.subjectContains))
+    if (!includesComposedSearchText(foldSearchText(mail.subject), query)) {
+      return false
+    }
   }
   if (rule.label) {
-    const id = labelIds?.get(rule.label.toLowerCase()) ?? rule.label
+    const id = labelIds?.get(foldSearchText(rule.label)) ?? rule.label
     if (!mail.labelIds.includes(id)) {
       return false
     }

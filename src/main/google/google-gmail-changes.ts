@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { parseGoogleJson, type GoogleApi } from './google-api-client'
 import { header, MessageSchema, sentAt, type Message } from './google-gmail-message'
 import { gmailSenderCheck } from './google-gmail-sender-check'
@@ -123,10 +124,10 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
   }
 }
 
-/** Label names (lowercased) to ids, for rules that name a label. */
+/** Label names (folded) to ids, for rules that name a label. */
 export async function gmailLabelIds(api: GoogleApi): Promise<Map<string, string>> {
   const { labels } = await api.get('gmail', `${GMAIL}/labels`, parseGoogleJson(LabelsSchema))
-  return new Map(labels.map((label) => [label.name.toLowerCase(), label.id]))
+  return new Map(labels.map((label) => [foldSearchText(label.name), label.id]))
 }
 
 function newMailOf(message: Message): NewMail {

@@ -67,6 +67,29 @@ describe('Gmail from= rules match the real sender address', () => {
   })
 })
 
+describe('Gmail subject= rules fold case variants', () => {
+  it('matches Turkish, typographic, Greek final-sigma and decomposed variants', () => {
+    const matches = (subject: string, subjectContains: string) =>
+      gmailRuleMatches(
+        { id: 'on-mail', source: 'gmail', event: 'new_email', subjectContains },
+        mail('boss@gmail.com', { subject }),
+        null
+      )
+    expect(matches('İstanbul invoice', 'istanbul')).toBe(true)
+    expect(matches('Alex’s invoice', "alex's")).toBe(true)
+    expect(matches('ΟΔΥΣΣΕΥΣ', 'οδυσσευσ')).toBe(true)
+    expect(matches('Cafe\u0301 meeting', 'Café')).toBe(true)
+    expect(matches('Other', 'istanbul')).toBe(false)
+    expect(
+      gmailRuleMatches(
+        { id: 'on-mail', source: 'gmail', event: 'new_email', label: 'İstanbul' },
+        mail('boss@gmail.com', { labelIds: ['Label_1'] }),
+        new Map([['istanbul', 'Label_1']])
+      )
+    ).toBe(true)
+  })
+})
+
 describe('Gmail to= rules match real recipient addresses', () => {
   const toOps = (to: string) =>
     gmailRuleMatches(
