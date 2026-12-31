@@ -2,13 +2,11 @@ import type {
   DiffComment,
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
+import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
-import {
-  mobileDiffReviewCommentMatchesItem,
-  type MobileDiffReviewQueueItem
-} from '../diff-state/mobile-diff-review-queue'
+import { isRecord } from '../../../../../src/shared/validation/record'
 
-export type CreateMobileDiffCommentInput = {
+type CreateMobileDiffCommentInput = {
   worktreeId: string
   filePath: string
   oldPath?: string
@@ -20,10 +18,7 @@ export type CreateMobileDiffCommentInput = {
   createdAt: number
   scope?: DiffReviewScope
   diffIdentity?: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
+  unstagedDiffContentId?: string
 }
 
 function normalizeScope(value: unknown): DiffReviewScope | undefined {
@@ -54,6 +49,7 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       selectedText: typeof candidate.selectedText === 'string' ? candidate.selectedText : undefined,
       startLine: typeof candidate.startLine === 'number' ? candidate.startLine : undefined,
       lineNumber,
+      countsFileLines: candidate.countsFileLines === true ? true : undefined,
       body,
       createdAt,
       updatedAt: typeof candidate.updatedAt === 'number' ? candidate.updatedAt : undefined,
@@ -61,6 +57,10 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       scope: normalizeScope(candidate.scope),
       oldPath: typeof candidate.oldPath === 'string' ? candidate.oldPath : undefined,
       diffIdentity: typeof candidate.diffIdentity === 'string' ? candidate.diffIdentity : undefined,
+      unstagedDiffContentId:
+        typeof candidate.unstagedDiffContentId === 'string'
+          ? candidate.unstagedDiffContentId
+          : undefined,
       side: 'modified'
     })
   })
@@ -71,7 +71,7 @@ function hostAcceptedNote(comment: DiffComment): DiffComment[] {
   return DiffCommentSchema.safeParse(comment).success ? [comment] : []
 }
 
-export function createMobileDiffComment(input: CreateMobileDiffCommentInput): DiffComment | null {
+function createMobileDiffComment(input: CreateMobileDiffCommentInput): DiffComment | null {
   const body = input.body.trim()
   if (!body) {
     return null
@@ -90,6 +90,7 @@ export function createMobileDiffComment(input: CreateMobileDiffCommentInput): Di
     createdAt: input.createdAt,
     scope: input.scope,
     diffIdentity: input.diffIdentity,
+    unstagedDiffContentId: input.unstagedDiffContentId,
     side: 'modified'
   })
   return comment ?? null
@@ -126,30 +127,12 @@ export function removeMobileDiffComments(
   return comments.filter((comment) => !ids.has(comment.id))
 }
 
-function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
-  return (
-    comment.id === delivered.id &&
-    comment.body === delivered.body &&
-    comment.filePath === delivered.filePath &&
-    comment.lineNumber === delivered.lineNumber &&
-    comment.selectedText === delivered.selectedText &&
-    comment.source === delivered.source &&
-    comment.startLine === delivered.startLine
-  )
-}
-
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
   delivered: readonly DiffComment[]
 ): DiffComment[] {
-  if (delivered.length === 0) {
-    return [...comments]
-  }
-  const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
-  return comments.filter((comment) => {
-    const snapshot = deliveredById.get(comment.id)
-    return !snapshot || !deliveredCommentMatches(comment, snapshot)
-  })
+  const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
+  return comments.filter((comment) => !wasDelivered(comment))
 }
 
 export function sendableMobileDiffComments(
@@ -157,29 +140,4 @@ export function sendableMobileDiffComments(
   sendingIds: ReadonlySet<string>
 ): DiffComment[] {
   return comments.filter((comment) => !comment.sentAt && !sendingIds.has(comment.id))
-}
-
-/** The open file's notes by line, and which were written against an older version of its diff. */
-export function mobileDiffReviewNotesForItem(
-  comments: readonly DiffComment[],
-  item: MobileDiffReviewQueueItem | null
-): { commentsByLine: Map<number, DiffComment[]>; staleCommentIds: Set<string> } {
-  const commentsByLine = new Map<number, DiffComment[]>()
-  const staleCommentIds = new Set<string>()
-  if (!item) {
-    return { commentsByLine, staleCommentIds }
-  }
-  for (const comment of comments) {
-    if (!mobileDiffReviewCommentMatchesItem(comment, item)) {
-      continue
-    }
-    commentsByLine.set(comment.lineNumber, [
-      ...(commentsByLine.get(comment.lineNumber) ?? []),
-      comment
-    ])
-    if (comment.diffIdentity !== undefined && comment.diffIdentity !== item.diffIdentity) {
-      staleCommentIds.add(comment.id)
-    }
-  }
-  return { commentsByLine, staleCommentIds }
 }

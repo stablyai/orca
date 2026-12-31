@@ -1,4 +1,4 @@
-import { getUtf8ByteLength } from '../../../../src/shared/text/utf8-byte-limits'
+import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 
 /** Whole text the phone can round-trip; U+FFFD may stand for bytes the read could not decode, which the host refuses to save over. */
@@ -14,6 +14,7 @@ export function isEditableMobileFilePreview(
       preview.kind !== 'image' &&
       preview.kind !== 'media' &&
       !preview.truncated &&
+      preview.readOnly !== true &&
       !preview.content.includes('�')) ||
     preview.status === 'empty'
   )

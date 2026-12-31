@@ -4,7 +4,7 @@ import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-
 /** unknown: no time to wait for. waiting: before Continue applies. ready: Continue applies now. */
 export type UsageLimitPhase = 'unknown' | 'waiting' | 'ready'
 
-export type UsageLimitRowWordsInput = {
+type UsageLimitRowWordsInput = {
   phase: UsageLimitPhase
   /** The provider's own reset has passed. Continue can apply sooner (an account switch), when
    *  the account may still be spent, so only this claims the agent has usage again. */
@@ -36,9 +36,11 @@ export type UsageLimitRowWordsInput = {
   actionable?: boolean
   /** The account the chat moved to, itself out of quota until `manualTime`. */
   limitedAccount?: string
+  /** Set when the limit is one model's own; `family` names it when the chat's model is known. */
+  modelLimit?: { family?: string }
 }
 
-export type UsageLimitRowWords = {
+type UsageLimitRowWords = {
   title: string
   /** The wait's time only; none once Continue applies. */
   subline: string | null
@@ -265,6 +267,17 @@ function subline(
     : { text: null, tooltip: null }
 }
 
+function limitHitTitle(input: UsageLimitRowWordsInput, t: Translate): string {
+  if (!input.modelLimit) {
+    return t('components.native-chat.usageLimitActions.titleLimitHit', 'Account limit hit')
+  }
+  return input.modelLimit.family
+    ? t('components.native-chat.usageLimitActions.titleModelLimitHit', '{{model}} limit hit', {
+        model: input.modelLimit.family
+      })
+    : t('components.native-chat.usageLimitActions.titleUnnamedModelLimitHit', 'Model limit hit')
+}
+
 /** What a usage-limit row says: its title, the line under it, and what a screen reader hears. */
 export function usageLimitRowWords(
   input: UsageLimitRowWordsInput,
@@ -275,9 +288,7 @@ export function usageLimitRowWords(
   return {
     title:
       input.phase !== 'ready'
-        ? t('components.native-chat.usageLimitActions.titleLimitHit', '{{agent}} limit hit', {
-            agent: input.agent
-          })
+        ? limitHitTitle(input, t)
         : input.usageAgain
           ? t('components.native-chat.usageLimitActions.titleIsBack', '{{agent}} is back', {
               agent: input.agent

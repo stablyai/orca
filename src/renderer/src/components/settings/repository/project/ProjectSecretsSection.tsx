@@ -7,6 +7,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,6 +20,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getProjectSecretsSearchEntry } from './project-configuration-search-entries'
 import {
   ProjectSecretBindingDialog,
   type SecretBindingSaveInput
@@ -117,7 +119,7 @@ export function ProjectSecretsSection({
         )
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -158,22 +160,14 @@ export function ProjectSecretsSection({
     setDialogState(null)
   }
 
-  const sectionTitle = t('settings.project.secrets.secretsTitle', 'Secrets')
-  const baseDescription = t(
-    'settings.project.secrets.descriptionShort',
-    'Resolved on each host when a terminal or agent starts.'
-  )
+  const searchEntry = getProjectSecretsSearchEntry(t)
+  const { title: sectionTitle, description: baseDescription } = searchEntry
   const editingName = dialogState?.mode === 'edit' ? dialogState.name : undefined
   const editingSummary = editingName ? bindingByName.get(editingName) : undefined
   const showHostPicker = state.bindingTargets.length > 1 || Boolean(state.activeTarget?.isRemote)
 
   return (
-    <SearchableSetting
-      title={sectionTitle}
-      description={baseDescription}
-      keywords={['secrets', 'env', 'aws', '1password', 'vault', 'credentials']}
-      forceVisible={forceVisible}
-    >
+    <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-2">

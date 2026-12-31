@@ -1,11 +1,15 @@
+import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
+import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { sharedBotHostsAnswered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { refreshRuntimeEnvironmentCatalogWithResult } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
-import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export const CONNECTOR_TRIP_MS = 10 * 60_000
 
@@ -17,8 +21,26 @@ export type PairedConnectorReturn = {
 
 type ReturnHost = ExecutionHostId | PairedConnectorReturn | null
 const returnHosts = new Map<ConnectorConnectSource, ReturnHost>()
+const returnLoopbacks = new Map<
+  ConnectorConnectSource,
+  { record: PairedConnectorReturn; cancel: () => void }
+>()
 const storageKey = (source: ConnectorConnectSource): string =>
   `orca.bots.connectorReturn.v1.${source}`
+
+const samePairedReturn = (a: PairedConnectorReturn, b: PairedConnectorReturn): boolean =>
+  a.hostId === b.hostId && a.pairingRevision === b.pairingRevision && a.expiresAt === b.expiresAt
+
+function cancelReturnLoopback(
+  source: ConnectorConnectSource,
+  expected?: PairedConnectorReturn
+): void {
+  const entry = returnLoopbacks.get(source)
+  if (entry && (!expected || samePairedReturn(entry.record, expected))) {
+    returnLoopbacks.delete(source)
+    entry.cancel()
+  }
+}
 
 function rememberEndedReturn(source: ConnectorConnectSource): void {
   returnHosts.set(source, null)
@@ -97,8 +119,10 @@ function removeStoredReturn(
 /** The most recently opened trip per source. Only client returns need to survive a reload. */
 export function rememberConnectorReturnHost(
   source: ConnectorConnectSource,
-  host: ExecutionHostId | PairedConnectorReturn
+  host: ExecutionHostId | PairedConnectorReturn,
+  cancelLoopback?: () => void
 ): void {
+  cancelReturnLoopback(source)
   try {
     sessionStorage.removeItem(storageKey(source))
   } catch {
@@ -108,6 +132,9 @@ export function rememberConnectorReturnHost(
     removeStoredReturn(source)
     returnHosts.set(source, host)
     return
+  }
+  if (cancelLoopback) {
+    returnLoopbacks.set(source, { record: host, cancel: cancelLoopback })
   }
   returnHosts.delete(source)
   try {
@@ -125,6 +152,7 @@ export function forgetPairedConnectorReturn(
   if (!record) {
     return
   }
+  cancelReturnLoopback(source, record)
   const removed = removeStoredReturn(source, record)
   if (removed || returnHosts.get(source) === record) {
     // A reload must still distinguish an ended return from the legacy local fallback.
@@ -158,11 +186,45 @@ export function hasConnectorReturnHost(
   const current = connectorReturnHost(source)
   return typeof route === 'string'
     ? current === route
-    : current !== null &&
-        typeof current !== 'string' &&
-        current.hostId === route.hostId &&
-        current.pairingRevision === route.pairingRevision &&
-        current.expiresAt === route.expiresAt
+    : current !== null && typeof current !== 'string' && samePairedReturn(current, route)
+}
+
+/** Verifies a paired host can run a client-returned sign-in and pins its pairing revision. */
+export async function resolvePairedConnectorReturn(
+  hostId: ExecutionHostId,
+  hasBot: boolean,
+  failedError: string
+): Promise<
+  | { ok: true; value: PairedConnectorReturn | undefined }
+  | { ok: false; error: string; olderHost: boolean }
+> {
+  try {
+    const host = parseRoutableExecutionHostId(hostId)
+    if (host?.kind !== 'runtime') {
+      throw new Error(failedError)
+    }
+    const pairingRevision = getRuntimeEnvironmentRevision(host.environmentId)
+    await assertRuntimeEnvironmentCapability(
+      host.environmentId,
+      CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
+      CONNECT_UPDATE_HOST
+    )
+    if (
+      pairingRevision === undefined ||
+      pairingRevision !== getRuntimeEnvironmentRevision(host.environmentId)
+    ) {
+      throw new Error(failedError)
+    }
+    return {
+      ok: true,
+      value: { hostId: host.id, pairingRevision, expiresAt: Date.now() + CONNECTOR_TRIP_MS }
+    }
+  } catch (error) {
+    const olderHost = error instanceof Error && error.message === CONNECT_UPDATE_HOST
+    return olderHost && !hasBot
+      ? { ok: true, value: undefined }
+      : { ok: false, error: olderHost ? CONNECT_UPDATE_HOST : failedError, olderHost }
+  }
 }
 
 export async function isCurrentPairedConnectorReturn(
@@ -173,6 +235,9 @@ export async function isCurrentPairedConnectorReturn(
   if (host?.kind !== 'runtime' || record.expiresAt <= Date.now()) {
     forgetPairedConnectorReturn(source, record)
     return false
+  }
+  if (getRuntimeEnvironmentRevision(host.environmentId) === undefined) {
+    await sharedBotHostsAnswered()
   }
   const revision = getRuntimeEnvironmentRevision(host.environmentId)
   // A cold renderer may not have loaded the catalog yet. Distinguish that from removal.

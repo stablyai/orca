@@ -2,8 +2,9 @@ import { buildLegacyAgentCreateTerminalParams } from './web-runtime-legacy-agent
 import { buildDefaultTerminalOptions } from '@/lib/pane-manager/pane-terminal-options'
 import { createAgentSessionTerminalOptions } from './agent-launch/agent-session-terminal-options'
 import { publishedTerminalColorQueryReplyColors } from '../../../components/terminal-pane/appearance/terminal-view-attributes-publisher'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import { agentProviderSessionForHostEnsure } from './agent-launch/agent-session-ensure-provider-session'
 import { translate } from '../../../i18n/i18n'
 import { agentResumeHostAuthorityCapability } from './agent-launch/agent-resume-host-authority-capability'
@@ -44,6 +45,9 @@ import {
 } from './web-runtime-terminal-identity'
 import {
   activateFrameDrawnCreatedTerminal,
+  captureTerminalCreateSelection,
+  publishCreatedTerminalSelectionTabId,
+  releaseTerminalCreateSelection,
   settleWebRuntimeTerminalPlacement
 } from '../placement/web-runtime-terminal-placement-settlement'
 import { buildPlainCreateTerminalParams } from './web-runtime-plain-terminal-create-params'
@@ -74,17 +78,13 @@ export async function createWebRuntimeSessionTerminalResult(
   if (args.selectWorktree !== false) {
     workspaceSelectionRollback = selectWebRuntimeSessionWorktree(args.worktreeId, environmentId)
   }
+  const selection =
+    args.activate !== false ? captureTerminalCreateSelection(args.worktreeId) : undefined
   let hostCreated = false
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
   try {
     const agent = args.launchAgent ?? args.agent
-    const agentArgsOverride =
-      args.agentArgs !== undefined
-        ? args.agentArgs
-        : args.agentSessionKind === 'resume'
-          ? args.launchConfig?.agentArgs
-          : undefined
     if (agent) {
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
       const keyboardProtocol = buildDefaultTerminalOptions().vtExtensions?.kittyKeyboard
@@ -109,6 +109,7 @@ export async function createWebRuntimeSessionTerminalResult(
                       method: 'terminal.ensureAgentSession',
                       params: {
                         ...(await terminalOptions(environmentId)),
+                        // Omit agentArgs: the host resumes with its own arguments and permission.
                         kind: 'explicit',
                         worktree: toRuntimeWorktreeSelector(args.worktreeId),
                         agent,
@@ -118,9 +119,6 @@ export async function createWebRuntimeSessionTerminalResult(
                         ),
                         ...(args.launchConfig?.ompResumeFilePath
                           ? { ompResumeFilePath: args.launchConfig.ompResumeFilePath }
-                          : {}),
-                        ...(agentArgsOverride !== undefined
-                          ? { agentArgs: agentArgsOverride }
                           : {}),
                         ...(args.launchPreferences
                           ? { launchPreferences: args.launchPreferences }
@@ -198,6 +196,7 @@ export async function createWebRuntimeSessionTerminalResult(
       createdLeafId = legacyAlreadyPlacedInGroup
         ? created.terminal.leafId
         : createdTerminalLeafId(created.terminal)
+      publishCreatedTerminalSelectionTabId(selection, createdTabId)
       if (args.targetGroupId && createdTabId && !legacyAlreadyPlacedInGroup) {
         await callEnvironment({
           method: 'session.tabs.move',
@@ -222,6 +221,7 @@ export async function createWebRuntimeSessionTerminalResult(
       hostCreated = true
       createdTabId = created.tab.id
       createdLeafId = created.tab.leafId
+      publishCreatedTerminalSelectionTabId(selection, createdTabId)
     }
     if (args.targetGroupId && createdTabId) {
       // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
@@ -247,7 +247,14 @@ export async function createWebRuntimeSessionTerminalResult(
       ...(placementTabId ? { afterCurrentInFlight: true } : {})
     })
     if (!placementTabId && createdTabId && args.activate !== false) {
-      await activateFrameDrawnCreatedTerminal(environmentId, args.worktreeId, createdTabId)
+      await activateFrameDrawnCreatedTerminal(
+        environmentId,
+        args.worktreeId,
+        createdTabId,
+        selection
+      )
+    } else if (!placementTabId) {
+      releaseTerminalCreateSelection(selection)
     }
     if (placementTabId) {
       await settleWebRuntimeTerminalPlacement(
@@ -257,7 +264,8 @@ export async function createWebRuntimeSessionTerminalResult(
         {
           groupId: args.targetGroupId,
           afterTabId: args.afterTabId,
-          activate: args.activate !== false
+          activate: args.activate !== false,
+          selection
         }
       )
     }
@@ -266,7 +274,8 @@ export async function createWebRuntimeSessionTerminalResult(
       ...(createdTabId ? { hostTabId: createdTabId } : {})
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    releaseTerminalCreateSelection(selection)
+    const message = errorMessage(error)
     console.warn(
       hostCreated
         ? '[web-runtime-session] terminal created but reconciliation failed:'

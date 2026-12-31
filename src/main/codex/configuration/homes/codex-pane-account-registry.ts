@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { getOrcaUserDataPath } from './codex-home-paths'
 import { CodexPaneAccountRegistryMutations } from './codex-pane-account-registry-mutations'
@@ -112,7 +112,8 @@ function parseRegistry(parsed: unknown): CodexPaneAccountRegistryFile {
       empty.panes[ptyId] = {
         selectionKey: record.selectionKey,
         accountId: record.accountId,
-        ...(homeRoute ? { homeRoute } : {})
+        ...(homeRoute ? { homeRoute } : {}),
+        ...(record.fromLaunchEnv === true ? { fromLaunchEnv: true } : {})
       }
     }
   }
@@ -280,27 +281,8 @@ function wslSelectionKeysMatch(left: string, right: string): boolean {
   )
 }
 
-export function hasAnyRecordedLegacyWslCodexPane(): boolean {
-  const registry = readRegistry()
-  return (
-    Boolean(registry.legacyWslAttributionUnknown) ||
-    Object.values(registry.panes).some(
-      (record) =>
-        record.selectionKey.startsWith('wsl:') &&
-        (record.homeRoute === undefined || record.homeRoute === 'wsl-home')
-    )
-  )
-}
-
-export function hasRecordedManagedHostCodexPane(): boolean {
-  return Object.values(readRegistry().panes).some(
-    (record) =>
-      record.selectionKey === 'host' &&
-      (record.homeRoute === undefined ||
-        record.homeRoute === 'shared-home' ||
-        (record.homeRoute === 'account-home' && record.accountId !== null))
-  )
-}
+export const getCachedAuthoritativeCodexPaneRegistry = (): CodexPaneAccountRegistryFile | null =>
+  cachedRegistry && cachedRegistryIsAuthoritative ? cachedRegistry : null
 
 /** livePtyIds must be authoritative daemon inventory. */
 export function reconcileCodexPaneAccountsWithLivePtys(livePtyIds: readonly string[]): void {

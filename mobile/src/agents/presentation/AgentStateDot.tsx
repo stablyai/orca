@@ -1,13 +1,11 @@
 import { Activity, MessageCircleQuestion } from 'lucide-react-native'
-import { Animated, View, type ViewStyle } from 'react-native'
+import { View } from 'react-native'
 import { agentStateLabel, type AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { useWorkingRingRotation } from '../../components/motion/use-working-motion'
-import { useAgentRowVisible, useAgentSpinnerActive } from './agent-spinner-visibility'
+import { AgentWorkingSpinner } from './AgentWorkingSpinner'
 
 export const AGENT_FAILURE_COLOR = '#ef4444'
 
@@ -41,49 +39,22 @@ export function AgentQuestionIcon({ size }: { size: number }) {
   )
 }
 
-/** Spins only while mounted, visible, and active, so idle/hidden rows hold no loop; Reduce Motion closes the gap. */
-export function WorkingRing({
-  color,
-  style,
-  paused = false,
-  visibilityKey
-}: {
-  color: string
-  style: ViewStyle
-  paused?: boolean
-  visibilityKey?: string
-}) {
-  const contextActive = useAgentSpinnerActive()
-  const rowVisible = useAgentRowVisible(visibilityKey)
-  // Unknown counts as reduced, the same as LoadingSpinner.
-  const reduced = useReduceMotion()
-  const animate = !reduced && !paused && contextActive && rowVisible
-  const ring = useWorkingRingRotation(animate)
-  return (
-    <Animated.View
-      ref={ring.ref}
-      // One object, sides after the shorthand: react-native-web lets a later borderColor repaint the gap.
-      style={[
-        style,
-        { borderColor: color, borderTopColor: reduced ? color : 'transparent' },
-        reduced ? undefined : ring.style
-      ]}
-    />
-  )
-}
-
 /** `unverifiable` is a child row's lost contact: desktop's dashed amber ring, a missing-evidence
  *  mark rather than a state claim. */
 export function AgentStateDot({
   state,
+  size = AGENT_STATE_DOT_SIZE,
   decorative = false
 }: {
   state: AgentDotState
+  size?: number
   decorative?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const wrapperStyle =
+    size === AGENT_STATE_DOT_SIZE ? styles.wrapper : [styles.wrapper, { width: size, height: size }]
   const hidden = decorative
     ? {
         'aria-hidden': true,
@@ -94,8 +65,8 @@ export function AgentStateDot({
 
   if (state === 'working') {
     return (
-      <View style={styles.wrapper}>
-        <WorkingRing color={colors.agentWorking} style={styles.spinner} />
+      <View {...hidden} style={wrapperStyle}>
+        <AgentWorkingSpinner size={size} />
       </View>
     )
   }
@@ -105,28 +76,35 @@ export function AgentStateDot({
       <View
         {...hidden}
         accessible={!decorative}
-        style={styles.wrapper}
+        style={wrapperStyle}
         accessibilityLabel={
           decorative
             ? undefined
             : t('components.agentStateDot.monitoring', 'Monitoring background tasks')
         }
       >
-        <Activity size={10} color={colors.agentWorking} />
+        <Activity size={size} color={colors.agentWorking} />
       </View>
     )
   }
 
   if (state === 'unverifiable') {
+    const dashedSize = Math.max(8, size - 2)
     return (
       <View
         {...hidden}
-        style={styles.wrapper}
+        style={wrapperStyle}
         accessibilityLabel={
           decorative ? undefined : t('components.agentStateDot.unverifiable', 'No recent update')
         }
       >
-        <View style={styles.dashedRing} />
+        <View
+          style={
+            dashedSize === 8
+              ? styles.dashedRing
+              : [styles.dashedRing, { width: dashedSize, height: dashedSize }]
+          }
+        />
       </View>
     )
   }
@@ -136,17 +114,24 @@ export function AgentStateDot({
       <View
         {...hidden}
         accessible={!decorative}
-        style={styles.wrapper}
+        style={wrapperStyle}
         accessibilityLabel={decorative ? undefined : agentStateLabel(state, t)}
       >
-        <AgentQuestionIcon size={AGENT_STATE_DOT_SIZE} />
+        <AgentQuestionIcon size={size} />
       </View>
     )
   }
 
+  const dotSize = Math.round(size * 0.6)
   return (
-    <View style={styles.wrapper}>
-      <View style={[styles.dot, { backgroundColor: dotColors(colors)[state] }]} />
+    <View {...hidden} style={wrapperStyle}>
+      <View
+        style={[
+          styles.dot,
+          dotSize === 6 ? undefined : { width: dotSize, height: dotSize },
+          { backgroundColor: dotColors(colors)[state] }
+        ]}
+      />
     </View>
   )
 }
@@ -166,11 +151,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: colors.statusAmber
-  },
-  spinner: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    borderWidth: 1.5
   }
 }))

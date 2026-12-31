@@ -1,11 +1,11 @@
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { resolvePaintedDark } from '@/app-shell/appearance/terminal-app-theme'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 
 /** The mode the Appearance setting asks for; it picks the app and terminal theme slots. */
 export function useSettingsDarkTheme(): boolean {
-  const theme = useAppStore((s) => s.settings?.theme ?? 'system')
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme ?? 'system')
   const systemPrefersDark = useSystemPrefersDark()
   // `orca plugin shot --theme` paints the other mode for one capture, leaving the setting alone.
   const captureDark = usePluginViewCaptureStore((s) => s.dark)
@@ -18,8 +18,8 @@ export function useDocumentDarkTheme(): boolean {
   const requestedDark = useSettingsDarkTheme()
   const systemPrefersDark = useSystemPrefersDark()
   const captureDark = usePluginViewCaptureStore((s) => s.dark)
-  const paintedDark = useAppStore((s) =>
-    resolvePaintedDark(s.settings, requestedDark, systemPrefersDark)
+  const paintedDark = useAppStoreKey('settings', (settings) =>
+    resolvePaintedDark(settings, requestedDark, systemPrefersDark)
   )
   return captureDark ?? paintedDark
 }

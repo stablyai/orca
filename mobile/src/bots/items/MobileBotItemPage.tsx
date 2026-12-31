@@ -1,10 +1,11 @@
 // One item's page inside the bot panel, in the desktop's order: title, description (three lines, Show
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
-// card in the box's place. Back returns to the list; up and down under the box step through it, "4 of 6".
-import { useRef } from 'react'
-import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
+// card in the box's place. Up and down under the box step through the list it opened from, "4 of 6".
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { ScrollView, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { Bot } from '../../../../src/shared/bot-types'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
@@ -15,74 +16,88 @@ import {
   isBotItemLive,
   isBotItemSnoozed,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemEarlyQuestion } from '../../../../src/shared/bots/items/bot-item-question-view'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
+import { isBotItemReplyingTo } from '../../../../src/shared/bots/items/bot-item-replying'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
-import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListRow'
+import { ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-bot-item-question-steps'
+import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
+import { MobileBotItemActivitySlot } from './MobileBotItemActivitySlot'
+import { MobileBotItemPendingComments } from './MobileBotItemPendingComments'
 import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
-import {
-  MobileBotItemAskStrip,
-  botItemOpenAsk,
-  useMobileBotItemAskSlot
-} from './MobileBotItemAskCard'
+import { botItemOpenAsk, useMobileBotItemAskSlot } from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
+import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
+import type { OpenBotItemFileOptions } from './bot-item-file-open'
 import { useMobileBotItemLinks } from './MobileBotItemLinks'
 import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { useNow } from '../../hooks/use-now'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
+import { useMobileSessionKeyboardLift } from '../../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import {
   useBotItemActivityFollow,
   useBotItemAnsweredThisVisit
 } from './use-bot-item-activity-follow'
-import { usePhoneBotItemView } from './use-phone-bot-item-view'
+import { usePhoneBotItemView, useReadBotItemsAhead } from './use-phone-bot-item-view'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
 import { MobileBotItemPageMissing } from './MobileBotItemPageMissing'
+import { MobileBotItemDock } from './MobileBotItemDock'
 import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
-import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
+import { botItemCommentDraftKey, useSavedBotItemCommentDrafts } from './bot-item-comment-drafts'
+import { useMobileNativeChatDraftHasText } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
-import { MobileNativeChatComposerMenuHost } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
+import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
+import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
+import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
+
+/** Your answer is on its way: the page moves on with it, before the host's read says so. */
+function itemOnceAnswered(item: BotItem | null, replying: boolean): BotItem | null {
+  return item?.status === 'needs_you' && replying ? { ...item, status: 'working' } : item
+}
 
 export function MobileBotItemPage({
   client,
   hostKey,
   hostId,
+  executionHost,
   bot,
   uid,
   reads,
   online,
   hostName,
+  direct = false,
   onBack,
   setSheet,
   onOpenChat,
   onOpenWorker,
   onOpenFile,
   onCommentBoxHeight,
+  roomBelow,
   stepper,
+  rowOf,
+  isNew,
   showToast
 }: {
   client: RpcClient | null
@@ -90,6 +105,7 @@ export function MobileBotItemPage({
   hostKey: string
   /** That host's id, which the bot folder's file and skill reads go through. */
   hostId: string
+  executionHost?: ExecutionHostId
   bot: Pick<
     PhoneBot,
     'id' | 'name' | 'folderWorkspaceId' | 'agent' | 'avatar' | 'avatarColor' | 'avatarOutfit'
@@ -98,27 +114,45 @@ export function MobileBotItemPage({
   uid: string
   /** Up and down through the list the item opened from; null when it opened from elsewhere. */
   stepper: PhoneBotItemStepper | null
+  /** An item as the list shows it, drawn at once while its page is read; null when it isn't listed. */
+  rowOf: (uid: string) => BotItem | null
+  /** It changed since the owner last looked. */
+  isNew: (row: BotItem) => boolean
   showToast: (message: string) => void
   reads: number
   online: boolean
   hostName: string
+  /** Opened with no list behind it, so Back names none. */
+  direct?: boolean
   onBack: () => void
   setSheet: (sheet: BotItemSheet) => void
   onOpenChat: (item: BotItem, chatId?: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
-  onOpenFile: (path: string) => void
+  onOpenFile: (path: string, options?: OpenBotItemFileOptions) => void
   /** The docked box's height, so a toast sits just above it. */
   onCommentBoxHeight: (height: number) => void
+  /** What its parent keeps clear under the page; left out in a sheet, which lifts the page for the keyboard. */
+  roomBelow?: number
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(mobileBotItemPageStyles)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   // One item on one host: its view, its pending comments and its asks' held answers.
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
-  const view = usePhoneBotItemView({ client, itemKey, uid, reads })
+  const draftKey = botItemCommentDraftKey(itemKey)
+  useSavedBotItemCommentDrafts(draftKey)
+  const row = rowOf(uid)
+  const view = usePhoneBotItemView({ client, itemKey, uid, row, reads })
+  const closes = useHeldItemCloses(hostKey)
+  const { draw: drawMove } = useHeldBotItemMoves(hostKey)
+  const afterClose = useMemo(
+    // A row comes from its list as drawn, its close already on it.
+    () => (view.item && !view.fromRow ? withHeldClose(view.item, closes) : view.item),
+    [view.item, view.fromRow, closes]
+  )
+  const item = afterClose && drawMove(afterClose)
   const now = useNow(60_000)
-  const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
   const stagesImages = useRouteCapability(BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY)
   const pending = usePhoneBotItemPendingComments({
@@ -128,66 +162,114 @@ export function MobileBotItemPage({
     events: view.events,
     hostName,
     showToast,
-    draftKey: botItemCommentDraftKey(hostId, uid),
+    draftKey,
     shareViewer: bot.shareViewer
   })
-  // From the comment box or the answer card: shown at once, then sent to the host.
+  // Its newest activity comes first only while the owner hasn't seen it, and a question is docked in sight.
+  const [fromTop] = useState(() => {
+    const question = row && botItemEarlyQuestion(row)
+    return row !== null && (!isNew(row) || Boolean(question && botItemOpenAsk(row, question)))
+  })
   const jump = useBotItemActivityFollow({
     scopeKey: itemKey,
-    hasItems: view.events.length + pending.shown.length > 0
+    hasItems: view.events.length + pending.shown.length > 0,
+    fromTop
   })
+  useReadBotItemsAhead(
+    online && !view.fromRow ? client : null,
+    stepper?.near ?? [],
+    (next) => botItemAskCardKey(hostKey, next.owner.botId, next.uid),
+    rowOf
+  )
   const answered = useBotItemAnsweredThisVisit(itemKey)
+  // From the comment box or the answer card: shown at once, then sent to the host.
   const sendComment: BotItemQuestionStepsSend = (text, paths = [], questionId, ...rest) => {
     if (questionId) {
       answered.mark(questionId)
     }
-    pending.send(text, paths, lastEventId || null, questionId, ...rest)
-    jump.jumpToTail()
+    pending.send(text, paths, view.lastEventId, questionId, ...rest)
+    if (askShown) {
+      jump.landAtTail()
+    } else {
+      jump.jumpToTail()
+    }
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
-  const noWords = useBotItemCommentDraftEmpty(botItemCommentDraftKey(hostId, uid))
-  const photos = useMobileNativeChatDraftInputs(uid, 'images')
-  const boxEmpty = noWords && photos.length === 0
+  const hasWords = useMobileNativeChatDraftHasText(draftKey)
+  const photos = useMobileNativeChatDraftInputs(draftKey, 'images')
+  const boxEmpty = !hasWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
     itemKey,
-    view.item,
+    view.askKnown ? view.item : null,
     view.events,
     sendComment,
     pending.shown,
     boxEmpty
   )
-  const openAsk = view.item ? botItemOpenAsk(view.item, view.events) : null
-  // A reply already on its way answers its question, before the host's read says so.
-  const replying = pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
+  const openAsk = useMemo(
+    () => (view.item && view.askKnown ? botItemOpenAsk(view.item, view.events) : null),
+    [view.askKnown, view.item, view.events]
+  )
+  // A reply already on its way answers its question, and a close held here ends it, before the host's
+  // read says so.
+  const replying =
+    afterClose !== view.item ||
+    pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
-    online: online && !view.failed,
+    online,
     replying,
-    host: view.item ? { item: view.item, events: view.events } : null,
+    host: view.item && !view.fromRow ? { item: view.item, events: view.events } : null,
     send: quick,
-    commentScope: `bot-item-comment:${uid}`,
+    commentScope: `bot-item-comment:${itemKey}`,
     hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)
-  const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
-  const item = view.item
+  const allowHostFiles = !bot.shareViewer
+  // Links stay confined, attachment cards use the store route, and owner comments open host files.
+  const openLinkFile = useCallback((path: string) => onOpenFile(path), [onOpenFile])
+  const openAttachmentFile = useCallback(
+    (path: string) => onOpenFile(path, { attachment: true }),
+    [onOpenFile]
+  )
+  const openCommentFile = useCallback(
+    (path: string) => onOpenFile(path, { allowHostFiles }),
+    [onOpenFile, allowHostFiles]
+  )
+  const links = useMobileBotItemLinks({
+    bot,
+    links: view.item?.links,
+    onOpenWorker,
+    onOpenFile: openLinkFile
+  })
+  const shownItem = itemOnceAnswered(item, replying)
   const titleScroll = useBotItemPageTitleScroll(jump)
-  // The row under the box hides while the keyboard is up; the header then names the place itself.
+  const rides = roomBelow !== undefined
+  const columnRef = useRef<HostInstance>(null)
+  const keyboardLift = useMobileSessionKeyboardLift(roomBelow ?? 0, columnRef, rides)
+  // The keyboard covers the row under the box, or in a sheet hides it; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
+  const [stepRowHeight, setStepRowHeight] = useState(0)
+  const covered = stepper ? stepRowHeight : 0
   const stepRow =
-    stepper && !keyboardUp ? <MobileBotItemStepRow stepper={stepper} online={online} /> : null
+    stepper && (rides || !keyboardUp) ? (
+      <View onLayout={(event) => setStepRowHeight(event.nativeEvent.layout.height)}>
+        <MobileBotItemStepRow stepper={stepper} online={online} />
+      </View>
+    ) : null
   const back = (
     <MobileBotItemPageHeader
-      item={item}
-      stepper={stepRow ? null : stepper}
+      item={shownItem}
+      stepper={keyboardUp ? stepper : null}
       titleScrolledAway={titleScroll.away}
+      direct={direct}
       onBack={onBack}
       onTitlePress={item ? titleScroll.scrollToTop : undefined}
     />
   )
-  if (!item) {
+  if (!item || !shownItem) {
     return (
       <View style={styles.page}>
         {back}
@@ -204,15 +286,33 @@ export function MobileBotItemPage({
       </View>
     )
   }
+  const cards = {
+    viewer: bot,
+    attachments: { client, onOpenFile: openAttachmentFile },
+    botAvatar: mobileBotAvatarSource(bot)
+  }
   const chatTitle = botItemChatName(item, t)
   const ChatIcon = item.chat.kind === 'home' || item.chat.gone === true ? House : MessageSquare
   const closed = item.status === 'done' || item.status === 'canceled'
+  const attachTo = stagesImages
+    ? botItemAttachmentTarget(item.uid)
+    : takesImages && !item.chat.gone
+      ? item.chat.id
+      : null
+  const waitingQuestion =
+    waitingLine && !replying && !askOpen
+      ? { ...waitingLine, asker: item.owner.name ?? bot.name }
+      : null
   return links.around(
-    // Paths in the item's text open as the item's file links do, as chat's do in chat.
-    <MobileNativeChatOpenFileContext value={onOpenFile}>
+    // Owner comments and description open host paths like chat; shared-bot teammates stay confined.
+    <MobileNativeChatOpenFileContext value={openCommentFile}>
       <View style={styles.page}>
         {back}
-        <MobileNativeChatComposerMenuHost style={styles.scroll}>
+        <MobileNativeChatRidingColumn
+          columnRef={columnRef}
+          keyboardLift={rides ? Math.max(0, keyboardLift - covered) : undefined}
+          below={(roomBelow ?? 0) + covered}
+        >
           <View style={styles.scroll}>
             <ScrollView
               ref={titleScroll.ref}
@@ -228,7 +328,8 @@ export function MobileBotItemPage({
               onScrollEndDrag={jump.tail.endUserDrag}
               onMomentumScrollBegin={jump.tail.beginMomentum}
               onMomentumScrollEnd={jump.tail.endMomentum}
-              scrollEventThrottle={32}
+              // Every frame: earlier activity moves the view from the last offset reported.
+              scrollEventThrottle={1}
             >
               <View style={[styles.head, !item.description && styles.titleOnly]}>
                 <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
@@ -236,20 +337,6 @@ export function MobileBotItemPage({
                 </Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
-              {view.failed ? (
-                <ListGroup>
-                  <ListRow
-                    title={t('bots.items.readFailedShort', 'Couldn’t load items.')}
-                    subtitle={t('bots.items.lastRead', 'Showing the last items read.')}
-                    accessory={
-                      <MobileBotTextButton
-                        label={t('bots.items.retry', 'Retry')}
-                        onPress={view.retry}
-                      />
-                    }
-                  />
-                </ListGroup>
-              ) : null}
               {closed && item.closeNote ? (
                 <View style={styles.note}>
                   <Text style={styles.noteText}>
@@ -268,12 +355,15 @@ export function MobileBotItemPage({
                     : {})}
                   accessory={
                     <View style={styles.value}>
-                      <MobileBotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
-                      <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
+                      <MobileBotItemStatusIcon
+                        status={shownItem.status}
+                        live={isBotItemLive(shownItem)}
+                      />
+                      <Text style={styles.valueText}>{botItemStatusName(shownItem.status, t)}</Text>
                     </View>
                   }
                   picker
-                  disabled={!online || view.failed}
+                  disabled={!online}
                   onPress={() => setSheet({ kind: 'status', item })}
                 />
                 {item.snoozedUntil !== null && isBotItemSnoozed(item, now) ? (
@@ -287,7 +377,7 @@ export function MobileBotItemPage({
                       </Text>
                     }
                     picker
-                    disabled={!online || view.failed}
+                    disabled={!online}
                     onPress={() => setSheet({ kind: 'snooze', items: [item] })}
                   />
                 ) : null}
@@ -306,7 +396,7 @@ export function MobileBotItemPage({
                 />
               </ListGroup>
               {item.doneMeans ? (
-                <View style={styles.doneMeans}>
+                <View style={[styles.note, styles.doneMeans]}>
                   <Text style={styles.doneMeansLabel}>
                     {t('bots.items.field.doneMeans', 'Done means')}
                   </Text>
@@ -315,24 +405,37 @@ export function MobileBotItemPage({
               ) : null}
               {links.section}
               <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
-              <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
-                <MobileBotItemActivity
-                  viewer={bot}
-                  item={item}
-                  events={view.events}
-                  botName={item.owner.name ?? bot.name}
-                  attachments={{ client, onOpenFile }}
-                  botAvatar={mobileBotAvatarSource(bot)}
-                  pending={pending}
-                  onReveal={jump.center}
-                  sent={sent}
-                  answeredThisVisit={answered.ids}
-                  asking={askOpen}
-                  hasEarlier={view.hasEarlier}
-                  onLoadEarlier={view.loadEarlier}
-                  onExpandEarlier={jump.tail.releaseFollow}
-                />
-              </ItemWaitChatOpener>
+              <MobileBotItemActivitySlot
+                view={view}
+                hostName={hostName}
+                pending={
+                  <MobileBotItemPendingComments
+                    {...cards}
+                    item={item}
+                    pending={pending}
+                    sent={sent}
+                  />
+                }
+              >
+                <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
+                  <MobileBotItemActivity
+                    {...cards}
+                    item={item}
+                    events={view.events}
+                    botName={item.owner.name ?? bot.name}
+                    pending={pending}
+                    onReveal={jump.center}
+                    sent={sent}
+                    answeredThisVisit={answered.ids}
+                    asking={askOpen}
+                    hasEarlier={view.hasEarlier}
+                    earlierFailed={view.earlierFailed}
+                    onLoadEarlier={view.loadEarlier}
+                    onExpandEarlier={jump.tail.releaseFollow}
+                    onEarlierShown={jump.onEarlierShown}
+                  />
+                </ItemWaitChatOpener>
+              </MobileBotItemActivitySlot>
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
             <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />
@@ -341,79 +444,38 @@ export function MobileBotItemPage({
               onJumpToTail={jump.jumpToTail}
             />
           </View>
-          <View
-            style={askShown ? styles.askDock : undefined}
-            onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}
+          <MobileBotItemDock
+            asking={askShown}
+            typing={keyboardUp}
+            card={ask.card}
+            strip={ask.strip}
+            stepRow={stepRow}
+            stepRowHeight={covered}
+            onHeight={onCommentBoxHeight}
           >
-            <View style={askShown ? styles.askSlot : styles.hidden}>{ask.card}</View>
-            <MobileBotItemAskStrip prompt={ask.strip} />
-            {/* Kept mounted under the card, so its draft and photos stay put. */}
-            <View style={askShown ? styles.hidden : undefined}>
-              <MobileBotItemCommentBox
-                client={client}
-                item={item}
-                online={online && !view.failed}
-                hostName={hostName}
-                // While the card holds the answer, the box is a plain comment: one place to type the answer.
-                question={
-                  waitingLine && !replying && !askOpen
-                    ? { ...waitingLine, asker: item.owner.name ?? bot.name }
-                    : null
-                }
-                replyMark={replyMark}
-                attachTo={
-                  stagesImages
-                    ? botItemAttachmentTarget(item.uid)
-                    : takesImages && !item.chat.gone
-                      ? item.chat.id
-                      : null
-                }
-                hostId={hostId}
-                bot={bot}
-                fieldRef={commentField}
-                onSend={fromBox}
-                showToast={showToast}
-              />
-            </View>
-            {stepRow}
-          </View>
-        </MobileNativeChatComposerMenuHost>
+            <MobileBotItemCommentBox
+              hidden={askShown}
+              {...{
+                client,
+                item,
+                hostName,
+                replyMark,
+                attachTo,
+                hostKey,
+                hostId,
+                executionHost,
+                bot,
+                showToast
+              }}
+              online={online}
+              // While the card holds the answer, the box is a plain comment: one place to type the answer.
+              question={waitingQuestion}
+              fieldRef={commentField}
+              onSend={fromBox}
+            />
+          </MobileBotItemDock>
+        </MobileNativeChatRidingColumn>
       </View>
     </MobileNativeChatOpenFileContext>
   )
 }
-const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  hidden: { display: 'none' },
-  // As chat caps its card: the activity stays in view and a tall card scrolls inside.
-  askDock: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  // The card's own inset is the chat's screen edge; here the page already has one, so its edge meets the groups'.
-  askSlot: { flexShrink: 1, minHeight: 0, marginHorizontal: -spacing.sm },
-  scroll: { flex: 1 },
-  content: { gap: spacing.sm, paddingBottom: spacing.lg },
-  // Two edges: the groups' at the page inset, every text line at the rows' text. 16 below the header and,
-  // with the content gap, 16 above the first group; a description brings its own bottom pad (or its Show
-  // more row, whose height is that space).
-  head: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.lg, gap: spacing.xs },
-  titleOnly: { paddingBottom: spacing.sm },
-  title: { ...type.detailTitle, color: colors.textPrimary },
-  note: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup
-  },
-  noteText: { ...type.footnote, color: colors.textMuted },
-  noteBody: { color: colors.textPrimary },
-  value: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, maxWidth: 180 },
-  valueText: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1 },
-  doneMeans: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup,
-    gap: 2
-  },
-  doneMeansLabel: { ...type.footnote, color: colors.textMuted },
-  doneMeansText: { ...type.body, color: colors.textPrimary }
-}))

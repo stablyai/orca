@@ -1,4 +1,7 @@
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns'
+import type { LookupFunction } from 'node:net'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import type { ProxyLookupSession } from './electron-default-proxy-session'
 import { resolveEnvProxyUrlForWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
 import {
   RoutedWebSocketAgent,
@@ -7,6 +10,7 @@ import {
 } from '../../shared/network/websocket/routed-websocket-agent'
 import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
+import { safeDefaultProxySession } from './system-proxy-lookup-cache'
 
 // Data dials follow their control within seconds: one lookup serves them all, and a proxy
 // change (settings or a new session policy) starts over at once.
@@ -21,16 +25,30 @@ const MAX_CACHED_ORIGINS = 32
  * never used before, so a tunnel through it that fails dials directly (directFallback); the
  * environment and Orca's setting are explicit choices and stay strict.
  */
-export async function lookupWebSocketRoute(target: URL): Promise<WebSocketRoute | null> {
+export async function lookupWebSocketRoute(
+  target: URL,
+  proxySession?: ProxyLookupSession
+): Promise<WebSocketRoute | null> {
   const httpTarget = new URL(target.href)
   httpTarget.protocol = target.protocol === 'wss:' ? 'https:' : 'http:'
+  const settings = proxySession ? readNetworkProxySettings() : null
   let resolved: Awaited<ReturnType<typeof resolveConfiguredOrSystemProxyEnv>> | null
   try {
     resolved = await resolveConfiguredOrSystemProxyEnv(undefined, {
+      proxySession,
       targetUrls: [httpTarget.href]
     })
   } catch {
     resolved = null
+  }
+  if (proxySession) {
+    const current = readNetworkProxySettings()
+    if (
+      current?.httpProxyUrl !== settings?.httpProxyUrl ||
+      current?.httpProxyBypassRules !== settings?.httpProxyBypassRules
+    ) {
+      throw new Error('Proxy settings changed during relay lookup')
+    }
   }
   const proxy = resolveEnvProxyUrlForWebSocket(target, resolved?.env ?? process.env)
   return proxy ? { proxy, directFallback: resolved?.source === 'system' } : null
@@ -88,12 +106,65 @@ onProxySessionReadinessChanged(() => {
 
 const resolveWebSocketProxy: WebSocketProxyResolver = defaultResolver.resolve
 
+/**
+ * Node resolves on libuv's 4-thread pool, which file calls stuck on a hung folder fill for as long
+ * as they hang (#62877); Chromium resolves off it. Node hosts have no session and keep dns.lookup.
+ */
+const chromiumHostLookup: LookupFunction = (hostname, options, callback) => {
+  const session = safeDefaultProxySession()
+  const resolveHost = session?.resolveHost?.bind(session)
+  if (!resolveHost) {
+    dnsLookup(hostname, options, callback)
+    return
+  }
+  const family =
+    options.family === 4 || options.family === 'IPv4'
+      ? 4
+      : options.family === 6 || options.family === 'IPv6'
+        ? 6
+        : 0
+  // Settles on a later tick, like dns.lookup; a sync throw (a session torn down at quit) fails the dial.
+  Promise.resolve()
+    .then(() =>
+      resolveHost(hostname, family ? { queryType: family === 4 ? 'A' : 'AAAA' } : undefined)
+    )
+    .then(
+      ({ endpoints }) => {
+        const addresses: LookupAddress[] = []
+        for (const { address, family: kind } of endpoints) {
+          if (kind !== 'unspec' && (!family || family === (kind === 'ipv4' ? 4 : 6))) {
+            addresses.push({ address, family: kind === 'ipv4' ? 4 : 6 })
+          }
+        }
+        if (addresses.length === 0) {
+          // Node's happy-eyeballs dial throws on an empty list.
+          const error: NodeJS.ErrnoException = new Error(`getaddrinfo ENOTFOUND ${hostname}`)
+          error.code = 'ENOTFOUND'
+          callback(error, '')
+        } else if (options.all) {
+          callback(null, addresses)
+        } else {
+          callback(null, addresses[0].address, addresses[0].family)
+        }
+      },
+      (error: Error) => callback(error, '')
+    )
+}
+
 /** Returns a selector over a wss/ws RoutedWebSocketAgent pair that tracks proxy readiness changes. */
 export function createRoutedWebSocketAgentSelector(
   resolveProxy: WebSocketProxyResolver = resolveWebSocketProxy
 ): (url: string) => RoutedWebSocketAgent {
-  const secure = new RoutedWebSocketAgent({ secure: true, resolveProxy })
-  const plain = new RoutedWebSocketAgent({ secure: false, resolveProxy })
+  const secure = new RoutedWebSocketAgent({
+    secure: true,
+    resolveProxy,
+    lookup: chromiumHostLookup
+  })
+  const plain = new RoutedWebSocketAgent({
+    secure: false,
+    resolveProxy,
+    lookup: chromiumHostLookup
+  })
   for (const ref of liveAgents) {
     if (!ref.deref()) {
       liveAgents.delete(ref)
@@ -101,5 +172,5 @@ export function createRoutedWebSocketAgentSelector(
   }
   liveAgents.add(new WeakRef(secure))
   liveAgents.add(new WeakRef(plain))
-  return (url) => (url.startsWith('wss:') ? secure : plain)
+  return (url) => (/^wss:/i.test(url) ? secure : plain)
 }

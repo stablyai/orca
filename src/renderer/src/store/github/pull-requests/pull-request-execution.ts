@@ -1,12 +1,11 @@
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
-import type { StateCreator } from 'zustand'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AppState } from '../../types'
-import type { RuntimeFocusSettings } from '../../../../../shared/github/cache/github-cache-key'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import type { RuntimeFocusSettings } from '#shared/github/cache/github-cache-key'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { CacheEntry, GitHubPRFallbackSource } from '../cache/cache-model'
 import {
   withDirectPRRefreshSettlement,
@@ -16,13 +15,13 @@ import {
 import type {
   GitHubPRRefreshCandidate,
   PRSnapshotReply
-} from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   normalizeGitHubPRForBranchOutcome,
   githubPRTransportFailureOutcome
-} from '../../../../../shared/github/pull-requests/refresh/pull-request-for-branch-outcome'
-import { isPRRevalidationOnly } from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/github/pull-requests/refresh/pull-request-for-branch-outcome'
+import { isPRRevalidationOnly } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { inflightPRRequests, prRequestGenerations } from '../requests/request-coordination'
 import { getRuntimeRepoTarget } from '../repositories/repository-routing'
@@ -35,15 +34,15 @@ import {
 import { lookupPRForBranchOverIpc } from './pr-for-branch-ipc-fallback'
 import { setGitHubPRResultCaches, shouldPreserveExistingPRForFallbackMiss } from './pr-result-cache'
 import { findWorktreeById, isStaleExactLinkedPRLookup } from '../refresh/worktree-refresh'
-import { getWorktreeGitHubPRUrl } from '../../../../../shared/worktree/github-linked-item-url'
+import { getWorktreeGitHubPRUrl } from '#shared/worktree/github-linked-item-url'
 import {
   shouldClearBranchMismatchedLinkedOpenPR,
   shouldClearDivergedLinkedMergedPR
-} from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
+} from '#shared/github/pull-requests/refresh/linked-pr-staleness'
 import { captureLinkedReviewClearScope, clearLinkedReview } from './linked-review-clear'
 export function startPullRequestLookup(args: {
-  set: Parameters<StateCreator<AppState>>[0]
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet
+  get: AppStoreGet
   repoPath: string
   branch: string
   options: Parameters<GitHubSlice['fetchPRForBranch']>[2]
@@ -128,6 +127,8 @@ export function startPullRequestLookup(args: {
                   }
                 : {}),
               ...(options?.userRefresh === true ? { userRefresh: true } : {}),
+              // As the IPC path: only a manual read may start the host's stopped WSL distro.
+              ...((options?.reason ?? 'manual') === 'manual' ? { wakeWslDistro: true } : {}),
               ...(fallbackPRNumber !== null
                 ? { fallbackPRNumber, acceptMergedFallbackPR: fallbackPRSource !== null }
                 : {})

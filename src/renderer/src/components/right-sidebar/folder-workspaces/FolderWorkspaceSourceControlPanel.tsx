@@ -1,8 +1,10 @@
+import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -14,9 +16,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { OverlayActivityOwner } from '@/components/ui/use-overlay-focus-scope'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { SourceControlPanel } from '../source-control/panel/panel'
 import {
   SourceControlScopeProvider,
@@ -25,9 +28,7 @@ import {
 import { SourceControlHeaderOverflowMenu } from '../source-control/panel/header-overflow-menu'
 import { SourceControlHeaderActionsSlot } from '../source-control/panel/header-actions-slot'
 import { useWorktreeGitStatusObservation } from '../source-control/sync/use-worktree-git-status-observation'
-import { useSourceControlWatchConsumer } from '@/components/editor/external-changes/watching/source-control-watch-consumers'
 import { useSectionOnScreen } from '../source-control/panel/section-viewport-presence'
-import { sourceControlFileWatchRuntimeEnvironmentId } from '../source-control/sync/worktree-git-owner-target'
 import { FolderWorkspaceEmptyState } from './folder-workspace-empty-state'
 import { FolderWorkspaceNestedReposSection } from './FolderWorkspaceNestedReposSection'
 import {
@@ -47,16 +48,14 @@ const WorktreeSection = memo(
     const t = useTranslate()
     useUiLanguageRevision()
     const id = owner.worktreeId
-    const entries = useAppStore((state) => state.gitStatusByWorktree[id] ?? EMPTY_ENTRIES)
-    const statusKnown = useAppStore((state) => Object.hasOwn(state.gitStatusByWorktree, id))
-    const remote = useAppStore((state) => state.remoteStatusesByWorktree[id])
-    const error = useAppStore((state) => state.gitStatusReadErrorByWorktree[id])
-    const huge = useAppStore((state) => state.gitStatusHugeByWorktree[id])
-    const connected = useAppStore(
-      (state) =>
-        !owner.repo.connectionId ||
-        state.sshConnectionStates.get(owner.repo.connectionId)?.status === 'connected'
+    const entries = useAppStoreEntry('gitStatusByWorktree', id, (entry) => entry ?? EMPTY_ENTRIES)
+    const statusKnown = useAppStoreKey('gitStatusByWorktree', (gitStatusByWorktree) =>
+      Object.hasOwn(gitStatusByWorktree, id)
     )
+    const remote = useAppStoreEntry('remoteStatusesByWorktree', id)
+    const error = useAppStoreEntry('gitStatusReadErrorByWorktree', id)
+    const ssh = useRepoSshGate(owner.repo)
+    const connected = !ssh.connectionId || ssh.status === 'connected'
     const [expanded, setExpanded] = useState<boolean | undefined>()
     const isExpanded = expanded ?? (statusKnown ? entries.length > 0 : true)
     // Decide once at the first result; later agent edits update badges without undoing a user's collapse.
@@ -95,21 +94,6 @@ const WorktreeSection = memo(
     if (bodyActive && !bodyMounted) {
       setBodyMounted(true)
     }
-    const watchRuntimeEnvironmentId = useAppStore((state) =>
-      sourceControlFileWatchRuntimeEnvironmentId(state, owner)
-    )
-    // Only local or served-runtime roots have the existing watch transport; huge repos keep their pause.
-    useSourceControlWatchConsumer(
-      attachedWorktreeOwnerKey(owner),
-      connected && !huge && !isFolderRepo(owner.repo) && watchRuntimeEnvironmentId !== undefined
-        ? {
-            worktreeId: id,
-            worktreePath: owner.worktree.path,
-            connectionId: owner.repo.connectionId ?? undefined,
-            runtimeEnvironmentId: watchRuntimeEnvironmentId
-          }
-        : null
-    )
     const panel = useMemo(() => <SourceControlPanel />, [])
     const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null)
     const identity = getWorktreeGitIdentityDisplay(owner.worktree)
@@ -165,7 +149,7 @@ const WorktreeSection = memo(
           ))}
         {bodyMounted && (
           // A read error renders the body's existing failure banner with Retry.
-          <div hidden={!bodyShown}>
+          <Collapse open={bodyShown} keepMounted>
             <OverlayActivityOwner.Provider value={onOverlayActivity}>
               <SourceControlHeaderActionsSlot.Provider value={bodyShown ? actionsSlot : null}>
                 <SourceControlScopeProvider owner={owner} active={bodyActive}>
@@ -173,7 +157,7 @@ const WorktreeSection = memo(
                 </SourceControlScopeProvider>
               </SourceControlHeaderActionsSlot.Provider>
             </OverlayActivityOwner.Provider>
-          </div>
+          </Collapse>
         )}
       </section>
     )
@@ -188,16 +172,16 @@ const WorktreeSection = memo(
 
 export default function FolderWorkspaceSourceControlPanel() {
   const t = useTranslate()
-  const activeWorkspaceKey = useAppStore((state) => state.activeWorkspaceKey)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const executionHostId = useAppStore((state) => state.activeWorkspaceExecutionHostId)
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const executionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
   )
-  const workspaceLineageByChildKey = useAppStore((state) => state.workspaceLineageByChildKey)
-  const worktreeLineageById = useAppStore((state) => state.worktreeLineageById)
-  const repos = useAppStore((state) => state.repos)
+  const workspaceLineageByChildKey = useAppStoreKey('workspaceLineageByChildKey')
+  const worktreeLineageById = useAppStoreKey('worktreeLineageById')
+  const repos = useAppStoreKey('repos')
   const resolution = useMemo(
     () =>
       getAttachedWorktreesForFolderWorkspace({
@@ -272,7 +256,7 @@ export default function FolderWorkspaceSourceControlPanel() {
         </Tooltip>
       </div>
       {owners.length === 0 ? (
-        <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-2">
+        <div className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto py-2 pl-2">
           {resolution.folderWorkspace ? (
             <FolderWorkspaceNestedReposSection
               folderWorkspace={resolution.folderWorkspace}
@@ -295,7 +279,7 @@ export default function FolderWorkspaceSourceControlPanel() {
       ) : (
         <div
           ref={setScrollRoot}
-          className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-2"
+          className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto py-2 pl-2"
         >
           {resolution.folderWorkspace ? (
             <FolderWorkspaceNestedReposSection

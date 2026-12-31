@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useEditablePluginCommands,
   usePluginCommands,
   type ActivePluginCommand
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
-import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
+import { inactiveFloatingWorkspaceActionIds } from '#shared/settings/floating-workspace-cohort'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 
 type PluginCommandHandlerShape = {
   handler?: { type: 'built-in'; action: string } | { type: 'worker' }
@@ -35,7 +35,7 @@ export function boardAwareInactiveActionIds(
 }
 
 export function useWorkspaceBoardAvailable(): boolean {
-  return useAppStore((state) => isWorkspaceBoardAvailable(state.settings))
+  return useAppStoreKey('settings', (settings) => isWorkspaceBoardAvailable(settings))
 }
 
 function useWithoutBoardAliases(commands: ActivePluginCommand[]): ActivePluginCommand[] {

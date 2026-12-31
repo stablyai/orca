@@ -66,9 +66,10 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         ) {
           delete sanitizedUpdates.experimentalWorktreeCardV2
         }
+        const stored = getStoredSettings()
         if ('worktreeVisibilityDefaults' in sanitizedUpdates) {
           sanitizedUpdates.worktreeVisibilityDefaults = {
-            ...settingsForActiveVisibilityOwner(getStoredSettings()).worktreeVisibilityDefaults,
+            ...settingsForActiveVisibilityOwner(stored).worktreeVisibilityDefaults,
             ...sanitizedUpdates.worktreeVisibilityDefaults
           }
         }
@@ -107,18 +108,25 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
             sanitizedUpdates.defaultWorktreeHostId
           )
         }
-        const stored = getStoredSettings()
         Object.assign(sanitizedUpdates, legacyMatchTerminalSidebarWrite(stored, sanitizedUpdates))
         const localUpdates = { ...sanitizedUpdates }
         delete localUpdates.nativeChatAutoContinueAfterUsageLimit
         if (runtimeEnvironment) {
           delete localUpdates.worktreeVisibilityDefaults
+          delete localUpdates.workspaceDir
+          delete localUpdates.nestWorkspaces
         }
         const next = mergeSettings(stored, localUpdates, {
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
         })
         writeStoredSettings(next)
         return settingsForActiveVisibilityOwner(await syncRuntimeBackedSettings(sanitizedUpdates))
+      },
+      getWebDefaultRemovalState: (environmentId) => {
+        // Only an explicit null proves another tab cleared the default. Missing storage projects null too.
+        const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
+        const id = stored.activeRuntimeEnvironmentId
+        return id === null ? 'cleared' : id === environmentId ? 'default' : 'changed'
       },
       setActiveRuntimeEnvironmentPreference: async ({ environmentId }) => {
         const requestedEnvironmentId = environmentId?.trim() || null
@@ -129,7 +137,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           activeRuntimeEnvironmentId
         })
         writeStoredSettings(next, activeRuntimeEnvironmentId)
-        return next
+        return settingsForActiveVisibilityOwner(next)
       },
       updatePRBotAuthorOverride: (args) => updateRuntimePRBotAuthorOverride(args),
       listFonts: () => Promise.resolve([]),
@@ -149,6 +157,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           active: false
         }
       },
+      needsScreenOn: async () => false,
       onChanged: () => noopUnsubscribe
     }
   }

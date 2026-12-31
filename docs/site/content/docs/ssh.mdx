@@ -19,8 +19,8 @@ Orca can drive agents on remote machines over SSH — useful for long-running bu
 
 ## Add an SSH target
 
-1. Open [Settings → SSH](/docs/settings).
-1. Click **Add Target**. The host form opens in a modal (not inline under the list), so Host, Advanced, and Save stay reachable even with a long host list. Edit uses the same dialog and shows the target label plus `user@host:port`.
+1. Open [Settings → Remote hosts](/docs/settings).
+1. Click **Add host**. The host form opens in a modal (not inline under the list), so Host, Advanced, and Save stay reachable even with a long host list. Edit uses the same dialog and shows the target label plus `user@host:port`.
 1. Fill in host, user, port, and optional identity file — or open the **OpenSSH config** picker in the same dialog to search `~/.ssh/config` (including `Include`d files), pick one host, and prefill the form. Hosts already saved in Orca show an **In Orca** badge. You can still import hosts in bulk from config when that flow is available.
 1. If the key is passphrase-protected, Orca will prompt the first time.
 1. Click **Test** to verify connectivity, then **Save**.
@@ -31,7 +31,7 @@ Orca won't add a second target for a machine already in Orca. When it imports `~
 
 The import reads `Host` blocks only. It adds each concrete alias of a `Host` line and skips patterns with `*`, `?`, or `!`. A `Match` block adds no target: a `Match` line ends the `Host` block above it, and the import ignores its lines until the next `Host` line. A tool that writes its own SSH config blocks can use `Match originalhost <name>` instead of `Host <name>` to keep a machine out of the import. Orca expands `Include` files in place before it parses, so a `Host` block in an included file is imported even when the `Include` line is inside a `Match` block.
 
-When you remove a target that came from `~/.ssh/config` (in Settings, or with `orca host rm`), the passive import (on launch, **Sync ~/.ssh/config**, or **Add all**) does not add its alias back. **Restore removed hosts…** in Settings → SSH brings it back.
+When you remove a target that came from `~/.ssh/config` (in Settings, or with `orca host rm`), the passive import (on launch, **Sync ~/.ssh/config**, or **Add all**) does not add its alias back. **Restore removed hosts…** in Settings → Remote hosts brings it back.
 
 ## Host key verification
 
@@ -49,9 +49,11 @@ When creating a worktree, choose an SSH target instead of Local. Orca will:
 
 On the first connect, Orca installs its managed server on the host over your own SSH connection; Settings lists these under **Orca on your SSH hosts**. Your code and files stay where they are. Only Orca's list of projects, tabs, and terminals moves to the host.
 
+Because the managed server runs on the SSH host, supported agents can open in [structured Chat UI](/docs/agents/native-chat) there — running the agent on the SSH host — when the host, client, and agent support structured sessions. Direct SSH sessions without a managed Orca server, or unsupported agents and launches, use terminal-backed Chat UI or the terminal instead.
+
 ## Advanced connection options
 
-Open **Settings → SSH**, edit a target, and expand **Advanced Connection** when the host needs a proxy, jump host, or SSH multiplexing override. Orca enables **Reuse SSH connection for faster setup** by default, which uses OpenSSH connection reuse on macOS and Linux so setup commands do not each pay a fresh SSH handshake. Turn it off only for hosts whose SSH policy rejects multiplexed sessions.
+Open **Settings → Remote hosts**, edit a target, and expand **Advanced** when the host needs a proxy, jump host, or SSH multiplexing override. Orca enables **Reuse SSH connection for faster setup** by default, which uses OpenSSH connection reuse on macOS and Linux so setup commands do not each pay a fresh SSH handshake. Turn it off only for hosts whose SSH policy rejects multiplexed sessions.
 
 **Reconnect on launch** is on by default: hosts that were connected when you quit reconnect when Orca starts. Turn it off for a host you only want on demand, such as a machine that is often asleep or off the network. Orca then leaves it, and any Orca server reached through it, disconnected at launch, and its workspaces show **Connect** until you connect it. Scheduled automations on that host are skipped until then.
 
@@ -81,7 +83,7 @@ Shell startup files that print text, folders with tens of thousands of entries, 
 
 ## The orca CLI on an SSH host
 
-By default, `orca` commands run on an SSH host reach only that host's own terminals and orchestration messages. An agent there can still report back to a coordinator that dispatched it, but it can't reach your other hosts, desktop control, accounts, or settings. To let that host's agents create worktrees, open terminals, or dispatch work through `orca`, turn on **Allow this host's orca CLI to control Orca** for that host (Settings → SSH → edit the host → Advanced Connection). Terminals carried over from v1.4.224 do not have `orca`; run `orca` commands in a new terminal on the same host.
+By default, `orca` commands run on an SSH host reach only that host's own terminals and orchestration messages. An agent there can still report back to a coordinator that dispatched it, but it can't reach your other hosts, desktop control, accounts, or settings. To let that host's agents use browser tabs in its workspaces, turn on **Browser tab control** for that host (Settings → Remote hosts → edit the host → Advanced). Terminals carried over from v1.4.224 do not have `orca`; run `orca` commands in a new terminal on the same host.
 
 When deleting an SSH workspace that Orca cannot delete on the host, **Remove from Orca** removes it from the app and leaves its files on the host.
 
@@ -100,7 +102,7 @@ This is a desktop-only action — the web client doesn't expose Download because
 
 For SSH worktrees, the worktree menu's **Open in** list can hand the remote path to an editor that opens SSH hosts itself, when your configured app is VS Code, VS Code Insiders, Cursor, or Zed (`code` / `code-insiders` / `cursor` / `zed`, or a direct path to those launchers).
 
-1. Configure **Settings → General → Open in menu** so the editor is listed (preset or custom command).
+1. Configure **Settings → General → Workspaces → Open in** so the editor is listed (preset or custom command).
 1. Right-click the SSH worktree (or use the worktree overflow menu) → **Open in** → the editor.
 1. Orca launches the editor against that host and the worktree path. The menu entry may show a **Remote SSH** badge.
    - VS Code and Cursor use Remote-SSH: `--remote ssh-remote+<host> <path>`. A host on a port other than 22 needs an alias in your local SSH config.
@@ -130,6 +132,10 @@ If neither your computer nor the host can download the Node.js runtime, the conn
 - A host the managed server cannot run on no longer falls back to the old SSH runtime. The connect fails with the reason, and **Settings → SSH Hosts** shows it — use an older Orca version to keep connecting to that host.
 
 Manage each server under **Settings → Orca on your SSH hosts**: see its version and running terminals, **Update** or **Roll back**, **Recover** an interrupted update, or **Stop…** / **Forget…** it. If terminals are running, **Update anyway** updates the server without closing them. The CLI mirrors those actions — `orca environment status|update|rollback|recover|stop|forget` — see the [CLI reference](/docs/cli/reference#automations-environments-and-hooks).
+
+### Alpine Linux hosts
+
+Orca's managed server needs `libstdc++`, which a stock Alpine install doesn't include. Run `apk add libstdc++` as root on the host, then connect again.
 
 ### Runtime choices
 
@@ -222,7 +228,7 @@ For remote worktrees, the right sidebar shows a **Ports** tab (toggle with `Cmd+
 
 On macOS 15 and later, a terminal on an SSH host can lose access to devices on the host's local network (for example `kubectl`, Homebrew `node` or `python`, or `.local` names fail with `no route to host`). macOS credits network access to the SSH session that started Orca's server on the host, and when that session ends, programs started from the server's terminals are blocked. Apple's own tools such as `/usr/bin/curl` keep working, and loopback connections are unaffected. Full Disk Access granted through **Allow full disk access for remote users** may stop working the same way.
 
-When Orca sees that this happened, the host's status in **Settings → SSH** says so and offers **Restart Orca’s server…**, which starts the server again from your current connection. Orca restarts it only when no terminals are running on the host, because terminals that are still open keep the lost access. Close them first.
+When Orca sees that this happened, the host's status in **Settings → Remote hosts** says so and offers **Restart Orca’s server…**, which starts the server again from your current connection. Orca restarts it only when no terminals are running on the host, because terminals that are still open keep the lost access. Close them first.
 
 To avoid the problem altogether, an administrator on the host can exempt local address ranges from the Local Network check (macOS 15.5 and later; see Apple's [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)). The exemption applies to every app on that Mac for the listed ranges:
 

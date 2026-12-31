@@ -1,4 +1,4 @@
-// COMPAT(layout-owner): old session.tabs method params to layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
+// COMPAT(session-tabs-clients): old session.tabs method params to layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Translate old method params to pure layout commands; handlers resolve selectors/handles, apply changes and shape compatible replies.
 
 import type { RuntimeMobileSessionTabMove } from '../../remote-runtime/session-graph/runtime-session-contracts'
@@ -9,10 +9,7 @@ import type { LayoutCommand, LayoutRefusalCode } from '../workspace-layout-comma
 import type { WorkspaceLayout } from '../workspace-layout-model'
 
 /** Preserve session.tabs.move error codes for older clients. */
-export type SessionTabMoveErrorCode =
-  | 'tab_not_found'
-  | 'target_group_not_found'
-  | 'invalid_tab_order'
+type SessionTabMoveErrorCode = 'tab_not_found' | 'target_group_not_found' | 'invalid_tab_order'
 
 export type MethodTranslation =
   | { ok: true; commands: LayoutCommand[] }

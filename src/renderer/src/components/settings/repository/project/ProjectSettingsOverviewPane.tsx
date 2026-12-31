@@ -3,10 +3,10 @@ import { SlidersHorizontal } from 'lucide-react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Project } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
@@ -16,6 +16,10 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { groupSettingsCheckoutsByHost } from '../../navigation/settings-checkout-list'
 import { useSettingsProjectSuffixes } from '../../navigation/SettingsProjectGroupNav'
 import type { SettingsProjectNavSection } from '../../navigation/SettingsProjectNavRow'
+import {
+  hasMultipleSettingsCheckouts,
+  SettingsCheckoutHostCounts
+} from '../../navigation/SettingsCheckoutHostCounts'
 import type {
   SettingsProjectGroupScriptsEntry,
   SettingsProjectGroupTreeNode,
@@ -148,12 +152,15 @@ function ProjectOverviewRow({
       ? t('auto.hooks.useSettingsNavigationMetadata.projectHostsSummary', '{{value0}} hosts', {
           value0: hostCount
         })
-      : (setups[0]?.path ?? representativeRepo?.path)
+      : undefined
   const value =
     project && representativeRepo
       ? formatProjectHeaderSummary(project, representativeRepo, t)
       : undefined
-  const title = suffix ? `${section.title} (${suffix})` : section.title
+  const multipleCheckouts = hasMultipleSettingsCheckouts(settingsProject)
+  const path = hostCount > 1 ? undefined : (setups[0]?.path ?? representativeRepo?.path)
+  const title =
+    suffix && !multipleCheckouts && suffix !== path ? `${section.title} (${suffix})` : section.title
 
   return (
     <SettingsNavigationRow
@@ -166,7 +173,12 @@ function ProjectOverviewRow({
         />
       }
       title={title}
+      titleAccessory={
+        multipleCheckouts ? <SettingsCheckoutHostCounts setups={setups} /> : undefined
+      }
       description={description}
+      path={path}
+      wrapPath={suffix === path}
       value={value}
       onClick={() => onSelectSection(section.id)}
     />
@@ -207,7 +219,7 @@ function ProjectOverviewGroupCard({
           key={entry.sectionId}
           icon={<SlidersHorizontal className="size-4" />}
           title={t('settings.projects.scripts', 'Scripts')}
-          description={entry.group.parentPath ?? undefined}
+          path={entry.group.parentPath ?? undefined}
           onClick={() => onSelectSection(entry.sectionId)}
         />
       ))}

@@ -10,9 +10,10 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { syncGuestAnnotationViewportBridge } from './viewport/guest-annotation-viewport-bridge'
 import { consumeBrowserAnnotationViewportMessage } from './viewport/browser-annotation-viewport-message'
 import { useBrowserPageAnnotationSend } from './delivery/use-browser-page-annotation-send'
@@ -29,7 +30,7 @@ import {
   type BrowserOverlayViewport,
   type OverlayRectSource
 } from '../describe-page/browser-annotation-geometry'
-import type { BrowserGuestDocumentEvent } from '../../../../../shared/browser/annotations/browser-guest-document-event'
+import type { BrowserGuestDocumentEvent } from '#shared/browser/annotations/browser-guest-document-event'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type {
   BrowserChromeElementTools,
@@ -81,7 +82,7 @@ export function useBrowserGuestAnnotateTools({
   guestSurfaceRef: RefObject<OverlayRectSource | null>
   trackingContainer?: HTMLDivElement | null
   trackingScroller?: HTMLDivElement | null
-  /** Browsing pages show only the badges captured on the committed document; previews show every note. */
+  /** Web pages also check the current route. Previews have no public URL. */
   currentDocumentUrl?: string
   transport?: BrowserGuestToolsTransport
   /** Wires the grab/annotate chords and C/S picks; doc previews leave the chords to the editor. */
@@ -122,11 +123,7 @@ export function useBrowserGuestAnnotateTools({
   const { browserAnnotations } = annotationSend
   const { pendingAnnotationPayload, selectedPayloads, cancelPendingBrowserCapture } =
     grabAnnotations
-  const markerIds = useAppStore((s) =>
-    currentDocumentUrl === undefined
-      ? undefined
-      : s.browserAnnotationMarkerIdsByPageId[browserPageId]
-  )
+  const markerIds = useAppStoreEntry('browserAnnotationMarkerIdsByPageId', browserPageId)
 
   const [token] = useState(createViewportBridgeToken)
   const tokenRef = useRef(token)
@@ -159,14 +156,10 @@ export function useBrowserGuestAnnotateTools({
     syncGuestAnnotationViewportBridge({
       toolTargetId,
       annotations: state.browserAnnotationsByPageId[browserPageId] ?? EMPTY_BROWSER_ANNOTATIONS,
-      ...(documentUrl === undefined
-        ? {}
-        : {
-            currentDocument: {
-              markerIds: state.browserAnnotationMarkerIdsByPageId[browserPageId] ?? [],
-              url: documentUrl
-            }
-          }),
+      currentDocument: {
+        markerIds: state.browserAnnotationMarkerIdsByPageId[browserPageId] ?? [],
+        url: documentUrl
+      },
       pendingPayload: pendingAnnotationPayloadRef.current,
       selectedPayloads: selectedPayloadsRef.current,
       surfaceActive: isActiveRef.current,

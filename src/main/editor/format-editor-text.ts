@@ -5,14 +5,19 @@ import {
   editorFormatterArgv,
   editorFormatterSchema,
   type EditorFormatResult
-} from '../../shared/editor/formatting/editor-formatter'
-import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
-import { pathEnvRelativeTo } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/editor/formatting/editor-formatter'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isPathInsideOrEqual, normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { RuntimeFileExplorerPath } from '../runtime/files/file-target'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+
+/** Formatter paths use '/'; a backslash is a file-name character on POSIX worktrees. */
+export function formatterRelativePath(worktreePath: string, filePath: string): string {
+  return normalizeRelativePath(relative(worktreePath, filePath), worktreePath)
+}
 
 const WINDOWS_FORMATTER_EXTENSIONS = ['.cmd', '.exe', '.bat', '.com'] as const
 const WINDOWS_FORMATTER_EXT_RE = /\.(?:cmd|exe|bat|com)$/i
@@ -106,10 +111,10 @@ export async function formatEditorText(
     return { kind: 'skipped' }
   }
   const config = editorFormatterSchema.parse(repo.editorFormatter)
-  const relativePath = relative(target.worktree.path, target.path).replace(/\\/g, '/')
+  const relativePath = formatterRelativePath(target.worktree.path, target.path)
   if (
     !isPathInsideOrEqual(target.worktree.path, target.path) ||
-    !config.include.some((glob) => matchesGlob(relativePath, glob))
+    !config.include.some((entry) => entry === relativePath || matchesGlob(relativePath, entry))
   ) {
     return { kind: 'skipped' }
   }

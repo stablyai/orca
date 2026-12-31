@@ -1,4 +1,5 @@
 import { Activity, CircleDashed, Loader2, LoaderCircle } from 'lucide-react'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { AgentWorkingSpinner } from './AgentWorkingSpinner'
 import { AgentStateDot } from './AgentStateDot'
@@ -27,7 +28,7 @@ const ROWS: [string, string, React.ReactNode][] = [
     <AgentStateDot key="d" state="working" size="md" title={null} />
   ],
   ['E', 'Slot jump menu · 8px', <AgentWorkingSpinner key="e" size={8} />],
-  ['F', 'Bot preview / WorkerDock row · 10px', <AgentWorkingSpinner key="f" size={10} />],
+  ['F', 'WorkerDock row · 10px', <AgentWorkingSpinner key="f" size={10} />],
   ['G', 'BotPanelRow · 12px', <AgentWorkingSpinner key="g" size={12} />],
   ['H', 'BotChatOriginIcon badge · 7px', <AgentWorkingSpinner key="h" size={7} />],
   ['I', 'NativeChatEventRow badge · 7px', <AgentWorkingSpinner key="i" size={7} />],
@@ -74,9 +75,9 @@ const ROWS: [string, string, React.ReactNode][] = [
   ['P', 'AgentProgressRing 42%', <AgentProgressRing key="p" percent={42} className="size-2.5" />],
   [
     'Q',
-    'Native chat turn line · LoadingSpinner (Loader2) size-4 grey',
+    'Chat demo "Working…" · LoadingSpinner (Loader2) size-4 grey',
     <span key="q" className="text-chat-foreground-faint">
-      <LoadingSpinner className="size-4" />
+      <AgentWorkingSpinner size={16} classic={<LoadingSpinner className="size-4" />} />
     </span>
   ],
   [
@@ -91,17 +92,22 @@ const ROWS: [string, string, React.ReactNode][] = [
   ]
 ]
 
-export const all = defineFixture({
-  width: 520,
-  render: () => (
-    <ul className="flex flex-col gap-2 p-2 text-xs">
-      {ROWS.map(([id, label, node]) => (
-        <li key={id} className="flex items-center gap-3">
-          <span className="w-4 font-mono text-muted-foreground">{id}</span>
-          <span className="flex size-5 items-center justify-center">{node}</span>
-          <span className="text-muted-foreground">{label}</span>
-        </li>
-      ))}
-    </ul>
-  )
-})
+const sheet = (experimentalNewAgentLoader: boolean) =>
+  defineFixture({
+    width: 520,
+    store: { settings: { ...getDefaultSettings('/home/test'), experimentalNewAgentLoader } },
+    render: () => (
+      <ul className="flex flex-col gap-2 p-2 text-xs">
+        {ROWS.map(([id, label, node]) => (
+          <li key={id} className="flex items-center gap-3">
+            <span className="w-4 font-mono text-muted-foreground">{id}</span>
+            <span className="flex size-5 items-center justify-center">{node}</span>
+            <span className="text-muted-foreground">{label}</span>
+          </li>
+        ))}
+      </ul>
+    )
+  })
+
+export const all = sheet(false)
+export const allNewLoader = sheet(true)

@@ -3,9 +3,10 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { wslMoveBrowserLoginsNotCopied, wslMoveRefusalMessage } from './wsl-move-copy'
+import { wslMoveResetReason } from './wsl-move-host-copy'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
 export type WslMoveReloadState = 'idle' | 'reloading' | LazyChunkRecoveryReloadOutcome
@@ -131,9 +132,7 @@ export function WslMoveResultBody({
             </p>
             {result.detail ? (
               <p className="text-xs text-muted-foreground" data-testid="wsl-move-reset-reason">
-                {t('wslMove.result.resetReason', 'Why it stopped: {{detail}}', {
-                  detail: result.detail
-                })}
+                {wslMoveResetReason(result.detail, distro, t)}
               </p>
             ) : null}
           </>
@@ -151,7 +150,7 @@ export function WslMoveResultBody({
           <div className="space-y-1">
             <p>{wslMoveRefusalMessage(result, distro, undefined, t)}</p>
             {result.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground wrap-anywhere">
                 {result.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}
@@ -159,7 +158,12 @@ export function WslMoveResultBody({
             ) : null}
           </div>
         ) : null}
-        {blockers.length > 0 ? <WslMoveBlockerList blockers={blockers} /> : null}
+        {blockers.length > 0 ? (
+          <WslMoveBlockerList
+            blockers={blockers}
+            usableUntilRestart={result.outcome === 'refused' && result.usableUntilRestart}
+          />
+        ) : null}
         {failure ? (
           <p className="text-destructive" role="alert">
             {failure}

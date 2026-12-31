@@ -1,7 +1,7 @@
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { DISPATCH_DOUBT_PERSISTENCE_FAILED } from '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
-import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
 import {
   onJournalReceiptCommitted,
   type JournalOperationReceipt
@@ -156,6 +156,9 @@ export async function resolveHandover(
               fence: ctx.fence
             }
     )
+    if (outcome.state !== 'unknown') {
+      ctx.settled?.(clientMessageId)
+    }
   } catch (error) {
     // Persist uncertainty if settlement fails; next-open recovery handles any remaining pending row.
     try {

@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import type { TaskSourceHostAvailability } from './task-source-context-summary'
 
 export function getAvailabilityStatusLabel(
@@ -14,11 +14,6 @@ export function getAvailabilityStatusLabel(
       return t(
         'auto.components.taskSourceContextSummary.statusCheckingCapabilities',
         'checking server capabilities'
-      )
-    case 'missing-task-source-capability':
-      return t(
-        'auto.components.taskSourceContextSummary.statusServerUpdateForTaskSources',
-        'server update needed for task sources'
       )
     case 'missing-provider-auth':
       return t(
@@ -58,7 +53,10 @@ export function getAvailabilityStatusLabel(
     case 'provisioning':
       return t('auto.components.taskSourceContextSummary.statusProvisioning', 'provisioning')
     case 'suspended':
-      return t('auto.components.taskSourceContextSummary.statusSuspended', 'suspended')
+      // Without a VM, only a WSL host its paired machine stopped idle is suspended: it is asleep.
+      return availability.vmState
+        ? t('auto.components.taskSourceContextSummary.statusSuspended', 'suspended')
+        : t('auto.components.taskSourceContextSummary.statusAsleep', 'asleep')
     case 'waking':
       return t('auto.components.taskSourceContextSummary.statusWaking', 'waking')
   }

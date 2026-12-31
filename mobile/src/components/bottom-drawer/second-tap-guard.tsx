@@ -1,0 +1,60 @@
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { View, type StyleProp, type ViewStyle } from 'react-native'
+import { CONTENT_RESIZE_MS, SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { HoldTapsContext } from './tap-hold'
+
+/** True while covered and just after, so a double tap's second half can't close what was underneath. */
+export function useJustUncovered(covered: boolean): boolean {
+  const [held, setHeld] = useState(covered)
+  if (covered && !held) {
+    setHeld(true)
+  }
+  useEffect(() => {
+    if (covered || !held) {
+      return
+    }
+    const timer = setTimeout(() => setHeld(false), SECOND_TAP_MS)
+    return () => clearTimeout(timer)
+  }, [covered, held])
+  return covered || held
+}
+
+/** Call it as a question is answered: touches then rest for a moment, so a double tap can't press
+ *  what comes back in the sheet, or what lies under it once it has gone. */
+export function useHoldTaps(): () => void {
+  return useContext(HoldTapsContext)
+}
+
+/** For a list whose tapped row folds away: `hold` rests its touches until the rows below have landed
+ *  under the finger and a double tap is over, so its second half can't hit the next row. */
+export function useHoldFoldingRows(): [held: boolean, hold: () => void] {
+  const [held, setHeld] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const hold = useCallback(() => {
+    clearTimeout(timer.current)
+    setHeld(true)
+    timer.current = setTimeout(() => setHeld(false), CONTENT_RESIZE_MS + SECOND_TAP_MS)
+  }, [])
+  return [held, hold]
+}
+
+/** Ignores touches until its sheet has risen, so a double tap can't pick a row passing under the finger. */
+export function RisenSheetRows({
+  style,
+  children
+}: {
+  style?: StyleProp<ViewStyle>
+  children: ReactNode
+}) {
+  const [risen, setRisen] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setRisen(true), SECOND_TAP_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <View style={style} pointerEvents={risen ? undefined : 'none'}>
+      {children}
+    </View>
+  )
+}

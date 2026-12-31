@@ -1,8 +1,6 @@
 import { hkdfSync, pbkdf2Sync } from 'node:crypto'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { readChromiumLocalStateDpapiKey } from '../../../windows-dpapi/chromium-local-state-key'
-import { unprotectWindowsDpapiCurrentUser } from '../../../windows-dpapi/current-user-unprotect'
 import { diag } from '../browser-cookie-import-diagnostics'
 import {
   CHROMIUM_BROWSERS,
@@ -139,6 +137,11 @@ export async function getWindowsEncryptionKey(
   }
 
   try {
+    const [{ readChromiumLocalStateDpapiKey }, { unprotectWindowsDpapiCurrentUser }] =
+      await Promise.all([
+        import('../../../windows-dpapi/chromium-local-state-key'),
+        import('../../../windows-dpapi/current-user-unprotect')
+      ])
     const localStateKey = await readChromiumLocalStateDpapiKey(join(root, 'Local State'))
     if (localStateKey.status !== 'ok') {
       return null

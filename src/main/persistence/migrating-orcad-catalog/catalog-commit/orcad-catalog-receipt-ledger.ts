@@ -1,19 +1,14 @@
 // Commit receipts remain authoritative indefinitely; abandoned stages expire.
-import { MAX_ORCAD_MIGRATION_IMPORT_RECEIPTS } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import { MAX_ORCAD_MIGRATION_IMPORT_RECEIPTS } from '#shared/orcad-migration/orcad-migration-manifest-validation'
 import type {
   OrcadMigrationImportReceipt,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS } from '../../../../shared/orcad-migration/orcad-migration-evicted-receipts'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { StoreRuntimeState } from '../../loading-store/store-runtime-state'
-import {
-  orcadMigrationStagingKey,
-  type OrcadMigrationRequestIdentity
-} from '../blob-transfer/orcad-migration-staged-file'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import { MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS } from '#shared/orcad-migration/orcad-migration-evicted-receipts'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 
 // Allow a week for clients that went offline mid-move.
-export const ORCAD_MIGRATION_STAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const ORCAD_MIGRATION_STAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 export function findOrcadMigrationImportReceipt(
   state: PersistedState,
@@ -74,40 +69,5 @@ export function expireOrcadMigrationStages(state: PersistedState, now: number): 
     return false
   }
   state.orcadMigrationStagedCatalogs = live
-  return true
-}
-
-export type OrcadMigrationCommitGenerationRuntime = Pick<
-  StoreRuntimeState,
-  'writeGeneration' | 'lastDurableWriteGeneration' | 'orcadMigrationCommitWriteGenerations'
->
-
-/** Call right after the commit's `scheduleSave`; `generationBefore` is read just before it. */
-export function recordOrcadMigrationCommitWriteGeneration(
-  runtime: OrcadMigrationCommitGenerationRuntime,
-  migration: OrcadMigrationRequestIdentity,
-  generationBefore: number
-): void {
-  // Suppressed saves never advance generation; only a disk-loaded receipt can prove durability.
-  runtime.orcadMigrationCommitWriteGenerations.set(
-    orcadMigrationStagingKey(migration),
-    runtime.writeGeneration > generationBefore ? runtime.writeGeneration : Number.POSITIVE_INFINITY
-  )
-}
-
-/** Require disk durability before consuming blobs a restart might need to retry. */
-export function isOrcadMigrationCommitDurable(
-  runtime: OrcadMigrationCommitGenerationRuntime,
-  migration: OrcadMigrationRequestIdentity
-): boolean {
-  const key = orcadMigrationStagingKey(migration)
-  const required = runtime.orcadMigrationCommitWriteGenerations.get(key)
-  if (required === undefined) {
-    return true
-  }
-  if (runtime.lastDurableWriteGeneration < required) {
-    return false
-  }
-  runtime.orcadMigrationCommitWriteGenerations.delete(key)
   return true
 }

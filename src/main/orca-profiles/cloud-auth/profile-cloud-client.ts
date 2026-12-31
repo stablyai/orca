@@ -1,5 +1,7 @@
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import type { CloudSessionServerReply } from '../cloud-session/profile-cloud-session-owner'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
+import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
 import type {
   OrcaCloudCapabilities,
@@ -13,7 +15,15 @@ import type { OrcaCloudAuthorizationCode } from './profile-cloud-pkce'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
+import { OrcaCloudRequestError } from './profile-cloud-request-error'
+import { thisComputerKey } from '../../phone-account-access/this-computer-key'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { isPlainRecord } from '#shared/validation/plain-record'
+
+export {
+  OrcaCloudRequestError,
+  isAmbiguousCloudRequestFailure
+} from './profile-cloud-request-error'
 
 type ExchangeCodeArgs = OrcaCloudAuthorizationCode & {
   localProfileId: string
@@ -26,34 +36,10 @@ type CreateCloudProfileArgs = {
   name?: string
 }
 
-type SelectOrgResponse = {
-  cloud: OrcaProfileCloudSummary
-  organizations?: OrcaCloudOrgSummary[]
-  capabilities: OrcaCloudCapabilities
-}
-
-type CapabilityRefreshResponse = {
-  cloud?: OrcaProfileCloudSummary
-  organizations?: OrcaCloudOrgSummary[]
-  capabilities: OrcaCloudCapabilities
-}
-
-export class OrcaCloudRequestError extends Error {
-  // Preserve the server error discriminator so callers can distinguish business 4xx outcomes.
-  constructor(
-    public readonly statusCode: number,
-    public readonly errorCode?: string
-  ) {
-    super(`orca_cloud_request_failed_${statusCode}`)
-    this.name = 'OrcaCloudRequestError'
-  }
-}
+type SelectOrgResponse = CloudSessionServerReply & { cloud: OrcaProfileCloudSummary }
 
 function assertString(value: unknown, field: string): string {
-  if (typeof value !== 'string') {
-    throw new Error(`invalid_orca_cloud_${field}`)
-  }
-  const trimmed = value.trim()
+  const trimmed = optionalString(value)
   if (!trimmed) {
     throw new Error(`invalid_orca_cloud_${field}`)
   }
@@ -61,11 +47,7 @@ function assertString(value: unknown, field: string): string {
 }
 
 function optionalString(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined
-  }
-  const trimmed = value.trim()
-  return trimmed || undefined
+  return typeof value === 'string' ? value.trim() || undefined : undefined
 }
 
 function assertNumber(value: unknown, field: string): number {
@@ -75,17 +57,24 @@ function assertNumber(value: unknown, field: string): number {
   return value
 }
 
-function normalizeCapabilities(value: unknown): OrcaCloudCapabilities {
-  if (!value || typeof value !== 'object') {
-    return { flags: {}, refreshedAt: Date.now() }
+function normalizeCapabilities(
+  value: unknown,
+  previous?: OrcaCloudCapabilities
+): OrcaCloudCapabilities {
+  if (previous && value === undefined) {
+    return previous
   }
-  const record = value as Record<string, unknown>
+  const record = isPlainRecord(value) ? value : {}
   const rawFlags = record.flags
   const flags: Record<string, boolean> = {}
-  if (rawFlags && typeof rawFlags === 'object' && !Array.isArray(rawFlags)) {
+  let validFlags = false
+  if (isPlainRecord(rawFlags)) {
+    validFlags = true
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
         flags[key] = flag
+      } else if (key === ORCA_CLOUD_TEAM_SETTINGS) {
+        validFlags = false
       }
     }
   }
@@ -97,12 +86,18 @@ function normalizeCapabilities(value: unknown): OrcaCloudCapabilities {
     flags[ORCA_CLOUD_TEAM_SETTINGS] === true
       ? orcaCloudTeamPolicySchema.safeParse(record.teamPolicy)
       : undefined
+  const receivedAt = Date.now()
+  const timestamp = record.refreshedAt
+  const trusted = typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0
   return {
     flags,
-    refreshedAt:
-      typeof record.refreshedAt === 'number' && Number.isFinite(record.refreshedAt)
-        ? record.refreshedAt
-        : Date.now(),
+    receivedAt:
+      trusted && previous?.refreshedAtSource === 'server' && previous.refreshedAt === timestamp
+        ? previous.receivedAt
+        : receivedAt,
+    refreshedAt: trusted ? timestamp : receivedAt,
+    refreshedAtSource:
+      trusted && validFlags && teamPolicy?.success !== false ? 'server' : 'fallback',
     ...(consoleOrigin ? { consoleOrigin } : {}),
     ...(teamPolicy?.success ? { teamPolicy: teamPolicy.data } : {})
   }
@@ -113,12 +108,12 @@ function normalizeOrganizations(value: unknown): OrcaCloudOrgSummary[] | undefin
     return undefined
   }
   const organizations: OrcaCloudOrgSummary[] = []
-  for (const item of value) {
-    if (!item || typeof item !== 'object') {
-      continue
-    }
-    const record = item as Record<string, unknown>
-    if (typeof record.orgId !== 'string' || typeof record.name !== 'string') {
+  for (const record of value) {
+    if (
+      !isPlainRecord(record) ||
+      typeof record.orgId !== 'string' ||
+      typeof record.name !== 'string'
+    ) {
       continue
     }
     const orgId = record.orgId.trim()
@@ -154,7 +149,10 @@ function normalizeCloudSummary(value: unknown): OrcaProfileCloudSummary {
   }
 }
 
-function normalizeSessionResponse(value: unknown): OrcaCloudSessionExchangeResponse {
+function normalizeSessionResponse(
+  value: unknown,
+  previous?: OrcaCloudCapabilities
+): OrcaCloudSessionExchangeResponse {
   if (!value || typeof value !== 'object') {
     throw new Error('invalid_orca_cloud_session')
   }
@@ -167,11 +165,12 @@ function normalizeSessionResponse(value: unknown): OrcaCloudSessionExchangeRespo
     expiresAt: assertNumber(record.expiresAt, 'expires_at'),
     cloud: normalizeCloudSummary(record.cloud),
     organizations: normalizeOrganizations(record.organizations),
-    capabilities: normalizeCapabilities(record.capabilities)
+    capabilities: normalizeCapabilities(record.capabilities, previous)
   }
 }
 
 const CLOUD_REQUEST_TIMEOUT_MS = 30_000
+const CLOUD_RETRY_AFTER_MAX_MS = 5 * 60_000
 
 // Two attempts plus the replay delay must settle inside the server's 60s rotation grace.
 const CLOUD_REFRESH_TIMEOUT_MS = 20_000
@@ -180,11 +179,6 @@ type PostJsonOptions = {
   accessToken?: string
   timeoutMs?: number
   reportHeaders?: Record<string, string>
-}
-
-// Without an explicit rejection, a rotating credential may already be spent.
-export function isAmbiguousCloudRequestFailure(error: unknown): boolean {
-  return !(error instanceof OrcaCloudRequestError)
 }
 
 // Proxies, CDNs and gateways answer with HTML; only the auth server's JSON carries a verdict.
@@ -204,7 +198,7 @@ async function readCloudErrorCode(response: Response): Promise<string | undefine
 }
 
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
-  const response = await mainSessionFetch(url, {
+  const response = await cloudSessionFetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -217,32 +211,50 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
     signal: AbortSignal.timeout(options?.timeoutMs ?? CLOUD_REQUEST_TIMEOUT_MS)
   })
   if (!response.ok) {
-    throw new OrcaCloudRequestError(response.status, await readCloudErrorCode(response))
+    const retryAfterMs = parseRetryAfterHeaderMs(
+      response.headers.get('retry-after'),
+      CLOUD_RETRY_AFTER_MAX_MS
+    )
+    throw new OrcaCloudRequestError(
+      response.status,
+      await readCloudErrorCode(response),
+      retryAfterMs
+    )
   }
   return (await response.json()) as T
+}
+
+/** Each request for a session tells this computer's key, so the account's phones can check it. */
+async function requestSession(
+  url: string,
+  body: object,
+  options?: PostJsonOptions,
+  previous?: OrcaCloudCapabilities
+): Promise<OrcaCloudSessionExchangeResponse> {
+  const computerKey = thisComputerKey()
+  const response = await postJson(url, { ...body, computerKey }, options)
+  return { ...normalizeSessionResponse(response, previous), computerKey }
 }
 
 export async function exchangeOrcaCloudAuthCode(
   config: OrcaCloudAuthConfig,
   args: ExchangeCodeArgs
 ): Promise<OrcaCloudSessionExchangeResponse> {
-  return normalizeSessionResponse(
-    await postJson(config.sessionEndpoint, {
-      code: args.code,
-      codeVerifier: args.codeVerifier,
-      nonce: args.nonce,
-      redirectUri: args.redirectUri,
-      state: args.state,
-      localProfileId: args.localProfileId,
-      ...wakeTokenRequest(args.machineId)
-    })
-  )
+  return await requestSession(config.sessionEndpoint, {
+    code: args.code,
+    codeVerifier: args.codeVerifier,
+    nonce: args.nonce,
+    redirectUri: args.redirectUri,
+    state: args.state,
+    localProfileId: args.localProfileId,
+    ...wakeTokenRequest(args.machineId)
+  })
 }
 
 export async function refreshOrcaCloudCapabilities(
   config: OrcaCloudAuthConfig,
   session: OrcaCloudSession
-): Promise<CapabilityRefreshResponse> {
+): Promise<CloudSessionServerReply> {
   const response = await postJson<{
     cloud?: unknown
     organizations?: unknown
@@ -276,12 +288,11 @@ export async function refreshOrcaCloudSession(
   session: OrcaCloudSession,
   machineId?: string | null
 ): Promise<OrcaCloudSessionExchangeResponse> {
-  return normalizeSessionResponse(
-    await postJson(
-      config.refreshEndpoint,
-      { refreshToken: session.refreshToken, ...wakeTokenRequest(machineId) },
-      { timeoutMs: CLOUD_REFRESH_TIMEOUT_MS }
-    )
+  return await requestSession(
+    config.refreshEndpoint,
+    { refreshToken: session.refreshToken, ...wakeTokenRequest(machineId) },
+    { timeoutMs: CLOUD_REFRESH_TIMEOUT_MS },
+    session.capabilities
   )
 }
 
@@ -290,13 +301,11 @@ export async function createOrcaCloudProfile(
   session: OrcaCloudSession,
   args: CreateCloudProfileArgs
 ): Promise<OrcaCloudSessionExchangeResponse> {
-  return normalizeSessionResponse(
-    await postJson(
-      config.profileEndpoint,
-      // The refresh token proves the long-lived sign-in, not just a short-lived access token.
-      { orgId: args.orgId, name: args.name, refreshToken: session.refreshToken },
-      { accessToken: session.accessToken }
-    )
+  return await requestSession(
+    config.profileEndpoint,
+    // The refresh token proves the long-lived sign-in, not just a short-lived access token.
+    { orgId: args.orgId, name: args.name, refreshToken: session.refreshToken },
+    { accessToken: session.accessToken }
   )
 }
 

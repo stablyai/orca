@@ -2,18 +2,22 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import type { StructuredSessionOpenResult } from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { StructuredSessionOpenResult } from '#shared/agent-session/view/open-structured-agent-session'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 
-/** The paired server this computer's host says runs the party; a paired host's answer names its own pairings. */
+/** Only a local unknown lookup may use the worker's recorded server; a paired host names its own pairings. */
 export function pairedServerToAsk(
   result: StructuredSessionOpenResult,
-  owner: RuntimeClientTarget
+  owner: RuntimeClientTarget,
+  recordedServer?: string
 ): string | undefined {
-  return owner.kind === 'local' && result.kind === 'failed' && result.failure.reason === 'unknown'
-    ? result.failure.pairedServer
-    : undefined
+  if (owner.kind !== 'local' || result.kind !== 'failed' || result.failure.reason !== 'unknown') {
+    return undefined
+  }
+  const answered = result.failure.pairedServer || undefined
+  const recorded = recordedServer || undefined
+  return answered && recorded && answered !== recorded ? undefined : (answered ?? recorded)
 }
 
 /** The server's name while this desktop is paired with it; null once it is not. Before the list
@@ -66,7 +70,7 @@ export const pairedServerOpenText = {
 }
 
 /** The opener's notices for an open on a paired server: what can't be reached or is gone names that server. */
-export function pairedServerOpenFeedback(
+function pairedServerOpenFeedback(
   base: StructuredSessionOpenFeedback,
   server: string,
   agent: string | undefined
@@ -122,16 +126,30 @@ export async function openOnPairedServer(
   }
 }
 
+/** The server a located terminal runs on: explicit redirected target (`null` = local), else the answering host. */
+export function terminalEnvironmentId(
+  host: RuntimeClientTarget,
+  result: { environmentId?: string | null }
+): string | null {
+  if (result.environmentId !== undefined) {
+    return result.environmentId
+  }
+  return host.kind === 'environment' ? host.environmentId : null
+}
+
 /** A terminal this computer's host placed on a paired server, gone there, is named so; nothing here
  *  is looked up for it. */
 export function pairedServerTerminalFeedback<T extends { gone?: () => void }>(
   feedback: T,
   host: RuntimeClientTarget,
-  result: { environmentId?: string },
+  result: { environmentId?: string | null },
   agent: string | undefined
 ): T {
+  const targetEnvId = result.environmentId ?? undefined
   const server =
-    host.kind === 'local' && result.environmentId ? pairedServerName(result.environmentId) : null
+    targetEnvId && (host.kind === 'local' || targetEnvId !== host.environmentId)
+      ? pairedServerName(targetEnvId)
+      : null
   return server
     ? { ...feedback, gone: () => toast.error(pairedServerOpenText.gone(server, agent)) }
     : feedback

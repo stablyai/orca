@@ -2,20 +2,23 @@
 // one 5 min cadence, and no timer is left once no chat waits (per-start or per-chat timers, per-start
 // cadences, or a timer kept after the last close fail it).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   beginProviderRelayRunAsk,
   noteProviderRelayRunVerdict
 } from '../../../provider-relay/provider-relay-launch-inventory'
+import * as relays from '../../../provider-relay/app-provider-relays'
 import type { ProviderRelayRunRecord } from '../../../provider-relay/app-provider-relays'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionKeptOpens } from './structured-agent-session-kept-open-reconciler'
-import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
+
+vi.mock('../../../provider-relay/app-provider-relays', { spy: true })
 
 beforeEach(() => {
   vi.useFakeTimers()
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -57,6 +60,7 @@ it('keeps one retry timer for every waiting chat on every unreachable start, and
       record: (id) => records.get(id) ?? null,
       fence: () => 1,
       settle: async () => {},
+      reattachKept: async () => 'attached',
       logger: { warn: () => {} }
     })
     expect(vi.getTimerCount()).toBe(0)
@@ -74,90 +78,96 @@ it('keeps one retry timer for every waiting chat on every unreachable start, and
   }
 })
 
-it.skipIf(process.platform === 'win32')(
-  'wakes on one shared 5 min cadence however many starts wait and whenever each began',
-  async () => {
-    const realStartMs = await readProcessStartTimeMs(process.pid)
-    const settle = async () => {
-      for (let i = 0; i < 16; i += 1) {
-        await new Promise((resolve) => setImmediate(resolve))
-      }
+it('shares one five-minute retry cadence across staggered daemon starts', async () => {
+  // A real process probe can outlast the fake clock’s entire warm-up hour.
+  vi.spyOn(relays, 'providerRelayRunLiveness').mockResolvedValue('unknown')
+  const { records, sessions } = waitingChats(20, 20)
+  const asks = new Map<number, Set<string>>()
+  const keptOpens = new StructuredAgentSessionKeptOpens({
+    sessions,
+    serialize: (_id, task) => task(),
+    trackStart: (start) => start,
+    record: (id) => {
+      const now = Date.now()
+      const tick = asks.get(now) ?? new Set<string>()
+      tick.add(id)
+      asks.set(now, tick)
+      return records.get(id) ?? null
+    },
+    fence: () => 1,
+    settle: async () => {},
+    reattachKept: async () => 'attached',
+    logger: { warn: () => {} }
+  })
+  try {
+    for (const [id, session] of sessions) {
+      keptOpens.adopted(id, session)
+      await vi.advanceTimersByTimeAsync(37_000)
     }
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    // A fixed epoch, so the shared cadence's grid falls the same way on every run.
-    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
-    vi.resetModules()
-    const relays = await import('../../../provider-relay/app-provider-relays')
-    const inventory = await import('../../../provider-relay/provider-relay-launch-inventory')
-    const { StructuredAgentSessionKeptOpens: KeptOpens } =
-      await import('./structured-agent-session-kept-open-reconciler')
-    relays.registerReattachableProviderRelayAgent('codex-test', { provider: 'codex' })
-    // No daemon start answers, and each one's daemon (this process) is alive: every ask stays unknown.
-    relays.installProviderRelayRoute({
-      current: async () => null,
-      all: async () => [],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
-    const starts = 20
-    const asks: { at: number; id: string }[] = []
-    const records = new Map<string, ProviderRelayRunRecord>()
-    const sessions = new Map<string, StructuredAgentSessionHostSession>()
-    const keptOpens = new KeptOpens({
-      sessions,
-      serialize: (_id, task) => task(),
-      trackStart: (start) => start,
-      record: (id) => {
-        asks.push({ at: Date.now(), id })
-        return records.get(id) ?? null
-      },
-      fence: () => 1,
-      settle: async () => {},
-      logger: { warn: () => {} }
-    })
-    for (let i = 0; i < starts; i += 1) {
-      const sessionId = `staggered-${i}`
-      records.set(sessionId, {
-        sessionId,
-        provider: 'codex',
-        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
-        lastRunPlacement: {
-          fence: 1,
-          kind: 'relayed',
-          relayId: `relay-${i}`,
-          daemon: { instance: `start-${i}`, pid: process.pid, startedAtMs: realStartMs ?? 1 },
-          agent: { hostId: 'host', pid: process.pid, processStartTimeMs: 1, spawnToken: `t-${i}` }
-        }
-      })
-      const open = { child: null, journal: { cursor: () => ({ sequence: 0 }) } }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only the journal cursor and child of an open session.
-      sessions.set(sessionId, open as unknown as StructuredAgentSessionHostSession)
-      inventory.noteProviderRelayRunVerdict(
-        sessionId,
-        inventory.beginProviderRelayRunAsk(sessionId),
-        'unknown'
-      )
-      keptOpens.adopted(sessionId, sessions.get(sessionId)!)
-      // Each start begins waiting 37 s after the last, so their backoffs never line up on their own.
-      for (let s = 0; s < 37; s += 1) {
-        await vi.advanceTimersByTimeAsync(1_000)
-        await settle()
-      }
+
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    asks.clear()
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+
+    const starts = new Set(sessions.keys())
+    const ticks = [...asks.keys()]
+    expect(ticks).toHaveLength(12)
+    for (const [index, at] of ticks.entries()) {
+      expect(at - ticks[0]).toBe(index * 300_000)
+      expect(asks.get(at)).toEqual(starts)
     }
-    asks.length = 0
-    const hourFrom = Date.now() + 60 * 60_000
-    for (let s = 0; s < 2 * 60 * 60; s += 5) {
-      await vi.advanceTimersByTimeAsync(5_000)
-      await settle()
-    }
-    const inLastHour = asks.filter(({ at }) => at >= hourFrom)
-    const lastHour = new Set(inLastHour.map(({ at }) => at))
-    // Every waiting start is still asked.
-    expect(new Set(inLastHour.map(({ id }) => id)).size).toBe(starts)
-    // At most one wakeup per 5 min for all twenty starts, not one per start (a start whose probe
-    // finishes late under load waits for the next shared tick; it never adds one).
-    expect(lastHour.size).toBeGreaterThan(0)
-    expect(lastHour.size).toBeLessThanOrEqual(12)
+  } finally {
     keptOpens.dispose()
   }
-)
+})
+
+/** Asks and reattaches, in seconds from now; a reattach times out after 10 s unless it is `busy`. */
+async function timedOutChat(
+  says: (second: number) => 'kept' | 'unknown',
+  seconds: number,
+  busy: number[] = []
+) {
+  const from = Date.now()
+  const now = () => (Date.now() - from) / 1000
+  const asks: number[] = []
+  const reattaches: number[] = []
+  vi.spyOn(relays, 'providerRelayRunLiveness').mockImplementation(async () => {
+    asks.push(now())
+    return says(now())
+  })
+  const { records, sessions } = waitingChats(1, 1)
+  const keptOpens = new StructuredAgentSessionKeptOpens({
+    sessions,
+    serialize: (_id, task) => task(),
+    trackStart: (start) => start,
+    record: (id) => records.get(id) ?? null,
+    fence: () => 1,
+    settle: async () => {},
+    reattachKept: async () => {
+      if (busy.includes(reattaches.push(now()))) {
+        return 'busy'
+      }
+      // ast-grep-ignore: test-no-real-time-wait -- runs on the fake clock.
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+      return 'timed-out'
+    },
+    logger: { warn: () => {} }
+  })
+  for (const [id, session] of sessions) {
+    keptOpens.adopted(id, session)
+  }
+  await vi.advanceTimersByTimeAsync(seconds * 1000)
+  keptOpens.dispose()
+  return { asks, reattaches }
+}
+
+it('retries within 15 s of a timeout that ends after a long backoff was set, also while busy', async () => {
+  const says = (second: number) => (second < 130 ? 'unknown' : 'kept')
+  const { reattaches } = await timedOutChat(says, 600, [2, 3])
+  expect(reattaches.slice(0, 5)).toEqual([254, 279, 294, 309, 324])
+})
+
+it('goes back to the five-minute cadence when a start stops answering after a timeout', async () => {
+  const { asks } = await timedOutChat((second) => (second < 60 ? 'kept' : 'unknown'), 31 * 60)
+  expect(asks).toEqual([2, 14, 29, 44, 59, 74, 330, 600, 900, 1200, 1500, 1800])
+})

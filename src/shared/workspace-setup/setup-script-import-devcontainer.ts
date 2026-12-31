@@ -5,7 +5,8 @@ import {
   pushSetupScriptImportUnsupportedField
 } from './setup-script-import-command-limits'
 import { SETUP_SCRIPT_IMPORT_MAX_COMMAND_PARTS } from './setup-script-import-limits'
-import { asRecord, collectPresentFields, parseJsoncObject } from './setup-script-import-parsers'
+import { collectPresentFields, parseJsoncObject } from './setup-script-import-parsers'
+import { asPlainRecord } from '../validation/plain-record'
 
 const DEVCONTAINER_CONFIG_PATHS = ['.devcontainer/devcontainer.json', '.devcontainer.json'] as const
 
@@ -64,6 +65,7 @@ function buildDevcontainerCandidate(
     label: 'Dev Container',
     files: [configPath],
     setup,
+    devcontainerCommands: commands,
     unsupportedFields
   }
 }
@@ -77,7 +79,7 @@ function lifecycleCommandToShell(
   if (value === undefined) {
     return []
   }
-  const record = asRecord(value)
+  const record = asPlainRecord(value)
   if (!record) {
     const command = singleCommandToShell(value)
     if (!command) {

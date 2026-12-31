@@ -13,9 +13,15 @@ export async function readAcpLiveOptions(
   const acceptsImages = await acpSessionAcceptsImages(session)
   // Only startup establishes config resolution; later reads may reflect changed picks.
   const options = withLiveCatalogListing(session.options.read())
-  const steering: 'inject' | 'queue' = session.turns?.steersMail ? 'inject' : 'queue'
+  const steering: 'inject' | 'queue' =
+    session.turns?.steersMail || session.options.hasSteerCommand ? 'inject' : 'queue'
+  const answering = session.options.answering
   return {
     ...options,
+    ...(answering &&
+    answering.model === (session.options.settledSelection?.model ?? options.current.model)
+      ? { answeringFor: answering.input }
+      : {}),
     current: {
       ...options.current,
       reportedPermissionMode: session.options.reportedPermissionMode(permissionModes)

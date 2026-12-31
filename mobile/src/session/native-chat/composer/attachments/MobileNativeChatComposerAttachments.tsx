@@ -1,18 +1,28 @@
-import { isRenderableImageUri } from '../../visual/mobile-native-chat-image-preview'
+import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
+import { useMobileComposerImagePreview } from './use-mobile-composer-image-preview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { shouldContainCoverThumbnail } from '../../../../../../src/shared/file-preview/image-thumbnail-fit'
 import type { SupportedUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import {
   ActivityIndicator,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  View
+  View,
+  type HostInstance
 } from 'react-native'
 import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
-import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
+import {
+  concentricRadius,
+  radii,
+  spacing,
+  pressedStyle,
+  type
+} from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-preview-response'
@@ -20,7 +30,7 @@ import type { PendingNativeChatImage } from './mobile-native-chat-image-attachme
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
-import { useContext, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -47,9 +57,100 @@ function imageLabel(path: string, t: Translate): string {
   return path.split(/[\\/]/).at(-1) || t('chat.composerAttachments.attachedImage', 'Attached image')
 }
 
+function ComposerImageThumb({
+  image,
+  index,
+  numbered,
+  imageSource,
+  onOpen,
+  onRemove
+}: {
+  image: PendingNativeChatImage
+  index: number
+  numbered: boolean
+  imageSource: MobileNativeChatImageSource | undefined
+  onOpen: (uri: string, label: string, thumbnail: () => unknown) => void
+  onRemove?: (id: string) => void
+}): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
+  const t = useMobileTranslation()
+  const { uri, loading, onError } = useMobileComposerImagePreview(image, imageSource)
+  const [containedUri, setContainedUri] = useState<string | null>(null)
+  const thumb = useRef<HostInstance>(null)
+  const label = imageLabel(image.path, t)
+  const fit = containedUri === uri ? 'contain' : 'cover'
+  const onSize = (width: number, height: number) =>
+    setContainedUri(shouldContainCoverThumbnail(width, height) ? uri : null)
+
+  return (
+    <View style={styles.thumb}>
+      {uri ? (
+        <Pressable
+          ref={thumb}
+          style={({ pressed }) => [styles.thumbButton, pressed && pressedStyle]}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
+          onPress={() => onOpen(uri, label, () => thumb.current)}
+        >
+          {Platform.OS === 'web' ? (
+            // React Native Web forwards the load event after decode, when its target can be null.
+            <img
+              src={uri}
+              alt=""
+              draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: fit, pointerEvents: 'none' }}
+              onLoad={({ currentTarget }) =>
+                onSize(currentTarget.naturalWidth, currentTarget.naturalHeight)
+              }
+              onError={onError}
+            />
+          ) : (
+            <Image
+              source={{ uri }}
+              style={styles.thumbImage}
+              resizeMode={fit}
+              onLoad={({ nativeEvent: { source } }) =>
+                onSize(source?.width ?? 0, source?.height ?? 0)
+              }
+              onError={onError}
+            />
+          )}
+        </Pressable>
+      ) : (
+        <View style={styles.thumbFallback} accessible accessibilityLabel={label}>
+          {loading ? null : <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />}
+        </View>
+      )}
+      {image.path ? null : (
+        <View
+          style={styles.uploading}
+          pointerEvents="none"
+          accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
+        >
+          <ActivityIndicator size="small" color={colors.onAccent} />
+        </View>
+      )}
+      {numbered ? (
+        <View style={styles.number} pointerEvents="none">
+          <Text style={styles.numberText}>{index + 1}</Text>
+        </View>
+      ) : null}
+      {onRemove ? (
+        <RemoveBadge
+          label={t('chat.composerAttachments.removeImage', 'Remove image')}
+          onPress={() => onRemove(image.id)}
+        />
+      ) : null}
+    </View>
+  )
+}
+
 export function MobileNativeChatComposerAttachments({
   images,
   files,
+  imageSource,
   onRemoveImage,
   onRemoveFile,
   numbered = false
@@ -57,35 +158,43 @@ export function MobileNativeChatComposerAttachments({
   /** An image with no path yet is still uploading. */
   images: readonly PendingNativeChatImage[]
   files: readonly PendingNativeChatFile[]
+  /** Overrides row-overlay context for composers mounted outside MobileNativeChatRowOverlaysHost. */
+  imageSource?: MobileNativeChatImageSource
   onRemoveImage?: (id: string) => void
   onRemoveFile?: (id: string) => void
   /** Each image shows its number, the N of the [Image #N] the words name it by. */
   numbered?: boolean
 }): React.JSX.Element | null {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
-  const { openImage } = useContext(MobileNativeChatRowOverlaysContext)
-  const [localPreviewId, setLocalPreviewId] = useState<string | null>(null)
-  const localPreviewImage =
-    !openImage && localPreviewId !== null
-      ? (images.find(
-          (image) => image.id === localPreviewId && isRenderableImageUri(image.previewUri)
-        ) ?? null)
+  const { openImage, imageSource: contextImageSource } = useContext(
+    MobileNativeChatRowOverlaysContext
+  )
+  const resolvedImageSource = imageSource ?? contextImageSource
+  const [localPreview, setLocalPreview] = useState<{
+    readonly id: string
+    readonly uri: string
+    readonly label: string
+    readonly thumbnail: () => unknown
+  } | null>(null)
+  const activeLocalPreview =
+    !openImage && localPreview !== null && images.some((image) => image.id === localPreview.id)
+      ? localPreview
       : null
-  if (localPreviewId !== null && localPreviewImage === null) {
-    setLocalPreviewId(null)
+  if (localPreview !== null && activeLocalPreview === null) {
+    setLocalPreview(null)
   }
   if (images.length === 0 && files.length === 0) {
     return null
   }
-  const openPreview = (image: PendingNativeChatImage, label: string): void => {
+  const openPreview = (id: string, uri: string, label: string, thumbnail: () => unknown): void => {
     if (openImage) {
-      openImage({ uri: image.previewUri, label })
+      openImage({ uri, label, thumbnail })
     } else {
-      setLocalPreviewId(image.id)
+      setLocalPreview({ id, uri, label, thumbnail })
     }
   }
   const pastedText = t('chat.textAttachmentPreview.pastedText', 'Pasted text')
@@ -98,65 +207,24 @@ export function MobileNativeChatComposerAttachments({
         style={styles.strip}
         contentContainerStyle={styles.stripContent}
       >
-        {images.map((image, index) => {
-          const label = imageLabel(image.path, t)
-          return (
-            <View key={image.id} style={styles.thumb}>
-              {isRenderableImageUri(image.previewUri) ? (
-                <Pressable
-                  style={({ pressed }) => [styles.thumbButton, pressed && pressedStyle]}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  accessibilityHint={t(
-                    'chat.nativeChatProse.openImageHint',
-                    'Opens the image full size'
-                  )}
-                  onPress={() => openPreview(image, label)}
-                >
-                  <Image
-                    source={{ uri: image.previewUri }}
-                    style={styles.thumbImage}
-                    resizeMode="cover"
-                  />
-                </Pressable>
-              ) : (
-                <View style={styles.thumbFallback} accessible accessibilityLabel={label}>
-                  <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
-                </View>
-              )}
-              {image.path ? null : (
-                <View
-                  style={styles.uploading}
-                  pointerEvents="none"
-                  accessibilityLabel={t(
-                    'chat.composerAttachments.uploadingImage',
-                    'Uploading image'
-                  )}
-                >
-                  <ActivityIndicator size="small" color={colors.onAccent} />
-                </View>
-              )}
-              {numbered ? (
-                <View style={styles.number} pointerEvents="none">
-                  <Text style={styles.numberText}>{index + 1}</Text>
-                </View>
-              ) : null}
-              {onRemoveImage ? (
-                <RemoveBadge
-                  label={t('chat.composerAttachments.removeImage', 'Remove image')}
-                  onPress={() => onRemoveImage(image.id)}
-                />
-              ) : null}
-            </View>
-          )
-        })}
+        {images.map((image, index) => (
+          <ComposerImageThumb
+            key={image.id}
+            image={image}
+            index={index}
+            numbered={numbered}
+            imageSource={resolvedImageSource}
+            onOpen={(...picture) => openPreview(image.id, ...picture)}
+            onRemove={onRemoveImage}
+          />
+        ))}
         {files.map((file) => (
           <View key={file.id} style={styles.fileCard}>
             <View style={styles.fileIcon}>
               <FileText size={17} color={colors.textSecondary} strokeWidth={2} />
             </View>
             <Pressable
-              style={styles.fileText}
+              style={({ pressed }) => [styles.fileText, pressed && pressedStyle]}
               disabled={!file.path || !onOpenFile}
               accessibilityRole="button"
               onPress={() => file.path && onOpenFile?.(file.path)}
@@ -191,12 +259,13 @@ export function MobileNativeChatComposerAttachments({
           </View>
         ))}
       </ScrollView>
-      {localPreviewImage ? (
+      {activeLocalPreview ? (
         <MobileImageViewer
-          uri={localPreviewImage.previewUri}
-          label={imageLabel(localPreviewImage.path, t)}
+          uri={activeLocalPreview.uri}
+          label={activeLocalPreview.label}
+          thumbnail={activeLocalPreview.thumbnail}
           actions={MobileImageViewerActions}
-          onClose={() => setLocalPreviewId(null)}
+          onClose={() => setLocalPreview(null)}
         />
       ) : null}
     </>
@@ -205,7 +274,7 @@ export function MobileNativeChatComposerAttachments({
 
 function RemoveBadge({ label, onPress }: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
@@ -220,7 +289,7 @@ function RemoveBadge({ label, onPress }: { label: string; onPress: () => void })
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+export const composerAttachmentStylesSheet = themedStyleSheet((colors) => ({
   strip: {
     flexGrow: 0,
     marginBottom: 10
@@ -287,7 +356,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   fileMeta: {
     color: colors.textMuted,
-    fontSize: 11.5,
+    fontSize: type.badge.fontSize,
     marginTop: 1
   },
   uploading: {
@@ -311,8 +380,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   numberText: {
     color: colors.onAccent,
-    fontSize: 10,
-    fontWeight: '600',
+    ...type.badge,
     fontVariant: ['tabular-nums']
   },
   // Keep most of the badge inside its item for Android touch delivery; strip padding protects the overhang.

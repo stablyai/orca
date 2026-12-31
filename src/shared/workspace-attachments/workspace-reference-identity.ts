@@ -4,8 +4,10 @@ import { getTaskSourceCacheScope } from '../work-items/task-source-context'
 import type { WorkspaceAttachment } from '../worktree/types'
 import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
 import { toGitLabIssueRoutePath } from '../new-workspace/gitlab-links'
+import { soleLinkField } from '../text/link-in-text'
+import { openItemUrl } from '../text/open-item-url'
 
-export type WorkspaceReferenceQuery =
+type WorkspaceReferenceQuery =
   | { kind: 'url'; identity: string }
   // Self-hosted /owner/repo/issues/N cannot prove GitHub vs Gitea, so match type+host+path only.
   | { kind: 'issue-url'; route: string }
@@ -38,13 +40,14 @@ const CASE_INSENSITIVE_PATH_PROVIDERS: ReadonlySet<WorkspaceAttachment['provider
 function referenceUrl(input: string): URL {
   let url: URL
   try {
-    url = new URL(input.trim())
+    url = new URL(soleLinkField(input))
   } catch {
     throw new Error('Expected a full reference URL (https://…).')
   }
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
     throw new Error('Reference URLs must use HTTP or HTTPS and must not contain credentials.')
   }
+  url = openItemUrl(url)
   url.search = ''
   url.hash = ''
   url.pathname = url.pathname.replace(/\/+$/, '')
@@ -132,7 +135,21 @@ function parseReferenceRoute(
       gitlab[3]
     )
   }
-  const azure = /^(\/.+\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  // GitLab before 13 omits /-/; other forges share that path, so only a known GitLab may use it.
+  const legacyGitLab =
+    providerHint === 'gitlab'
+      ? /^(?!.*\/-\/)(\/.+\/[^/]+)\/(merge_requests|issues)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+      : null
+  if (legacyGitLab) {
+    return numberedReference(
+      url,
+      'gitlab',
+      legacyGitLab[2] === 'merge_requests' ? 'mr' : 'issue',
+      `${legacyGitLab[1]}/${legacyGitLab[2]}`,
+      legacyGitLab[3]
+    )
+  }
+  const azure = /^((?:\/.+)?\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
   if (azure) {
     return numberedReference(url, 'azure-devops', 'pr', `${azure[1]}/pullrequest`, azure[2])
   }
@@ -140,7 +157,7 @@ function parseReferenceRoute(
   if (
     bitbucket &&
     (url.hostname === 'bitbucket.org' ||
-      /\/projects\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
+      /\/(?:projects|users)\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
       providerHint === 'bitbucket')
   ) {
     return numberedReference(url, 'bitbucket', 'pr', `${bitbucket[1]}/pull-requests`, bitbucket[2])
@@ -227,10 +244,12 @@ export function getProvenWorkspaceReferenceIdentity(item: WorkspaceAttachment): 
         const path = CASE_INSENSITIVE_PATH_PROVIDERS.has(parsed.provider)
           ? url.pathname.toLowerCase()
           : url.pathname
-        // GitLab serves one issue at both /-/issues/N and /-/work_items/N.
+        // GitLab serves one issue at /-/issues/N, /-/work_items/N and, before 13, /issues/N.
         const canonicalPath =
           parsed.provider === 'gitlab'
-            ? path.replace(/\/-\/work_items\/(\d+)$/, '/-/issues/$1')
+            ? path
+                .replace(/\/-\/work_items\/(\d+)$/, '/-/issues/$1')
+                .replace(/(?:\/-)?\/(issues|merge_requests)\/(\d+)$/, '/-/$1/$2')
             : path
         return JSON.stringify([parsed.provider, parsed.type, url.host, canonicalPath])
       }

@@ -1,7 +1,7 @@
 import type {
   ComputerActionMetadata,
   ComputerProviderCapabilities
-} from '../../../shared/computer/computer-use-runtime-types'
+} from '#shared/computer/computer-use-runtime-types'
 
 export type NativeMethod =
   | 'handshake'
@@ -40,6 +40,8 @@ export type BridgeElement = {
   localizedControlType?: string
   className?: string
   value?: string
+  /** Windows: a check box or switch as 'on', 'off' or 'mixed'; empty or absent otherwise. */
+  toggleState?: string
   isSelected?: boolean
   isDisabled?: boolean
   nativeWindowHandle?: number
@@ -139,6 +141,8 @@ export type BridgeRequest = {
   /** Correlates a serve-mode reply with its request; the one-shot path omits it. */
   requestId?: number
   app?: string
+  /** Pid of the app in the snapshot this request follows. */
+  shownPid?: number
   element?: BridgeElement
   /** get_app_state renders only this element's subtree. */
   root?: BridgeElement

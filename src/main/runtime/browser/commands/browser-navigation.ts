@@ -5,13 +5,13 @@ import type {
   BrowserGotoResult,
   BrowserReloadResult,
   BrowserStopResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { BrowserPageZoomDirection } from '../../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
-} from '../../../../shared/browser/site-settings/browser-site-display'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/site-settings/browser-site-display'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
   BrowserCommandTargetParams,
@@ -36,9 +36,10 @@ export class RuntimeBrowserNavigation {
   ): Promise<BrowserClickResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     const bridge = this.targets.requireAgentBrowserBridge()
+    const pageId = target.browserPageId ?? bridge.getActivePageId(target.worktreeId)
     const result = await bridge.click(params.element, target.worktreeId, target.browserPageId)
     // Publish click-driven navigation even for non-active pages.
-    const page = bridge.getPageInfo(target.worktreeId, target.browserPageId)
+    const page = pageId && bridge.getPageInfo(target.worktreeId, pageId)
     if (page) {
       this.targets.notifyRendererNavigation(page.browserPageId, page.url, page.title)
     }
@@ -64,8 +65,8 @@ export class RuntimeBrowserNavigation {
     }
     const target = await this.targets.resolveBrowserCommandTarget(params)
     const bridge = this.targets.requireAgentBrowserBridge()
-    const result = await bridge.goto(params.url, target.worktreeId, target.browserPageId)
     const pageId = bridge.getActivePageId(target.worktreeId, target.browserPageId)
+    const result = await bridge.goto(params.url, target.worktreeId, target.browserPageId)
     if (pageId) {
       this.targets.notifyRendererNavigation(pageId, result.url, result.title)
     }
@@ -75,11 +76,26 @@ export class RuntimeBrowserNavigation {
     return result
   }
 
-  async browserBack(params: BrowserCommandTargetParams): Promise<BrowserBackResult> {
+  browserBack(params: BrowserCommandTargetParams): Promise<BrowserBackResult> {
+    return this.navigateHistory(params, 'back')
+  }
+
+  browserForward(params: BrowserCommandTargetParams): Promise<BrowserBackResult> {
+    return this.navigateHistory(params, 'forward')
+  }
+
+  private async navigateHistory(
+    params: BrowserCommandTargetParams,
+    direction: 'back' | 'forward'
+  ): Promise<BrowserBackResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     const bridge = this.targets.requireAgentBrowserBridge()
-    const result = await bridge.back(target.worktreeId, target.browserPageId)
+    // Read before awaiting: the bridge fixes the navigated page at enqueue, and a tab switch may land meanwhile.
     const pageId = bridge.getActivePageId(target.worktreeId, target.browserPageId)
+    const result =
+      direction === 'back'
+        ? await bridge.back(target.worktreeId, target.browserPageId)
+        : await bridge.forward(target.worktreeId, target.browserPageId)
     if (pageId) {
       this.targets.notifyRendererNavigation(pageId, result.url, result.title)
     }
@@ -91,10 +107,10 @@ export class RuntimeBrowserNavigation {
   ): Promise<BrowserReloadResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     const bridge = this.targets.requireAgentBrowserBridge()
+    const pageId = bridge.getActivePageId(target.worktreeId, target.browserPageId)
     const result = await bridge.reload(target.worktreeId, target.browserPageId, {
       ignoreCache: params.ignoreCache === true
     })
-    const pageId = bridge.getActivePageId(target.worktreeId, target.browserPageId)
     if (pageId) {
       this.targets.notifyRendererNavigation(pageId, result.url, result.title)
     }
@@ -170,10 +186,5 @@ export class RuntimeBrowserNavigation {
     return this.targets
       .requireAgentBrowserBridge()
       .stopFindInPage(target.worktreeId, target.browserPageId)
-  }
-
-  async browserForward(params: BrowserCommandTargetParams): Promise<unknown> {
-    const target = await this.targets.resolveBrowserCommandTarget(params)
-    return this.targets.requireAgentBrowserBridge().forward(target.worktreeId, target.browserPageId)
   }
 }

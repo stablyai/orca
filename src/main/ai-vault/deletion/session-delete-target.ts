@@ -1,4 +1,5 @@
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { isMuseSessionRelativePath } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   isAiVaultFileDeletableAgent,
@@ -20,8 +21,13 @@ import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
-import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { antigravityChatBrainDir } from '../../antigravity/chat/antigravity-chat-home'
+import {
+  antigravitySessionSlotRoots,
+  isAntigravityConversationOwnedByChat
+} from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import {
   sessionDeleteAgentSource,
   sessionRowRootDirs
@@ -33,6 +39,7 @@ import {
   antigravityConversationIdFromTranscriptPath,
   antigravitySiblingTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { ANTIGRAVITY_SESSION_SLOT_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import { subagentTranscriptsDirFor } from '../scanners/claude/session-scanner-subagent-transcripts'
 import { isInsideGrokAgentHostStore } from '../scanners/grok/session-scanner-grok-agent-host-paths'
 import type { AiVaultScanOptions } from '../session-scanner-types'
@@ -41,7 +48,8 @@ import type { AiVaultScanOptions } from '../session-scanner-types'
 const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultFileDeletableAgent>([
   'rovo',
   'grok',
-  'cline'
+  'cline',
+  'muse'
 ])
 
 const ANTIGRAVITY_COMPANIONS: readonly [string, string][] = [
@@ -94,27 +102,61 @@ export function validateAiVaultSessionDeleteTarget(
       ? {
           includeAntigravityIdeSessions: true,
           ...(args.rootOptions === undefined && hasAppEnvironment()
-            ? { antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()) }
+            ? {
+                antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
+                antigravitySessionSlotsDirs: antigravitySessionSlotRoots(getProfileUserDataPath())
+              }
             : {}),
           ...args.rootOptions
         }
-      : (args.rootOptions ?? {})
+      : agent === 'muse'
+        ? {
+            ...(args.rootOptions === undefined && hasAppEnvironment()
+              ? { museAccountSessionsDirs: readManagedMuseSessionsDirs() }
+              : {}),
+            ...args.rootOptions
+          }
+        : (args.rootOptions ?? {})
   const roots = sessionRowRootDirs(agent, rootOptions, args.wslHomeDirs ?? [])
     // An empty root resolves to cwd and would silently allowlist it.
     .filter((rootDir) => rootDir.trim().length > 0)
     .map((rootDir) => resolve(rootDir))
   // Match companion roots to this transcript's host, including WSL distros.
-  const matchedRoot = roots.find((root) => isPathInsideOrEqual(root, resolvedPath))
+  let matchedRoot = roots.find((root) => isPathInsideOrEqual(root, resolvedPath))
+  let deleteSource = source
+  if (!matchedRoot && agent === 'antigravity') {
+    const slotRoot = (rootOptions.antigravitySessionSlotsDirs ?? [])
+      .filter((r) => r.trim().length > 0)
+      .map((r) => resolve(r))
+      .find((r) => isPathInsideOrEqual(r, resolvedPath))
+    if (slotRoot) {
+      const slotConvId = antigravityConversationIdFromTranscriptPath(resolvedPath)
+      if (slotConvId && isAntigravityConversationOwnedByChat(slotConvId)) {
+        return rejected(agent, 'session-in-use')
+      }
+      matchedRoot = slotRoot
+      deleteSource = ANTIGRAVITY_SESSION_SLOT_SOURCE
+    }
+  }
   if (!matchedRoot) {
     return rejected(agent, 'path-outside-known-roots')
   }
   // Deletion must accept only paths the scanner could discover.
-  if (!isDiscoverableSessionFile(source, matchedRoot, resolvedPath)) {
+  if (!isDiscoverableSessionFile(deleteSource, matchedRoot, resolvedPath)) {
     return rejected(agent, 'undiscoverable-path')
   }
 
   if (agent === 'antigravity') {
-    const plan = antigravityDeletePlan(resolvedPath, matchedRoot, args.sessionId)
+    const convDir = antigravityConversationDirFromTranscriptPath(resolvedPath)
+    const brainRoot =
+      deleteSource === ANTIGRAVITY_SESSION_SLOT_SOURCE
+        ? convDir
+          ? dirname(convDir)
+          : ''
+        : matchedRoot
+    const plan = brainRoot
+      ? antigravityDeletePlan(resolvedPath, brainRoot, args.sessionId)
+      : { allowed: false as const, reason: 'no-session-directory' as const }
     if (!plan.allowed) {
       return rejected(agent, plan.reason)
     }
@@ -155,7 +197,9 @@ function sessionDeleteRemovals(args: {
     if (
       normalizeRuntimePathForComparison(sessionDir) ===
         normalizeRuntimePathForComparison(matchedRoot) ||
-      !isPathInsideOrEqual(matchedRoot, sessionDir)
+      !isPathInsideOrEqual(matchedRoot, sessionDir) ||
+      // Guard Muse date shards so a misplaced file under YYYY/, MM/, or DD/ can never delete sibling sessions.
+      (agent === 'muse' && !isMuseSessionRelativePath(relative(matchedRoot, resolvedPath)))
     ) {
       return null
     }
@@ -257,4 +301,14 @@ function rejected(
   reason: AiVaultSessionDeleteRejectionCode
 ): AiVaultSessionDeleteValidationResult {
   return { allowed: false, agent, reason }
+}
+
+function readManagedMuseSessionsDirs(): string[] {
+  try {
+    return getManagedDataAccountService()
+      .transcriptEnvironments('muse')
+      .map((env) => join(env.XDG_DATA_HOME, 'muse', 'sessions'))
+  } catch {
+    return []
+  }
 }

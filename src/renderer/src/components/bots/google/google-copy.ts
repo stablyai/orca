@@ -1,16 +1,14 @@
 // Settings › Google wording. Each line says what to do or what you get.
 import { translate } from '@/i18n/i18n'
-import type {
-  GoogleAccountView,
-  GoogleServiceReadiness
-} from '../../../../../shared/google/google-connect-types'
-import type { GoogleConsoleStep } from '../../../../../shared/google/google-console-setup'
+import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
+import type { GoogleAccountView, GoogleServiceReadiness } from '#shared/google/google-connect-types'
+import type { GoogleConsoleStep } from '#shared/google/google-console-setup'
 import {
   GOOGLE_CHOICE_SERVICES,
   GOOGLE_SERVICE_INFO,
   type GoogleService,
   type GoogleServiceChoice
-} from '../../../../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 
 export function googleChoiceLabel(choice: GoogleServiceChoice): string {
   switch (choice) {
@@ -81,7 +79,10 @@ export function googleReadinessFace(readiness: GoogleServiceReadiness): {
       }
     case 'error':
       return {
-        label: readiness.detail ?? translate('bots.google.state.error', 'Couldn’t check'),
+        label:
+          hostCopyCodeText(readiness.detailCode) ??
+          readiness.detail ??
+          translate('bots.google.state.error', 'Couldn’t check'),
         fix: 'check-again'
       }
   }
@@ -101,7 +102,7 @@ export function googleFixLabel(fix: NonNullable<ReturnType<typeof googleReadines
 }
 
 /** One row per thing the person picked (Drive, Docs and Sheets together), each showing its worst state. */
-export type GoogleReadinessRow = { key: string; label: string; readiness: GoogleServiceReadiness }
+type GoogleReadinessRow = { key: string; label: string; readiness: GoogleServiceReadiness }
 
 export function googleReadinessRows(account: GoogleAccountView): GoogleReadinessRow[] {
   const rows = new Map<string, GoogleReadinessRow>()

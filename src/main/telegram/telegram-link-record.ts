@@ -6,13 +6,14 @@ import {
   type Bot,
   type BotMember,
   type BotTelegramLink
-} from '../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   type ConnectorTelegramBotStatus
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
+import type { TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import type { UpdateBotFn } from './telegram-setup-service'
 
 /** The links the bot keeps once `telegramBotId` joins and `replace` leaves; null past the cap. */
@@ -77,7 +78,7 @@ async function saveTelegramLink(
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
-): Promise<boolean> {
+): Promise<{ saved: boolean; hadLink: boolean }> {
   const link: BotTelegramLink = {
     telegramBotId: cred.telegramBotId,
     botUsername: cred.botUsername,
@@ -87,12 +88,14 @@ async function saveTelegramLink(
     ...(cred.ownerUsername ? { ownerUsername: cred.ownerUsername } : {})
   }
   let saved = true
+  let hadLink = false
   await updateBot(cred.botId, (bot) => {
+    hadLink = botTelegramBots(bot).some((b) => b.telegramBotId === cred.telegramBotId)
     const edit = telegramLinkEdit(bot, link, replace)
     saved = edit !== null
     return edit ?? {}
   })
-  return saved
+  return { saved, hadLink }
 }
 
 /** The saved record's edit once someone claims a link connected by token. */
@@ -131,23 +134,40 @@ export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<B
   }
 }
 
-/** The credential first, then the record. A record write that fails or has no room takes back a
- *  credential this pairing added, so neither is ever left without the other; then a replaced link's
+const linkTurns = new Map<string, Promise<unknown>>()
+
+/** Links and removals of a Telegram bot, one at a time: none takes another's unsaved credential for the
+ *  earlier one, or takes off a link made after it. */
+export function inTelegramLinkTurn<T>(telegramBotId: string, run: () => Promise<T>): Promise<T> {
+  const turn = (linkTurns.get(telegramBotId) ?? Promise.resolve()).then(run, run)
+  linkTurns.set(telegramBotId, turn)
+  return turn
+}
+
+export const commitTelegramLink = (
+  ...args: Parameters<typeof commitInTurn>
+): ReturnType<typeof commitInTurn> =>
+  inTelegramLinkTurn(args[2].telegramBotId, () => commitInTurn(...args))
+
+/** The credential first, then the record. A record write that fails or has no room puts back
+ *  the credential there was, or none, so neither is ever left without the other; then a replaced link's
  *  own credential goes. Null when the record had no room. */
-export async function commitTelegramLink(
+async function commitInTurn(
   host: Pick<TelegramHostService, 'attachBot' | 'detachBot' | 'getCredential'>,
   updateBot: UpdateBotFn,
   cred: TelegramBotCredential,
   replace: string | undefined
-): Promise<ConnectorTelegramBotStatus | null> {
-  const added = !host.getCredential(cred.telegramBotId)
+): Promise<{ status: ConnectorTelegramBotStatus; hadLink: boolean } | null> {
+  const previous = host.getCredential(cred.telegramBotId)
   const status = await host.attachBot(cred)
   let saved = false
+  let hadLink = false
   try {
-    saved = await saveTelegramLink(updateBot, cred, replace)
+    ;({ saved, hadLink } = await saveTelegramLink(updateBot, cred, replace))
   } finally {
-    if (!saved && added) {
-      await host.detachBot(cred.telegramBotId).catch(() => undefined)
+    if (!saved) {
+      const undone = previous ? host.attachBot(previous) : host.detachBot(cred.telegramBotId)
+      await undone.catch(() => undefined)
     }
   }
   if (!saved) {
@@ -156,5 +176,24 @@ export async function commitTelegramLink(
   if (replace) {
     await host.detachBot(replace)
   }
-  return status
+  return { status, hadLink }
+}
+
+export function toTelegramBotStatus(
+  c: TelegramBotCredential,
+  d: TelegramPollerDiagnosticsSnapshot | null
+): ConnectorTelegramBotStatus {
+  return {
+    telegramBotId: c.telegramBotId,
+    botId: c.botId,
+    botUsername: c.botUsername,
+    botName: c.botName,
+    ownerTelegramUserId: c.ownerUserId,
+    ownerName: c.ownerName,
+    ownerUsername: c.ownerUsername,
+    canReadAllGroupMessages: c.canReadAllGroupMessages,
+    canJoinGroups: c.canJoinGroups,
+    hasTopicsEnabled: c.hasTopicsEnabled,
+    pollState: d?.pollState ?? 'disconnected'
+  }
 }

@@ -3,8 +3,8 @@ import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent,
   BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { isBrowserClientHostAuthorityReplaced } from './browser-client-host-authority-replacement'
 import { BrowserClientHostAuthorityReplacementWait } from './browser-client-host-authority-replacement-wait'
 import {
@@ -146,7 +146,9 @@ export class PairedRuntimeBrowserClientHostComposition<
     return !this.closed && this.executor.hostsPage(browserPageId)
   }
 
-  /** No page (live, creating, freed or failed), command or inventory refresh: the lease only holds the host awake. */
+  /** No page (live, creating, freed or failed), command or inventory refresh: the lease is held
+   *  while it hosts pages and released two minutes after the last one. On a WSL host it is
+   *  idle-passive and never holds the host awake. */
   isIdle(): boolean {
     const quiet = !this.closed && this.commandsInFlight === 0 && !this.inventoryRefreshPromise
     return quiet && this.executor.snapshotPageInventory().length === 0

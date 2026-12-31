@@ -1,8 +1,10 @@
 import { Check, X } from 'lucide-react'
+import { useFieldError } from '@/components/ui/field-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
+import { ProjectValueField } from './ProjectValueField'
 
 type ProjectEnvVarAddRowProps = {
   newKey: string
@@ -10,7 +12,7 @@ type ProjectEnvVarAddRowProps = {
   isSaving: boolean
   fieldError: string | null
   keyInputRef: React.RefObject<HTMLInputElement | null>
-  valueInputRef: React.RefObject<HTMLInputElement | null>
+  valueInputRef: React.RefObject<HTMLInputElement | HTMLTextAreaElement | null>
   onKeyChange: (next: string) => void
   onValueChange: (next: string) => void
   onPasteDotenv: (text: string) => void
@@ -32,6 +34,13 @@ export function ProjectEnvVarAddRow({
   onCancel
 }: ProjectEnvVarAddRowProps): React.JSX.Element {
   const t = useTranslate()
+  const keyField = useFieldError(fieldError, 'text-2xs text-destructive')
+  // The fields keep the keyboard during a save, and the row has to stay for its error.
+  const cancelUnlessSaving = (): void => {
+    if (!isSaving) {
+      onCancel()
+    }
+  }
 
   return (
     <ProjectKeyValueRow
@@ -39,24 +48,27 @@ export function ProjectEnvVarAddRow({
         <Input
           ref={keyInputRef}
           value={newKey}
-          disabled={isSaving}
+          readOnly={isSaving}
           autoFocus
-          aria-invalid={Boolean(fieldError)}
+          {...keyField.props}
           onChange={(e) => onKeyChange(e.target.value.toUpperCase())}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData('text')
-            if (pasted.includes('=') || pasted.includes('\n')) {
+            if (!isSaving && (pasted.includes('=') || pasted.includes('\n'))) {
               e.preventDefault()
               onPasteDotenv(pasted)
             }
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) {
+              return
+            }
             if (e.key === 'Enter') {
               e.preventDefault()
               valueInputRef.current?.focus()
             } else if (e.key === 'Escape') {
               e.preventDefault()
-              onCancel()
+              cancelUnlessSaving()
             }
           }}
           placeholder={t('settings.project.env.keyPlaceholder', 'ENV_NAME')}
@@ -65,22 +77,14 @@ export function ProjectEnvVarAddRow({
         />
       }
       value={
-        <Input
-          ref={valueInputRef}
+        <ProjectValueField
+          fieldRef={valueInputRef}
           value={newValue}
-          disabled={isSaving}
-          onChange={(e) => onValueChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              onSubmit(true)
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              onCancel()
-            }
-          }}
+          readOnly={isSaving}
+          onValueChange={onValueChange}
+          onSubmit={() => onSubmit(true)}
+          onCancel={cancelUnlessSaving}
           placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
-          variant="code"
           density="compact"
         />
       }
@@ -108,7 +112,7 @@ export function ProjectEnvVarAddRow({
           </Button>
         </>
       }
-      below={fieldError ? <p className="text-2xs text-destructive">{fieldError}</p> : null}
+      below={keyField.hint}
     />
   )
 }

@@ -1,19 +1,18 @@
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { DirectSshWorktreeFetchOptions, WorktreeFetchOptions } from './worktree-fetch-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import type { HostQualifiedDetectedWorktreeResult } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import type { HostQualifiedDetectedWorktreeResult } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
-import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
 import {
@@ -32,10 +31,11 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchWorktrees(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['fetchWorktrees'] {
   // One shared scan result merges once while the repo's slices are still the ones it published.
   const appliedListings = new WeakMap<
@@ -105,6 +105,8 @@ export function createFetchWorktrees(
       const refresh = await listDetectedWorktreesForRepoCoalesced(repoId, {
         executionHostId: hostId,
         repoKind,
+        waitForStartupBatch:
+          requestStartedWorktrees === undefined ? options?.waitForStartupBatch : undefined,
         requireAuthoritative: options?.requireAuthoritative,
         directSshAuthority,
         connectionId: repoOwner?.connectionId,

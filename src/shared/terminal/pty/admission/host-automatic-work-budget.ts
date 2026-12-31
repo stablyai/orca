@@ -1,4 +1,4 @@
-// Combine every daemon’s published automatic work before per-host restore admission (owner decision Q1).
+// Combine every daemon’s published automatic work before per-host restore admission.
 import type { SpawnAdmissionLimits } from './spawn-admission-contract'
 import type { SpawnAdmissionState } from './host-spawn-admission'
 
@@ -13,7 +13,7 @@ export type OtherAutomaticWork = {
 export const NO_OTHER_AUTOMATIC_WORK: OtherAutomaticWork = { inFlight: 0, live: 0, admits: [] }
 
 // Why 10 s: past three times the bucket's full refill, an older admit barely moves the result.
-export const AUTOMATIC_ADMIT_HISTORY_MS = 10_000
+const AUTOMATIC_ADMIT_HISTORY_MS = 10_000
 
 export function recentAutomaticAdmits(admits: readonly number[], now: number): number[] {
   return admits.filter((at) => at <= now && now - at <= AUTOMATIC_ADMIT_HISTORY_MS)

@@ -1,4 +1,4 @@
-import type { SourceControlActionId } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 
 /** The Source Control AI defaults group, which holds the switch that shows the action recipes. */
 export const SOURCE_CONTROL_AI_SETTINGS_SECTION_ID = 'source-control-ai-settings'

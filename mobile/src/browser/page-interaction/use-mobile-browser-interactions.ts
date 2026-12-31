@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -15,7 +16,11 @@ import type {
   BrowserZoomState
 } from './browser-touch-geometry'
 import type { BrowserDialogState } from '../screencast/mobile-browser-stream-events'
-import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
+import type {
+  BrowserPageCommandSend,
+  BrowserPageParams,
+  RefusesBrowserInput
+} from './use-mobile-browser-request'
 import type { BrowserScreencastFrameMetadata } from '../screencast/browser-screencast-protocol'
 import {
   createBrowserPointerController,
@@ -36,9 +41,11 @@ type MobileBrowserInteractionArgs = {
   pageCoveredRef: { current: boolean }
   frameGeometry: BrowserFrameGeometry | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
+  isAppActive?: () => boolean
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
+  refusesInput: RefusesBrowserInput
   sendBrowserRequest: SendBrowserRequest
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
   setError: Dispatch<SetStateAction<string | null>>
@@ -72,9 +79,11 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     pageCoveredRef,
     frameGeometry,
     frameMetadataRef,
+    isAppActive,
     layoutRef,
     onToast,
     pageParams,
+    refusesInput,
     sendBrowserRequest,
     setDialog,
     setError,
@@ -82,13 +91,15 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     zoomRef
   } = args
   const [surfaceNode, setSurfaceNode] = useState<HTMLDivElement | null>(null)
-  const { mapTouchPoint, pageInput, sendDialogCommand, sendPointerClick, sendWheel } =
+  const { mapTouchPoint, pageInput, sendDialogCommand, sendPointerClick, sendWheel, retireWheels } =
     useMobileBrowserCommands({
       client,
       frameMetadataRef,
+      isAppActive,
       layoutRef,
       onToast,
       pageParams,
+      refusesInput,
       sendBrowserRequest,
       setDialog,
       setError,
@@ -134,18 +145,28 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
         if (!point) {
           return
         }
-        void latestRef.current.sendPointerClick(point, 'right')
         latestRef.current.onToast(translate('browser.interactions.rightClick', 'Right click'))
+        void latestRef.current.sendPointerClick(point, 'right')
       },
-      onWheel: (local, screenDx, screenDy, gestureId) => {
+      onWheel: (local, screenDx, screenDy, gestureId, singleTouch) => {
         // Clamp wheel anchor to the frame so captured drags keep scrolling past letterbox edges.
         const point = latestRef.current.mapTouchPoint(local.x, local.y, { clampToFrame: true })
         if (point) {
-          latestRef.current.sendWheel(point, screenDx, screenDy, gestureId)
+          latestRef.current.sendWheel(point, screenDx, screenDy, gestureId, singleTouch)
         }
       }
     })
   )
+
+  const cancelGesture = useCallback(
+    (options?: { suppressUntilRelease?: boolean }) => {
+      controller.cancel(options)
+      retireWheels()
+    },
+    [controller, retireWheels]
+  )
+
+  useLayoutEffect(() => () => controller.cancel(), [client, pageParams, controller])
 
   useEffect(() => {
     const surface = surfaceNode
@@ -205,7 +226,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
       controller.pointerCancel(event.pointerId)
     }
     const onWindowBlur = () => {
-      controller.cancel()
+      cancelGesture()
     }
     const onWheel = (event: WheelEvent) => {
       if (pageCoveredRef.current) {
@@ -247,7 +268,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     surface.addEventListener('contextmenu', onContextMenu)
     window.addEventListener('blur', onWindowBlur)
     return () => {
-      controller.cancel()
+      cancelGesture()
       surface.removeEventListener('pointerdown', onPointerDown)
       surface.removeEventListener('pointermove', onPointerMove)
       surface.removeEventListener('pointerup', onPointerUp)
@@ -257,11 +278,11 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
       surface.removeEventListener('contextmenu', onContextMenu)
       window.removeEventListener('blur', onWindowBlur)
     }
-  }, [controller, layoutRef, pageCoveredRef, surfaceNode])
+  }, [cancelGesture, controller, layoutRef, pageCoveredRef, surfaceNode])
 
   return {
     setViewportSurfaceNode: setSurfaceNode,
-    cancelGesture: controller.cancel,
+    cancelGesture,
     pageInput,
     sendDialogCommand
   }

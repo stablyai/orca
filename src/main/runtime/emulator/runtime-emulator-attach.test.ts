@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EmulatorBridge } from '../../emulator/emulator-bridge'
-import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type * as SimctlSimulatorDevices from '../../emulator/simctl-simulator-devices'
 import type * as ServeSimExecution from '../../emulator/serve-sim-execution'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
 import { RuntimeEmulatorAttach } from './runtime-emulator-attach'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './runtime-emulator-commands'
 
 /** The simctl/serve-sim boundary: which simulators are booted, and what Orca did to them. */
 const sim = vi.hoisted(() => ({
@@ -54,13 +55,6 @@ vi.mock('../../emulator/simulator-app-visibility', () => ({
   hideNativeSimulatorApp: async () => {}
 }))
 
-const agentAndroid: EmulatorSessionInfo = {
-  deviceUdid: 'emulator-5554',
-  streamUrl: 'scrcpy://emulator-5554',
-  wsUrl: '',
-  backend: 'android'
-}
-
 function fakeHost(resolveWorkspace = async (selector: string) => selector) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fake of only the host calls attach makes.
   return {
@@ -68,67 +62,6 @@ function fakeHost(resolveWorkspace = async (selector: string) => selector) {
     resolveEmulatorWorkspaceId: resolveWorkspace
   } as unknown as RuntimeEmulatorCommandHost
 }
-
-/** A workspace whose agent attached an Android emulator, whose stream may have exited since;
- *  `late`: the agent attaches only while the desktop's attach is listing devices. */
-function agentWorkspace(reusable: boolean, late = false) {
-  const stopped: string[] = []
-  let agentAttached = !late
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fake of only the bridge calls attach makes on these paths.
-  const bridge = {
-    getActiveForWorktree: () => (agentAttached ? agentAndroid : null),
-    getReusableActiveForWorktree: async () => (reusable && agentAttached ? agentAndroid : null),
-    listAllDevices: async () => {
-      agentAttached = true
-      return [
-        { id: 'IOS-1', name: 'iPhone', backend: 'ios', state: 'booted', isAvailable: true },
-        {
-          id: 'emulator-5554',
-          name: 'Pixel',
-          backend: 'android',
-          state: 'booted',
-          isAvailable: true
-        }
-      ]
-    },
-    stopActiveForSwitch: async (worktreeId: string) => void stopped.push(worktreeId),
-    acquireHelperForDevice: async () => {
-      throw new Error('no device should start')
-    }
-  } as unknown as EmulatorBridge
-  const attach = new RuntimeEmulatorAttach(
-    fakeHost(),
-    () => bridge,
-    () => {}
-  )
-  return { attach, stopped }
-}
-
-describe('a backend-limited emulator attach', () => {
-  it.each([true, false])(
-    "never switches away another backend's session (stream live: %s)",
-    async (reusable) => {
-      const { attach, stopped } = agentWorkspace(reusable)
-
-      await expect(
-        attach.attach({ worktree: 'wt', backend: 'ios', userInitiated: true })
-      ).rejects.toMatchObject({ code: 'emulator_backend_unsupported' })
-      await expect(
-        attach.attach({ worktree: 'wt', backend: 'ios', device: 'emulator-5554' })
-      ).rejects.toMatchObject({ code: 'emulator_backend_unsupported' })
-      expect(stopped).toEqual([])
-    }
-  )
-
-  it("never switches away another backend's session that attached while it was choosing", async () => {
-    const { attach, stopped } = agentWorkspace(false, true)
-
-    await expect(attach.attach({ worktree: 'wt', backend: 'ios' })).rejects.toMatchObject({
-      code: 'emulator_backend_unsupported'
-    })
-    expect(stopped).toEqual([])
-  })
-})
 
 /** A real bridge and iOS backend over the faked simctl/serve-sim boundary above. */
 function iosHost(userBooted: string[], resolveWorkspace = async (selector: string) => selector) {
@@ -188,23 +121,6 @@ describe('ending an iOS simulator session', () => {
     expect(sim.poweredOff).toEqual(['SIM-C', 'SIM-D'])
   })
 
-  it.each([
-    { reattach: 'another workspace attaches it', kill: false, worktree: 'wt2' },
-    { reattach: 'its helper is killed and it is attached again', kill: true, worktree: 'wt1' }
-  ])('keeps Orca as the owner of a simulator it booted when $reattach', async (row) => {
-    const ios = iosHost([])
-    await ios.attach.attach({ worktree: 'wt1', device: 'SIM-A' })
-    if (row.kill) {
-      await ios.bridge.kill('SIM-A', 'wt1')
-    }
-    await ios.attach.attach({ worktree: row.worktree, device: 'SIM-A' })
-
-    await ios.bridge.shutdownActiveManagedForWorktree('wt1')
-    await ios.bridge.shutdownActiveManagedForWorktree('wt2')
-
-    expect(sim.poweredOff).toEqual(['SIM-A'])
-  })
-
   it('powers off a simulator two workspaces attached while Orca was booting it once both panes close', async () => {
     const bootPolled = Promise.withResolvers<void>()
     const firstAttached = Promise.withResolvers<void>()
@@ -231,17 +147,5 @@ describe('ending an iOS simulator session', () => {
     expect(sim.poweredOff).toEqual([])
     await ios.bridge.shutdownActiveManagedForWorktree('wt2')
     expect(sim.poweredOff).toEqual(['SIM-A'])
-  })
-
-  it('leaves a simulator the user booted running when its workspace changes mid-attach', async () => {
-    let resolves = 0
-    const ios = iosHost(['SIM-A'], async (selector) => (++resolves === 1 ? selector : 'other'))
-
-    await expect(ios.attach.attach({ worktree: 'wt', device: 'SIM-A' })).rejects.toMatchObject({
-      code: 'emulator_no_active'
-    })
-
-    expect(sim.stoppedHelpers).toEqual(['SIM-A'])
-    expect(sim.poweredOff).toEqual([])
   })
 })

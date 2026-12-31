@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { computeTabStripThumbLayout } from './tab-strip-scroll-metrics'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
-export type TabStripScrollIndicatorProps = {
+type TabStripScrollIndicatorProps = {
   hasOverflow: boolean
   scrollContainerRef?: React.RefObject<HTMLElement | null>
   /** Called when tabs change the strip's size without a scroll event; returns an unsubscribe. */
@@ -60,6 +60,14 @@ export function TabStripScrollIndicator({
   }, [hasOverflow, scrollContainerRef, subscribeToStripResize])
 
   useEffect(() => {
+    if (!hasOverflow) {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
+      }
+      setIsScrolling(false)
+      return
+    }
     const scrollContainer = scrollContainerRef?.current
     if (!scrollContainer) {
       return
@@ -83,7 +91,7 @@ export function TabStripScrollIndicator({
         scrollTimeoutRef.current = null
       }
     }
-  }, [scrollContainerRef])
+  }, [hasOverflow, scrollContainerRef])
 
   useEffect(() => {
     return () => {
@@ -211,6 +219,7 @@ export function TabStripScrollIndicator({
     <div
       ref={trackRef}
       data-testid="tab-strip-scroll-indicator"
+      data-floating-terminal-no-drag=""
       data-orca-history-swipe-ignore={disabled ? undefined : ''}
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       className={`absolute inset-x-0 bottom-0 z-[12] select-none transition-[height,background-color,opacity] duration-150 ease-out ${
@@ -232,7 +241,9 @@ export function TabStripScrollIndicator({
       <div
         ref={thumbRef}
         data-testid="tab-strip-scroll-thumb"
-        className={`absolute bottom-0 left-0 h-full rounded-full will-change-transform transition-colors duration-150 ease-out ${
+        className={`absolute bottom-0 left-0 h-full rounded-full transition-colors duration-150 ease-out ${
+          !disabled && (isScrolling || isDragging) ? 'will-change-transform ' : ''
+        }${
           isDragging
             ? 'bg-foreground/70 cursor-grabbing'
             : isHovered

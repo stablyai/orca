@@ -9,7 +9,9 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 const showOptionsCache = new WeakMap<readonly WorktreeCardProperty[], WorkspaceCardShowOptions>()
 
 // Why cached: every card shares one properties array, so the toggles are built once per change.
-function showOptions(cardProps: readonly WorktreeCardProperty[]): WorkspaceCardShowOptions {
+export function workspaceCardShowOptions(
+  cardProps: readonly WorktreeCardProperty[]
+): WorkspaceCardShowOptions {
   const cached = showOptionsCache.get(cardProps)
   if (cached) {
     return cached
@@ -56,6 +58,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       name: worktree.displayName,
       title: card.visibleCardTitle,
       kind: card.isFolder ? 'folder' : 'git',
+      isThread: card.isThread,
       path: worktree.path,
       branch: card.branch,
       identity: card.identityDisplay ?? null,
@@ -129,9 +132,12 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       inPinnedSection: card.inPinnedSection,
       hideRepoBadge: card.hideRepoBadge === true,
       showProjectName: card.showProjectName === true,
+      showProjectNameBadge: card.showProjectNameBadge === true,
       affiliateList: card.affiliateListMode,
       deleteQuickAction: card.showDeleteQuickAction,
       compactLine: card.compactLine,
+      ...(card.threadRows ? { listsThreads: true } : {}),
+      ...(card.tab ? { tab: true } : {}),
       lineHostLabel:
         card.compactLine &&
         runtimeHost &&
@@ -139,7 +145,8 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
         card.runtimeHostId !== card.lineOwnerHostId &&
         !card.isRuntimeDisconnected
           ? card.runtimeHostLabel
-          : null
+          : null,
+      windowMarkerLabel: card.windowMarkerLabel ?? card.windowMarkerOwnerKey ?? null
     },
     options: {
       style: card.newCardStyleV2
@@ -149,8 +156,10 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
           : card.compactCards
             ? 'compact'
             : 'classic',
-      show: showOptions(card.cardProps),
+      show: workspaceCardShowOptions(card.cardProps),
       detailsRow: card.newCardStyleV2 ? true : card.settings?.worktreeCardDetailsRow !== false,
+      projectBadge: card.settings?.worktreeCardProjectBadge !== false,
+      projectName: card.settings?.worktreeCardProjectName !== false,
       agentRows: card.agentActivityDisplayMode === 'compact' ? 'compact' : 'full'
     },
     env: { projectGroups: card.hasProjectGroups }

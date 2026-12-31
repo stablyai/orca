@@ -2,12 +2,12 @@
 // whose type needs every event type, so a new one can't reach a teammate without a decision. Events
 // about one workspace pass when it is the agent's (before or after the latest re-read of the set, so
 // a removal still reaches them); the host's own (settings, SSH, Relay, navigation...) never do.
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   agentHasWorkspace,
   type AgentWorkspaceSet
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
-import type { BotChangeKind } from '../../../shared/bots/bot-change-scope'
+import type { BotChangeKind } from '#shared/bots/core/bot-change-scope'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import { ptyWorkspaceOf } from '../../runtime/terminal/records/pty-audience'
@@ -43,9 +43,14 @@ const byWorkspace =
 export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']]: Decision<T> } = {
   // Re-read triggers whose answers are themselves scoped, and the chat options the agent's chats follow.
   reposChanged: 'pass',
-  agentListChanged: 'pass',
+  // Filter botIds so other bots' ids never reach a workspace teammate.
+  agentListChanged: (event, { botId }) =>
+    event.botIds
+      ? { type: 'agentListChanged', botIds: event.botIds.includes(botId) ? [botId] : [] }
+      : { type: 'agentListChanged' },
   worktreeRowsChanged: 'pass',
   agentOrchestrationChanged: 'pass',
+  botQueueFollowUpsChanged: 'pass',
   nativeChatQueueFollowUpsChanged: 'pass',
   nativeChatCiResultLinesChanged: 'pass',
   // An order save names every worktree in the repo; the owner's are not theirs to see.
@@ -66,10 +71,16 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
     return worktreeIds?.length === 0 ? null : { ...event, ...(worktreeIds ? { worktreeIds } : {}) }
   },
   pullRequestChanged: byWorkspace((event) => event.worktreeId),
+  terminalAgentAttention: byWorkspace((event) => event.worktreeId),
   // Only their own list's reach them (the event bus's `tabLists`), naming the Home they address.
   worktreeTerminalSleepState: (event, sets) => {
     const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
     return hasEither(sets, wired.worktreeId) ? wired : null
+  },
+  // Current set alone: it announces no removal, so a workspace that left is no longer theirs to hear of.
+  agentHeldForUnsentText: (event, { now }) => {
+    const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
+    return agentHasWorkspace(now, wired.worktreeId) ? wired : null
   },
   terminalSideEffects: (event, sets) => {
     const filed = event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
@@ -85,17 +96,20 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   // Their own Activity marks moved; the owner's and other teammates' are not theirs.
   activityMarksChanged: (event, { accountId }) =>
     event.accountId === accountId ? { type: 'activityMarksChanged' } : null,
-  // The host's own: its navigation, settings, SSH, Relay, automations, CLI updates, MCP servers,
-  // browser profiles, cleanup runs, peer mail, sidebar feed, notifications and chat drafts.
+  // Only that theirs may have changed: which of the host's did stays with it.
+  automationsChanged: () => ({ type: 'automationsChanged' }),
+  // The host's own: its navigation, settings, SSH, Relay, CLI updates, MCP servers, threads,
+  // browser profiles, Codex history size, cleanup runs, peer mail, sidebar feed, notifications and chat drafts.
   activateWorktree: 'drop',
   sshStateChanged: 'drop',
   relayHostsChanged: 'drop',
   relayHostRowsChanged: 'drop',
   settingsChanged: 'drop',
   workspaceViewChanged: 'drop',
-  automationsChanged: 'drop',
   agentCliUpdateFinished: 'drop',
   mcpServersChanged: 'drop',
+  threadsChanged: 'drop',
+  codexHistorySizeChanged: 'drop',
   browserProfilesChanged: 'drop',
   workspaceCleanupRunFinished: 'drop',
   peerMailReturned: 'drop',

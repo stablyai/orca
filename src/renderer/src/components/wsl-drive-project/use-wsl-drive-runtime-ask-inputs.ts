@@ -1,13 +1,14 @@
 // The ask's inputs: a clock refreshed on focus, drive answers for WSL projects only, and the account-hold release.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { DriveShares } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import type { DriveShares } from '#shared/wsl-move/wsl-drive-runtime-ask'
 import {
   accountHoldReleaseReady,
   releaseAccountHold
-} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+} from '#shared/wsl-move/wsl-drive-runtime-global-switch'
 
 const NO_SHARES: DriveShares = {}
 
@@ -76,9 +77,9 @@ export function useWorktreePathsByRepo(): Readonly<Record<string, readonly strin
 export function useReleaseAccountHold(
   worktreePathsByRepo: Readonly<Record<string, readonly string[]>>
 ): void {
-  const projects = useAppStore((s) => s.projects)
-  const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
+  const projects = useAppStoreKey('projects')
+  const repos = useAppStoreKey('repos')
+  const settings = useAppStoreKey('settings')
   // A degraded startup forces the session ready over a possibly empty catalog; only a full one counts.
   const sessionReady = useAppStore(shouldPersistWorkspaceSession)
   const saving = useRef(false)

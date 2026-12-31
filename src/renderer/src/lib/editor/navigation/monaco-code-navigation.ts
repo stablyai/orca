@@ -1,7 +1,9 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { findReachablePrivateMembers } from './document-symbol-nesting'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import {
   resolveGrammarForFile,
@@ -14,7 +16,6 @@ import {
   registerNavigationModelContext,
   rememberCrossFileTarget,
   resolveModelNavContext,
-  type NavigationModelContext,
   type PendingCrossFileTarget
 } from './monaco-navigation-context'
 import {
@@ -31,13 +32,41 @@ import {
 } from './monaco-navigation-preview-models'
 import { registerAstEditorFeatures } from './monaco-ast-editor-features'
 import {
+  readCachedSymbols,
   registerExtraNavigationProviders,
   STANDALONE_FILE_HOST
 } from './monaco-navigation-providers'
+import { privateNameAtCursor } from './same-file-definition-scan'
 import { resolveSymbolDefinitions } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
-export { getNavigationModelContext, registerNavigationModelContext, type NavigationModelContext }
+export { getNavigationModelContext, registerNavigationModelContext }
+
+function cachedDefinitionPreview(
+  model: Monaco.editor.ITextModel,
+  position: Monaco.IPosition
+): Monaco.languages.Location[] {
+  const symbols = readCachedSymbols(model)
+  const word = symbols && model.getWordAtPosition(position)
+  if (!symbols || !word) {
+    return []
+  }
+  const privateName = privateNameAtCursor({
+    lineText: model.getLineContent(position.lineNumber),
+    column: position.column,
+    symbolName: word.word
+  })
+  const privateMembers = privateName
+    ? findReachablePrivateMembers(symbols, privateName, position)
+    : []
+  const targets =
+    privateMembers.length > 0
+      ? privateMembers
+      : symbols.filter((symbol) => symbol.name === word.word)
+  return targets
+    .filter((symbol) => !symbol.outlineOnly)
+    .map((symbol) => ({ uri: model.uri, range: symbol.selectionRange }))
+}
 
 function openCrossFileDefinition(
   source: Monaco.editor.ICodeEditor,
@@ -58,8 +87,10 @@ function openCrossFileDefinition(
     mode: 'edit'
   })
 
+  // References and Peek can open another line of the file than the one remembered.
+  const lineContent = line === target.line ? target.lineContent : undefined
   const language = detectLanguage(target.relativePath)
-  const fileId = state.openFile(
+  const opened = state.openFile(
     {
       filePath: target.filePath,
       relativePath: target.relativePath,
@@ -70,21 +101,36 @@ function openCrossFileDefinition(
     },
     {
       focusEditor: true,
-      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null
+      suppressActiveRuntimeFallback: target.runtimeEnvironmentId === null,
+      requireSelectionForResult: true
     }
   )
-  if (language === 'markdown') {
-    state.setMarkdownViewMode(fileId, 'source')
-  }
+  const finishReveal = (fileId: string | undefined): void => {
+    if (!fileId) {
+      return
+    }
+    if (lineRevealNeedsSourceView(target.filePath, language)) {
+      state.setMarkdownViewMode(fileId, 'source')
+    }
 
-  state.setPendingEditorReveal({
-    fileId,
-    filePath: target.filePath,
-    line,
-    column,
-    matchLength,
-    lfPosition: true
-  })
+    state.setPendingEditorReveal({
+      fileId,
+      filePath: target.filePath,
+      line,
+      column,
+      matchLength,
+      lfPosition: true,
+      diskMatch:
+        lineContent === undefined
+          ? undefined
+          : { match: { line, column, matchLength, lineContent } }
+    })
+  }
+  if (typeof opened === 'string') {
+    finishReveal(opened)
+  } else {
+    void opened.then(finishReveal)
+  }
   return true
 }
 
@@ -106,9 +152,13 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
   const definitionDisposable = monaco.languages.registerDefinitionProvider(
     [...SUPPORTED_NAVIGATION_MONACO_LANGUAGES],
     {
-      async provideDefinition(model, position, token) {
-        if (model.getValueLength() > MAX_PARSE_BYTES) {
+      async provideDefinition(model, position, token, context?: { isPreview: boolean }) {
+        if (token.isCancellationRequested || model.getValueLength() > MAX_PARSE_BYTES) {
           return null
+        }
+        // Our Monaco patch distinguishes passive modifier gestures from click, F12 and Peek.
+        if (context?.isPreview) {
+          return cachedDefinitionPreview(model, position)
         }
         const ctx = resolveModelNavContext(model)
         const filePath = ctx?.filePath ?? model.uri.path
@@ -184,6 +234,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 : buildNavigationTargetUri(
                     monaco,
                     target.filePath,
+                    ctx.worktreePath,
                     ctx.worktreeId,
                     ctx.runtimeEnvironmentId
                   )
@@ -196,9 +247,12 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 line: target.line,
                 column: target.column,
                 matchLength:
-                  target.line === target.endLine ? Math.max(0, target.endColumn - target.column) : 0
+                  target.line === target.endLine
+                    ? Math.max(0, target.endColumn - target.column)
+                    : 0,
+                lineContent: target.lineContent
               })
-              // Hydrate cross-file definitions that do not yet have a Monaco model so Ctrl+Hover previews never throw Model not found.
+              // Peek resolves locations through Monaco's model registry.
               if (!monaco.editor.getModel(targetUri)) {
                 crossFilePreviewTargets.push({
                   filePath: target.filePath,

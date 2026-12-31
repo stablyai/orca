@@ -1,15 +1,15 @@
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { isWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   GLOBAL_WORKSPACE_SESSION_FIELDS,
   hostPartitionSliceTemplate,
   WORKSPACE_SESSION_FIELD_OWNERSHIP
-} from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
+} from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   buildWorktreeIdByFileId,
   buildWorktreeIdByTabId,
@@ -17,8 +17,8 @@ import {
   mergeWorkspaceSessionArrayField,
   mergeWorkspaceSessionRecordField,
   type WorkspaceSessionRecord
-} from '../../../../../shared/workspace-session/workspace-session-host-records'
-import { sessionEntryWorkspaceId } from '../../../../../shared/workspace-session/workspace-session-entry-workspace'
+} from '#shared/workspace-session/workspace-session-host-records'
+import { sessionEntryWorkspaceId } from '#shared/workspace-session/workspace-session-entry-workspace'
 
 /** Partition unified renderer sessions by execution host for writes and merge on hydration. FIELD_OWNERSHIP exhaustively classifies fields at compile time, matching workspace-session’s relevant-field gate. */
 
@@ -125,16 +125,35 @@ function assignKeyedByResolvedWorktree(
   }
 }
 
+type SplitWorkspaceSessionOptions = {
+  worktreeIdByTabId?: Map<string, string>
+  /** Hosts whose rows this write speaks for in full: a field it carries replaces theirs even when
+   *  none of their workspaces has an entry left, or main's fieldwise patch keeps the stale rows (#23914). */
+  emptyContainerHostIds?: readonly ExecutionHostId[]
+}
+
 /** Route unified entries by workspace owner, with globals local. Unknown orphan tabs/files/pages stay local rather than disappearing; worktreeIdByTabId supplies partial-payload routing. */
 export function splitWorkspaceSessionByHost(
   state: WorkspaceSessionState,
   hostIdByWorktreeId: HostIdByWorktreeId,
-  options: {
-    worktreeIdByTabId?: Map<string, string>
-    /** Hosts whose rows this write speaks for in full: a field it carries replaces theirs even when
-     *  none of their workspaces has an entry left, or main's fieldwise patch keeps the stale rows (#23914). */
-    emptyContainerHostIds?: readonly ExecutionHostId[]
-  } = {}
+  options: SplitWorkspaceSessionOptions = {}
+): HostSessionSlices {
+  return splitSessionByHostImpl(state, hostIdByWorktreeId, options)
+}
+
+/** Test-only oracle entrypoint sharing the exact split implementation without tripping production split spies. */
+export function splitWorkspaceSessionByHostForOracle(
+  state: WorkspaceSessionState,
+  hostIdByWorktreeId: HostIdByWorktreeId,
+  options: SplitWorkspaceSessionOptions = {}
+): HostSessionSlices {
+  return splitSessionByHostImpl(state, hostIdByWorktreeId, options)
+}
+
+function splitSessionByHostImpl(
+  state: WorkspaceSessionState,
+  hostIdByWorktreeId: HostIdByWorktreeId,
+  options: SplitWorkspaceSessionOptions
 ): HostSessionSlices {
   // Copy only present global own-keys: partial patches must not inject undefined over absent fields; explicit undefined remains intentional.
   const template = {} as WorkspaceSessionState

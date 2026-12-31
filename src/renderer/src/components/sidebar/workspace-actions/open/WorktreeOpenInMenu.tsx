@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { ExternalLink, FolderOpen } from 'lucide-react'
 import {
   DropdownMenuItem,
@@ -9,6 +9,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getLocalPathOpenOwnerForRoute,
   isRevealOrEditorOpenBlocked,
@@ -20,11 +21,11 @@ import { getExternalEditorOpenCapability } from '@/lib/files/os-open/external-ed
 import {
   getWorkspaceEditorSshHost,
   type WorkspaceEditorSshHost
-} from '@/components/file-actions/workspace-editor-ssh-target'
+} from '@/lib/files/os-open/workspace-editor-ssh-target'
 import type { WorkspaceOwnerRef } from '@/lib/workspace/ownership/resolve-owner'
 import { NO_OPEN_IN_APPLICATIONS } from '@/lib/files/os-open/open-in-application-selection'
 import { showOpenFailureToast } from './worktree-open-failure-toast'
-import type { OpenInApplication } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { OpenInApplication } from '#shared/ui-chrome/ui-chrome-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -135,6 +136,7 @@ export function openOpenInAppsSettings(): void {
 export async function openWorktreePath(args: {
   target: 'file-manager' | 'external-editor'
   worktreePath: string
+  isDirectory?: boolean
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
   ownerUnresolved?: boolean
@@ -183,6 +185,7 @@ export async function openWorktreePath(args: {
       ? await window.api.shell.openInFileManager(args.worktreePath, owner)
       : await window.api.shell.openInExternalEditor({
           path: args.worktreePath,
+          isDirectory: args.isDirectory,
           openInApplicationId: args.openInApplicationId,
           connectionId: editorConnectionId,
           ownerHostId: owner
@@ -204,6 +207,7 @@ function useOpenInWorktreePath({
       await openWorktreePath({
         target,
         worktreePath,
+        isDirectory: true,
         connectionId,
         runtimeEnvironmentId,
         ownerUnresolved,
@@ -233,8 +237,9 @@ export function WorktreeOpenInMenuItems({
     ownerUnresolved,
     workspace
   })
-  const openInApplications = useAppStore(
-    (s) => s.settings?.openInApplications ?? NO_OPEN_IN_APPLICATIONS
+  const openInApplications = useAppStoreKey(
+    'settings',
+    (settings) => settings?.openInApplications ?? NO_OPEN_IN_APPLICATIONS
   )
   const runtimeSshHost = useAppStore(useShallow((s) => getWorkspaceEditorSshHost(s, workspace)))
   const fileManagerLabel = getLocalFileManagerLabel()

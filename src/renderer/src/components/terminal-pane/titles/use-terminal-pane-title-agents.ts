@@ -1,13 +1,13 @@
 import { useCallback } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import {
   useAppStateViewActive,
   useAppViewExternalStore
 } from '@/store/retained-views/app-state-view'
-import { resolveExplicitTerminalTitleAgentType as titleAgent } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import { resolveExplicitTerminalTitleAgentType as titleAgent } from '#shared/agent-status/title/terminal-title-agent-type'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
 function useTitleProjection<T, S>(
   store: KeyedEntityStore<T> | undefined,

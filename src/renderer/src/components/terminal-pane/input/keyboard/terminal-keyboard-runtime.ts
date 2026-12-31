@@ -1,5 +1,5 @@
 import type { IDisposable } from '@xterm/xterm'
-import { TERMINAL_KITTY_SHIFT_ENTER_INPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+import { TERMINAL_KITTY_SHIFT_ENTER_INPUT } from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { PaneCwdMap } from '../../layout/split/resolve-split-cwd'
@@ -8,8 +8,8 @@ import type {
   KeybindingOverrides,
   KeybindingPlatform,
   TerminalShortcutPolicy
-} from '../../../../../../shared/keybindings/types'
-import type { TerminalKittyKeyboardModeTracker } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+} from '#shared/keybindings/types'
+import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-character'
 import { createOptionKeyLocationTracker } from '@/lib/keyboard-layout/option-key-location-state'
 import { createTerminalOptionKittyReleaseTracker } from './terminal-option-kitty-release'
@@ -28,11 +28,13 @@ import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { resolveWindowsShiftEnterEncodingForPane } from './terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from './terminal-ctrl-enter'
+import { resolveKittyCmdArrowEncodingForPane } from './terminal-command-arrow'
+import { resolveCtrlDeleteEncodingForPane } from './terminal-ctrl-delete'
 import { titleHasExplicitAgentIdentity } from '../../titles/title-agent-identity'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import {
   isTerminalPaneLocalWindowsConpty,
@@ -225,24 +227,27 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
   const resolveShortcutEvent = (
     event: Parameters<typeof resolveTerminalKeyboardShortcutAction>[0]
   ) =>
-    resolveTerminalKeyboardShortcutAction(
-      event,
+    resolveTerminalKeyboardShortcutAction(event, {
       isMac,
-      macOptionAsAltRef.current,
-      optionKeyLocations.get(),
+      macOptionAsAlt: macOptionAsAltRef.current,
+      optionKeyLocations: optionKeyLocations.get(),
       isWindows,
       keybindings,
       isLocalWindowsConptyPane,
       getKittyKeyboardFlagsActivePane,
-      getLayoutCharacterForCode,
-      getActivePaneWindowsShiftEnterEncoding,
-      isActivePaneWindowsTerminalHost,
+      layoutCharacterForCode: getLayoutCharacterForCode,
+      getWindowsShiftEnterEncoding: getActivePaneWindowsShiftEnterEncoding,
+      isWindowsTerminalHost: isActivePaneWindowsTerminalHost,
       terminalShortcutPolicy,
-      hasActivePaneCtrlEnterCsiUAuthority,
+      hasCtrlEnterCsiUAuthority: hasActivePaneCtrlEnterCsiUAuthority,
       getModifyOtherKeysActivePane,
       isActivePaneNonAgentFullScreen,
-      isWindowsCmdPromptPane
-    )
+      isWindowsCmdPromptPane,
+      getActivePaneCtrlDeleteEncoding: () =>
+        resolveCtrlDeleteEncodingForPane(useAppStore.getState(), tabId, getActivePane()),
+      getActivePaneKittyCmdArrowEncoding: () =>
+        resolveKittyCmdArrowEncodingForPane(useAppStore.getState(), tabId, getActivePane())
+    })
   const createCapturedInputSender = (pane: { id: number; leafId: string }, data: string) => {
     const capturedTransport = paneTransportsRef.current.get(pane.id)
     const capturedPtyId = capturedTransport?.getPtyId() ?? null

@@ -1,12 +1,14 @@
 import { z } from 'zod'
+import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../linear/issue-attribute-filter'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString } from '../rpc-param-primitives'
 import { LinearIssueAttributeFilterSchema } from './linear-issue-attribute-filter-params'
 
-export const LegacyListIssues = lazyZodSchema(() =>
+const LegacyListIssues = lazyZodSchema(() =>
   z
     .object({
-      filter: z.enum(['assigned', 'created', 'all', 'completed']).optional(),
+      filter: z.enum(['assigned', 'created', 'all', 'completed', 'open']).optional(),
+      teamIds: z.array(z.uuid()).max(LINEAR_ISSUE_LIST_MAX_TEAM_IDS).optional(),
       limit: OptionalFiniteNumber,
       workspaceId: OptionalString,
       attributeFilter: LinearIssueAttributeFilterSchema.optional()

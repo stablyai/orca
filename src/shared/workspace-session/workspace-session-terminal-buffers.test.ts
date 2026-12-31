@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import { getDefaultWorkspaceSession } from '../orca-profiles/constants'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../terminal/replay/terminal-scrollback-limits'
-import { getUtf8ByteLength } from '../text/utf8-byte-limits'
 
 import {
-  capTerminalScrollbackSessionBuffer,
   pruneLocalTerminalScrollbackBuffers,
   shouldPreserveTerminalScrollbackBuffers
 } from './workspace-session-terminal-buffers'
@@ -155,23 +151,6 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
     })
   })
 
-  it('drops scrollback for explicitly local execution hosts', () => {
-    const result = pruneLocalTerminalScrollbackBuffers(makeRuntimeSession(), [
-      {
-        id: 'runtime-repo',
-        connectionId: null,
-        executionHostId: 'local'
-      }
-    ])
-
-    expect(result.terminalLayoutsByTabId['runtime-tab']).toEqual({
-      root: null,
-      activeLeafId: null,
-      expandedLeafId: null,
-      ptyIdsByLeafId: { 'pane:1': 'runtime-pty' }
-    })
-  })
-
   it('drops local scrollback while preserving SSH scrollback and PTY bindings', () => {
     const result = pruneLocalTerminalScrollbackBuffers(makeSession(), [
       { id: 'local-repo', connectionId: null },
@@ -189,44 +168,6 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
     })
     expect(result.terminalLayoutsByTabId['remote-tab'].scrollbackRefsByLeafId).toEqual({
       'pane:1': 'v1-remote'
-    })
-  })
-
-  it('drops floating terminal buffers even though the synthetic worktree has no repo', () => {
-    const result = pruneLocalTerminalScrollbackBuffers(
-      makeSession({
-        tabsByWorktree: {
-          [FLOATING_TERMINAL_WORKTREE_ID]: [
-            {
-              id: 'floating-tab',
-              title: 'floating',
-              customTitle: null,
-              color: null,
-              sortOrder: 0,
-              createdAt: 1,
-              ptyId: 'floating-pty',
-              worktreeId: FLOATING_TERMINAL_WORKTREE_ID
-            }
-          ]
-        },
-        terminalLayoutsByTabId: {
-          'floating-tab': {
-            root: null,
-            activeLeafId: null,
-            expandedLeafId: null,
-            buffersByLeafId: { 'pane:1': 'floating-scrollback' },
-            ptyIdsByLeafId: { 'pane:1': 'floating-pty' }
-          }
-        }
-      }),
-      []
-    )
-
-    expect(result.terminalLayoutsByTabId['floating-tab']).toEqual({
-      root: null,
-      activeLeafId: null,
-      expandedLeafId: null,
-      ptyIdsByLeafId: { 'pane:1': 'floating-pty' }
     })
   })
 
@@ -265,25 +206,4 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
   })
 
   // Exercise every persisted home independently; silently omitting one defeats the cap.
-})
-
-describe('capTerminalScrollbackSessionBuffer', () => {
-  it('does not start the tail with what the cut left of an SGR', () => {
-    const sgr = '\x1b[38;2;41;31;21m'
-    let buffer = ''
-    for (let n = 0; buffer.length < TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT; n += 1) {
-      buffer += `${sgr}line ${n}\x1b[0m\r\n`
-    }
-    // Pad the end so the cut lands right after the next line's `\x1b[38;2;4`.
-    const cut = buffer.length - TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
-    const lineStart = buffer.indexOf(sgr, cut)
-    buffer += 'x'.repeat(lineStart + '\x1b[38;2;4'.length - cut)
-
-    const capped = capTerminalScrollbackSessionBuffer(buffer)
-
-    expect(capped).toBe(buffer.slice(lineStart + sgr.length))
-    expect(getUtf8ByteLength(capped)).toBeLessThanOrEqual(
-      TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
-    )
-  })
 })

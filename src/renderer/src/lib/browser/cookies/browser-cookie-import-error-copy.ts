@@ -3,7 +3,7 @@ import {
   BROWSER_COOKIE_IMPORT_FAILURE_COPY as EN,
   type BrowserCookieImportFailure,
   type BrowserCookieImportFailureCode
-} from '../../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 
 type Values = {
   text: (name: string) => string | null
@@ -13,6 +13,11 @@ type Values = {
 // null = required values missing; caller shows the host's English `reason`.
 const COPY: Record<BrowserCookieImportFailureCode, (values: Values) => string | null> = {
   notAuthorized: () => translate('browser.cookieImport.errors.notAuthorized', EN.notAuthorized),
+  blockedByTeamPolicy: () =>
+    translate(
+      'browser.cookieImport.errors.blockedByTeamPolicy',
+      'Cookie import is turned off by your team.'
+    ),
   profileNotFound: () =>
     translate('browser.cookieImport.errors.profileNotFound', EN.profileNotFound),
   invalidBrowserProfile: () =>
@@ -137,6 +142,12 @@ const COPY: Record<BrowserCookieImportFailureCode, (values: Values) => string | 
   },
   connectionEnded: () =>
     translate('browser.cookieImport.errors.connectionEnded', EN.connectionEnded),
+  sourceMachineChanged: ({ text }) => {
+    const browser = text('browser')
+    return browser === null
+      ? null
+      : translate('browser.cookieImport.errors.importFailed', EN.sourceMachineChanged, { browser })
+  },
   serverRepaired: () => translate('browser.cookieImport.errors.serverRepaired', EN.serverRepaired),
   sshHostDisconnected: () =>
     translate('browser.cookieImport.errors.sshHostDisconnected', EN.sshHostDisconnected),

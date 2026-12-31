@@ -1,15 +1,16 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
+import type { ShownCodexResetOffer } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type {
   AntigravityTargetUsageRead,
-  ClaudeRateLimitResetResult,
-  CodexRateLimitResetResult,
+  HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
   TargetUsageReadProvider,
   RuntimeTargetUsageRead,
-  UseClaudeResetGrantRequest
+  ShownCodexResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { PreloadApi } from '../../api-types'
@@ -23,10 +24,8 @@ export const rateLimitsApi = {
   refreshOnOwnerReturn: (): Promise<void> => ipcRenderer.invoke('rateLimits:refreshOnOwnerReturn'),
   refreshCodexForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshCodexForTarget', target),
-  consumeCodexResetCredit: (): Promise<CodexRateLimitResetResult> =>
-    ipcRenderer.invoke('rateLimits:consumeCodexResetCredit'),
-  useClaudeResetGrant: (request: UseClaudeResetGrantRequest): Promise<ClaudeRateLimitResetResult> =>
-    ipcRenderer.invoke('rateLimits:useClaudeResetGrant', request),
+  consumeCodexResetCredit: (shown: ShownCodexResetOffer | null): Promise<ShownCodexResetResult> =>
+    ipcRenderer.invoke('rateLimits:consumeCodexResetCredit', shown),
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshClaudeForTarget', target),
   fetchInactiveClaudeAccounts: (nativeChatPreview?: boolean, force?: boolean): Promise<void> =>
@@ -48,9 +47,16 @@ export const rateLimitsApi = {
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
     providers: TargetUsageReadProvider[],
-    explicit?: boolean
+    explicit?: boolean,
+    heldLogins?: HeldTargetUsageLogins
   ): Promise<RuntimeTargetUsageRead | null> =>
-    ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),
+    ipcRenderer.invoke(
+      'rateLimits:readUsageForRuntimeTarget',
+      target,
+      providers,
+      explicit,
+      heldLogins
+    ),
   readAntigravityUsageForTarget: (
     target: RateLimitRuntimeTarget,
     explicit?: boolean
@@ -58,13 +64,11 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:readAntigravityUsageForTarget', target, explicit),
   onUpdate: (callback: (state: RateLimitState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: RateLimitState) => callback(state)
-    ipcRenderer.on('rateLimits:update', listener)
-    return () => ipcRenderer.removeListener('rateLimits:update', listener)
+    return subscribeToIpc('rateLimits:update', listener)
   },
   onUsageUpdate: (callback: (updates: AccountUsageUpdate[]) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, updates: AccountUsageUpdate[]) =>
       callback(updates)
-    ipcRenderer.on('rateLimits:usageUpdate', listener)
-    return () => ipcRenderer.removeListener('rateLimits:usageUpdate', listener)
+    return subscribeToIpc('rateLimits:usageUpdate', listener)
   }
 } satisfies PreloadApi['rateLimits']

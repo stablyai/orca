@@ -17,9 +17,9 @@ export const FEATURE_INTERACTION_CATEGORIES = [
   'voice',
   'source_control'
 ] as const
-export type FeatureInteractionCategory = (typeof FEATURE_INTERACTION_CATEGORIES)[number]
+type FeatureInteractionCategory = (typeof FEATURE_INTERACTION_CATEGORIES)[number]
 
-export const FEATURE_INTERACTION_CATEGORY_BY_ID = {
+const FEATURE_INTERACTION_CATEGORY_BY_ID = {
   'workspace-board': 'workspace',
   'workspace-agent-sessions': 'workspace',
   'workspace-board-actions': 'workspace',
@@ -47,6 +47,8 @@ export const FEATURE_INTERACTION_CATEGORY_BY_ID = {
   'markdown-file-created': 'notes',
   'workspace-creation': 'workspace',
   'projects-collapse-all': 'workspace',
+  'app-rail': 'workspace',
+  'unified-sidebar': 'workspace',
   'agent-browser-setup': 'setup',
   'agent-browser-use': 'agent',
   'ephemeral-vm-setup': 'setup',

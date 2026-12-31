@@ -195,8 +195,21 @@ export function resolveAgentSmartKeys(
   if (phase !== 'needs-you') {
     return withKeys('idle', STATE_KEYS[agent].idle)
   }
-  if (parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)) {
-    return withKeys('permission', STATE_KEYS[agent].permission)
+  const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)
+  if (approval) {
+    // Claude's plan choices select a permission mode. Option 2 can mean "manually approve edits".
+    if (agentId === 'claude' && approval.tool === 'ExitPlanMode' && !approval.noAlways) {
+      return withKeys('permission', [
+        plain('option1', '1', '1'),
+        plain('option2', '2', '2'),
+        word('cancel', 'Esc', [ESC])
+      ])
+    }
+    // Why: 2 would answer No or switch Claude to auto mode when the host says there is no Always.
+    return withKeys(
+      'permission',
+      STATE_KEYS[agent].permission?.filter((key) => key.name !== 'always' || !approval.noAlways)
+    )
   }
   return withKeys('question', questionKeys(agent, row))
 }

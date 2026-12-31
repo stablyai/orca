@@ -5,7 +5,7 @@ import type {
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { readClaudeStructuredSessionSettings } from '../launch/claude-structured-session-acquisition-options'
 import { openClaudeSession, readClaudeStartupFacts } from './claude-structured-session-startup'
 import { seedRetiredClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
@@ -89,7 +89,9 @@ async function openStartingClaudeSession(
         sessionId: request.sessionId,
         fence: session.fence,
         acquisitionGeneration: session.acquisitionGeneration
-      })
+      }),
+    ...(deps.backgroundCompaction ? { backgroundCompaction: deps.backgroundCompaction } : {}),
+    ...(deps.logger ? { logger: deps.logger } : {})
   })
   // A failure Claude reports while initialize or catch-up is pending fails this open at once.
   const result = await waitForPromiseWithSignal(
@@ -136,6 +138,7 @@ async function openStartingClaudeSession(
       turn: keptTurn?.kind === 'turn' ? keptTurn.turn : null,
       tools: keptClaudeToolCalls(items),
       backgroundTasks,
+      ...(kept.workCarried ? { openTaskIds: new Set(kept.taskIds) } : {}),
       subagentLaunches
     })
     if (keptTurn?.kind === 'command') {
@@ -145,7 +148,17 @@ async function openStartingClaudeSession(
     const taskIds = kept.workCarried
       ? kept.taskIds
       : [...new Set([...kept.taskIds, ...backgroundTasks.map((row) => row.block.taskId)])]
-    restateKeptClaudeBackgroundTasks(session, taskIds, keptTurn !== null, subagentLaunches)
+    const ended = new Set(kept.endedTaskIds)
+    const endedCommands = backgroundTasks.flatMap(({ block }) =>
+      block.kind === 'command' && ended.has(block.taskId) ? [block.taskId] : []
+    )
+    restateKeptClaudeBackgroundTasks(
+      session,
+      taskIds,
+      keptTurn !== null,
+      subagentLaunches,
+      new Set(endedCommands)
+    )
     // Claude's own last word on its mode (Plan included) outranks what its launch reported.
     if (kept.confirmedMode !== undefined) {
       session.reportedOptions.reportedPermissionMode = kept.confirmedMode
@@ -180,6 +193,7 @@ async function openStartingClaudeSession(
             claudeConfigDir: session.initialization.claudeConfigDir,
             cwd: session.initialization.cwd,
             sink: events,
+            skipEmptyCommit: true,
             externalAuth: () => session.usesExternalAuth === true,
             signal,
             assertCurrent: () => {
@@ -214,5 +228,11 @@ async function openStartingClaudeSession(
     claudePermissionPickedWhileStarting(session, false)
   }
   kept?.releaseOutput()
-  return { ...result, link: session.link, newConversation: !resumesTranscript }
+  // After a resume Claude may switch from the recorded prompt to this launch's on compaction.
+  return {
+    ...result,
+    link: session.link,
+    newConversation: !resumesTranscript,
+    ...(!kept ? { promptAfterCompaction: 'opening-or-launch' as const } : {})
+  }
 }

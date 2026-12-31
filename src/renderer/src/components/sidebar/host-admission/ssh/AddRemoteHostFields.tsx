@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import type { SshFieldError } from './add-remote-host-ssh-actions'
+import { useFieldError } from '@/components/ui/field-error'
+import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
@@ -8,22 +11,27 @@ import {
   translateHostAccessLinkError,
   translateRemotePairingEndpointKind
 } from '@/lib/remote-pairing/remote-pairing-copy'
-import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
+import type { ParseHostAccessLinkResult } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import {
-  applyParsedSshHostInput,
-  type EditingTarget
-} from '../../../ssh-host-form/ssh-target-draft'
+  applySshHostInput,
+  shouldRevealPastedJumpHost
+} from '../../../ssh-host-form/pasted-ssh-command'
+import type { EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import { SshHostAdvancedFields } from '../../../ssh-host-form/SshHostAdvancedFields'
 
 export function SshHostFields({
+  error,
   form,
   disabled,
   preferAdvancedOpen = false,
   configIdentityAlias = null,
   onFormChange,
   onSubmit,
+  onOpenRoutingSettings,
   offerProxyConnectionReuse = false
 }: {
+  error: SshFieldError | null
   form: EditingTarget
   disabled: boolean
   /** When true after a config pick, expand Advanced so proxy/jump stay visible. */
@@ -32,13 +40,25 @@ export function SshHostFields({
   configIdentityAlias?: string | null
   onFormChange: (updater: (prev: EditingTarget) => EditingTarget) => void
   onSubmit: () => void
+  onOpenRoutingSettings?: () => void
   offerProxyConnectionReuse?: boolean
 }) {
   const t = useTranslate()
+  const hostError = useFieldError(error?.field === 'host' && error.message)
+  const portError = useFieldError(error?.field === 'port' && error.message)
+  const advanced = useRef<HTMLDivElement>(null)
+  const revealAdvanced = (): void => {
+    const section = advanced.current
+    const form = section?.parentElement
+    if (section && form) {
+      form.scrollTop += section.getBoundingClientRect().top - form.getBoundingClientRect().top
+    }
+  }
   const [advancedOpen, setAdvancedOpen] = useState(preferAdvancedOpen)
   return (
     <form
-      className="grid gap-3 sm:grid-cols-2"
+      noValidate
+      className="scrollbar-sleek -mx-1 -my-1 grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-1 @max-[22rem]/ssh:grid-cols-1"
       onSubmit={(event) => {
         event.preventDefault()
         onSubmit()
@@ -65,16 +85,23 @@ export function SshHostFields({
         </Label>
         <Input
           id="add-ssh-host"
+          {...hostError.props}
           value={form.host}
           disabled={disabled}
           autoFocus
-          onBlur={() => onFormChange(applyParsedSshHostInput)}
+          onBlur={(event) => {
+            onFormChange(applySshHostInput)
+            if (shouldRevealPastedJumpHost(form, event.relatedTarget)) {
+              setAdvancedOpen(true)
+            }
+          }}
           onChange={(event) => onFormChange((draft) => ({ ...draft, host: event.target.value }))}
           placeholder={t(
             'auto.components.sidebar.AddRemoteHostDialog.sshHostPlaceholder',
             'deploy@server:22'
           )}
         />
+        {hostError.hint}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="add-ssh-username">
@@ -99,6 +126,7 @@ export function SshHostFields({
         </Label>
         <Input
           id="add-ssh-port"
+          {...portError.props}
           value={form.port}
           disabled={disabled}
           type="number"
@@ -107,8 +135,9 @@ export function SshHostFields({
           onChange={(event) => onFormChange((draft) => ({ ...draft, port: event.target.value }))}
           placeholder="22"
         />
+        {portError.hint}
       </div>
-      <div className="space-y-1.5 sm:col-span-2">
+      <div className="col-span-full space-y-1.5">
         <Label htmlFor="add-ssh-identity-file">
           {t('auto.components.sidebar.AddRemoteHostDialog.identityFile', 'Identity file')}
         </Label>
@@ -134,19 +163,36 @@ export function SshHostFields({
           </p>
         ) : null}
       </div>
-      <SshHostAdvancedFields
-        open={advancedOpen}
-        onOpenChange={setAdvancedOpen}
-        form={form}
-        disabled={disabled}
-        onFormChange={onFormChange}
-        offerProxyConnectionReuse={offerProxyConnectionReuse}
-      />
+      <div
+        className="col-span-full min-w-0"
+        ref={advanced}
+        onAnimationEnd={(event) => {
+          if (advancedOpen && event.animationName === 'collapsible-down') {
+            revealAdvanced()
+          }
+        }}
+      >
+        <SshHostAdvancedFields
+          open={advancedOpen}
+          onOpenChange={(open) => {
+            setAdvancedOpen(open)
+            if (open && readPrefersReducedMotion()) {
+              requestAnimationFrame(revealAdvanced)
+            }
+          }}
+          form={form}
+          disabled={disabled}
+          onFormChange={onFormChange}
+          onOpenRoutingSettings={onOpenRoutingSettings}
+          offerProxyConnectionReuse={offerProxyConnectionReuse}
+        />
+      </div>
     </form>
   )
 }
 
 export function RemoteServerFields({
+  attempted,
   name,
   pairingCode,
   parsedLink,
@@ -158,6 +204,7 @@ export function RemoteServerFields({
   onSubmit
 }: {
   name: string
+  attempted: boolean
   pairingCode: string
   parsedLink: ParseHostAccessLinkResult
   disabled: boolean
@@ -168,7 +215,8 @@ export function RemoteServerFields({
   onSubmit: () => void
 }) {
   const t = useTranslate()
-  const inputError = pairingCode.trim() !== '' && !parsedLink.ok
+  const nameError = useFieldError(attempted && !name.trim())
+  const inputError = (attempted || pairingCode.trim() !== '') && !parsedLink.ok
   const loopbackBlocked =
     parsedLink.ok && parsedLink.value.endpointKind === 'loopback' && !allowLoopback
   const pairingCodeDescriptionId = inputError
@@ -190,6 +238,7 @@ export function RemoteServerFields({
         </Label>
         <Input
           id="add-server-name"
+          {...nameError.props}
           value={name}
           disabled={disabled}
           autoFocus
@@ -199,6 +248,7 @@ export function RemoteServerFields({
             'Dev box'
           )}
         />
+        {nameError.hint}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="add-server-pairing-code">
@@ -210,7 +260,7 @@ export function RemoteServerFields({
           aria-describedby={pairingCodeDescriptionId}
           value={pairingCode}
           disabled={disabled}
-          onChange={(event) => onPairingCodeChange(event.target.value)}
+          onChange={(event) => onPairingCodeChange(cleanPastedPairingCode(event.target.value))}
           placeholder={t(
             'auto.components.sidebar.AddRemoteHostDialog.pairingCodePlaceholder',
             'orca://pair?code=...'
@@ -237,7 +287,7 @@ export function RemoteServerFields({
               {translateRemotePairingEndpointKind(parsedLink.value.endpointKind, t)}
             </Badge>
           </div>
-          <div className="font-mono text-sm">{parsedLink.value.displayEndpoint}</div>
+          <div className="font-mono text-sm wrap-anywhere">{parsedLink.value.displayEndpoint}</div>
           {parsedLink.value.endpointKind === 'loopback' ? (
             <label className="mt-2 flex items-start gap-2 text-xs">
               <Checkbox

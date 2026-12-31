@@ -138,7 +138,7 @@ export function JsonSchemaProblems({
                       aria-hidden="true"
                     />
                   )}
-                  <span className="min-w-0 flex-1 text-xs">
+                  <span className="min-w-0 flex-1 wrap-anywhere text-xs">
                     <span className="mr-1.5 font-mono text-muted-foreground tabular-nums">
                       {marker.startLineNumber}:{marker.startColumn}
                     </span>

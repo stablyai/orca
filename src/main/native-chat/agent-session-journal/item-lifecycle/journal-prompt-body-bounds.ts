@@ -6,8 +6,8 @@ import type {
   AgentJournalQuestion,
   AgentJournalQuestionItem,
   AgentJournalFreeTextInput
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isPlanApprovalSubject } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { boundInlineText, boundPayload } from './journal-payload-bounds'
 
 export const MAX_JOURNAL_PROMPT_OPTIONS = 64
@@ -146,7 +146,8 @@ function boundPromptOptions(
     ...(option.preview === undefined
       ? {}
       : { preview: boundInlineText(option.preview, JOURNAL_PROMPT_OPTION_PREVIEW_LIMITS).text }),
-    ...(option.intent === undefined ? {} : { intent: option.intent })
+    ...(option.intent === undefined ? {} : { intent: option.intent }),
+    ...(option.sessionOnly ? { sessionOnly: true as const } : {})
   }))
 }
 

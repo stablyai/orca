@@ -1,18 +1,44 @@
-import { expect, it, vi } from 'vitest'
-import { closeMR } from './merge-request-state-mutations'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { _resetKnownHostsCache } from '../projects/gitlab-known-host-probe'
+import { mergeMR } from './merge-request-state-mutations'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
-  glabExecFileAsync: vi.fn(async () => ({ stdout: '', stderr: '' }))
-}))
-vi.mock('../../github/pull-requests/refresh/pr-mutation-review-invalidation', () => ({
-  invalidateReviewLookupsAfterPRMutation: vi.fn()
+  glabExecFileAsync: vi.fn()
 }))
 
-it('targets the project host for local repositories, not glab default host', async () => {
-  await closeMR('/repo', 7, undefined, null, { host: 'gitlab.example.internal', path: 'grp/app' })
+const REVIEWED = 'a'.repeat(40)
+const PUSHED_LATER = 'b'.repeat(40)
+const server: { head: string; merged: string | null } = { head: REVIEWED, merged: null }
 
-  const [args, options] = vi.mocked(glabExecFileAsync).mock.calls[0] ?? []
-  expect(args).toEqual(['mr', 'close', '7', '-R', 'grp/app'])
-  expect(options).toMatchObject({ cwd: '/repo', env: { GITLAB_HOST: 'gitlab.example.internal' } })
+beforeEach(() => {
+  _resetKnownHostsCache()
+  server.merged = null
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    if (args[0] === 'mr' && args[1] === 'merge') {
+      server.merged = server.head
+    }
+    if (args[0] === 'auth') {
+      return { stdout: 'gitlab.com:\n', stderr: '' }
+    }
+    const reply = args.at(-1) === 'projects/team%2Fapp/merge_requests/7' ? { sha: server.head } : {}
+    return { stdout: JSON.stringify(reply), stderr: '' }
+  })
+})
+
+const rebaseAndMerge = () =>
+  mergeMR('/repo', 7, 'rebase', undefined, null, { host: 'gitlab.com', path: 'team/app' }, REVIEWED)
+
+it('does not rebase and merge commits pushed after the review', async () => {
+  server.head = PUSHED_LATER
+  expect(await rebaseAndMerge()).toEqual({
+    ok: false,
+    error:
+      'This merge request changed since you loaded it. Refresh and review the latest commits before merging.'
+  })
+  expect(server.merged).toBeNull()
+
+  server.head = REVIEWED
+  expect(await rebaseAndMerge()).toEqual({ ok: true })
+  expect(server.merged).toBe(REVIEWED)
 })

@@ -1,5 +1,7 @@
-import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
-import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
+import { isPiMaintenance } from '#shared/agent-status/title/terminal-title-agent-type'
+import { getAgentLabel } from '#shared/agent-status/title/agent-title-identity'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import {
   titleHasExplicitAgentIdentity,
   titleIsInconclusiveNativeDroidTitle
@@ -32,6 +34,11 @@ export function createAgentCompletionTitleObserver({
   dispatchTitleCompletion
 }: TitleObserverOptions) {
   function titleCompletionAgentIdentity(title: string): string | null {
+    // Canonical ladder: Claude/OpenCode prefixes outrank Pi brands; cwd text may name other agents.
+    const label = getAgentLabel(title)
+    if (label === 'Pi' || label === 'OMP') {
+      return label.toLowerCase()
+    }
     const normalized = title.toLowerCase()
     if (/\bcodex\b/.test(normalized)) {
       return 'codex'
@@ -71,6 +78,9 @@ export function createAgentCompletionTitleObserver({
 
   function observeTitle(title: string): void {
     recordPaneActivity()
+    if (isPiMaintenance(title)) {
+      return
+    }
     const status = detectAgentStatusFromTitle(title)
     const inconclusiveDroidTitle = titleIsInconclusiveNativeDroidTitle(title)
     const explicitIdentity = titleHasExplicitAgentIdentity(title) && !inconclusiveDroidTitle

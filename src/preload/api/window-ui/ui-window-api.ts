@@ -1,3 +1,4 @@
+import type { AgentShortcutContext } from '#shared/keybindings/keybinding-feature-gates'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
@@ -6,6 +7,7 @@ import type {
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
@@ -49,6 +51,7 @@ export type UiWindowApi = {
   /** A sweep tried to remove this chat-attachment upload folder; drafts naming it check again. */
   onAgentSessionUploadRemoved: (callback: (uploadDir: string) => void) => () => void
   readClipboardImageThumbnail: () => Promise<ClipboardImageThumbnail | null>
+  clipboardWriteRevision?: () => number
   writeClipboardText: (text: string) => Promise<void>
   writeTerminalClipboardText: (text: string) => Promise<void>
   /** For a secret: cleared after a minute if it's still there; clearsLater false where that isn't promised. */
@@ -57,7 +60,7 @@ export type UiWindowApi = {
   writeClipboardImage: (dataUrl: string) => Promise<void>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
   /** Reports native action dispatch, not clipboard delivery. */
-  performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
+  performNativeSelectionAction: (action: AppMenuSelectionAction) => Promise<boolean>
   writeClipboardFile: (
     args:
       | {
@@ -76,7 +79,9 @@ export type UiWindowApi = {
   markPlainTextContextMenuTarget: () => void
   setTerminalInputFocused: (focused: boolean) => void
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }) => void
+  setAgentShortcutContext: (context: AgentShortcutContext | null) => void
   setShortcutRecorderFocused: (focused: boolean) => void
+  setSandboxedFrameFocused: (focused: boolean) => void
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
@@ -87,11 +92,18 @@ export type UiWindowApi = {
   maximize: () => void
   isMaximized: () => Promise<boolean>
   onMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
-  /** Focused, shown and not minimized, from the window itself. */
+  /** Focused, shown and not minimized, from the owning window itself. */
   isWindowActive: () => Promise<boolean>
   onWindowActiveChanged: (callback: (active: boolean) => void) => () => void
+  /** Shown and not minimized (includes unfocused visible windows), from the owning window itself. */
+  isWindowShown?: () => Promise<boolean>
+  onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
+  /** Whether Electron's Chromium accessibility tree is active (e.g. VoiceOver, IME, or AX tools). */
+  isAccessibilitySupportEnabled?: () => Promise<boolean>
+  onAccessibilitySupportChanged?: (callback: () => void) => () => void
   requestClose: () => void
   popupMenu: () => void
+  openSettings: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void
   /** The user kept the window after a close request, which also cancels a pending quit. */

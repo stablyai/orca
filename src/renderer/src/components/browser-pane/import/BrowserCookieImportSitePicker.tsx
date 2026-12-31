@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { listBrowserCookieImportSourceSites } from '@/lib/browser/cookies/browser-cookie-source-sites'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { BrowserCookieSourceSite } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
 import { MAX_COOKIE_IMPORT_SITES } from '../../../../../shared/browser/cookies/cookie-import-sites'
 
@@ -77,7 +78,7 @@ export function BrowserCookieImportSitePicker({
         if (current) {
           setList({
             status: 'error',
-            message: error instanceof Error ? error.message : String(error)
+            message: readIpcErrorDetail(error) ?? String(error)
           })
         }
       })
@@ -183,7 +184,7 @@ export function BrowserCookieImportSitePicker({
                 {t('browser.import.sites.loading', 'Reading sites…')}
               </p>
             ) : list.status === 'error' ? (
-              <p role="alert" className="px-1 py-1 text-xs text-destructive">
+              <p role="alert" className="px-1 py-1 text-xs text-destructive wrap-anywhere">
                 {list.message}
               </p>
             ) : visible.length === 0 ? (

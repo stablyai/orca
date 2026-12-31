@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentSessionCommandsResult } from '../../../../../../shared/agent-session/agent-session-wire'
-import { startAgentSessionCommandMenuQuery } from '../../../../../../shared/agent-session/requests/agent-session-command-menu-query'
-import { getStructuredAgentSessionReadOwner } from '../../session/structured/read/structured-agent-session-read-owner'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionCommandsResult } from '#shared/agent-session/agent-session-wire'
+import { startAgentSessionCommandMenuQuery } from '#shared/agent-session/requests/agent-session-command-menu-query'
+import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 
 const CHECKING_SHOWN_AFTER_MS = 150
 const CHECKING_HELD_AFTER_MS = 250
@@ -16,11 +16,7 @@ async function readMenuCommands(
 ): Promise<AgentSessionCommandsResult> {
   started()
   try {
-    return await callStructuredAgentSession<AgentSessionCommandsResult>(
-      target,
-      'agentSession.commands',
-      { sessionId }
-    )
+    return await callStructuredAgentSession(target, 'agentSession.commands', { sessionId })
   } finally {
     finished()
   }
@@ -35,6 +31,8 @@ export function useStructuredAgentSessionCommandMenu(
   const [open, setOpen] = useState(false)
   // The host answers after any rescan it started, so a slow read means the list may still grow.
   const [checking, setChecking] = useState(false)
+  // The host answers past its read budget while its scan runs; a settled read or the query giving up clears it.
+  const [scanPending, setScanPending] = useState(false)
   const query = useRef<ReturnType<typeof startAgentSessionCommandMenuQuery> | null>(null)
   useEffect(() => {
     if (!enabled || !open) {
@@ -46,6 +44,13 @@ export function useStructuredAgentSessionCommandMenu(
     const show = (next: boolean): void => {
       visible = next
       setChecking(next)
+    }
+    let pending = false
+    const markPending = (next: boolean): void => {
+      if (next !== pending) {
+        pending = next
+        setScanPending(next)
+      }
     }
     const owned = startAgentSessionCommandMenuQuery(
       () =>
@@ -67,7 +72,8 @@ export function useStructuredAgentSessionCommandMenu(
             }
           }
         ),
-      () => {}
+      (result) => markPending(result.commandsPending === true),
+      () => markPending(false)
     )
     query.current = owned
     const stop = getStructuredAgentSessionReadOwner(sessionId, target).subscribeCommandsChanged(
@@ -80,6 +86,7 @@ export function useStructuredAgentSessionCommandMenu(
       clearTimeout(shown)
       clearTimeout(hidden)
       show(false)
+      markPending(false)
     }
   }, [agent, enabled, open, sessionId, target])
   const refresh = useCallback(() => query.current?.invalidate(), [])
@@ -87,6 +94,6 @@ export function useStructuredAgentSessionCommandMenu(
   return {
     setCommandsMenuOpen: setOpen,
     refreshCommands: refresh,
-    commandsChecking: enabled && open && checking
+    commandsChecking: enabled && open && (checking || scanPending)
   }
 }

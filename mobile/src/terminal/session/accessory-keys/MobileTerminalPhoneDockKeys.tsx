@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useCallback, useMemo, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import {
@@ -12,13 +13,10 @@ import { Image, Paperclip, Plus, type LucideIcon } from 'lucide-react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useSystemTextScale } from '../../../theme/use-system-text-scale'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
-import type {
-  AgentSmartKey,
-  AgentSmartKeySet
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import type { AgentSmartKey, AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
 import { SIDEBAR_SWIPE_OWNER_ATTRIBUTE } from '../../document/surface-input/sidebar-swipe-handoff'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { createTerminalKeyChordInput } from '../../key-input/terminal-key-chord-input'
@@ -48,9 +46,22 @@ const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
 const SHORTCUT_IDS = ['ctrlC', 'ctrlL', 'ctrlR', 'ctrlD', 'ctrlZ', 'ctrlW'] as const
 // What the toolbar, D-pad and keyboard don't already have.
 const EXTRA_SPECIAL_IDS = ['home', 'end', 'pageUp', 'pageDown']
+const LARGE_TEXT_SCALE = 1.25
 const PLAIN = { ctrl: false, alt: false, shift: false }
 
-type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
+type PreparedPress = ReturnType<MobileSessionGroups['accessorySelection']['prepareAccessoryPress']>
+
+export type MobileTerminalPhoneDockKeysController = Pick<
+  MobileSessionGroups,
+  | 'screenLayout'
+  | 'tabState'
+  | 'keyPreferences'
+  | 'selection'
+  | 'liveInput'
+  | 'accessorySelection'
+  | 'attachments'
+  | 'dockKeys'
+>
 
 /**
  * The toolbar's Shortcuts panel: named Ctrl combos, the few keys the toolbar lacks, the agent's
@@ -68,7 +79,7 @@ export function MobileTerminalPhoneDockKeys({
   moreRef,
   onCollapse
 }: {
-  controller: MobileSessionController
+  controller: MobileTerminalPhoneDockKeysController
   height: number
   smartKeys: AgentSmartKeySet | null
   /** A key with the held Shift, Ctrl or Alt, as the toolbar sends it. */
@@ -84,18 +95,14 @@ export function MobileTerminalPhoneDockKeys({
   const styles = useThemedStyles(terminalToolbarStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const {
-    activeHandle,
-    activeHandleRef,
-    canSend,
-    customKeys,
-    dockKeys,
-    insets,
-    isAttaching,
-    isAttachmentBusy,
-    prepareAccessoryPress,
-    cancelAccessoryRepeat
-  } = controller
+  const { activeHandle } = controller.tabState
+  const { activeHandleRef } = controller.selection
+  const { canSend } = controller.liveInput
+  const { customKeys } = controller.keyPreferences
+  const { dockKeys } = controller
+  const { insets } = controller.screenLayout
+  const { isAttaching, isAttachmentBusy } = controller.attachments
+  const { prepareAccessoryPress, cancelAccessoryRepeat } = controller.accessorySelection
   const screen = useWindowDimensions()
   const scrollRef = useRef<ScrollViewInstance>(null)
   const regionRef = useRef<unknown>(null)
@@ -139,7 +146,11 @@ export function MobileTerminalPhoneDockKeys({
   )
   const innerWidth =
     screen.width - insets.left - insets.right - 2 * TOOLBAR_MARGIN - 2 - 2 * PANEL_PADDING
-  const halfWidth = Math.floor((innerWidth - spacing.sm) / 2)
+  // Large text would cut the names to a letter or two, so fewer keys share a row.
+  const largeText = useSystemTextScale() >= LARGE_TEXT_SCALE
+  const columns = (count: number) => Math.floor((innerWidth - (count - 1) * spacing.sm) / count)
+  const shortcutWidth = columns(largeText ? 1 : 2)
+  const extraKey = largeText ? { width: columns(3) } : { flex: true }
 
   const cell = (
     id: string,
@@ -263,7 +274,7 @@ export function MobileTerminalPhoneDockKeys({
                   </Text>
                   <Text style={styles.panelCombo}>{`⌃${key.label.slice(-1)}`}</Text>
                 </>,
-                { width: halfWidth }
+                { width: shortcutWidth }
               )
             })
           )}
@@ -275,7 +286,7 @@ export function MobileTerminalPhoneDockKeys({
               <Text style={[styles.panelKeyText, altLatch !== 'off' && styles.itemTextArmed]}>
                 {t('session.accessoryKeys.alt', 'Alt')}
               </Text>,
-              { flex: true, armed: altLatch !== 'off' }
+              { ...extraKey, armed: altLatch !== 'off' }
             ),
             ...extraKeys.map((key) =>
               cell(
@@ -285,7 +296,7 @@ export function MobileTerminalPhoneDockKeys({
                 <Text style={styles.panelKeyText} numberOfLines={1}>
                   {key.label}
                 </Text>,
-                { flex: true }
+                extraKey
               )
             )
           ])}
@@ -306,7 +317,7 @@ export function MobileTerminalPhoneDockKeys({
                   onLongPress={() => {
                     if (touch.stillArmed(id)) {
                       triggerMediumImpact()
-                      closeThen(() => controller.setDeleteKeyTarget(custom))
+                      closeThen(() => controller.keyPreferences.setDeleteKeyTarget(custom))
                     }
                   }}
                   delayLongPress={400}
@@ -333,7 +344,7 @@ export function MobileTerminalPhoneDockKeys({
                 styles.panelAddKey,
                 pressed && styles.pressed
               ]}
-              onPress={() => closeThen(() => controller.setShowCustomKeyModal(true))}
+              onPress={() => closeThen(() => controller.keyPreferences.setShowCustomKeyModal(true))}
               accessibilityRole="button"
               accessibilityLabel={t('session.terminalMoreKeys.addCustomKey', 'Add custom key')}
             >
@@ -348,14 +359,14 @@ export function MobileTerminalPhoneDockKeys({
               isAttaching
                 ? t('session.terminalLiveInputStatus.uploading', 'Uploading…')
                 : t('session.terminalMoreKeys.photo', 'Photo'),
-              forThisTerminal(() => void controller.attachImage('library', onCollapse)),
+              forThisTerminal(() => void controller.attachments.attachImage('library', onCollapse)),
               !canSend || isAttachmentBusy
             ),
             action(
               'file',
               Paperclip,
               t('session.terminalMoreKeys.file', 'File'),
-              forThisTerminal(() => void controller.attachImage('files', onCollapse)),
+              forThisTerminal(() => void controller.attachments.attachImage('files', onCollapse)),
               !canSend || isAttachmentBusy
             )
           ])}

@@ -25,16 +25,17 @@ import type { ExternalConversationLinkStore } from './external-conversation-link
 import {
   claimCut,
   expectOf,
+  queuedSupersededConversations,
   readReplyEvidence,
   rowVerdict,
   turnVerdictOf
 } from './external-conversation-reply-evidence'
 
-// Design item 125 §3: rows a live turn end didn't fill. Boot fills them from the journal, and a
+// Rows a live turn end didn't fill. Boot fills them from the journal, and a
 // watch on each such chat settles the rest as its journal moves (withdrawn cards fill in their own
 // transaction; it only wakes the sender).
 
-// Chats opened at once by the boot scan (O15).
+// Chats opened at once by the boot scan.
 const OPEN_AT_ONCE = 2
 // A watched chat's journal moves with every streamed token; it is settled once it pauses.
 const SETTLE_AFTER_MS = 2_000
@@ -76,6 +77,7 @@ export class ConnectorReplyRecovery {
       filled: () => void
       /** Whether a usage-limit cut's requests still wait for its automatic continue. */
       usageLimitDisposition?: (sessionId: string, turnItemId: string) => Promise<string | undefined>
+      restorePause?: (sessionId: string, turnItemId: string, rows: Unfilled[]) => void
       /** Settles once this start continued what the last run cut, or left it to a person. */
       continuationsSettled?: Promise<unknown>
       /** Rows held for an empty turn's retry still being sent: its send settles them. */
@@ -183,12 +185,12 @@ export class ConnectorReplyRecovery {
       // Opening runs death settlement, so a turn the quit cut short reads interrupted.
       await chat.conversation(sessionId)
     }
-    const view = await readReplyEvidence(chat, sessionId, unfilled, (submission) =>
+    const view = await readReplyEvidence(journal, chat, sessionId, unfilled, (submission) =>
       this.rejectionOf(sessionId, submission)
     )
     const { snapshot } = view
     const turns = view.turns()
-    // Requests a turn with no verdict yet claims: owed and watched until it has one (O3). Requests
+    // Requests a turn with no verdict yet claims: owed and watched until it has one. Requests
     // a cut turn claims: owed to a continuation until this start's own continuations settled.
     const unresolved: AgentJournalConnectorDelivery[] = []
     const cut: AgentJournalConnectorDelivery[] = []
@@ -214,22 +216,24 @@ export class ConnectorReplyRecovery {
       // Ambiguous with the row unclaimed: the continue was never admitted (a claim commits with it).
       if (disposition === 'ended' || disposition === 'ambiguous') {
         endedCuts.add(turnItemId)
+      } else if (open && disposition === 'pending' && idle) {
+        this.deps.restorePause?.(sessionId, turnItemId, left)
       }
     }
-    const evidence = (row: Unfilled) =>
-      rowVerdict(row, {
-        view,
-        cut,
-        unresolved,
-        settled,
-        endedCuts,
-        idle,
-        lastEnded,
-        startedAt: this.startedAt,
-        rejectionOf: (submission) => this.rejectionOf(sessionId, submission)
-      })
+    const facts = {
+      view,
+      cut,
+      unresolved,
+      settled,
+      endedCuts,
+      idle,
+      lastEnded,
+      startedAt: this.startedAt,
+      queuedConversations: queuedSupersededConversations(left, view),
+      rejectionOf: (submission: AgentJournalSubmission) => this.rejectionOf(sessionId, submission)
+    }
     const fills = left.flatMap((row) => {
-      const verdict = evidence(row)
+      const verdict = rowVerdict(row, facts)
       return verdict ? [{ row, verdict }] : []
     })
     const heads = heldHeads(
@@ -265,7 +269,7 @@ export class ConnectorReplyRecovery {
     this.deps.filled()
   }
 
-  /** A continuation about to be sent for a cut of this chat (Phase 1 §1.4): claimCut. */
+  /** A continuation about to be sent for a cut of this chat: claimCut. */
   async claimFor(
     sessionId: string,
     cut: JournalConnectorReplyCut,
@@ -291,7 +295,7 @@ export class ConnectorReplyRecovery {
     submission: AgentJournalSubmission
   ): { failure?: ConnectorFailure } {
     const fact = readAgentSessionFailureFact(submission.rejection)
-    const failure = fact && connectorFailure(fact, this.deps.agentOf(sessionId))
+    const failure = fact && connectorFailure(fact, this.deps.agentOf(sessionId), sessionId)
     return failure ? { failure } : {}
   }
 

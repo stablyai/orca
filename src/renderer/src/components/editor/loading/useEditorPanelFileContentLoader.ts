@@ -1,6 +1,10 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
+import {
+  observeExternalReadError as noteExtErr,
+  observeExternalReadSuccess as noteExtOk
+} from './editor-external-read-telemetry'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -25,25 +29,30 @@ import {
 import {
   migrateRestoredEditorFileOwner,
   restoredOwnerMigrationErrorMessage
-} from '../file-ownership/migrate-restored-editor-file-owner'
+} from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/restored-editor-workspace-runtime-owner'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
+import { flushClosingEditorBuffers } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import {
   applyEditorFileLoadFailure,
   getEditorFileLoadFailureContent
 } from '../external-changes/editor-deleted-file-reload'
+import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import {
-  acquireEditorFileOperation,
-  isSameEditorFileOperationIdentity
-} from '@/lib/editor/file-operations/editor-file-operation-owner'
+  editorFileReadState,
+  optionsAfterChangedConnection,
+  UNREACHABLE_HOST
+} from './editor-file-read-state'
+import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
 
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
   fileReadGenerationCounterRef,
   fileReadGenerationRef,
+  loadFileContentRef,
   openFilesRef,
   outstandingFileReadsRef,
   setFileContents
@@ -61,25 +70,22 @@ export function useEditorPanelFileContentLoader({
         file.filePath === filePath &&
         (worktreeId === undefined || file.worktreeId === worktreeId) &&
         (relativePath === undefined || file.relativePath === relativePath)
-      const requestCurrent = (): boolean => {
-        if (fileReadGenerationRef.current[id] !== generation) {
-          return false
-        }
-        const live = useAppStore.getState().openFiles.find((file) => file.id === id)
-        if ((live && !matchesRequest(live)) || (requiredLive && !live)) {
-          return false
-        }
-        if (requestedFile && live && !isSameEditorFileOperationIdentity(requestedFile, live)) {
-          return false
-        }
-        try {
-          acquisition?.assertCurrent()
-          return true
-        } catch {
-          return false
-        }
-      }
+      const readState = () =>
+        editorFileReadState({
+          isNewest: fileReadGenerationRef.current[id] === generation,
+          live: useAppStore.getState().openFiles.find((file) => file.id === id),
+          matchesRequest,
+          requested: requestedFile,
+          requiresLive: requiredLive,
+          acquisition
+        })
+      const requestCurrent = (): boolean => readState() === 'current'
+      const setUnlessSuperseded: typeof setFileContents = (update) =>
+        setFileContents((prev) =>
+          readState() === 'superseded' ? prev : typeof update === 'function' ? update(prev) : update
+        )
       try {
+        await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
         const connectionId = resolvedConnectionId ?? undefined
         const liveAtStart = useAppStore.getState().openFiles.find((file) => file.id === id)
@@ -248,16 +254,12 @@ export function useEditorPanelFileContentLoader({
         delete fileLoadRetryAttemptsRef.current[id]
         const servedGrantId = result.terminalArtifactGrantId
         const state = useAppStore.getState()
-        const tabGrantId = state.openFiles.find((file) => file.id === id)?.terminalArtifactGrantId
+        const liveTab = state.openFiles.find((file) => file.id === id)
+        const tabGrantId = liveTab?.terminalArtifactGrantId
         // Why: the read renews a lapsed grant; keep the tab on it, as a save that renews one does. A
         // read-only copy stays off the tab, as a read-only grant does, so the next read still says so.
-        if (
-          servedGrantId &&
-          !result.readOnly &&
-          tabGrantId === readGrantId &&
-          tabGrantId &&
-          servedGrantId !== tabGrantId
-        ) {
+        const renew = servedGrantId && !result.readOnly && tabGrantId && tabGrantId === readGrantId
+        if (renew && servedGrantId !== tabGrantId) {
           state.setTerminalArtifactGrant(id, servedGrantId)
         }
         // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
@@ -266,35 +268,45 @@ export function useEditorPanelFileContentLoader({
             ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
             : readArgs
           : null
-        const loaded = byteSource ? { ...result, byteSource } : result
-        setFileContents((prev) =>
-          requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
-        )
-        stampCleanTabDiskBaseline(id, result)
+        const loaded = {
+          ...result,
+          ...(byteSource ? { byteSource } : {}),
+          // Why: a read for no tab stamps no save baseline, so a tab opened on this text must read again.
+          ...(liveTab ? {} : { isStale: true })
+        }
+        if (liveTab?.language === 'markdown') {
+          // Why: a rich view hands typing over late; the disk text would replace it there.
+          flushClosingEditorBuffers(state, [id])
+        }
+        setUnlessSuperseded((prev) => ({ ...prev, [id]: keepShownCsvPreview(prev[id], loaded) }))
+        stampCleanTabDiskBaseline(id, result, result.diskSignature)
+        noteExtOk('content', options, useAppStore.getState(), id, result, filePath)
       } catch (err) {
         if (!requestCurrent()) {
           return
         }
-        const failure = getEditorFileLoadFailureContent(
-          useAppStore.getState(),
-          worktreeId,
-          readConnectionId,
-          err
-        )
+        const live = useAppStore.getState()
+        const failure = getEditorFileLoadFailureContent(live, worktreeId, readConnectionId, err)
+        noteExtErr('content', options, live, id, err, failure.loadErrorCode, filePath)
         applyEditorFileLoadFailure({
           error: err,
           fileId: id,
           filePath,
           tabs: openFilesRef.current,
           failure,
-          setFileContents: (update) =>
-            setFileContents((prev) =>
-              requestCurrent() ? (typeof update === 'function' ? update(prev) : update) : prev
-            )
+          setFileContents: setUnlessSuperseded
         })
       } finally {
         if (outstandingFileReadsRef.current[id] === generation) {
           delete outstandingFileReadsRef.current[id]
+        }
+        if (readState() === 'owner-changed') {
+          const again = optionsAfterChangedConnection(options)
+          if (again) {
+            void loadFileContentRef.current?.(filePath, id, worktreeId, relativePath, again)
+          } else {
+            setFileContents((prev) => (prev[id] ? prev : { ...prev, [id]: UNREACHABLE_HOST }))
+          }
         }
       }
     },
@@ -302,6 +314,7 @@ export function useEditorPanelFileContentLoader({
       fileLoadRetryAttemptsRef,
       fileReadGenerationCounterRef,
       fileReadGenerationRef,
+      loadFileContentRef,
       openFilesRef,
       outstandingFileReadsRef,
       setFileContents

@@ -7,16 +7,18 @@ import {
   resolveGitHubRepoExecution,
   type GitHubRepoExecOptions
 } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../../shared/source-control/code-host-failure-copy'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import type {
+  GitHubDescriptionEdit,
+  GitHubDescriptionNotSaved
+} from '#shared/work-items/issue-mutation-types'
+import { resolveDescriptionBody } from '../../issues/issue-update'
 
 async function patchPullRequest(
   repository: GitHubApiRepository,
   prNumber: number,
-  fields: string[],
+  payload: { title?: string; body?: string },
   ghOptions: GitHubRepoExecOptions
 ): Promise<void> {
   await ghExecFileAsync(
@@ -25,9 +27,15 @@ async function patchPullRequest(
       '-X',
       'PATCH',
       `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}`,
-      ...fields.flatMap((field) => ['--raw-field', field])
+      '-H',
+      'Content-Type: application/json; charset=utf-8',
+      '--input',
+      '-'
     ],
-    ghOptions
+    {
+      ...ghOptions,
+      stdin: JSON.stringify(payload)
+    }
   )
 }
 
@@ -50,7 +58,7 @@ export async function updatePRTitle(
   }
   await acquire()
   try {
-    await patchPullRequest(ownerRepo, prNumber, [`title=${title}`], ghOptions)
+    await patchPullRequest(ownerRepo, prNumber, { title }, ghOptions)
     return true
   } catch (err) {
     console.warn('updatePRTitle failed:', err)
@@ -64,11 +72,11 @@ export async function updatePRTitle(
 export async function updatePRDetails(
   repoPath: string,
   prNumber: number,
-  updates: { title?: string; body?: string },
+  updates: { title?: string; body?: string } & GitHubDescriptionEdit,
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | ({ ok: false; error: string } & GitHubDescriptionNotSaved)> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -79,24 +87,33 @@ export async function updatePRDetails(
     return codeHostFailure('github.repoUnresolved')
   }
 
-  const fields: string[] = []
+  const payload: { title?: string; body?: string } = {}
   if (updates.title !== undefined) {
     const title = updates.title.trim()
     if (!title) {
       return codeHostFailure('titleRequired')
     }
-    fields.push(`title=${title}`)
+    payload.title = title
   }
-  if (updates.body !== undefined) {
-    fields.push(`body=${updates.body}`)
+  const description = await resolveDescriptionBody(
+    ownerRepo,
+    `pulls/${prNumber}`,
+    updates,
+    ghOptions
+  )
+  if (!description.ok) {
+    return description
   }
-  if (fields.length === 0) {
+  if (description.body !== undefined) {
+    payload.body = description.body
+  }
+  if (payload.title === undefined && payload.body === undefined) {
     return { ok: true }
   }
 
   await acquire()
   try {
-    await patchPullRequest(ownerRepo, prNumber, fields, ghOptions)
+    await patchPullRequest(ownerRepo, prNumber, payload, ghOptions)
     return { ok: true }
   } catch (err) {
     const message =

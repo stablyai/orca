@@ -11,14 +11,14 @@ import {
 } from './profile-state-database-schema'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import '../../../../shared/orca-profiles/profile-state-storage-paths'
 import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
+import { profileStateWalFailureText } from '../startup/profile-state-startup-failure'
 import {
   verifyEmptyProfileStateSchema,
   verifyProfileStateSchema
 } from './profile-state-database-validation'
 
-export const PROFILE_STATE_BUSY_TIMEOUT_MS = 5_000
+const PROFILE_STATE_BUSY_TIMEOUT_MS = 5_000
 
 export type OpenProfileStateDatabase = {
   db: Database.Database
@@ -26,12 +26,17 @@ export type OpenProfileStateDatabase = {
   profileId: string
 }
 
+type OpenWritableProfileStateDatabaseOptions = {
+  probeWrite?: boolean
+}
+
 export function openWritableProfileStateDatabase(
   databasePath: string,
-  profileId: string
+  profileId: string,
+  options?: OpenWritableProfileStateDatabaseOptions
 ): OpenProfileStateDatabase {
   mkdirSync(dirname(databasePath), { recursive: true })
-  const opened = openProfileStateDatabase(databasePath, profileId)
+  const opened = openProfileStateDatabase(databasePath, profileId, options)
   if (opened.readOnly) {
     opened.db.close()
     throw new ProfileStateDatabaseOpenError(
@@ -45,7 +50,8 @@ export function openWritableProfileStateDatabase(
 /** Validate schema before WAL/DDL setup so unknown or malformed databases remain untouched. */
 export function openProfileStateDatabase(
   dbPath: string,
-  profileId: string
+  profileId: string,
+  { probeWrite = false }: OpenWritableProfileStateDatabaseOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -53,7 +59,10 @@ export function openProfileStateDatabase(
 
   let probe: Database.Database
   try {
-    probe = new Database(dbPath, { fileMustExist: hasProfileStateAuthorityMarker(dbPath) })
+    probe = new Database(dbPath, {
+      fileMustExist: hasProfileStateAuthorityMarker(dbPath),
+      timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
+    })
   } catch (error) {
     throw toProfileStateOpenError(dbPath, `Unable to open profile state database: ${dbPath}`, error)
   }
@@ -61,6 +70,9 @@ export function openProfileStateDatabase(
   let transferred = false
   try {
     const storedVersion = profileStatePragmaNumber(probe, 'user_version')
+    if (probeWrite && storedVersion === PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      probe.exec('UPDATE profile_state_meta SET value = value WHERE 0')
+    }
     verifyProfileStateIntegrity(probe)
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       probe.close()
@@ -117,7 +129,7 @@ export function openProfileStateDatabase(
   }
 }
 
-export type OpenProfileStateDatabaseReadOnlyOptions = {
+type OpenProfileStateDatabaseReadOnlyOptions = {
   verifyIntegrity?: boolean
 }
 
@@ -179,7 +191,7 @@ export function openProfileStateDatabaseReadOnly(
 
 const WAL_SHM_CODES = new Set([15, 4618, 4874, 5130, 5386])
 
-export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
+function isSqliteWalShmUnsupportedError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false
   }
@@ -191,22 +203,28 @@ export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
   )
 }
 
+export class ProfileStateWalSharedMemoryError extends ProfileStateDatabaseOpenError {
+  readonly directory: string
+
+  constructor(databaseFile: string, cause: unknown) {
+    const directory = dirname(databaseFile)
+    super('wal-shm-unsupported', profileStateWalFailureText(directory), cause)
+    this.directory = directory
+  }
+}
+
 function toProfileStateOpenError(
   dbPath: string,
   fallbackMessage: string,
   error: unknown
 ): ProfileStateDatabaseOpenError {
   if (isSqliteWalShmUnsupportedError(error)) {
-    return new ProfileStateDatabaseOpenError(
-      'wal-shm-unsupported',
-      `Profile state in ${dirname(dbPath)} cannot use SQLite WAL mmap (common on NFS/FUSE/SMB). Your DB is not corrupt; set ORCA_USER_DATA=<local-dir>.`,
-      error
-    )
+    return new ProfileStateWalSharedMemoryError(dbPath, error)
   }
   return new ProfileStateDatabaseOpenError('unreadable', fallbackMessage, error)
 }
 
-export function profileStatePragmaNumber(db: Database.Database, name: string): number {
+function profileStatePragmaNumber(db: Database.Database, name: string): number {
   return Number(db.pragma(name, { simple: true }) ?? 0)
 }
 
@@ -225,8 +243,7 @@ function configureProfileStatePragmas(db: Database.Database): void {
   // User state needs FULL durability; macOS checkpoints also need F_FULLFSYNC to flush drive caches.
   // Without a limit the WAL keeps the size of the largest transaction ever written.
   db.exec(
-    `PRAGMA busy_timeout = ${PROFILE_STATE_BUSY_TIMEOUT_MS};
-     PRAGMA foreign_keys = ON;
+    `PRAGMA foreign_keys = ON;
      PRAGMA synchronous = FULL;
      PRAGMA checkpoint_fullfsync = ON;
      PRAGMA journal_size_limit = 8388608;`

@@ -1,17 +1,18 @@
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { RESTART_CONTINUATION_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+import { retryableStart } from './structured-agent-session-restart-retry-wave'
 // Preserve dispatch outcomes; transport success alone cannot prove continuation.
 
 import {
   readAgentSessionFailureFact,
   type UnreadAgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE,
   AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
   AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
   AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type {
   StructuredAgentSessionContinuationDeps,
@@ -29,6 +30,9 @@ const OWNERSHIP_REFUSALS = new Set([
 ])
 
 export type ContinuationSubmission = {
+  clientMessageId?: string
+  handedOverAt?: number
+  handoverRecorded?: true
   dispatchState?: string
   reason?: string | null
   rejection?: UnreadAgentSessionFailureFact
@@ -42,7 +46,9 @@ export function refusedBy(
   const refusal = readAgentSessionFailureFact(submission.rejection)?.refusal
   return {
     sessionId,
+    ...(retryableStart(submission, refusal) ? { transientStart: true as const } : {}),
     outcome: 'refused',
+    ...(submission.clientMessageId ? { rejectedMessageId: submission.clientMessageId } : {}),
     reason: refusal?.code ?? submission.reason ?? 'agent_session_dispatch_rejected',
     ...(refusal ? { refusal } : {})
   }
@@ -225,7 +231,7 @@ export async function settledVerdict(
 export function restartNoteWriter(
   host: Pick<StructuredAgentSessionContinuationHost, 'sessions' | 'conversationFence' | 'now'>
 ): StructuredAgentSessionContinuationDeps['note'] {
-  return async (sessionId, text, tone) => {
+  return async (sessionId, text, tone, continuationId) => {
     const session = host.sessions.get(sessionId)
     const fence = host.conversationFence(sessionId)
     if (!session || fence === null) {
@@ -237,7 +243,11 @@ export function restartNoteWriter(
         clientMessageId: `${RESTART_CONTINUATION_ROW_PREFIX}${sessionId}:${host.now()}`
       },
       { kind: 'status', text, ...(tone ? { tone } : {}) },
-      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      {
+        fence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+        ...(continuationId ? { atHandoverOf: continuationId } : {})
+      }
     )
   }
 }
@@ -259,7 +269,7 @@ export async function settleUnansweredSafely(
 }
 
 export async function noteContinuationOutcome(
-  deps: Pick<StructuredAgentSessionContinuationDeps, 'note' | 'logger' | 'liftRestartHold'>,
+  deps: StructuredAgentSessionContinuationDeps,
   sessionId: string,
   result: StructuredAgentSessionContinuationOutcome
 ): Promise<void> {
@@ -270,6 +280,12 @@ export async function noteContinuationOutcome(
       scope: 'restart-continuation-queue',
       sessionId
     })
+  }
+  if (result.outcome === 'refused' && result.transientStart && deps.deferRefusedNote?.()) {
+    return
+  }
+  if (result.rejectedMessageId && deps.startFailureSaved(sessionId, result.rejectedMessageId)) {
+    return
   }
   if (result.outcome === 'continued') {
     // Attribute only accepted dispatch; note failure must not turn delivered work into failure.

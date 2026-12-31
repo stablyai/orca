@@ -1,5 +1,6 @@
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserClientHostIdleRelease } from './browser-client-host-idle-release'
+import { toError } from '#shared/errors/to-error'
 
 export type PairedRuntimeBrowserClientHostStart = {
   environmentId: string
@@ -12,7 +13,8 @@ type RegisteredBrowserClientHost<Start> = {
   replaceAuthority(input: Start): Promise<BrowserClientHostLeaseAuthority>
   retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
   hostsPage(browserPageId: string): boolean
-  /** Hosts no page and runs no command, so its lease only holds the host awake. */
+  /** Hosts no page and runs no command: its lease is held while it hosts pages and released two
+   *  minutes after the last one. On a WSL host the lease is idle-passive and never holds it awake. */
   isIdle(): boolean
   close(error?: Error): Promise<boolean>
   whenClosed(): Promise<void>
@@ -120,7 +122,15 @@ export class PairedRuntimeBrowserClientHostRegistry<
     })
   }
 
-  hostsPage(environmentId: string, browserPageId: string): boolean {
+  hostsPage(environmentId: string | null, browserPageId: string): boolean {
+    if (environmentId === null) {
+      for (const record of this.hosts.values()) {
+        if (!record.cleanupPending && record.composition.hostsPage(browserPageId)) {
+          return true
+        }
+      }
+      return false
+    }
     const record = this.hosts.get(environmentId)
     return (
       record !== undefined && !record.cleanupPending && record.composition.hostsPage(browserPageId)
@@ -259,7 +269,7 @@ export class PairedRuntimeBrowserClientHostRegistry<
     record: EnvironmentHostRecord<Start>,
     error: unknown
   ): Promise<void> {
-    const cleanupSettled = await record.composition.close(asError(error)).catch(() => false)
+    const cleanupSettled = await record.composition.close(toError(error)).catch(() => false)
     if (cleanupSettled && this.hosts.get(environmentId) === record) {
       this.hosts.delete(environmentId)
     } else {
@@ -287,8 +297,4 @@ export class PairedRuntimeBrowserClientHostRegistry<
         })
       )
   }
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

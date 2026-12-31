@@ -7,6 +7,10 @@ import {
   NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
   NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES,
   NATIVE_CHAT_VISUAL_IMAGES_MAX_COUNT,
+  isLocalNativeChatVisualImagePath,
+  stripNativeChatVisualImageQuery
+} from './native-chat-visual-image-source'
+import {
   composeNativeChatVisualImages,
   findNativeChatVisualImageRefs,
   type NativeChatVisualImageFailure,
@@ -19,6 +23,7 @@ type ImageLoaded = Extract<NativeChatVisualImageRead, { ok: true }>
 /** One host call: the RPC result, `unreachable` for no answer, `unsupported` for a host without the method. */
 export type NativeChatVisualImageCall = (params: {
   src: string
+  literalAmpersands?: true
   knownRevision?: string
   offset?: number
   maxBytes?: number
@@ -29,7 +34,7 @@ export type NativeChatVisualImageCall = (params: {
 type ImagePage = Extract<AgentSessionReadVisualImageResult, { base64: string }>
 
 // Anything malformed proves nothing about the file.
-function isImagePage(value: unknown): value is ImagePage {
+export function isNativeChatVisualImagePage(value: unknown): value is ImagePage {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -89,10 +94,20 @@ async function readImage(
   maxBytes: number,
   wanted: () => boolean
 ): Promise<ImageOutcome> {
+  // Older hosts reject the flag, so leave it out for escapes confined to the query.
+  const literalAmpersands =
+    src.includes('&amp;') &&
+    (isLocalNativeChatVisualImagePath(src) ||
+      stripNativeChatVisualImageQuery(src).includes('&amp;'))
+  const request = {
+    src,
+    maxBytes,
+    ...(literalAmpersands && { literalAmpersands })
+  }
   let spent = 0
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const known = attempt === 0 ? cached?.revision : undefined
-    const first = await call({ src, maxBytes, ...(known ? { knownRevision: known } : {}) })
+    const first = await call(known ? { ...request, knownRevision: known } : request)
     if (first === 'unsupported') {
       return { read: UNAVAILABLE, spent, stop: 'unsupported' }
     }
@@ -116,7 +131,7 @@ async function readImage(
       }
       continue
     }
-    if (!isImagePage(first) || first.offset !== 0) {
+    if (!isNativeChatVisualImagePage(first) || first.offset !== 0) {
       return { read: UNAVAILABLE, spent }
     }
     if (first.sizeBytes > maxBytes) {
@@ -129,14 +144,14 @@ async function readImage(
       if (!wanted()) {
         return { read: UNAVAILABLE, spent, stop: 'abandoned' }
       }
-      const next = await call({ src, offset, maxBytes })
+      const next = await call({ ...request, offset })
       if (next === 'unreachable') {
         return { read: UNAVAILABLE, spent, stop: 'lost', retryable: true }
       }
-      spent += isImagePage(next) ? decodedLength(next.base64) : 0
+      spent += isNativeChatVisualImagePage(next) ? decodedLength(next.base64) : 0
       // The file changed between pages: start over once.
       if (
-        !isImagePage(next) ||
+        !isNativeChatVisualImagePage(next) ||
         next.revision !== first.revision ||
         next.offset !== offset ||
         !next.base64
@@ -255,4 +270,16 @@ export async function readNativeChatVisualImages(args: {
     revisions.push(read.ok ? read.revision.slice(0, 12) : read.reason)
   }
   return { reads, revision: revisions.join('.'), hasRetryableFailure }
+}
+
+/** What a placeholder says for each image that can't be shown. */
+export function visualImageLabels(
+  translate: (key: string, fallback: string) => string
+): NativeChatVisualImageLabels {
+  return {
+    not_found: translate('components.native-chat.visualImageNotFound', 'Image not found'),
+    not_an_image: translate('components.native-chat.visualImageNotAnImage', 'Not an image file'),
+    too_large: translate('components.native-chat.visualImageTooLarge', 'Image too large'),
+    unavailable: translate('components.native-chat.visualImageUnavailable', 'Image unavailable')
+  }
 }

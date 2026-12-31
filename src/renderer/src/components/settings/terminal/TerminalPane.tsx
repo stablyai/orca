@@ -1,14 +1,15 @@
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Textarea } from '../../ui/textarea'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { cn } from '@/lib/class-names'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getManageSessionsSearchEntries } from './session-management/manage-sessions-search'
 import { getTerminalDefaultShellSearchEntry } from './terminal-default-shell-search'
 import {
@@ -41,11 +42,16 @@ type TerminalPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   scrollbackMode: 'preset' | 'custom'
   setScrollbackMode: (mode: 'preset' | 'custom') => void
-  /** Whether PowerShell 7+ (pwsh.exe) is installed on this Windows machine. */
+  /** Whether PowerShell 7+ (pwsh.exe) is installed on the Windows host the shell controls describe. */
   pwshAvailable?: boolean
-  /** Whether Git for Windows bash.exe is installed on this machine. */
+  /** Whether Git for Windows bash.exe is installed on the Windows host the shell controls describe. */
   gitBashAvailable?: boolean
-  /** Whether the active terminal host is Windows, even if the client is not. */
+  wslAvailable?: boolean
+  offersWslDefaultShell?: boolean
+  hasLocalWslDistro?: boolean
+  /** Whether this computer (on web: the paired server) runs Windows terminals; hides the local POSIX shell control. */
+  isLocalWindowsHost?: boolean
+  /** Whether the scoped Settings host runs Windows terminals; its launches also use the Windows shell controls. */
   isWindowsTerminalHost?: boolean
 }
 
@@ -61,16 +67,22 @@ export function TerminalPane({
   setScrollbackMode,
   pwshAvailable,
   gitBashAvailable = false,
-  isWindowsTerminalHost
+  wslAvailable = false,
+  offersWslDefaultShell = false,
+  hasLocalWslDistro = false,
+  isLocalWindowsHost,
+  isWindowsTerminalHost = false
 }: TerminalPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isWindows = isWindowsUserAgent()
-  const showWindowsHostSettings = isWindowsTerminalHost ?? isWindows
+  const showPosixShellSettings = !(isLocalWindowsHost ?? isWindows)
+  const showWindowsShellSettings = !showPosixShellSettings || isWindowsTerminalHost
   const isMac = isMacUserAgent()
+  const isWebClient = isWebClientLocation()
   const windowsShell = settings.terminalWindowsShell ?? 'powershell.exe'
   const showWindowsPowerShellImplementation =
-    showWindowsHostSettings && windowsShell === 'powershell.exe'
+    showWindowsShellSettings && windowsShell === 'powershell.exe'
 
   const [shellValidationError, setShellValidationError] = useState<string | null>(null)
   const configuredShell = settings.terminalDefaultShell?.trim() ?? ''
@@ -103,7 +115,7 @@ export function TerminalPane({
   }
 
   const defaultShellSection =
-    !showWindowsHostSettings &&
+    showPosixShellSettings &&
     matchesSettingsSearch(searchQuery, getTerminalDefaultShellSearchEntry(t)) ? (
       <SettingsGroup
         key="default-shell"
@@ -115,6 +127,7 @@ export function TerminalPane({
       >
         <div className="space-y-3 py-3">
           <SettingsSegmentedControl
+            wrap
             ariaLabel={t('auto.components.settings.TerminalPane.fd05fb109c', 'Terminal shell')}
             value={shellMode}
             onChange={(value) => {
@@ -151,10 +164,8 @@ export function TerminalPane({
                   'auto.components.settings.TerminalPane.c2bf02ce2f',
                   'fish, nu, or /bin/zsh'
                 )}
-                onEdit={(next) => {
-                  setShellValidationError(null)
-                  updateSettings({ terminalDefaultShell: next })
-                }}
+                onInput={() => setShellValidationError(null)}
+                onEdit={(next) => updateSettings({ terminalDefaultShell: next })}
                 onCommit={() => void validateShell()}
                 className="w-full"
                 aria-label={t(
@@ -167,7 +178,7 @@ export function TerminalPane({
               <p id="default-shell-help" className="text-xs text-muted-foreground">
                 {t(
                   'auto.components.settings.TerminalPane.59573d0b33',
-                  'Enter a shell name on PATH or an executable path. Orca starts it as a login shell.'
+                  'Enter a name on PATH or an executable path. Orca launches a login shell.'
                 )}
               </p>
               {shellValidationError ? (
@@ -276,6 +287,7 @@ export function TerminalPane({
   const visibleSections = [
     defaultShellSection,
     isWindows &&
+    !isWebClient &&
     matchesSettingsSearch(searchQuery, getTerminalWindowsAdministratorSearchEntry()) ? (
       <SettingsGroup
         key="windows-administrator"
@@ -284,13 +296,20 @@ export function TerminalPane({
         <TerminalWindowsAdministratorSection />
       </SettingsGroup>
     ) : null,
-    showWindowsHostSettings &&
+    showWindowsShellSettings &&
     matchesSettingsSearch(searchQuery, getTerminalWindowsShellSearchEntry()) ? (
       <TerminalWindowsShellSection
         key="windows-shell"
         updateSettings={updateSettings}
         windowsShell={windowsShell}
+        usesPwsh={
+          pwshAvailable === true &&
+          settings.terminalWindowsPowerShellImplementation !== 'powershell.exe'
+        }
         gitBashAvailable={gitBashAvailable}
+        wslAvailable={wslAvailable}
+        offersWsl={offersWslDefaultShell}
+        hasLocalWslDistro={hasLocalWslDistro}
       />
     ) : null,
     matchesSettingsSearch(searchQuery, getTerminalRenderingSearchEntries()) ? (
@@ -309,7 +328,7 @@ export function TerminalPane({
         searchQuery={searchQuery}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, getManageSessionsSearchEntries()) ? (
+    !isWebClient && matchesSettingsSearch(searchQuery, getManageSessionsSearchEntries()) ? (
       <ManageSessionsSection key="manage-sessions" />
     ) : null,
     matchesSettingsSearch(searchQuery, getTerminalAdvancedSearchEntries()) ||

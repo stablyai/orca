@@ -1,3 +1,5 @@
+import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
+
 export type EmulatorApi = {
   onPaneFocus: (callback: (data: { worktreeId: string }) => void) => () => void
   onAutoAttach: (
@@ -6,8 +8,14 @@ export type EmulatorApi = {
       info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
       /** False: only a pane already showing this workspace's simulator takes the session. */
       openTab?: boolean
+      split?: EmulatorTabSplit
     }) => void
   ) => () => void
+  /** A shutdown or kill ended this workspace's session; `deviceStopped` is false for a kill. */
+  onSessionEnded: (
+    callback: (data: { worktreeId: string; deviceUdid: string; deviceStopped: boolean }) => void
+  ) => () => void
+  onFrameStreamReset?: (listener: () => void) => () => void
   startFrameStream: (args: { streamUrl: string; streamKey?: string }) => Promise<{
     streamId: string
   }>

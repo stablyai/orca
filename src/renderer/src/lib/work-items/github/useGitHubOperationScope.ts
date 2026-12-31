@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { normalizeGhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import { useAppStore } from '@/store/index'

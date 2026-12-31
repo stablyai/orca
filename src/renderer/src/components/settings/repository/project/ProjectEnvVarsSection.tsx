@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Plus, Upload, Variable } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
 import {
   SETTINGS_GROUP_ROW_BLEED_CLASS,
@@ -10,7 +12,9 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getProjectEnvVarsSearchEntry } from './project-configuration-search-entries'
 import { PROJECT_ENV_NAME_RE, parseDotenvBlock } from './parse-dotenv-block'
+import { saveProjectEnvChanges, type EnvChange } from './project-env-writes'
 import { ProjectEnvVarAddRow } from './ProjectEnvVarAddRow'
 import { ProjectEnvVarRow } from './ProjectEnvVarRow'
 
@@ -37,92 +41,69 @@ export function ProjectEnvVarsSection({
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
-  const valueInputRef = useRef<HTMLInputElement>(null)
+  const valueInputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const latestProjectRef = useRef(project)
-  const updateProjectRef = useRef(updateProject)
-
-  useEffect(() => {
-    latestProjectRef.current = project
-    updateProjectRef.current = updateProject
-  }, [project, updateProject])
-
-  const saveEnvVarsWithTransform = async (
-    transform: (currentEnvVars: Record<string, string>) => Record<string, string>
-  ): Promise<void> => {
-    const latest = latestProjectRef.current
-    const updater = updateProjectRef.current
-    if (!latest || !updater) {
-      return
-    }
-    const current = latest.config?.envVars ?? {}
-    await updater(latest.id, {
-      config: {
-        ...latest.config,
-        envVars: transform(current)
-      }
-    })
+  if (!project || !updateProject) {
+    return null
   }
 
-  const importDotenvText = async (text: string): Promise<void> => {
+  const saveChanges = async (changes: EnvChange[]): Promise<EnvChange[]> => {
+    const undo = await saveProjectEnvChanges(
+      project.id,
+      changes,
+      () => useAppStore.getState().projects.find((entry) => entry.id === project.id),
+      updateProject
+    )
+    if (!undo) {
+      throw new Error(
+        t('settings.project.env.saveError', 'Could not save environment variables. Try again.')
+      )
+    }
+    return undo
+  }
+
+  const undoAction = (changes: EnvChange[]) => ({
+    label: t('common.undo', 'Undo'),
+    onClick: () => {
+      void saveChanges(changes).catch((err: unknown) => {
+        toast.error(errorMessage(err))
+      })
+    }
+  })
+
+  const importDotenvText = async (text: string, source: 'file' | 'paste'): Promise<void> => {
     const { entries: parsed } = parseDotenvBlock(text)
     if (parsed.length === 0) {
-      toast.error(
-        t('settings.project.env.importEmpty', 'No valid KEY=VALUE pairs found in .env text.')
+      const message = t(
+        'settings.project.env.importEmpty',
+        'No valid KEY=VALUE pairs found in .env text.'
       )
+      if (source === 'paste') {
+        setFieldError(message)
+      } else {
+        toast.error(message)
+      }
       return
-    }
-    const latestEnv = latestProjectRef.current?.config?.envVars ?? {}
-    const previousByKey = new Map<string, string | undefined>()
-    for (const [key] of parsed) {
-      previousByKey.set(key, Object.hasOwn(latestEnv, key) ? latestEnv[key] : undefined)
     }
     setFieldError(null)
     try {
-      await saveEnvVarsWithTransform((current) => {
-        const next = { ...current }
-        for (const [key, val] of parsed) {
-          next[key] = val
-        }
-        return next
-      })
-      setNewKey('')
-      setNewValue('')
-      setAdding(false)
+      const undo = await saveChanges(parsed.map(([key, value]) => ({ key, value })))
+      if (source === 'paste') {
+        setNewKey('')
+        setNewValue('')
+        setAdding(false)
+      }
       toast.success(
         parsed.length === 1
           ? t('settings.project.env.importedOne', 'Added 1 variable')
           : t('settings.project.env.importedMany', 'Added {{count}} variables', {
               count: parsed.length
             }),
-        {
-          action: {
-            label: t('common.undo', 'Undo'),
-            onClick: () => {
-              void saveEnvVarsWithTransform((current) => {
-                const reverted = { ...current }
-                for (const [key, prevVal] of previousByKey) {
-                  if (prevVal === undefined) {
-                    delete reverted[key]
-                  } else {
-                    reverted[key] = prevVal
-                  }
-                }
-                return reverted
-              }).catch((err: unknown) => {
-                toast.error(err instanceof Error ? err.message : String(err))
-              })
-            }
-          }
-        }
+        undo.length ? { action: undoAction(undo) } : undefined
       )
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
-  }
-
-  if (!project || !updateProject) {
-    return null
   }
 
   const envVars = project.config?.envVars ?? {}
@@ -137,14 +118,17 @@ export function ProjectEnvVarsSection({
       setFieldError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
       return
     }
-    if (Object.hasOwn(envVars, key)) {
-      setFieldError(t('settings.project.env.duplicateName', '{{key}} already exists', { key }))
+    const existing = Object.keys(envVars).find((name) => name.toUpperCase() === key)
+    if (existing !== undefined) {
+      setFieldError(
+        t('settings.project.env.duplicateName', '{{key}} already exists', { key: existing })
+      )
       return
     }
     setFieldError(null)
     setSavingKey('__add__')
     try {
-      await saveEnvVarsWithTransform((current) => ({ ...current, [key]: newValue }))
+      await saveChanges([{ key, value: newValue }])
       setNewKey('')
       setNewValue('')
       if (keepOpen) {
@@ -155,29 +139,38 @@ export function ProjectEnvVarsSection({
       setSavingKey(null)
     } catch (error) {
       setSavingKey(null)
-      setFieldError(error instanceof Error ? error.message : String(error))
+      setFieldError(errorMessage(error))
     }
   }
 
-  const handleSaveEdit = async (key: string): Promise<void> => {
+  const handleStartEdit = (key: string, value: string): void => {
+    setEditingKey(key)
+    setEditingValue(value)
+  }
+
+  const handleCancelEdit = (): void => {
+    setEditingKey(null)
+    setEditingValue('')
+  }
+
+  const handleSaveEdit = async (key: string, value: string): Promise<void> => {
     if (savingKey) {
       return
     }
-    if (editingValue === (envVars[key] ?? '')) {
+    if (value === (envVars[key] ?? '')) {
       setEditingKey((prev) => (prev === key ? null : prev))
       setEditingValue('')
       return
     }
     setSavingKey(key)
     try {
-      const valueToSave = editingValue
-      await saveEnvVarsWithTransform((current) => ({ ...current, [key]: valueToSave }))
+      await saveChanges([{ key, value }])
       setEditingKey((prev) => (prev === key ? null : prev))
       setEditingValue('')
       setSavingKey(null)
     } catch (error) {
       setSavingKey(null)
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -185,48 +178,27 @@ export function ProjectEnvVarsSection({
     if (savingKey) {
       return
     }
-    const previousValue = envVars[key] ?? ''
     setSavingKey(key)
     try {
-      await saveEnvVarsWithTransform((current) => {
-        const next = { ...current }
-        delete next[key]
-        return next
-      })
+      const undo = await saveChanges([{ key, value: undefined }])
       setEditingKey((prev) => (prev === key ? null : prev))
       setSavingKey(null)
-      toast(t('settings.project.env.removedToast', 'Removed {{key}}', { key }), {
-        action: {
-          label: t('common.undo', 'Undo'),
-          onClick: () => {
-            void saveEnvVarsWithTransform((current) => ({
-              ...current,
-              [key]: previousValue
-            })).catch((err: unknown) => {
-              toast.error(err instanceof Error ? err.message : String(err))
-            })
-          }
-        }
-      })
+      if (undo.length) {
+        toast(t('settings.project.env.removedToast', 'Removed {{key}}', { key }), {
+          action: undoAction(undo)
+        })
+      }
     } catch (error) {
       setSavingKey(null)
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
-  const sectionTitle = t('settings.project.env.title', 'Environment variables')
-  const sectionDescription = t(
-    'settings.project.env.descriptionShort',
-    'Non-secret values for terminals, agents, and hooks.'
-  )
+  const searchEntry = getProjectEnvVarsSearchEntry(t)
+  const { title: sectionTitle, description: sectionDescription } = searchEntry
 
   return (
-    <SearchableSetting
-      title={sectionTitle}
-      description={sectionDescription}
-      keywords={['env', 'environment', 'environment variables', 'variables', 'config', 'dotenv']}
-      forceVisible={forceVisible}
-    >
+    <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-2">
@@ -250,9 +222,9 @@ export function ProjectEnvVarsSection({
                 }
                 void file
                   .text()
-                  .then((text) => importDotenvText(text))
+                  .then((text) => importDotenvText(text, 'file'))
                   .catch((err: unknown) => {
-                    toast.error(err instanceof Error ? err.message : String(err))
+                    toast.error(errorMessage(err))
                   })
               }}
             />
@@ -294,21 +266,14 @@ export function ProjectEnvVarsSection({
                   key={key}
                   envKey={key}
                   value={value}
-                  isEditing={editingKey === key}
                   isSaving={savingKey === key}
                   anySaving={savingKey !== null}
-                  editingValue={editingValue}
+                  editingValue={editingKey === key ? editingValue : undefined}
                   onEditingValueChange={setEditingValue}
-                  onStartEdit={() => {
-                    setEditingKey(key)
-                    setEditingValue(value)
-                  }}
-                  onCancelEdit={() => {
-                    setEditingKey(null)
-                    setEditingValue('')
-                  }}
-                  onSaveEdit={() => void handleSaveEdit(key)}
-                  onRemove={() => void handleRemove(key)}
+                  onStartEdit={handleStartEdit}
+                  onCancelEdit={handleCancelEdit}
+                  onSaveEdit={handleSaveEdit}
+                  onRemove={handleRemove}
                 />
               ))}
             </SettingsGroupScrollRows>
@@ -328,7 +293,7 @@ export function ProjectEnvVarsSection({
                   }
                 }}
                 onValueChange={setNewValue}
-                onPasteDotenv={(text) => void importDotenvText(text)}
+                onPasteDotenv={(text) => void importDotenvText(text, 'paste')}
                 onSubmit={(keepOpen) => void handleAdd(keepOpen)}
                 onCancel={() => {
                   setAdding(false)

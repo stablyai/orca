@@ -6,23 +6,21 @@ import {
   filterPRCommentsByAudience,
   getPRCommentAudienceCounts,
   type PRCommentAudienceFilter
-} from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/review-comments/pr-comment-audience'
 import {
   getPRCommentGroupId,
   groupPRComments,
   type PRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import {
   getPRCommentGroupActionState,
   isPRCommentGroupQueueableForAI,
+  isPRCommentGroupSentWithAll,
   partitionPRCommentGroupsForTriage,
   sortPRCommentGroupsByRecency
 } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import { getPRCommentPresentationClasses } from './pr-comment-presentation'
-import type {
-  GitHubReactionContent,
-  PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+import type { GitHubReactionContent, PRComment } from '#shared/github/comments/comment-types'
 import {
   RightPanelCommentComposer,
   type RightPanelCommentSubmitResult
@@ -35,6 +33,11 @@ import { usePRBotAuthorOverrides } from '@/lib/source-control/review/pr-bot-auth
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { checksPanelReviewStableKey } from './pr-comments-ai-launch-ack'
+import {
+  discardBlankReviewTexts,
+  savedReviewTextKey,
+  useHasUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { PRCommentGroupView } from './comment-group'
 import { useNow } from '@/lib/window-activity/use-now'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
@@ -75,7 +78,7 @@ export type PRCommentsListProps = {
     content: GitHubReactionContent,
     reacted: boolean
   ) => Promise<boolean>
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }
 
 export function useCommentsListState({
@@ -147,7 +150,9 @@ export function useCommentsListState({
   if (addingComment && addingComment.reviewKey !== reviewKey) {
     setAddingComment(null)
   }
-  const isAddingComment = addingComment !== null
+  const addCommentDraftKey = React.useMemo(() => savedReviewTextKey(reviewKey, 'add'), [reviewKey])
+  const hasUnsentComment = useHasUnsentReviewText(addCommentDraftKey)
+  const isAddingComment = addingComment !== null || hasUnsentComment
   const addCommentSurfaceRef = useRef<HTMLDivElement>(null)
   const shouldScrollAddCommentRef = useRef(false)
   const botAuthorOverrides = usePRBotAuthorOverrides()
@@ -177,6 +182,10 @@ export function useCommentsListState({
   const timelineGroups = React.useMemo(() => sortPRCommentGroupsByRecency(groups), [groups])
   const canShowResolveWithAI = Boolean(
     onResolveSelectedCommentsWithAI && selectableGroups.length > 0
+  )
+  const sendAllGroups = React.useMemo(
+    () => selectableGroups.filter(isPRCommentGroupSentWithAll),
+    [selectableGroups]
   )
   const selectedCommentQueueCount = selectedGroups.length
 
@@ -236,6 +245,11 @@ export function useCommentsListState({
     )
   }
 
+  const startReply = (commentId: number): void => {
+    discardBlankReviewTexts(savedReviewTextKey(reviewKey, 'reply:'))
+    setReplyingCommentId(commentId)
+  }
+
   const renderCommentGroup = (group: PRCommentGroup): React.JSX.Element => {
     const groupId = getPRCommentGroupId(group)
     const actionState = getPRCommentGroupActionState(group)
@@ -251,6 +265,7 @@ export function useCommentsListState({
         imageUploadAddress={imageUploadAddress}
         editImageUploadAddress={editImageUploadAddress}
         key={groupId}
+        reviewKey={reviewKey}
         group={group}
         botAuthorOverrides={botAuthorOverrides}
         replyingCommentId={replyingCommentId}
@@ -262,7 +277,7 @@ export function useCommentsListState({
         replyDisabledReason={commentsDisabledReason}
         presentation={presentation}
         onResolve={onResolve}
-        onStartReply={setReplyingCommentId}
+        onStartReply={startReply}
         onCancelReply={(commentId) =>
           setReplyingCommentId((current) => (current === commentId ? null : current))
         }
@@ -281,6 +296,8 @@ export function useCommentsListState({
       className={cn(empty ? 'px-3 py-2' : 'border-t border-border px-3 py-2')}
     >
       <RightPanelCommentComposer
+        key={addCommentDraftKey}
+        draftKey={addCommentDraftKey}
         imageUploadAddress={imageUploadAddress}
         placeholder={
           empty
@@ -291,7 +308,7 @@ export function useCommentsListState({
             : t('auto.components.right.sidebar.checks.panel.content.3fff651d32', 'Add a PR comment')
         }
         submitLabel={t('auto.components.right.sidebar.checks.panel.content.sendComment', 'Send')}
-        autoFocus
+        autoFocus={addingComment !== null}
         disabled={commentsDisabled}
         disabledReason={commentsDisabledReason}
         onCancel={cancelAddComment}
@@ -310,6 +327,7 @@ export function useCommentsListState({
   )
 
   return {
+    reviewKey,
     presentation,
     commentFilter,
     setCommentFilter,
@@ -317,11 +335,12 @@ export function useCommentsListState({
     setDisplayMode,
     replyingCommentId,
     setReplyingCommentId,
+    startReply,
     isAddingComment,
     botAuthorOverrides,
     commentCounts,
     isSelectingForAI,
-    selectableGroups,
+    sendAllGroups,
     selectedGroups,
     selectedCommentQueueCount,
     clearSelection,

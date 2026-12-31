@@ -1,22 +1,26 @@
 import { statSync } from 'node:fs'
-import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
-import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   MAX_BROWSER_HISTORY_ENTRIES,
   normalizeBrowserHistoryUrl
-} from '../../../shared/workspace-session/workspace-session-browser-history'
+} from '#shared/workspace-session/workspace-session-browser-history'
 import { isMacPrivacyDenial } from '../../browser/cookies/sources/browser-cookie-macos-privacy-denial'
 import SyncDatabase from '../../sqlite/sync-database'
 import type {
   BrowserHistorySqliteFormat,
   BrowserHistorySqliteReadResult
 } from '../browser-history-result'
+import type { BrowserHistorySource } from '../browser-history-source'
 import {
   createHistorySnapshot,
   isHistoryLockOrBusyError,
   readErrorCode
 } from './browser-history-snapshot'
+import { isRecord } from '#shared/validation/record'
 
 // Chrome stores times as microseconds since 1601-01-01 UTC.
 const CHROME_EPOCH_OFFSET_MS = 11_644_473_600_000n
@@ -94,10 +98,12 @@ function sanitizeImportableHistoryUrl(rawUrl: string): string | null {
 function normalizeImportedHistoryRows(rows: readonly RawHistoryRow[]): {
   entries: BrowserHistoryEntry[]
   skippedCount: number
+  clamped: boolean
 } {
   const seen = new Set<string>()
   const entries: BrowserHistoryEntry[] = []
   let skippedCount = 0
+  let clamped = false
   const now = Date.now()
 
   for (const row of rows) {
@@ -117,7 +123,9 @@ function normalizeImportedHistoryRows(rows: readonly RawHistoryRow[]): {
     }
     seen.add(normalizedUrl)
     const rawTitle =
-      typeof row.title === 'string' ? row.title.trim().slice(0, MAX_IMPORTED_TITLE_CHARS) : ''
+      typeof row.title === 'string'
+        ? sliceAtCodeUnitLimit(row.title.trim(), MAX_IMPORTED_TITLE_CHARS)
+        : ''
     const safeMetadata = redactBrowserMetadata({ title: rawTitle })
     const rawCount =
       typeof row.visitCount === 'bigint'
@@ -128,11 +136,16 @@ function normalizeImportedHistoryRows(rows: readonly RawHistoryRow[]): {
     const visitCount = Number.isFinite(rawCount) && rawCount > 0 ? Math.min(rawCount, 100_000) : 1
     // Clamp future timestamps so corrupt clocks cannot pin rows at the top forever.
     const lastVisitedAt = Math.min(row.lastVisitedAtMs, now)
+    clamped ||= lastVisitedAt !== row.lastVisitedAtMs
 
     entries.push({
       url: safeUrl,
       normalizedUrl,
-      title: safeMetadata.title,
+      // A preview must not keep a long SQLite string alive through a title slice.
+      title:
+        typeof row.title === 'string' && row.title.length > MAX_IMPORTED_TITLE_CHARS
+          ? ownRetainedString(safeMetadata.title)
+          : safeMetadata.title,
       lastVisitedAt,
       visitCount
     })
@@ -141,11 +154,7 @@ function normalizeImportedHistoryRows(rows: readonly RawHistoryRow[]): {
     }
   }
 
-  return { entries, skippedCount }
-}
-
-function isRowRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
+  return { entries, skippedCount, clamped }
 }
 
 function queryHistoryRows(
@@ -153,8 +162,25 @@ function queryHistoryRows(
   format: BrowserHistorySqliteFormat
 ): RawHistoryRow[] {
   const limit = MAX_BROWSER_HISTORY_ENTRIES * 2
-  const db = new SyncDatabase(databasePath, { readonly: true, fileMustExist: true })
+  const db = new SyncDatabase(databasePath, {
+    foreignReadOnly: true,
+    fileMustExist: true,
+    timeout: 250
+  })
   try {
+    // A picked folder can contain arbitrary SQLite files. Never run a view as a history table.
+    const tables =
+      format === 'chromium'
+        ? ['urls']
+        : format === 'firefox'
+          ? ['moz_places']
+          : ['history_items', 'history_visits']
+    const table = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE name = ? AND type = 'table' AND sql LIKE 'CREATE TABLE %'"
+    )
+    if (!tables.every((name) => table.get(name))) {
+      throw new Error('Unsupported history schema')
+    }
     if (format === 'chromium') {
       return db
         .prepare(
@@ -165,7 +191,7 @@ function queryHistoryRows(
            LIMIT ?`
         )
         .all(limit)
-        .filter(isRowRecord)
+        .filter(isRecord)
         .map((row) => ({
           url: row.url,
           title: row.title,
@@ -183,7 +209,7 @@ function queryHistoryRows(
            LIMIT ?`
         )
         .all(limit)
-        .filter(isRowRecord)
+        .filter(isRecord)
         .map((row) => ({
           url: row.url,
           title: row.title,
@@ -217,7 +243,7 @@ function queryHistoryRows(
          ORDER BY t.last_visit_time DESC`
       )
       .all(limit)
-      .filter(isRowRecord)
+      .filter(isRecord)
       .map((row) => ({
         url: row.url,
         title: row.title,
@@ -232,8 +258,9 @@ function queryHistoryRows(
 /** Run only in the foreign SQLite worker: browser History DBs can be tens of megabytes with WALs. */
 export function readBrowserHistorySqlite(
   dbPath: string,
-  format: BrowserHistorySqliteFormat
-): BrowserHistorySqliteReadResult {
+  format: BrowserHistorySqliteFormat,
+  fileIdentity?: BrowserHistorySource
+): BrowserHistorySqliteReadResult & { clamped?: boolean } {
   try {
     if (!statSync(dbPath).isFile()) {
       return { status: 'error' }
@@ -251,11 +278,9 @@ export function readBrowserHistorySqlite(
 
   let snapshot: { databasePath: string; cleanup: () => void } | null = null
   try {
-    snapshot = createHistorySnapshot(dbPath)
-    const { entries, skippedCount } = normalizeImportedHistoryRows(
-      queryHistoryRows(snapshot.databasePath, format)
-    )
-    return { status: 'ok', entries, skippedCount }
+    snapshot = createHistorySnapshot(dbPath, fileIdentity)
+    const rows = normalizeImportedHistoryRows(queryHistoryRows(snapshot.databasePath, format))
+    return { status: 'ok', ...rows }
   } catch (err) {
     if (isMacPrivacyDenial(err)) {
       return { status: 'permission-denied' }

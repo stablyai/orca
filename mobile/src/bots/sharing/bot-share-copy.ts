@@ -1,11 +1,9 @@
 // The desktop's share words on the phone: refusals, flag labels and the safety check's summary.
-import {
-  BOT_SHARE_ERRORS,
-  type BotShareErrorCode
-} from '../../../../src/shared/bots/bot-share-errors'
-import type { BotShareFlag } from '../../../../src/shared/bots/bot-package'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
+import { BOT_SHARE_ERRORS, type BotShareErrorCode } from '#shared/bots/sharing/bot-share-errors'
+import type { BotShareFlag } from '#shared/bots/sharing/bot-package'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { missingMethodText } from '../../transport/rpc/mobile-method-unavailable'
 import { botShareErrorCode } from './bot-share-operations'
 
 function copyFor(code: BotShareErrorCode): string {
@@ -56,6 +54,18 @@ function copyFor(code: BotShareErrorCode): string {
       return translate('bots.share.signIn', 'Sign in to Orca to share.')
     case BOT_SHARE_ERRORS.reconnect:
       return translate('bots.share.reconnect', 'Sign in to Orca again to share.')
+    case BOT_SHARE_ERRORS.unreachable:
+      return translate(
+        'bots.share.error.unreachable',
+        "Couldn't reach Orca Cloud. Check your connection and try again."
+      )
+    case BOT_SHARE_ERRORS.newerSchema:
+      return translate('bots.share.error.newerSchema', 'Update Orca to open this shared bot.')
+    case BOT_SHARE_ERRORS.packageInvalid:
+      return translate(
+        'bots.share.error.packageInvalid',
+        "This shared bot couldn't be opened. Ask the person who shared it for a new link."
+      )
   }
 }
 
@@ -66,6 +76,10 @@ export function botShareErrorMessage(cause: unknown): string {
   }
   if (cause instanceof Error && cause.message === 'bot_name_taken') {
     return translate('bots.settings.nameTaken', 'Another bot already has that name.')
+  }
+  const missing = missingMethodText(cause, translate)
+  if (missing) {
+    return missing
   }
   // Unlike the desktop, the phone has no log to read: the computer's own reason is shown.
   return cause instanceof Error && cause.message

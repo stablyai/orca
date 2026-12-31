@@ -1,16 +1,32 @@
 import { useCallback, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import type { IPosition } from 'monaco-editor'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getNextConflictNavigationIndex } from './ConflictComponents'
 import {
   findGitConflictBlocks,
   getGitConflictMarkerLineLength
 } from '../monaco/monaco-conflict-decorations'
+import { appStoreActions } from '@/store/actions'
 
 export type EditorConflictNavigation = {
   currentIndex: number | null
   total: number
-  onJump: (direction: 'previous' | 'next') => void
+  onJump: (direction: 'previous' | 'next', cursor?: IPosition | null) => void
+}
+
+function findConflictIndexFromCursor(
+  blocks: ReturnType<typeof findGitConflictBlocks>,
+  direction: 'previous' | 'next',
+  cursor: IPosition
+): number {
+  if (direction === 'previous') {
+    const index = blocks.findLastIndex((block) => block.endLine < cursor.lineNumber)
+    return index === -1 ? blocks.length - 1 : index
+  }
+  // Why: a jump leaves the cursor at the end of the marker line; at its start, the conflict is still ahead.
+  const fromLine = cursor.column === 1 ? cursor.lineNumber : cursor.lineNumber + 1
+  const index = blocks.findIndex((block) => block.startLine >= fromLine)
+  return index === -1 ? 0 : index
 }
 
 export function useEditorConflictNavigation(): (
@@ -18,7 +34,7 @@ export function useEditorConflictNavigation(): (
   content: string,
   viewStateId: string
 ) => EditorConflictNavigation | undefined {
-  const setPendingEditorReveal = useAppStore((state) => state.setPendingEditorReveal)
+  const setPendingEditorReveal = appStoreActions.setPendingEditorReveal
   const [navigationIndexByFile, setNavigationIndexByFile] = useState<Record<string, number>>({})
 
   return useCallback(
@@ -28,16 +44,16 @@ export function useEditorConflictNavigation(): (
         return undefined
       }
 
-      const currentIndex = navigationIndexByFile[file.id] ?? null
+      const lastIndex = navigationIndexByFile[file.id]
+      const currentIndex = lastIndex === undefined ? null : Math.min(lastIndex, blocks.length - 1)
       return {
         currentIndex,
         total: blocks.length,
-        onJump: (direction: 'previous' | 'next') => {
-          const nextIndex = getNextConflictNavigationIndex({
-            currentIndex,
-            direction,
-            total: blocks.length
-          })
+        onJump: (direction: 'previous' | 'next', cursor?: IPosition | null) => {
+          // Why: resolving a conflict renumbers the ones after it, so an editable file goes by its cursor.
+          const nextIndex = cursor
+            ? findConflictIndexFromCursor(blocks, direction, cursor)
+            : getNextConflictNavigationIndex({ currentIndex, direction, total: blocks.length })
           if (nextIndex === null) {
             return
           }

@@ -1,9 +1,8 @@
-// COMPAT(layout-owner): session.tabs rows for phones and older desktops; remove once no supported client (phone or older desktop) speaks session.tabs.
+// COMPAT(session-tabs-clients): session.tabs rows for phones and older desktops; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Preserve session.tabs row/ID/group shapes for older phones/desktops. Runtime adds live handles/status/theme/drafts/certificate errors/document versions and publication fences.
 
 import { browserRow } from './old-client-session-browser-row'
 import { withReportedView } from './old-client-reported-view'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { defaultAgentChatLabel } from '../../agent-session/conversation-naming/agent-session-chat-label'
 import type { PlainShellDisambiguatedLabel } from '../tab-groups/tab-title-resolution'
 import type {
@@ -28,20 +27,21 @@ import type { DesktopLayoutView, LayoutContentFacts } from '../persistence/works
 import type { LayoutContentTab, LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 
 /** Selections belong to the view: current desktop record or a phone’s own record when supported. */
-export type SessionTabsView = Pick<
+type SessionTabsView = Pick<
   DesktopLayoutView,
   'activeGroupIdByWorktree' | 'groups' | 'panes' | 'editorDrafts'
 >
 
-export type SessionTabsFacts = Pick<
-  LayoutContentFacts,
-  'tabLabels' | 'terminalRows' | 'browserTabs'
->
+type SessionTabsFacts = Pick<LayoutContentFacts, 'tabLabels' | 'terminalRows' | 'browserTabs'>
 
 /** The snapshot minus what only the runtime stamps: publication epoch, version and fences. */
 export type ProjectedSessionTabs = Omit<
   RuntimeMobileSessionTabsSnapshot,
-  'publicationEpoch' | 'snapshotVersion' | 'worktreeInstanceId' | 'retiredTerminalSurfaces'
+  | 'publicationEpoch'
+  | 'snapshotVersion'
+  | 'worktreeInstanceId'
+  | 'retiredTerminalSurfaces'
+  | 'closedTerminalSurfaces'
 >
 
 type Scope = {
@@ -68,19 +68,17 @@ export function projectSessionTabs(
   /** The rows last published under this view: a group it never picked a tab in keeps the one shown. */
   shown?: Pick<ProjectedSessionTabs, 'tabGroups'>
 ): ProjectedSessionTabs {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && reported) {
+  if (reported) {
     view = withReportedView(view, key, workspace, reported)
   }
   const activeGroupId = resolveActiveGroupId(workspace, view.activeGroupIdByWorktree?.[key])
   const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
-  const groupViews = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? Object.fromEntries(
-        workspace.groups.map((group) => [
-          group.id,
-          groupSelection(group, view.groups[key]?.[group.id], byId, shown)
-        ])
-      )
-    : (view.groups[key] ?? {})
+  const groupViews = Object.fromEntries(
+    workspace.groups.map((group) => [
+      group.id,
+      groupSelection(group, view.groups[key]?.[group.id], byId, shown)
+    ])
+  )
   const disambiguatedTerminalTitles = disambiguateProjectedTerminalTitles(
     workspace,
     facts,
@@ -93,9 +91,7 @@ export function projectSessionTabs(
     facts,
     generatedTitlesEnabled,
     disambiguatedTerminalTitles,
-    ...(ORCA_LAYOUT_OWNER_IS_MAIN && reported?.editorFiles
-      ? { reportedEditorFiles: reported.editorFiles }
-      : {}),
+    ...(reported?.editorFiles ? { reportedEditorFiles: reported.editorFiles } : {}),
     activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null
   }
   const tabs: RuntimeMobileSessionSnapshotTab[] = []
@@ -173,12 +169,6 @@ function resolveActiveGroupId(
   workspace: WorkspaceLayout,
   saved: string | undefined
 ): string | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    if (saved && workspace.groups.some((group) => group.id === saved)) {
-      return saved
-    }
-    return groupsInLayoutOrder(workspace)[0]?.id ?? null
-  }
   // An empty group is main's alone: older clients never see one.
   const shown = (id: string) =>
     workspace.groups.some((group) => group.id === id && group.tabOrder.length > 0)

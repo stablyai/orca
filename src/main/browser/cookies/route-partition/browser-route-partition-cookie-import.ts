@@ -1,15 +1,16 @@
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfileSource
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { resolveCookieImportBrowser } from '../sources/resolve-cookie-import-browser'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isBrowserRoutePartitionRetiring,
-  waitForBrowserRoutePartitionRetirement
+  waitForBrowserRoutePartitionRetirement,
+  whenBrowserRoutePartitionsReady
 } from '../../routing/partitions/browser-route-partition-retirement-gate'
 
 export type RouteCookieImportSource = {
@@ -48,6 +49,7 @@ export async function importIntoRoutePartition(
   if ('reason' in source) {
     return source
   }
+  await whenBrowserRoutePartitionsReady()
   let partition: string | null = null
   for (;;) {
     try {

@@ -1,3 +1,4 @@
+import { normalizeToolInput } from './native-chat-tool-summary'
 import { nativeChatToolInputText } from './native-chat-tool-input-text'
 import {
   powershellAnalysisScript,
@@ -17,15 +18,12 @@ function programName(path: string): string {
   return path.split(/[\\/]/).at(-1) ?? ''
 }
 
-function argvCommand(input: unknown): readonly string[] | null {
-  let value = input
-  if (typeof value === 'string') {
-    try {
-      value = JSON.parse(value)
-    } catch {
-      return null
-    }
-  }
+export function isShell(path: string): boolean {
+  const program = programName(path)
+  return SHELL_PROGRAM.test(program) || POWERSHELL_PROGRAM.test(program)
+}
+
+function argvCommand(value: unknown): readonly string[] | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return null
   }
@@ -52,7 +50,8 @@ function launchedScript(words: readonly string[]): string | null | undefined {
 }
 
 /** The script a shell tool call ran, as POSIX-readable text; null when there is none to read. */
-export function nativeChatToolCallScript(name: string, input: unknown): string | null {
+export function nativeChatToolCallScript(name: string, rawInput: unknown): string | null {
+  const input = normalizeToolInput(rawInput)
   const argv = argvCommand(input)
   if (argv) {
     // Joining an argv would turn its arguments into commands, so one that launches nothing known
@@ -71,6 +70,10 @@ export function nativeChatToolCallScript(name: string, input: unknown): string |
   }
   // Only a whole line that is one launch is unwrapped: any other line
   // is analyzed as written, its comments, heredocs and other commands kept as they are.
+  // All supported launchers contain “sh”. Quoting or escapes can split the program name.
+  if (!/^[^ \t]*?(?:sh|['"\\])/iu.test(command)) {
+    return command
+  }
   const words = posixShellWords(command)
   const launched = words ? launchedScript(words) : undefined
   return launched !== undefined ? launched : command

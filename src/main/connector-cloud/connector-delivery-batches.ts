@@ -4,10 +4,11 @@ import {
   CONNECTOR_CLIENT_LIMITS,
   ConnectorDelivery,
   type ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
+import { directCommandWord, isCompactCommand } from '#shared/connectors/direct-command-word'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
   dispatchDelivery,
   refuse,
@@ -24,7 +25,8 @@ const THREADLESS_KINDS = [
   'share_resolved',
   'share_accept',
   'share_declined',
-  'share_send'
+  'share_send',
+  'item_answer'
 ] as const
 const THREADLESS: ReadonlySet<string> = new Set(THREADLESS_KINDS)
 type ThreadDelivery = Exclude<ConnectorDelivery, { kind: (typeof THREADLESS_KINDS)[number] }>
@@ -37,6 +39,11 @@ function isThreadDelivery(delivery: ConnectorDelivery): delivery is ThreadDelive
 /** A start or send and the sends queued right behind it in the same poll: the same person's, run
  *  as one turn. Anything else, and a send that is its own bare mention, goes on its own. */
 export type DeliveryUnit = { raw: unknown } | { batch: [RequestDelivery, ...SendDelivery[]] }
+
+const isDirectCommand = ({ asker, conversation }: RequestDelivery): boolean =>
+  asker !== undefined &&
+  (isCompactCommand(conversation.source, asker.text) ||
+    (asker.place.kind === 'direct_message' && directCommandWord(asker.text) === 'new'))
 
 const askerOf = (delivery: RequestDelivery) => delivery.asker?.userId ?? null
 
@@ -62,12 +69,13 @@ export function connectorDeliveryUnits(
     }
     const key = JSON.stringify([delivery.conversation.source, delivery.conversation.externalId])
     const batch = open.get(key)
-    // A resume or item-ask choice press runs alone: neither joins nor carries a chat turn's sends.
+    // A command, a resume or an item-ask choice press runs alone: neither joins nor carries a chat turn's sends.
     const eligible =
-      ((delivery.kind === 'start' && !parseBotItemAskChoice(delivery.choice)) ||
+      ((delivery.kind === 'start' && !isBotItemAskChoicePostId(delivery.choice)) ||
         (delivery.kind === 'send' &&
           !delivery.resume &&
-          !parseBotItemAskChoice(delivery.choice))) &&
+          !isBotItemAskChoicePostId(delivery.choice))) &&
+      !isDirectCommand(delivery) &&
       !held(delivery)
     if (
       batch &&

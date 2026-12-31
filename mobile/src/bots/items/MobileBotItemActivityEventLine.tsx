@@ -5,13 +5,14 @@ import { ChevronDown } from 'lucide-react-native'
 import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
-} from '../../../../src/shared/bots/bot-item-activity'
-import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
-import type { Bot } from '../../../../src/shared/bot-types'
-import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+} from '#shared/bots/items/bot-item-activity'
+import { botItemActorName } from '#shared/bots/items/bot-item-actor-name'
+import type { Bot } from '#shared/bot-types'
+import { linkedWaitsOnly } from '#shared/automations/item-wait-events'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { fieldName, statusWord, str } from './bot-item-activity-words'
@@ -34,17 +35,16 @@ function FieldChange({ by, field, change }: { by: string; field: string; change:
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        style={styles.inline}
+        style={({ pressed }) => [styles.inline, pressed && pressedStyle]}
       >
         <Text style={styles.line}>
           <Text style={styles.actor}>{by}</Text>{' '}
           {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
         </Text>
-        <ChevronDown
-          size={12}
-          color={colors.textMuted}
-          style={open ? undefined : styles.chevronClosed}
-        />
+        {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
+        <View style={open ? undefined : styles.chevronClosed}>
+          <ChevronDown size={12} color={colors.textMuted} />
+        </View>
       </Pressable>
       {open ? (
         <View style={styles.diff}>
