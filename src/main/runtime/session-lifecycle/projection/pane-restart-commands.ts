@@ -1,6 +1,7 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { localAgentHostPlatform } from '#shared/agent-launch/startup/agent-launch-runtime'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
@@ -54,20 +55,22 @@ export class PaneRestartCommands {
         if (exact && workspace.connectionId) {
           return null
         }
+        const recorded =
+          providerSession &&
+          recordLaunchConfigForStatus(this.host.getSavedRecord(pty), {
+            agentType: session.agent,
+            providerSession
+          })
         return providerSession
           ? this.host.resolveResumeCommand(workspace, {
               ...session,
               providerSession,
               // The pane may hold a later launch than the one that ran this conversation.
               launchConfig:
-                (pty.launchConfig &&
-                  pty.launchEvidence?.kind === 'held' &&
-                  recordLaunchConfigForStatus(this.host.getSavedRecord(pty), {
-                    agentType: session.agent,
-                    providerSession
-                  })) ||
+                (pty.launchConfig && pty.launchEvidence?.kind === 'held' && recorded) ||
                 pty.launchConfig ||
-                undefined
+                // Without its id, a custom agent would resume as plain Claude on another login.
+                (recorded && customAgentIdOfLaunch(recorded) ? recorded : undefined)
             })
           : ((store &&
               resolveRecordedFreshAntigravityRestartCommand(

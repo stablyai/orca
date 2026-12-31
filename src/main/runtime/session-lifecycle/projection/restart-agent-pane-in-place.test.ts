@@ -11,6 +11,7 @@ import {
   partialRuntimeStore,
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
+import { syncCustomCliProcessConfigs } from '../../../../shared/agent-status/process/custom-cli-process-registry'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import {
   committingSpawn,
@@ -36,6 +37,7 @@ const savedTab: TerminalTab = {
 let folder: string
 afterEach(() => {
   vi.useRealTimers()
+  syncCustomCliProcessConfigs([])
   vi.restoreAllMocks()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -259,4 +261,38 @@ it('does not stop a new process registered on the same terminal during checks', 
   )
   expect(stopped).toEqual([])
   expect(result).toEqual({ ok: false, reason: 'not_local' })
+})
+
+it('restarts a custom Claude agent that outlived the app on its own login, never on the default one', async () => {
+  const { runtime, store } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const pty = runtime.parts.records.ptysById.get(RUNNING)!
+  const saved = store.getWorkspaceSession().sleepingAgentSessionsByPaneKey![`${TAB}:${LEAF}`]!
+  const resolve = () =>
+    runtime.parts.launches.paneRestartCommands.resolve(pty, { agent: 'claude', providerSession })
+  expect(pty.launchConfig ?? null).toBeNull()
+
+  const plain = await resolve()
+  expect(plain?.command).toContain('claude')
+  expect(plain?.env?.CLAUDE_CONFIG_DIR).toBeUndefined()
+
+  saved.launchConfig = { agentArgs: '', agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: 'claude-work' } }
+  expect(await resolve()).toBeNull()
+
+  syncCustomCliProcessConfigs([
+    {
+      id: 'claude-work',
+      name: 'Claude work',
+      command: 'claude-work',
+      args: [],
+      env: { CLAUDE_CONFIG_DIR: '/home/user/.claude-work' },
+      hookPreset: 'claude-hooks'
+    }
+  ])
+  const custom = await resolve()
+  expect(custom?.command).toMatch(/^claude-work .*--resume/)
+  expect(custom?.command).toContain('conversation')
+  expect(custom?.env).toMatchObject({
+    CLAUDE_CONFIG_DIR: '/home/user/.claude-work',
+    ORCA_CUSTOM_CLI_AGENT_ID: 'claude-work'
+  })
 })
