@@ -118,6 +118,7 @@ function gitCheckoutFields(git: GitWorktreeInfo): GitWorktreeInfo {
     ...(git.lockReason ? { lockReason: git.lockReason } : {}),
     ...(git.prunable === true ? { prunable: true } : {}),
     ...(git.prunableReason ? { prunableReason: git.prunableReason } : {}),
+    ...(git.checkoutId ? { checkoutId: git.checkoutId } : {}),
     isMainWorktree: git.isMainWorktree,
     ...(git.removalError ? { removalError: git.removalError } : {}),
     ...(git.removing ? { removing: true } : {}),

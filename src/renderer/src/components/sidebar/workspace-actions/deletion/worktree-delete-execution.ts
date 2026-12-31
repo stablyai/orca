@@ -12,7 +12,11 @@ import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-oper
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
-import { isConfirmedWorktree, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
+import {
+  isConfirmedWorktree,
+  type WorktreeDeleteSource,
+  type WorktreeDeleteWithToastOptions
+} from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 import { showLazyPreservedBranchBatchToast } from './preserved-branches/load-preserved-branch-batch-toast'
@@ -27,10 +31,7 @@ function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>)
   }
 }
 
-type WorktreeDeleteTarget = Pick<
-  Worktree,
-  'id' | 'instanceId' | 'displayName' | 'repoId' | 'path' | 'hostId' | 'runtimeOwnerEnvironmentId'
->
+type WorktreeDeleteTarget = WorktreeDeleteSource & Pick<Worktree, 'displayName' | 'repoId' | 'path'>
 
 function getDeleteHost(target: Pick<Worktree, 'hostId'>): string {
   return target.hostId ?? LOCAL_EXECUTION_HOST_ID

@@ -65,19 +65,23 @@ it.each([
     (store: Store) =>
       store
         .getState()
-        .removeWorktree({ id: WORKTREE, executionHostId: HOST }, false, { mode: 'forget-local' })
+        .removeWorktree({ id: WORKTREE, executionHostId: HOST, checkoutId: null }, false, {
+          mode: 'forget-local'
+        })
   ],
   [
     'a worktree with the ones nested in it',
     [WORKTREE, NESTED],
     (store: Store) =>
-      store.getState().removeWorktree({ id: WORKTREE, executionHostId: HOST }, true, {
-        mode: 'forget-local',
-        approvedNestedWorktrees: [
-          { path: '/srv/feature/nested', head: 'a', branch: 'nested' },
-          { path: '/srv/feature', head: 'b', branch: 'feature' }
-        ]
-      })
+      store
+        .getState()
+        .removeWorktree({ id: WORKTREE, executionHostId: HOST, checkoutId: null }, true, {
+          mode: 'forget-local',
+          approvedNestedWorktrees: [
+            { path: '/srv/feature/nested', head: 'a', branch: 'nested' },
+            { path: '/srv/feature', head: 'b', branch: 'feature' }
+          ]
+        })
   ],
   [
     'a folder workspace',

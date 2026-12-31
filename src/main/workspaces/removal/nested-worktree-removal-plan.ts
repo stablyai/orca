@@ -64,7 +64,8 @@ export function assertNestedWorktreeRemovalApproval(
           (item) =>
             areWorktreePathsEqual(item.path, target.path) &&
             item.head === target.head &&
-            item.branch === target.branch
+            item.branch === target.branch &&
+            (!item.checkoutId || !target.checkoutId || item.checkoutId === target.checkoutId)
         )
     )
   ) {

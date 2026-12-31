@@ -137,7 +137,8 @@ async function deleteThroughDesktop(
     removedMeta: undefined,
     localWorktreeGitOptions: {},
     hasLocalWorktreeGitOptions: false,
-    deleteBranch: true
+    deleteBranch: true,
+    assertShown: async () => {}
   })
 }
 

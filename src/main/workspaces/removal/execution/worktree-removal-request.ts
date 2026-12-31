@@ -25,6 +25,8 @@ export type RemoveWorktreeArgs = {
   skipArchive?: boolean
   /** Hash of the shared archive script the user approved; any other content is refused. */
   approvedArchiveHash?: string
+  /** The checkout the person was shown (null: no id, not checked); any other is refused. */
+  shownCheckoutId?: string | null
   /** Explicit failed-archive waiver; skipArchive bypasses execution, and force grants neither permission. */
   allowFailedArchiveHook?: boolean
   snapshotPruneBatchId?: string

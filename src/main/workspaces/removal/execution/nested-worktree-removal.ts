@@ -62,6 +62,7 @@ export async function removeApprovedNestedWorktrees(args: {
       hostId,
       worktreeId,
       approvedNestedWorktrees: undefined,
+      shownCheckoutId: child.checkoutId,
       expectedCheckout: child
     })
   )

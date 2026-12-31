@@ -115,7 +115,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     child: GitWorktreeInfo,
     checkoutGuard?: AcceptedCheckoutGuard
   ) => Promise<RemoveWorktreeResult>
-  removeTarget: () => Promise<RemoveWorktreeResult & { warning?: string }>
+  removeTarget: (reviewed?: GitWorktreeInfo) => Promise<RemoveWorktreeResult & { warning?: string }>
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   if (!args.force) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
@@ -175,7 +175,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     if (parentCheckout) {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, parentCheckout)
     }
-    const result = await args.removeTarget()
+    const result = await args.removeTarget(parentCheckout)
     return { ...result, ...children }
   } catch (error) {
     throw withNestedBranchContext(error, children)
@@ -247,6 +247,7 @@ export class RuntimeNestedWorktreeRemoval {
       removeChild: (worktreeId, child, checkoutGuard) =>
         this.host.removeManagedWorktree(`id:${worktreeId}`, {
           ...removalOptions,
+          shownCheckoutId: child.checkoutId,
           resolvedTarget: {
             ...worktreeRemovalTargetFromKnownCheckout(
               store,
@@ -258,8 +259,12 @@ export class RuntimeNestedWorktreeRemoval {
           },
           waitForBackgroundRemoval: true
         }),
-      removeTarget: () =>
-        this.host.removeManagedWorktree(worktreeSelector, { ...options, resolvedTarget: target })
+      removeTarget: (reviewed) =>
+        this.host.removeManagedWorktree(worktreeSelector, {
+          ...options,
+          shownCheckoutId: reviewed?.checkoutId,
+          resolvedTarget: target
+        })
     })
   }
 }

@@ -15,12 +15,17 @@ export type WorktreeBatchDeleteOptions = {
 type WorktreeCopy = Pick<Worktree, 'instanceId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
 
 /** The host and paired server ride along because `id` alone repeats across them (STA-4343). */
-export type WorktreeDeleteIdentity = Pick<Worktree, 'id'> & WorktreeCopy
+export type WorktreeDeleteIdentity = Pick<Worktree, 'id'> &
+  WorktreeCopy &
+  Pick<WorktreeRemovalTarget, 'checkoutId'>
+
+/** A whole row, or a copy that must name its checkout. */
+export type WorktreeDeleteSource = Worktree | WorktreeDeleteIdentity
 
 export type WorktreeDeleteOptions = {
   forceConfirm?: boolean
   /** The row the user picked; a replacement or another machine's copy is refused. */
-  expectedIdentity?: WorktreeDeleteIdentity
+  expectedIdentity?: WorktreeDeleteSource
   /** Pin deletion to the confirmed host because workspace IDs repeat across hosts. */
   expectedHostId?: ExecutionHostId
 }
@@ -41,8 +46,16 @@ function isSameWorktreeOwner(current: WorktreeCopy, expected: WorktreeCopy): boo
 }
 
 /** Whether a row is still the exact copy a delete was confirmed for. */
-export function isConfirmedWorktree(current: WorktreeCopy, confirmed: WorktreeCopy): boolean {
-  return current.instanceId === confirmed.instanceId && isSameWorktreeOwner(current, confirmed)
+export function isConfirmedWorktree(
+  current: WorktreeDeleteSource,
+  confirmed: WorktreeDeleteSource
+): boolean {
+  return (
+    current.instanceId === confirmed.instanceId &&
+    // A missing id proves nothing, and refusing on it would block the delete for good.
+    (!current.checkoutId || !confirmed.checkoutId || current.checkoutId === confirmed.checkoutId) &&
+    isSameWorktreeOwner(current, confirmed)
+  )
 }
 
 /** For retries, where the row may be gone: false only on proof that another copy took its place. */
@@ -67,11 +80,12 @@ export function isSameWorktreeInstance(
 }
 
 export function toWorktreeDeleteIdentities(
-  worktrees: readonly WorktreeDeleteIdentity[]
+  worktrees: readonly WorktreeDeleteSource[]
 ): WorktreeDeleteIdentity[] {
-  return worktrees.map(({ id, instanceId, hostId, runtimeOwnerEnvironmentId }) => ({
+  return worktrees.map(({ id, instanceId, checkoutId, hostId, runtimeOwnerEnvironmentId }) => ({
     id,
     instanceId,
+    checkoutId: checkoutId ?? null,
     hostId,
     runtimeOwnerEnvironmentId
   }))
@@ -83,7 +97,7 @@ type WorktreeDeleteTargetLookup = (
 ) => Worktree | undefined
 
 export function resolveWorktreeBatchDeleteTargets(
-  requestedWorktrees: readonly string[] | readonly WorktreeDeleteIdentity[],
+  requestedWorktrees: readonly string[] | readonly WorktreeDeleteSource[],
   lookupTarget: WorktreeDeleteTargetLookup,
   options: { includeMainWorktrees?: boolean } = {}
 ): Worktree[] | null {
@@ -124,6 +138,10 @@ export function readWorktreeDeleteIdentities(value: unknown): WorktreeDeleteIden
     if (instanceId !== undefined && typeof instanceId !== 'string') {
       return []
     }
+    const checkoutId = 'checkoutId' in entry ? entry.checkoutId : null
+    if (checkoutId !== null && typeof checkoutId !== 'string') {
+      return []
+    }
     const hostId = normalizeExecutionHostId(
       'hostId' in entry && typeof entry.hostId === 'string' ? entry.hostId : null
     )
@@ -132,6 +150,14 @@ export function readWorktreeDeleteIdentities(value: unknown): WorktreeDeleteIden
     if (runtimeOwnerEnvironmentId !== undefined && typeof runtimeOwnerEnvironmentId !== 'string') {
       return []
     }
-    return [{ id: entry.id, instanceId, ...(hostId ? { hostId } : {}), runtimeOwnerEnvironmentId }]
+    return [
+      {
+        id: entry.id,
+        instanceId,
+        checkoutId,
+        ...(hostId ? { hostId } : {}),
+        runtimeOwnerEnvironmentId
+      }
+    ]
   })
 }

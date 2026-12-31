@@ -2,7 +2,7 @@ import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
-import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import type { WorktreeOnHost } from '#shared/worktree/removal/removal'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '../../../../store/index'
@@ -104,7 +104,7 @@ export function useWorkspaceSpaceManagerPanel() {
   }
 
   const handleDeletedWorktrees = useCallback(
-    (deletedTargets: readonly WorktreeRemovalTarget[]): void => {
+    (deletedTargets: readonly WorktreeOnHost[]): void => {
       if (deletedTargets.length === 0) {
         return
       }
@@ -225,7 +225,11 @@ export function useWorkspaceSpaceManagerPanel() {
       }
       // Why (#11960): explicit force recovery, so it may also waive PTY-stop proof.
       void removeWorktree(
-        { id: worktree.worktreeId, executionHostId: worktree.executionHostId ?? null },
+        {
+          id: worktree.worktreeId,
+          executionHostId: worktree.executionHostId ?? null,
+          checkoutId: storeRow?.checkoutId ?? null
+        },
         true,
         { allowUnverifiedPtyStop: true }
       )

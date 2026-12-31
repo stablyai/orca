@@ -151,6 +151,15 @@ export class ManagedWorktreeRemoval {
         if (!registeredWorktree && !mods.failedWorktreeRemovals.get(removalTarget.id)?.trashPath) {
           await mods.assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
         }
+        if (registeredWorktree) {
+          await mods.assertShownCheckout(
+            repo!.path,
+            registeredWorktree.path,
+            options.shownCheckoutId,
+            localWorktreeGitOptions,
+            () => this.host.changes.notifyWorktrees(repo!.id)
+          )
+        }
         if (
           options.requireMissingCheckout === true &&
           (await mods.readCheckoutRootState(removalTarget.path, localWorktreeGitOptions)).kind !==
