@@ -95,7 +95,6 @@ export function restoreMobileNativeChatPickedSkills(
   // Newer words kept in the box, even the same ones, may be a mode command.
   const leads =
     skillOrigin &&
-    !draft.skillOrigin &&
     draft.text.trimEnd() === led.text.trimEnd() &&
     led.before.trimEnd() !== led.text.trimEnd()
   if (leads) {

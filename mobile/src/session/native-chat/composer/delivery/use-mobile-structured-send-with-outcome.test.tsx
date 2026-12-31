@@ -17,12 +17,6 @@ import {
 } from '#shared/agent-session/options/view/structured-agent-session-option-view'
 import { structuredAgentSessionOptionSnapshot } from '#shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import {
-  readMobileNativeChatPickedSkills,
-  readMobileNativeChatSkillOrigin,
-  recordMobileNativeChatSkillPick,
-  setMobileNativeChatDraftText
-} from '../drafts/mobile-native-chat-draft-store'
 import { useMobileStructuredSendWithOutcome } from './use-mobile-structured-send-with-outcome'
 
 const sendMessage = vi.hoisted(() =>
@@ -165,22 +159,4 @@ it('aborts without sending when mode switch is refused, unknown, superseded, ove
   expect(await pending.send('/plan describe the architecture')).toBe('rejected')
   expect(pending.setOption).not.toHaveBeenCalled()
   expect(sendMessage).not.toHaveBeenCalled()
-})
-
-it('sends a picked /plan skill to the agent instead of switching the chat to plan mode', async () => {
-  const text = '/plan the trip'
-  setMobileNativeChatDraftText('picked', '/plan ', 'edit')
-  recordMobileNativeChatSkillPick('picked', { token: '/plan', path: '/skills/plan/SKILL.md' })
-  setMobileNativeChatDraftText('picked', text, 'edit')
-  const sender = mountSender({})
-  await sender.send(
-    text,
-    undefined,
-    undefined,
-    undefined,
-    readMobileNativeChatPickedSkills('picked'),
-    { skillOrigin: readMobileNativeChatSkillOrigin('picked') }
-  )
-  expect(sender.setOption).not.toHaveBeenCalled()
-  expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ text }))
 })

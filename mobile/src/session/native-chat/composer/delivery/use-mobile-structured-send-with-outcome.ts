@@ -222,7 +222,12 @@ export function useMobileStructuredSendWithOutcome(args: {
           ? parseAgentSessionInteractionCommand(agent ?? '', messageText)
           : null
       const pickedModeSkill =
-        parsedInteraction !== null && intent?.skillOrigin?.toLowerCase() === parsedInteraction.token
+        parsedInteraction !== null &&
+        (intent?.skillOrigin?.toLowerCase() === parsedInteraction.token ||
+          // A rewound message brings back its skill files, not which one led it.
+          pickedSkills?.some(
+            (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
+          ) === true)
       const interactionModePrefix =
         parsedInteraction?.prompt &&
         !pickedModeSkill &&
