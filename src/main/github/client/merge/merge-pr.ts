@@ -19,10 +19,24 @@ import { errorMessage } from '#shared/errors/error-message'
 export const PR_HEAD_MOVED_MERGE_ERROR =
   'This pull request changed since you loaded it. Refresh and review the latest commits before merging.'
 
+// Hosts may write one branch as `main`, `refs/heads/main` or `owner:main`; no branch name holds a colon.
+const shortBranchName = (ref: string): string => ref.replace(/^(?:[^:]*:)?(?:refs\/heads\/)?/, '')
+
+function mergeTargetMovedError(data: PullRequestLookupData, shownBase: string): string | null {
+  const base = data.stack?.baseRefName ?? data.baseRefName
+  if (!base || shortBranchName(base) === shortBranchName(shownBase)) {
+    return null
+  }
+  return data.stack
+    ? `This pull request is part of a stack that merges into ${base}, together with the pull requests below it. Refresh and check it before merging.`
+    : `This pull request now merges into ${base}. Refresh and check it before merging.`
+}
+
 // The merge endpoint lets bypass users merge what `gh pr merge` refuses (blocked, behind, conflicts), so unknown states are out too.
 const REST_MERGEABLE_STATES = new Set(['CLEAN', 'UNSTABLE', 'HAS_HOOKS'])
 
-/** `expectedHeadSha` fences the merge to the head the caller reviewed; GitHub refuses it if the head moved. */
+/** `expectedHeadSha` fences the merge to the head the caller reviewed; GitHub refuses it if the head moved.
+ *  `expectedBaseRefName`: the branch the caller showed as the target; a merge that lands elsewhere is refused. */
 export async function mergePR(
   repoPath: string,
   prNumber: number,
@@ -30,7 +44,8 @@ export async function mergePR(
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
   expectedHeadSha?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  expectedBaseRefName?: string | null
 ): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
@@ -59,6 +74,10 @@ export async function mergePR(
     }
     if (expectedHeadSha && restData.headRefOid && restData.headRefOid !== expectedHeadSha) {
       return { ok: false, error: PR_HEAD_MOVED_MERGE_ERROR }
+    }
+    const targetMoved = expectedBaseRefName && mergeTargetMovedError(restData, expectedBaseRefName)
+    if (targetMoved) {
+      return { ok: false, error: targetMoved }
     }
     if (restData.stack) {
       const mergeMetadata = await detectRepositoryMergeMetadata(

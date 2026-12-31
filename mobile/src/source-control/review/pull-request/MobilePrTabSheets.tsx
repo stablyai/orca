@@ -177,7 +177,7 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
       }
       tab.closeSheetIf(request)
     }
-    if (await tab.actions.merge(method, reviewedHeadSha, onDone)) {
+    if (await tab.actions.merge(method, reviewedHeadSha, onDone, base)) {
       tab.closeSheetIf(request)
     } else {
       setMerging(null)
