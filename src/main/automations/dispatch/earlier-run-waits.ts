@@ -1,7 +1,6 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { botHome } from '#shared/bots/chats/bot-home-of'
-import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads-types'
 import { queuePauseHolding } from '../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -13,6 +12,8 @@ import { resolveLineageRunningSession } from '../../runtime/orchestration/addres
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { resolveChatAutomationRun } from '../observation/automation-chat-run-observation'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
+
+type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
 /** The turn a chat stopped at for a usage limit Orca will continue: the cut the 10 second pass reads
  *  (also behind an account that signed out), judged as the run's own follower judges it. */
@@ -32,7 +33,8 @@ export async function runWaitsAtLimit(run: Pick<AutomationRun, 'chatSessionId'>)
 }
 
 /** Whether a shared chat's limit wait is one of these runs' own, back through its continues. */
-async function chatWaitsForRun(chat: string, reads: JournalSqlReads, open: AutomationRun[]) {
+async function chatWaitsForRun(host: ChatHost, chat: string, open: AutomationRun[]) {
+  const reads = await host.journalReads(chat)
   let turn = open.length ? await turnWaitingAtLimit(chat) : null
   for (let hop = 0; turn && hop <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT; hop++) {
     const { opener, messages } = await reads.turnAttribution(turn, Number.MAX_SAFE_INTEGER)
@@ -61,11 +63,10 @@ export async function earlierRunWaitsInChat(
     const runs = store.listAutomationRuns(id).filter((run) => run.trigger === 'scheduled')
     const open = runs.filter((run) => run.status === 'dispatched' && run.chatSessionId !== null)
     if (bot?.runsIn !== 'chat') {
-      const chats = open.map((run) => run.chatSessionId!)
-      const limited = await readUsageLimitCandidateSessions(host.deps.journalDatabase, chats)
-      // At most ten chats that ever hit a limit, newest first.
-      for (const run of open.filter((_, i) => limited?.includes(chats[i]!) ?? true).slice(0, 10)) {
-        if (await runWaitsAtLimit(run).catch(() => false)) {
+      const chats = [...new Set(open.map((run) => run.chatSessionId!))]
+      const limited = readUsageLimitCandidateSessions(host.deps.journalDatabase, chats)
+      for (const chat of (await limited.catch(() => null)) ?? chats) {
+        if (await turnWaitingAtLimit(chat).catch(() => null)) {
           return true
         }
       }
@@ -81,7 +82,8 @@ export async function earlierRunWaitsInChat(
     }
     const { sessionId } = goesTo
     const openHere = open.filter((run) => run.chatSessionId === sessionId)
-    if (await chatWaitsForRun(sessionId, await host.journalReads(sessionId), openHere)) {
+    // A failed limit read must not skip the waiting-card check below.
+    if (await chatWaitsForRun(host, sessionId, openHere).catch(() => false)) {
       return true
     }
     const last = runs.find((run) => run.chatSessionId === sessionId)
@@ -99,6 +101,13 @@ export async function earlierRunWaitsInChat(
     const turnId = resolveChatAutomationRun(rows, sentAs, '').turnItem?.itemId
     if (!turnId) {
       return false
+    }
+    // A prompt that joined another message's turn as its start is not among that turn's messages.
+    if (
+      last.status === 'dispatched' &&
+      (await host.usageLimitContinue.disposition(sessionId, turnId)) === 'pending'
+    ) {
+      return true
     }
     const limit = await host.readUsageLimitContinue(sessionId)
     return Boolean(

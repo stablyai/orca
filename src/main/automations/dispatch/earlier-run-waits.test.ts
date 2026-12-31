@@ -1,16 +1,23 @@
 import { expect, it, vi } from 'vitest'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { appendRunningTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { foldAutomationEvent } from '../../persistence/scheduling-automations/automation-run-occurrence-folding'
 import { runForEvent, type AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { earlierRunWaitsInChat } from './earlier-run-waits'
+import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 import {
   HOUR,
@@ -311,6 +318,99 @@ it('skips slots and keeps events apart while a signed-out account hides the wait
     expect(await slotSkipped([run])).toBe(false)
     expect(await slotSkipped([run], 'chat')).toBe(false)
     expect((await eventRuns().offer('ev-3'))?.id).toBe('run-ev-1')
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+    vi.useRealTimers()
+  }
+})
+
+it("skips a shared chat's slot behind a waiting card when its limit cannot be read", async () => {
+  const run = makeAutomationRun({ chatSessionId: SESSION })
+  const t = await setup(0)
+  try {
+    setStructuredAgentSessionHost(t.host)
+    const { journal } = await t.host.conversation(SESSION)
+    await journal.queuedMessages.insert({
+      messageId: automationRunOperationId(run, 'run-message'),
+      body: { ...hostTestMessage('Check status'), origin: 'automation-run' },
+      unattended: true,
+      deliveryMode: 'queue'
+    })
+    vi.spyOn(t.host, 'journalReads').mockResolvedValue({
+      ...journal.reads,
+      usageLimitSweepCut: async () => {
+        throw new Error('busy')
+      }
+    })
+    expect(await slotSkipped([run], 'chat')).toBe(true)
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+  }
+})
+
+it('finds the waiting run behind any number of newer open ones', async () => {
+  const waiting = makeAutomationRun({ chatSessionId: SESSION })
+  const t = await setup(0, undefined, { asRun: waiting })
+  try {
+    setStructuredAgentSessionHost(t.host)
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    const newer = Array.from({ length: 24 }, (_, i) =>
+      makeAutomationRun({ id: `newer-${i}`, chatSessionId: `chat-${i % 12}` })
+    )
+    const asked = vi.spyOn(t.host, 'journalReads')
+    expect(await slotSkipped([...newer, waiting])).toBe(true)
+    const chats = asked.mock.calls.map(([chat]) => chat)
+    expect(new Set(chats).size).toBe(chats.length)
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+  }
+})
+
+it("skips the chat's slot when the run's prompt started into a person's turn that then hit a limit", async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  let asleep = false
+  const run = makeAutomationRun({ chatSessionId: SESSION })
+  const t = await setup(0, undefined, { asRun: run, asleep: () => asleep })
+  try {
+    setStructuredAgentSessionHost(t.host)
+    const { journal } = await t.host.conversation(SESSION)
+    const fence = t.fence()
+    await journal.write({
+      kind: 'submission',
+      input: {
+        clientMessageId: 'person',
+        body: hostTestMessage('hi'),
+        fence,
+        origin: 'client',
+        handoverRecorded: true,
+        payloadFingerprint: 'person'
+      }
+    })
+    await t.rig.settleAccepted('person', 'p')
+    const userItemId = agentJournalSubmissionKey('person')
+    await appendRunningTurn(journal, { fence, name: 'p', at: NOW + 400, userItemId })
+    const turn = { provider: 'orca' as const, clientMessageId: 'p' }
+    await journal.write({
+      kind: 'dispatch',
+      input: {
+        clientMessageId: t.id,
+        fence,
+        state: 'accepted',
+        providerIdentity: null,
+        answeredInTurn: { turn, via: 'start' }
+      }
+    })
+    await t.turn('person', 'p', 'limit', NOW + 500)
+    asleep = true
+    t.clock(NOW + 3 * HOUR)
+    vi.setSystemTime(NOW + 3 * HOUR)
+    expect(await t.host.usageLimitContinue.disposition(SESSION, agentJournalItemKey(turn))).toBe(
+      'pending'
+    )
+    expect(await slotSkipped([run], 'chat')).toBe(true)
   } finally {
     setStructuredAgentSessionHost(null)
     await t.rig.dispose()
