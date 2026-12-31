@@ -250,7 +250,7 @@ function getDefaultPreviewServer(): ReturnType<typeof createHtmlPreviewServer> {
   }
   if (!quitCleanupRegistered && typeof app?.once === 'function') {
     quitCleanupRegistered = true
-    app.once('before-quit', () => {
+    app.once('will-quit', () => {
       void defaultServer?.dispose()
     })
   }
