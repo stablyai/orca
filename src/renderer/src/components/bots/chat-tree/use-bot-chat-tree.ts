@@ -83,7 +83,7 @@ export type BotChatTree = BotChatTreeRead & {
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
   state: BotHostReadState
-  /** The chats are the last good read after a refresh failed. */
+  /** The chats are the last good read after a refresh failed, or only what the host knows without its saved ones. */
   refreshFailed: boolean
   /** A read landed since this surface opened: the chats aren't only the kept ones. */
   landed: boolean
@@ -209,7 +209,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     loadMore,
     state,
-    refreshFailed,
+    refreshFailed: refreshFailed || read?.chatsUnread === true,
     landed,
     changes,
     retry

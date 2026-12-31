@@ -123,7 +123,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   // A workspace, its project or the launch itself can pin the Claude or Codex account.
   ctx.codexSelectionTarget = withLaunchAccountPin(target.codexSelectionTarget, args)
   ctx.spawnTiming.mark('preflight')
-  const namesClaudeFolder = customCliNamesClaudeFolder(args.env)
+  const namesClaudeFolder = customCliNamesClaudeFolder(args.env, ctx.codexSelectionTarget)
   if (!namesClaudeFolder) {
     args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
   }

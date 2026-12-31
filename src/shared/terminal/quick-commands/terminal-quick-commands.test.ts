@@ -180,6 +180,32 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['case $x in', 'start)', 'a', ';;', 'end)', 'b', ';;', 'esac', 'ls'],
     'case $x in start) a; ;; end) b; ;; esac; ls'
   ],
+  // Why: bash rejects a semicolon after an opening backtick, then runs the later lines with an empty value.
+  [
+    'backticks that open, close or are text at a line end',
+    'linux',
+    ['x=`', 'a', 'b`', 'echo "`', 'c', '`"', 'echo \\`', "echo '`'", 'y=`d`', 'ls'],
+    'x=` a; b`; echo "` c; `"; echo \\`; echo \'`\'; y=`d`; ls'
+  ],
+  [
+    '`in` on the line after `for` or `case`',
+    'linux',
+    [
+      'for f',
+      'in a b',
+      'do',
+      'case $f',
+      'in',
+      'a)',
+      'c',
+      ';;',
+      'esac',
+      'done',
+      'echo for x',
+      'in y'
+    ],
+    'for f in a b; do case $f in a) c; ;; esac; done; echo for x; in y'
+  ],
   [
     'case block as a condition in an array element',
     'linux',
@@ -471,6 +497,25 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'echo a; echo "say \\"hi # there\\""; x=`date # now`; echo \'it\\\'s # literal\'; echo done'
   ],
   [
+    'cmd.exe caret line continuations, but not an escaped or quoted caret at a line end',
+    'cmd',
+    [
+      'docker run -d ^',
+      '  -p 8080:80 ^',
+      '\tnginx',
+      'echo a^',
+      'b',
+      'echo ^^',
+      'echo "a ^',
+      'echo ^"c ^',
+      'd^"',
+      '# note ^',
+      'echo kept ^',
+      '# tail'
+    ],
+    'docker run -d  -p 8080:80  nginx; echo ab; echo ^^; echo "a ^; echo ^"c d^"; echo kept ^'
+  ],
+  [
     'cmd.exe on Windows keeps trailing `#` text intact',
     'cmd',
     ['echo a # b', 'dir'],
@@ -539,7 +584,7 @@ it('strips a trailing `#` comment only when the shell supports `#` comments', ()
   expect(run('linux')).toBe('echo a; dir')
 })
 
-it('keeps text that PowerShell and WSL read differently when a paired host reports only its default shell', () => {
+it('keeps text that the Windows shell and WSL read differently when a paired host reports only its default shell', () => {
   const run = (shellFamily: AgentStartupShell, lines: string[]) =>
     flattenTerminalQuickCommandForReportedShell(
       { id: 'id', label: 'Label', command: lines.join('\n'), appendEnter: true },
@@ -552,6 +597,9 @@ it('keeps text that PowerShell and WSL read differently when a paired host repor
   )
   expect(run('posix', ['cd "C:\\src\\"', 'git commit -m "fix # 3"', 'git push'])).toBe(
     'cd "C:\\src\\"; git commit -m "fix # 3"; git push'
+  )
+  expect(run('cmd', ['git reset --soft HEAD^', 'git status'])).toBe(
+    'git reset --soft HEAD^; git status'
   )
 })
 
