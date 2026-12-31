@@ -151,6 +151,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     freeTextTokens.push(raw)
   }
 
+  const hasAlternative = freeTextTokens.some((token) => token === 'OR' || token === 'NOT')
   if (query.draft) {
     query.scope = 'pr'
   } else if (
@@ -158,10 +159,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     query.reviewRequested !== null ||
     query.reviewedBy !== null ||
     // An explicit issue scope, or an alternative or negation that can match issues, still owns the search.
-    (sawPrOnlyFilter &&
-      !sawIssueScope &&
-      !freeTextTokens.includes('OR') &&
-      !freeTextTokens.includes('NOT'))
+    (sawPrOnlyFilter && !sawIssueScope && !hasAlternative)
   ) {
     query.scope = 'pr'
   } else if (
@@ -169,8 +167,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     query.scope === 'all' &&
     !sawIssueScope &&
     !sawPRScope &&
-    !freeTextTokens.includes('OR') &&
-    !freeTextTokens.includes('NOT')
+    !hasAlternative
   ) {
     query.scope = 'issue'
   }
