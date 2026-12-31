@@ -170,7 +170,8 @@ describe('annotation delivery recovery', () => {
           delivery.result.current.record(text, imagePaths, recovery),
         optimisticSendOutcome: {
           reject: (id) => delivery.result.current.reject(id),
-          holdUnconfirmed: (id) => delivery.result.current.holdUnconfirmed(id),
+          holdUnconfirmed: (id, showNotice) =>
+            delivery.result.current.holdUnconfirmed(id, showNotice),
           holdUnanswered: (id) => delivery.result.current.holdUnanswered(id),
           returnToComposer: (id) => delivery.result.current.returnToComposer(id)
         },
