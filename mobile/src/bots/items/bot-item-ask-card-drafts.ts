@@ -93,12 +93,9 @@ function saveCard(itemKey: string, card: string): void {
 }
 
 /** Reads the item's card as an earlier run of the app left it; changes once it is there to draw. */
-export function useSavedBotItemAskCard(itemKey: string | null): number {
+export function useSavedBotItemAskCard(itemKey: string): number {
   const [restored, setRestored] = useState(0)
   useEffect(() => {
-    if (itemKey === null) {
-      return undefined
-    }
     onPage.add(itemKey)
     void loadDurableDraftFields(cardRow(itemKey)).then(() => {
       const { card } = readDurableDraftFields(cardRow(itemKey))

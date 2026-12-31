@@ -235,7 +235,7 @@ export function useMobileBotItemAskSlot({
       setMobileComposerFocused(commentScope, false)
     }
   }, [askShown, commentScope])
-  const restored = useSavedBotItemAskCard(ask && itemKey)
+  const restored = useSavedBotItemAskCard(itemKey)
   const hostItem = host?.item ?? null
   const hostEvents = host?.events ?? null
   const wordsLeft = useEffectEvent(onWordsLeft)
@@ -246,8 +246,10 @@ export function useMobileBotItemAskSlot({
       hostItem && hostEvents && retireBotItemAskCardDraft(itemKey, hostItem, hostEvents, ask)
     if (left) {
       wordsLeft(left)
+      // A card saved by an earlier run comes in after the newer question is up.
+      setFolded(key)
     }
-  }, [itemKey, hostItem, hostEvents, ask, restored])
+  }, [itemKey, hostItem, hostEvents, ask, key, restored])
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
