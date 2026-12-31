@@ -18,7 +18,8 @@ import {
   getRepoDisplayLabelsByPath
 } from '#shared/repository/appearance/repo-display-labels'
 import { hostRepoCatalogQuery, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
-import { defineHostQuery, useHostQuery } from '../query/host-query'
+import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../query/host-query'
+import { setScreenReadAhead } from '../query/screen-read-ahead'
 import { hostQueryKey } from '../query/host-query-key'
 import { refetchHostQueryAfterInFlight } from '../query/host-event-router'
 import { preflightDetectAgentsRead } from '../session/agent-launch/mobile-agent-detection-operations'
@@ -44,6 +45,16 @@ const mcpServersQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, PhoneMcpServe
   refetchOnWindowFocus: true,
   signal: { events: ['mcpServersChanged'] }
 })
+
+setScreenReadAhead('mcp', (queryClient, host) =>
+  prefetchHostQuery(
+    queryClient,
+    mcpServersQuery,
+    host,
+    { exec: LOCAL_EXECUTION_HOST_ID },
+    NO_HOST_LIST_INPUT
+  )
+)
 
 // Null: the host can't list them yet (a later Orca adds it), so the section stays hidden.
 const discoveredQuery = defineHostQuery({
