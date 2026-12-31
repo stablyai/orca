@@ -7328,6 +7328,10 @@
               "expired": {
                 "label": "登入已過期",
                 "message": "請在執行 Orca 的電腦上的終端機中執行 cursor-agent login，然後重新整理用量。"
+              },
+              "permission": {
+                "label": "尚未讀取",
+                "message": "請在 Mac 上的 Orca 中重新整理 Cursor 用量以讀取。macOS 可能會詢問是否允許存取 Cursor 的鑰匙圈項目。選擇「永遠允許」後只會詢問一次。"
               }
             },
             "usage": {

@@ -7574,6 +7574,10 @@
               "expired": {
                 "label": "Login expirado",
                 "message": "Execute cursor-agent login em um terminal no computador que executa o Orca e tente consultar o uso novamente."
+              },
+              "permission": {
+                "label": "Ainda não lido",
+                "message": "Atualize o uso do Cursor no Orca no Mac para lê-lo. O macOS pode perguntar sobre o item do Cursor nas Chaves. Escolha Sempre Permitir para que ele pergunte só uma vez."
               }
             },
             "usage": {

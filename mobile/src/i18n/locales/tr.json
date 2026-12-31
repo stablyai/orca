@@ -7332,6 +7332,10 @@
               "expired": {
                 "label": "Oturumun süresi doldu",
                 "message": "Orca'nın çalıştığı bilgisayarda bir terminalde cursor-agent login komutunu çalıştırın, ardından kullanım bilgilerini yeniden yüklemeyi deneyin."
+              },
+              "permission": {
+                "label": "Henüz okunmadı",
+                "message": "Okumak için Mac’teki Orca’da Cursor kullanımını yenileyin. macOS, Cursor’ın Anahtar Zinciri girdisi için izin isteyebilir. Yalnızca bir kez sorulması için Her Zaman İzin Ver’i seçin."
               }
             },
             "copilot": {

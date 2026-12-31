@@ -10118,6 +10118,10 @@
               "expired": {
                 "label": "Sign-in expired",
                 "message": "Run cursor-agent login in a terminal on the computer running Orca, then retry usage."
+              },
+              "permission": {
+                "label": "Not read yet",
+                "message": "Refresh Cursor usage in Orca on the Mac to read it. macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
               }
             },
             "copilot": {

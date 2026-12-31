@@ -65,7 +65,8 @@ export class CursorUsage {
     })
 
     const authReadResult = await readCursorAuthSession({
-      retryLinuxKeyringError: options?.force === true
+      retryLinuxKeyringError: options?.force === true,
+      asked: options?.force === true
     })
     if (cancelled()) {
       return

@@ -8286,7 +8286,11 @@
                 "label": "Sign-in expired",
                 "message": "Run cursor-agent login in a terminal on the computer running Orca, then retry usage."
               },
-              "plan": "Plan"
+              "plan": "Plan",
+              "permission": {
+                "label": "Not read yet",
+                "message": "Refresh Cursor usage in Orca on the Mac to read it. macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
+              }
             },
             "claude": {
               "waiting": {
@@ -8360,7 +8364,8 @@
             "refreshing": "Refreshing…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API key · est.",
-            "apiSpendToday": "today {{value}}"
+            "apiSpendToday": "today {{value}}",
+            "clickToRead": "Click to read usage"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -16180,7 +16185,9 @@
           "resets": "Resets {{when}}",
           "usageLabel": "Usage",
           "noAllowance": "Cursor reported no usage allowance for this account.",
-          "staleUsage": "Last known usage — the latest refresh failed: {{reason}}"
+          "staleUsage": "Last known usage — the latest refresh failed: {{reason}}",
+          "permissionNeeded": "Click Refresh usage to read your Cursor usage",
+          "permissionNeededHelp": "macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
         },
         "UnsealedCredentialNotice": {
           "body": "{{credential}} is stored unencrypted — this system has no OS keyring Orca can use. Anyone who can read your disk or a backup of it can read the credential. Install and unlock gnome-keyring or kwallet, then save it again to seal it."
