@@ -59,12 +59,10 @@ function SourceControlActiveWorkspacePanel(): React.JSX.Element {
   }
 
   const panel = <SourceControlSingleRepoPanel />
-  if (!activeRepo || !activeWorktree?.path) {
+  if (!activeRepo || !activeWorktree?.taskFolderRoot || !activeWorktree.path) {
     return panel
   }
-  const members = activeWorktree.taskFolderRoot
-    ? activeWorktree.taskFolderMembers?.filter((member) => member.kind === 'git')
-    : undefined
+  const members = activeWorktree.taskFolderMembers?.filter((member) => member.kind === 'git')
   const anchorPath = isFolderRepo(activeRepo) ? null : activeWorktree.path
   if (!members?.length || (anchorPath && members.length === 1)) {
     return panel
