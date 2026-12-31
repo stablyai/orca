@@ -25,6 +25,7 @@ import {
   nativeChatLooksLikeCommand,
   nativeChatTidyCommand
 } from '#shared/native-chat/tools/native-chat-tidy-command'
+import { mobileNativeChatStepExitCode } from '../tool-results/mobile-native-chat-step-words'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
 export function MobileNativeChatBackgroundTaskRun({
@@ -46,8 +47,11 @@ export function MobileNativeChatBackgroundTaskRun({
   const command = nativeChatLooksLikeCommand(row.label)
   const label = command ? nativeChatTidyCommand(row.label) : row.label
   const fullCommand = command && row.label.trim() !== label.trim() ? row.label : null
+  const badExit = working ? undefined : mobileNativeChatStepExitCode(row.exitCode)
   // Only a failure says more than its line inline; any outcome, output, or path opens in its sheet.
-  const failure = failed ? (row.commandOutputLastLine ?? row.sentence) : null
+  // A sentence that only says how the command exited would repeat the exit code beside the name.
+  const failure =
+    failed && badExit === undefined ? (row.commandOutputLastLine ?? row.sentence) : null
   const hasDetail =
     row.sentence !== null ||
     row.commandOutput !== null ||
@@ -94,10 +98,14 @@ export function MobileNativeChatBackgroundTaskRun({
         <View style={styles.trailing}>
           <Text
             selectable={!opens && INLINE_TEXT_SELECTION}
-            style={[styles.status, meta, failed && styles.failed]}
+            style={[styles.status, meta, (failed || badExit !== undefined) && styles.failed]}
             numberOfLines={1}
           >
-            {failed ? t('chat.eventRow.failedValue', 'failed') : row.status}
+            {badExit !== undefined
+              ? t('chat.toolSheet.exitCode', 'exit {{value0}}', { value0: badExit })
+              : failed
+                ? t('chat.eventRow.failedValue', 'failed')
+                : row.status}
           </Text>
           {opens ? (
             <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
