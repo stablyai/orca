@@ -24,8 +24,8 @@ export class FakeApp {
   tokenAnswer: ((params: URLSearchParams) => Promise<[number, unknown]>) | null = null
   issued = 0
   rotate = true
-  /** How `/register` treats a requested scope: kept, dropped from the answer, or refused. */
-  registrationScope: 'keep' | 'ignore' | 'refuse' = 'keep'
+  /** How `/register` treats a requested scope: kept, dropped from the answer, refused, or required. */
+  registrationScope: 'keep' | 'ignore' | 'refuse' | 'require' = 'keep'
   /** The scope `/register` answers with for a client that names none. */
   defaultScope = ''
   /** Tokens revoked so far; each ends its own grant only (RFC 7009). */
@@ -127,6 +127,11 @@ export class FakeApp {
         json(400, { error: 'invalid_client_metadata' })
         return
       }
+      if (!scope && this.registrationScope === 'require') {
+        json(400, { error: 'invalid_client_metadata' })
+        return
+      }
+      const keepsScope = this.registrationScope === 'keep' || this.registrationScope === 'require'
       if (this.rejectUnknownGrants) {
         const offered = Array.isArray(this.metadata.grant_types_supported)
           ? this.metadata.grant_types_supported
@@ -137,10 +142,10 @@ export class FakeApp {
           return
         }
       }
-      this.registeredScope = (this.registrationScope === 'keep' && scope) || this.defaultScope
+      this.registeredScope = (keepsScope && scope) || this.defaultScope
       json(201, {
         ...rest,
-        ...(this.registrationScope === 'keep' && scope ? { scope } : {}),
+        ...(keepsScope && scope ? { scope } : {}),
         ...(!scope && this.defaultScope ? { scope: this.defaultScope } : {}),
         client_id: 'orca-client'
       })
