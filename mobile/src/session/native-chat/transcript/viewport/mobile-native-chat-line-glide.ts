@@ -7,6 +7,8 @@ import { readReduceMotion } from '../../../../platform/accessibility/use-reduced
 
 const GLIDE = { duration: CONTENT_RESIZE_MS, easing: cubicBezierCss(SHEET_CURVE) }
 export const MOBILE_NATIVE_CHAT_LIVE_LINE_ID = 'native-chat-live-line'
+/** Further behind than this, two lines or so, is a chat catching up: the line would lie across its words. */
+const FURTHEST_BEHIND = 64
 
 type LinePlace = {
   line: Element
@@ -75,6 +77,9 @@ export function createMobileNativeChatLineGlide(onRowsResize: () => void) {
       const done = glide?.motion.effect?.getComputedTiming().progress ?? 1
       const from = (glide?.from ?? 0) * (1 - done) - moved
       stop()
+      if (Math.abs(from) > FURTHEST_BEHIND) {
+        return
+      }
       const backgroundColor = canvas()
       const frames = [from, 0].map((y) => ({ transform: `translateY(${y}px)`, backgroundColor }))
       glide = { from, motion: line.animate(frames, GLIDE) }
