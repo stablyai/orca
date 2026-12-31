@@ -68,10 +68,13 @@ export class TelegramBridge {
   // A wake during a drain: that drain reads again once it finishes, so a reply filled after its read
   // is not left owed.
   private readonly drainAgain = new Set<string>()
-  /** Replies whose words a file is to carry, by delivery id, and the running upload of one, by
-   *  conversation. Memory only: after a quit the outbox posts the words. */
-  private readonly captions = new Set<string>()
-  private readonly captioned = new Map<string, Promise<unknown>>()
+  /** Files that carry words, oldest first: what their conversation says from `since` on waits until
+   *  `done`. Memory only: after a quit the outbox posts the words. */
+  private readonly captioned = new Set<{
+    externalId: string
+    since: number
+    done: Promise<unknown>
+  }>()
   private readonly progress = new TelegramAnswerProgress()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly sweeping = new Map<string, object>()
@@ -282,26 +285,21 @@ export class TelegramBridge {
   ) => {
     const drain = () =>
       this.drainReplies(parseTelegramConversationExternalId(externalId)?.telegramBotId)
+    const earlier = [...this.captioned].findLast((file) => file.externalId === externalId)?.done
     if (!words) {
-      await this.captioned.get(externalId)
+      await earlier
       return sendTelegramFiles(this.deps, drain, externalId, files)
     }
-    this.captions.add(words.id)
+    const { promise: done, resolve } = Promise.withResolvers<void>()
+    const file = { externalId, since: Date.now(), done }
+    this.captioned.add(file)
     try {
       await words.save()
-      // What was queued before these words goes first; what comes later waits for the upload.
-      do {
-        await this.captioned.get(externalId)
-        await drain()
-      } while (this.captioned.has(externalId))
-      const upload = sendTelegramFiles(this.deps, async () => undefined, externalId, files, words)
-      this.captioned.set(
-        externalId,
-        upload.catch(() => undefined)
-      )
-      return await upload.finally(() => this.captioned.delete(externalId))
+      await earlier
+      return await sendTelegramFiles(this.deps, drain, externalId, files, words)
     } finally {
-      this.captions.delete(words.id)
+      this.captioned.delete(file)
+      resolve()
       void drain()
     }
   }
@@ -343,8 +341,8 @@ export class TelegramBridge {
         finishSlot: (extId, ids) => finishTelegramTurns(this.turnUi, extId, ids),
         clearAckReactions: (deliveryIds) => this.ackReactions.clear(id, deliveryIds),
         progress: this.progress,
-        isHeld: (externalId, deliveryId) =>
-          this.captioned.has(externalId) || this.captions.has(deliveryId),
+        isHeld: (externalId, saidAt) =>
+          [...this.captioned].some((f) => f.externalId === externalId && f.since <= saidAt),
         onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
         now: () => this.now()
       })

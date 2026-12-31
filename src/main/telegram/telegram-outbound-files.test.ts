@@ -190,25 +190,27 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
           description: 'Forbidden',
           drop
         })
+        // Said right after the words are saved, under an id that sorts before theirs.
+        journal.enqueueFilled = async (row) => {
+          enqueueFilledJournalConnectorReply(db, row)
+          return enqueueFilledJournalConnectorReply(db, {
+            ...row,
+            deliveryId: 'report:000000000later',
+            prose: 'later',
+            filledAt: row.filledAt + 1
+          })
+        }
         const sendDocument = TelegramBotApiClient.prototype.sendDocument
         const upload = vi
           .spyOn(TelegramBotApiClient.prototype, 'sendDocument')
           .mockImplementation(async function (this: TelegramBotApiClient, params) {
-            enqueueFilledJournalConnectorReply(db, {
-              account: `telegram:${TG_BOT_ID}`,
-              deliveryId: 'report:zzzzzzzzz-later',
-              conversation: { source: 'telegram', externalId },
-              sessionId: SESSION_ID,
-              prose: 'later',
-              filledAt: 1_800_000_000_000
-            })
             await bridge.drainReplies()
             owed = await journal.readOwed(`telegram:${TG_BOT_ID}`, null, 5)
             return sendDocument.call(this, params)
           })
         const reply = await makeRpc(externalId)({ text, files: [file()] })
         upload.mockRestore()
-        expect(owed).toMatchObject([{ fill: { prose: text } }, { fill: { prose: 'later' } }])
+        expect(owed).toMatchObject([{ fill: { prose: 'later' } }, { fill: { prose: text } }])
         expect(reply).toMatchObject({ error: { message: expect.stringContaining(said) } })
         await bridge.drainReplies()
         expect(sends()).toEqual([
