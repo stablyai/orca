@@ -35,6 +35,7 @@ export function NativeChatApprovalOption({
   return (
     <button
       type="button"
+      data-answers-request
       data-native-chat-prompt-card-focus-target={primary || undefined}
       aria-describedby={primary ? describedBy : undefined}
       disabled={disabled}

@@ -23,12 +23,15 @@ import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-
 export function NativeChatApprovalReplyFooter({
   answersRef,
   words,
+  onEnter,
   wrapOptions,
   leading,
   children
 }: {
   answersRef: React.RefObject<HTMLDivElement | null>
   words: NativeChatApprovalDeclineWords
+  /** Enter with words typed. */
+  onEnter: (event: React.KeyboardEvent) => void
   wrapOptions: boolean
   /** Sits at the start of the answers' row. */
   leading?: React.ReactNode
@@ -79,7 +82,7 @@ export function NativeChatApprovalReplyFooter({
           if (enter === 'send' || enter === 'alternate') {
             event.preventDefault()
             if (!event.repeat && typed) {
-              words.onSend()
+              onEnter(event)
             }
             return
           }

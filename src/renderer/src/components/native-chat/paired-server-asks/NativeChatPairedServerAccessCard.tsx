@@ -97,6 +97,7 @@ export function NativeChatPairedServerAccessCard({
                       {choices.map(({ decision, label }) => (
                         <Button
                           key={decision}
+                          data-answers-request
                           variant={decision === 'once' ? 'default' : 'quiet-fill'}
                           size="toolbar"
                           disabled={submitting !== undefined}

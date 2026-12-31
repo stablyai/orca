@@ -73,6 +73,7 @@ export function NativeChatApprovalHeader({
       {onCancel ? (
         <button
           type="button"
+          data-answers-request
           onClick={onCancel}
           aria-label={t('components.native-chat.approval.cancel', 'Cancel')}
           className={cn(

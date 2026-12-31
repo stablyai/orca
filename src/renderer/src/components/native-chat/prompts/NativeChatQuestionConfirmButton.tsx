@@ -22,6 +22,7 @@ export function NativeChatQuestionConfirmButton({
   return (
     <Button
       type="button"
+      data-answers-request
       variant={tone === 'primary' ? 'default' : tone === 'outline' ? 'outline' : 'ghost-muted'}
       size="sm"
       disabled={disabled}

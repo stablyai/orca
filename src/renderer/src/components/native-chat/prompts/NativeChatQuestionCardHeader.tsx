@@ -62,6 +62,7 @@ export function NativeChatQuestionCardHeader({
         {onCancel ? (
           <Button
             type="button"
+            data-answers-request
             variant="ghost"
             size="icon-xs"
             onClick={onCancel}

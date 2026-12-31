@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import { autoUpdate } from '@floating-ui/dom'
 
-/** As long as a slow double click takes. The phone's cards have the same rule. */
+/** As long as a slow double click takes. */
 const READ_BEFORE_PRESS_MS = 500
 
 /** A new line or a scrollbar shifts a card a little without another request's answers taking its place. */
@@ -13,7 +13,8 @@ type Press = Pick<UIEvent, 'timeStamp' | 'detail'>
  *  read. Another request's press can otherwise land on them. Callers key the card by request. */
 export function useReadBeforePress(
   answersRef: RefObject<HTMLElement | null>
-): (press: Press) => boolean {
+): (press: Press, cardOnly?: boolean) => boolean {
+  const drawnAt = useRef(0)
   const place = useRef({ left: 0, bottom: 0, since: 0 })
   // A stalled window takes presses on a card it has not drawn yet, while the person still sees the last one.
   const isDrawn = useRef(false)
@@ -32,6 +33,9 @@ export function useReadBeforePress(
     },
     [answersRef]
   )
+  useLayoutEffect(() => {
+    drawnAt.current = performance.now()
+  }, [])
   const wasReadAt = useCallback(
     (time: number) => isDrawn.current && time - place.current.since >= READ_BEFORE_PRESS_MS,
     []
@@ -100,7 +104,8 @@ export function useReadBeforePress(
       catchUp()
       if (
         event.key === ' ' &&
-        event.target instanceof HTMLButtonElement &&
+        event.target instanceof Element &&
+        event.target.closest('[data-answers-request], [data-native-chat-question-option]') &&
         !wasReadAt(event.timeStamp)
       ) {
         event.preventDefault()
@@ -121,11 +126,12 @@ export function useReadBeforePress(
     }
   }, [answersRef, notePlace, wasReadAt])
   return useCallback(
-    (press) => {
+    (press, cardOnly = false) => {
       // A key's or a screen reader's click counts no clicks, and must not wait on an earlier pointer press.
       const beganAt = (press.detail > 0 ? pointerDownAt.current : null) ?? press.timeStamp
       pointerDownAt.current = null
-      return wasReadAt(beganAt)
+      // Words, picks or steps taken on this card can move it: later presses only need the card itself read.
+      return cardOnly ? beganAt - drawnAt.current >= READ_BEFORE_PRESS_MS : wasReadAt(beganAt)
     },
     [wasReadAt]
   )

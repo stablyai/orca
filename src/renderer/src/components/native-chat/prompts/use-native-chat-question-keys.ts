@@ -10,7 +10,7 @@ export function useNativeChatQuestionKeys(
   /** `card`: only keys pressed inside the card, while the message box below keeps the others. */
   scope: 'pane' | 'card' | 'none',
   optionCount: number,
-  onPick: (optionIndex: number, via: 'digit') => void,
+  onPick: (optionIndex: number, event: KeyboardEvent) => void,
   onStep: (delta: 1 | -1) => boolean
 ): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
@@ -51,7 +51,7 @@ export function useNativeChatQuestionKeys(
         return
       }
       event.preventDefault()
-      onPick(optionIndex, 'digit')
+      onPick(optionIndex, event)
     } else if (isArrow) {
       const up = event.key === 'ArrowUp'
       if (

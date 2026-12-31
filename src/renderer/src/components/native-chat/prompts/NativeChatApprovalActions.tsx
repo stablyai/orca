@@ -14,6 +14,7 @@ export function NativeChatApprovalActions({
   approval,
   url,
   declineWords,
+  onEnterWords,
   quiet,
   stacked,
   wrapOptions,
@@ -25,6 +26,7 @@ export function NativeChatApprovalActions({
   approval: ChatApproval
   url: string | null
   declineWords: NativeChatApprovalDeclineWords | undefined
+  onEnterWords: (event: React.KeyboardEvent) => void
   quiet: boolean
   stacked: boolean
   wrapOptions: boolean
@@ -59,6 +61,7 @@ export function NativeChatApprovalActions({
       <NativeChatApprovalReplyFooter
         answersRef={answersRef}
         words={declineWords}
+        onEnter={onEnterWords}
         wrapOptions={wrapOptions}
         leading={detailsToggle}
       >

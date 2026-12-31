@@ -156,7 +156,7 @@ export function NativeChatApprovalCard({
         disabled={newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)}
         sending={isSubmitting && opt.send === submittingOption}
         onClick={(event) => {
-          if (!wasRead(event)) {
+          if (!wasRead(event, sendsWords)) {
             return
           }
           if (sendsWords) {
@@ -254,6 +254,7 @@ export function NativeChatApprovalCard({
                 approval={approval}
                 url={url}
                 declineWords={declineWords}
+                onEnterWords={(event) => wasRead(event, true) && declineWords?.onSend()}
                 quiet={quiet}
                 stacked={stacked}
                 wrapOptions={wrapOptions}
