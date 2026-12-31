@@ -4,8 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { jsx } from 'react/jsx-runtime'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import { ORCA_APP_RESTART_ABORTED_EVENT } from '../../../../shared/updater/updater-renderer-events'
+import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { ORCA_APP_RESTART_ABORTED_EVENT } from '#shared/updater/updater-renderer-events'
 import { lazyWithPreload, type LazyChunkLoadError, type loadLazyWithRetry } from './lazy-with-retry'
 
 const RELOAD_GUARD_KEY = `orca:lazy-chunk-reload-attempted:${ORCA_BUILD_COMMIT}`

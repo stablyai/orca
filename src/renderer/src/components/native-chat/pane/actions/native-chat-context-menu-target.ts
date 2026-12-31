@@ -35,7 +35,7 @@ export type NativeChatLinkContextResolver = (
   link: Element
 ) => NativeChatFileLinkContext | null
 
-export type NativeChatContextMenuTargetSources = {
+type NativeChatContextMenuTargetSources = {
   root: HTMLElement | null
   composer: NativeChatQuoteTarget | null
   messageList: Partial<

@@ -16,7 +16,7 @@ import {
   redactRelayInstallMarkerTokens
 } from '../../managed-server/install/remote-install-marker'
 import type { SystemSshCommandChannel } from '../system-transport/system-ssh-command'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
 import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
@@ -48,7 +48,20 @@ export function isSshExecTimeout(error: unknown): boolean {
   )
 }
 
-const reusedShellHangs = new WeakSet<Error>()
+export type ExecHang = {
+  where: 'reused_shell' | 'own_process' | 'both'
+  /** How long after its limit the timer fired: large only when the PC slept or Orca was frozen. */
+  lateMs: number
+}
+
+/** A time limit that fired this late was slept through: it says nothing about the host. */
+export const EXEC_SLEPT_LATE_MS = 5_000
+
+const execHangs = new WeakMap<object, ExecHang>()
+
+export function execHangOf(error: object): ExecHang | undefined {
+  return execHangs.get(error)
+}
 
 export function isUnconfirmedSshCommandTermination(
   error: unknown
@@ -125,11 +138,24 @@ export async function execCommand(
   try {
     return await execCommandWithStdinFallback(conn, command, options)
   } catch (error) {
-    if (!options?.readOnly || !(error instanceof Error) || !reusedShellHangs.has(error)) {
+    if (!options?.readOnly || !(error instanceof Error)) {
+      throw error
+    }
+    const firstHang = execHangs.get(error)
+    if (firstHang?.where !== 'reused_shell') {
       throw error
     }
     console.warn('[wsl] A read got no answer in a reused shell; asking in a process of its own')
-    return execCommandWithStdinFallback(conn, command, { ...options, secondTryOf: error })
+    try {
+      return await execCommandWithStdinFallback(conn, command, { ...options, secondTryOf: error })
+    } catch (secondError) {
+      const hang = secondError instanceof Error ? execHangs.get(secondError) : undefined
+      // The first error itself comes back when no second try was made.
+      if (hang && secondError !== error) {
+        hang.where = 'both'
+      }
+      throw secondError
+    }
   }
 }
 
@@ -313,14 +339,16 @@ async function execCommandOnce(
         settle(resolve, readPayload(stdout))
       }
     }
+    const timerSetAt = performance.now()
     const timeout = setTimeout(() => {
       const error = Object.assign(
         new Error(`Command "${quotedCommandForError(command)}" timed out after ${limitMs / 1000}s`),
         { code: SSH_EXEC_TIMEOUT_CODE }
       )
-      if (channel.reusedShell) {
-        reusedShellHangs.add(error)
-      }
+      execHangs.set(error, {
+        where: channel.reusedShell ? 'reused_shell' : 'own_process',
+        lateMs: performance.now() - timerSetAt - limitMs
+      })
       requestTermination(error)
     }, limitMs)
 

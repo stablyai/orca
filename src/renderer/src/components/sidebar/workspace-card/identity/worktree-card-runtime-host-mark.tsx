@@ -21,7 +21,7 @@ import {
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
 /** The mark's state: `disconnected` is the card's own verdict; #54432 splits off a never-dialed host. */
-export function useRuntimeHostMarkState(
+function useRuntimeHostMarkState(
   environmentId: string | null,
   disconnected: boolean
 ): RuntimeHostMarkState {

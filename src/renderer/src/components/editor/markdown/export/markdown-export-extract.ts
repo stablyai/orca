@@ -7,7 +7,7 @@ import { holdLocalImageUrl } from '../../document-images/local-image-cache-pinni
 import { pinMermaidColors } from '../../../../../../shared/document-preview/mermaid-diagram'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
-export type MarkdownExportPayload = {
+type MarkdownExportPayload = {
   title: string
   html: string
 }

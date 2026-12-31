@@ -22,7 +22,11 @@ import * as WorkerLedger from '../../worker-threads/worker-send-ledger'
 import { settleJournalLazyOutputs } from './output/journal-stored-output'
 import { measureJournalReaderReply } from './sql-reader/journal-sql-reader-reply-limit'
 import * as ReplyCredit from './sql-reader/journal-sql-reader-reply-credit'
-import { SlowSnapshotTimer } from './sql-reader/journal-read-snapshot-span'
+import {
+  JOURNAL_READ_SNAPSHOT_SLOW_MS,
+  SlowSnapshotTimer,
+  timedSqliteStatement
+} from './sql-reader/journal-read-snapshot-span'
 import { JournalSqlReaderWalGap } from './sql-reader/journal-sql-reader-wal-gap'
 
 WorkerLedger.installWorkerSendLedger('orca-journal-sql-reader')
@@ -156,6 +160,34 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
     if (!fork && operation.kind !== 'conversion-release') {
       await walGap.wait()
+    }
+    // A staged export releases each read transaction before formatting and file writes.
+    if (
+      operation.kind === 'point' &&
+      operation.request.operation.kind === 'continuation-transcript'
+    ) {
+      const { stageContinuationTranscript } =
+        await import('../conversation-context/agent-session-continuation-transcript')
+      let longest = 0
+      const transcript = await stageContinuationTranscript(
+        db,
+        operation.request.sessionId,
+        operation.request.operation.input,
+        (source, request) =>
+          timedSqliteStatement(
+            (ms) => {
+              longest = Math.max(longest, ms)
+            },
+            () => readJournalSqlPoint(source, request)
+          )
+      )
+      reply({
+        type: 'point',
+        id,
+        result: { kind: 'continuation-transcript', transcript },
+        ...(longest >= JOURNAL_READ_SNAPSHOT_SLOW_MS ? { snapshotMs: longest } : {})
+      })
+      return
     }
     snapshotTimer.start(operation)
     switch (operation.kind) {

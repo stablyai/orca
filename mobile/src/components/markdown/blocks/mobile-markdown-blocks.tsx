@@ -14,7 +14,7 @@ import {
   type StyleProp,
   type TextStyle
 } from 'react-native'
-import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
 import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
 import { renderTable } from './mobile-markdown-table'
@@ -23,7 +23,7 @@ import {
   mobileMarkdownVisualPlaceholderIndex
 } from './mobile-markdown-visual-lines'
 import { MobileMarkdownBotCard } from './MobileMarkdownBotCard'
-import type { NativeChatDirectiveBotCard } from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import {
   openMarkdownHref,
   renderInline,
@@ -74,6 +74,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   mermaidOccurrences: Map<string, number>
   /** Keeps a drawn heading's view, so an in-page link can scroll to it. */
   headingRef?: (node: Heading) => RefCallback<HostInstance>
+  /** Keeps the view of each block that knows its lines, for a reader that tells its place by them. */
+  blockRef?: (node: RootContent) => RefCallback<HostInstance>
 }
 
 /** How a document draws an image: `inline` beside others in a row (its own width, no caption),
@@ -232,6 +234,7 @@ function renderBlock(
         return (
           <Pressable
             key={key}
+            accessibilityRole="link"
             style={({ pressed }) => [styles.imageFrame, pressed && pressedStyle]}
             onPress={() => openMarkdownHref(only.url, ctx)}
             onLongPress={ctx.rowLongPress}
@@ -396,9 +399,19 @@ export function renderBlocks(
   text: ParagraphText,
   depth = 0
 ): ReactNode[] {
-  return nodes.map((node, index) =>
-    depth === 0
-      ? drawnBlock(node, ctx, text, () => renderBlock(node, index, ctx, text, 0))
-      : renderBlock(node, index, ctx, text, depth)
+  return nodes.map((node, index) => {
+    const block =
+      depth === 0
+        ? drawnBlock(node, ctx, text, () => renderBlock(node, index, ctx, text, 0))
+        : renderBlock(node, index, ctx, text, depth)
+    return ctx.blockRef && node.position ? blockInView(block, index, ctx.blockRef(node)) : block
+  })
+}
+
+function blockInView(block: ReactNode, key: number, ref: RefCallback<HostInstance>): ReactNode {
+  return (
+    <View key={key} ref={ref}>
+      {block}
+    </View>
   )
 }

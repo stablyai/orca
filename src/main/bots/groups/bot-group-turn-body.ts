@@ -1,11 +1,11 @@
 // What a member's room turn sends: the room since its last reply, the post it serves, and where
 // that post's words came from, so memory never reads an event's or an item's text as the owner's.
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
-import { cleanBotMemoryLabel } from '../../../shared/bots/turns/bot-memory-source'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { cleanBotMemoryLabel } from '#shared/bots/turns/bot-memory-source'
 import { botMessageBody, type BotRunFields } from '../runs/bot-run-message-body'
 import { botGroupPostLabel } from './bot-group-post-label'
 import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
-import { joinQuotedParts } from '../../../shared/quoted-text-fence'
+import { joinQuotedParts } from '#shared/quoted-text-fence'
 import { automationRunMemoryLabel } from '../turns/bot-turn-source'
 
 export type BotGroupTurnBodyInput = {

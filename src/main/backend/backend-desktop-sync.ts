@@ -1,10 +1,12 @@
+import type { RelayNetwork } from '../orcad/orcad-relay'
 import { createSavedProxyApplication } from '../network/bounded-proxy-application'
 import { API_RESPONSE_MAX_BYTES } from '#shared/network/fetch-response-body'
 import {
   fetchWithElectronClientRequest,
   type ElectronRequestFactory
 } from '../host/electron-client-request-fetch'
-import { getMainHttpClient } from '../network/http-client'
+import { setBackendCloudFetch } from '../network/main-session-fetch'
+import { getMainHttpClient, type MainHttpFetchInit } from '../network/http-client'
 import { setRateLimitHttpClient } from '../rate-limits/rate-limit-http-client'
 import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
@@ -62,46 +64,67 @@ export function installBackendHttpClient(
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>,
   request: ElectronRequestFactory | undefined,
   lifetime: AbortSignal
-): () => void {
+): { dispose: () => void; relayNetwork?: RelayNetwork } {
   const proxy = createSavedProxyApplication(
     async ({ httpProxyUrl, httpProxyBypassRules }) =>
       (await callHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })) === true
   )
-  void proxy.apply(store.getSettings())
+  const whenNetworkReady = proxy.apply(store.getSettings())
   const unsubscribe = store.onSettingsChanged((updates, next) => {
     if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
       void proxy.apply(next)
     }
   })
   if (request) {
+    const send = async (
+      url: string,
+      init?: MainHttpFetchInit,
+      limits?: { maxBytes: number; proxyTimeoutMs: number }
+    ): Promise<Response> => {
+      const { beforeSend, ...options } = init ?? {}
+      const signal = options.signal ? AbortSignal.any([options.signal, lifetime]) : lifetime
+      await proxy.wait(signal, limits?.proxyTimeoutMs)
+      signal.throwIfAborted()
+      if (!/^https?:$/i.test(new URL(url).protocol)) {
+        throw new TypeError('Only HTTP and HTTPS requests are supported')
+      }
+      const input = new Request(url, {
+        ...options,
+        signal,
+        credentials: 'omit',
+        cache: 'no-store'
+      })
+      input.headers.delete('cookie')
+      beforeSend?.()
+      return fetchWithElectronClientRequest(input, { request, maxBytes: limits?.maxBytes })
+    }
+    // Cloud callers supply their own deadlines and the grant reader enforces the archive size.
+    setBackendCloudFetch(send)
     setRateLimitHttpClient({
       appliesConfiguredProxy: true,
       // An account-specific proxy still needs its own route, outside the shared session.
       fetchThroughProxy: getMainHttpClient().fetchThroughProxy,
       proxySession: () => null,
-      async fetch(url, init) {
-        const { beforeSend, ...options } = init ?? {}
-        const signal = options.signal ? AbortSignal.any([options.signal, lifetime]) : lifetime
-        // Leave room for the proxy error before the shortest provider deadline (10 seconds).
-        await proxy.wait(signal, 9_500)
-        signal.throwIfAborted()
-        if (!/^https?:$/i.test(new URL(url).protocol)) {
-          throw new TypeError('Only HTTP and HTTPS requests are supported')
-        }
-        const input = new Request(url, {
-          ...options,
-          signal,
-          credentials: 'omit',
-          cache: 'no-store'
-        })
-        input.headers.delete('cookie')
-        beforeSend?.()
-        return fetchWithElectronClientRequest(input, {
-          request,
-          maxBytes: API_RESPONSE_MAX_BYTES
-        })
-      }
+      // Leave room for the proxy error before the shortest provider deadline (10 seconds).
+      fetch: (url, init) =>
+        send(url, init, { maxBytes: API_RESPONSE_MAX_BYTES, proxyTimeoutMs: 9_500 })
     })
+    return {
+      dispose: unsubscribe,
+      relayNetwork: {
+        whenNetworkReady,
+        proxySession: {
+          async resolveProxy(url) {
+            await proxy.wait(lifetime)
+            const rule = await callHost({ op: 'resolveProxy', url })
+            if (typeof rule !== 'string') {
+              throw new Error('Proxy resolution failed')
+            }
+            return rule
+          }
+        }
+      }
+    }
   }
-  return unsubscribe
+  return { dispose: unsubscribe }
 }
