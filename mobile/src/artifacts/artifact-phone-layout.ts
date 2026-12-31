@@ -3,7 +3,7 @@ import { fetch } from 'expo/fetch'
 // Comments and scripts are taken whole, so a tag written inside one doesn't count.
 const HEAD_PART =
   /<!--[\s\S]*?(?:-->|$)|<(script|style|title)\b[\s\S]*?(?:<\/\1|$)|<meta\b[^>]*(?:>|$)|<body[\s>]/gi
-const HEAD_MAX_CHARS = 256 * 1024
+const HEAD_MAX_BYTES = 256 * 1024
 
 /** Reads a page until `answer` has one, and no further: an artifact can be many MB, and the web view is loading it too. */
 async function readPage<T>(
@@ -25,11 +25,13 @@ async function readPage<T>(
     // The tags are ASCII, so a letter split between two chunks doesn't matter.
     const decoder = new TextDecoder()
     let page = ''
+    let bytes = 0
     for (;;) {
       const { done, value } = await reader.read()
       page += value ? decoder.decode(value) : ''
+      bytes += value?.byteLength ?? 0
       const found = answer(page, done)
-      if (found !== undefined || done || page.length >= HEAD_MAX_CHARS) {
+      if (found !== undefined || done || bytes >= HEAD_MAX_BYTES) {
         return found
       }
     }
