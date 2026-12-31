@@ -24,10 +24,10 @@ function FilterSheetContent({
   onClose: () => void
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
-  const tr = useMobileTranslation()
+  const t = useMobileTranslation()
   const { provider, tasksView } = model
   const done = {
-    label: tr('tasks.filterSheet.done', 'Done'),
+    label: t('tasks.filterSheet.done', 'Done'),
     onPress: onClose
   }
   const page = pager.page ? (
@@ -36,9 +36,9 @@ function FilterSheetContent({
   const main = (
     <>
       <SheetHeader
-        title={tr('tasks.filterSheet.title', 'Filter')}
+        title={t('tasks.filterSheet.title', 'Filter & display')}
         leading={{
-          label: tr('tasks.filterSheet.reset', 'Reset'),
+          label: t('tasks.filterSheet.reset', 'Reset'),
           onPress: () => resetMobileTasksFilters(model),
           disabled: mobileTasksFilterCount(model) === 0
         }}
