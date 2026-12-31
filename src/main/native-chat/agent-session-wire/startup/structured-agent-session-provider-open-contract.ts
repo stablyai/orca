@@ -26,8 +26,9 @@ export type StructuredAgentSessionProviderOpenInput = {
 export type StructuredAgentSessionProviderOpenResult = {
   /** Actual provider creation, independent of a head already committed by rewind. */
   newConversation?: boolean
-  /** Which prompts can survive a live compaction on this connection. */
-  promptAfterCompaction?: 'opening' | 'opening-or-launch'
+  /** Which prompts can survive a live compaction on this connection; `kept`: it runs on from an
+   *  earlier start, with the prompt that one left it. */
+  promptAfterCompaction?: 'opening' | 'opening-or-launch' | 'kept'
   link?: AgentSessionProviderHandleLink
   reportedOptions: AgentSessionOptionsResult['current']
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */

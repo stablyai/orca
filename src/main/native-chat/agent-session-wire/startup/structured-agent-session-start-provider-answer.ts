@@ -125,19 +125,23 @@ export async function recordStartedHandle(
     return store.getRecord(event.sessionId)?.lease.provenHandleLinkId != null
   }
   try {
+    const source = event.promptAfterCompaction
+    const launched = context.deps.turnContext?.launchedInstructions?.(event.sessionId) ?? null
+    const created = link.origin === 'created' && source !== 'kept'
+    const returns = source === 'opening-or-launch' || (source === 'opening' && created)
     const committed = await store.updateRecord(event.sessionId, {
       kind: 'provider-handle',
       args: { fence: event.fence, link, now: context.now() },
-      launched: context.deps.turnContext?.launchedInstructions?.(event.sessionId) ?? null
+      launched: launched && { ...launched, returns }
     })
-    const source = event.promptAfterCompaction
     context.deps.turnContext?.openedInstructions?.(
       event.sessionId,
       source && (link.origin === 'created' || link.origin === 'resumed')
         ? {
             context: agentSessionInstructionsContext(committed),
             source,
-            created: link.origin === 'created'
+            created,
+            home: committed.openedHome
           }
         : null
     )

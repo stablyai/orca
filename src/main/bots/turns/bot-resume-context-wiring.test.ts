@@ -11,6 +11,12 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  claudeRow,
+  claudeTurn,
+  TEST_PROVIDER
+} from '../../claude/transcripts/claude-at-rest-history.test-fixture'
+import { catchUpClaudeTranscript } from '../../claude/transcripts/claude-transcript-catch-up'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { claudeToolBody } from '../../claude/structured/journal/claude-structured-item-translation'
@@ -42,6 +48,7 @@ const BOT_ID = 'bot-pip'
 const SOUL_V1 = '# Pip\n\nKeep status updates to three lines.\n'
 const SOUL_V2 = '# Pip\n\nInclude the deploy SHA in every update.\n'
 const MEMORY_V1 = '- 2026-11-01 canary runs on Tuesdays\n'
+const MEMORY_LONG = `${MEMORY_V1}- 2026-10-02 the team meets at ten\n- 2026-10-01 docs live in the wiki\n`
 const RECENT_DIGEST = {
   text: '[Orca: your other chats active in the last 48 h]\nchat-tango  "Release check"',
   key: 'digest-v1'
@@ -60,7 +67,7 @@ const sentText = (message: AgentJournalMessageItem): string =>
 /** Wire real botSessionInstructions + createBotTurnContext + StructuredAgentSessionHost together. */
 async function setupWiredBotChat(options?: {
   soul?: string
-  retainedPrompt?: boolean
+  retainedPrompt?: 'launched' | 'kept'
   firstRun?: boolean
   legacyNoKeys?: boolean
   onStoppedRequest?: () => void
@@ -206,7 +213,9 @@ async function setupWiredBotChat(options?: {
       ...scripted,
       open: async (input) => ({
         ...(await scripted.open(input)),
-        ...(options?.retainedPrompt && { promptAfterCompaction: 'opening-or-launch' as const })
+        ...(options?.retainedPrompt && {
+          promptAfterCompaction: options.retainedPrompt === 'kept' ? 'kept' : 'opening-or-launch'
+        })
       }),
       awaitStoppedRequestEnd: async () => options?.onStoppedRequest?.(),
       acquire: async (input) => {
@@ -402,7 +411,7 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
 })
 
 it('restores only the retained prompt file a failed command changed and reverted', async () => {
-  const chat = await setupWiredBotChat({ retainedPrompt: true })
+  const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
   await chat.sendAndComplete(textMsg('Start'))
   await waitForContextReceipt()
   await chat.emitCompaction()
@@ -430,6 +439,85 @@ it('restores only the retained prompt file a failed command changed and reverted
   const restored = await chat.sendAndComplete(textMsg('Continue'))
   expect(restored).toContain(SOUL_V1.trim())
   expect(restored).not.toContain(MEMORY_V1.trim())
+})
+
+// Wrongly counted as held, the bot goes on with outdated memory and nothing tells it.
+it('after an Orca restart, tells a compacted chat only what changed since the prompt it gets back', async () => {
+  const agent: { retainedPrompt: 'launched' | 'kept' } = { retainedPrompt: 'launched' }
+  const chat = await setupWiredBotChat(agent)
+  const first = '- 2026-11-02 Maya signs off releases'
+  const second = '- 2026-11-03 the staging port is 4100'
+  const next = async () => {
+    await waitForContextReceipt()
+    await chat.emitCompaction()
+    return chat.sendAndComplete(textMsg('After compaction'))
+  }
+  const whole = 'The current MEMORY.md below replaces'
+  await chat.writeMemory(MEMORY_LONG)
+  await chat.sendAndComplete(textMsg('Start'))
+
+  await chat.restartOrca()
+  await chat.sendAndComplete(textMsg('After restart'))
+  const unchanged = await next()
+  expect(unchanged).toContain('Use the MEMORY.md in the system prompt')
+  expect(unchanged).not.toContain(MEMORY_V1.trim())
+
+  await chat.writeMemory(`${first}\n${MEMORY_LONG}`)
+  const changed = await next()
+  expect(changed).toContain(`Added: ${first}`)
+  expect(changed).not.toContain(MEMORY_V1.trim())
+
+  // The agent runs on from before that change, so the prompt it gets back lacks it.
+  await waitForContextReceipt()
+  agent.retainedPrompt = 'kept'
+  await chat.restartOrca()
+  await chat.sendAndComplete(textMsg('Reattached'))
+  const outdated = await next()
+  expect(outdated).toContain(whole)
+  expect(outdated).toContain(first)
+
+  agent.retainedPrompt = 'launched'
+  await chat.idleEvict()
+  await chat.writeMemory(`${second}\n${first}\n${MEMORY_LONG}`)
+  await chat.sendAndComplete(textMsg('Relaunched'))
+  expect(await next()).toContain('Use the MEMORY.md in the system prompt')
+})
+
+// That program ran without Orca's prompt, so the chat no longer has the bot's files.
+it('gives a chat its whole files again after a compaction another program ran', async () => {
+  const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
+  await chat.sendAndComplete(textMsg('Start'))
+  await chat.restartOrca()
+  await chat.sendAndComplete(textMsg('After restart'))
+  const transcriptPath = join(chat.homeDir, 'transcript.jsonl')
+  const rows = [
+    ...claudeTurn('0', null, 0, 'First', 'First reply'),
+    ...claudeTurn('1', 'd0', 10, 'Outside', 'Outside reply'),
+    claudeRow('c1', null, 20, {
+      logicalParentUuid: 'd1',
+      type: 'system',
+      subtype: 'compact_boundary',
+      content: 'Compacted',
+      compactMetadata: { trigger: 'auto', preTokens: 39_559 }
+    }),
+    ...claudeTurn('2', 'c1', 30, 'On', 'Yes')
+  ]
+  await writeFile(transcriptPath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
+  expect(
+    await catchUpClaudeTranscript({
+      sessionId: SESSION,
+      providerSessionId: TEST_PROVIDER,
+      leafUuid: 'a0',
+      claudeConfigDir: chat.homeDir,
+      transcriptPath,
+      skipEmptyCommit: true,
+      sink: rig!.providerEvents()
+    })
+  ).toBe(true)
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
+  const next = await chat.sendAndComplete(textMsg('After the import'))
+  expect(next).toContain(MEMORY_V1.trim())
+  expect(next).toContain(SOUL_V1.trim())
 })
 
 it('does not let an in-flight turn taken receipt overwrite a compaction clear', async () => {

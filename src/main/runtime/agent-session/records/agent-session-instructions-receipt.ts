@@ -14,6 +14,8 @@ export type AgentSessionLaunchedInstructions = {
   key: string
   rebuilt: boolean
   botContextKeys?: AgentSessionBotContextKeys
+  /** A compaction brings this launch's prompt back. */
+  returns?: boolean
 }
 
 const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys): boolean =>
@@ -75,13 +77,14 @@ export function recordAgentSessionInstructionsKey(
 /** A confirmed open's receipt: an agent that rebuilds its prompt, or a new conversation, was given the
  *  launch's instructions; a resumed one keeps what the record already says. */
 export function withOpenedAgentSessionInstructionsKey(
-  record: AgentSessionRecord,
+  before: AgentSessionRecord,
   launched: AgentSessionLaunchedInstructions | null | undefined,
   opened: Pick<AgentSessionProviderHandleLink, 'origin'>
 ): AgentSessionRecord {
   if (!launched) {
-    return record
+    return before
   }
+  const record = launched.returns ? { ...before, openedHome: launched.botContextKeys } : before
   if (!launched.rebuilt && opened.origin !== 'created') {
     // A compaction can swap in this launch's prompt (Claude, Codex, Hermes), so neither is certain.
     const { openedInstructionsKey, ...rest } = record

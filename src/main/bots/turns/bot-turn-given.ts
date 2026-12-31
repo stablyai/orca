@@ -220,11 +220,14 @@ export function openedBotPrompt(
   const prior = entry.prompt
   const matches =
     prior?.context === context &&
-    (opened.source === 'opening' ||
+    (opened.source !== 'opening-or-launch' ||
       (prior.files.soul === files.soul && prior.files.memory === files.memory))
+  // Its files are this launch's, but what turns told it before this launch is unknown.
+  const known = opened.home?.soul === files.soul && opened.home.memory === files.memory
+  const returned = known && { ...files, memoryUpdated: true as const, soulUpdated: true as const }
   return {
     pendingPrompt: null,
-    prompt: matches ? prior : null,
+    prompt: matches ? prior : returned ? { context, files: returned } : null,
     recovery: matches ? entry.recovery : null
   }
 }
