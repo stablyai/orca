@@ -105,7 +105,7 @@ export function WorktreeCardLineEnd({
             )}
           </span>
         ) : workingOnIcon ? (
-          <span id={markId} className="sr-only">
+          <span id={markId} hidden>
             {label}
           </span>
         ) : status.vmState && status.showStatus ? (
