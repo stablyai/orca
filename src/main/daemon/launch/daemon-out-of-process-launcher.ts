@@ -227,6 +227,9 @@ export function createOutOfProcessLauncher(
                 pidPath,
                 leaseHandle,
                 launchStaged: async (sPath, tPath, pPath, launchOpts) => {
+                  if (policy.beforeDaemonSpawn) {
+                    await policy.beforeDaemonSpawn()
+                  }
                   const staged = await spawnDaemonProcess({
                     socketPath: sPath,
                     tokenPath: tPath,
@@ -286,6 +289,10 @@ export function createOutOfProcessLauncher(
         })
         if (preservedHandle) {
           return preservedHandle
+        }
+        if (policy.beforeDaemonSpawn) {
+          await policy.beforeDaemonSpawn()
+          signal.throwIfAborted()
         }
         await guard.settle()
         if (await crashes?.beforeSpawn(initialOwner)) {

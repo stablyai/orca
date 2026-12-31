@@ -95,7 +95,7 @@ export async function readWorkspaceCleanupMergeEvidence(
 }
 
 /** Resolves a missing worktree's commit from the main repo without reading the main checkout's HEAD. */
-export async function resolveWorkspaceCleanupMissingCheckoutHeadOid(
+async function resolveWorkspaceCleanupMissingCheckoutHeadOid(
   worktree: Pick<Worktree, 'branch' | 'head'>,
   repoRefs: WorkspaceCleanupRepoRefs
 ): Promise<string | null> {

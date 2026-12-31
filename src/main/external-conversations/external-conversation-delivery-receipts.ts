@@ -16,7 +16,9 @@ const RecordedDelivery = lazyZodSchema(() =>
     z.object({
       outcome: z.literal('accepted'),
       inTurn: z.literal(true).optional(),
-      muted: z.literal(true).optional()
+      muted: z.literal(true).optional(),
+      answered: z.literal(true).optional(),
+      cleared: z.literal(true).optional()
     }),
     z.object({
       outcome: z.literal('unknown'),
