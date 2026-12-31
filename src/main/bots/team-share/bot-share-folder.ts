@@ -18,7 +18,7 @@ type FolderSources = {
 }
 
 /** The read as it may run: the folder's real path, and the path in it with every symlink resolved. */
-export type ConfinedFolderRead = { realRoot: string; relativePath: string }
+type ConfinedFolderRead = { realRoot: string; relativePath: string }
 
 export async function confineBotShareFolderRead(
   runtime: FolderSources,

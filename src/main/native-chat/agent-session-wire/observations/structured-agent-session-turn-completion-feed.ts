@@ -31,7 +31,7 @@ import type {
 type CompletionFeedCursor = { epoch: string; sequence: number }
 
 type CompletionFeedSession = {
-  journal: Pick<AgentSessionJournal, 'cursor'>
+  journal: Pick<AgentSessionJournal, 'cursor' | 'isClosed'>
   params: { location: AgentSessionRecord['location'] }
   child?: { phase: 'starting' | 'ready' } | null
 }
@@ -44,6 +44,8 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
     sessionId: string,
     journal?: AgentSessionJournal
   ) => Promise<StructuredAgentSessionStatusState | null>
+  /** Observes the chat again, however often it changes meanwhile. */
+  reobserve: (sessionId: string) => void
   readChildWork: (sessionId: string) => readonly AgentChildWorkLivenessCandidate[] | undefined
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
@@ -95,17 +97,28 @@ export class StructuredAgentSessionTurnCompletionFeed {
 
   subscribe(subscriber: StructuredAgentSessionTurnCompletionSubscriber): () => void {
     this.subscribers.add(subscriber)
-    subscriber.readsState?.((id) => this.readUnskippedState(id))
+    subscriber.readsState?.((id) => this.readObservedState(id))
     return () => this.unsubscribe(subscriber.id)
   }
 
-  private async readUnskippedState(id: string): Promise<StructuredAgentSessionStatusState | null> {
+  private async readObservedState(
+    id: string
+  ): Promise<StructuredAgentSessionStatusState | 'overtaken' | null> {
     const state = this.deps.sessions.has(id) ? await this.deps.readStatusState(id) : null
-    const open = state?.summary.openAsyncQuestion
-    const skippedThrough = open && this.deps.readAsyncQuestionsSkippedThrough?.(id)
-    return state && open && !structuredAgentSessionAwaitsAnswer(open, skippedThrough)
-      ? { ...state, summary: { ...state.summary, openAsyncQuestion: undefined } }
-      : state
+    if (state) {
+      const open = state.summary.openAsyncQuestion
+      const skippedThrough = open && this.deps.readAsyncQuestionsSkippedThrough?.(id)
+      return open && !structuredAgentSessionAwaitsAnswer(open, skippedThrough)
+        ? { ...state, summary: { ...state.summary, openAsyncQuestion: undefined } }
+        : state
+    }
+    const session = this.deps.sessions.get(id)
+    // A closed journal's chat closes or reopens, which is told on its own.
+    if (!session || session.journal.isClosed) {
+      return null
+    }
+    this.deps.reobserve(id)
+    return 'overtaken'
   }
 
   unsubscribe(id: string): void {

@@ -34,3 +34,9 @@ function wouldRun(state: ChatTurnState, goalContinues: boolean): boolean {
 export type ChatStateReader = (
   sessionId: string
 ) => Promise<StructuredAgentSessionStatusState | null>
+
+/** As `ChatStateReader`, but 'overtaken' when the chat changed during the read: that is not "stopped",
+ *  and the chat is observed again once it can be read. */
+export type ObservedChatStateReader = (
+  sessionId: string
+) => Promise<StructuredAgentSessionStatusState | 'overtaken' | null>

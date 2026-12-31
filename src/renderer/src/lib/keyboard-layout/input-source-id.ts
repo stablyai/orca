@@ -4,7 +4,7 @@ const META_INPUT_SOURCE_IDS: readonly string[] = [
   'com.apple.keylayout.abc'
 ]
 
-export type InputSourceOverride =
+type InputSourceOverride =
   /** Standard source permits Option-as-Meta (us). */
   | 'meta'
   /** Composition source keeps Option text and maps to non-us. */

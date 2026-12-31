@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   SettingsRow,
   SettingsSegmentedControl,
@@ -8,7 +8,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { TerminalContrastSetting } from './TerminalContrastSetting'
 import { useTranslate } from '@/i18n/use-translate'
-import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
+import { resolveTerminalInlineImagesEnabled } from '#shared/terminal/images/terminal-inline-images-settings'
 import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
 import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
 import { getTerminalImageSearchEntries } from './terminal-image-search'

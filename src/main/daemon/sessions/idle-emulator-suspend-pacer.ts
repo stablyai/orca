@@ -14,7 +14,7 @@ export function computeSuspendTimerDelayMs(
   return Math.min(MAX_TIMEOUT_MS, Math.max(1, baseDelay))
 }
 
-export type PacedSuspendTarget = {
+type PacedSuspendTarget = {
   runPacedSuspend(): void
 }
 

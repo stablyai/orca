@@ -551,7 +551,7 @@ describe('sendBotItemMail settles the chat questions an owner answer names', () 
     expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
     expect(rig.skippedThrough.get(HOME)).toBe('question-row')
     expect(rig.mail.inbox.getMessageById(botItemMailId(owed.id))).toBeTruthy()
-    // A waiting worker hears nothing until the retried answer is in the bot's mail.
+    // A failed send ends its hold, as its retry has no deadline; the retry holds until its mail is in.
     expect(rig.mailAtRelease).toEqual([0, 1])
   })
 })

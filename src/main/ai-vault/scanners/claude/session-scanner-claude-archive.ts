@@ -1,9 +1,9 @@
 import type { Dirent } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   openTranscriptReadStream,
   readTranscriptSlice,

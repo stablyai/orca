@@ -2,7 +2,7 @@ import { hash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
-import { renameFileWithWindowsRetry } from '../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 import { isProcessAlive } from '../endpoint/identity/daemon-process-inspection'
 import {
   ensureOwnedPrivateDir,
@@ -18,8 +18,8 @@ import {
   NO_OTHER_AUTOMATIC_WORK,
   recentAutomaticAdmits,
   type OtherAutomaticWork
-} from '../../../shared/terminal/pty/admission/host-automatic-work-budget'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/terminal/pty/admission/host-automatic-work-budget'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Leave roughly half the default macOS PTY limit for other terminals and agent-owned PTYs.
 export const DEFAULT_MAX_HOST_TERMINALS = 256

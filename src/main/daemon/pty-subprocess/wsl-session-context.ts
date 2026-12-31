@@ -5,12 +5,12 @@ import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
-export type WslSessionContext = {
+type WslSessionContext = {
   distro: string
   treatPosixCwdAsWsl: true
 }
 
-export function getWslContextFromSessionId(sessionId: string): WslSessionContext | undefined {
+function getWslContextFromSessionId(sessionId: string): WslSessionContext | undefined {
   const worktreeId = parsePtySessionId(sessionId).worktreeId
   const worktreePath = worktreeId
     ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
@@ -19,7 +19,7 @@ export function getWslContextFromSessionId(sessionId: string): WslSessionContext
   return wslInfo ? { distro: wslInfo.distro, treatPosixCwdAsWsl: true } : undefined
 }
 
-export function getWslContextFromPreferredDistro(
+function getWslContextFromPreferredDistro(
   distro: string | null | undefined
 ): WslSessionContext | undefined {
   const trimmed = distro?.trim()
