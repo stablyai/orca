@@ -630,7 +630,11 @@ it('cancels on the host only a sign-in it was asked to begin', async () => {
   cancelConnectorConnect(bot.hostId, 'github')
   expect(sent()).toEqual(['bots.connect.cancel'])
 
-  answers.forEach((answer) => answer({ capabilities: [] }))
+  const ready = {
+    ...createCompatibleRuntimeStatusResponse('server').result,
+    capabilities: [CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY]
+  }
+  answers.forEach((answer) => answer(ready))
   await Promise.all([early, again])
   expect(sent()).toEqual(['bots.connect.cancel'])
 })
