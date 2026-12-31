@@ -12,3 +12,13 @@ export function mobileLinearIssueReadFailure(error: unknown): string {
         'Unable to load Linear issues. Try again.'
       )
 }
+
+/** A refused workspace stays refused, so its missing rows are the answer, not a failed read. */
+export function throwLinearReadFailure(
+  errors: readonly { type?: string; message: string }[] | undefined
+): void {
+  const failed = errors?.find((error) => error.type !== 'auth')
+  if (failed) {
+    throw new Error(failed.message)
+  }
+}

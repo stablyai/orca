@@ -8,6 +8,7 @@ import {
   linearAssignedIssueListRead,
   linearIssueSearchRead
 } from '../providers/mobile-task-source-search-operations'
+import { throwLinearReadFailure } from '../providers/linear/linear-issue-read-failure'
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../../../src/shared/linear/issue-attribute-filter'
@@ -181,8 +182,8 @@ export async function readTaskListRows(
     const teams = input.selectedLinearTeamIds
     const filtered = teams.size > 0 ? issues.filter((issue) => teams.has(issue.team.id)) : issues
     // A failed refresh must leave the last good list in the query cache. Keep usable partial rows.
-    if (errors?.[0] && filtered.length === 0) {
-      throw new Error(errors[0].message)
+    if (filtered.length === 0) {
+      throwLinearReadFailure(errors)
     }
     return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask) }
   }

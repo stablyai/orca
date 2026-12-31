@@ -59,7 +59,10 @@ export const taskLinearIssueListSchema = z.union([
   linearIssueRows.transform((items) => ({ items, errors: undefined })),
   z.looseObject({
     items: linearIssueRows,
-    errors: salvagedOptional('errors', salvagingArray(z.looseObject({ message: z.string() })))
+    errors: salvagedOptional(
+      'errors',
+      salvagingArray(z.looseObject({ type: itemText('type'), message: z.string() }))
+    )
   })
 ])
 
