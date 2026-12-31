@@ -40,6 +40,5 @@ export type AcpChildSessionObserverFactory = (input: {
   /** True when attaching to an existing provider session (including kept-agent restores). */
   reopening?: boolean
   isParentTurnOpen?: () => boolean
-  parentTurnId?: () => string | null
   onBackgroundCommandsStopped?: (stoppedAt: number) => void
 }) => AcpChildSessionObserver | null

@@ -115,7 +115,6 @@ export class AcpSessionLaneSlot {
         },
         now: input.now,
         isParentTurnOpen: () => input.lane.openTurnId !== null,
-        parentTurnId: () => input.lane.openTurnId,
         onBackgroundCommandsStopped: (stoppedAt) => {
           if (this.lane !== input.lane || this.reattaching) {
             return

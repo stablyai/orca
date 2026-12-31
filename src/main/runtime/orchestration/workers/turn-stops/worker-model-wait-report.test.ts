@@ -249,13 +249,12 @@ describe('the model-wait notice', () => {
       appendFileSync(file, `${entries.map((e) => JSON.stringify(e)).join('\n')}\n`)
     const parentLog = log('parent')
     const childLog = log('child')
-    let turnId: string | null = 'turn-1'
+    let parentTurnOpen = true
     const observer = createAntigravityChildSessionObserver(
       {
         launch: { args: ['acp'], env: {} },
         providerSessionId: 'parent',
-        isParentTurnOpen: () => turnId !== null,
-        parentTurnId: () => turnId,
+        isParentTurnOpen: () => parentTurnOpen,
         emit: () => {},
         now: () => Date.now()
       },
@@ -323,10 +322,7 @@ describe('the model-wait notice', () => {
       ])
       await observer.flushForTest!()
       expect(observer.helperBackgroundCommand?.().running).toBe(true)
-      // A queued follow-up opening turn-2 with no poll in between clears turn-1's open command.
-      turnId = 'turn-2'
-      expect(observer.helperBackgroundCommand?.().running).toBe(false)
-      turnId = null
+      parentTurnOpen = false
       expect(observer.helperBackgroundCommand?.().running).toBe(false)
     } finally {
       observer.dispose()
