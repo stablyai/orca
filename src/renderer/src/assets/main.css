@@ -2077,23 +2077,28 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
-  :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
+  :is([data-creation-surface] > .pane-card-slot, [data-split-body-below-bar]) {
   overflow: hidden;
   border-radius: var(--shell-card-radius);
 }
 
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]
-  :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
+  :is([data-creation-surface] > .pane-card-slot, [data-split-body-below-bar]) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-/* When a top banner (e.g. TeammateViewingRow) sits in the 36px header row, the pane overlay starts below the strip. */
+/* When a top bar (TeammateViewingRow, TabGroupTitleBar) sits in the 36px header row, the pane overlay starts below the strip. */
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
   .tab-group-canvas[data-has-top-banner]
-  ~ :is([data-retained-pane-host], * [data-retained-pane-host]) {
+  ~ :is([data-retained-pane-host], * [data-retained-pane-host]),
+/* The extra attribute outranks the top-right corner rule above. */
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  .tab-group-canvas[data-has-top-banner='title-bar']
+  ~ :is([data-retained-pane-host], * [data-retained-pane-host])[data-edge-top] {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
@@ -2183,33 +2188,13 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
-  :is([data-tab-group-strip-id][data-shell-top-strip], [data-creation-tab-strip]) {
+  :is(
+    [data-tab-group-strip-id][data-shell-top-strip],
+    [data-creation-tab-strip],
+    [data-tab-group-title-bar]
+  ) {
   border-bottom-color: transparent;
   background-color: transparent;
-}
-
-/* Wrapped tab rows (tab-strip-rows.ts) reach past the header row into the card, so cover its fill and top edge there. */
-[data-shell-card-below-header] [data-shell-top-strip][data-tabs-wrapped]:has([data-tab-row-end]) {
-  position: relative;
-}
-
-[data-shell-card-below-header]
-  [data-shell-top-strip][data-tabs-wrapped]:has([data-tab-row-end])::before {
-  content: '';
-  position: absolute;
-  inset: var(--app-header-height) 0 -1px;
-  z-index: 16;
-  border-bottom: 1px solid var(--sidebar-border);
-  background-color: var(--shell-frame);
-  pointer-events: none;
-}
-
-[data-shell-card-below-header]
-  [data-shell-top-strip][data-tabs-wrapped]
-  > [data-terminal-focus-release-surface]
-  > :first-child {
-  position: relative;
-  z-index: 17;
 }
 
 :root:not([data-plugin-app-theme])
@@ -2411,7 +2396,7 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-tab-group-strip-id] {
+  :is([data-tab-group-strip-id], [data-tab-group-title-bar]) {
   background-color: var(--tab-active-base);
 }
 
@@ -2421,7 +2406,8 @@ body[data-modal-overlay-open]
   :is(
     [data-tab-group-strip-id][data-shell-top-strip],
     [data-creation-tab-strip],
-    [data-teammate-viewing-row]
+    [data-teammate-viewing-row],
+    [data-tab-group-title-bar]
   ) {
   background-color: var(--shell-frame);
 }

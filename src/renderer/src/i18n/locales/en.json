@@ -2528,7 +2528,7 @@
       },
       "wrapTabs": {
         "title": "Wrap workspace tabs",
-        "description": "Show tabs on up to five rows instead of scrolling them sideways.",
+        "description": "Show tabs on up to five rows below an empty title bar instead of scrolling them sideways.",
         "keywordWrap": "wrap",
         "keywordRows": "multiple rows"
       }

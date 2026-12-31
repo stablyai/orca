@@ -17,7 +17,7 @@ export function WrapWorkspaceTabsSetting({
   const title = t('settings.general.wrapTabs.title', 'Wrap workspace tabs')
   const description = t(
     'settings.general.wrapTabs.description',
-    'Show tabs on up to five rows instead of scrolling them sideways.'
+    'Show tabs on up to five rows below an empty title bar instead of scrolling them sideways.'
   )
   return (
     <SearchableSetting

@@ -169,6 +169,8 @@ export default function TabGroupPanel({
   const allTabsElsewhere = useAllTabsElsewhere(worktreeId, isVisible && groupIsEmpty)
   const wrapTabs = useAppStoreKey('settings', (settings) => settings?.wrapWorkspaceTabs === true)
   const [tabRows, setTabRows] = useState(1)
+  // TabGroupSplitLayout then draws TabGroupTitleBar above the strips, so none of them share a row with the window's controls.
+  const underTitleBar = wrapTabs && isShellTopStrip
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
@@ -267,11 +269,11 @@ export default function TabGroupPanel({
           worktreeId={worktreeId}
           isFocused={isFocused}
           hasSplitGroups={hasSplitGroups}
-          isTopEdge={isTopEdge}
-          isShellTopStrip={isShellTopStrip}
+          isTopEdge={isTopEdge && !underTitleBar}
+          isShellTopStrip={isShellTopStrip && !underTitleBar}
           reservedRightWidth={reservedRightWidth}
-          reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace}
-          reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
+          reserveClosedExplorerToggleSpace={reserveClosedExplorerToggleSpace && !underTitleBar}
+          reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace && !underTitleBar}
           leading={stripLeading}
           trailing={stripTrailing}
           hoveredTabInsertion={hoveredTabInsertion}
@@ -280,7 +282,7 @@ export default function TabGroupPanel({
         />
       ) : (
         <div
-          className={`box-content shrink-0 ${isTopEdge ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
+          className={`box-content shrink-0 ${isTopEdge && !underTitleBar ? 'h-(--app-header-height)' : 'h-(--split-tab-strip-height)'}`}
           // Wrapped rows keep their height too, or each workspace switch would resize the terminals below.
           style={{
             paddingBottom: wrapTabs
@@ -295,7 +297,10 @@ export default function TabGroupPanel({
         <BotPausedBanner
           key={bot.hostId}
           bot={bot}
-          {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
+          {...tabGroupOuterEdgeAttributes(
+            outerEdges,
+            (isTopEdge && !isShellTopStrip) || underTitleBar
+          )}
         />
       ) : null}
       <TabGroupBodyDroppable
@@ -309,7 +314,7 @@ export default function TabGroupPanel({
         data-tab-group-body-id={groupId}
         {...tabGroupOuterEdgeAttributes(
           outerEdges,
-          (isTopEdge && !isShellTopStrip) || Boolean(bot?.paused)
+          (isTopEdge && !isShellTopStrip) || underTitleBar || Boolean(bot?.paused)
         )}
         data-translucent-tab-body={
           activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)

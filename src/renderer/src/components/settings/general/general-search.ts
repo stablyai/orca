@@ -126,7 +126,7 @@ export const getWrapWorkspaceTabsSearchEntry = createLocalizedCatalog((): Settin
   title: translate('settings.general.wrapTabs.title', 'Wrap workspace tabs'),
   description: translate(
     'settings.general.wrapTabs.description',
-    'Show tabs on up to five rows instead of scrolling them sideways.'
+    'Show tabs on up to five rows below an empty title bar instead of scrolling them sideways.'
   ),
   keywords: searchKeywords([
     ['settings.general.search.keywords.tabs', 'tabs'],
