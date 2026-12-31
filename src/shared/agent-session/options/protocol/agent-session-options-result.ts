@@ -22,6 +22,8 @@ export type AgentSessionAcceptedInputSources = Partial<
 export type AgentSessionOptionsResult = {
   /** This host verified that account selection moves this chat with its history intact. */
   canSwitchAccount?: boolean
+  /** For the person's account menu only. Null is the system login. */
+  limitedClaudeAccountId?: string | null
   /** Picking another of this host's saved Antigravity accounts moves this usage-limited chat to it.
    *  Separate from canSwitchAccount, which older phones offer for any agent. */
   canSwitchAntigravityAccount?: boolean
