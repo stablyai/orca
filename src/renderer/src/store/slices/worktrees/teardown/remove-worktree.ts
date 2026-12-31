@@ -17,6 +17,7 @@ import { holdConfirmedDiscards } from './removed-workspace-unsaved-files'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type * as wo from '@/diagnostics/telemetry/workflow-outcomes'
 import type * as branches from './preserved-branch-cleanup-target'
+import type { captureRemovalCheckout } from './host-qualified-worktree-removal-completion'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeDeleteState } from './worktree-delete-state-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
@@ -36,6 +37,8 @@ export type AdmittedWorktreeRemoval = Pick<
     current: () => boolean
     claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
   }
+  /** Captured before the first question, so no answer can approve a replacement. */
+  confirmed: { checkout?: ReturnType<typeof captureRemovalCheckout> }
   outcome?: wo.RemovalOutcome
   archiveChangedSinceApproval?: boolean
 }
@@ -109,6 +112,7 @@ export function createRemoveWorktree(
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
     const outcome: wo.RemovalOutcome = { archive: 'none_reported', phase: 'archive_preparation' }
+    const confirmed: AdmittedWorktreeRemoval['confirmed'] = {}
     const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
 
     try {
@@ -128,6 +132,7 @@ export function createRemoveWorktree(
           deleteMark,
           branchCleanup,
           deleteStateKey,
+          confirmed,
           outcome,
           archiveChangedSinceApproval
         })

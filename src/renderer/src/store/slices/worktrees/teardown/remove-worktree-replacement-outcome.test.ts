@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
+import { makeWorktree } from '../worktree.test-fixture'
 import { makeTab } from '../../../terminals/testing/terminal-tab.test-fixture'
 import {
   clearCommitDraft,
@@ -129,4 +130,57 @@ describe('removeWorktree replacement checkout outcome', () => {
     expect(normal.shutdownWorktreeTerminals).toHaveBeenCalledTimes(1)
     expect(normal.fetchWorktrees).not.toHaveBeenCalled()
   })
+})
+
+describe('removeWorktree while an archive question is open', () => {
+  const HOST_REFUSAL =
+    'Archive script changed after it was approved, so it did not run and this workspace was kept. Delete it again to review the new script.'
+  const copy = (instanceId: string) =>
+    makeWorktree({
+      id: WORKTREE_ID,
+      repoId: REPO_ID,
+      path: WORKTREE_PATH,
+      hostId: 'local',
+      instanceId
+    })
+
+  it.each([
+    { replacedDuringQuestion: null, sends: 2, left: [], ok: true },
+    { replacedDuringQuestion: 1, sends: 0, left: ['copy-b'], ok: false },
+    { replacedDuringQuestion: 2, sends: 1, left: ['copy-b'], ok: false }
+  ])(
+    'never force-deletes a checkout that replaced the approved one (question $replacedDuringQuestion)',
+    async ({ replacedDuringQuestion, sends, left, ok }) => {
+      const { store } = setupWorktreeRemovalStore(async () => ({}))
+      const remove = vi.mocked(window.api.worktrees.remove)
+      remove.mockRejectedValueOnce(new Error(HOST_REFUSAL))
+      window.api.hooks.check = vi.fn().mockResolvedValue({
+        status: 'ok',
+        hasHooks: true,
+        hooks: { scripts: { archive: 'sh archive.sh' } },
+        mayNeedUpdate: false
+      })
+      let questions = 0
+      store.setState({
+        worktreesByRepo: { [REPO_ID]: [copy('copy-a')] },
+        openModal: (_modal, data) => {
+          questions += 1
+          if (questions === replacedDuringQuestion) {
+            store.setState({ worktreesByRepo: { [REPO_ID]: [copy('copy-b')] } })
+          }
+          if (typeof data?.onResolve === 'function') {
+            data.onResolve('run')
+          }
+        }
+      })
+
+      const result = await store
+        .getState()
+        .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, true)
+
+      expect(result.ok).toBe(ok)
+      expect(remove).toHaveBeenCalledTimes(sends)
+      expect(store.getState().worktreesByRepo[REPO_ID].map((row) => row.instanceId)).toEqual(left)
+    }
+  )
 })

@@ -67,26 +67,30 @@ export function createCompleteWorktreeRemoval(
     deleteMark,
     branchCleanup,
     deleteStateKey,
+    confirmed,
     outcome,
     archiveChangedSinceApproval
   }) => {
     const setOut = (patch: Partial<NonNullable<typeof outcome>>) =>
       outcome && Object.assign(outcome, patch)
     const repoId = getRepoIdFromWorktreeId(worktreeId)
+    const completionHostId = requiredExecutionHostId ?? hostId ?? null
+    const runtimeEnvironmentId = removalRoute?.runtimeEnvironmentId
+    const captureCheckout = () =>
+      captureRemovalCheckout(get, worktreeId, completionHostId, runtimeEnvironmentId)
+    const confirmedCheckout = (confirmed.checkout ??= captureCheckout())
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
       get,
       repoId,
       hostId,
       policy.forgetLocalOnly,
-      removalRoute?.runtimeEnvironmentId,
+      runtimeEnvironmentId,
       archiveChangedSinceApproval
     )
     setOut({ phase: 'removal_dispatch' })
 
-    const completionHostId = requiredExecutionHostId ?? hostId ?? null
-    const runtimeEnvironmentId = removalRoute?.runtimeEnvironmentId
-    const checkout = captureRemovalCheckout(get, worktreeId, completionHostId, runtimeEnvironmentId)
+    const checkout = captureCheckout()
     let beforeRemoval = captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
     const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId ?? null)
@@ -127,6 +131,9 @@ export function createCompleteWorktreeRemoval(
         onRefused: () => branchCleanup.claim?.refuse(),
         assertCurrent: () => {
           assertDeleteGuard(removalGenerationGuard, outcome, proof?.runtimeId)
+          if (confirmedCheckout.worktreeBeforeRemoval && confirmedCheckout.instanceChanged()) {
+            throw differentCheckoutAtPathError(confirmedCheckout.worktreeBeforeRemoval.path)
+          }
           if (paired && checkout.worktreeBeforeRemoval && checkout.instanceChanged()) {
             throw differentCheckoutAtPathError(checkout.worktreeBeforeRemoval.path)
           }

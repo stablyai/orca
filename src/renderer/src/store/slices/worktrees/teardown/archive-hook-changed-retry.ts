@@ -9,6 +9,12 @@ export function getArchiveHookChangedKeptError(): string {
   )
 }
 
+function keptWhenArchiveHookChanged(error: unknown): unknown {
+  return isArchiveHookChangedError(errorMessage(error))
+    ? new Error(getArchiveHookChangedKeptError(), { cause: error })
+    : error
+}
+
 /** Asks about a changed archive script once; a second change ends the delete, so this cannot loop. */
 export async function askOnceMoreWhenArchiveHookChanged<T>(
   attempt: (changedSinceApproval: boolean) => Promise<T>,
@@ -18,14 +24,12 @@ export async function askOnceMoreWhenArchiveHookChanged<T>(
     return await attempt(false)
   } catch (error) {
     if (!canAskAgain || !isArchiveHookChangedError(errorMessage(error))) {
-      throw error
+      throw keptWhenArchiveHookChanged(error)
     }
   }
   try {
     return await attempt(true)
   } catch (error) {
-    throw isArchiveHookChangedError(errorMessage(error))
-      ? new Error(getArchiveHookChangedKeptError(), { cause: error })
-      : error
+    throw keptWhenArchiveHookChanged(error)
   }
 }
