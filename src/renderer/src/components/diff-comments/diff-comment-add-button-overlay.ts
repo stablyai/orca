@@ -1,6 +1,6 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 // Why: a value import of 'monaco-editor' here would evaluate Monaco ahead of its NLS pack
-// (see monaco-nls-import-order.test.ts); the enum module carries no localized labels.
+// (see monaco-ui-locale.ts); the enum module carries no localized labels.
 import { EditorOption } from 'monaco-editor/esm/vs/editor/common/standalone/standaloneEnums.js'
 import type { RefObject } from 'react'
 import { getDiffCommentPopoverTop } from './diff-comment-popover-position'

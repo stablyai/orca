@@ -37,7 +37,10 @@ export function MobileBotGroupQuotedQuestion({
   const t = useMobileTranslation()
   const postId = questionPostId(question)
   const edit = useMobileBotGroupPostMark(postId)?.edit?.text
-  const { text, from } = editedQuestion(question, edit)
+  const { text: quote, from, imageCount } = editedQuestion(question, edit)
+  const text = imageCount
+    ? t('chat.nativeChatProse.imageCount', '{{count}} images', { count: imageCount })
+    : quote
   const name = from?.name ?? t('bots.items.activity.you', 'You')
   return (
     <Pressable

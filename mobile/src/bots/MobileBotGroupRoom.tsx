@@ -179,7 +179,7 @@ export function MobileBotGroupRoom({
     group: anyRoomGroup,
     threads,
     onPageRead: transcript.onPageRead,
-    connected,
+    connected: steady,
     initialPostId,
     onError: setError
   })
@@ -331,6 +331,7 @@ export function MobileBotGroupRoom({
                       message={message}
                       pending={pending.find((post) => post.id === message.id)}
                       pendingActions={pendingActions}
+                      waitsFor={connected ? null : hostName}
                       client={client}
                       hostKey={hostBotsKey(hostId, executionHost)}
                       visible={visible && connected}
@@ -387,7 +388,7 @@ export function MobileBotGroupRoom({
                 'bots.groups.composerPlaceholder',
                 'Message the group, @ to mention a bot'
               )}
-              disabled={!connected}
+              disabled={!steady}
               onAttachImage={attachPhotos}
               {...{ attachments: [...photos.images], imageSource }}
               onRemoveAttachment={photos.remove}
@@ -400,7 +401,7 @@ export function MobileBotGroupRoom({
                     primary={repliesLabel}
                     warning={false}
                     accessibleName={repliesLabel}
-                    disabled={!group || !connected}
+                    disabled={!group || !steady}
                     onPress={() => {
                       setMenu('replies')
                       // The tap kept the field focused, so the sheet closes the keyboard itself.
@@ -424,13 +425,13 @@ export function MobileBotGroupRoom({
             renderIcon: () => (
               <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
             ),
-            disabled: !connected || startingThread,
+            disabled: !steady || startingThread,
             onPress: () => void startThread()
           },
           closeThread: threads.threadId ? () => threads.closeThread(threads.threadId!) : undefined,
           tools: tools.actions,
           onManageMembers: () => setMenu('members'),
-          onDelete: group && connected ? () => setMenu('delete') : null
+          onDelete: group && steady ? () => setMenu('delete') : null
         })}
         onClose={() => setMenu(null)}
       />

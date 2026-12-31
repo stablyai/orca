@@ -6,6 +6,7 @@ import {
   questionPostId,
   type BotGroupQuestion
 } from '#shared/bots/groups/bot-group-room-order'
+import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { OwnerAvatar } from '../avatars/OwnerAvatar'
 import { BotGroupMarksContext } from './use-bot-group-marks'
@@ -24,7 +25,8 @@ export function BotGroupQuotedQuestion({
   const bots = useBots()
   const postId = questionPostId(question)
   const edit = useContext(BotGroupMarksContext)?.byPost.get(postId)?.edit?.text
-  const { text, from } = editedQuestion(question, edit)
+  const { text: quote, from, imageCount } = editedQuestion(question, edit)
+  const text = imageCount ? nativeChatImageLabelCopy(t).imageCount(imageCount) : quote
   const name = from?.name ?? t('bots.items.activity.you', 'You')
   const label = t(
     'bots.items.activity.replyingTo',

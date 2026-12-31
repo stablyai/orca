@@ -2007,6 +2007,7 @@
       "title": "Chargement impossible",
       "generic": "Une erreur s’est produite. Réessayez.",
       "unreachable": "Impossible de joindre votre ordinateur. Réessayez.",
+      "stillLoading": "Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
       "denied": "Votre ordinateur n’a pas donné à Orca l’autorisation nécessaire.",
       "exists": "Un élément portant ce nom existe déjà.",
       "missing": "Cet élément n’est plus sur votre ordinateur.",
@@ -2268,7 +2269,7 @@
       "serverTooLarge": "{{name}} : trop d’espaces de travail à lister"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Vérification de la compatibilité de l'hôte"
+      "checkingCompatibility": "Vérification de l’ordinateur"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Masquer l'avis"
@@ -2642,9 +2643,9 @@
         "permissionFullAccessSharedDescription": "Ne demande jamais avant les modifications ou les commandes",
         "permissionAgentSettings": "Paramètres de {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
-        "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
-        "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses compétences.",
-        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les compétences de ce serveur : Claude Code détient sa connexion.",
+        "mcpSkillConnecting": "Connexion… ses skills apparaîtront dès qu’il sera prêt.",
+        "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses skills.",
+        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les skills de ce serveur : Claude Code détient sa connexion.",
         "commands": "Commandes",
         "skills": "Skills",
         "agents": "Agents",
@@ -2677,6 +2678,7 @@
         "reasonEmpty": "Il n’y avait rien à publier.",
         "reasonTooLong": "Le message est trop long pour Slack.",
         "reasonFile": "Un fichier est trop volumineux pour Slack.",
+        "changeFailed": "Impossible de modifier le réglage de publication dans Slack. Réessayez.",
         "switch": "Publier ce chat dans Slack",
         "delete": "Supprimer de Slack",
         "channel": "Publie aussi dans le fil de {{channel}}",
@@ -3345,6 +3347,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "Modifié sur l'ordinateur depuis vos modifications ({{time}})",
+      "closedSince": "N'est plus ouvert sur votre ordinateur. Vos modifications ({{time}}) ne sont qu'ici.",
       "copyMyEdits": "Copier mes modifications",
       "discard": "Abandonner",
       "restore": "Restaurer",
@@ -4959,9 +4962,9 @@
       "cli": "CLI",
       "cliOnly": "CLI uniquement",
       "chatOnly": "Chat uniquement",
-      "saveChangesTo": "Enregistrer les modifications de {{name}} ?",
-      "saveChangesToNotes": "Enregistrer les modifications de {{count}} notes ?",
-      "editsOnPhone": "Vos modifications ne sont que sur ce téléphone.",
+      "saveChanges": "Enregistrer ?",
+      "editsToNoteOnPhone": "Vos modifications de {{name}} ne sont que sur ce téléphone.",
+      "editsToNotesOnPhone": "Vos modifications de {{count}} notes ne sont que sur ce téléphone.",
       "saveAll": "Tout enregistrer",
       "dontSave": "Ne pas enregistrer",
       "copyNotes": "Copier les notes",
@@ -5231,6 +5234,7 @@
       "pendingWork": "Attendez la fin du travail et des messages en attente avant d'utiliser cette commande.",
       "promptPending": "L'agent attend une réponse à une question ou à une demande d'approbation.",
       "questionChanged": "Cette question a déjà reçu une réponse ou a changé.",
+      "botPaused": "Ce bot est en pause.",
       "queueTooLarge": "Trop de texte est en attente dans la file.",
       "quitTerminalAgent": "Quittez cet agent pour continuer le chat ici.",
       "reattachFile": "Retirez-la et joignez-la à nouveau.",
@@ -5341,7 +5345,7 @@
     },
     "presentation": {
       "loadingTabs": "Chargement des onglets",
-      "tapToRetry": "{{status}} — touchez pour réessayer"
+      "tapToRetry": "{{status}} · Réessayer"
     },
     "documentReaders": {
       "markdownFailed": "Impossible de charger le Markdown",
@@ -5437,6 +5441,7 @@
       "failed": "Impossible de continuer dans le chat. {{detail}}",
       "failedAfterClose": "Impossible de continuer dans le chat. {{detail}} La conversation se trouve dans l'historique des agents.",
       "otherJob": "{{process}} est en cours d'exécution dans ce terminal. Quittez-le, puis continuez dans le chat.",
+      "unsent": "Vous avez ici un message non envoyé. Envoyez-le ou effacez-le, puis continuez dans le chat.",
       "terminalChanged": "Ce terminal a changé pendant qu'Orca le vérifiait. Réessayez.",
       "tryAgain": "Réessayez.",
       "unavailable": "Les chats {{agent}} ne sont pas disponibles sur cet ordinateur.",
@@ -6387,9 +6392,9 @@
       "confirmGitHubMerge": "Fusionner la PR nº {{number}} ?",
       "confirmGitHubSquash": "Compresser les commits et fusionner la PR nº {{number}} ?",
       "confirmGitHubRebase": "Rebaser et fusionner la PR nº {{number}} ?",
-      "confirmGitLabMerge": "Fusionner la demande de fusion nº {{number}} ?",
-      "confirmGitLabSquash": "Compresser les commits et fusionner la demande de fusion nº {{number}} ?",
-      "confirmGitLabRebase": "Rebaser et fusionner la demande de fusion nº {{number}} ?"
+      "confirmGitLabMerge": "Fusionner la merge request nº {{number}} ?",
+      "confirmGitLabSquash": "Compresser les commits et fusionner la merge request nº {{number}} ?",
+      "confirmGitLabRebase": "Rebaser et fusionner la merge request nº {{number}} ?"
     },
     "pagination": {
       "pageUnreachable": "La page {{page}} dépasse la limite des résultats de recherche GitHub.",
@@ -6970,7 +6975,7 @@
       "megabytes": "{{received}} sur {{total}} Mo"
     },
     "shellStateScreen": {
-      "checkingHost": "Vérification de l'hôte",
+      "checkingHost": "Vérification de l’ordinateur",
       "connectToDownload": "Connectez-vous à cet hôte pour télécharger la dernière version de l'application",
       "documentLoadFailed": "Impossible d'ouvrir l'application téléchargée.",
       "downloadFailed": "Impossible de télécharger la dernière version de l'application depuis cet hôte.",
@@ -7017,7 +7022,7 @@
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
       "newHint": "Créer une nouvelle branche locale",
       "newName": "Nom de la nouvelle branche",
-      "title": "Branche pour cet arbre de travail"
+      "title": "Branche pour ce worktree"
     },
     "activity": {
       "permission": "Autorisation requise"
@@ -8814,7 +8819,7 @@
       },
       "readFailedTitle": "Impossible de charger les éléments",
       "readFailedClosedPage": "Impossible de lire davantage d’éléments fermés.",
-      "skillLimit": "Message non envoyé. Sélectionnez au plus {{limit}} fichiers de compétences et réessayez.",
+      "skillLimit": "Message non envoyé. Sélectionnez au plus {{limit}} fichiers de skills et réessayez.",
       "ask": {
         "replaced": "L’agent a posé une nouvelle question. Lisez-la, puis répondez.",
         "replacedByNewer": "Remplacée par une question plus récente",
@@ -9236,7 +9241,7 @@
       "newChatsUse": "Les nouveaux chats et automatisations utilisent {{agent}}",
       "groupsSwitchToo": "Les groupes changent aussi",
       "staysSameHeading": "Inchangé",
-      "keptItems": "Historique du chat principal, mémoire, compétences et outils",
+      "keptItems": "Historique du chat principal, mémoire, skills et outils",
       "otherChatsKeep": "Les autres chats conservent leur agent"
     },
     "tools": {
