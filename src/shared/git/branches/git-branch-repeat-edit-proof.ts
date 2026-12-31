@@ -190,17 +190,20 @@ export async function repeatEditsLanded({
       '--stdin',
       '--no-messages'
     ]
-    const mergedTreeFrom = (stdout: string): string | null => {
-      const firstLine = stdout.split(/\r?\n/, 1)[0].trim()
-      return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(firstLine) ? firstLine : null
-    }
-    const targetTree = mergedTreeFrom((await runGit(['rev-parse', `${targetOid}^{tree}`])).stdout)
-    if (!targetTree) {
+    const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+    const targetTree = (await runGit(['rev-parse', `${targetOid}^{tree}`])).stdout
+      .trim()
+      .split(/\r?\n/, 1)[0]
+    if (!objectId.test(targetTree)) {
       return false
+    }
+    const replayTreeFrom = (stdout: string): string | null => {
+      const [status, tree] = stdout.split('\0')
+      return status === '1' && tree && objectId.test(tree) ? tree : null
     }
     const readChoiceTree = async (merge: string): Promise<string | null> => {
       try {
-        return mergedTreeFrom(
+        return replayTreeFrom(
           (await runGit(args, { stdin: `${merge}\n`, discardWrittenObjects: true })).stdout
         )
       } catch {
@@ -218,10 +221,10 @@ export async function repeatEditsLanded({
         (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
       )
       if (stdout && stdout.length <= MAX_PROOF_CHARS) {
-        const results = stdout.split(/(?<=\0\0)/)
-        if (results.length === merges.length && results[0]?.startsWith('1')) {
-          const printed = new Map(merges.map((merge, at) => [merge, results[at]]))
-          return edits.every((choices) => choices.some((merge) => printed.get(merge) === results[0]))
+        const results = stdout.split(/(?<=\0\0)/).filter(Boolean)
+        if (results.length === merges.length && results[0]?.startsWith('1\0')) {
+          const printed = new Map(merges.map((merge, at) => [merge, replayTreeFrom(results[at] ?? '')]))
+          return edits.every((choices) => choices.some((merge) => printed.get(merge) === targetTree))
         }
       }
     } catch {
