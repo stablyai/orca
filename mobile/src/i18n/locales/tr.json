@@ -3420,7 +3420,10 @@
         "openSite": "{{site}} adresini açmak istiyor",
         "useTool": "{{tool}} kullanmak istiyor"
       },
-      "moreWaiting": "{{count}} tane daha bekliyor"
+      "moreWaiting": "{{count}} tane daha bekliyor",
+      "previousAsk": "Seni bekleyen önceki",
+      "nextAsk": "Seni bekleyen sonraki",
+      "askPosition": "{{at}} / {{count}}"
     },
     "bottomBar": {
       "new": "Yeni"
@@ -3428,7 +3431,10 @@
     "beside": {
       "opensFullScreen": "Bu tam ekranda açılır",
       "nothingOpen": "Açık bir şey yok",
-      "pickFromList": "Burada açmak için listeden bir şey seç."
+      "pickFromList": "Burada açmak için listeden bir şey seç.",
+      "foldList": "Listeyi gizle",
+      "allClear": "Her şey tamam. Sırada ne var?",
+      "whatsNext": "Sırada ne var?"
     }
   },
   "hooks": {
@@ -3739,6 +3745,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Arşiv betiğine güvenilemedi.",
+      "archiveUnreadable": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "keptUnconfirmed": "Git ile kontrol edilemedi, bu yüzden Orca çalışma alanını korudu.",
       "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu.",
       "archiveScriptChanged": "Arşiv betiği çalışmadı: orca.yaml siz onayladıktan sonra değişti. Çalışma alanı korundu. Yeni betiği incelemek için yeniden silin."
