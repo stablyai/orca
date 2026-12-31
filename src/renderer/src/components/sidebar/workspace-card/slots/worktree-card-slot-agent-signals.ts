@@ -29,10 +29,14 @@ function projectSlotAgentLine(
     entry: DashboardAgentRow['entry']
     childRow?: Pick<AgentChildRowModel, 'displayState'>
   },
-  unreadCompletion: boolean
+  unreadCompletion: boolean,
+  ownState?: 'working' | 'done'
 ) {
-  const { presentation, dotStateOverride } = resolveRowProgramStatus(agent)
-  const dotState = dotStateOverride ?? agentRowDisplayDotState(agent)
+  const { presentation, dotStateOverride } = resolveRowProgramStatus(
+    ownState ? { ...agent, entry: { ...agent.entry, state: ownState } } : agent
+  )
+  const dotState =
+    dotStateOverride ?? agentRowDisplayDotState(ownState ? { ...agent, state: ownState } : agent)
   return {
     dotState,
     kind: classifySlotLine({
@@ -50,7 +54,22 @@ export function buildSlotAgentSignals(
   lineageTree: AgentRowLineageTree<DashboardAgentRow> = buildAgentRowLineageTree(agents)
 ): SlotAgentSignals {
   const lines = agents.map((agent, index): SlotAgentLine => {
-    const { dotState, kind } = projectSlotAgentLine(agent, unread[index] ?? false)
+    const leadState = agent.entry.mainAgent?.state
+    // The child already accounts for the wait folded into its parent's state.
+    const ownState =
+      agent.state === 'waiting' &&
+      (leadState === 'working' || leadState === 'done') &&
+      lineageTree.childrenByParentPaneKey
+        .get(agent.paneKey)
+        ?.some(
+          (child) =>
+            child.rowSource === 'subagent' &&
+            child.activationPaneKey === agent.paneKey &&
+            child.childRow?.displayState === 'waiting'
+        )
+        ? leadState
+        : undefined
+    const { dotState, kind } = projectSlotAgentLine(agent, unread[index] ?? false, ownState)
     return {
       agent,
       signal: { kind, at: slotLineAt(agent, kind), monitoring: dotState === 'monitoring' }
