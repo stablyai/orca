@@ -26,7 +26,7 @@ import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from './mobile-review-comment-state'
 import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import { recomputeOn } from '../../../hooks/recompute-on'
-import { offlineRefusal } from '../../../query/offline-refusal'
+import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
@@ -181,9 +181,10 @@ export function useMobileSessionDiffComments(
       } catch (err) {
         triggerError()
         showToast(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note'),
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? err.message
+              : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note')),
           1600
         )
         return false
@@ -219,9 +220,10 @@ export function useMobileSessionDiffComments(
       } catch (err) {
         triggerError()
         showToast(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note'),
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? err.message
+              : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note')),
           1600
         )
       } finally {
