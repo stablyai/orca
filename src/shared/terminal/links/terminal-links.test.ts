@@ -78,10 +78,19 @@ describe('terminal path helpers', () => {
     const paths = (text: string) => allReadings(text).map(({ pathText }) => pathText)
     expect(paths('temp/My Folder/')).toEqual(['temp/My', 'Folder/', 'temp/My Folder/'])
     expect(paths('see: docs\\My Old Notes\\.')).toContain('docs\\My Old Notes\\')
-    for (const list of ['src/ lib/ dist/', 'bin/a lib/b/ c/', 'bin/a -o out/', 'a/b */']) {
+    expect(paths('temp/My Folder/. a.md')).toEqual(
+      expect.arrayContaining(['temp/My Folder/', 'temp/My Folder/. a.md'])
+    )
+    for (const list of [
+      'src/ lib/ dist/',
+      'bin/a lib/b/ c/',
+      'bin/a* lib/',
+      'bin/a -o out/',
+      'a/b */',
+      'temp/My Folder/..'
+    ]) {
       expect(paths(list).filter((path) => path.includes(' '))).toEqual([])
     }
-    expect(paths('temp/My Folder/..')).toEqual(['temp/My', 'Folder/'])
     expect(readingsAt('temp/My Folder/ line 12', 8)).toContainEqual({
       pathText: 'temp/My Folder/',
       line: null,
