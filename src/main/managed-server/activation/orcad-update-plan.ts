@@ -34,7 +34,7 @@ export type OrcadUpdateDecision =
       reason: string
       /** Full force may pass this: an answered, uncounted census, once the candidate proves no daemon. */
       forceable?: true
-      /** Counted live terminals the update would carry across; only on a terminals-running deferral. */
+      /** Live terminals counted at deferral, including on hosts too old to report chats. */
       liveTerminals?: number
       firstBlockingChatTitle?: string
     }
@@ -157,11 +157,14 @@ export function planOrcadUpdate(input: {
     (chats === null || (chats === undefined && liveSessions !== null && liveSessions > 0)) &&
     protectChats
   ) {
+    const terminals = chats === undefined ? countOrcadTerminals(input.census) : null
     return {
       action: 'defer',
       code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
-      reason:
-        'Orca could not verify that chats would survive this restart. Try again when the host is idle.'
+      ...(terminals ? { liveTerminals: terminals } : {}),
+      reason: terminals
+        ? 'This server can’t tell if chats are running. Let chats finish, then save your work and close all Orca terminals on this host, including idle shells. Try updating again.'
+        : 'Orca could not verify that chats would survive this restart. Try again when the host is idle.'
     }
   }
   // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.
