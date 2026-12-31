@@ -15,7 +15,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '@/components/host-picker/project-host-count-label'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Bot } from '#shared/bot-types'
-import { filterAutomationProjectBots, foldPickerSearchText } from './automation-picker-search'
+import {
+  filterAutomationProjectBots,
+  foldPickerSearchText,
+  typedSpellingFirst
+} from './automation-picker-search'
 import {
   getAutomationProjectGroupForRepo,
   getAutomationProjectGroups,
@@ -111,8 +115,11 @@ export default function AutomationProjectCombobox({
         displayName: foldPickerSearchText(source.displayName),
         path: foldPickerSearchText(source.path)
       }))
-    return groups.filter(
-      (group) => searchRepos(foldedSources(group.sources), foldPickerSearchText(trimmed)).length > 0
+    const foldedQuery = foldPickerSearchText(trimmed)
+    return typedSpellingFirst(
+      groups,
+      (group) => searchRepos(group.sources, trimmed).length > 0,
+      (group) => searchRepos(foldedSources(group.sources), foldedQuery).length > 0
     )
   }, [groups, query])
   const filteredBots = useMemo(() => filterAutomationProjectBots(bots, query), [bots, query])

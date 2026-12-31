@@ -35,14 +35,36 @@ export function shownWorkspaceBranch(
 }
 
 function scoreWorkspaceName(name: string, rawQuery: string, composedQuery: string | null): number {
-  const score = defaultFilter(foldLatinAccents(name), foldLatinAccents(rawQuery), [])
+  const score = defaultFilter(name, rawQuery, [])
   return score > 0 || composedQuery === null
     ? score
-    : defaultFilter(composeQuickOpenText(foldPickerSearchText(name)), composedQuery, [])
+    : defaultFilter(composeQuickOpenText(name.toLowerCase()), composedQuery, [])
 }
 
+type PickerScore = { folded: number; spelled: number }
+
+const NO_MATCH: PickerScore = { folded: 0, spelled: 0 }
+
+function createPickerScorer(query: string): (text: string) => PickerScore {
+  const composedQuery = toComposedSearchQuery(query).composed
+  const foldedQuery = foldLatinAccents(query)
+  const foldedComposedQuery = toComposedSearchQuery(foldedQuery).composed
+  return (text) => {
+    const spelled = scoreWorkspaceName(text, query, composedQuery)
+    const foldedText = foldLatinAccents(text)
+    const folded =
+      foldedText === text && foldedQuery === query
+        ? spelled
+        : scoreWorkspaceName(foldedText, foldedQuery, foldedComposedQuery)
+    return { folded, spelled }
+  }
+}
+
+const comparePickerScores = (a: PickerScore, b: PickerScore): number =>
+  b.folded - a.folded || b.spelled - a.spelled
+
 /**
- * cmdk's own ranking, retried on NFC-composed text so a workspace macOS stored decomposed (NFD) still matches.
+ * cmdk's own ranking without accents; the typed spelling wins ties. Retried on NFC-composed text for NFD names.
  * A shown branch orders rows whose names match equally; rows that match only with it follow every name match.
  */
 export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
@@ -54,20 +76,43 @@ export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
   if (!query) {
     return worktrees
   }
-  const composedQuery = toComposedSearchQuery(foldPickerSearchText(query)).composed
+  const scoreText = createPickerScorer(query)
   return worktrees
     .map((worktree) => {
       const name = worktree.displayName.trim()
-      const nameScore = scoreWorkspaceName(name, query, composedQuery)
+      const nameScore = scoreText(name)
       const branch = shownWorkspaceBranch(worktree, sharedNames)
       const shown = [branch, worktree.project].filter(Boolean).join(' ')
-      const fullScore = shown ? scoreWorkspaceName(`${name} · ${shown}`, query, composedQuery) : 0
+      const fullScore = shown ? scoreText(`${name} · ${shown}`) : NO_MATCH
       // cmdk matches scattered letters, so a branch like `hotfix` also weakly matches the name `Checkout fixes`.
-      return { worktree, nameScore, branchScore: fullScore > nameScore ? fullScore : 0 }
+      const branchScore = fullScore.folded > nameScore.folded ? fullScore : NO_MATCH
+      return { worktree, nameScore, branchScore }
     })
-    .filter((scored) => scored.nameScore > 0 || scored.branchScore > 0)
-    .sort((a, b) => b.nameScore - a.nameScore || b.branchScore - a.branchScore)
+    .filter((scored) => scored.nameScore.folded > 0 || scored.branchScore.folded > 0)
+    .sort(
+      (a, b) =>
+        comparePickerScores(a.nameScore, b.nameScore) ||
+        comparePickerScores(a.branchScore, b.branchScore)
+    )
     .map((scored) => scored.worktree)
+}
+
+/** Items matching as typed, then those matching only without accents; each group keeps its order. */
+export function typedSpellingFirst<T>(
+  items: readonly T[],
+  matchesTyped: (item: T) => boolean,
+  matchesFolded: (item: T) => boolean
+): readonly T[] {
+  const typed: T[] = []
+  const foldedOnly: T[] = []
+  for (const item of items) {
+    if (matchesTyped(item)) {
+      typed.push(item)
+    } else if (matchesFolded(item)) {
+      foldedOnly.push(item)
+    }
+  }
+  return [...typed, ...foldedOnly]
 }
 
 /** Bots sit beside projects in the same picker, so their names match a composed query the same way. */
@@ -75,8 +120,14 @@ export function filterAutomationProjectBots<T extends { name: string }>(
   bots: readonly T[],
   rawQuery: string
 ): readonly T[] {
-  const query = toComposedSearchQuery(foldPickerSearchText(rawQuery.trim()))
+  const trimmed = rawQuery.trim()
+  const query = toComposedSearchQuery(trimmed)
+  const foldedQuery = toComposedSearchQuery(foldPickerSearchText(trimmed))
   return query.lower
-    ? bots.filter((bot) => includesComposedSearchText(foldPickerSearchText(bot.name), query))
+    ? typedSpellingFirst(
+        bots,
+        (bot) => includesComposedSearchText(bot.name.toLowerCase(), query),
+        (bot) => includesComposedSearchText(foldPickerSearchText(bot.name), foldedQuery)
+      )
     : bots
 }
