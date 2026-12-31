@@ -1,3 +1,5 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { z } from 'zod'
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -27,9 +29,9 @@ export const openAiCompatibleSpeechProviderEnvelopeFile = store.envelopeFile
 const providerSchema = lazyZodSchema(
   () =>
     z.object({
-      baseUrl: z.string(),
+      baseUrl: z.string().catch(''),
       model: z.string().catch(''),
-      apiKey: z.string()
+      apiKey: z.string().catch('')
     }) satisfies z.ZodType<OpenAiCompatibleSpeechProvider>
 )
 
@@ -37,6 +39,9 @@ export async function readOpenAiCompatibleSpeechProvider(
   liveAvailable?: boolean
 ): Promise<OpenAiCompatibleSpeechProvider | null> {
   const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
+  if (!(await store.has())) {
+    return null
+  }
   const raw = await store.read(available).catch((error: unknown) => {
     if (error instanceof Error && error.message.startsWith('secrets_unavailable:')) {
       throw new Error('OpenAI-compatible speech provider API key could not be decrypted', {
@@ -84,11 +89,17 @@ export async function resolveOpenAiCompatibleSpeechProviderInput(
 }
 
 async function savedKeyFor(baseUrl: string, liveAvailable?: boolean): Promise<string> {
-  // A blank edit must never replace a key we could not read.
-  const saved = await readOpenAiCompatibleSpeechProvider(liveAvailable)
-  return saved !== null && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
-    ? saved.apiKey
-    : ''
+  try {
+    const saved = await readOpenAiCompatibleSpeechProvider(liveAvailable)
+    return saved !== null && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
+      ? saved.apiKey
+      : ''
+  } catch (error) {
+    if (isDesktopCoreOwnerBackend() && isSecretUnavailableError(error)) {
+      throw error
+    }
+    return ''
+  }
 }
 
 export async function saveOpenAiCompatibleSpeechProvider(

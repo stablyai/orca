@@ -1,3 +1,4 @@
+import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import {
   inCredentialFileOrder,
   credentialFileExists,
@@ -117,9 +118,10 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
         )
         return cachedOpenAiSpeechApiKey
       }
-      cachedOpenAiSpeechApiKey = available
-        ? await decryptOrLegacyPlaintext(raw)
-        : plaintextOnly(raw)
+      cachedOpenAiSpeechApiKey =
+        (available ?? getSecretStore().isEncryptionAvailable())
+          ? await decryptOrLegacyPlaintext(raw)
+          : plaintextOnly(raw)
       return cachedOpenAiSpeechApiKey
     } catch {
       throw new Error('OpenAI API key could not be decrypted')

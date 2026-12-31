@@ -41,7 +41,7 @@ export async function sealElectronSyncSecret(
 // One live answer can cover both the read and the write of a provider edit.
 export async function liveElectronSyncEncryptionAvailable(
   store: SecretStore = getSecretStore()
-): Promise<boolean> {
+): Promise<boolean | undefined> {
   const refreshStatus = store.refreshStatus
   if (refreshStatus) {
     const status = await withAsyncSecretSlot(() => refreshStatus.call(store))
@@ -50,7 +50,8 @@ export async function liveElectronSyncEncryptionAvailable(
   if (store.encryptStringAsync) {
     throw new Error('secrets_unavailable: encryption is unavailable')
   }
-  return isElectronSyncEncryptionAvailable(store)
+  // Local stores check synchronously at the actual read or write, after any network verification.
+  return undefined
 }
 
 // Connection-backed stores allow plaintext only after a live desktop status confirms electron-sync encryption is unavailable.
@@ -59,7 +60,7 @@ export async function sealElectronSyncSecretOrPlaintext(
   store: SecretStore = getSecretStore(),
   liveAvailable?: boolean
 ): Promise<SealedOrPlaintextSecret> {
-  let available = liveAvailable ?? isElectronSyncEncryptionAvailable(store)
+  let available: boolean | undefined = liveAvailable ?? isElectronSyncEncryptionAvailable(store)
   if (liveAvailable === undefined && !available && store.encryptStringAsync) {
     available = await liveElectronSyncEncryptionAvailable(store)
   }
