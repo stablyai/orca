@@ -189,7 +189,18 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
   // Somebody else's chat keeps its agent: without a switch the pill only shows it.
   const harnessSwitch = controller.rewind.memberReason ? null : agentSwitch
-  const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
+  const install = useNativeChatInstallSlot(
+    {
+      ...activeProps,
+      worktreeId: ownerWorktreeId,
+      startFoundNone:
+        controller.unavailable?.reason === 'cliMissing' ||
+        startFailures.some((fact) => fact.kind === 'cliMissing')
+    },
+    installLayout,
+    sessionActive,
+    harnessSwitch
+  )
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,

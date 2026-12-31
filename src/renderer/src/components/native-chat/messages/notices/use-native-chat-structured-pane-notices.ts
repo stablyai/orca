@@ -30,7 +30,10 @@ import type { useStructuredAgentSession } from '../../session/structured/use-str
 import type { NativeChatInterruptedContinuation } from '../../usage/NativeChatInterruptedContinue'
 import type { NativeChatViewState } from '../../session/status/native-chat-view-state'
 import type { StructuredAgentSessionReadFailureNotice } from './structured-agent-session-read-failure-notice'
-import type { useNativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
+import {
+  nativeChatInstallShown,
+  type useNativeChatInstallSlot
+} from '../../host-access/NativeChatInstallSlot'
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import {
@@ -83,7 +86,8 @@ export function useNativeChatStructuredPaneNotices({
   const kickoffOwed = kickoffSignIn != null
   const details = provisionalLaunch.failure?.details
   const { demandModelCatalog } = controller.optionSurface
-  const installing = install.slot.kind === 'install'
+  const installing = nativeChatInstallShown(install.slot)
+  const installsInTerminal = install.slot.kind === 'terminalInstall'
   // A listing read before Orca installed the agent said it was missing; read again once installed.
   const wasInstalling = useRef(installing)
   useEffect(() => {
@@ -214,10 +218,17 @@ export function useNativeChatStructuredPaneNotices({
     install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
+  // The install view has the one Install, and once the agent is there none is left to offer.
+  const hideRowInstall = installsInTerminal || install.agentFound
   const backgroundWork = controller.backgroundTasks.holdsWork
   const rowSetup = useMemo(
-    () => ({ ...setup, signInInComposer, backgroundWork }),
-    [setup, signInInComposer, backgroundWork]
+    () => ({
+      ...setup,
+      signInInComposer,
+      backgroundWork,
+      ...(hideRowInstall ? { install: null } : {})
+    }),
+    [setup, signInInComposer, backgroundWork, hideRowInstall]
   )
   return { setup: rowSetup, notices: shown }
 }
