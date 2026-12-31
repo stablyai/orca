@@ -7,7 +7,7 @@ import {
 } from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { directCommandWord } from '#shared/connectors/direct-command-word'
+import { directCommandWord, isCompactCommand } from '#shared/connectors/direct-command-word'
 import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
   dispatchDelivery,
@@ -40,8 +40,10 @@ function isThreadDelivery(delivery: ConnectorDelivery): delivery is ThreadDelive
  *  as one turn. Anything else, and a send that is its own bare mention, goes on its own. */
 export type DeliveryUnit = { raw: unknown } | { batch: [RequestDelivery, ...SendDelivery[]] }
 
-const isDirectCommand = (delivery: RequestDelivery): boolean =>
-  delivery.asker?.place.kind === 'direct_message' && directCommandWord(delivery.asker.text) !== null
+const isDirectCommand = ({ asker, conversation }: RequestDelivery): boolean =>
+  asker !== undefined &&
+  (isCompactCommand(conversation.source, asker.text) ||
+    (asker.place.kind === 'direct_message' && directCommandWord(asker.text) === 'new'))
 
 const askerOf = (delivery: RequestDelivery) => delivery.asker?.userId ?? null
 
