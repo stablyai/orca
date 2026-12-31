@@ -141,6 +141,35 @@ elif which in ("real1", "real2"):
     if which == "real2":
         # The seeds of real1 again, and as many new ones.
         units += [{**u, "name": f"{u['name']}f", "start": u["start"] + 1000000} for u in units]
+elif which == "round3":
+    # Not counted. The fix for main alone against its base, and a small version of the pair against main of set 6.
+    pair = [("base", "m"), ("fix", "o")]
+    for tag, move in (("", 0), ("f", 2000000)):
+        general(pair, f"a{tag}", 1700001 + move, 1710001 + move)
+        viewers(pair, f"A{tag}", 1730001 + move)
+        query_sets(pair, f"A1{tag}", 1740001 + move)
+        query_sets(pair, f"A2{tag}", 1750001 + move)
+        tiny(pair, f"a{tag}", 1720001 + move)
+        for tree, letter in pair:
+            split(tree, f"ae{tag}{letter}", "edge", 1760001 + move, 500, 4, first=0, SETTLE="1")
+            for end, env in (("", {}), ("n", {"NOEXIT": "1"})):
+                split(tree, f"al{end}{tag}O{letter}", "real", 1870001 + move, 625, 8, ONLY="local", XW="once", SETTLE="1", **env)
+                split(tree, f"al{end}{tag}N{letter}", "real", 1870001 + move, 625, 8, ONLY="local", SETTLE="1", **env)
+            split(tree, f"alc{tag}{letter}", "real", 1880001 + move, 250, 4, ONLY="local", CAPS="1", SETTLE="1")
+    for unit in units:
+        if unit["lab"] in ("q", "qp", "edge"):
+            unit["env"]["MARKER"] = "1"
+    first = len(units)
+    pair = [("main", "m"), ("small", "o")]
+    for tree, letter in pair:
+        for end, env in (("", {}), ("n", {"NOEXIT": "1"})):
+            split(tree, f"br{end}{letter}", "real", 1890001, 625, 8, ONLY="remote", SETTLE="1", **env)
+            split(tree, f"bl{end}{letter}", "real", 1870001, 625, 8, ONLY="local", SETTLE="1", **env)
+            split(tree, f"bq{end}{letter}", "qp", 1840001, 625, 8, SETTLE="1", MARKER="1", **env)
+            split(tree, f"bt{end}{letter}", "q", 2320001, 125, 4, SETTLE="1", MARKER="1", CAPS="1", **env)
+        split(tree, f"be{letter}", "edge", 1860001, 500, 4, first=0, SETTLE="1", MARKER="1")
+    general(pair, "b", 1800001, 1810001)
+    viewers(pair, "B", 1830001)
 else:
     sys.exit("unknown set")
 names = [u["name"] for u in units]

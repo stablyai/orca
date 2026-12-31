@@ -30,6 +30,22 @@ cp lab/seeds/main-fixture.ts "$TREES/main/$at/zz-fixture.ts"
 # A small change on top of main has no fixture of its own either.
 for tree in ours newapp; do [ -e "$TREES/$tree/$at/hidden-output-restore-pane-fixture.ts" ] || cp lab/seeds/main-fixture.ts "$TREES/$tree/$at/zz-fixture.ts"; done
 
+# More trees on main's side of things, by name.
+while read -r name commit; do
+  [ -n "$name" ] || continue
+  git -C "$root" fetch -q --depth=1 origin "$commit"; git -C "$root" worktree add -q --detach "$TREES/$name" "$commit"
+  cmp "$root/pnpm-lock.yaml" "$TREES/$name/pnpm-lock.yaml"
+  ln -s "$root/node_modules" "$TREES/$name/node_modules"
+  while read -r package; do
+    if [ -d "$TREES/$name/$(dirname "$package")" ]; then ln -s "$root/$package" "$TREES/$name/$package"; fi
+  done < "$TREES/packages"
+  for built in $(git ls-files -oi --exclude-standard --directory src/packages | grep -v node_modules); do
+    [ -e "$TREES/$name/$built" ] || cp -a "$root/$built" "$TREES/$name/$built"
+  done
+  cp lab/seeds/main-fixture.ts "$TREES/$name/$at/zz-fixture.ts"
+  echo "$name $(git -C "$TREES/$name" rev-parse HEAD)"
+done < <(jq -r '.more // {} | to_entries[] | "\(.key) \(.value)"' lab/plan.json)
+
 # Proof that the mixed trees are mixed. A checkout keeps files that the other side deleted, so those may be there.
 same() { [ -z "$(git -C "$TREES/$1" diff --name-only --diff-filter=a "$2" -- "${@:3}")" ] || { echo "$1 is not $2 in ${*:3}"; exit 1; }; }
 same newapp "$2" src/renderer src/shared; same newapp "$1" src/main

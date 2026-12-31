@@ -46,3 +46,7 @@ real2 (NOT A COUNTED SET), written before it ran
   1. NOEXIT left a quarter of the panes of "exit" seeds hidden for good, on both sides alike, so their text counted as wrong. They are shown again now.
   2. The product tells the reader of remote output when the host dropped paused output, once the proposed fix is in. The lab does the same; main has no such call and is not touched.
 - A seed that is wrong only with the fixes is explained one by one.
+
+round3 (NOT A COUNTED SET), written before it ran
+- base against fix: the change for main alone, on its earlier seeds and on as many new ones, plus local panes with the product's own delivery, where both sides play the same script.
+- main against small: the server cuts output at its image, also output that arrives late, and the app keeps queued output that a repaint does not show. It asks how much of the gain a small change brings, and whether it has faults of its own.
