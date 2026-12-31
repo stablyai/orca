@@ -57,7 +57,8 @@ export function stripPythonTripleQuotedStrings(sourceText: string): string {
  * `importText` must already exclude docstrings (see `stripPythonTripleQuotedStrings`). */
 export function findPythonAbsoluteSymbolImport(
   importText: string,
-  symbolName: string
+  symbolName: string,
+  passive = false
 ): PolyglotImportMatch | null {
   if (!symbolName || !importText.includes(symbolName)) {
     return null
@@ -65,10 +66,13 @@ export function findPythonAbsoluteSymbolImport(
   const addModulePaths = (out: string[], dotted: string): void => {
     const seen = new Set<string>()
     const slashPath = dotted.replace(/\./g, '/')
-    pushUniqueCandidate(out, seen, `${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `${slashPath}.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
+    // Prefer implementations across both roots. Plain hover keeps its four source probes.
+    for (const ext of passive ? ['py'] : ['py', 'pyi']) {
+      for (const base of [slashPath, `src/${slashPath}`]) {
+        pushUniqueCandidate(out, seen, `${base}/__init__.${ext}`)
+        pushUniqueCandidate(out, seen, `${base}.${ext}`)
+      }
+    }
   }
 
   const code = normalizePythonImportText(importText)
