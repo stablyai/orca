@@ -2642,9 +2642,9 @@
         "permissionFullAccessSharedDescription": "Ne demande jamais avant les modifications ou les commandes",
         "permissionAgentSettings": "Paramètres de {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
-        "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
-        "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses compétences.",
-        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les compétences de ce serveur : Claude Code détient sa connexion.",
+        "mcpSkillConnecting": "Connexion… ses skills apparaîtront dès qu’il sera prêt.",
+        "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses skills.",
+        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les skills de ce serveur : Claude Code détient sa connexion.",
         "commands": "Commandes",
         "skills": "Skills",
         "agents": "Agents",
@@ -8815,7 +8815,7 @@
       },
       "readFailedTitle": "Impossible de charger les éléments",
       "readFailedClosedPage": "Impossible de lire davantage d’éléments fermés.",
-      "skillLimit": "Message non envoyé. Sélectionnez au plus {{limit}} fichiers de compétences et réessayez.",
+      "skillLimit": "Message non envoyé. Sélectionnez au plus {{limit}} fichiers de skills et réessayez.",
       "ask": {
         "replaced": "L’agent a posé une nouvelle question. Lisez-la, puis répondez.",
         "replacedByNewer": "Remplacée par une question plus récente",
@@ -9237,7 +9237,7 @@
       "newChatsUse": "Les nouveaux chats et automatisations utilisent {{agent}}",
       "groupsSwitchToo": "Les groupes changent aussi",
       "staysSameHeading": "Inchangé",
-      "keptItems": "Historique du chat principal, mémoire, compétences et outils",
+      "keptItems": "Historique du chat principal, mémoire, skills et outils",
       "otherChatsKeep": "Les autres chats conservent leur agent"
     },
     "tools": {
