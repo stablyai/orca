@@ -84,6 +84,7 @@ import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-oc
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
 import { startOpeningWhatWasPressed } from '../src/platform/pressed-target.web'
 import { startIgnoringRepeatTaps } from '../src/platform/repeat-tap.web'
+import { startTappingBesideGlides } from '../src/platform/tap-beside-glide.web'
 import { applyPageTextScale } from '../src/platform/web-document/page-text-scale'
 import { startAnsweringStatusBarTaps } from '../src/platform/status-bar/status-bar-tap.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
@@ -318,6 +319,7 @@ bootstrapShellPage({
     startBlurringOnKeyboardClose()
     startKeepingArrowKeysInTextFields()
     startAnsweringStatusBarTaps()
+    startTappingBesideGlides()
     // First, so a tap it ignores is not handed to what was pressed.
     startIgnoringRepeatTaps()
     startOpeningWhatWasPressed()
