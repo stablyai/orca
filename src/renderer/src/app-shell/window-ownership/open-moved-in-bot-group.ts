@@ -14,11 +14,11 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 let cancelPendingOpen: (() => void) | null = null
 

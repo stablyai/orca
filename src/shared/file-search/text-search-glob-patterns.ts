@@ -112,12 +112,22 @@ function rootDotSlashGlob(glob: string): string {
   return rooted === rest || !rooted ? glob : `${negation}/${rooted}`
 }
 
-// Why: macOS often stores names decomposed (NFD) while typed globs are composed (NFC), and rg matches
-// glob bytes exactly; a class is left alone because renormalizing would change its members.
-export function withUnicodeSpellings(globs: string[]): string[] {
-  return globs.flatMap((glob) =>
-    glob.includes('[') ? [glob] : [...new Set([glob, glob.normalize('NFC'), glob.normalize('NFD')])]
-  )
+// rg matches bytes. A typed name may be composed (NFC) and the folder on disk decomposed (NFD).
+export function unicodeSearchSpellings(value: string, kind: 'folder' | 'glob'): string[] {
+  const normalize = (form: 'NFC' | 'NFD'): string => {
+    if (kind === 'folder' || !value.includes('[')) {
+      return value.normalize(form)
+    }
+    // Escaped brackets are literal. Keep class members intact, including a leading ']' after negation.
+    return value.replace(/(?:\\.|[^\\[])+|\[[!^]?\]?[^\]]*\]?/gsu, (part) =>
+      part.startsWith('[') ? part : part.normalize(form)
+    )
+  }
+  return [...new Set([value, normalize('NFC'), normalize('NFD')])]
+}
+
+function withUnicodeSpellings(globs: string[]): string[] {
+  return globs.flatMap((glob) => unicodeSearchSpellings(glob, 'glob'))
 }
 
 /** rg rejects a class whose range runs backwards, as `t-i` does in `[post-id]`. */

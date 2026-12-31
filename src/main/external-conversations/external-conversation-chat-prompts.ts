@@ -1,4 +1,5 @@
 // A linked chat's pending approval or question as the connector shows it, and an answer pressed there.
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   isLocalGroupChatSource,
   type ExternalConversationLink
@@ -289,6 +290,12 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
       null,
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
+    // The summary knows it from its send on, but not while a message waits behind it.
+    runsCommand: (sessionId: string) =>
+      currentChat(chats)?.readStatusSummary?.(sessionId)?.commandOnly === true ||
+      isStructuredAgentSessionCommandEntry(
+        currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener?.body
+      ),
     asyncQuestionOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.asyncQuestionOpener ?? null,
     turnStartedAt: (sessionId: string) => {

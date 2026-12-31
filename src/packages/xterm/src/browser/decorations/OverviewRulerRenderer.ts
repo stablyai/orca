@@ -12,31 +12,13 @@ const enum Constants {
   OVERVIEW_RULER_BORDER_WIDTH = 1
 }
 
-// Helper objects to avoid excessive calculation and garbage collection during rendering. These are
-// static values for each render and can be accessed using the decoration position as the key.
-const drawHeight = {
-  full: 0,
-  left: 0,
-  center: 0,
-  right: 0
-};
-const drawWidth = {
-  full: 0,
-  left: 0,
-  center: 0,
-  right: 0
-};
-const drawX = {
-  full: 0,
-  left: 0,
-  center: 0,
-  right: 0
-};
-
 export class OverviewRulerRenderer extends Disposable {
   private readonly _canvas: HTMLCanvasElement;
   private readonly _ctx: CanvasRenderingContext2D;
   private readonly _colorZoneStore: IColorZoneStore = new ColorZoneStore();
+  private readonly _drawHeight = { full: 0, left: 0, center: 0, right: 0 };
+  private readonly _drawWidth = { full: 0, left: 0, center: 0, right: 0 };
+  private readonly _drawX = { full: 0, left: 0, center: 0, right: 0 };
   private get _width(): number {
     const scrollbar = this._optionsService.rawOptions.scrollbar;
     const showScrollbar = scrollbar?.showScrollbar ?? true;
@@ -104,6 +86,7 @@ export class OverviewRulerRenderer extends Disposable {
   }
 
   private _refreshDrawConstants(): void {
+    const { _drawWidth: drawWidth, _drawX: drawX } = this;
     // width
     const outerWidth = Math.floor((this._canvas.width - Constants.OVERVIEW_RULER_BORDER_WIDTH) / 3);
     const innerWidth = Math.ceil((this._canvas.width - Constants.OVERVIEW_RULER_BORDER_WIDTH) / 3);
@@ -121,6 +104,7 @@ export class OverviewRulerRenderer extends Disposable {
   }
 
   private _refreshDrawHeightConstants(): void {
+    const { _drawHeight: drawHeight } = this;
     drawHeight.full = Math.round(2 * this._coreBrowserService.dpr);
     // Calculate actual pixels per line
     const pixelsPerLine = this._canvas.height / this._bufferService.buffer.lines.length;
@@ -132,6 +116,7 @@ export class OverviewRulerRenderer extends Disposable {
   }
 
   private _refreshColorZonePadding(): void {
+    const { _drawHeight: drawHeight } = this;
     this._colorZoneStore.setPadding({
       full: Math.floor(this._bufferService.buffers.active.lines.length / (this._canvas.height - 1) * drawHeight.full),
       left: Math.floor(this._bufferService.buffers.active.lines.length / (this._canvas.height - 1) * drawHeight.left),
@@ -196,6 +181,7 @@ export class OverviewRulerRenderer extends Disposable {
   }
 
   private _renderColorZone(zone: IColorZone): void {
+    const { _drawHeight: drawHeight, _drawWidth: drawWidth, _drawX: drawX } = this;
     this._ctx.fillStyle = zone.color;
     this._ctx.fillRect(
       /* x */ drawX[zone.position || 'full'],

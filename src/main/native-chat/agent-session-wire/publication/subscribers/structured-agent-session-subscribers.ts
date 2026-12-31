@@ -1,4 +1,4 @@
-import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { createSubscriberFramePublication } from './agent-session-subscriber-frame-publication'
 import { subscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
@@ -9,7 +9,7 @@ import type {
   AgentSessionSubscribersHooks
 } from './agent-session-subscribe-input'
 
-import type { AgentSessionTurnActivity } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import {
   publishSubscriberSnapshot,
   type SubscriberDeliveryPort

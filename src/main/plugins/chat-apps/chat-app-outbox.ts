@@ -1,9 +1,13 @@
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '#shared/bot-types'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatDone,
+  ChatIncoming,
+  ChatMessageAt,
+  ChatOutgoing
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
@@ -34,10 +38,13 @@ import {
   type ChatAppOwnerNotice,
   type ChatAppSayOptions,
   newPost,
+  placeNow,
   questionOf,
   type Row
 } from './chat-app-answer-rows'
 import { halvePost, toPosts } from './chat-app-post-text'
+import { toOpenChats } from './chat-app-open-chats'
+import { sendInChat, type ChatAppOpen, type ChatAppSending } from './chat-app-post-sending'
 import { keep, type ChatAppPlan, type ChatAppStateStore } from './chat-app-state-store'
 import { takeTags } from './chat-app-tags'
 
@@ -60,17 +67,17 @@ export type ChatAppOutboxDeps = {
   now?: () => number
 }
 
-/** `text`: the last post that was tried; `sentTo`: the thread it went to. */
-type ChatAppSaid = ChatSendResult & { text?: string; sentTo?: string }
+/** `post`: the text that was tried last; `sentTo`: the thread it went to; `before`: how many posts of
+ *  the same text went out before it. */
+type ChatAppSaid = ChatDone & { chat?: string; post?: string; sentTo?: string; before?: number }
 
-type Open = { account: ChatAppInboxAccount; connection: PluginChatConnection }
 /** `wait`: also what comes after it in the conversation. */
 type Outcome = 'over' | 'wait'
 
 /** Sends the answers of the shared outbox to the chat apps of plugins: each one as saved posts, so
  *  that nothing is sent twice and nothing is lost without a word. */
 export class ChatAppOutbox {
-  private readonly open = new Map<string, Open>()
+  private readonly open = new Map<string, ChatAppOpen>()
   private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
   /** Conversations that get their answers right now. */
@@ -80,21 +87,61 @@ export class ChatAppOutbox {
   /** So that a reply sent twice brings its files once; forgotten when Orca quits. */
   private readonly fileReplies = new Map<string, Promise<OutboundFileSendResult>>()
   private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
-  /** One post at a time in each chat, also of two conversations. */
-  private readonly chats = new Map<string, Promise<void>>()
+  /** Chats that are closed, and the owner has not heard it yet. */
+  private readonly untold = new Map<string, string>()
   private journal: DiscardableReplyJournal | null = null
   private readonly bindings = createLocalReplyBinding('plugin', () => () => this.journal)
+  private readonly sending: ChatAppSending
 
-  constructor(private readonly deps: ChatAppOutboxDeps) {}
+  constructor(private readonly deps: ChatAppOutboxDeps) {
+    const isOpen = (open: ChatAppOpen) => this.open.get(open.account.id) === open
+    this.sending = { state: deps.state, now: deps.now, chats: new Map(), isOpen }
+  }
 
   connected(account: ChatAppInboxAccount, connection: PluginChatConnection): void {
-    this.open.set(account.id, { account, connection })
+    const { state } = this.deps
+    const isClosed = (chat: string) => state.isClosed(account.id, chat)
+    const out = toOpenChats(connection, isClosed, (chat) => this.closes(account.id, chat))
+    this.open.set(account.id, { account, connection: out })
     this.bindings.bind(account.id, account.binding)
     this.drain(account.id)
+    // What closed before the account was connected.
+    for (const [about, id] of this.untold) {
+      if (about.startsWith(`chatClosed:${account.id}:`)) {
+        this.closes(account.id, { id, kind: 'group' }).catch(() => undefined)
+      }
+    }
   }
 
   connectionOf(account: string): PluginChatConnection | undefined {
     return this.open.get(account)?.connection
+  }
+
+  /** True for a chat of two that somebody joined, as the app says now or said before. It is over for
+   *  good and at once; then that is saved, and then the owner hears it, once. */
+  async closes(
+    account: string,
+    { id, kind }: ChatIncoming['chat'],
+    hasGrown = false
+  ): Promise<boolean> {
+    const { state, tellOwner } = this.deps
+    if (!state.isReady) {
+      await state.ready()
+    }
+    const about = `chatClosed:${account}:${id}`
+    const isNew = hasGrown || (kind === 'group' && state.isDirect(account, id))
+    if (isNew && state.closeChat(account, id)) {
+      this.untold.set(about, id)
+    }
+    if (!state.isClosed(account, id)) {
+      return false
+    }
+    await state.saved()
+    const { botId, appName } = this.open.get(account)?.account ?? {}
+    if (botId && appName && this.untold.delete(about)) {
+      tellOwner({ botId, appName, code: 'chatClosed', about })
+    }
+    return true
   }
 
   disconnected(account: string): void {
@@ -124,9 +171,9 @@ export class ChatAppOutbox {
     account: string,
     externalId: string,
     text: string,
-    { asksIn, buttons, ...options }: ChatAppSayOptions = {}
+    { asksIn, buttons, again, ...options }: ChatAppSayOptions = {}
   ): Promise<ChatAppSaid> {
-    const open = this.open.get(account)
+    let open = this.open.get(account)
     let result: ChatAppSaid = { kind: 'later' }
     let thread: string | undefined
     const limits = open?.connection.limits.text
@@ -134,9 +181,15 @@ export class ChatAppOutbox {
     for (const [index, post] of posts.entries()) {
       const isLast = index === posts.length - 1
       const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }
-      const sent = await this.send(open!, externalId, next, { ...options, thread })
-      // Null when the connection is over: the rest is still missing.
-      result = sent ? { ...sent, text: post } : { kind: 'later' }
+      const send = () => sendInChat(this.sending, open!, externalId, next, { ...options, thread })
+      let sent = await send()
+      while (sent?.kind === 'later' && (await again?.(sent.afterMs))) {
+        // Orca may have connected again meanwhile.
+        open = this.open.get(account)
+        sent = open ? await send() : null
+      }
+      // Null when it may not go any more, also as the connection is over: the rest is still missing.
+      result = { ...(sent ? { ...sent, post } : { kind: 'later' as const }), before: index }
       if (result.kind === 'unknown' && asksIn) {
         this.notify(open!, 'answerUnsure', next.id, asksIn, post)
       }
@@ -149,15 +202,27 @@ export class ChatAppOutbox {
   }
 
   /** The post that is changed while the assistant works; undefined when there is nothing to change. */
-  async working(account: string, externalId: string, text: string, replyTo: string) {
+  async working(
+    account: string,
+    externalId: string,
+    text: string,
+    replyTo: ChatMessageAt,
+    buttons?: ChatOutgoing['buttons']
+  ) {
     const open = this.open.get(account)
-    const post = { ...newPost(text), working: true as const }
+    const working = () => ({ ...newPost(text), working: true as const })
     const options = { replyTo, joins: true as const }
-    const result = open && (await this.send(open, externalId, post, options))
+    const post = { ...working(), ...(buttons ? { buttons } : {}) }
+    let shown = buttons ?? []
+    let result = open && (await sendInChat(this.sending, open, externalId, post, options))
+    if (open && buttons && result?.kind === 'never' && result.why === 'refused') {
+      shown = []
+      result = await sendInChat(this.sending, open, externalId, working(), options)
+    }
     if (result?.kind !== 'done' || !result.id) {
       return undefined
     }
-    return postAt(externalId, result.id, result)
+    return { at: postAt(result.id, result), buttons: shown }
   }
 
   /** How files of the assistant get there; null while the account is not connected. */
@@ -172,7 +237,8 @@ export class ChatAppOutbox {
       isOpen: () => this.open.get(account.id) === open,
       isPaused: () => this.pauses.has(externalId) || this.pauses.has(`${account.id}:`),
       answered: (ms) => this.answered(account.id, externalId, ms),
-      send: (post, options) => this.send(open, externalId, post, { ...options, joins: true })
+      send: (post, options) =>
+        sendInChat(this.sending, open, externalId, post, { ...options, joins: true })
     }
     return {
       name: account.appName,
@@ -275,7 +341,7 @@ export class ChatAppOutbox {
 
   /** No other conversation waits for it: a big file may be under way in its chat. */
   private async answerNow(
-    open: Open,
+    open: ChatAppOpen,
     journal: DiscardableReplyJournal,
     externalId: string,
     rows: Row[]
@@ -291,7 +357,7 @@ export class ChatAppOutbox {
   }
 
   private async answerAll(
-    open: Open,
+    open: ChatAppOpen,
     journal: DiscardableReplyJournal,
     rows: Row[]
   ): Promise<void> {
@@ -320,7 +386,7 @@ export class ChatAppOutbox {
     )
   }
 
-  private async answer(open: Open, row: Row): Promise<Outcome> {
+  private async answer(open: ChatAppOpen, row: Row): Promise<Outcome> {
     const { state, now = Date.now } = this.deps
     const { conversation, fill } = row
     const { externalId } = conversation
@@ -334,7 +400,7 @@ export class ChatAppOutbox {
     }
     for (let post = plan.posts[0]; post; post = plan.posts[0]) {
       const next = { ...post, ...takeTags(post.text, open.connection.limits.text.mentions) }
-      const result = await this.send(open, externalId, next, {
+      const result = await sendInChat(this.sending, open, externalId, next, {
         replyTo: questionOf(row),
         joins: true,
         thread: plan.thread,
@@ -387,7 +453,9 @@ export class ChatAppOutbox {
       const halves =
         result.kind === 'never' && result.why === 'too-long' ? halvePost(post.text) : null
       if (result.kind === 'never' && !halves) {
-        this.tell(open, row, 'answerRefused', result.text)
+        if (!state.isClosed(open.account.id, parsePluginConversation(externalId).chat)) {
+          this.tell(open, row, 'answerRefused', result.text)
+        }
         keep(this.ends, key, { kind: 'refused', text: result.text }, MOST_REMEMBERED)
         plan.posts = []
       } else {
@@ -400,13 +468,13 @@ export class ChatAppOutbox {
     return 'over'
   }
 
-  private async newPlan(open: Open, row: Row): Promise<ChatAppPlan> {
+  private async newPlan(open: ChatAppOpen, row: Row): Promise<ChatAppPlan> {
     const { externalId } = row.conversation
     const text = leaveLineOutdated({ source: 'plugin', externalId }, row)
       ? null
       : localReplyText(row.fill, this.deps.bot(open.account.botId)?.name)
-    const { chat } = parsePluginConversation(externalId)
-    const nameOf = (person: string) => this.deps.state.nameIn(open.account.id, chat, person)
+    const { home } = placeNow(this.deps.state, externalId)
+    const nameOf = (person: string) => this.deps.state.nameIn(open.account.id, home, person)
     return {
       posts:
         text === null ? [] : (await toPosts(text, open.connection.limits.text, nameOf)).map(newPost)
@@ -414,9 +482,10 @@ export class ChatAppOutbox {
   }
 
   /** Counts as sent: it could appear twice, and the rest must not wait for it. */
-  private async unsure(open: Open, row: Row, plan: ChatAppPlan): Promise<void> {
-    // First, as a save that fails must not swallow it.
-    this.tell(open, row, 'answerUnsure', takeTags(plan.posts[0]!.text).text)
+  private async unsure(open: ChatAppOpen, row: Row, plan: ChatAppPlan): Promise<void> {
+    const { id, text } = plan.posts[0]!
+    // First, as a save that fails must not swallow it. By post, as of the same answer only one is shown.
+    this.notify(open, 'answerUnsure', id, row.sessionId, takeTags(text).text)
     plan.posts.shift()
     const key = answerKey(row.conversation.externalId, row.fill.answerDeliveryId)
     keep(this.ends, key, { kind: 'unknown' }, MOST_REMEMBERED)
@@ -425,7 +494,7 @@ export class ChatAppOutbox {
   }
 
   private tell(
-    open: Open,
+    open: ChatAppOpen,
     { conversation, fill, sessionId }: Row,
     code: ChatAppOwnerNotice['code'],
     detail?: string
@@ -436,7 +505,7 @@ export class ChatAppOutbox {
   }
 
   private notify(
-    { account }: Open,
+    { account }: ChatAppOpen,
     code: ChatAppOwnerNotice['code'],
     about: string,
     sessionId: string,
@@ -451,80 +520,6 @@ export class ChatAppOutbox {
         ? { detail: sliceAtCodeUnitLimit(toSafeDisplayLine(detail), DETAIL_MAX_CHARS) }
         : {}),
       sessionId
-    })
-  }
-
-  /** `before`: right before it goes, when no other post of the chat is under way; false keeps it.
-   *  `alone`: without the question and its thread, which are gone. `sentTo`: the thread it went to.
-   *  Null when it did not go, also because the connection is over. */
-  private async send(
-    open: Open,
-    externalId: string,
-    post: Pick<ChatOutgoing, 'id' | 'text' | 'tags' | 'working' | 'files' | 'buttons'>,
-    options: {
-      replyTo?: string
-      joins?: true
-      thread?: string
-      alone?: true
-      before?: () => Promise<boolean>
-    }
-  ): Promise<(ChatSendResult & { alone?: true; sentTo?: string }) | null> {
-    const { account, connection } = open
-    const { replyTo, joins, before } = options
-    const { state, now = Date.now } = this.deps
-    const { chat, kind, id } = parsePluginConversation(externalId)
-    const root = kind === 'reply' ? id : undefined
-    // A "working" post waits for nothing, and nothing waits for it.
-    const queue = post.working ? post.id : `${account.id}:${chat}`
-    return runKeyedSerializedOperation(this.chats, queue, async () => {
-      const isOver = () => this.open.get(account.id) !== open
-      if (isOver() || (before && !(await before()))) {
-        return null
-      }
-      // Asked only now: the post before may have opened it. In a chat of two it is that answer's own.
-      const known =
-        root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
-      const thread = options.alone ? options.thread : known
-      const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? root)
-      const { id: postId, text, tags, working, files, buttons } = post
-      const plain = {
-        id: postId,
-        chat,
-        text,
-        ...(tags ? { tags } : {}),
-        ...(working ? { working } : {}),
-        ...(files ? { files } : {}),
-        ...(buttons ? { buttons } : {})
-      }
-      let alone: true | undefined
-      let result = await connection.send({
-        ...plain,
-        ...(thread ? { thread } : {}),
-        ...(question ? { replyTo: question } : {})
-      })
-      const isGone = result.kind === 'never' && result.why === 'gone' && (thread || question)
-      if (isGone && !working && !isOver()) {
-        // A second upload takes as long as the first one.
-        if (files && before && !(await before())) {
-          return null
-        }
-        // Somebody may still wait for it, so it goes into the chat by itself.
-        result = await connection.send(plain)
-        alone = true
-      }
-      if (result.kind === 'done') {
-        state.posted(account.id, result.sentAt)
-      }
-      if (result.kind === 'done' && joins && root !== undefined) {
-        if (result.id) {
-          state.take(account.id, chat, result.id, externalId, now())
-        }
-        const around = threadAround(result)
-        if (around && around !== thread) {
-          state.threadOpened(account.id, chat, around, externalId)
-        }
-      }
-      return { ...result, alone, sentTo: alone ? undefined : thread }
     })
   }
 

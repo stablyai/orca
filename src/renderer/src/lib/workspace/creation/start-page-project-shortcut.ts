@@ -15,7 +15,7 @@ export type StartPageProjectShortcut = PendingAction | ProjectDigit
 type Handler = (action: StartPageProjectShortcut) => boolean
 const pickers = new Map<string, Handler>()
 // The second New can arrive before a lazy-loaded composer mounts. Only that opening may claim it.
-const pending = new WeakMap<StartPageState, PendingAction>()
+const pending = new WeakMap<StartPageState, StartPageProjectShortcut>()
 
 export function requestStartPageProjectShortcut(
   page: StartPageState | undefined,
@@ -39,30 +39,29 @@ export function requestStartPageProjectShortcut(
   }
   pending.set(
     page,
-    action === 'search' && previous && previous !== 'search' ? 'chat-then-search' : action
+    action === 'search' && (previous === 'chat' || previous === 'chat-then-search')
+      ? 'chat-then-search'
+      : action
   )
   return true
 }
 
-export function registerStartPageProjectPicker(
-  scope: string,
-  handle: Handler,
-  surface: 'contact' | 'project' = 'project'
-): () => void {
+/** For a bot or group, which shows in the picker's place: the picker takes the shortcut once it mounts. */
+export function passToStartPageProjectPicker(scope: string, action: 'search' | ProjectDigit): void {
+  const page = shownStartPage(useAppStore.getState().startPages)
+  if (page && startPageDraftScope(page) === scope) {
+    pending.set(page, action)
+  }
+}
+
+export function registerStartPageProjectPicker(scope: string, handle: Handler): () => void {
   pickers.set(scope, handle)
   const page = shownStartPage(useAppStore.getState().startPages)
   if (page && startPageDraftScope(page) === scope) {
     const action = pending.get(page)
-    if (action && !(surface === 'contact' && action === 'search')) {
+    if (action) {
       pending.delete(page)
-      // Clearing a contact mounts the project picker, which can then open search.
-      if (surface === 'contact' && action === 'chat-then-search') {
-        if (handle('chat')) {
-          pending.set(page, 'search')
-        }
-      } else {
-        handle(action)
-      }
+      handle(action)
     }
   }
   return () => {

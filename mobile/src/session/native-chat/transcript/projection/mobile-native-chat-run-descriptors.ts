@@ -1,8 +1,8 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
-import { nativeChatWorkRunEntries } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
-import { nativeChatAskRunBlocks } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import { splitNativeChatBlocks } from '#shared/native-chat/tools/native-chat-tool-fold'
+import { nativeChatWorkRunEntries } from '#shared/native-chat/transcript/folding/native-chat-work-run'
+import { nativeChatAskRunBlocks } from '#shared/native-chat/input/questions/native-chat-ask-row'
 import type { MobileNativeChatWorkRuns } from '../turn-state/use-mobile-native-chat-transcript-rows'
 import type { MobileNativeChatRowSources } from './mobile-native-chat-row-keys'
 
@@ -20,7 +20,7 @@ export type MobileNativeChatRunHistory = {
   runs: readonly Run[]
 }
 
-export function mobileNativeChatRunDescriptors(
+function mobileNativeChatRunDescriptors(
   { rows, workRuns, turnKeys, receipts }: MobileNativeChatRunPresentation,
   sourceOf: (row: NativeChatMessage) => MobileNativeChatRowSources,
   from = 0

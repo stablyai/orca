@@ -8,7 +8,7 @@ import {
   reportedHardCapWithinLimit
 } from './admission/cell-connection-cap.js'
 import { releaseHeartbeatConnectionReservationDebt } from './reservations/heartbeat-reservation-debt.js'
-import type { RegionalRehomeSafetySnapshot } from '../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../observability/relay-runtime-observer.js'
 
 export type CellHeartbeat = {
   cellId: string

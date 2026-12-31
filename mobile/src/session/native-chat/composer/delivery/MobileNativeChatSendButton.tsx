@@ -4,8 +4,8 @@ import { CircleStop, CornerDownRight, ListEnd } from 'lucide-react-native'
 import type {
   NativeChatFollowUpBehavior,
   NativeChatSendFollowUp
-} from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { NativeChatSteerChordPreview } from '../../../../../../src/shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
+} from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { NativeChatSteerChordPreview } from '#shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
 import { ComposerSendButton } from '../../../../components/composer-input/ComposerSendButton'
 import {
@@ -124,7 +124,7 @@ export function MobileNativeChatSteerPreviewButton({
       }}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
-      <Icon size={19} color={colors.bgBase} strokeWidth={2.4} />
+      <Icon size={19} color={colors.onAccent} strokeWidth={2.4} />
     </Pressable>
   )
 }

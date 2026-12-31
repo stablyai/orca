@@ -1,6 +1,6 @@
 import type { Nodes } from 'mdast'
 import { parseCodexFileCitation } from '#shared/native-chat/file-access/codex-file-citation'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 export function hasLiteralMath(node: Nodes | undefined): boolean {
   if (!node) {
