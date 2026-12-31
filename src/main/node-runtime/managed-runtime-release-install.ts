@@ -301,6 +301,9 @@ export function installFailureForClients(error: unknown): ManagedRuntimeInstallF
   return isNetworkFailure(error) ? { code: 'network' } : null
 }
 
+// The release lacks the file, which no better connection changes.
+const MISSING_FILE_STATUSES = new Set([404, 410])
+
 function isNetworkFailure(error: unknown): boolean {
   const cause = error instanceof ArchiveDownloadError ? error.cause : error
   // A body of another size with a wrong hash is a cut-off download or a proxy's own page.
@@ -315,7 +318,7 @@ function isNetworkFailure(error: unknown): boolean {
     isRetryableDownloadError(cause) ||
     connectionFailure(cause) !== null ||
     findInErrorChain(cause, (link: HttpStatusError) =>
-      link.httpStatusCode !== undefined ||
+      (link.httpStatusCode !== undefined && !MISSING_FILE_STATUSES.has(link.httpStatusCode)) ||
       link.name === 'TimeoutError' ||
       /net::ERR_|fetch failed|(?:Unexpected|Unrecognized) token '<'/.test(link.message)
         ? true
