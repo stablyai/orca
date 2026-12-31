@@ -112,7 +112,8 @@ function switchFailureText(clearing: boolean, failure?: AgentSessionWriteFailure
 
 type DraftPick = ReturnType<typeof readNativeChatComposerTargetSelection>
 
-type PickFenceStamp = { watermark: number | null; providerFence: number | null }
+type Fence = number | null
+type PickFenceStamp = { watermark: Fence; providerFence: Fence }
 
 // Newer requests may still hold a rejected or cleared pick as their rollback target.
 const discardedPicks = new WeakMap<NonNullable<DraftPick>, DraftPick>()
@@ -145,13 +146,8 @@ function confirmClear(scopeKey: string, hostId: string, previous: DraftPick): vo
   }
 }
 
-function useHarnessSwitchRequests(
-  key: string,
-  activeAgent: string,
-  switchFence: number | null,
-  pickWatermark: number | null
-) {
-  const requests = useRef({ key, watermark: pickWatermark, latest: 0, lastClear: 0 })
+function useHarnessSwitchRequests(key: string, activeAgent: string, fence: Fence, wm: Fence) {
+  const requests = useRef({ key, watermark: wm, latest: 0, lastClear: 0 })
   const mounted = useRef(false)
   const failureToast = useRef<string | number | null>(null)
   const clearFailure = useCallback(() => {
@@ -164,18 +160,17 @@ function useHarnessSwitchRequests(
     mounted.current = true
     // Activity reconnects effects when the same chat is shown again.
     const prev = requests.current
-    const fenceAdvanced =
-      prev.watermark !== null && switchFence !== null && switchFence > prev.watermark
+    const fenceAdvanced = prev.watermark !== null && fence !== null && fence > prev.watermark
     if (prev.key !== key || fenceAdvanced) {
-      requests.current = { key, watermark: pickWatermark, latest: prev.latest + 1, lastClear: 0 }
-    } else if (prev.watermark === null && pickWatermark !== null) {
-      prev.watermark = pickWatermark
+      requests.current = { key, watermark: wm, latest: prev.latest + 1, lastClear: 0 }
+    } else if (prev.watermark === null && fence !== null) {
+      prev.watermark = fence
     }
     return () => {
       mounted.current = false
       clearFailure()
     }
-  }, [key, switchFence, pickWatermark, clearFailure])
+  }, [key, fence, wm, clearFailure])
   const beginSwitch = useCallback(
     (agent: string, hasPick: boolean) => {
       clearFailure()
@@ -256,7 +251,7 @@ export function useNativeChatHarnessSwitch(args: {
       ? Math.max(switchFence, fence)
       : (switchFence ?? fence ?? null)
   const [optimistic, setOptimistic] = useState<
-    (OptimisticHarnessSwitchState & { fromWatermark: number | null }) | null
+    (OptimisticHarnessSwitchState & { fromWatermark: Fence }) | null
   >(null)
   const { trackRequest, beginSwitch } = useHarnessSwitchRequests(
     JSON.stringify([scopeKey, hostId, activeAgent]),
@@ -270,9 +265,11 @@ export function useNativeChatHarnessSwitch(args: {
     optimistic.scopeKey === scopeKey &&
     optimistic.hostId === hostId &&
     optimistic.fromAgent === activeAgent &&
-    (optimistic.fromWatermark === null ||
-      switchFence === null ||
-      switchFence <= optimistic.fromWatermark) &&
+    (switchFence === null ||
+      switchFence <=
+        (optimistic.fromWatermark ??
+          (optimistic.target ? pickedAtFence.get(optimistic.target)?.watermark : null) ??
+          Infinity)) &&
     (optimistic.pending ||
       structuredTargetSelectionsEqual(
         stagedTargetSelection ?? undefined,
@@ -286,7 +283,7 @@ export function useNativeChatHarnessSwitch(args: {
   }, [stagedTargetSelection, optimistic, optimisticValid])
   const activeOptimistic = optimisticValid ? optimistic : null
 
-  const pickedStamp = picked ? pickedAtFence.get(picked) : undefined
+  const pickedStamp = switchFence !== null && picked ? pickedAtFence.get(picked) : undefined
   const staleForSwitchFence =
     switchFence !== null && (pickedStamp?.watermark ?? Infinity) < switchFence
   const hostBehindPickedFence =
@@ -313,6 +310,7 @@ export function useNativeChatHarnessSwitch(args: {
         (stamp.providerFence ?? -Infinity) < switchFence &&
         switchFence <= (stamp.watermark ?? Infinity)
       ) {
+        stamp.watermark = stamp.watermark ?? switchFence
         stamp.providerFence = switchFence
       }
     }

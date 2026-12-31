@@ -27,6 +27,7 @@ import {
   useNativeChatStructuredSessionController
 } from './use-native-chat-structured-session-controller'
 
+type Fence = number | null
 type Listener = { onEvent: (e: AgentSessionStatusEvent) => void; onClose: () => void }
 type SubArgs = [unknown, Listener['onEvent'], unknown, Listener['onClose']]
 type OptArgs = Parameters<typeof useStructuredAgentSessionOptionState>[0]
@@ -111,40 +112,31 @@ const push = (id: string, over: Partial<AgentSessionStatusSummary> = {}, snap = 
     updatedAt: 1,
     ...over
   }
-  const ev: AgentSessionStatusEvent = snap
-    ? { type: 'snapshot', sessions: [s] }
-    : { type: 'status', session: s }
-  mocks.subs.forEach((l) => l.onEvent(ev))
+  mocks.subs.forEach((l) =>
+    l.onEvent(snap ? { type: 'snapshot', sessions: [s] } : { type: 'status', session: s })
+  )
 }
-const askOpts = (
-  agent: string,
-  fence: number,
-  permissionMode = 'ask'
-): AgentSessionOptionsResult => ({
+const askOpts = (agent: string, fence: number, pm = 'ask'): AgentSessionOptionsResult => ({
   agent,
   providerSwitchedAtFence: fence,
   steering: 'inject',
   models: [],
-  current: { permissionMode, ultracode: false, fastMode: false, interactionMode: 'default' }
+  current: { permissionMode: pm, ultracode: false, fastMode: false, interactionMode: 'default' }
 })
-const useSwitch = (
-  id: string,
-  pf: number | null,
-  staged?: Staged,
-  fence: number | null = 6,
-  activeAgent = 'claude'
-) =>
+const useSwitch = (id: string, pf: Fence, st?: Staged, f: Fence = 6, a = 'claude') =>
   useNativeChatHarnessSwitch({
     sessionId: id,
     target: LOCAL,
     transportEnabled: true,
-    activeAgent,
-    fence,
+    activeAgent: a,
+    fence: f,
     providerSwitchFence: pf,
-    stagedTargetSelection: staged
+    stagedTargetSelection: st
   })
-const mountSwitch = (id: string, pf: number | null, st?: Staged, tf: number | null = 6) =>
-  renderHook(() => useSwitch(id, pf, st, tf))
+const mountSwitch = (id: string, f: Fence, s?: Staged, tf: Fence = 6) => {
+  const initialProps: { f: Fence; s?: Staged } = { f, s }
+  return renderHook((p) => useSwitch(id, p.f, p.s, tf), { initialProps })
+}
 const draftOf = (id: string) =>
   readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(id)).targetSelection
 const waitAns = () => waitFor(() => expect(mocks.opt?.optionState.optionsAnswerPresent).toBe(true))
@@ -157,11 +149,9 @@ const mountCase = async (
 ) => {
   let resolve!: (v: AgentSessionOptionsResult) => void
   mocks.fence = fence
-  if (resolved) {
-    mocks.opts.mockResolvedValue(resolved)
-  } else {
-    mocks.opts.mockImplementation(() => new Promise((r) => void (resolve = r)))
-  }
+  mocks.opts.mockImplementation(
+    resolved ? () => Promise.resolve(resolved) : () => new Promise((r) => void (resolve = r))
+  )
   const hook = renderHook(() => {
     const s = useNativeChatStructuredSessionController({ ...BASE, sessionId: id }, LAUNCH)
     const { providerSwitchFence: pf, hostExecution: he, controller: ct, activeAgent: ag } = s
@@ -272,7 +262,7 @@ describe('superseded status gating', () => {
     await hydrateNativeChatComposerDrafts()
     const picked = (id: string, pf: number, st?: Staged, tf = 6) =>
       mountSwitch(id, pf, st, tf).result.current?.pickedTargetSelection
-    const pickThenUnmount = async (id: string, pf: number, st?: Staged, tf = 6) => {
+    const pickThenUnmount = async (id: string, pf: Fence, st?: Staged, tf: Fence = 6) => {
       const m = mountSwitch(id, pf, st, tf)
       await pickCodex(() => m.result.current)
       m.unmount()
@@ -326,12 +316,22 @@ describe('superseded status gating', () => {
     expect(mocks.opt?.optionState.permissionMode).toBe('ask')
     masked.unmount()
     await pickThenUnmount('s-remount', 6)
-    const initialProps: { f: number; s?: null } = { f: 0, s: null }
-    const next = renderHook(({ f: pf, s }) => useSwitch('s-remount', pf, s), { initialProps })
+    const next = mountSwitch('s-remount', 0, null)
     expect(next.result.current?.pickedTargetSelection).toEqual(CODEX)
     next.rerender({ f: 6, s: undefined })
     expect(next.result.current?.pickedTargetSelection).toEqual(CODEX)
     next.rerender({ f: 6, s: null })
     expect(next.result.current?.pickedTargetSelection).toBeUndefined()
+    const unk = mountSwitch('s-unk', null, undefined, null)
+    await pickCodex(() => unk.result.current)
+    unk.rerender({ f: 0 })
+    expect(unk.result.current?.pickedTargetSelection).toEqual(CODEX)
+    unk.rerender({ f: 6 })
+    expect(unk.result.current?.pickedTargetSelection ?? draftOf('s-unk')).toBeUndefined()
+    await pickThenUnmount('s-unk-r', null, undefined, null)
+    const unkR = mountSwitch('s-unk-r', 0, undefined, null)
+    expect(unkR.result.current?.pickedTargetSelection).toEqual(CODEX)
+    unkR.rerender({ f: 6 })
+    expect(unkR.result.current?.pickedTargetSelection ?? draftOf('s-unk-r')).toBeUndefined()
   })
 })
