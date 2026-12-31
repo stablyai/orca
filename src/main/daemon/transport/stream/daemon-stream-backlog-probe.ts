@@ -4,13 +4,13 @@ import type { BackgroundTransientFactRelay } from './daemon-background-transient
 /** Set ORCA_DAEMON_STREAM_BACKLOG_FILE to append queue and socket diagnostics as JSONL. */
 import { appendFileSync } from 'node:fs'
 
-export type StreamBacklogClientSample = {
+type StreamBacklogClientSample = {
   clientId: string
   socketBufferedBytes: number
   batcherQueuedChars: number
 }
 
-export type StreamBacklogSample = {
+type StreamBacklogSample = {
   clients: StreamBacklogClientSample[]
   backgroundedSessionIdSuffixes?: string[]
 }

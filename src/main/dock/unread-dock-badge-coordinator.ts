@@ -7,7 +7,7 @@ export type UnreadDockBadgeWindowRef = {
   readonly webContentsId: number
 }
 
-export type UnreadDockBadgeCoordinatorPorts = {
+type UnreadDockBadgeCoordinatorPorts = {
   readonly getLiveFullWindows: () => readonly UnreadDockBadgeWindowRef[]
   readonly applyCount: (count: number) => void
 }

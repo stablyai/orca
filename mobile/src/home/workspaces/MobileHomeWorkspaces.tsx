@@ -1,6 +1,10 @@
 import { FolderGit2, Plus, ListFilter } from 'lucide-react-native'
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { View, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
+import { openListedBotGroup } from '../../bots/listed-bot-group'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { groupByChoices } from '../../host-screen/workspace-options/workspace-option-controls-copy'
@@ -12,15 +16,18 @@ import { worktreeReadStateWrite } from '../../host-screen/workspace-actions/work
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useRowDeletes } from '../../worktree/catalog/row-deletes'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import { useOrderHold, useStillWhileHeld } from '../tabs/use-list-order-hold'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
 import type { useHomeWorkspaceView } from './use-home-workspace-view'
 import { withRowEdits, type useHomeWorkspaceSheets } from './use-home-workspace-sheets'
 import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 const COMPUTER_GROUP = 'computer'
 
@@ -49,18 +56,23 @@ export function MobileHomeWorkspaces(props: {
   const styles = useThemedStyles(stylesSheet)
   const { data, search } = props
   const { edits, onRowPatched, pressRow } = props.rowPresses
+  const deletes = useRowDeletes()
   const hosts = data.sortedHosts
   const editedInfo = useMemo(
     () =>
       Object.fromEntries(
         Object.entries(data.keptWorkspaces).map(([id, info]) => [
           id,
-          edits[id] ? withRowEdits(info, edits[id]) : info
+          withRowEdits(info, edits[id], deletes.get(id))
         ])
       ),
-    [data.keptWorkspaces, edits]
+    [data.keptWorkspaces, edits, deletes]
   )
-  const worktreeInfo = useWhileActive(editedInfo, props.active)
+  const orderHold = useOrderHold(props.active, props.tabTitle.scrollProps.onScroll)
+  const worktreeInfo = useStillWhileHeld(
+    useWhileActive(editedInfo, props.active),
+    orderHold.holding
+  )
   const { value, settings } = props.workspaceView
   const [optionsOpen, setOptionsOpen] = useState(false)
   const listed = useHomeWorkspaceSections({
@@ -73,6 +85,9 @@ export function MobileHomeWorkspaces(props: {
     search
   })
   const openMobileSession = useOpenMobileSession()
+  const queryClient = useQueryClient()
+  const { router } = data
+  const botRows = data.bots.rows
   const { computerOf } = listed
   const computerOfRow = useCallback((row: Worktree) => computerOf.get(row), [computerOf])
   const computerTitles = useMemo(
@@ -104,17 +119,30 @@ export function MobileHomeWorkspaces(props: {
       if (row.unread) {
         readOnArrival(data.allClients, hostId, row, onRowPatched)
       }
+      const executionHost = row.hostId?.startsWith('runtime:') ? row.hostId : undefined
+      // A group's folder has no tabs of its own: its room is what the row names.
+      const room = botRows.find(
+        (bot) =>
+          bot.kind === 'group' &&
+          bot.pairedHostId === hostId &&
+          bot.executionHost === (executionHost ?? LOCAL_EXECUTION_HOST_ID) &&
+          botHomeWorktreeId(bot.group) === row.worktreeId
+      )
+      if (room?.kind === 'group') {
+        openListedBotGroup(queryClient, router, room)
+        return
+      }
       openMobileSession({
         hostId,
         worktreeId: row.worktreeId,
         name: row.displayName.trim() || row.repo,
-        ...(row.hostId?.startsWith('runtime:') ? { executionHost: row.hostId } : {}),
+        ...(executionHost ? { executionHost } : {}),
         // This list spans computers, so Back returns here rather than to one computer's list.
         standalone: true,
         ...(paneKey ? { paneKey } : {})
       })
     },
-    [openMobileSession, data.allClients, onRowPatched]
+    [openMobileSession, botRows, data.allClients, onRowPatched, queryClient, router]
   )
   const press = useCallback(
     (row: Worktree, hostId: string | undefined, swiped: boolean) => {
@@ -246,6 +274,7 @@ export function MobileHomeWorkspaces(props: {
         byComputer={value.groupByComputer}
         computerOf={computerOfRow}
         tabTitle={props.tabTitle}
+        holdProps={orderHold.scrollProps}
         onOpen={open}
         onOpenMenu={openMenu}
         onDelete={askDelete}
@@ -259,6 +288,7 @@ export function MobileHomeWorkspaces(props: {
         computerTitle={computerTitle}
         isAway={isAway}
       />
+      <SearchScroll query={search} list={props.tabTitle.list} />
       {props.active ? (
         <BottomSearchBar
           value={props.query}
@@ -267,6 +297,7 @@ export function MobileHomeWorkspaces(props: {
           // The tab bar under it already keeps clear of the home indicator.
           bottomInset={0}
           grouped
+          inColumn
           leading={{
             icon: ListFilter,
             accessibilityLabel:

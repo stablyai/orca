@@ -55,7 +55,10 @@ export type WindowOwnershipApi = {
     readonly onEvent: (callback: (event: FloatingRowEvent) => void) => () => void
   }
   onDropHighlightChanged?: (callback: (state: WindowDropHighlight | null) => void) => () => void
-  listOtherWindowTabs?: () => Promise<readonly OtherWindowTabOverview[]>
+  /** Tabs of split workspaces in other windows, and of the `alsoIn` workspaces they show whole. */
+  listOtherWindowTabs?: (
+    alsoIn?: readonly WindowWorkspaceRef[]
+  ) => Promise<readonly OtherWindowTabOverview[]>
   onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void) => () => void
   onMoved: (callback: (notice: OwnershipMovedNotice) => void) => () => void
   onMoveFailed: (callback: (notice: OwnershipMoveFailedNotice) => void) => () => void

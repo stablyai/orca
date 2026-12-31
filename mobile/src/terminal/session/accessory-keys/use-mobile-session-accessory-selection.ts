@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useRef, useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
-import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { AppState, Keyboard, type HostInstance } from 'react-native'
 import {
   createTerminalAccessoryRepeatController,
@@ -27,8 +27,9 @@ import {
 } from '../../webview/terminal-webview-contract'
 import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { clearTerminalLiveInputFocusTimer } from '../../live-input/terminal-live-input'
-import { stripTerminalSelectionGutter } from '../../../../../src/shared/terminal/output/terminal-selection-gutter'
+import { stripTerminalSelectionGutter } from '#shared/terminal/output/terminal-selection-gutter'
 import { useTerminalCopyTrimsGutter } from '../../preferences/terminal-copy-gutter-preference'
+import { failToast } from '../../../components/feedback/fail-toast'
 
 export function useMobileSessionAccessorySelection(
   scope: Pick<
@@ -41,7 +42,6 @@ export function useMobileSessionAccessorySelection(
     | 'streams'
     | 'selection'
     | 'liveInput'
-    | 'deferredActions'
     | 'feedback'
     | 'subscriptions'
     | 'terminalSend'
@@ -55,7 +55,6 @@ export function useMobileSessionAccessorySelection(
   const { setTerminalKeyboardMetrics, setSelectModeActive, setCanPaste } = scope.terminalState
   const { ptyModesRef, initialModesSeenRef, terminalRefs } = scope.streams
   const { liveInputFocusTimerRef, clearPendingLiveInputCommit } = scope.liveInput
-  const { sessionTabActionSheetRequestSeqRef } = scope.deferredActions
   const {
     clearDelayedActionTimers,
     clearToastHideTimer,
@@ -63,7 +62,7 @@ export function useMobileSessionAccessorySelection(
     refusesInputWhileReconnecting
   } = scope.feedback
   const { clearTerminalCache } = scope.subscriptions
-  const { handleAccessoryKey, clearSessionTabActionSheetKeyboardListener } = scope.terminalSend
+  const { handleAccessoryKey } = scope.terminalSend
   const clipboard = useClipboardWriter()
   const clipboardContents = useClipboardReader().contents
   const trimsGutterRef = useTerminalCopyTrimsGutter(client, connState)
@@ -147,14 +146,11 @@ export function useMobileSessionAccessorySelection(
       clearDelayedActionTimers()
       clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
       clearPendingLiveInputCommit()
-      sessionTabActionSheetRequestSeqRef.current += 1
-      clearSessionTabActionSheetKeyboardListener()
       cancelAccessoryRepeat()
     },
     [
       clearPendingLiveInputCommit,
       clearDelayedActionTimers,
-      clearSessionTabActionSheetKeyboardListener,
       clearTerminalCache,
       clearToastHideTimer,
       cancelAccessoryRepeat
@@ -196,7 +192,11 @@ export function useMobileSessionAccessorySelection(
           name: err.name,
           message: err.message
         })
-        showToast(translate('session.useAccessorySelection.copyFailed', "Couldn't copy"), 1500)
+        failToast(
+          showToast,
+          translate('session.useAccessorySelection.copyFailed', "Couldn't copy"),
+          1500
+        )
       }
     },
     [clipboard, showToast]
@@ -210,7 +210,11 @@ export function useMobileSessionAccessorySelection(
       try {
         await clipboard.writeText(text)
       } catch {
-        showToast(translate('session.useAccessorySelection.copyFailed', "Couldn't copy"), 1500)
+        failToast(
+          showToast,
+          translate('session.useAccessorySelection.copyFailed', "Couldn't copy"),
+          1500
+        )
       }
     },
     [activeHandleRef, clipboard, showToast]

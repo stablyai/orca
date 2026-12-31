@@ -10,7 +10,9 @@ export function useMobileFilePreviewLoad(
   routeKey: string,
   preview: MobileFilePreviewResult,
   loadPreview: () => Promise<void>,
-  revisionRef: RefObject<number>
+  revisionRef: RefObject<number>,
+  /** The preview is an earlier read's, so it does not count as held. */
+  showsKeptRef: RefObject<boolean>
 ): void {
   const previewRef = useRef(preview)
   const loadedRouteKeyRef = useRef<string | null>(null)
@@ -24,7 +26,11 @@ export function useMobileFilePreviewLoad(
     [revisionRef]
   )
   useEffect(() => {
-    if (loadedRouteKeyRef.current !== routeKey || !holdsPreview(previewRef.current)) {
+    if (
+      loadedRouteKeyRef.current !== routeKey ||
+      showsKeptRef.current ||
+      !holdsPreview(previewRef.current)
+    ) {
       loadedRouteKeyRef.current = routeKey
       void loadPreview()
       return () => {
@@ -32,7 +38,7 @@ export function useMobileFilePreviewLoad(
       }
     }
     return undefined
-  }, [loadPreview, revisionRef, routeKey])
+  }, [loadPreview, revisionRef, routeKey, showsKeptRef])
 }
 
 /** Retries an unsettled load when a ready client/reader returns after a drop or swap. */

@@ -11,7 +11,7 @@ import {
   subscribeSharedClientEvents,
   type SharedClientEvent
 } from '../transport/connection/shared-client-events'
-import type { RuntimeClientEventStreamMessage } from '../../../src/shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEventStreamMessage } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { hostScopeKey, type HostQueryKey } from './host-query-key'
 import { invalidateHostSettingsCache } from './host-settings-query'
 

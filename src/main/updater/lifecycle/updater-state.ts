@@ -30,8 +30,17 @@ export type UpdateInstallMode =
   | 'supervised-headless-serve'
   | 'unsupported-headless-serve'
 export type PreQuitCleanupFailureMode = 'continue' | 'abort'
-/** 'manual' is the local window's preload, which checkpoints the renderer before invoking; every other trigger needs main to. */
-export type UpdateInstallTrigger = 'manual' | 'remote' | 'automatic' | 'team-policy'
+export type UpdateInstallTrigger =
+  | 'manual'
+  | 'after-download'
+  | 'remote'
+  | 'automatic'
+  | 'team-policy'
+
+/** The local window's preload checkpoints the renderer before invoking; every other trigger needs main to. */
+export function isLocalWindowInstall(trigger: UpdateInstallTrigger): boolean {
+  return trigger === 'manual' || trigger === 'after-download'
+}
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
   return (

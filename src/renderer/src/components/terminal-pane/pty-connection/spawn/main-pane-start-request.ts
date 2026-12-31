@@ -38,7 +38,7 @@ type MainPaneStartHandlers = {
   requested?: ReturnType<typeof takeRequestedPaneWake>
   /** Runs once main's start for the pane ends: the pane is bound to its terminal. */
   attach: () => void
-  /** Main handed a twin's start back: start it as today. */
+  /** Main handed a twin's start back: the window starts it itself. */
   today?: () => void
   /** Main refused the start, or showed it failed. */
   refused?: (reason?: string) => void
@@ -193,7 +193,7 @@ export function armHeldPaneStartRetry(
 }
 
 /** Bounded wait for a paired server startPane to deliver a handle before surfacing failure. */
-const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
+export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
 
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
 export function startPaneThroughMainThenAttach(

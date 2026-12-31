@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import type { DictationTerm } from '../../../../src/shared/speech/dictation/dictation-dictionary'
-import { createDictationTextPipeline } from '../../../../src/shared/speech/dictation/dictation-text-pipeline'
+import type { DictationTerm } from '#shared/speech/dictation/dictation-dictionary'
+import { createDictationTextPipeline } from '#shared/speech/dictation/dictation-text-pipeline'
 import {
   useNativeVerbs,
   type NativeVerbs

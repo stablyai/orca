@@ -1,14 +1,14 @@
 import { CryptoDigestAlgorithm, digest } from 'expo-crypto'
 import * as z from 'zod'
-import { PrioritySemaphore } from '../../../../src/shared/concurrency/priority-semaphore'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
-import { MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD } from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { errorMessage } from '#shared/errors/error-message'
+import { MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   MobileWebBundlePackEncoding,
   MobileWebBundlePackRecordReader,
   type MobileWebBundlePackFrame,
   type MobileWebBundlePackRecord
-} from '../../../../src/shared/mobile-web-bundle/pack-stream-protocol'
+} from '#shared/mobile-web-bundle/pack-stream-protocol'
 import { pairedE2EENativeCodec } from '../encryption/paired-e2ee-native-codec'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'

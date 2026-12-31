@@ -12,6 +12,7 @@ const hostFields = [
   'botSidebarFolders',
   'threadNotificationSnoozes',
   'threadRecords',
+  'threadRecordsFloor',
   'mobileAnnouncementsSeen'
 ] as const
 

@@ -148,6 +148,10 @@ export const GitPush = lazyZodSchema(() =>
   WorktreeSelector.extend({
     publish: z.boolean().optional(),
     forceWithLease: z.boolean().optional(),
+    /** The remote commit the user saw. Older hosts drop it and force with Git's own lease. */
+    pushLease: z
+      .object({ upstreamName: z.string().min(1), upstreamOid: FullGitObjectId })
+      .optional(),
     pushTarget: GitPushTargetParam.optional()
   })
 )

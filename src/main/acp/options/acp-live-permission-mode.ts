@@ -89,7 +89,7 @@ export function syncDeferredAcpCommandPermission(
   }
 }
 
-export type AcpHandshakePermissionResult = {
+type AcpHandshakePermissionResult = {
   deferred?: AgentChatPermissionMode
   permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
 }

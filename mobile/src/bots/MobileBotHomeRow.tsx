@@ -1,5 +1,5 @@
 import { Pressable, Text } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { ChevronRight } from 'lucide-react-native'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import {
   mobileBotGroupLine,
@@ -29,6 +29,7 @@ import { MobileBotRowView } from './MobileBotRowView'
 import { MobileBotUpNextCount } from './MobileBotRowBadges'
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { DisclosureChevron } from '../components/list/DisclosureChevron'
 
 function BotActivityAge({ at }: { at: number }) {
   const t = useMobileTranslation()
@@ -114,7 +115,6 @@ export function MobileBotHomeRow({
       ? (line.place?.source ?? null)
       : null
   const count = view.lineageChildCount ?? 0
-  const Chevron = view.lineageCollapsed ? ChevronRight : ChevronDown
   // As on the desktop, every bot folds; a down host's bot is its row alone.
   const fold =
     !down && onToggle
@@ -197,7 +197,13 @@ export function MobileBotHomeRow({
                   {count > 0 ? <Text style={styles.count}>{count}</Text> : null}
                 </>
               ) : null}
-              <Chevron size={14} color={colors.textMuted} />
+              <DisclosureChevron
+                expanded={!view.lineageCollapsed}
+                collapsedDeg={0}
+                expandedDeg={90}
+              >
+                <ChevronRight size={14} color={colors.textMuted} />
+              </DisclosureChevron>
             </Pressable>
           ) : null}
         </>

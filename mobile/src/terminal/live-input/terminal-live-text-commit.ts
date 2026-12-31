@@ -1,11 +1,11 @@
 import { getTerminalLiveSpecialKeyBytes } from './terminal-live-input'
-import { readUtf8CodePointAt } from '../../../../src/shared/text/utf8-byte-limits'
+import { readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
 import {
   encodeModifyOtherKeysEnter,
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_KITTY_ALT_ENTER_INPUT,
   TERMINAL_KITTY_SHIFT_ENTER_INPUT
-} from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 
 type TerminalLiveSpecialKeyDecision =
   | { readonly kind: 'ignore' }

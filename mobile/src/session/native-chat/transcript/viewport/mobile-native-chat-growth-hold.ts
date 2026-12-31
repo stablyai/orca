@@ -1,7 +1,7 @@
 import { createContext } from 'react'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Hold below-reader growth during scrolling because corrective writes stop iOS flings; notify only growing rows.
 export type MobileNativeChatGrowthHold = {

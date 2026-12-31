@@ -66,7 +66,7 @@ export function resolveFastBatchKeys(fast: FastBatchState): readonly string[] {
   return fast.cachedOrderedKeys
 }
 
-export function cloneSessionRefsIndex(source: SessionRefsIndex): SessionRefsIndex {
+function cloneSessionRefsIndex(source: SessionRefsIndex): SessionRefsIndex {
   const copy: SessionRefsIndex = new ReverseIndexedMap((value) => value)
   for (const [key, refs] of source.entries()) {
     copy.set(key, refs)
@@ -74,7 +74,7 @@ export function cloneSessionRefsIndex(source: SessionRefsIndex): SessionRefsInde
   return copy
 }
 
-export function refreshBatchRefsForKeys(
+function refreshBatchRefsForKeys(
   fast: FastBatchState,
   session: WorkspaceSessionState,
   keys: Iterable<string>
@@ -168,7 +168,7 @@ export function commitSliceResultToFastBatch(
   return ok
 }
 
-export function mergeSliceDeltaIntoWorking(
+function mergeSliceDeltaIntoWorking(
   working: Record<string, unknown>,
   clonedMaps: Set<string>,
   emptiedFields: Set<string>,
