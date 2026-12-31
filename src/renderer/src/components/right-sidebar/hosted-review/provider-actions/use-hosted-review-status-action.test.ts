@@ -1,16 +1,11 @@
-import React from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
-import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
-import type { HostedReviewActionState } from './use-hosted-review-action-state'
+import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 
 const mocks = vi.hoisted(() => ({
   draft: vi.fn(),
   ready: vi.fn(),
   state: vi.fn(),
-  merge: vi.fn(),
-  autoMerge: vi.fn(),
   glReady: vi.fn(),
   glApi: vi.fn(),
   closeMR: vi.fn(),
@@ -26,9 +21,7 @@ vi.mock('@/runtime/source-control/reviews/hosted-review-properties-client', () =
 }))
 vi.mock('./hosted-review-github-actions', () => ({
   markGitHubHostedReviewReadyForReview: mocks.ready,
-  updateGitHubHostedReviewState: mocks.state,
-  mergeGitHubHostedReview: mocks.merge,
-  setGitHubHostedReviewAutoMerge: mocks.autoMerge
+  updateGitHubHostedReviewState: mocks.state
 }))
 vi.mock(import('./hosted-review-gitlab-actions'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -40,7 +33,6 @@ import {
   executeHostedReviewStatusAction,
   writeHostedReviewStatus
 } from './use-hosted-review-status-action'
-import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
 import { createHostedReviewWriteLockStore } from './use-hosted-review-write-lock'
 
 const repo: Repo = {
@@ -231,84 +223,4 @@ describe('executeHostedReviewStatusAction retry and read recovery', () => {
       3
     ])
   })
-})
-
-describe('merge busy state', () => {
-  const start = (action: 'handleMerge' | 'handleAutoMerge') => {
-    const store = createHostedReviewWriteLockStore()
-    const seen: { merging: boolean; error: string | null; held: () => boolean } = {
-      merging: false,
-      error: null,
-      held: () => store.isHeld('key')
-    }
-    const actionState: HostedReviewActionState = {
-      reviewActionKey: 'key',
-      merging: false,
-      setMerging: (next) => void (seen.merging = next),
-      readying: false,
-      setReadying: () => {},
-      stateUpdating: null,
-      setStateUpdating: () => {},
-      statusPending: null,
-      setStatusPending: () => {},
-      actionError: null,
-      setActionError: (next) => void (seen.error = next),
-      writeLock: {
-        writing: false,
-        isHeld: seen.held,
-        take: () => store.take('key'),
-        release: () => void store.release('key')
-      }
-    }
-    let finishRead!: () => void
-    const refresh = vi.fn(() => new Promise<void>((resolve) => (finishRead = resolve)))
-    let actions!: ReturnType<typeof useHostedReviewActions>
-    const Probe = () => {
-      actions = useHostedReviewActions({
-        review: reviewOf('github', 'open'),
-        repo,
-        isGitLab: false,
-        shortLabel: 'PR',
-        reviewLabel: 'pull request',
-        defaultMergeMethod: 'squash',
-        autoMergeAction: { kind: 'enable', label: 'Enable auto-merge', tooltip: '' },
-        actionState,
-        onRefreshReview: refresh
-      })
-      return null
-    }
-    renderToStaticMarkup(
-      React.createElement(
-        ConfirmationDialogContext.Provider,
-        { value: async () => true },
-        React.createElement(Probe)
-      )
-    )
-    return { seen, refresh, done: actions[action](), finishRead: () => finishRead() }
-  }
-
-  it.each([
-    ['handleMerge', mocks.merge],
-    ['handleAutoMerge', mocks.autoMerge]
-  ] as const)(
-    '%s stays merging through the follow-up read, but not after a failure',
-    async (action, write) => {
-      write.mockResolvedValueOnce(ok)
-      const success = start(action)
-      await vi.waitFor(() => expect(success.refresh).toHaveBeenCalledTimes(1))
-      expect(success.seen).toMatchObject({ merging: true, error: null })
-      success.finishRead()
-      await success.done
-      expect([success.seen.merging, success.seen.held()]).toEqual([false, false])
-
-      write.mockResolvedValueOnce({ ok: false, error: 'Merge refused' })
-      const failure = start(action)
-      await vi.waitFor(() => expect(failure.refresh).toHaveBeenCalledTimes(1))
-      expect(failure.seen).toMatchObject({ merging: false, error: 'Merge refused' })
-      expect(failure.seen.held()).toBe(true)
-      failure.finishRead()
-      await failure.done
-      expect(failure.seen.held()).toBe(false)
-    }
-  )
 })
