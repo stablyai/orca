@@ -9,7 +9,7 @@ import {
   type BotMemoryLine,
   botMemoryFactKeys,
   botMemoryLineKey,
-  dropBotMemoryFact,
+  dropBotMemoryFactFromSnapshots,
   isEmptyBotMemoryChange,
   tagBotMemoryChanges
 } from '#shared/bot-memory-lines'
@@ -255,12 +255,20 @@ export function createBotMemoryRecord(
       fact: string,
       by: BotMemoryAuthor
     ): Promise<boolean> => {
-      const made = await change(botId, folder, by, (file, record) => ({
-        added: [],
-        removed: [file, record ?? ''].flatMap(
-          (text) => botMemoryChange(text, dropBotMemoryFact(text, fact).text).removed
-        )
-      }))
+      let lockedKey: string | undefined
+      const made = await change(botId, folder, by, (file, record) => {
+        const snapshots = [file, record ?? '']
+        const { key, texts } = dropBotMemoryFactFromSnapshots(snapshots, fact)
+        if (lockedKey === undefined) {
+          lockedKey = key
+        } else if (key === '' || key !== lockedKey) {
+          return { added: [], removed: [] }
+        }
+        return {
+          added: [],
+          removed: snapshots.flatMap((text, index) => botMemoryChange(text, texts[index]).removed)
+        }
+      })
       return made.removed.length > 0
     },
     /** Puts back what history row `id` changed, leaving alone any fact a later change touched,

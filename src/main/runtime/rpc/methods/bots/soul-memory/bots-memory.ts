@@ -3,10 +3,11 @@
 import {
   botMemoryChange,
   botMemoryDate,
+  type BotMemoryFact,
+  botMemoryLineKey,
   editBotMemoryFact,
   parseBotMemoryFacts
 } from '../../../../../../shared/bot-memory-lines'
-import { botMemoryLineFact } from '../../../../../../shared/bot-memory-line-fact'
 import { quickAddBotMemoryChange } from '../../../../../../shared/bot-memory-quick-add'
 import {
   BotChat,
@@ -26,8 +27,71 @@ import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
-// Older clients keep a date before U+FF1A in a fact's words, both as sent and as edited.
-const DATE_IN_WORDS = /^\d{4}-\d{2}-\d{2}\uFF1A/
+// Older clients keep a date before U+FF1A, | or U+FF5C in a fact's words, or keep a
+// space-padded | / U+FF5C prefix after a date.
+const LEGACY_ATTACHED_DATE = /^\d{4}-\d{2}-\d{2}(?:\uFF1A|[|\uFF5C]\s*\S)/
+const LEGACY_SPACED_PIPE = /^[|\uFF5C]\s+/
+const FACT_BULLET = /^\s*[-*]\s+(.*)$/
+const SPACE_DATED_BODY = /^\d{4}-\d{2}-\d{2}\s+(.*)$/
+const SOURCE_SEPARATOR = ' · from: '
+
+function rawLineBody(raw: string): string {
+  const listed = FACT_BULLET.exec(raw)
+  const body = (listed ? listed[1] : raw).trim()
+  const at = body.lastIndexOf(SOURCE_SEPARATOR)
+  return at > 0 ? body.slice(0, at).trim() : body
+}
+
+type EditedFactTarget = {
+  fact: BotMemoryFact
+  nextText: string
+}
+
+function findLegacyEditedFact(
+  facts: readonly BotMemoryFact[],
+  lines: readonly string[],
+  sent: string,
+  nextText: string
+): EditedFactTarget | undefined {
+  if (LEGACY_ATTACHED_DATE.test(sent)) {
+    const dated = facts.find((entry) => rawLineBody(lines[entry.line]) === sent)
+    return dated && { fact: { ...dated, date: null }, nextText }
+  }
+  if (LEGACY_SPACED_PIPE.test(sent)) {
+    const dated = facts.find((entry) => {
+      if (entry.date === null) {
+        return false
+      }
+      const match = SPACE_DATED_BODY.exec(rawLineBody(lines[entry.line]))
+      return match !== null && match[1] === sent
+    })
+    return (
+      dated && {
+        fact: dated,
+        // Older clients echo back the space-padded pipe separator as part of the text.
+        nextText: nextText.trim().replace(LEGACY_SPACED_PIPE, '')
+      }
+    )
+  }
+  return undefined
+}
+
+function findEditedFact(
+  file: string,
+  sent: string,
+  nextText: string
+): EditedFactTarget | undefined {
+  const facts = parseBotMemoryFacts(file)
+  const exact = facts.find((entry) => entry.text === sent)
+  const legacy =
+    LEGACY_ATTACHED_DATE.test(sent) || LEGACY_SPACED_PIPE.test(sent)
+      ? findLegacyEditedFact(facts, file.split(/\r?\n/), sent, nextText)
+      : undefined
+  if (exact && legacy && exact.line !== legacy.fact.line) {
+    return undefined
+  }
+  return exact ? { fact: exact, nextText } : legacy
+}
 
 // Requests waiting on one history read share one view: a stalled disk holds no work per request.
 const historyViews = new WeakMap<
@@ -100,26 +164,30 @@ export const BOT_MEMORY_METHODS = [
             stated = asked.stated
             return asked.change
           }
-          const facts = parseBotMemoryFacts(file)
-          let fact = facts.find((entry) => entry.text === params.fact)
-          if (!fact && DATE_IN_WORDS.test(params.fact)) {
-            const sent = params.fact
-            const asked = botMemoryLineFact(sent)
-            const lines = file.split('\n')
-            const dated = facts.find(
-              (entry) =>
-                entry.text === asked.text &&
-                entry.date === asked.date &&
-                lines[entry.line].includes(sent)
-            )
-            fact = dated && { ...dated, date: null }
-          }
-          if (!fact) {
+          const target = findEditedFact(file, params.fact, params.text)
+          if (!target) {
             throw new InvalidArgumentError(
               'That memory changed meanwhile. Open it again to edit it.'
             )
           }
-          return botMemoryChange(file, editBotMemoryFact(file, fact, params.text))
+          const { fact, nextText } = target
+          const edited = editBotMemoryFact(file, fact, nextText)
+          const change = botMemoryChange(file, edited)
+          const beforeLines = file.split(/\r?\n/)
+          const afterLines = edited.split(/\r?\n/)
+          const oldKey = botMemoryLineKey({ line: beforeLines[fact.line], after: null })
+          const newKey =
+            afterLines.length === beforeLines.length
+              ? botMemoryLineKey({ line: afterLines[fact.line], after: null })
+              : null
+          // A key-changing edit that removes nothing means another line shares the old fact key;
+          // applying it would append a duplicate or silently no-op instead of replacing the line.
+          if (oldKey !== newKey && change.removed.length === 0) {
+            throw new InvalidArgumentError(
+              'That memory changed meanwhile. Open it again to edit it.'
+            )
+          }
+          return change
         }
       )
       return params.fact === undefined

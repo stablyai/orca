@@ -1,5 +1,6 @@
 // What a MEMORY.md line says it is, by its first word after the date ("Rule:", "Prefers:", …), and
 // whether an untyped line still reads like a standing instruction from the owner.
+import { stripBotMemoryDate } from './bot-memory-lines'
 
 const BOT_MEMORY_KINDS = ['rule', 'preference', 'decision', 'lesson', 'fact'] as const
 type BotMemoryKind = (typeof BOT_MEMORY_KINDS)[number]
@@ -52,15 +53,16 @@ const OWNER_RULE_MARKS =
 // green") is not. "only" counts too: keeping a descriptive "only N are red" in MEMORY.md is the
 // safe side of the line.
 const RULE_OPENING =
-  /(?:^|[:;.!?,(\uFF1A\uFF1B\u3002\uFF0E\uFF01\uFF1F\uFF0C\u3001\uFF08\u2013\u2014]\s*|\s-\s+)[*_]{0,2}(?:please[*_]{0,2}\s+[*_]{0,2})?(?:always|never|don['\u2019]?t|do not|must|only|stop|from now on)(?![a-z0-9])/i
+  /(?:^|[:;.!?,(\uFF1A\uFF1B\u3002\uFF0E\uFF01\uFF1F\uFF0C\u3001\uFF08\u2013\u2014|\uFF5C]\s*|\s-\s+)[*_]{0,2}(?:please[*_]{0,2}\s+[*_]{0,2})?(?:always|never|don['\u2019]?t|do not|must|only|stop|from now on)(?![a-z0-9])/i
 
 /** A line a status cleanup must never move: typed as the owner's, marked as an owner rule, or
  *  opening with a standing word. */
 export function isOwnerRuleLine(text: string): boolean {
+  const body = stripBotMemoryDate(text)
   return (
-    isOwnerKind(botMemoryLineKind(text).kind) ||
+    isOwnerKind(botMemoryLineKind(body).kind) ||
     OWNER_RULE_MARKS.test(text) ||
-    RULE_OPENING.test(text.trim().replace(/^\d{4}-\d{2}-\d{2}\s+/, ''))
+    RULE_OPENING.test(body)
   )
 }
 

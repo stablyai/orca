@@ -300,4 +300,137 @@ diff --git a/MEMORY.md b/MEMORY.md
       ['X', DANA]
     ])
   })
+
+  it('keeps a new leading-pipe fact distinct from a pipe-dated fact across turn-end tagging and forget', async () => {
+    const initial = '- 2026-12-29 | old\n- 2026-12-29 ｜ 旧\n'
+    const { conversation, forget, history, read, write } = bot(initial)
+    const chat = conversation('s1')
+    await chat.started()
+    write(`${initial}- 2026-12-30 | | old\n- 2026-12-30 ｜ ｜ 旧\n`)
+    await chat.ended(
+      said('remember both', asker('Bob')),
+      edits('- 2026-12-30 | | old\n- 2026-12-30 ｜ ｜ 旧'),
+      turn('b1', 'bob-0', 10)
+    )
+    const BOB = 'Slack, Bob <https://app.slack.com/client/T1/C1>'
+    expect(sources(read())).toEqual([
+      ['old', null],
+      ['旧', null],
+      ['| old', BOB],
+      ['｜ 旧', BOB]
+    ])
+    const rows = await history()
+    expect(rows[0]?.change.added.map(({ line }) => line)).toEqual([
+      '- 2026-12-30 - | old · from: Slack, Bob <https://app.slack.com/client/T1/C1>',
+      '- 2026-12-30 - ｜ 旧 · from: Slack, Bob <https://app.slack.com/client/T1/C1>'
+    ])
+    await forget('| old')
+    expect(sources(read())).toEqual([
+      ['old', null],
+      ['旧', null],
+      ['｜ 旧', BOB]
+    ])
+    await forget('｜ 旧')
+    expect(sources(read())).toEqual([
+      ['old', null],
+      ['旧', null]
+    ])
+  })
+
+  it('keeps a new pipe-dated leading-hyphen fact distinct from the bare fact across turn-end tagging and forget', async () => {
+    const initial = '- 2026-12-29 20°C\n'
+    const { conversation, forget, history, read, write } = bot(initial)
+    const chat = conversation('s1')
+    await chat.started()
+    write(`${initial}- 2026-12-30 | - 20°C\n- 2026-12-30 ｜ : 20°C\n`)
+    await chat.ended(
+      said('remember readings', asker('Bob')),
+      edits('- 2026-12-30 | - 20°C\n- 2026-12-30 ｜ : 20°C'),
+      turn('b2', 'bob-1', 20)
+    )
+    const BOB = 'Slack, Bob <https://app.slack.com/client/T1/C1>'
+    expect(sources(read())).toEqual([
+      ['20°C', null],
+      ['- 20°C', BOB],
+      [': 20°C', BOB]
+    ])
+    const rows = await history()
+    expect(rows[0]?.change.added.map(({ line }) => line)).toEqual([
+      '- 2026-12-30 - - 20°C · from: Slack, Bob <https://app.slack.com/client/T1/C1>',
+      '- 2026-12-30 - : 20°C · from: Slack, Bob <https://app.slack.com/client/T1/C1>'
+    ])
+    await forget('- 20°C')
+    expect(sources(read())).toEqual([
+      ['20°C', null],
+      [': 20°C', BOB]
+    ])
+    await forget(': 20°C')
+    expect(sources(read())).toEqual([['20°C', null]])
+  })
+
+  it('round-trips bare hyphen and colon facts added after pipes with Bob provenance', async () => {
+    const { conversation, read, write } = bot('')
+    const chat = conversation('s1')
+    await chat.started()
+    write('- 2026-12-30 | -\n- 2026-12-30 | :\n- 2026-12-30 ｜ -\n- 2026-12-30 ｜ :\n')
+    await chat.ended(
+      said('remember marks', asker('Bob')),
+      edits('- 2026-12-30 | -\n- 2026-12-30 | :\n- 2026-12-30 ｜ -\n- 2026-12-30 ｜ :'),
+      turn('b3', 'bob-2', 30)
+    )
+    const BOB = 'Slack, Bob <https://app.slack.com/client/T1/C1>'
+    expect(parseBotMemoryFacts(read())).toEqual([
+      { line: 0, date: '2026-12-30', text: '-', source: BOB },
+      { line: 1, date: '2026-12-30', text: ':', source: BOB },
+      { line: 2, date: '2026-12-30', text: '-', source: BOB },
+      { line: 3, date: '2026-12-30', text: ':', source: BOB }
+    ])
+  })
+
+  it('resolves forget jointly across file and record, refuses cross-snapshot ambiguity, and keeps retries safe', async () => {
+    for (const sep of ['|', '｜']) {
+      const preEnd = bot('- 2026-12-29 20°C\n')
+      await preEnd.conversation('s1').started()
+      preEnd.write(`- 2026-12-29 20°C\n- 2026-12-30 ${sep} - 20°C\n`)
+      expect(await preEnd.forget('- 20°C')).toBe(true)
+      expect(preEnd.read()).toBe('- 2026-12-29 20°C\n')
+      // Retrying once `- 20°C` is gone never falls back to deleting `- 2026-12-29 20°C`.
+      expect(await preEnd.forget('- 20°C')).toBe(false)
+      expect(preEnd.read()).toBe('- 2026-12-29 20°C\n')
+
+      const ambiguous = bot('- 20°C\n')
+      await ambiguous.conversation('s1').started()
+      ambiguous.write(`- 2026-12-30 ${sep} - 20°C\n`)
+      expect(await ambiguous.forget('- 20°C')).toBe(false)
+      expect(ambiguous.read()).toBe(`- 2026-12-30 ${sep} - 20°C\n`)
+
+      for (const otherForm of ['20°C\n', '* 20°C\n']) {
+        const retryDiffBullet = bot(otherForm)
+        await retryDiffBullet.conversation('s1').started()
+        retryDiffBullet.write(`${otherForm}- 2026-12-29 20°C\n- 2026-12-30 ${sep} - 20°C\n`)
+        expect(await retryDiffBullet.forget('- 20°C')).toBe(true)
+        expect(retryDiffBullet.read()).toBe(`${otherForm}- 2026-12-29 20°C\n`)
+        expect(await retryDiffBullet.forget('- 20°C')).toBe(false)
+        expect(retryDiffBullet.read()).toBe(`${otherForm}- 2026-12-29 20°C\n`)
+      }
+
+      const racing = bot('- 2026-12-29 20°C\n')
+      await racing.conversation('s1').started()
+      racing.write(`- 2026-12-29 20°C\n- 2026-12-30 ${sep} - 20°C\n`)
+      let swapped = false
+      racing.onReplace(() => {
+        if (!swapped) {
+          swapped = true
+          racing.write('- 2026-12-29 20°C\n- 20°C\n')
+        }
+      })
+      expect(await racing.forget('- 20°C')).toBe(false)
+      expect(racing.read()).toBe('- 2026-12-29 20°C\n- 20°C\n')
+    }
+
+    const recordOnly = bot('- 2026-12-29 foo\n')
+    await recordOnly.conversation('s1').started()
+    recordOnly.write('')
+    expect(await recordOnly.forget('foo')).toBe(true)
+  })
 })

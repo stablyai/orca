@@ -25,9 +25,17 @@ export const BOT_MEMORY_SEED_INTRO =
   'One line per fact, newest first. Longer notes go in memory/<topic>.md.'
 // Headings ("# x", never "#123"), table rows, HTML comments and rules (---, ***, ===, * * *).
 const NOT_A_FACT = /^(?:#{1,6}(?:\s|$)|\||<!--|[\s*_=:-]+$)/
-// Colons and hyphens separate the date when attached or standalone. Keep :root, -20°C and --dry-run.
+// Colons and hyphens separate the date when attached or standalone; pipes separate only when
+// followed by fact words. Keep :root, -20°C and --dry-run.
 const DATED_TEXT =
-  /^(\d{4}-\d{2}-\d{2})(?:\s*[\u2013\u2014]\s*|[:\uFF1A-]\s*|\s+[:\uFF1A-](?:\s+|$)|\s+)(.*)$/
+  /^(\d{4}-\d{2}-\d{2})(?:\s*[\u2013\u2014]\s*|[:\uFF1A-]\s*|\s+[:\uFF1A-](?:\s+|$)|[|\uFF5C]\s*(?=\S)|\s+[|\uFF5C]\s+(?=\S)|\s+)(.*)$/
+
+/** `text` without a leading `YYYY-MM-DD` and its separator, when it opens with one. */
+export function stripBotMemoryDate(text: string): string {
+  const trimmed = text.trim()
+  const dated = DATED_TEXT.exec(trimmed)
+  return dated ? dated[2] : trimmed
+}
 
 function splitLines(text: string): { lines: string[]; eol: string } {
   return { lines: text.split(/\r?\n/), eol: text.includes('\r\n') ? '\r\n' : '\n' }
@@ -106,14 +114,26 @@ function factParts(raw: string): FactParts | null {
     return null
   }
   const prefix = listed ? listed[1] : (/^\s*/.exec(raw)?.[0] ?? '')
-  const dated = DATED_TEXT.exec(body)
-  const text = dated ? dated[2].trim() : body
-  const at = text.lastIndexOf(BOT_MEMORY_SOURCE_SEPARATOR)
+  const at = body.lastIndexOf(BOT_MEMORY_SOURCE_SEPARATOR)
+  const content = at > 0 ? body.slice(0, at).trim() : body
+  const source = at > 0 ? body.slice(at + BOT_MEMORY_SOURCE_SEPARATOR.length).trim() || null : null
+  const dated = DATED_TEXT.exec(content)
+  if (dated && dated[2].trim() === '' && source !== null) {
+    // A source mark with no fact words before it ("- 2026-12-29: · from: ...") is not a real
+    // provenance tag; fall back to `body` so tagBotMemoryChanges defuses it.
+    const full = DATED_TEXT.exec(body)
+    return {
+      prefix,
+      date: full?.[1] ?? null,
+      text: full ? full[2].trim() : body,
+      source: null
+    }
+  }
   return {
     prefix,
     date: dated?.[1] ?? null,
-    text: at > 0 ? text.slice(0, at).trim() : text,
-    source: at > 0 ? text.slice(at + BOT_MEMORY_SOURCE_SEPARATOR.length).trim() || null : null
+    text: dated ? dated[2].trim() : content,
+    source
   }
 }
 
@@ -153,10 +173,62 @@ export function tagBotMemoryChanges(before: string, after: string, label: string
     .join(eol)
 }
 
-/** `text` without the lines stating `fact`, given as its words or as a whole line. */
-export function dropBotMemoryFact(text: string, fact: string): { text: string; dropped: number } {
-  const wanted = factParts(`- ${fact.trim().replace(/^[-*]\s+/, '')}`)
-  const key = wanted ? factKey(wanted.text) : ''
+function rawWithoutSource(raw: string): string {
+  const plain = raw.trim()
+  const cut = plain.lastIndexOf(BOT_MEMORY_SOURCE_SEPARATOR)
+  return cut > 0 ? plain.slice(0, cut).trim() : plain
+}
+
+function resolveDropBotMemoryKey(snapshots: readonly string[], fact: string): string {
+  const trimmed = fact.trim()
+  if (trimmed === '') {
+    return ''
+  }
+  const wanted = factParts(`- ${trimmed.replace(/^[-*]\s+/, '')}`)
+  const parsed = snapshots.map((text) => {
+    const { lines } = splitLines(text)
+    return { lines, facts: lineFacts(lines) }
+  })
+  const hasKey = (candidate: string): boolean =>
+    candidate !== '' &&
+    parsed.some(({ facts }) =>
+      facts.some((parts) => parts !== null && factKey(parts.text) === candidate)
+    )
+
+  if (!wanted) {
+    // Bare punctuation ("-", ":") hits NOT_A_FACT in factParts; match it only if a snapshot holds it.
+    const bareKey = factKey(rawWithoutSource(trimmed))
+    return hasKey(bareKey) ? bareKey : ''
+  }
+
+  const strippedKey = factKey(wanted.text)
+  if (!/^[-*]\s+/.test(trimmed)) {
+    return strippedKey
+  }
+
+  const literalKey = factKey(rawWithoutSource(trimmed))
+  const hasLiteral = literalKey !== '' && literalKey !== strippedKey && hasKey(literalKey)
+  const hasMatchingRawBullet = parsed.some(({ lines, facts }) =>
+    lines.some(
+      (raw, index) => facts[index] !== null && factKey(rawWithoutSource(raw)) === literalKey
+    )
+  )
+  // Refuse to guess when both a literal "- 20°C" fact and a matching raw bullet line exist.
+  if (hasLiteral && hasMatchingRawBullet) {
+    return ''
+  }
+  if (hasLiteral) {
+    return literalKey
+  }
+  // Without a date, only strip the bullet when a snapshot holds a matching raw bullet line
+  // (factKey-normalized: preserves "- " vs "* ", collapses whitespace, ignores " · from: ...").
+  if (wanted.date === null && !hasMatchingRawBullet) {
+    return ''
+  }
+  return strippedKey
+}
+
+function dropBotMemoryKey(text: string, key: string): { text: string; dropped: number } {
   const { lines, eol } = splitLines(text)
   const facts = lineFacts(lines)
   const kept = lines.filter((_raw, index) => {
@@ -164,6 +236,27 @@ export function dropBotMemoryFact(text: string, fact: string): { text: string; d
     return key === '' || !parts || factKey(parts.text) !== key
   })
   return { text: kept.join(eol), dropped: lines.length - kept.length }
+}
+
+/** Drops one resolved target key jointly across `snapshots` so `file` and `record` stay aligned. */
+export function dropBotMemoryFactFromSnapshots(
+  snapshots: readonly string[],
+  fact: string
+): { key: string; texts: string[]; dropped: number } {
+  const key = resolveDropBotMemoryKey(snapshots, fact)
+  let dropped = 0
+  const texts = snapshots.map((text) => {
+    const next = dropBotMemoryKey(text, key)
+    dropped += next.dropped
+    return next.text
+  })
+  return { key, texts, dropped }
+}
+
+/** `text` without the lines stating `fact`, given as its words or as a whole line. */
+export function dropBotMemoryFact(text: string, fact: string): { text: string; dropped: number } {
+  const { texts, dropped } = dropBotMemoryFactFromSnapshots([text], fact)
+  return { text: texts[0], dropped }
 }
 
 /** A fact line, and the non-blank line it followed (null: the top of the file). */
@@ -346,7 +439,16 @@ function factLine(
   text: string,
   source: string | null = null
 ): string {
-  return `${prefix}${date ? `${date} ` : ''}${text}${source ? `${BOT_MEMORY_SOURCE_SEPARATOR}${source}` : ''}`
+  const tail = source ? `${BOT_MEMORY_SOURCE_SEPARATOR}${source}` : ''
+  const plain = `${prefix}${date ? `${date} ` : ''}${text}${tail}`
+  if (date === null) {
+    return plain
+  }
+  const parsed = factParts(plain)
+  if (parsed?.date === date && parsed.text === text && parsed.source === (source?.trim() || null)) {
+    return plain
+  }
+  return `${prefix}${date} - ${text}${tail}`
 }
 
 /** Rewrites one fact, keeping its bullet, date and source; an empty fact removes the line. */
