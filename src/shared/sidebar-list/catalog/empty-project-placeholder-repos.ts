@@ -37,7 +37,7 @@ export function getEmptyProjectPlaceholderRepos(args: {
     let listsAny = false
     for (const worktree of repoWorktrees) {
       const ownRepo = repoOf(worktree)
-      if (!ownRepo || !listedRepos.has(ownRepo)) {
+      if (!ownRepo || !listedRepos.has(ownRepo) || worktree.isArchived) {
         continue
       }
       if (!isDefaultBranch(worktree, ownRepo)) {
