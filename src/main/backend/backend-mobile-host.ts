@@ -31,8 +31,8 @@ export function installBackendMobileHost({
         (notification) =>
           void notifyHost({ op: 'mobile', action: { kind: 'pairing', notification } })
       )
-      rpc.setOnUnpairedDeviceAuthFailure(
-        () => void notifyHost({ op: 'mobile', action: { kind: 'refused' } })
+      rpc.setOnUnpairedDeviceAuthFailure(() =>
+        callHost({ op: 'mobile', action: { kind: 'refused' } })
       )
     },
     publishRelayStatus(status, cellUrl, clockOffsetMs) {
