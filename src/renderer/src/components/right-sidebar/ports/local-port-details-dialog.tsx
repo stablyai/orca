@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -6,9 +6,44 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { currentFocusTarget, returnFocusFromBody } from '@/components/languages/focus-return'
 import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
 import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { useTranslate } from '@/i18n/use-translate'
+
+function openerLabel(element: HTMLElement | null | undefined): string | null {
+  return element?.ariaLabel ?? (element instanceof HTMLButtonElement ? element.textContent : null)
+}
+
+// Show Details is a context-menu item, and that menu does not point at its trigger.
+function portDetailsOpener(): HTMLElement | null {
+  const active = currentFocusTarget()
+  const menu = active?.closest<HTMLElement>('[role="menu"]')
+  if (!menu) {
+    return active
+  }
+  const triggers = document.querySelectorAll<HTMLElement>(
+    '[data-slot="context-menu-trigger"][data-state="open"]'
+  )
+  return triggers.length === 1 ? triggers[0] : null
+}
+
+function usePortDetailsFocusReturn(open: boolean): () => void {
+  const [seen, setSeen] = useState<{
+    open: boolean
+    opener: HTMLElement | null
+    label: string | null
+  }>({ open: false, opener: null, label: null })
+  if (seen.open !== open) {
+    const opener = open ? portDetailsOpener() : seen.opener
+    setSeen({ open, opener, label: open ? openerLabel(opener) : seen.label })
+  }
+  return () => {
+    if (openerLabel(seen.opener) === seen.label) {
+      returnFocusFromBody(seen.opener)
+    }
+  }
+}
 
 export function LocalPortDetailsDialog({
   port,
@@ -18,9 +53,11 @@ export function LocalPortDetailsDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const open = Boolean(port)
+  const returnFocus = usePortDetailsFocusReturn(open)
   return (
-    <Dialog open={Boolean(port)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent onCloseAutoFocus={returnFocus}>
         <DialogHeader>
           <DialogTitle>
             {port
