@@ -28035,7 +28035,8 @@
       "switchFailedIn": "{{workspace}} içinde dal değiştirilemedi",
       "switchedIn": "{{workspace}} içinde",
       "thisComputer": "bu bilgisayar",
-      "updateHost": "Buradan dal değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
+      "updateHost": "Buradan dal değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "statusTruncated": "Orca tümünü denetleyemeyecek kadar çok değişiklik buldu. Dal değiştirmeden önce bazı değişiklikleri commit edin veya stash’leyin."
     },
     "projectSecrets": {
       "checkFailedTitle": "Bu ana makinedeki gerekli gizli bilgiler kontrol edilemedi",

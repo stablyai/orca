@@ -27997,7 +27997,8 @@
       "switchFailedIn": "{{workspace}} でブランチを切り替えられませんでした",
       "switchedIn": "ワークスペース: {{workspace}}",
       "thisComputer": "このコンピューター",
-      "updateHost": "ここからブランチを切り替えるには、{{host}} の Orca を更新してください。"
+      "updateHost": "ここからブランチを切り替えるには、{{host}} の Orca を更新してください。",
+      "statusTruncated": "変更が多すぎるため、Orca ですべてを確認できません。ブランチを切り替える前に、一部の変更をコミットまたはスタッシュしてください。"
     },
     "projectSecrets": {
       "checkFailedTitle": "このホストで必須のシークレットを確認できませんでした",

@@ -29382,7 +29382,8 @@
       "switchFailedIn": "No se pudo cambiar de rama en {{workspace}}",
       "switchedIn": "En {{workspace}}",
       "thisComputer": "este equipo",
-      "updateHost": "Actualiza Orca en {{host}} para cambiar de rama desde aquí."
+      "updateHost": "Actualiza Orca en {{host}} para cambiar de rama desde aquí.",
+      "statusTruncated": "Orca encontró demasiados cambios para revisarlos todos. Haz commit o stash de algunos cambios antes de cambiar de rama."
     },
     "projectSecrets": {
       "checkFailedTitle": "No se pudieron comprobar los secretos requeridos en este host",

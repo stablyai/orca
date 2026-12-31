@@ -370,7 +370,8 @@
       "switchFailedIn": "Não foi possível trocar de branch em {{workspace}}",
       "switchedIn": "Em {{workspace}}",
       "thisComputer": "este computador",
-      "updateHost": "Atualize o Orca em {{host}} para trocar de branch daqui."
+      "updateHost": "Atualize o Orca em {{host}} para trocar de branch daqui.",
+      "statusTruncated": "O Orca encontrou alterações demais para verificar todas. Faça commit ou stash de algumas alterações antes de trocar de branch."
     },
     "projectSecrets": {
       "checkFailedTitle": "Não foi possível verificar os segredos obrigatórios neste host",

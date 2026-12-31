@@ -28016,7 +28016,8 @@
       "switchFailedIn": "无法在 {{workspace}} 中切换分支",
       "switchedIn": "在 {{workspace}} 中",
       "thisComputer": "此电脑",
-      "updateHost": "请在 {{host}} 上更新 Orca，以便从这里切换分支"
+      "updateHost": "请在 {{host}} 上更新 Orca，以便从这里切换分支",
+      "statusTruncated": "更改过多，Orca 无法全部检查。请先提交或储藏部分更改，再切换分支。"
     },
     "projectSecrets": {
       "checkFailedTitle": "无法检查此主机上的必需密钥",

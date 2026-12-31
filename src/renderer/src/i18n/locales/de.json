@@ -28035,7 +28035,8 @@
       "switchFailedIn": "Branch in {{workspace}} konnte nicht gewechselt werden",
       "switchedIn": "In {{workspace}}",
       "thisComputer": "diesem Computer",
-      "updateHost": "Aktualisiere Orca auf {{host}}, um von hier aus Branches zu wechseln."
+      "updateHost": "Aktualisiere Orca auf {{host}}, um von hier aus Branches zu wechseln.",
+      "statusTruncated": "Orca hat zu viele Änderungen gefunden, um alle zu prüfen. Committe oder stashe einige Änderungen, bevor du den Branch wechselst."
     },
     "projectSecrets": {
       "checkFailedTitle": "Erforderliche Secrets konnten auf diesem Host nicht geprüft werden",
