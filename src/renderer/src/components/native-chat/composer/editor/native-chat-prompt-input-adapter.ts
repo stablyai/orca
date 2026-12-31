@@ -97,7 +97,11 @@ export function createNativeChatPromptInput({
       if (selection.from <= at && at < selection.to) {
         at = selection.to
       }
-      tr.insert(at, editor.schema.nodeFromJSON(promptTextContent(value)).firstChild!.content)
+      tr.insert(
+        at,
+        editor.schema.nodeFromJSON(promptMentionContent(value, readMentionHost())).firstChild!
+          .content
+      )
       if (!selection.empty && at === selection.to) {
         tr.setSelection(selection.getBookmark().resolve(tr.doc))
       }
