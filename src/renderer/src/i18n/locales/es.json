@@ -37172,7 +37172,7 @@
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopiesGo": "Las copias de los chats en {{agents}} también se eliminan.",
-      "copiesLeft": "Puede que queden copias de los chats en {{agents}}: están en uso, o Orca no pudo encontrarlas o eliminarlas."
+      "copiesLeft": "Algunas copias de los chats se quedan en {{agents}}: están en uso o no se pudieron eliminar."
     }
   },
   "plugins": {

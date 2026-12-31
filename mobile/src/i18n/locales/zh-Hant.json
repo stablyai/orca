@@ -10391,7 +10391,7 @@
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
       "agentCopiesGo": "{{agents}} 中的聊天副本也會刪除。",
-      "copiesLeft": "{{agents}} 中可能仍有部分聊天副本：它們正在使用，或者 Orca 無法找到或刪除它們。"
+      "copiesLeft": "部分聊天副本仍保留在 {{agents}} 中：它們正在使用，或者無法刪除。"
     }
   },
   "hostMutation": {

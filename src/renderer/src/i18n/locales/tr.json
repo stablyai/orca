@@ -36260,7 +36260,7 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopiesGo": "{{agents}} içindeki sohbet kopyaları da silinir.",
-      "copiesLeft": "Bazı sohbet kopyaları hâlâ {{agents}} içinde olabilir: kullanımdalar ya da Orca onları bulamadı veya silemedi."
+      "copiesLeft": "Bazı sohbet kopyaları {{agents}} içinde kalıyor: kullanımdalar veya silinemediler."
     }
   },
   "plugins": {

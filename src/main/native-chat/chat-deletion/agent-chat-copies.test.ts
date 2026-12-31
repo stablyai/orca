@@ -70,6 +70,6 @@ it("deletes a chat's Claude files from every home, but none that another chat ho
   expect(await run([])).toEqual([])
   expect([first, second, own].map(existsSync)).toEqual([false, false, true])
 
-  // Expected, but not there: never called deleted.
-  expect(await run([])).toEqual(['claude'])
+  // Claude Code clears old chats by itself.
+  expect(await run([])).toEqual([])
 })

@@ -10467,7 +10467,7 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
       "agentCopiesGo": "Die Chatkopien in {{agents}} werden auch gelöscht.",
-      "copiesLeft": "Einige Chatkopien sind vielleicht noch in {{agents}}: Sie werden benutzt, oder Orca konnte sie nicht finden oder löschen."
+      "copiesLeft": "Einige Chatkopien bleiben in {{agents}}: Sie werden benutzt oder ließen sich nicht löschen."
     }
   },
   "hostMutation": {

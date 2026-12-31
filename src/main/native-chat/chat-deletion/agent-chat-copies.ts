@@ -21,8 +21,8 @@ type Copy = Conversation & { filePath: string }
 export const isCopyAgent = (agent: string): agent is CopyAgent =>
   agent === 'claude' || agent === 'codex'
 
-/** Deletes every copy of these conversations, and answers the agents that may still have one: it is in
- *  use, or it wasn't found or deleted. */
+/** Deletes every copy of these conversations, and answers the agents that keep one: it is in use, or a
+ *  file or folder refused. None found is none left: Claude Code clears old chats by itself. */
 export async function deleteAgentCopies(
   runtime: OrcaRuntimeService,
   store: Parameters<typeof rowConversationOwners>[0],
@@ -89,9 +89,7 @@ export async function deleteAgentCopies(
       .finally(() => references.save())
       .finally(() => references.close())
   }
-  const found = new Set([...claude, ...codex].map(({ id }) => id))
-  const kept = [...(await copiesOf('claude')), ...(await copiesOf('codex'))]
-  for (const { agent } of [...kept, ...conversations.filter(({ id }) => !found.has(id))]) {
+  for (const { agent } of [...(await copiesOf('claude')), ...(await copiesOf('codex'))]) {
     left.add(agent)
   }
   return [...left].sort()

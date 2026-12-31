@@ -37079,7 +37079,7 @@
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopiesGo": "As cópias dos chats em {{agents}} também são excluídas.",
-      "copiesLeft": "Algumas cópias dos chats talvez ainda estejam em {{agents}}: estão em uso, ou o Orca não conseguiu encontrá-las ou excluí-las."
+      "copiesLeft": "Algumas cópias dos chats continuam em {{agents}}: estão em uso ou não puderam ser excluídas."
     }
   },
   "speechModelUpdate": {

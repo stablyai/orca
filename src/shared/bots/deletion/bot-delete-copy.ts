@@ -59,7 +59,7 @@ export const copiesLeftText = (
 ): string =>
   t(
     'bots.delete.copiesLeft',
-    "Some chat copies may still be in {{agents}}: they are in use, or Orca couldn't find or delete them.",
+    "Some chat copies stay in {{agents}}: they are in use or couldn't be deleted.",
     { agents: nameAgents(agents) }
   )
 

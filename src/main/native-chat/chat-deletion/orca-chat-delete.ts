@@ -345,12 +345,11 @@ export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
 
 type BotChats = Awaited<ReturnType<typeof readBotChats>>
 
-/** The conversations of these chats, of those with a turn only: an unused chat has no copy yet. */
-const conversationsOf = ({ host, chats }: BotChats, usedOnly = false) =>
+const conversationsOf = ({ host, chats }: BotChats) =>
   chats.flatMap(({ records }) =>
     records.flatMap(({ sessionId }) => {
       const chat = host.deps.store.getConversation(sessionId)
-      return chat && (chat.lastTurn || !usedOnly) ? chatConversations(chat) : []
+      return chat ? chatConversations(chat) : []
     })
   )
 
@@ -369,7 +368,7 @@ export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> 
   return withTimeout(ended.then(Boolean), START_END_MS, false)
 }
 
-/** Deletes a deleted bot's chats: nothing is handed on. Answers the agents that may still have a copy. */
+/** Deletes a deleted bot's chats: nothing is handed on. Answers the agents that keep a copy. */
 export async function deleteBotChats(
   runtime: OrcaRuntimeService,
   { host, chats }: BotChats
@@ -380,7 +379,7 @@ export async function deleteBotChats(
     }
   }
   // Before Orca's own chats, which say what to delete, also at the next start.
-  const copies = conversationsOf({ host, chats }, true).flatMap(({ provider, providerSessionId }) =>
+  const copies = conversationsOf({ host, chats }).flatMap(({ provider, providerSessionId }) =>
     isCopyAgent(provider) ? { agent: provider, id: providerSessionId } : []
   )
   const leaving = new Set(chats.flatMap(({ records }) => records.map((record) => record.sessionId)))
