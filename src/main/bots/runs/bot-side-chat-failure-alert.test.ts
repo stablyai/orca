@@ -21,19 +21,19 @@ import type { StructuredAgentSessionRequestFailure } from '../../native-chat/age
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { settleBotRequestFailure } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentSessionFailureFact,
   type AgentSessionFailureKind
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { sideChatFailureAlertId } from './bot-side-chat-failure-alert'
 
@@ -188,22 +188,28 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only members read on this path.
   return {
-    lookAround: {
-      botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
-      botOfTidyUp: () => null
-    },
-    listAutomationRuns: () => [],
-    showAutomation: (id: string) => {
-      if (id === 'auto-chat') {
-        return { id, bot: { botId: bot.id, runsIn: 'chat' as const } }
-      }
-      if (id === 'auto-new') {
-        return { id, bot: { botId: bot.id, runsIn: 'new' as const } }
-      }
-      throw new Error(`unexpected showAutomation(${id})`)
-    },
     parts: {
-      bots: { records: { list: options?.botList ?? (() => [bot]), setHome: async () => bot } },
+      commands: {
+        automations: {
+          listRuns: () => [],
+          show: (id: string) => {
+            if (id === 'auto-chat') {
+              return { id, bot: { botId: bot.id, runsIn: 'chat' as const } }
+            }
+            if (id === 'auto-new') {
+              return { id, bot: { botId: bot.id, runsIn: 'new' as const } }
+            }
+            throw new Error(`unexpected showAutomation(${id})`)
+          }
+        }
+      },
+      bots: {
+        lookAround: {
+          botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
+          botOfTidyUp: () => null
+        },
+        records: { list: options?.botList ?? (() => [bot]), setHome: async () => bot }
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db

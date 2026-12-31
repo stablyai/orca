@@ -5,7 +5,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { CLIENT_ENVIRONMENT_PREFIX, isClientEnvironment } from './client-ask-environment'
 
-export type ClientAskReply = { id: string; body: string; payload: string | null }
+type ClientAskReply = { id: string; body: string; payload: string | null }
 
 type SentClientAsk = {
   threadId: string | null
@@ -73,7 +73,7 @@ function askContinued(db: OrchestrationDb, named: string, known: Map<string, str
 }
 
 /** The request a reply names: older computers name it only on an answer or notice, or not at all. */
-function requestNamed(replyTo: unknown, payload: string | null): string | null {
+export function requestNamed(replyTo: unknown, payload: string | null): string | null {
   if (typeof replyTo === 'string') {
     return replyTo
   }

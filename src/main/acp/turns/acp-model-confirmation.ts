@@ -3,8 +3,8 @@ import {
   providerDiagnostic,
   withProviderDiagnostic,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { acpCommandName } from '#shared/agent-session/requests/acp-command-text'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -67,21 +67,19 @@ export function acpTurnModelGuard(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
   expectedModel: string | undefined,
   input: { body: AgentJournalMessageItem; clientMessageId: string }
-): Pick<AcpTurnSend, 'rejectBeforeStart' | 'commandSelection'> {
+): Pick<AcpTurnSend, 'rejectBeforeStart' | 'commandSelection' | 'promptSelection'> {
   if (session.spec.dialect.requiresModelWrite) {
     return { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
   }
-  if (
-    session.spec.agent === 'omp' &&
-    session.turns.startsPromptNow &&
-    !input.body.from &&
-    !input.body.origin
-  ) {
+  if (session.spec.agent === 'omp') {
     const name = acpCommandName(input.body)
-    if (
-      name &&
-      session.options.readCommands()?.some((c) => c.kind === 'command' && c.name === name)
-    ) {
+    const command = name ? session.options.readCommands()?.find((c) => c.name === name) : undefined
+    if (!name || command?.kind === 'skill') {
+      return { promptSelection: () => session.options.ompPromptSelection(expectedModel) }
+    }
+    // Only a command the person sent selects a model, never one in mail or a chat app's message.
+    const personal = !input.body.from && !input.body.origin
+    if (command?.kind === 'command' && personal && session.turns.startsPromptNow) {
       return { commandSelection: watchCommandSelection(session.options, input.clientMessageId) }
     }
   }

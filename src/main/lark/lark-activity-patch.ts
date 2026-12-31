@@ -2,7 +2,7 @@
 import type {
   ConnectorTurnActivity,
   ConnectorTurnActivityStep
-} from '../../shared/connectors/connector-turn-activity-contract'
+} from '#shared/connectors/connector-turn-activity-contract'
 import type { ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { MAX_RATE_LIMIT_WAIT_SEC } from './lark-http-transport'
 import { buildStatusCard, formatPlanStepsMarkdown, type LarkCard2 } from './lark-progress-cards'

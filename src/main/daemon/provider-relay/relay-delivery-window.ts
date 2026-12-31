@@ -6,7 +6,7 @@ import {
   type ProviderRelayCreditResult
 } from '../protocol/daemon-provider-relay-protocol'
 
-export type RelayFlowAttachOptions = {
+type RelayFlowAttachOptions = {
   attachmentId: string
   initialCreditBytes: number
 }

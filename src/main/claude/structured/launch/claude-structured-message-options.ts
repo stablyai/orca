@@ -34,7 +34,11 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
+import {
+  claudeKeepsLevelUnderUltracode,
+  claudeTakesFlagSettings,
+  setClaudeStructuredOption
+} from './claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
@@ -74,8 +78,35 @@ export async function applyClaudeMessageOptions(
   throwIfSignalAborted(signal)
   // Saved choices stay saved for a CLI that can apply them; this one runs on its own.
   const takesFlagSettings =
-    (options.effort !== undefined || options.fastMode !== undefined) &&
+    (options.effort !== undefined ||
+      options.ultracode !== undefined ||
+      options.fastMode !== undefined) &&
     (await claudeTakesFlagSettings(session))
+  throwIfSignalAborted(signal)
+  const ultracode = takesFlagSettings ? options.ultracode : undefined
+  // An older client turned it on as the level; a setting held from before would turn it back off.
+  if (
+    options.effort === 'ultracode' &&
+    ultracode === undefined &&
+    session.options.delete('ultracode')
+  ) {
+    session.appliedInputOptions.delete('ultracode')
+    session.appliedInputOptions.delete('effort')
+  }
+  // Before the level, whose write repeats it.
+  if (
+    ultracode !== undefined &&
+    session.appliedInputOptions.get('ultracode') !== ultracode &&
+    (await claudeKeepsLevelUnderUltracode(session))
+  ) {
+    await waitForPromiseWithSignal(
+      setClaudeStructuredOption(session, { key: 'ultracode', value: ultracode }, timeoutMs).catch(
+        (error: unknown) => keptCliRefusedFlagSettings(session, error)
+      ),
+      signal
+    )
+  }
+
   throwIfSignalAborted(signal)
   const effort = takesFlagSettings ? options.effort : undefined
   if (effort && session.appliedInputOptions.get('effort') !== effort) {
@@ -199,7 +230,7 @@ async function waitForClaudeStartupSettings(
 
 /** Claude starts a refused Full access chat in its own fallback; the chat's is Approve for me. A
  *  failed switch leaves the send to run as Claude stands (the next send tries again). */
-export async function applyClaudeFullAccessFallback(
+async function applyClaudeFullAccessFallback(
   session: ClaudeSession,
   timeoutMs: number | undefined,
   signal: AbortSignal | undefined

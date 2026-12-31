@@ -9,6 +9,9 @@ export const DAEMON_PROTOCOL_SOURCE_PATH = 'src/main/daemon/protocol/daemon-prot
 const CURRENT_DECLARATION = /^export const PROTOCOL_VERSION\b[^=\n]*=\s*([^\n;]*)/gmu
 const PREVIOUS_DECLARATION =
   /^export const PREVIOUS_DAEMON_PROTOCOL_VERSIONS\b[^=\n]*=\s*\[([^\]]*)\]/gmu
+// Releases up to v1.4.326 list every version; later source names the oldest and derives the rest.
+const OLDEST_DECLARATION =
+  /^export const OLDEST_ADOPTED_DAEMON_PROTOCOL_VERSION\b[^=\n]*=\s*([^\n;]*)/gmu
 
 function singleMatch(source, pattern, name, label) {
   const matches = [...source.matchAll(pattern)]
@@ -33,6 +36,24 @@ function parseProtocolInteger(text, name, label) {
   return value
 }
 
+function readPreviousVersions(source, protocolVersion, label) {
+  const oldestName = 'OLDEST_ADOPTED_DAEMON_PROTOCOL_VERSION'
+  if (source.includes(`export const ${oldestName}`)) {
+    const oldest = parseProtocolInteger(
+      singleMatch(source, OLDEST_DECLARATION, oldestName, label),
+      oldestName,
+      label
+    )
+    return Array.from({ length: Math.max(0, protocolVersion - oldest) }, (_, i) => oldest + i)
+  }
+  const listName = 'PREVIOUS_DAEMON_PROTOCOL_VERSIONS'
+  return singleMatch(source, PREVIOUS_DECLARATION, listName, label)
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => parseProtocolInteger(entry, `${listName} entry`, label))
+}
+
 /**
  * @param {string} source
  * @param {string} [label] names the source in errors
@@ -44,16 +65,7 @@ export function parseDaemonProtocolFacts(source, label = DAEMON_PROTOCOL_SOURCE_
     'PROTOCOL_VERSION',
     label
   )
-  const previousProtocolVersions = singleMatch(
-    source,
-    PREVIOUS_DECLARATION,
-    'PREVIOUS_DAEMON_PROTOCOL_VERSIONS',
-    label
-  )
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry) => parseProtocolInteger(entry, 'PREVIOUS_DAEMON_PROTOCOL_VERSIONS entry', label))
+  const previousProtocolVersions = readPreviousVersions(source, protocolVersion, label)
   if (protocolVersion > 1 && previousProtocolVersions.length === 0) {
     throw new Error(`${label}: PREVIOUS_DAEMON_PROTOCOL_VERSIONS parsed as empty`)
   }

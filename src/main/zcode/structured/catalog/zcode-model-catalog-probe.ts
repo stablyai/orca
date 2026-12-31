@@ -11,6 +11,7 @@ import {
 import { asJsonRecord } from '../../app-server/zcode-json-record'
 import { buildZcodeProviderRuntimeHeadersReply } from '../credentials/zcode-account-config-push'
 import { resolveZcodeAppServer } from '../launch/zcode-app-server-launch'
+import { zcodeRuntimePreferences } from '../launch/zcode-runtime-preferences'
 import { parseZcodeAvailableModels } from '../options/zcode-structured-options'
 
 const CATALOG_PROBE_TIMEOUT_MS = 15_000
@@ -31,7 +32,8 @@ export function createZcodeModelCatalogProbe(
       args,
       env: serverEnv,
       envToDelete,
-      account
+      account,
+      unknownPreferences
     } = await resolveZcodeAppServer(baseEnv, commandSettings)
     const scratchStorageDir = await mkdtemp(join(tmpdir(), 'orca-zcode-catalog-'))
     const workspacePath = options?.cwd ?? options?.workspacePath ?? scratchStorageDir
@@ -43,18 +45,11 @@ export function createZcodeModelCatalogProbe(
       id: number | string
     ): void => {
       if (method === 'session/requestRuntimePreferences') {
-        conn.respond(id, {
-          askUserQuestionAutoResolutionEnabled: false,
-          memoryEnabled: false,
-          nativeSearchEnhancementsEnabled: false,
-          toolSearchMode: 'off',
-          totalTokensReminderEnabled: false,
-          agentAlwaysBackgroundEnabled: true
-        })
+        conn.respond(id, zcodeRuntimePreferences(unknownPreferences))
         return
       }
       if (method === 'session/readReplyLanguage') {
-        conn.respond(id, { language: 'en' })
+        conn.respond(id, { language: null })
         return
       }
       if (method === 'interaction/requestProviderRuntimeHeaders') {

@@ -74,9 +74,9 @@ export function attachStoreHost(store: object) {
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members.
 export const deleteRuntime = {
-  reconcileStructuredQuestionAttention: () => {},
   parts: {
     bots: { records: { list: () => [] } },
+    events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
     orchestration: { getExistingOrchestrationDb: () => null },
     chatHost: { ensureStructuredAgentSessionHost: async () => {} },
     chats: { chatTabPeople: () => [] }

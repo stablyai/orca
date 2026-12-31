@@ -33,7 +33,7 @@ import { cleanKept, preparePlacedRun, type KeptChat } from './codex-shared-serve
 import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
 import { openCodexSharedServer } from './codex-shared-server-open'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 /** A server with no chats waits this long for the next one before it stops. */

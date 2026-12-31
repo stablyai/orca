@@ -95,14 +95,14 @@ function openRuntime() {
   const runtime = {
     parts: {
       bots: {
+        notifyBotGroupsChanged: changed,
         records: {
           assertEnabled: () => {},
           list: () => [{ id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' }]
         }
       },
       orchestration: { getOrchestrationDb: () => db }
-    },
-    notifyBotGroupsChanged: changed
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise real group persistence and RPC with stubbed host ports.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)

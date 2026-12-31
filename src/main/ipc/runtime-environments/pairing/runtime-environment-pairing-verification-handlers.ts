@@ -1,6 +1,6 @@
 // IPC entry points for proven pairing links: staged progress reaches the requesting window, and only
 // that window may cancel its attempt token until the handoff commits or the window is destroyed.
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-group'
 import {
   PAIRING_VERIFICATION_CANCEL_CHANNEL,
   PAIRING_VERIFICATION_STAGE_CHANNEL,
@@ -14,14 +14,17 @@ import {
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../../../runtime/environments/pairing/runtime-environment-pairing-verification'
 import { publishVerifiedPairing } from '../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish'
 
-export function registerRuntimeEnvironmentPairingVerificationHandlers({
-  getUserDataPath,
-  invalidateTransport
-}: {
-  getUserDataPath: () => string
-  invalidateTransport: (environmentId: string) => Promise<void> | void
-}): void {
-  ipcMain.handle(
+export function registerRuntimeEnvironmentPairingVerificationHandlers(
+  {
+    getUserDataPath,
+    invalidateTransport
+  }: {
+    getUserDataPath: () => string
+    invalidateTransport: (environmentId: string) => Promise<void> | void
+  },
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle(
     'runtimeEnvironments:verifyAndAddFromPairingCode',
     async (
       event,
@@ -85,7 +88,7 @@ export function registerRuntimeEnvironmentPairingVerificationHandlers({
       }
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     PAIRING_VERIFICATION_CANCEL_CHANNEL,
     (event, args: { requestId?: unknown; cancelToken?: unknown }) => {
       if (typeof args?.requestId === 'string' && typeof args?.cancelToken === 'string') {

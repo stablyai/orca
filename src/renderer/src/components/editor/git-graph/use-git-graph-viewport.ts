@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-export const GIT_GRAPH_ROW_HEIGHT = 24
+const GIT_GRAPH_ROW_HEIGHT = 24
 // The sticky column header is the scroller's first child: it covers the top of the viewport, and
 // rows start below it in flow, so scrollTop still maps to the first row the header leaves visible.
 export const GIT_GRAPH_HEADER_HEIGHT = 28

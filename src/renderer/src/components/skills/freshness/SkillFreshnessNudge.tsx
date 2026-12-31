@@ -10,7 +10,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   bundledSkillNudgeEntries,
   bundledSkillNudgeKey
-} from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-summary'
 import { requestSkillFreshnessUpdateDialog } from './skill-freshness-update-dialog'
 import { autoUpdateUnmodifiedSkills } from './skill-freshness-auto-update'
 import { appStoreActions } from '@/store/actions'

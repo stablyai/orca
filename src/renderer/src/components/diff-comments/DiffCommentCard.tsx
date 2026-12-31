@@ -4,6 +4,8 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { Button } from '@/components/ui/button'
 import { getDiffCommentLineMetaLabel } from './diff-comment-line-meta-label'
 import { useTranslate } from '@/i18n/use-translate'
+import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useActiveEditorTransientDraft } from './active-diff-comment-drafts'
@@ -13,6 +15,8 @@ import {
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { takeInterruptedNoteEditCaret, trackNoteEditFocus } from './note-edit-focus'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 
 // Render note cards in per-zone React roots; keep persisted DiffComment names while UI says Note to distinguish PR review comments.
 
@@ -25,9 +29,11 @@ type Props = {
   quote?: string
   body: string
   sentAt?: number
+  /** Set on GitHub review comments, whose body is Markdown; a note is plain text. */
   author?: string
-  createdAtLabel?: string
+  postedAt?: string
   url?: string
+  bodyImageUrls?: Record<string, string>
   onDelete?: () => void
   // Monaco zones do not auto-measure; notify the decorator when wrapping/growth needs a new heightInPx.
   onContentResize?: () => void
@@ -52,8 +58,9 @@ export function DiffCommentCard({
   body,
   sentAt,
   author,
-  createdAtLabel,
+  postedAt,
   url,
+  bodyImageUrls,
   onDelete,
   onContentResize,
   observeRenderedSize,
@@ -186,10 +193,15 @@ export function DiffCommentCard({
   const canSubmit = edited && !submitting && trimmedDraft.length > 0 && trimmedDraft !== body
   const lineLabel =
     label === undefined ? getDiffCommentLineMetaLabel({ lineNumber, startLine }, t) : label
+  const postedAgo = useNowSnapshot(
+    60_000,
+    () => (postedAt === undefined ? null : formatUiRelativeTimeFromDate(postedAt)),
+    postedAt !== undefined
+  )
   const metaText = [
     author || t('auto.components.diff.comments.DiffCommentCard.noteAuthorFallback', 'Note'),
     lineLabel,
-    createdAtLabel ||
+    postedAgo ||
       (sentAt ? t('auto.components.diff.comments.DiffCommentCard.sentMeta', 'sent') : null)
   ]
     .filter(Boolean)
@@ -361,8 +373,16 @@ export function DiffCommentCard({
               </Button>
             </div>
           </div>
-        ) : (
+        ) : author === undefined ? (
           <div className="orca-diff-comment-body">{body}</div>
+        ) : (
+          <CommentMarkdown
+            content={body}
+            bodyImageUrls={bodyImageUrls}
+            variant="document"
+            extension={gitHubEmojiMarkdown}
+            className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
+          />
         )}
       </div>
     </div>

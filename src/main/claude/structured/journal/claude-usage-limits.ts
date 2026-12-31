@@ -1,4 +1,4 @@
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import {
@@ -6,17 +6,17 @@ import {
   providerDiagnostic,
   type AgentSessionFailureFact,
   type ProviderDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentSessionFailureRowWords
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   usageLimitFromBlockers,
   usageLimitResetsAt,
   type AgentSessionUsageLimit
-} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { AgentTurnFailure } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+} from '#shared/agent-session/failures/agent-session-usage-limit'
+import type { AgentTurnFailure } from '#shared/agent-status/lifecycle/main-agent-status'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'

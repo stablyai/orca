@@ -1,5 +1,6 @@
 import { Loader2, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { parseHostAccessLink } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import type { PairingVerificationStage } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { pairingStageLabel } from '@/lib/remote-pairing/pairing-stage-copy'
@@ -93,7 +94,7 @@ export function RuntimeHostAccessForm({
           disabled={busy}
           onChange={(event) => {
             setAllowLoopback(false)
-            onAccessLinkChange(event.target.value)
+            onAccessLinkChange(cleanPastedPairingCode(event.target.value))
           }}
           placeholder={t(
             'auto.components.settings.RuntimeHostAccessForm.accessLinkPlaceholder',

@@ -2,7 +2,12 @@ import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import {
+  EMPTY_FORM,
+  isSshTargetFormDirty,
+  type EditingTarget
+} from '../../../ssh-host-form/ssh-target-draft'
 import type { SshConfigHostSummary } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { parseHostAccessLink } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { AddRemoteHostSshConfigPicker } from './AddRemoteHostSshConfigPicker'
@@ -269,6 +274,11 @@ export function AddRemoteHostDialog({
       }}
     >
       <DialogContent
+        onInteractOutside={preventOutsideDismissWhenDirty(
+          () =>
+            (renderMode === 'ssh' && isSshTargetFormDirty(sshForm, EMPTY_FORM)) ||
+            (renderMode === 'server' && (serverName !== '' || pairingCode !== ''))
+        )}
         onCloseAutoFocus={onCloseAutoFocus}
         density={renderMode === 'ssh' && !showSshConfigPicker ? 'responsive' : 'default'}
         className={

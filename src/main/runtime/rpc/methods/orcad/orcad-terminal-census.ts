@@ -1,12 +1,13 @@
 import type { z } from 'zod'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { RuntimeAutomationCommands } from '../../../integrations/automations/runtime-automation-commands'
 import { defineMethod } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   ORCAD_TERMINAL_CENSUS_METHOD,
   OrcadTerminalCensusParamsSchema,
   type OrcadTerminalCensus
-} from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const UNVERIFIABLE: OrcadTerminalCensus = {
@@ -115,7 +116,11 @@ async function withChatSessions(
 
 async function countTerminals(
   params: z.infer<typeof OrcadTerminalCensusParamsSchema>,
-  runtime: Pick<OrcaRuntimeService, 'releaseFinishedAutomationRunTerminals'>
+  runtime: {
+    parts: {
+      commands: { automations: Pick<RuntimeAutomationCommands, 'releaseFinishedRunTerminals'> }
+    }
+  }
 ): Promise<OrcadTerminalCensus> {
   // Import lazily: daemon modules install xterm's global window and must not contaminate every dispatcher process.
   const { collectOrcadTerminalCensus } =
@@ -124,7 +129,7 @@ async function countTerminals(
     return collectOrcadTerminalCensus(params.activatedAt)
   }
   const before = await collectOrcadTerminalCensus(params.activatedAt)
-  const released = await runtime.releaseFinishedAutomationRunTerminals()
+  const released = await runtime.parts.commands.automations.releaseFinishedRunTerminals()
   return settledCensus(
     () => collectOrcadTerminalCensus(params.activatedAt),
     before.liveSessions === null ? null : before.liveSessions - released

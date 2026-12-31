@@ -7,7 +7,7 @@ import {
   CalendarDays,
   Camera,
   ChartColumn,
-  ChevronRight,
+  ChevronDown,
   ClipboardList,
   Clock,
   Cloud,
@@ -174,9 +174,9 @@ const FACE = 20
 const RAIL_TOP = 31 + 16 + 4
 
 /**
- * A desktop's folder in the Bots list, among the bots by its newest member's time: its icon, its name,
- * and "3 bots" with a chevron. Open, its bots hang off a thin line under it; closed, their faces sit
- * at the bottom right, where a bot's time would be.
+ * A desktop's folder in the Bots list, among the bots by its newest member's time: its icon, its
+ * name, "3 bots" below, and a trailing disclosure chevron. Open, its bots hang off a thin line
+ * under it; closed, their faces sit on the second line.
  */
 function HomeBotFolderRowComponent(
   props: HomeBotFolderSummary & {
@@ -251,9 +251,6 @@ function HomeBotFolderRowComponent(
             <Text numberOfLines={1} style={styles.sub}>
               {line}
             </Text>
-            <DisclosureChevron expanded={!folded} collapsedDeg={0} expandedDeg={90}>
-              <ChevronRight size={13} color={colors.textMuted} />
-            </DisclosureChevron>
             <View style={styles.fill} />
             <MotionView
               style={[
@@ -267,6 +264,16 @@ function HomeBotFolderRowComponent(
               <FolderFaces count={props.count} shown={props.faces} />
             </MotionView>
           </View>
+        </View>
+        <View
+          style={styles.chevron}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <DisclosureChevron expanded={!folded} collapsedDeg={-90} expandedDeg={0}>
+            <ChevronDown size={16} color={colors.textSecondary} strokeWidth={2.25} />
+          </DisclosureChevron>
         </View>
       </Pressable>
     </View>
@@ -328,6 +335,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   subLine: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xxs },
   sub: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   fill: { flex: 1 },
+  chevron: { flexShrink: 0 },
   // Taller than the line by a hair; pulled in so the row keeps a bot row's height.
   faces: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, marginVertical: -3 },
   // Ringed in the page, so each face reads as cut out of the one under it.

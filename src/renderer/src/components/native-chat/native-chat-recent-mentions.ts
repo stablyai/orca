@@ -32,24 +32,23 @@ export function recordNativeChatRecentMention(name: string): void {
   } catch {
     // Storage full or blocked: the order still holds for this session.
   }
-  for (const listener of listeners) {
-    listener()
+  listeners.forEach((listener) => listener())
+}
+
+// Another window's pick lands in storage; re-read it so this window's next pick doesn't drop it.
+function onStorage(event: StorageEvent): void {
+  if (event.key === STORAGE_KEY) {
+    recent = null
+    listeners.forEach((listener) => listener())
   }
 }
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
-  // Another window's pick lands in storage; re-read it so this window's next pick doesn't drop it.
-  const onStorage = (event: StorageEvent): void => {
-    if (event.key === STORAGE_KEY) {
-      recent = null
-      listener()
-    }
-  }
+  // Stays on after the last chat closes, as `recent` does; adding it again does nothing.
   window.addEventListener('storage', onStorage)
   return () => {
     listeners.delete(listener)
-    window.removeEventListener('storage', onStorage)
   }
 }
 

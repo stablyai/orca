@@ -1,8 +1,8 @@
 import type {
   HostAccessLinkErrorKind,
   RemotePairingEndpointKind
-} from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import type { RemotePairingFailureKind } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-address'
+import type { RemotePairingFailureKind } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

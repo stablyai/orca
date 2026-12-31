@@ -17,10 +17,10 @@ import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { actAsBot } from '../runtime/rpc/methods/connectors/connector-act'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { connectorReplyTurnStamps } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { updateJournalConnectorAcknowledgement } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { deliverToChat } from './external-conversation-chat-send'
 import type { ConversationChat } from './external-conversation-chat'
@@ -150,6 +150,17 @@ function installBotRuntime(
   return {
     parts: {
       bots: {
+        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        getConnectorCloud: () => cloud,
+        getExternalConversationSeam: () => ({
+          replyTarget: () => ({
+            key: { source: 'slack', externalId: CHANNEL },
+            turnId: NOW,
+            worktreeId: folderWorkspaceKey('workspace'),
+            bot: { kind: 'bot' as const, botId: 'bot' },
+            place: 'Slack'
+          })
+        }),
         records: {
           enabled: () => true,
           list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
@@ -160,18 +171,7 @@ function installBotRuntime(
         servesWithoutWindow: () => false
       },
       browser: noClientBrowserPages
-    },
-    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-    getConnectorCloud: () => cloud,
-    getExternalConversationSeam: () => ({
-      replyTarget: () => ({
-        key: { source: 'slack', externalId: CHANNEL },
-        turnId: NOW,
-        worktreeId: folderWorkspaceKey('workspace'),
-        bot: { kind: 'bot' as const, botId: 'bot' },
-        place: 'Slack'
-      })
-    })
+    }
   }
 }
 

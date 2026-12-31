@@ -2,12 +2,12 @@
 
 export const PAIRED_READS_AT_ONCE = 4
 
-export type PairedHostReadOptions = {
+type PairedHostReadOptions = {
   priority?: boolean
   wanted?: () => boolean
 }
 
-export type PairedHostReadLimiter = {
+type PairedHostReadLimiter = {
   run<T>(task: () => Promise<T>, options?: { priority?: boolean; wanted?: undefined }): Promise<T>
   run<T>(
     task: () => Promise<T>,
@@ -91,7 +91,7 @@ export function createPairedHostReadLimiter(
   }
 }
 
-export type ColdBatchCoalescer = {
+type ColdBatchCoalescer = {
   noteArrival(inFlight: number, count?: number): void
   drain(): void
   reset(): void

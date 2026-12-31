@@ -45,6 +45,8 @@ export {
 
 /** An operation fenced to an Orca account that is no longer active. */
 export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
+/** A later sign-in took the place of this one: the cloud keeps one per account, whatever its source. */
+export const CONNECT_REPLACED = 'sign_in_replaced'
 
 export const CONNECTOR_FEATURES = [
   'answer',
@@ -211,6 +213,8 @@ export type ConnectorEvent =
       turnId?: number
       /** A no_answer turn that ran a tool call that may have acted; an older cloud ignores it. */
       toolsRan?: true
+      /** The prose is Orca's own fixed line, shown small; an older cloud posts it as ordinary text. */
+      systemNote?: true
     } & { /** How long an answered turn ran. */ tookMs?: number })
   /** Whether workers its agent started still run; `{ open, active, tasks }` sent to a cloud listing `workers.status`. */
   | (PaneEvent & {

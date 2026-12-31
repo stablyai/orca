@@ -53,6 +53,7 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToAllFull('runtime:orchestrationSessionWorkersChanged', { sessionId }),
     peerMailReturned: () => targets.sendToAllFull('runtime:peerMailReturned'),
     mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
+    threadsChanged: () => targets.sendToAllFull('runtime:threadsChanged'),
     workspaceCleanupRunFinished: (run) =>
       targets.sendToAllFull('workspaceCleanup:runFinished', run),
     codexHistorySizeChanged: () =>
@@ -296,7 +297,7 @@ export function ensureProcessRuntimeNotifier(
     }
   })
 
-  state.detachClientEvents = runtime.onClientEvent(
+  state.detachClientEvents = runtime.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'linearLinkedIssueUpdated') {
         targets.sendToAllFull('linear:linkedIssueUpdated', event)

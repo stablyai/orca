@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import type { IpcMainInvokeEvent } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (event: unknown, args: unknown) => unknown
@@ -9,13 +10,6 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(async () => {})
 }))
 
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: IpcHandler) => {
-      mocks.handlers.set(channel, handler)
-    }
-  }
-}))
 vi.mock('../../../runtime/environments/pairing/runtime-environment-pairing-verification', () => ({
   verifyAndAddRuntimeEnvironmentFromPairingCode: mocks.verify
 }))
@@ -101,10 +95,21 @@ beforeEach(() => {
   mocks.verify.mockReset()
   mocks.publish.mockReset()
   mocks.publish.mockResolvedValue(undefined)
-  registerRuntimeEnvironmentPairingVerificationHandlers({
-    getUserDataPath: () => '/tmp/user-data',
-    invalidateTransport: vi.fn()
-  })
+  registerRuntimeEnvironmentPairingVerificationHandlers(
+    {
+      getUserDataPath: () => '/tmp/user-data',
+      invalidateTransport: vi.fn()
+    },
+    {
+      handle: (
+        channel: string,
+        listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
+      ) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registrar hands back the same listeners this fake stored, and the tests invoke them with the narrower event shape they cast to below.
+        mocks.handlers.set(channel, listener as IpcHandler)
+      }
+    }
+  )
 })
 
 afterEach(() => {

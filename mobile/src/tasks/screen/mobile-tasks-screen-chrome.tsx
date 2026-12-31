@@ -10,20 +10,36 @@ import { useRefreshHint } from '../../query/refresh-hint'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoard } from '../project-board/use-project-board'
 import type { TasksTab } from '../task-list/task-view'
+import type { TaskTabLists } from '../task-list/use-task-list-place'
 import { selectTasksTab } from './mobile-tasks-filter-selection'
 
+type BoardRefresh = Pick<
+  ProjectBoard,
+  'githubProjectLoading' | 'githubProjectRefreshing' | 'pullingBoard' | 'refreshGitHubProject'
+>
+
 // Back, Tasks and Refresh, then the tabs: sources and filters live in the bar's filter sheet.
-export function renderMobileTasksChrome(model: ConnectionPresentationModel) {
+export function renderMobileTasksChrome(
+  model: ConnectionPresentationModel & BoardRefresh,
+  tabLists: TaskTabLists
+) {
   return (
     <View ref={model.setTaskCopyFeedbackRootRef} style={model.styles.topChrome}>
       <MobileTasksNavBar model={model} />
-      <MobileTasksTabs model={model} />
+      <MobileTasksTabs model={model} tabLists={tabLists} />
     </View>
   )
 }
 
-function MobileTasksTabs({ model }: { model: ConnectionPresentationModel }) {
+function MobileTasksTabs({
+  model,
+  tabLists
+}: {
+  model: ConnectionPresentationModel
+  tabLists: TaskTabLists
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { tasksView } = model
@@ -39,19 +55,24 @@ function MobileTasksTabs({ model }: { model: ConnectionPresentationModel }) {
       ]}
       // A board has no tab; any of these leaves it.
       selected={tasksView === 'board' ? undefined : tasksView}
-      onSelect={(tab) => selectTasksTab(model, tab)}
+      onSelect={(tab) =>
+        tab === tasksView ? tabLists.toTop.current?.() : selectTasksTab(model, tab)
+      }
       testIDPrefix="mobile-tasks-tab-"
       style={styles.tabs}
     />
   )
 }
 
-function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
+function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel & BoardRefresh }) {
   const {
     githubProjectLoading,
+    githubProjectRefreshing,
     hostId,
     isGithubProjectSearch,
     loading,
+    pullingBoard,
+    pullingTasks,
     refreshGitHubProject,
     refreshTasks,
     refreshing,
@@ -77,7 +98,6 @@ function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
       // The host's name alone, as Automations and MCP show it; blank until it loads, never "Host".
       subtitle={host ? hostTitle : ''}
       trailing={
-        // The page's lists can't be pulled to refresh in the WebView, so this is the way to re-read.
         <NavBarButton
           icon={RefreshCw}
           accessibilityLabel={t('common.refresh', 'Refresh')}
@@ -85,7 +105,11 @@ function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel }) {
           onPress={isGithubProjectSearch ? refreshGitHubProject : refreshTasks}
         />
       }
-      refreshing={showRefreshLine || refreshing}
+      // A pull has its own spinner on the list it pulled.
+      refreshing={
+        !(isGithubProjectSearch ? pullingBoard : pullingTasks) &&
+        (showRefreshLine || refreshing || githubProjectRefreshing)
+      }
     />
   )
 }

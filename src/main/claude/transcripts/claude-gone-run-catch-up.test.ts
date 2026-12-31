@@ -3,13 +3,13 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
@@ -246,6 +246,22 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   // The rest of the reply lands once, after the part saved live.
   expect(relaunched.replies.filter((text) => text.includes('600'))).toHaveLength(1)
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
+})
+
+it('keeps a finished reply on its running turn across Claude’s saved image paths', async () => {
+  const relaunched = await relaunchAfter(
+    [
+      ...before,
+      asked,
+      { ...prompt('image', 'u1', 4, '[Image: source: /chart.png]'), isMeta: true },
+      reply('a1', 'image', 5, 'Done', 'end_turn')
+    ],
+    { savePartialReply: false }
+  )
+  expect(relaunched.replies).toEqual(['Done'])
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.turns).toHaveLength(1)
+  expect(relaunched.stopRows).toEqual([])
 })
 
 it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {

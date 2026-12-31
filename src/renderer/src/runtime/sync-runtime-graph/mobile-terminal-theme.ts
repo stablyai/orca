@@ -1,7 +1,7 @@
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
-import { resolveMobileTerminalTheme } from '../../../../shared/terminal-themes/mobile-terminal-theme'
+import { resolveMobileTerminalTheme } from '#shared/terminal-themes/mobile-terminal-theme'
 import type { AppState } from '@/store/types'
-import type { RuntimeMobileTerminalTheme } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileTerminalTheme } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 let cachedMobileTerminalThemeSettings: AppState['settings'] | null = null
 let cachedMobileTerminalThemeSystemPrefersDark: boolean | null = null

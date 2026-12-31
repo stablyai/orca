@@ -14,6 +14,7 @@ import {
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
@@ -49,10 +50,10 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { ConnectorReplyAnswer } from '#shared/rpc-contract/connectors/connector-rpc-results'
 
-export function requireSeam(
-  runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
-): ExternalConversationSeam {
-  const seam = runtime.getExternalConversationSeam()
+export function requireSeam(runtime: {
+  parts: { bots: Pick<RuntimeBotsPart, 'getExternalConversationSeam'> }
+}): ExternalConversationSeam {
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   if (!seam) {
     throw new Error('connectors_disabled')
   }
@@ -133,7 +134,7 @@ export const CONNECTOR_METHODS = [
       if (!text) {
         throw new InvalidArgumentError('Missing text')
       }
-      const cloud = context.runtime.getConnectorCloud()
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const acknowledge =
         cloud && 'sessionId' in params
           ? connectorAcknowledgement(params.sessionId, target)
@@ -228,7 +229,7 @@ export const CONNECTOR_METHODS = [
       if (!bot || sessionCallerOf(context.orchestrationCaller)?.sessionId !== sessionId) {
         return { place: null }
       }
-      const seam = runtime.getExternalConversationSeam()
+      const seam = runtime.parts.bots.getExternalConversationSeam()
       const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
       // The note explains a later turn of its own, so an agent not known to start one gets none.
       const provider =
