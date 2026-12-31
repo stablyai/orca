@@ -253,14 +253,14 @@ export function useSearchGroupFocusRecovery({
   }
 
   useEffect(() => {
-    if (!searching) {
+    if (!searching && liveCount === 0) {
       forget()
     }
     return clearLeaveTimer
-  }, [searching])
+  }, [searching, liveCount])
 
   const onFocus = (event: React.FocusEvent<HTMLElement>): void => {
-    if (!searching) {
+    if (!searching && liveCount === 0) {
       return
     }
     clearLeaveTimer()
@@ -268,13 +268,13 @@ export function useSearchGroupFocusRecovery({
       event.currentTarget,
       event.target instanceof Element ? event.target : null
     )
-    if (next) {
+    if (next && (searching || next.liveIndex !== null)) {
       heldRef.current = next
     }
   }
 
   const onBlur = (event: React.FocusEvent<HTMLElement>): void => {
-    if (!searching) {
+    if (!searching && liveCount === 0) {
       return
     }
     if (event.relatedTarget instanceof Node) {
@@ -295,7 +295,7 @@ export function useSearchGroupFocusRecovery({
   useLayoutEffect(() => {
     const prev = prevSection.current
     prevSection.current = section.current
-    if (!searching) {
+    if (!searching && liveCount === 0) {
       return
     }
     const focusSearchInput = (): void => {
@@ -306,6 +306,7 @@ export function useSearchGroupFocusRecovery({
     }
     if (!present) {
       if (
+        searching &&
         prev?.contains(focusedAtRender) &&
         !focusedAtRender?.isConnected &&
         focusFellToNothing()
@@ -320,24 +321,56 @@ export function useSearchGroupFocusRecovery({
       return
     }
     if (el.contains(document.activeElement)) {
-      heldRef.current = readSectionControl(el, document.activeElement) ?? heldRef.current
+      const next = readSectionControl(el, document.activeElement)
+      if (next && (searching || next.liveIndex !== null)) {
+        heldRef.current = next
+      }
       return
     }
     const held = heldRef.current
-    if (
-      !held ||
-      focusedAtRender !== held.control ||
-      focusedAtRender?.isConnected ||
-      !focusFellToNothing()
-    ) {
+    const dropped =
+      held !== null &&
+      focusedAtRender === held.control &&
+      focusedAtRender !== document.activeElement &&
+      focusFellToNothing()
+    if (!dropped) {
       return
     }
     if (held.liveIndex !== null) {
+      const liveEl = liveContainer.current
+      // Live reorder moved the focused row's DOM node and dropped focus: restore the same control.
+      if (liveEl?.contains(held.control)) {
+        const rowOfControl = held.control.closest<HTMLElement>('[data-bot-live-index]')
+        const controlDisabled =
+          held.control.matches(':disabled') ||
+          (held.control !== rowOfControl && Boolean(held.control.closest('fieldset[disabled]')))
+        if (!controlDisabled) {
+          revealFocusBelowBotPanelHeader(held.control, rowOfControl ?? held.control)
+          held.control.focus({ preventScroll: true })
+          if (document.activeElement === held.control) {
+            heldRef.current = readSectionControl(el, held.control) ?? held
+            return
+          }
+        }
+        if (liveRowTakesFocus && rowOfControl && liveEl.contains(rowOfControl)) {
+          revealFocusBelowBotPanelHeader(rowOfControl, rowOfControl)
+          rowOfControl.focus({ preventScroll: true })
+          if (document.activeElement === rowOfControl) {
+            heldRef.current = readSectionControl(el, rowOfControl) ?? held
+            return
+          }
+        }
+        forget()
+        return
+      }
+      if (!searching || focusedAtRender?.isConnected) {
+        return
+      }
       if (
         liveCount > 0 &&
-        liveContainer.current &&
+        liveEl &&
         focusBotLiveWorkingRow(
-          liveContainer.current,
+          liveEl,
           Math.min(held.liveIndex, liveCount - 1),
           liveRowTakesFocus,
           true
@@ -357,8 +390,8 @@ export function useSearchGroupFocusRecovery({
       forget()
       return
     }
-    // Only handle item-window unmounts; while items remain, BotItemRowsWindow owns focus recovery.
-    if (itemsCount > 0) {
+    // Only handle item-window unmounts during search; while items remain, BotItemRowsWindow owns focus recovery.
+    if (!searching || itemsCount > 0 || focusedAtRender?.isConnected) {
       return
     }
     if (

@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { groupBotItems } from '#shared/bots/bot-item-groups'
 import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import type { BotLiveWorkingRow } from '#shared/bots/items/bot-item-live-working'
 import type { BotItemStatus } from '#shared/bots/items/bot-items'
 import { BotItemsList } from './BotItemsList'
 
@@ -102,4 +103,71 @@ it('remembers each list on its own', () => {
 
   render(list('lists', { listKey: 'theirs' }))
   expect(shows('In progress')).toEqual([5, 'Show 25 more'])
+})
+
+it('restores focus to the same live working control after a live-row reorder drops focus to document.body', () => {
+  const rowA: BotLiveWorkingRow = {
+    key: 'live:local\u0000live-reorder:chat:s-a',
+    kind: 'chat',
+    hostId: 'local',
+    botId: 'live-reorder',
+    botName: 'CoS',
+    agent: 'codex',
+    title: 'Alpha task',
+    sessionId: 's-a',
+    startedAt: NOW - 10_000,
+    target: { kind: 'session', botId: 'live-reorder', sessionId: 's-a' }
+  }
+  const rowB: BotLiveWorkingRow = {
+    key: 'live:local\u0000live-reorder:chat:s-b',
+    kind: 'chat',
+    hostId: 'local',
+    botId: 'live-reorder',
+    botName: 'CoS',
+    agent: 'codex',
+    title: 'Beta task',
+    sessionId: 's-b',
+    startedAt: NOW - 20_000,
+    target: { kind: 'session', botId: 'live-reorder', sessionId: 's-b' }
+  }
+  const emptyGroups = grouped('working', 0)
+  const view = render(
+    list('live-reorder', {
+      groups: emptyGroups,
+      searchMatches: new Map(),
+      liveWorking: [rowA, rowB],
+      onOpenLiveWorking: () => {}
+    })
+  )
+
+  const liveList = screen.getByRole('list', { name: 'In progress' })
+  const alphaButton = screen.getByRole('button', { name: /Alpha task/ })
+  act(() => {
+    alphaButton.focus()
+  })
+  expect(document.activeElement).toBe(alphaButton)
+
+  // Mirror Chromium dropping focus to document.body when React moves a keyed DOM node on reorder.
+  const origInsertBefore = liveList.insertBefore.bind(liveList)
+  liveList.insertBefore = (<T extends Node>(node: T, child: Node | null): T => {
+    if (
+      document.activeElement instanceof HTMLElement &&
+      liveList.contains(document.activeElement)
+    ) {
+      document.activeElement.blur()
+    }
+    return origInsertBefore(node, child)
+  }) as typeof liveList.insertBefore
+
+  view.rerender(
+    list('live-reorder', {
+      groups: emptyGroups,
+      searchMatches: new Map(),
+      liveWorking: [rowB, rowA],
+      onOpenLiveWorking: () => {}
+    })
+  )
+
+  expect(document.activeElement).toBe(alphaButton)
+  expect(alphaButton.closest<HTMLElement>('[data-bot-live-index]')?.dataset.botLiveIndex).toBe('1')
 })

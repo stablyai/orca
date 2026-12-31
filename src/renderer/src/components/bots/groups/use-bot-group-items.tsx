@@ -113,7 +113,7 @@ const MemberReader = memo(function MemberReader({
   )
   const byDispatch = useMemo(() => botItemsByDispatch(readItems ?? []), [readItems])
   const itemOfDispatch = useCallback((id: string) => byDispatch.get(id) ?? null, [byDispatch])
-  const liveWorking = useBotLiveWorking({
+  const { rows: liveWorking, extraWorkingSessions } = useBotLiveWorking({
     bot,
     workingItems,
     activity,
@@ -126,16 +126,11 @@ const MemberReader = memo(function MemberReader({
   })
   const scopeKey = scopedBotItemsReadKey(bot, chatIds, 'default')
   const memberRead = useMemo<MemberRead>(() => {
-    // Side chats and group room seats are not counted in botNow/botScopedOwnWork; add them here
-    // and mark their sessionIds counted so BotGroupPanelHeader does not double-count.
-    const extraSessions = liveWorking.flatMap((row) =>
-      row.kind === 'chat' &&
-      row.sessionId &&
-      !(chatIds === null && row.isHomeChat && row.sessionId === bot.chatSessionId)
-        ? [row.sessionId]
-        : []
-    )
-    const countedWorking = [scopedNow.countedWorking, ...extraSessions].filter(Boolean).join('\n')
+    // Side chats, group room seats, and `/clear` Home Chat successors are not counted in
+    // botNow/botScopedOwnWork; add them before working-item dedupe and mark countedWorking.
+    const countedWorking = [scopedNow.countedWorking, ...extraWorkingSessions]
+      .filter(Boolean)
+      .join('\n')
     return {
       bot,
       itemsFresh,
@@ -155,14 +150,13 @@ const MemberReader = memo(function MemberReader({
         closedEndAt
       },
       ...scopedNow,
-      working: scopedNow.working + extraSessions.length,
+      working: scopedNow.working + extraWorkingSessions.length,
       countedWorking,
       liveWorking,
       offline
     }
   }, [
     bot,
-    chatIds,
     itemsFresh,
     retryItems,
     seenEventId,
@@ -178,6 +172,7 @@ const MemberReader = memo(function MemberReader({
     closedEnded,
     closedEndAt,
     scopedNow,
+    extraWorkingSessions,
     liveWorking,
     offline
   ])
@@ -405,6 +400,7 @@ export function useBotGroupItems(
     memberClosed
   )
   const botById = useMemo(() => new Map(members.map((bot) => [bot.id, bot])), [members])
+  const botByRef = useMemo(() => new Map(members.map((bot) => [botRefKey(bot), bot])), [members])
   const needs = useMemo(() => shownReads.flatMap((read) => read.needs), [shownReads])
   const needReads = useMemo(
     () => new Map(shownReads.flatMap((read) => read.needs.map((need) => [need.key, read]))),
@@ -425,8 +421,9 @@ export function useBotGroupItems(
     [botByUid, botById]
   )
   const liveBotOf = useCallback(
-    (row: BotLiveWorkingRow) => botById.get(row.botId) ?? null,
-    [botById]
+    (row: BotLiveWorkingRow) =>
+      botByRef.get(botRefKey({ hostId: row.hostId, id: row.botId })) ?? null,
+    [botByRef]
   )
   const liveWorking = useMemo(
     () =>

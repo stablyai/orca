@@ -234,11 +234,9 @@ function BotActivityTab({
   const { liveWorking, headerExtraWorking } = useBotPanelLiveWorking({
     bot,
     workingItems,
-    allItems: readItems,
     activity,
     chatIds: filter.chatIds,
     listEnabled: Boolean(list.read && seenAtOpen !== null && !filter.needsYou && !teammate),
-    headerEnabled: read !== null,
     itemOfDispatch,
     now: clock
   })

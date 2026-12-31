@@ -3,10 +3,10 @@ import { AGENT_STATUS_STALE_AFTER_MS } from '../../agent-status/contracts/agent-
 import type { OrchestrationSessionWorker } from '../../orchestration-session-workers'
 import { botOthersWorkScope } from '../sharing/bot-others-work'
 import type { BotActivity, BotWorkerRow } from '../work/bot-activity-model'
+import { botHostKey } from '../hosts/bot-host-key'
 import { makeTestBotItem } from './bot-item.test-fixture'
 import {
-  botLiveWorkingExtraChatCount,
-  collectBotHeaderLiveWorkingRows,
+  collectBotExtraWorkingChatSessions,
   collectBotLiveWorkingRows,
   filterBotLiveWorkingRowsByQuery,
   mergeBotLiveWorkingRows,
@@ -145,11 +145,21 @@ describe('collectBotLiveWorkingRows', () => {
     })
 
     expect(rows.map((row) => [row.key, row.kind, row.title, row.agent])).toEqual([
-      ['live:bot-a:chat:bot-a-home', 'chat', '', 'codex'],
-      ['live:bot-a:thread:thr-1', 'thread', 'Slack outage triage', 'codex'],
-      ['live:bot-a:chat:side-1', 'chat', 'Investigate CI', 'antigravity'],
-      ['live:bot-a:worker:disp-1', 'worker', 'Fix Windows build', 'claude'],
-      ['live:bot-a:run:r-1', 'run', 'Daily PR check', 'codex']
+      [`live:${botHostKey('local', 'bot-a')}:chat:bot-a-home`, 'chat', '', 'codex'],
+      [
+        `live:${botHostKey('local', 'bot-a')}:thread:thr-1`,
+        'thread',
+        'Slack outage triage',
+        'codex'
+      ],
+      [`live:${botHostKey('local', 'bot-a')}:chat:side-1`, 'chat', 'Investigate CI', 'antigravity'],
+      [
+        `live:${botHostKey('local', 'bot-a')}:worker:disp-1`,
+        'worker',
+        'Fix Windows build',
+        'claude'
+      ],
+      [`live:${botHostKey('local', 'bot-a')}:run:r-1`, 'run', 'Daily PR check', 'codex']
     ])
     expect(rows[0]?.isHomeChat).toBe(true)
     expect(rows[0]?.target).toEqual({
@@ -276,7 +286,9 @@ describe('collectBotLiveWorkingRows', () => {
       now: NOW
     })
 
-    expect(rows.map((row) => row.key)).toEqual(['live:bot-a:chat:side-uncovered'])
+    expect(rows.map((row) => row.key)).toEqual([
+      `live:${botHostKey('local', 'bot-a')}:chat:side-uncovered`
+    ])
   })
 
   it('excludes waiting-on-owner, ended, stale, interrupted, stopped, and waitsOnBackground entries', () => {
@@ -437,7 +449,8 @@ describe('collectBotLiveWorkingRows', () => {
 
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
-      key: 'live:bot-b:chat:bot-group-member-b',
+      key: `live:${botHostKey('local', 'bot-b')}:chat:bot-group-member-b`,
+      hostId: 'local',
       botId: 'bot-b',
       botName: 'Bot B',
       agent: 'claude',
@@ -481,129 +494,99 @@ describe('collectBotLiveWorkingRows', () => {
     })
 
     expect(rows.map((row) => row.key)).toEqual([
-      'live:bot-a:chat:own-side',
-      'live:bot-a:worker:own-disp'
+      `live:${botHostKey('local', 'bot-a')}:chat:own-side`,
+      `live:${botHostKey('local', 'bot-a')}:worker:own-disp`
     ])
 
     const filtered = filterBotLiveWorkingRowsByQuery(rows, 'windows', (row) => row.title)
-    expect(filtered?.rows.map((row) => row.key)).toEqual(['live:bot-a:chat:own-side'])
-    expect(filtered?.matches.get('live:bot-a:chat:own-side')).toEqual([{ start: 4, end: 11 }])
+    expect(filtered?.rows.map((row) => row.key)).toEqual([
+      `live:${botHostKey('local', 'bot-a')}:chat:own-side`
+    ])
+    expect(filtered?.matches.get(`live:${botHostKey('local', 'bot-a')}:chat:own-side`)).toEqual([
+      { start: 4, end: 11 }
+    ])
   })
 
-  it('counts side chats and /clear Home Chat successors for the header without double-counting Home Chat or breaking under list filters', () => {
+  it('counts active side chats and /clear Home Chat successors before working-item dedupe while excluding botNow work', () => {
     const bot = makeBot('bot-a', { chatSessionId: 'bot-a-home' })
 
-    // Normal Home Chat + live side chat + live worker: Home Chat and worker are already in `now.working`,
+    // Normal Home Chat + live side chat + live worker: Home Chat and worker are already in `botNow`,
     // so only the live side chat adds (+1).
-    const normalHomeRows = collectBotLiveWorkingRows({
-      bot,
-      workingItems: [],
-      activity: {
-        workers: [makeWorker('disp-1', { title: 'Active worker' })],
-        inProgress: []
-      },
-      sessions: [
-        { sessionId: 'bot-a-home', isHomeChat: true, status: makeStatus() },
-        { sessionId: 'side-1', title: 'Side chat', status: makeStatus() }
-      ],
-      chatIds: null,
-      now: NOW
-    })
-    expect(botLiveWorkingExtraChatCount(normalHomeRows, bot.chatSessionId)).toBe(1)
+    expect(
+      collectBotExtraWorkingChatSessions({
+        bot,
+        activity: {
+          workers: [makeWorker('disp-1', { title: 'Active worker' })],
+          inProgress: []
+        },
+        sessions: [
+          { sessionId: 'bot-a-home', isHomeChat: true, status: makeStatus() },
+          { sessionId: 'side-1', title: 'Side chat', status: makeStatus() }
+        ],
+        chatIds: null,
+        now: NOW
+      })
+    ).toEqual(['side-1'])
 
     // After `/clear`, Home Chat runs in a successor session (`sessionId !== bot.chatSessionId`)
     // that `useBotNow` misses, so both the cleared Home Chat and side chat count (+2).
-    const clearedHomeRows = collectBotLiveWorkingRows({
-      bot,
-      workingItems: [],
-      activity: EMPTY_ACTIVITY,
-      sessions: [
-        {
-          sessionId: 'bot-a-home-cleared',
-          chatId: 'bot-a-home',
-          isHomeChat: true,
-          status: makeStatus()
-        },
-        { sessionId: 'side-1', title: 'Side chat', status: makeStatus() }
-      ],
-      chatIds: null,
-      now: NOW
-    })
-    expect(botLiveWorkingExtraChatCount(clearedHomeRows, bot.chatSessionId)).toBe(2)
+    expect(
+      collectBotExtraWorkingChatSessions({
+        bot,
+        activity: EMPTY_ACTIVITY,
+        sessions: [
+          {
+            sessionId: 'bot-a-home-cleared',
+            chatId: 'bot-a-home',
+            isHomeChat: true,
+            status: makeStatus()
+          },
+          { sessionId: 'side-1', title: 'Side chat', status: makeStatus() }
+        ],
+        chatIds: null,
+        now: NOW
+      })
+    ).toEqual(['bot-a-home-cleared', 'side-1'])
 
-    // When a list chat filter excludes `side-1`, the list rows drop to 0 while the unfiltered
-    // header calculation still counts `side-1` (+1) and keeps working-item deduplication intact.
-    const sideOnlySessions = [{ sessionId: 'side-1', title: 'Side chat', status: makeStatus() }]
-    const listFilteredRows = collectBotLiveWorkingRows({
-      bot,
-      workingItems: [],
-      activity: EMPTY_ACTIVITY,
-      sessions: sideOnlySessions,
-      chatIds: ['other-chat'],
-      now: NOW
-    })
-    const headerUnfilteredRows = collectBotLiveWorkingRows({
-      bot,
-      workingItems: [],
-      activity: EMPTY_ACTIVITY,
-      sessions: sideOnlySessions,
-      chatIds: null,
-      now: NOW
-    })
-    const headerDedupedRows = collectBotLiveWorkingRows({
-      bot,
-      workingItems: [
-        makeTestBotItem(9, {
-          owner: { botId: 'bot-a', name: 'Bot A' },
-          status: 'working',
-          chat: { id: 'side-1', kind: 'chat', title: 'Side chat' }
-        })
-      ],
-      activity: EMPTY_ACTIVITY,
-      sessions: sideOnlySessions,
-      chatIds: null,
-      now: NOW
-    })
-
-    expect(listFilteredRows).toEqual([])
-    expect(botLiveWorkingExtraChatCount(headerUnfilteredRows, bot.chatSessionId)).toBe(1)
-    expect(botLiveWorkingExtraChatCount(headerDedupedRows, bot.chatSessionId)).toBe(0)
-  })
-
-  it('does not overcount an out-of-filter working-item side chat on cold open before unfiltered items arrive', () => {
-    const bot = makeBot('bot-a', { chatSessionId: 'bot-a-home' })
-    const outOfFilterWorkingItem = makeTestBotItem(12, {
+    // Creating a working item for an active side chat dedupes the display row out of In progress,
+    // while the header count (both single-bot unfiltered and group chat-scoped) stays at 1.
+    const sideItem = makeTestBotItem(9, {
       owner: { botId: 'bot-a', name: 'Bot A' },
       status: 'working',
-      chat: { id: 'side-outside', kind: 'chat', title: 'Outside filter chat' }
+      chat: { id: 'side-1', kind: 'chat', title: 'Side chat' }
     })
-    const sessions = [
-      { sessionId: 'side-outside', title: 'Outside filter chat', status: makeStatus() }
-    ]
-
-    // Cold open with a chat filter (`chat-inside`): scoped read landed with 0 working items while
-    // unfiltered `allItems` is still null -> header must not fall back to scoped items and overcount.
-    const beforeUnfilteredArrives = collectBotHeaderLiveWorkingRows({
-      bot,
-      unfilteredWorkingItems: null,
-      activity: EMPTY_ACTIVITY,
-      sessions,
-      now: NOW
-    })
-    expect(botLiveWorkingExtraChatCount(beforeUnfilteredArrives, bot.chatSessionId)).toBe(0)
-
-    // Once unfiltered items arrive with `outOfFilterWorkingItem`, deduplication keeps the count at 0.
-    const afterUnfilteredArrives = collectBotHeaderLiveWorkingRows({
-      bot,
-      unfilteredWorkingItems: [outOfFilterWorkingItem],
-      activity: EMPTY_ACTIVITY,
-      sessions,
-      now: NOW
-    })
-    expect(botLiveWorkingExtraChatCount(afterUnfilteredArrives, bot.chatSessionId)).toBe(0)
+    const sideSessions = [{ sessionId: 'side-1', title: 'Side chat', status: makeStatus() }]
+    expect(
+      collectBotLiveWorkingRows({
+        bot,
+        workingItems: [sideItem],
+        activity: EMPTY_ACTIVITY,
+        sessions: sideSessions,
+        chatIds: null,
+        now: NOW
+      })
+    ).toEqual([])
+    expect(
+      collectBotExtraWorkingChatSessions({
+        bot,
+        activity: EMPTY_ACTIVITY,
+        sessions: sideSessions,
+        chatIds: null,
+        now: NOW
+      })
+    ).toEqual(['side-1'])
+    expect(
+      collectBotExtraWorkingChatSessions({
+        bot,
+        activity: EMPTY_ACTIVITY,
+        sessions: sideSessions,
+        chatIds: ['side-1'],
+        now: NOW
+      })
+    ).toEqual(['side-1'])
   })
 
-  it('dedupes snoozed and stale items that still have status=working across list and header', () => {
+  it('dedupes snoozed and stale items that still have status=working out of display rows', () => {
     const bot = makeBot('bot-a', { chatSessionId: 'bot-a-home' })
     const snoozedWorking = makeTestBotItem(21, {
       owner: { botId: 'bot-a', name: 'Bot A' },
@@ -622,24 +605,68 @@ describe('collectBotLiveWorkingRows', () => {
       { sessionId: 'side-stale', title: 'Stale working chat', status: makeStatus() }
     ]
 
-    const listRows = collectBotLiveWorkingRows({
-      bot,
-      workingItems: [snoozedWorking, staleWorking],
-      activity: EMPTY_ACTIVITY,
-      sessions,
-      chatIds: null,
-      now: NOW
-    })
-    const headerRows = collectBotHeaderLiveWorkingRows({
-      bot,
-      unfilteredWorkingItems: [snoozedWorking, staleWorking],
-      activity: EMPTY_ACTIVITY,
-      sessions,
-      now: NOW
-    })
+    expect(
+      collectBotLiveWorkingRows({
+        bot,
+        workingItems: [snoozedWorking, staleWorking],
+        activity: EMPTY_ACTIVITY,
+        sessions,
+        chatIds: null,
+        now: NOW
+      })
+    ).toEqual([])
+  })
 
-    expect(listRows).toEqual([])
-    expect(headerRows).toEqual([])
-    expect(botLiveWorkingExtraChatCount(headerRows, bot.chatSessionId)).toBe(0)
+  it('qualifies live row keys and owner identity by hostId so local and remote bots with the same botId/sessionId never collide', () => {
+    const localBot = makeBot('shared-bot', { hostId: 'local', name: 'Local Bot' })
+    const remoteBot = makeBot('shared-bot', { hostId: 'ssh:remote-1', name: 'Remote Bot' })
+
+    const rows = mergeBotLiveWorkingRows([
+      {
+        bot: localBot,
+        workingItems: [],
+        activity: EMPTY_ACTIVITY,
+        sessions: [
+          {
+            sessionId: 'same-session',
+            title: 'Local task',
+            status: makeStatus({ turnStartedAt: NOW - 5_000 })
+          }
+        ],
+        now: NOW
+      },
+      {
+        bot: remoteBot,
+        workingItems: [],
+        activity: EMPTY_ACTIVITY,
+        sessions: [
+          {
+            sessionId: 'same-session',
+            title: 'Remote task',
+            status: makeStatus({ turnStartedAt: NOW - 10_000 })
+          }
+        ],
+        now: NOW
+      }
+    ])
+
+    expect(rows).toHaveLength(2)
+    expect(new Set(rows.map((row) => row.key)).size).toBe(2)
+    expect(rows.map((row) => [row.hostId, row.botId, row.key])).toEqual([
+      ['local', 'shared-bot', `live:${botHostKey('local', 'shared-bot')}:chat:same-session`],
+      [
+        'ssh:remote-1',
+        'shared-bot',
+        `live:${botHostKey('ssh:remote-1', 'shared-bot')}:chat:same-session`
+      ]
+    ])
+    const byHostRef = new Map([
+      [botHostKey(localBot.hostId, localBot.id), localBot],
+      [botHostKey(remoteBot.hostId, remoteBot.id), remoteBot]
+    ])
+    expect(rows.map((row) => byHostRef.get(botHostKey(row.hostId, row.botId))?.name)).toEqual([
+      'Local Bot',
+      'Remote Bot'
+    ])
   })
 })

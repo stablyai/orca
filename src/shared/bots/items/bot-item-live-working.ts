@@ -9,6 +9,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { sessionWorkerIsWorking } from '../../orchestration-session-workers'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { botActivityRowChat, type BotChatLookup } from '../groups/bot-group-items-scope'
+import { botHostKey } from '../hosts/bot-host-key'
 import { botActivityRowWaitsOnOwner } from '../needs-you/bot-now'
 import { scopeBotActivityForStatus, type BotOthersWorkScope } from '../sharing/bot-others-work'
 import {
@@ -40,6 +41,7 @@ type BotLiveWorkingTarget =
 export type BotLiveWorkingRow = {
   key: string
   kind: BotLiveWorkingKind
+  hostId: ExecutionHostId
   botId: string
   botName: string
   agent: string | null
@@ -274,6 +276,7 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
   }
 
   const dedupe = buildWorkingDedupeIndex(workingItems)
+  const ownerKey = botHostKey(bot.hostId, bot.id)
   const activity = others
     ? scopeBotActivityForStatus(input.activity, others, bot.hostId)
     : input.activity
@@ -341,8 +344,9 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
     }
 
     rows.push({
-      key: `live:${bot.id}:worker:${dispatchId ?? workerRow.key}`,
+      key: `live:${ownerKey}:worker:${dispatchId ?? workerRow.key}`,
       kind: 'worker',
+      hostId: bot.hostId,
       botId: bot.id,
       botName: bot.name,
       agent: workerRow.worker?.agent ?? bot.agent,
@@ -385,8 +389,9 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
       }
 
       rows.push({
-        key: `live:${bot.id}:run:${activityRow.runId}`,
+        key: `live:${ownerKey}:run:${activityRow.runId}`,
         kind: 'run',
+        hostId: bot.hostId,
         botId: bot.id,
         botName: bot.name,
         agent: sessionEntry?.status?.agentType ?? sessionEntry?.agent ?? bot.agent,
@@ -426,8 +431,9 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
     }
 
     rows.push({
-      key: `live:${bot.id}:thread:${sessionId}`,
+      key: `live:${ownerKey}:thread:${sessionId}`,
       kind: 'thread',
+      hostId: bot.hostId,
       botId: bot.id,
       botName: bot.name,
       agent: sessionEntry?.status?.agentType ?? sessionEntry?.agent ?? bot.agent,
@@ -501,8 +507,9 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
         : { kind: 'session', botId: bot.id, sessionId }
 
     rows.push({
-      key: `live:${bot.id}:chat:${sessionId}`,
+      key: `live:${ownerKey}:chat:${sessionId}`,
       kind: 'chat',
+      hostId: bot.hostId,
       botId: bot.id,
       botName: bot.name,
       agent: session.status?.agentType ?? session.agent ?? bot.agent,
@@ -527,34 +534,25 @@ export function mergeBotLiveWorkingRows(
   return inputs.flatMap(collectBotLiveWorkingRows).sort(compareLiveWorkingRows)
 }
 
-/** Collects unfiltered live working rows for panel header counting, returning empty while
- *  unfiltered working items have not loaded yet so a scoped/filtered read never leaks
- *  out-of-filter working items into the header count. */
-export function collectBotHeaderLiveWorkingRows(
-  input: Omit<BotLiveWorkingInput, 'workingItems' | 'chatIds'> & {
-    unfilteredWorkingItems: readonly BotLiveWorkingItemRef[] | null
-  }
-): BotLiveWorkingRow[] {
-  if (input.unfilteredWorkingItems === null) {
-    return []
-  }
-  return collectBotLiveWorkingRows({
+/** Returns active chat session IDs not already counted by `botNow`/`botScopedOwnWork` (side chats,
+ *  group seats, and `/clear` Home Chat successors), computed before working-item deduplication so
+ *  creating a `working` item for an active chat never drops the header working count to zero. */
+export function collectBotExtraWorkingChatSessions(
+  input: Omit<BotLiveWorkingInput, 'workingItems'>
+): string[] {
+  const rows = collectBotLiveWorkingRows({
     ...input,
-    workingItems: input.unfilteredWorkingItems,
-    chatIds: null
+    workingItems: []
   })
-}
-
-/** Counts live chat rows not already included in `botNow` (`useBotNow` tracks only
- *  `bot.chatSessionId`): side chats, group seats, and any Home Chat successor session
- *  created by `/clear`. */
-export function botLiveWorkingExtraChatCount(
-  rows: readonly BotLiveWorkingRow[],
-  homeChatSessionId: string | null
-): number {
-  return rows.filter(
-    (row) => row.kind === 'chat' && (!row.isHomeChat || row.sessionId !== homeChatSessionId)
-  ).length
+  const homeSessionId = input.bot.chatSessionId
+  const homeCountedByBotNow = input.chatIds == null
+  return rows.flatMap((row) =>
+    row.kind === 'chat' &&
+    row.sessionId &&
+    !(homeCountedByBotNow && row.isHomeChat && row.sessionId === homeSessionId)
+      ? [row.sessionId]
+      : []
+  )
 }
 
 /** Filters live working rows using the same query matcher as `createBotItemsSearchIndex`. */
