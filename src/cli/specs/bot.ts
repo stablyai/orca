@@ -75,14 +75,14 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'chats'],
-    summary:
-      "List a bot's chats: each one's id, title, last activity, and what it was last asked and said",
-    usage: 'orca bot chats [--bot <name>] [--all] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'all'],
+    summary: "List a bot's chats: each one's id, title, activity, availability, and last exchange",
+    usage: 'orca bot chats [--bot <name>] [--all] [--compact] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'all', 'compact'],
     notes: [
       ...BOT_NOTES,
       "Run from a bot's chat it lists that bot's own chats, this one marked; --bot lists another bot's. Each row starts with the chat's id, the only thing --chat takes; the title only helps match your owner's words.",
       'Closed chats, such as earlier Home Chats and chats Orca closed once finished or quiet, take no mail and are hidden; --all shows them too.',
+      '--compact prints one line per chat with its Home, current-chat, and availability markers, without the last exchange. With --json it returns the same metadata fields in the existing response envelope.',
       "From a group member chat (`bot-group-member-...`), `orca orchestration send --to bot:<name> --type question|handoff` to a bot on this computer goes to the other member's chat in that group. Omit --chat or give that chat's id. Orca refuses --chat new and other chats.",
       'Outside group member chats, the same command defaults to the Home Chat. Use --chat <id> for another chat or --chat new to start one titled from --subject. You can also mail your own other chats. You cannot send to the chat you are in. Answers come back to the chat you send from.',
       "A group room's chat (`bot-group-member-...`) is your seat in that room: mail to it from your own chats with your owner, not from another room's seat, shows in the room as your own request and you answer there, and from outside the room no other bot, worker or process can reach it. An automation with `--runs-in chat:<that id>` posts there on a schedule."

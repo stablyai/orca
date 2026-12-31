@@ -8,8 +8,13 @@ import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-ar
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
 type BotChatsResult = RpcResultByMethod['bots.chats']
+export type BotChatMetadata = Pick<
+  BotChatRow,
+  'id' | 'title' | 'lastActivityAt' | 'home' | 'homeOf' | 'self' | 'closed' | 'reason'
+>
+export type BotChatsCompactResult = { bot: string; chats: BotChatMetadata[] }
 
-function formatChat(chat: BotChatRow, address: string, now: number): string {
+function formatChatLine(chat: BotChatMetadata, address: string, now: number): string {
   const active = ago(chat.lastActivityAt, now)
   const title = oneLine(chat.title)
   // A teammate's Home lists by its name ("Alice’s Home"); older hosts name only the owner's.
@@ -21,19 +26,39 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       : title
         ? JSON.stringify(title)
         : '(untitled)'
+  return [
+    `${BOT_CHAT_ID_PREFIX}${chat.id}`,
+    name,
+    ...(active ? [`active ${active}`] : []),
+    ...(chat.self ? ['(this chat)'] : []),
+    ...(ownerHome && !chat.closed ? [`<- usual destination for --to ${address}`] : [])
+  ].join('  ')
+}
+
+function formatChat(chat: BotChatRow, address: string, now: number): string {
   const asked = oneLine(chat.lastAsked)
   const said = oneLine(chat.lastSaid)
   return [
-    [
-      `${BOT_CHAT_ID_PREFIX}${chat.id}`,
-      name,
-      ...(active ? [`active ${active}`] : []),
-      ...(chat.self ? ['(this chat)'] : []),
-      ...(ownerHome && !chat.closed ? [`<- usual destination for --to ${address}`] : [])
-    ].join('  '),
+    formatChatLine(chat, address, now),
     ...(asked ? [`  last asked: ${asked}`] : []),
     ...(said ? [`  last said:  ${said}`] : [])
   ].join('\n')
+}
+
+export function botChatsMetadata({ bot, chats }: BotChatsResult): BotChatsCompactResult {
+  return {
+    bot,
+    chats: chats.map((chat) => ({
+      id: chat.id,
+      title: chat.title,
+      lastActivityAt: chat.lastActivityAt,
+      home: chat.home,
+      ...(chat.homeOf !== undefined ? { homeOf: chat.homeOf } : {}),
+      self: chat.self,
+      closed: chat.closed,
+      ...(chat.reason !== undefined ? { reason: chat.reason } : {})
+    }))
+  }
 }
 
 export function formatBotChats(
@@ -54,6 +79,14 @@ export function formatBotChats(
       `From a group member chat, omit --chat to reach another member on this computer in that group.`
     ].join('\n')
   ].join('\n\n')
+}
+
+export function formatBotChatsCompact(result: BotChatsCompactResult, now = Date.now()): string {
+  if (result.chats.length === 0) {
+    return `${result.bot} has no chat that takes mail.`
+  }
+  const address = botAddressArgument(result.bot)
+  return result.chats.map((chat) => formatChatLine(chat, address, now)).join('\n')
 }
 
 type BotChatsCloseResult = RpcResultByMethod['bots.chats.close']
