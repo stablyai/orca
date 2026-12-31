@@ -81,6 +81,42 @@ describe('ARKLOOP_LAUNCH_SPEC & ARKLOOP_ACP_DIALECT', () => {
         name: 'write'
       })
     ).toBe('Write')
+    expect(
+      ARKLOOP_ACP_DIALECT.diffRepeatsCall?.(
+        {
+          kind: 'tool-call',
+          callId: 'tc-1',
+          name: 'Edit',
+          input: { file_path: 'a.ts', old_string: 'old', new_string: 'new' },
+          state: 'completed'
+        },
+        1
+      )
+    ).toBe(true)
+    expect(
+      ARKLOOP_ACP_DIALECT.diffRepeatsCall?.(
+        {
+          kind: 'tool-call',
+          callId: 'tc-2',
+          name: 'Write',
+          input: { file_path: 'a.ts', content: 'new' },
+          state: 'completed'
+        },
+        1
+      )
+    ).toBe(false)
+    expect(
+      ARKLOOP_ACP_DIALECT.diffRepeatsCall?.(
+        {
+          kind: 'tool-call',
+          callId: 'tc-3',
+          name: 'Edit',
+          input: { file_path: 'a.ts', old_string: 'old', new_string: 'new', replace_all: true },
+          state: 'completed'
+        },
+        1
+      )
+    ).toBe(false)
 
     const { markers } = acpRelayWorkMarkers('arkloop')
     expect(markers.some((m) => m.name === '_ark-loop/session/child_update')).toBe(true)

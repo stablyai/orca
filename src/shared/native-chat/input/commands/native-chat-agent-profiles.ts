@@ -199,12 +199,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // ArkLoop discovers skills from shared `.agents/skills` roots via ACP commands.
-  arkloop: {
-    skillPrefix: '/',
-    skillSourceOwner: 'arkloop',
-    keepsScannedSkills: true
-  }
+  // ArkLoop sessions report loaded skills and commands over ACP; skip host folder scans.
+  arkloop: null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

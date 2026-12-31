@@ -15,8 +15,18 @@ export function arkLoopFileToolName(update: ToolCallUpdate): string | undefined 
   return update.name == null ? undefined : CLAUDE_NAMES.get(update.name)
 }
 
-/** ArkLoop attaches the diff before running the edit, so skip duplicate diff rows when input is whole. */
+/** ArkLoop attaches the diff before running an edit; skip duplicate diff rows only when a single Edit's input captures the full change. */
 export function arkLoopDiffRepeatsCall(call: AgentJournalToolCallItem, diffCount: number): boolean {
+  if (call.name !== 'Edit') {
+    return false
+  }
+  if (
+    call.input !== null &&
+    typeof call.input === 'object' &&
+    (call.input as Record<string, unknown>).replace_all === true
+  ) {
+    return false
+  }
   if (jsonBytes(call.input) > MAX_PRESERVED_EDIT_INPUT_BYTES) {
     return false
   }
