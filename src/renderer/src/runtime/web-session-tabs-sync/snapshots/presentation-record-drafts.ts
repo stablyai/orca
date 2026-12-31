@@ -16,8 +16,8 @@ const SEAM_PRESENTATION_FIELDS = [
   'layoutByWorktree',
   'activeGroupIdByWorktree'
 ] as const
-export type PresentationRecordKey = (typeof SEAM_PRESENTATION_FIELDS)[number]
-export type PresentationWorktreeRecordKey =
+type PresentationRecordKey = (typeof SEAM_PRESENTATION_FIELDS)[number]
+type PresentationWorktreeRecordKey =
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
   | 'groupsByWorktree'

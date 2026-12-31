@@ -2,10 +2,10 @@ import { useMemo } from 'react'
 import {
   agentSessionAttachmentAppends,
   base64DecodedByteLength
-} from '../../../../src/shared/agent-session/agent-session-attachments'
-import { readRasterImageDataUri } from '../../../../src/shared/file-preview/image-data-uri'
-import { isKnownRasterImageMimeType } from '../../../../src/shared/file-preview/raster-image-preview-limits'
-import { isSvgFilePath } from '../../../../src/shared/file-preview/svg-document'
+} from '#shared/agent-session/agent-session-attachments'
+import { readRasterImageDataUri } from '#shared/file-preview/image-data-uri'
+import { isKnownRasterImageMimeType } from '#shared/file-preview/raster-image-preview-limits'
+import { isSvgFilePath } from '#shared/file-preview/svg-document'
 import type {
   BridgeImageOperation,
   BridgeImageRunParams

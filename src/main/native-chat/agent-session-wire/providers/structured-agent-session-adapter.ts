@@ -1,4 +1,7 @@
-import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type {
+  AgentJournalMcpApp,
+  McpAppToolResult
+} from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
@@ -118,6 +121,7 @@ export type StructuredAgentSessionOptionsReportedEvent =
     /** A live command changed the selection, conditional on the prior input still being current. */
     commandSelection?: {
       clientMessageId: string
+      /** Without an `effort` key, only the model must still match. */
       previous: { model: string; effort?: string }
       next: { model?: string; effort?: string }
     }
@@ -172,7 +176,13 @@ export type StructuredAgentSessionMcpApps = {
   callTool(
     sessionId: string,
     /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
-    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
+    call: {
+      server: string
+      tool: string
+      arguments: Record<string, unknown>
+      confirmed?: true | { target: string }
+      source?: { app: AgentJournalMcpApp; itemId: string; confirmationOwner: string | null }
+    }
   ): Promise<McpAppToolResult>
   readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
 }

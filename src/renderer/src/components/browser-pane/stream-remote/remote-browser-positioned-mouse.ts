@@ -5,7 +5,7 @@ import type {
   RemoteBrowserImagePoint,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
-import type { BrowserMouseModifier } from '../../../../../shared/rpc-contract/browser/browser-params'
+import type { BrowserMouseModifier } from '#shared/rpc-contract/browser/browser-params'
 
 const MOUSE_RPC_OPTIONS = { timeoutMs: 15_000, suppressFeatureInteraction: true } as const
 

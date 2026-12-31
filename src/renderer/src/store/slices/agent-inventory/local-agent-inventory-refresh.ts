@@ -1,7 +1,7 @@
 import { emitAgentInventoryRefreshed } from './agent-inventory-refresh-events'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { filterEnabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   localAgentInventoryContextKey,
@@ -12,9 +12,9 @@ import { getLegacyLoadingPatch, getSupersededDetectPatch } from './local-agent-l
 import {
   isWslDistroNotRunningRefusal,
   isWslDistroStoppedRefusal
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   LocalAgentInventoryLifecycle,
   LocalAgentRefreshOptions

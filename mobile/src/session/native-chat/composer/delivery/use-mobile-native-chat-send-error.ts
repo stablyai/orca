@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { StructuredAgentSessionCommandRefusalCause } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
+import type { StructuredAgentSessionCommandRefusalCause } from '#shared/agent-session/view/structured-agent-session-composer'
 import { triggerError } from '../../../../platform/haptics/haptics'
 
 // Keep command-refusal causes only while the chat still shows the work that caused them.
-export type MobileNativeChatSendErrorDetails = {
+type MobileNativeChatSendErrorDetails = {
   refusedWhile?: StructuredAgentSessionCommandRefusalCause
+  /** The message itself says it was not sent, so the composer need not. */
+  shownInChat?: true
 }
 
 export type MobileNativeChatSendErrorReporter = (
@@ -65,6 +67,9 @@ export function useMobileNativeChatSendError(args: {
       // Fall back to toast after leaving chat or changing tabs so late failures remain visible without misattribution.
       if (liveScopeRef.current !== scopeKey || !bannerMountedRef.current) {
         showToastRef.current(next, NATIVE_CHAT_SEND_ERROR_TOAST_MS)
+        return
+      }
+      if (details?.shownInChat) {
         return
       }
       clearTimer()

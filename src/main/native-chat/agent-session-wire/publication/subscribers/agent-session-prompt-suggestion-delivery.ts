@@ -1,7 +1,7 @@
 import type {
   AgentSessionPromptSuggestion,
   AgentSessionSubscribeEvent
-} from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type { Subscriber } from './agent-session-subscribe-input'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import { rememberLatestPerSession } from './structured-agent-session-activity-retention'

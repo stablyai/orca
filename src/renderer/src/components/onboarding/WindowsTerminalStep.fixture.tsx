@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
-import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { getDefaultOnboardingState } from '#shared/onboarding/onboarding-defaults'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import OnboardingFlow from './OnboardingFlow'
 
 const names = ['Ubuntu', 'Debian']

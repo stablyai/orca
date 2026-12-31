@@ -23,7 +23,7 @@ const WORKTREE_PROBE_CONCURRENCY = 32
  * Exclude tracked restore candidates whose checkpoint blob is a Git LFS pointer so unsmudged pointers never overwrite payloads.
  * With `noLfsFilterConfigured`, Git itself checks pointers out as text, so only pointers that would overwrite non-pointer files are withheld.
  */
-export async function filterNonLfsPointerRestoreCandidates(input: {
+async function filterNonLfsPointerRestoreCandidates(input: {
   topTarget: CheckpointGitTarget
   diffEntries: readonly DiffFileEntry[]
   manualEntries: readonly DiffFileEntry[]
@@ -157,7 +157,7 @@ async function filterRestoreCandidatesByCheckpointAttributes(input: {
 }
 
 /** Filter tracked diff and sparse manual candidates by configured LFS filter attributes and checkpoint LFS-pointer blobs. */
-export async function selectNonLfsRestoreCandidates(input: {
+async function selectNonLfsRestoreCandidates(input: {
   target: CheckpointGitTarget
   topTarget: CheckpointGitTarget
   rawEntries: readonly DiffFileEntry[]

@@ -12,8 +12,8 @@ import { createMigrationJournalDirectory } from '../../persistence/migrating-orc
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { isNonEmptyString } from '#shared/validation/non-empty-string'
 
-export const WSL_DRIVE_UNC_CONVERSION_PHASES = ['prepared', 'profile-rewritten'] as const
-export type WslDriveUncConversionPhase = (typeof WSL_DRIVE_UNC_CONVERSION_PHASES)[number]
+const WSL_DRIVE_UNC_CONVERSION_PHASES = ['prepared', 'profile-rewritten'] as const
+type WslDriveUncConversionPhase = (typeof WSL_DRIVE_UNC_CONVERSION_PHASES)[number]
 
 export type WslDriveUncConversion = {
   version: 1
@@ -38,7 +38,7 @@ export type WslDriveUncConversion = {
   updatedAt: string
 }
 
-export class WslDriveUncConversionJournalUnreadableError extends Error {
+class WslDriveUncConversionJournalUnreadableError extends Error {
   constructor(detail: string) {
     super(`The Windows-drive conversion journal cannot be read: ${detail}`)
     this.name = 'WslDriveUncConversionJournalUnreadableError'
