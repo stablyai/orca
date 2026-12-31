@@ -125,21 +125,23 @@ export function planJournalOutlineCache(
   const finishedIds = new Set(finished.map((row) => row.source.item.itemId))
   const isFinished = ({ submission }: JournalOutlineSend) =>
     finishedIds.has(agentJournalSubmissionKey(submission.clientMessageId))
-  const finishedSends = sends.filter(isFinished)
+  // A rewind keeps a removed message's send, so sends are covered only up to the first such one.
+  const uncovered = sends.find((send) => !isFinished(send))
+  const lastSend = sends.at(-1)?.ordinal ?? base?.sendOrdinal ?? -1
+  const sendOrdinal = uncovered ? uncovered.ordinal - 1 : lastSend
+  const rowOrdinal = finished.reduce(
+    (highest, { ordinal }) => Math.max(highest, ordinal),
+    base?.rowOrdinal ?? -1
+  )
   const later = {
     rows: rows.filter((row) => row.sequence > sequence),
-    sends: sends.filter((send) => !isFinished(send))
+    sends: sends.filter((send) => send.ordinal > sendOrdinal)
   }
-  const highest = (from: number, placed: readonly { ordinal: number }[]) =>
-    placed.reduce((most, { ordinal }) => Math.max(most, ordinal), from)
-  const rowOrdinal = highest(base?.rowOrdinal ?? -1, finished)
-  const sendOrdinal = highest(base?.sendOrdinal ?? -1, finishedSends)
   const firstLater = entries.findIndex((entry) => entry.sequence > sequence)
   const split = firstLater === -1 ? entries.length : firstLater
   if (
-    finishedSends.some(({ submission }) => submission.dispatchState === 'pending') ||
+    sends.some((send) => isFinished(send) && send.submission.dispatchState === 'pending') ||
     later.rows.some((row) => row.ordinal <= rowOrdinal) ||
-    later.sends.some((send) => send.ordinal <= sendOrdinal) ||
     !recordsTurns(finished) ||
     !journalOutlineRowsStandAlone(later) ||
     JSON.stringify(project(later)) !== JSON.stringify(entries.slice(split))
