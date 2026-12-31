@@ -24,11 +24,11 @@ import { gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
 type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and
    *  submissions that say who opened each turn and which sends it took; callers still filter by time.
-   *  Of a chat with more than one read may return, its newest turns. */
+   *  Of a chat with more than one read may return, its newest turns; null when even one is too much. */
   messagesSince: (
     sessionId: string,
     since: number
-  ) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>>
+  ) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'> | null>
   /** The items of the turns these group operations opened or name, keyed by operation. */
   turnItems: (
     sessionId: string,
@@ -200,10 +200,10 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
         return all
       }
       // Too much for one read: its newest turns, twice as many while they fit.
-      let newest = await read({ latestTurns: 1 })
-      for (let turns = 2; ; turns *= 2) {
+      let newest: AgentJournalSnapshot | null = null
+      for (let turns = 1; ; turns *= 2) {
         const more = await read({ latestTurns: turns }).catch(unlessTooLarge)
-        if (!more || more.items.length === newest.items.length) {
+        if (!more || more.items.length === newest?.items.length) {
           return newest
         }
         newest = more

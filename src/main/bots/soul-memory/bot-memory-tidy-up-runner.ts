@@ -202,7 +202,7 @@ export class BotTidyUpRunner {
           return null
         })
       let found = await readChats()
-      // With no chat readable the watermark stays and the failed run takes the night's slot.
+      // A failed read never skips a chat: the watermark stays and the failed run takes the night's slot.
       if (found === null) {
         stop(TIDY_UP_FAILURES.unreadChats)
         return

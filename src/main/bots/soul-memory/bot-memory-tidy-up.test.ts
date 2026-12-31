@@ -16,19 +16,30 @@ import {
   type JournalOperationWindowAnchors
 } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { botChatReads } from '../chats/bot-chat-reads'
+import { EMPTY_BOT_LOOK, type BotLookState } from '../look-around/bot-look-around-state'
+import { runtimeTidyUpRunner } from './bot-memory-tidy-up-runtime'
 import { ownerChatLines, tidyUpPrompt } from './bot-memory-tidy-up'
 import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { ownSkillsText } from './bot-memory-tidy-up-skills'
 
 const chatRows = vi.hoisted(() => ({
-  read: (_anchors: JournalOperationWindowAnchors): unknown => null
+  read: (_anchors: JournalOperationWindowAnchors, _sessionId: string): unknown => null,
+  records: [] as unknown[]
 }))
+vi.mock(
+  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
+  async (load) => ({
+    ...(await load<Record<string, unknown>>()),
+    readAgentSessionRecordStore: () => ({ listRecords: () => chatRows.records })
+  })
+)
 vi.mock('../hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
-    journalReads: async () => ({
-      operationWindow: async (anchors: JournalOperationWindowAnchors) => chatRows.read(anchors)
+    journalReads: async (sessionId: string) => ({
+      operationWindow: async (anchors: JournalOperationWindowAnchors) =>
+        chatRows.read(anchors, sessionId)
     })
   })
 }))
@@ -277,7 +288,7 @@ it('reads the newest turns of a chat too large for one read, instead of failing'
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the stubbed host lookup takes the runtime.
     const read = await botChatReads({} as never).messagesSince('chat', 5)
 
-    expect(ownerChatLines(read, 5).map(({ text }) => text.slice(0, 6))).toEqual([
+    expect(read && ownerChatLines(read, 5).map(({ text }) => text.slice(0, 6))).toEqual([
       'xxxxxx',
       'Rule 0',
       'Rule 1',
@@ -291,4 +302,52 @@ it('reads the newest turns of a chat too large for one read, instead of failing'
   } finally {
     db.close()
   }
+})
+
+it('fails the run, and starts from the same chats next time, when one chat cannot be read for a passing reason', async () => {
+  const bot = {
+    id: 'bot',
+    agent: 'claude',
+    folder: 'home',
+    folderWorkspaceId: 'home',
+    createdAt: 0
+  }
+  chatRows.records = ['fine', 'busy'].map((sessionId) => ({
+    sessionId,
+    location: { workspaceId: 'folder:home' },
+    lastTurn: { at: 20 }
+  }))
+  chatRows.read = (_anchors, sessionId) => {
+    if (sessionId === 'busy') {
+      throw new Error('database is locked')
+    }
+    return {
+      snapshot: { items: [message('a', 'user', 'Rule.', { kind: 'thread' })], submissions: [] }
+    }
+  }
+  let state: BotLookState = { ...EMPTY_BOT_LOOK, tidyUp: { runs: [], through: 5 } }
+  await new Promise<void>((ended) => {
+    const runtime = {
+      parts: {
+        bots: {
+          records: { enabled: () => true, list: () => [bot], memory: {} },
+          lookAround: {
+            get: () => state,
+            update: (_id: string, change: (now: BotLookState) => { state: BotLookState }) => {
+              state = change(state).state
+            },
+            botOfLook: () => null,
+            botOfTidyUp: () => null
+          },
+          notifyBotsChanged: () => ended()
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run ends at its chat reads, which use only these parts.
+    expect(runtimeTidyUpRunner(runtime as never).tidyNow('bot')).toEqual({ started: true })
+  })
+  expect(state.tidyUp?.through).toBe(5)
+  expect(state.tidyUp?.runs.map((run) => run.error)).toEqual([
+    "The last tidy-up couldn't read its chats, so it didn't run."
+  ])
 })
