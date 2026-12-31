@@ -180,6 +180,22 @@ function selectMainRepoInstall(
   return selectActiveInstall(mainRepoInstalls, mainRepoPath, pathApi)
 }
 
+/** Prefer the higher-priority scope across worktree and main repo; keep worktree on a tie. */
+function pickPreferredInstall(
+  cwdInstall: ClaudePluginInstall | null,
+  mainRepoInstall: ClaudePluginInstall | null
+): ClaudePluginInstall | null {
+  if (!cwdInstall) {
+    return mainRepoInstall
+  }
+  if (!mainRepoInstall) {
+    return cwdInstall
+  }
+  return installPriority(mainRepoInstall) > installPriority(cwdInstall)
+    ? mainRepoInstall
+    : cwdInstall
+}
+
 type ClaudePluginSkillInstall = { root: SkillScanRoot; installPath: string }
 
 type ClaudePluginResolveArgs = {
@@ -204,9 +220,10 @@ export function resolveClaudePluginSkillInstalls(
     if (enabled.get(pluginId) !== true || !Array.isArray(rawInstalls)) {
       continue
     }
-    const install =
-      selectActiveInstall(rawInstalls, args.cwd, pathApi) ??
-      (args.mainRepoPath ? selectMainRepoInstall(rawInstalls, args.mainRepoPath, pathApi) : null)
+    const install = pickPreferredInstall(
+      selectActiveInstall(rawInstalls, args.cwd, pathApi),
+      args.mainRepoPath ? selectMainRepoInstall(rawInstalls, args.mainRepoPath, pathApi) : null
+    )
     if (!install) {
       continue
     }
