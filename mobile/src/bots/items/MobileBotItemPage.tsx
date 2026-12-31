@@ -472,7 +472,7 @@ export function MobileBotItemPage({
               </MobileBotItemActivitySlot>
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
-            <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />
+            <MobileEdgeFade edge="bottom" color={colors.panelPage} />
             <MobileNativeChatFloatingControls
               showJumpToTail={jump.tail.showJumpToTail}
               onJumpToTail={jump.jumpToTail}

@@ -144,7 +144,7 @@ function Separator() {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
+  page: { flex: 1, backgroundColor: colors.panelPage },
   controls: { gap: spacing.sm, paddingBottom: spacing.sm },
   // One card, as the item page draws its rows; it shrinks to a short list and scrolls a long one.
   list: {
