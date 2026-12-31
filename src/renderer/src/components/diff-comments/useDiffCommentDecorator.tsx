@@ -286,8 +286,7 @@ export function useDiffCommentDecorator({
     // Unmounting a root inside changeViewZones races Monaco's zone bookkeeping; collect roots and unmount after the batch.
     const rootsToUnmount: Root[] = []
 
-    const findNoteLine = (comment: DecoratedDiffComment): number =>
-      findDiffCommentLine(editor.getModel()?.getLinesContent() ?? [], comment)
+    const readLines = (): string[] => editor.getModel()?.getLinesContent() ?? []
 
     const resizeZone = (commentId: string): void => {
       const entry = zones.get(commentId)
@@ -295,9 +294,7 @@ export function useDiffCommentDecorator({
       if (!entry || !comment) {
         return
       }
-      // Monaco reads the line again on a resize, and the code may have moved since the card was made.
-      entry.delegate.afterLineNumber = findNoteLine(comment)
-      resizeDiffCommentZone(editor, entry)
+      resizeDiffCommentZone(editor, entry, () => findDiffCommentLine(readLines(), comment))
     }
 
     // Center on the line/card pair with includeZones=true; defer past DiffViewer’s restore frame so cached scroll cannot override this request.
@@ -351,6 +348,7 @@ export function useDiffCommentDecorator({
         }
       }
 
+      let lines: string[] | undefined
       for (const c of relevantComments) {
         if (zones.has(c.id)) {
           continue
@@ -368,7 +366,8 @@ export function useDiffCommentDecorator({
 
         // Let card DOM receive mouse events instead of routing them to Monaco.
         const commentId = c.id
-        const line = findNoteLine(c)
+        lines ??= readLines()
+        const line = findDiffCommentLine(lines, c)
         const delegate: monacoEditor.IViewZone = {
           afterLineNumber: line,
           ordinal: NOTE_ZONE_ORDINAL,

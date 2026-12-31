@@ -61,7 +61,8 @@ type ResizableZoneEntry = {
 // Resize through the delegate; Monaco re-reads heightInPx during layoutZone.
 export function resizeDiffCommentZone(
   editor: monacoEditor.ICodeEditor,
-  entry: ResizableZoneEntry
+  entry: ResizableZoneEntry,
+  findLine?: () => number
 ): void {
   const child = entry.domNode.firstElementChild
   const wrapperStyle = window.getComputedStyle(entry.domNode)
@@ -78,6 +79,10 @@ export function resizeDiffCommentZone(
     return
   }
   entry.delegate.heightInPx = measured
+  if (findLine) {
+    // layoutZone reads the line again too, and the code may have moved since the card was placed.
+    entry.delegate.afterLineNumber = findLine()
+  }
   editor.changeViewZones((acc) => {
     acc.layoutZone(entry.zoneId)
   })
