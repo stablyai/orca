@@ -146,11 +146,14 @@ async function offerTelegramChoices(
   { sessionId, source, ref, args }: ActRequest,
   runtime: RpcContext['runtime']
 ): Promise<{ ok: true; result: { place?: string; queued?: true; local?: true } } | null> {
-  const { text, choices, postId } = args
+  const { text, choices, postId, ...rest } = args
   const paneKey = chatPaneKey(sessionId)
   const target = runtime.parts.bots.getExternalConversationSeam()?.replyTarget(paneKey)
   const isElsewhere = ref !== undefined || (source !== undefined && source !== 'telegram')
-  if (target?.key.source !== 'telegram' || isElsewhere || !text || !choices || !postId) {
+  // Files, a card or anything else beside the buttons is refused, not left out.
+  const hasMore = Object.values(rest).some((value) => value !== undefined)
+  const isOffer = target?.key.source === 'telegram' && !isElsewhere && !hasMore
+  if (!isOffer || !text || !choices || !postId) {
     return null
   }
   const bots = runtime.parts.bots.records.list()
