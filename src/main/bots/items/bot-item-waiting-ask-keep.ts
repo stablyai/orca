@@ -100,10 +100,16 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
 
 const ASKED_TEXT_MAX = 2_500
 
-/** What a question comment asks, for a reader that never saw it: its question lines, else its prose. */
+/** What a question comment asks, for a reader that never saw it: its context, then its question lines, else its prose. */
 export function askedTextOf(data: Record<string, unknown>): string {
   const { body, decisions } = botItemQuestionShape(data)
-  const asked = decisions.map(({ question }) => question).join('\n') || body.trim()
+  const context = body.trim()
+  const questionLines = decisions.map(({ question }) => question).join('\n')
+  const asked = questionLines
+    ? context && context !== questionLines
+      ? [context, questionLines].join('\n\n')
+      : questionLines
+    : context
   return ellipsizeCodeUnits(asked, ASKED_TEXT_MAX)
 }
 
