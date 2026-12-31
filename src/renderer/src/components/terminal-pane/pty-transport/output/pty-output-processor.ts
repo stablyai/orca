@@ -428,6 +428,12 @@ export function createPtyOutputProcessor({
       outputSeq = undefined
       partialEscapeTail = ''
     },
+    /** The host dropped output, so nothing tells whether the next one goes on where a stand-in ended. */
+    noteDroppedOutput: () => {
+      if (shownBefore?.imageSeq === undefined) {
+        shownBefore = null
+      }
+    },
     pausePendingSideEffects: () => {
       sideEffects.pause()
       titleObserver.clearStaleTitleTimer()
