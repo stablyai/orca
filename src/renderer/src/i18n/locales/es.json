@@ -952,7 +952,7 @@
         "fixChecks": "Corrección de comprobaciones fallidas",
         "fixCommitFailure": "Corrección de errores de commit",
         "fixPushFailure": "Corrección de errores de push",
-        "pullRequest": "Detalles de la pull request",
+        "pullRequest": "Detalles del pull request",
         "resolveComments": "Resolución de comentarios de revisión",
         "resolveConflicts": "Resolución de conflictos"
       }
@@ -3567,8 +3567,8 @@
             "postUpdatePrompt": "Usa {{value0}} para publicar una actualización de finalización en la incidencia de Linear vinculada, con los cambios realizados y cómo se verificaron.",
             "moveStateSummary": "Avanza el estado del flujo de trabajo de Linear a medida que progresa el trabajo.",
             "moveStatePrompt": "Usa {{value0}} para mover la incidencia de Linear vinculada a En revisión, ahora que el cambio está listo.",
-            "attachPrSummary": "Vincula la pull request o merge request con la incidencia de Linear al abrirla.",
-            "attachPrPrompt": "Usa {{value0}} para adjuntar esta pull request o merge request a la incidencia de Linear vinculada.",
+            "attachPrSummary": "Vincula el pull request o merge request con la incidencia de Linear al abrirlo.",
+            "attachPrPrompt": "Usa {{value0}} para adjuntar este pull request o merge request a la incidencia de Linear vinculada.",
             "triageFollowupsSummary": "Establece responsable, prioridad o estimación, y crea tickets de seguimiento vinculados a un ticket principal.",
             "triageFollowupsPrompt": "Usa {{value0}} para clasificar la incidencia de Linear vinculada —establece la prioridad y la estimación— y crea un ticket de seguimiento subordinado para la limpieza aplazada."
           }
@@ -22712,6 +22712,7 @@
         "waitForBackgroundTasks": "Espera a que terminen las tareas en segundo plano.",
         "messagesUnsettled": "Un mensaje que enviaste antes todavía no está confirmado.",
         "settleEarlierMessage": "Espera a que se entregue tu mensaje anterior o vuelve a enviarlo.",
+        "botPaused": "Este bot está en pausa.",
         "queueTooLarge": "Hay demasiado texto esperando en la cola.",
         "shrinkQueue": "Elimina un mensaje de la cola o espera a que se entregue uno y vuelve a intentarlo.",
         "messageTooLarge": "Supera el límite de 256 KB por mensaje.",
@@ -24404,9 +24405,9 @@
         "what": {
           "github": {
             "issue_opened": "Issue abierto",
-            "pr_opened": "Pull request abierta",
+            "pr_opened": "Pull request abierto",
             "pr_pushed": "Push",
-            "pr_merged": "Fusionada",
+            "pr_merged": "Fusionado",
             "comment": "Comentario",
             "review_comment": "Comentario de revisión",
             "review": "Revisión",
@@ -24417,8 +24418,8 @@
             "ci_finished": "CI completada",
             "ci_passed": "CI superada",
             "pr_conflicted": "Conflictos",
-            "pr_closed": "Cerrada",
-            "pr_ready": "Lista para revisión",
+            "pr_closed": "Cerrado",
+            "pr_ready": "Listo para revisión",
             "labeled": "Etiquetado",
             "issue_closed": "Issue cerrado",
             "deploy_finished": "Despliegue completado",
@@ -24515,7 +24516,8 @@
         "rewindStays": "Los mensajes que ya están en Slack se quedan allí.",
         "switch": "Publicar este chat en Slack",
         "tooltipOff": "Tus mensajes se quedan en Orca",
-        "tooltipOn": "Tus mensajes y las respuestas de {{bot}} también se publican en este hilo de Slack"
+        "tooltipOn": "Tus mensajes y las respuestas de {{bot}} también se publican en este hilo de Slack",
+        "changeFailed": "No se pudo cambiar la opción de publicar en Slack. Inténtalo de nuevo."
       },
       "typedBy": {
         "anotherComputer": "otro equipo",
@@ -30142,6 +30144,7 @@
       "taskUnavailable": "Orca no pudo comprobar todos los repositorios. Restaura los checkouts que faltan en sus rutas originales e inténtalo de nuevo."
     },
     "archiveTrust": {
+      "changedKept": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script.",
       "deletedApproveTitle": "¿Aprobar el script de archivado de {{repo}}?",
       "deletedApproveBody": "El espacio de trabajo se eliminó sin ejecutar el script. Apruébalo para que pueda ejecutarse al eliminar espacios de trabajo en el futuro. Apruébalo solo si confías en <repo/>.",
       "inspectionFailed": "No se pudo cargar orca.yaml para la aprobación.",
@@ -34747,6 +34750,7 @@
         "slackRefusedReason": "Slack se negó a configurar la app: {{reason}}",
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
+        "workspaceLimit": "Este bot ya está en {{count}} espacios de trabajo de Slack, el máximo posible. Quítalo de uno e inténtalo de nuevo.",
         "notInstalled": "Primero agrega este bot a Slack.",
         "signedOut": "Inicia sesión en Orca Cloud para conectar Slack.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
@@ -36011,12 +36015,6 @@
       "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
       "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
       "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
-    },
-    "lookAroundEvery": {
-      "every4h": "Cada 4 horas, de 8:00 a 20:00",
-      "every2h": "Cada 2 horas, de 8:00 a 20:00",
-      "twiceDaily": "Dos veces al día, a las 8:00 y a las 13:00",
-      "mornings": "Cada mañana a las 8:00"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
