@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream'
-import type { NdjsonRejectedRecord } from '../../shared/json-stream/main-process-ndjson-framer'
+import type { NdjsonRejectedRecord } from '#shared/json-stream/main-process-ndjson-framer'
 
 /** Lines handed on before any reader claimed them; past this, acks follow what was handed on. */
 const MAX_UNCLAIMED_LINES = 4_096
@@ -14,6 +14,8 @@ export type ProviderRelayRecordTaking = {
   taken: () => void
   /** The reader dropped lines without a record each, so its count no longer lines up. */
   uncounted: () => void
+  /** The reader detached for good. Release the exit wait without acking unread lines. */
+  stopped?: () => void
   /** The daemon seq of the record the reader is handling now; null when the count can't say. */
   seq?: () => number | null
 }
@@ -62,7 +64,7 @@ export function countedRelayRecords(
 
 /** Which seq the consumer has taken, one entry per line handed on and not yet taken. */
 export class RelayedProviderConsumption {
-  private mode: 'unclaimed' | 'claimed' | 'off' = 'unclaimed'
+  private mode: 'unclaimed' | 'claimed' | 'stopped' | 'off' = 'unclaimed'
   /** The seq covered once each queued line is taken; `head` is the next one the reader takes. */
   private readonly after: number[] = []
   /** Each queued line's own seq; a cursor-only push moves `after`, never these. */
@@ -81,9 +83,18 @@ export class RelayedProviderConsumption {
       }
     },
     uncounted: () => {
+      if (this.mode === 'stopped') {
+        return
+      }
       this.mode = 'off'
       this.reset(0)
       this.onTaken()
+    },
+    stopped: () => {
+      if (this.mode === 'claimed') {
+        this.mode = 'stopped'
+        this.notifyCaughtUp()
+      }
     },
     taken: () => {
       if (this.head < this.after.length) {
@@ -99,7 +110,7 @@ export class RelayedProviderConsumption {
     }
   }
 
-  /** Settles once a claiming reader has taken every line handed on (at once if none claims). */
+  /** Wait for a live reader to take every line handed on. */
   allTaken(signal?: AbortSignal): Promise<void> {
     if (this.mode !== 'claimed' || this.head === this.after.length || signal?.aborted) {
       return Promise.resolve()
@@ -131,7 +142,7 @@ export class RelayedProviderConsumption {
 
   /** A line (or, with `line` false, only the cursor) went onto the stream; `seq` is the cursor now. */
   pushed(line: boolean, seq: number): void {
-    if (this.mode === 'off') {
+    if (this.mode === 'off' || this.mode === 'stopped') {
       return
     }
     if (line) {
@@ -150,6 +161,8 @@ export class RelayedProviderConsumption {
 
   /** The highest seq acks may cover: what was taken, or everything handed on if no reader claims. */
   upTo(pushedSeq: number): number {
-    return this.mode === 'claimed' ? Math.min(this.consumed, pushedSeq) : pushedSeq
+    return this.mode === 'claimed' || this.mode === 'stopped'
+      ? Math.min(this.consumed, pushedSeq)
+      : pushedSeq
   }
 }

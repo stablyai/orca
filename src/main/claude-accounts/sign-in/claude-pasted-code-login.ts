@@ -1,5 +1,8 @@
+import { redactProviderTokens } from '#shared/observability/redactor'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { HostAccountSignInChannel } from '#shared/agent-accounts/host-account-sign-in-types'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
@@ -11,8 +14,7 @@ const CLAUDE_AUTHORIZE_HOSTS = new Set(['claude.com', 'claude.ai'])
 // Claude 2.1.330+ shortens the full /cai/ link to /oauth/authorize without code or redirect_uri.
 const CLAUDE_AUTHORIZE_PATHS = new Set(['/cai/oauth/authorize', '/oauth/authorize'])
 const CLAUDE_SIGN_IN_CANCELLED_MESSAGE = 'Claude sign-in was cancelled.'
-export const CLAUDE_PASTED_CODE_REJECTED_MESSAGE =
-  'Claude did not accept that code. Start the sign-in again.'
+export const CLAUDE_PASTED_CODE_REJECTED_MESSAGE = HOST_COPY.claudePastedCodeRejected
 
 type RunCommand = (
   args: string[],
@@ -107,13 +109,13 @@ export async function runClaudePastedCodeLogin(
       const printed = stripAnsiEscapeSequences(scanned).replace(/(https:\/\/[^\s?]+)\?\S*/g, '$1?…')
       console.warn(
         '[claude-accounts] Claude sign-in ended before a link Orca recognizes:',
-        printed.slice(-600).trim()
+        redactProviderTokens(printed).slice(-600).trim()
       )
     }
     // Translate CLI exits after code submission; retain timeout, denial, and cancellation errors.
     const exited = error instanceof Error && /^Claude command (failed|exited)/.test(error.message)
     throw codeSent && exited && !controller.signal.aborted
-      ? new Error(CLAUDE_PASTED_CODE_REJECTED_MESSAGE, { cause: error })
+      ? new HostCopyError('claudePastedCodeRejected', undefined, { cause: error })
       : error
   } finally {
     channel.signal.removeEventListener('abort', abort)

@@ -59,7 +59,7 @@ export function startableSavedPages(
 }
 
 /** The client-hosted tabs `drops` names, by the tab's host record and pages. */
-export function clientHostedSavedTabs(
+function clientHostedSavedTabs(
   session: WorkspaceSessionState,
   worktreeId: string,
   drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean

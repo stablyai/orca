@@ -195,11 +195,14 @@ function buildWorkspaceLayoutApplySchema() {
           tabId: z.string().min(1),
           newTabId: z.string().min(1),
           newEntityId: z.string().min(1),
-          view: EditorViewRecord.optional()
+          view: EditorViewRecord.optional(),
+          startupCwd: z.string().min(1).optional()
         })
       )
       .min(1),
-    groupId: z.string().min(1),
+    groupId: z.string().min(1).optional(),
+    afterTabId: z.string().min(1).nullable().optional(),
+    splitSide: z.enum(['left', 'right', 'up', 'down']).optional(),
     file: EditorFileRecord.optional()
   })
 

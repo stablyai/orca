@@ -1,8 +1,9 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   drawsOnlyQuietMarker,
   nativeChatUndrawnQuietAnswers
-} from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
+} from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import type { NativeChatQuietAnswers } from '#shared/native-chat/transcript/turns/native-chat-acting-turns'
 import type { NativeChatLeavingTurns } from '../turns/use-native-chat-quiet-turn-leave'
 import {
   nativeChatSideChatForkPoint,
@@ -39,11 +40,10 @@ const NO_UNDRAWN_ANSWERS: UndrawnAnswerSlots = {
  *  out). A settled one still answers its turn, so an earlier row must not stand in as the newest
  *  response or the side chat's fork. */
 export function nativeChatUndrawnAnswerSlots(
-  input: Pick<NativeChatTranscriptSlotsInput, 'botAnswers' | 'turnKeys' | 'unfoldBotUpdates'>,
+  input: Pick<NativeChatTranscriptSlotsInput, 'turnKeys' | 'unfoldBotUpdates'>,
   messages: readonly NativeChatMessage[],
-  turns: {
+  turns: NativeChatQuietAnswers & {
     automationTurns: ReadonlySet<string>
-    actingTurns: ReadonlySet<string>
     /** Whether each row's turn still works, as its slot reads it. */
     workingRows: readonly boolean[]
     /** The rows quiet turns hide. */
@@ -54,16 +54,19 @@ export function nativeChatUndrawnAnswerSlots(
 ): UndrawnAnswerSlots {
   const { turnKeys } = input
   const unfolded = input.unfoldBotUpdates === true
-  const answers = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
-    automationTurns: turns.automationTurns,
-    actingTurns: turns.actingTurns,
-    working: (index) => turns.workingRows[index]!,
-    botAnswers: input.botAnswers === true && !unfolded
+  const undrawn = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
+    ...turns,
+    working: (index) => turns.workingRows[index]!
   })
   const leavingRows = turns.leaving.rows
+  // Find brings quiet turns back as stored.
+  const answers = unfolded
+    ? new Set([...undrawn].filter((index) => !turns.hidden.has(index) && !leavingRows.has(index)))
+    : undrawn
   // The line still discloses its thought, whose own row then draws nothing.
   const shownByLine = (index: number): boolean =>
-    turns.leaving.lines.get(turnKeys[index]!)?.reasoning?.message.id === messages[index]!.id
+    turns.leaving.lines.get(turnKeys[index]!)?.reasoning?.rowIds?.includes(messages[index]!.id) ===
+    true
   const rows =
     leavingRows.size === 0
       ? answers

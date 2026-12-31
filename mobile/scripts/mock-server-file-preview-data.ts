@@ -53,17 +53,20 @@ export function handleMockFilePreviewRequest(
   error: ErrorResponse
 ): boolean {
   switch (request.method) {
-    case 'files.list':
+    case 'files.searchPaths': {
+      const query = String(request.params?.query ?? '').toLowerCase()
+      const files = MOCK_FILE_LIST.filter((file) => file.relativePath.toLowerCase().includes(query))
       respond(
         success(request.id, {
           worktree: request.params?.worktree ?? 'id:mock',
           rootPath: '/tmp/orca-mobile-repro/orca',
-          files: MOCK_FILE_LIST,
-          totalCount: MOCK_FILE_LIST.length,
+          files,
+          totalCount: files.length,
           truncated: false
         })
       )
       return true
+    }
 
     case 'files.readDir':
       respond(success(request.id, readMockDirectory(String(request.params?.relativePath ?? ''))))

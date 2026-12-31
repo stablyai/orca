@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { defineMethod } from '../../core'
 import { PluginDevRequestParams } from '../../../../../shared/rpc-contract/plugins/plugins-params'
 import { requestPluginDevPanelHandler } from '../../../../plugins/development/plugin-dev-panel-request'
@@ -11,7 +12,7 @@ export const PLUGIN_DEV_REQUEST_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevRequestParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<RpcResultByMethod['plugins.devRequest']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       return requestPluginDevPanelHandler({

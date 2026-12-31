@@ -13,7 +13,7 @@ import {
   readWorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
 import { emulatorHostTarget } from '@/lib/simulator/runtime/emulator-host-control'
-import { EMULATOR_ADD_FILE_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { EMULATOR_ADD_FILE_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import {
   addFilesToEmulator,
   showDropFailures,

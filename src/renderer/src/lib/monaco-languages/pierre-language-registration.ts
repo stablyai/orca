@@ -3,7 +3,7 @@ import type { Lang } from '@pierre/highlights/core'
 
 type MonacoModule = Pick<typeof Monaco, 'languages'>
 
-export type PierreLanguageRegistration = {
+type PierreLanguageRegistration = {
   language: Monaco.languages.ILanguageExtensionPoint
   pierreLang: Lang
   configuration?: Monaco.languages.LanguageConfiguration

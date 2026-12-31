@@ -1,8 +1,8 @@
 // Pure card-face state logic for a connected Feishu/Lark app row and detail page.
 import { translate } from '@/i18n/i18n'
 import type { BotLarkView } from '@/lib/bot-lark-state'
-import type { BotLarkApp } from '../../../../../shared/bot-types'
-import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
+import type { BotLarkApp } from '#shared/bot-types'
+import type { ConnectorLarkAppStatus } from '#shared/connector-bot-lark-contract'
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import {
   connectorReconnectingStatus,
@@ -10,7 +10,7 @@ import {
   localConnectorStartupStatus
 } from '../connectors/bot-connector-status'
 
-export type LarkCardKind =
+type LarkCardKind =
   | 'connected'
   | 'reconnecting'
   | 'pending-admin'
@@ -25,7 +25,7 @@ export type LarkCardKind =
   | 'pairing-needed'
   | 'loading'
 
-export type LarkCardFace = {
+type LarkCardFace = {
   kind: LarkCardKind
   description: string
   status: BotConnectorStatus | null

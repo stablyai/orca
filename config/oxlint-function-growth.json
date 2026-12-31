@@ -7,7 +7,8 @@
       "error",
       { "max": 0, "skipBlankLines": true, "skipComments": true, "IIFEs": true }
     ],
-    "complexity": ["error", { "max": 0 }]
+    "complexity": ["error", { "max": 0 }],
+    "max-params": ["error", { "max": 7 }]
   },
   "ignorePatterns": ["**/node_modules", "**/dist", "**/out"]
 }

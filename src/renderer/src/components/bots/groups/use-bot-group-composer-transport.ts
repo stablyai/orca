@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { callBotRpc } from '@/lib/bot-hosts'
+import { sendBotGroupMessage } from '@/lib/bot-group-rpc'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botFailure, botFailureText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { botGroupCompactCommand } from '../../../../../shared/bots/groups/bot-group-compact-command'
 import {
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
   roomMentions
 } from '../../../../../shared/bots/groups/bot-group-mentions'
@@ -21,6 +22,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from '../core/bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -61,6 +63,7 @@ export function useBotGroupComposerTransport(props: {
   onSubmitted?: () => void
 }) {
   const { roomId, threadId, group, bots, chosen, onSent, onError, onSubmitted } = props
+  const draftScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const t = useTranslate()
   const followUps = useAppStoreKey('settings', (settings) =>
     settings ? (settings.botFollowUps ?? 'steer') : undefined
@@ -126,6 +129,7 @@ export function useBotGroupComposerTransport(props: {
     sendThreadId: string | undefined,
     pending: BotGroupPendingPost,
     picksSaved: BotGroupPicksSaved,
+    draft?: ReturnType<typeof readNativeChatComposerDraft>,
     onHeld?: () => void
   ): Promise<BotGroupMessage | null> => {
     try {
@@ -135,18 +139,19 @@ export function useBotGroupComposerTransport(props: {
       if (!held || activeRef.current?.id !== pending.id) {
         return null
       }
-      const { message } = await callBotRpc<{ message: BotGroupMessage }>(
+      const post = {
+        groupId: sendGroup.id,
+        threadId: sendThreadId,
+        revision: sendGroup.revision,
+        messageId: pending.id,
+        followUps,
+        text: pending.text,
+        ...(pending.images.length > 0 ? { images: pending.images } : {})
+      }
+      const message = await sendBotGroupMessage(
         sendGroup,
-        'bots.groups.send',
-        {
-          groupId: sendGroup.id,
-          threadId: sendThreadId,
-          revision: sendGroup.revision,
-          messageId: pending.id,
-          followUps,
-          text: pending.text,
-          ...(pending.images.length > 0 ? { images: pending.images } : {})
-        }
+        post,
+        draft && { scope: draftScope, draft }
       )
       onSent(message)
       onError(null)
@@ -162,6 +167,7 @@ export function useBotGroupComposerTransport(props: {
   const post = async (
     text: string,
     images: string[] = [],
+    draft?: ReturnType<typeof readNativeChatComposerDraft>,
     onHeld?: () => void
   ): Promise<BotGroupMessage | null> => {
     if (!group || activeRef.current !== null) {
@@ -171,7 +177,7 @@ export function useBotGroupComposerTransport(props: {
     activeRef.current = { id: pending.id, decide: null }
     setPendingPost(pending)
     const picksSaved = watchPicks(text, images.length, group, bots)
-    const message = await postToGroup(group, threadId, pending, picksSaved, onHeld)
+    const message = await postToGroup(group, threadId, pending, picksSaved, draft, onHeld)
     clearPending(pending.id)
     return message
   }
@@ -194,7 +200,7 @@ export function useBotGroupComposerTransport(props: {
 
   const transport: NativeChatStructuredComposerTransport = {
     runtime: runtimeEnvironmentId ? 'remote' : 'local',
-    sessionId: uploadSessionId ?? `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`,
+    sessionId: uploadSessionId ?? draftScope,
     runtimeEnvironmentId,
     ...(runtimeEnvironmentId !== null && !hostTakesAttachments
       ? { sessionPending: true, sessionPendingNotice: attachmentBlockedNotice }
@@ -204,6 +210,13 @@ export function useBotGroupComposerTransport(props: {
       const sent = group && botId ? botGroupQuotedReplyDraft(botId, text, group, bots) : text
       if (sent === null) {
         return { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
+      }
+      if (group && botId && sent === text) {
+        const audience = botGroupDraftAudience(text, group, bots)
+        // The replied-to bot has left or is not loaded yet; the room's default must not get its words.
+        if (audience !== 'invalid' && !audience.addressed) {
+          return { error: botFailureText(botFailure('groupBotUnavailable'), t) }
+        }
       }
       const command = group && botGroupCompactCommand(sent, roomMentions(sent, group, bots))
       return { text: sent, ...(command ? { command: true } : {}) }
@@ -231,8 +244,9 @@ export function useBotGroupComposerTransport(props: {
       suppressNextSyntheticErrorRef.current = false
       const images = attachments.map(({ path }) => path)
       const prepareAttachments = request?.prepareAttachments
+      const draft = readNativeChatComposerDraft(draftScope)
       if (!prepareAttachments) {
-        const ok = (await post(text, images, onSubmitted)) !== null
+        const ok = (await post(text, images, draft, onSubmitted)) !== null
         suppressNextSyntheticErrorRef.current = !ok
         return ok
       }
@@ -287,7 +301,7 @@ export function useBotGroupComposerTransport(props: {
             stopWatch()
             const prepared = { id: messageId, text: outcome.text, images: [...outcome.paths] }
             setPendingIfActive(messageId, prepared)
-            const message = await postToGroup(sendGroup, sendThreadId, prepared, picksSaved)
+            const message = await postToGroup(sendGroup, sendThreadId, prepared, picksSaved, draft)
             if (!message) {
               return abortPending(messageId)
             }
@@ -318,7 +332,8 @@ export function useBotGroupComposerTransport(props: {
       })
     },
     onError: (error) => {
-      if (error !== null && suppressNextSyntheticErrorRef.current) {
+      // The outage's own row already says why Send waits.
+      if (error !== null && (suppressNextSyntheticErrorRef.current || error === outageReason)) {
         suppressNextSyntheticErrorRef.current = false
         return
       }

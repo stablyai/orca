@@ -20,6 +20,7 @@ import type {
 } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentContextUsage } from '../../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { NativeChatComposerErrorDetail } from '../controls/native-chat-composer-error-detail'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
 
 export type NativeChatStructuredComposerTransport = {
@@ -74,6 +75,9 @@ export type NativeChatStructuredComposerTransport = {
   /** Presentation owner of a staged composer; its transport and attachments remain local. */
   pendingCreationId?: string
   worktreeId?: string
+  /** Launch host and repo used for skill discovery before a worktree exists. */
+  skillHostId?: ExecutionHostId
+  skillRepoId?: string
   /** Present only where the host can set this session's goal. */
   threadGoal?: {
     setObjective: (objective: string) => Promise<AgentSessionThreadGoalOutcome>

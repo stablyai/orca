@@ -12,7 +12,7 @@ export const ConnectorAccessRequest = lazyZodSchema(() =>
   z.object({
     requestId: z.string().min(1).max(128),
     botId: z.string().min(1).max(128),
-    source: z.enum(['slack', 'linear']),
+    source: z.enum(['slack', 'linear', 'teams']),
     workspaceId: z.string().min(1),
     workspaceName: z.string(),
     requester: z.object({
@@ -20,7 +20,7 @@ export const ConnectorAccessRequest = lazyZodSchema(() =>
       name: z.string(),
       /** The connector's handle: Slack's username, or Linear's display name, which anyone can edit. */
       handle: z.string(),
-      /** A real name (Slack) or the email Linear verified, which identifies a Linear person. */
+      /** A real name (Slack), or the email Linear or the address Microsoft says, which identifies the person. */
       detail: z.string(),
       /** Slack's picture of them; left out for Linear, or by a cloud that predates it. */
       avatarUrl: optionalConnectorAvatarUrl

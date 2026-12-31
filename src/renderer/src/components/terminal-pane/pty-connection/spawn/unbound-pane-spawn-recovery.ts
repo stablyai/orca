@@ -8,8 +8,8 @@ import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types
 import type { PtyPaneStartup } from '../startup/pty-pane-startup'
 import { findColdRestoreResumeSource } from '../startup/cold-restore-resume-startup'
 import { isWslLoginCheckTimeout } from '../../errors/terminal-error-display'
-import { isEphemeralSetupTerminalWorktreeId } from '../../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
-import { unboundSpawnOutcome } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { isEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
+import { unboundSpawnOutcome } from '#shared/workspace-layout/closed-pane-spawn-refusal'
 
 /** WSL's login check, which runs before the spawn, timed out on a start that a later click may repeat. */
 export function isStartRetryable(

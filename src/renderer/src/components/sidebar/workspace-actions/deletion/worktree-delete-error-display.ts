@@ -1,10 +1,11 @@
-import type { WorktreeForceDeleteReason } from '../../../../../../shared/worktree/removal/removal'
+import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
+import type { WorktreeForceDeleteReason } from '#shared/worktree/removal/removal'
 import {
   isStructuredSessionForceDeleteReason,
   isSubmoduleWorktreeRemovalRefusal,
   isUncheckedWorktreeRemovalRefusal
-} from '../../../../../../shared/worktree/removal/removal'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/worktree/removal/removal'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getSubmoduleRemovalRefusalCopy,
   getUncheckedRemovalRefusalCopy
@@ -23,7 +24,9 @@ export function describeWorktreeDeleteError(
   if (isUncheckedWorktreeRemovalRefusal(error)) {
     return getUncheckedRemovalRefusalCopy(t)
   }
-  return isSubmoduleWorktreeRemovalRefusal(error) ? getSubmoduleRemovalRefusalCopy(t) : error
+  return isSubmoduleWorktreeRemovalRefusal(error)
+    ? getSubmoduleRemovalRefusalCopy(t)
+    : localizeWorktreeRemovalWarning(error, t)
 }
 
 type StoredDeleteState = {
@@ -42,7 +45,7 @@ function storedReasonForShownError(
 }
 
 /** Prefer the host-listed raw delete error so stale renderer state cannot hide it in any view. */
-export function getRawWorktreeDeleteError(
+function getRawWorktreeDeleteError(
   row: Pick<Worktree, 'removalError'> | null | undefined,
   state: { isDeleting: boolean; error: string | null } | undefined
 ): string | null {

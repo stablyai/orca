@@ -8,17 +8,14 @@ import {
   stageClientFilesForAgent
 } from '@/runtime/files/imports/agent-file-staging'
 import { deleteRuntimeRelativePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
-import {
-  droppedFileRefusal,
-  lowerCaseExtension
-} from '../../../../../shared/emulator/emulator-added-file'
-import { emulatorCodedMessage } from '../../../../../shared/emulator/emulator-failure-copy'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { droppedFileRefusal, lowerCaseExtension } from '#shared/emulator/emulator-added-file'
+import { emulatorCodedMessage } from '#shared/emulator/emulator-failure-copy'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getRuntimePathBasename,
   relativePathInsideRoot
-} from '../../../../../shared/file-access/cross-platform-path'
-import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/drop-staging-ignore'
+} from '#shared/file-access/cross-platform-path'
+import { DROP_STAGING_RELATIVE_DIR } from '#shared/file-import/drop-staging-ignore'
 
 /** Throws for a file not worth uploading. A server's emulator pane only runs iOS Simulators. */
 async function assertWorthUploading(path: string): Promise<void> {

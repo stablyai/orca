@@ -13,14 +13,14 @@ const AGENT_SCRATCH_PATH_PREFIXES: readonly (readonly string[])[] = [
 
 export type AgentScratchWorktreePathMatcher = (worktreePath: string) => boolean
 
-export function createAgentScratchWorktreeSourceMatcher(
+function createAgentScratchWorktreeSourceMatcher(
   checkoutPaths: readonly string[],
   configuredWorktreeBasePaths: readonly string[]
 ): WorktreeVisibilitySourceMatcher {
   return createWorktreeVisibilitySourceMatcher(checkoutPaths, [], configuredWorktreeBasePaths)
 }
 
-export function createAgentScratchWorktreePathMatcher(
+function createAgentScratchWorktreePathMatcher(
   checkoutPaths: readonly string[],
   configuredWorktreeBasePaths: readonly string[]
 ): AgentScratchWorktreePathMatcher {

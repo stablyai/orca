@@ -22,19 +22,18 @@ import { readSessionParties } from '../../runtime/orchestration/addressing/sessi
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { BotConversationActsForSources } from '../access/bot-conversation-acts-for'
 import type { AgentWorkerWorkspace } from '../../runtime/workspaces/process-listing/agent-workspace-set'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { isWorkOf, readWorkPeople, type WorkPerson } from '../team-share/work-person'
 
 /** Who reads, and what tells whose each piece of work is. Without it every chat is the reader's. */
-export type BotOwnWorkReader = {
+type BotOwnWorkReader = {
   reader: BotHomeOf
   sources: BotConversationActsForSources & {
-    readAgentWorkerWorkspaces: (
-      botIds: readonly string[]
-    ) => Promise<Map<string, AgentWorkerWorkspace[]>>
+    parts: { catalog: Pick<WorkspaceLookupsPart, 'readAgentWorkerWorkspaces'> }
   }
 }
 
-export type BotOwnWork = {
+type BotOwnWork = {
   /** Agent id to its reader's own open side chats, the reader's Home and threads left out (the line
    *  names those its own way). */
   chats: Record<string, BotRowLineChat[]>
@@ -106,7 +105,7 @@ export async function readBotOwnWork(
       .map((dispatch) => ({ bot, dispatch }))
   )
   const workers = ownership
-    ? await ownership.sources.readAgentWorkerWorkspaces(bots.map((bot) => bot.id))
+    ? await ownership.sources.parts.catalog.readAgentWorkerWorkspaces(bots.map((bot) => bot.id))
     : new Map<string, AgentWorkerWorkspace[]>()
   const people = ownership
     ? readWorkPeople(ownership.sources, {

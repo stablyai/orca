@@ -1,4 +1,4 @@
-export function resolveEndpointLossAnchorSequence(
+function resolveEndpointLossAnchorSequence(
   currentSequence: number,
   lossSequence: number,
   runtimeSequenceAtSpawnStart?: number

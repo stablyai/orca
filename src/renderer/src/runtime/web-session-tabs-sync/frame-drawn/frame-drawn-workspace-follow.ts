@@ -1,7 +1,7 @@
 // Honor explicit server `navigationIntent: 'follow'` in the window that owns a frame-drawn workspace.
 
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   currentWindowKey,
   isCurrentTabWindowWorkspace,

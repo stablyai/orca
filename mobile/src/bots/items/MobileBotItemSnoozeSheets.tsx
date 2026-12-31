@@ -1,15 +1,13 @@
 // Snoozing from the phone: Snooze… in a row's, the status and the Move to sheets opens the presets
-// (Later today, Tomorrow, Monday) with Pick a time… (a day, then an hour) and Unsnooze while snoozed.
+// (In 1 hour, Later today, Tomorrow, Monday) with Pick a time… (a day, then an hour) and Unsnooze
+// while snoozed.
 import { AlarmClock, AlarmClockOff, CalendarDays } from 'lucide-react-native'
-import {
-  isBotItemSnoozed,
-  isOpenBotItemStatus,
-  type BotItem
-} from '../../../../src/shared/bots/items/bot-items'
+import { isBotItemSnoozed, isOpenBotItemStatus, type BotItem } from '#shared/bots/items/bot-items'
 import {
   botItemSnoozePresetName,
-  botItemSnoozePresets
-} from '../../../../src/shared/bots/items/bot-item-snooze'
+  botItemSnoozePresets,
+  botItemSnoozePresetUntil
+} from '#shared/bots/items/bot-item-snooze'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { PickerListDrawer } from '../../components/sheets/PickerListDrawer'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -77,7 +75,7 @@ export function MobileBotItemSnoozeSheets({
       label: botItemSnoozePresetName(preset, t),
       icon: AlarmClock,
       status: formatPhoneSnoozeTime(preset.at, now, intlLocale),
-      onPress: () => void snooze(items, preset.at)
+      onPress: () => void snooze(items, botItemSnoozePresetUntil(preset))
     })),
     {
       id: 'pick',

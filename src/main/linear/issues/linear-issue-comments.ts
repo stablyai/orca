@@ -1,12 +1,13 @@
-import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
-import { LINEAR_COMMENTS_CAP } from '../../../shared/linear/agent-access'
+import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
+import { LINEAR_COMMENTS_CAP } from '#shared/linear/agent-access'
 import { readConnectionPages } from './context/linear-connection-pages'
 import type { LinearClient } from '../requests/linear-sdk'
-import type { LinearComment } from '../../../shared/linear/issue-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { LinearComment } from '#shared/linear/issue-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, getPublicFileUrlClient, isAuthError } from '../accounts/linear-account-client'
+import { readCommentAuthor } from './linear-comment-author'
 import {
   ATTACHMENT_BY_UUID_QUERY,
   COMMENT_BY_UUID_QUERY,
@@ -278,15 +279,13 @@ export async function getIssueComments(
         )
         const connection = result.data?.issue?.comments
         for (const node of connection?.nodes ?? []) {
+          const author = readCommentAuthor(node)
           comments.push({
             id: node.id,
             body: node.body ?? '',
             createdAt: node.createdAt ?? '',
-            user: node.user
-              ? {
-                  displayName: node.user.displayName ?? '',
-                  avatarUrl: node.user.avatarUrl ?? undefined
-                }
+            user: author
+              ? { displayName: author.displayName ?? '', avatarUrl: author.avatarUrl ?? undefined }
               : undefined
           })
         }

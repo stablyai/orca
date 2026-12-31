@@ -2,16 +2,13 @@ import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/repository-github/github-check-details-timeout'
-import { normalizeCheckRunDetailsLogTails } from '@/lib/source-control/checks/check-run-details-log-normalization'
+import { normalizeCheckRunDetails } from '@/lib/source-control/checks/check-run-details-normalization'
 import { syncPRChecksStatus } from './github-checks'
 import { checkRunDetailsReadError } from './check-run-details-read-error'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
@@ -55,27 +52,27 @@ export const createCheckActions = (
       getGitHubSourceTarget(get(), repo, options?.sourceContext)
     )
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prChecksCacheSuffix(prNumber, prRepo, headSha),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: prChecksCacheSuffix(prNumber, prRepo, headSha),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     const legacyCacheKey = headSha
-      ? sourceScopedRepoCacheKey(
+      ? sourceScopedRepoCacheKey({
           repoPath,
           repoId,
-          prChecksCacheSuffix(prNumber, prRepo),
-          requestSettings,
-          repo?.connectionId,
-          repo?.executionHostId,
-          options?.sourceContext,
-          repo !== undefined
-        )
+          suffix: prChecksCacheSuffix(prNumber, prRepo),
+          settings: requestSettings,
+          connectionId: repo?.connectionId,
+          executionHostId: repo?.executionHostId,
+          sourceContext: options?.sourceContext,
+          hasRepoOwner: repo !== undefined
+        })
       : cacheKey
     const inflightKey = cacheKey
     const cached = get().checksCache[cacheKey] ?? get().checksCache[legacyCacheKey]
@@ -84,19 +81,19 @@ export const createCheckActions = (
     const noCache = force || Boolean(options?.noCache)
     const syncLegacyChecks = (checks: PRCheckDetail[], observedHead: string | undefined) =>
       !checkContract.complete && checkContract.current()
-        ? syncPRChecksStatus(
-            get(),
+        ? syncPRChecksStatus({
+            state: get(),
             repoPath,
             repoId,
             branch,
             checks,
-            observedHead,
+            headSha: observedHead,
             prRepo,
-            requestSettings,
-            repo?.connectionId,
-            repo?.executionHostId,
-            repo !== undefined
-          )
+            settings: requestSettings,
+            connectionId: repo?.connectionId,
+            executionHostId: repo?.executionHostId,
+            hasRepoOwner: repo !== undefined
+          })
         : null
     if (
       !force &&
@@ -285,7 +282,7 @@ export const createCheckActions = (
                 ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
             )
-      return normalizeCheckRunDetailsLogTails(rawDetails)
+      return normalizeCheckRunDetails(rawDetails)
     } catch (error) {
       throw checkRunDetailsReadError(error)
     }

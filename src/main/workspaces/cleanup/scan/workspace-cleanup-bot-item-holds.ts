@@ -122,7 +122,7 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
 export function readWorktreeBotItemsCleanupHolds(
   args: Parameters<typeof collectWorktreeBotItemsCleanupQuery>[0] & { runtime: OrcaRuntimeService }
 ): Promise<BotItemsCleanupHolds> {
-  const botItemsHost = args.runtime.botItems
+  const botItemsHost = args.runtime.parts.bots.botItems
   return readBotItemsCleanupHolds({
     ...collectWorktreeBotItemsCleanupQuery(args),
     existingStore: botItemsHost ? () => botItemsHost.existingStore(false) : undefined

@@ -44,8 +44,8 @@ function pickedRoom(
 ) {
   const bot = makeTestBot({ id: 'scout', name: 'Scout', agent: 'claude' })
   const { db, groups, store } = setup({
-    bots: { enabled: () => true, list: () => [bot] },
-    ensureStructuredAgentSessionHost: async () => {}
+    bots: { records: { enabled: () => true, list: () => [bot] } },
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
   })
   const group = room()
   store.put(group)

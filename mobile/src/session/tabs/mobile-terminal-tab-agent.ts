@@ -1,21 +1,21 @@
-import { stripLeadingAgentTitleDecorationOrEmpty } from '../../../../src/shared/agent-status/title/agent-title-decoration'
-import { isClaudeManagementTitle } from '../../../../src/shared/agent-status/title/agent-title-core'
-import { isShellProcess } from '../../../../src/shared/agent-status/process/shell-process-detection'
-import { agentTypeToIconAgent } from '../../../../src/shared/agent-status/presentation/agent-type-icon-agent'
-import { resolveTabAgentFromSignalSnapshot } from '../../../../src/shared/agent-status/identity/tab-agent-from-signals'
-import { resolveTabNameSource } from '../../../../src/shared/workspace-layout/tab-groups/tab-title-resolution'
-import type { AgentStatusEntry } from '../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { stripLeadingAgentTitleDecorationOrEmpty } from '#shared/agent-status/title/agent-title-decoration'
+import { isClaudeManagementTitle } from '#shared/agent-status/title/agent-title-core'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import { resolveTabAgentFromSignalSnapshot } from '#shared/agent-status/identity/tab-agent-from-signals'
+import { resolveTabNameSource } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   resolveAgentSmartKeys,
   type AgentSmartKeySet
-} from '../../../../src/shared/terminal/input/agent-smart-keys'
+} from '#shared/terminal/input/agent-smart-keys'
 import { isBlankBrowserUrl } from '../../browser/pane-view/browser-url'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobileSessionTab } from './mobile-session-tabs'
 
-export type MobileTerminalTabAgentIdentity = Partial<
+type MobileTerminalTabAgentIdentity = Partial<
   Pick<
     RuntimeMobileSessionTerminalTab,
     'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle'
@@ -27,6 +27,24 @@ export type MobileTerminalTabAgentIdentity = Partial<
     state?: AgentStatusEntry['state']
   } | null
   launchAgent?: TuiAgent | null
+}
+
+export function currentMobileTerminalAgentStatus(
+  tab: { type: string; terminal?: string | null; agentStatus?: AgentStatusEntry | null } | null
+): AgentStatusEntry | null {
+  const status = tab?.agentStatus
+  if (
+    tab?.type !== 'terminal' ||
+    !tab.terminal ||
+    !status?.providerSession?.id ||
+    status.resumeRetired ||
+    status.restoredUnconfirmed ||
+    status.paneSleep ||
+    (status.terminalHandle && status.terminalHandle !== tab.terminal)
+  ) {
+    return null
+  }
+  return status
 }
 
 export function getMobileTerminalTabHostAgentIdentity(

@@ -20,7 +20,7 @@ export function holdUnverifiedGroupMail(
   mailbox?: string
 ): OrchestrationDb | null {
   try {
-    const db = runtime.getExistingOrchestrationDbForReceipts()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     if (db) {
       const held = heldGroupMail.get(db) ?? new Map<string, Set<string>>()
       const handles = held.get(sessionId) ?? new Set<string>()
@@ -56,7 +56,7 @@ export async function discoverStoredBotGroups(
   runtime: OrcaRuntimeService,
   startup = false
 ): Promise<BotGroupRuntime | null> {
-  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   if (!db) {
     return null
   }
@@ -71,7 +71,7 @@ export async function discoverStoredBotGroups(
   if (
     isHostShuttingDown() ||
     db.isClosed ||
-    runtime.getExistingOrchestrationDbForReceipts() !== db
+    runtime.parts.orchestration.getExistingOrchestrationDbForReceipts() !== db
   ) {
     throw new Error('Room storage is no longer available.')
   }
@@ -80,7 +80,11 @@ export async function discoverStoredBotGroups(
 
 export function retireOrphanRoomMail(runtime: OrcaRuntimeService, db: OrchestrationDb): void {
   const retire = () => {
-    if (db.isClosed || runtime.getExistingOrchestrationDbForReceipts() !== db || !allowed()) {
+    if (
+      db.isClosed ||
+      runtime.parts.orchestration.getExistingOrchestrationDbForReceipts() !== db ||
+      !allowed()
+    ) {
       return
     }
     try {

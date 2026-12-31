@@ -1,9 +1,9 @@
 import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { AgentJournalTurnScopeSchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
-import { AgentSessionExecutionOptionsSchema } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AgentJournalTurnScopeSchema } from '#shared/agent-session/journal/agent-session-journal-schemas'
+import { AgentSessionExecutionOptionsSchema } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalHistoryOrigin } from '../context-epochs/journal-history-origin'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
@@ -279,6 +279,7 @@ type StoredIn<F> = F extends 'items'
           | 'steerIntoTurnItemId'
           | 'steerWithRunningTurnOptions'
           | 'followsChatModel'
+          | 'sentAt'
         >
       ]
     : F extends keyof State
