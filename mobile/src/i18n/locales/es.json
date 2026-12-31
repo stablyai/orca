@@ -196,7 +196,8 @@
     },
     "resume": {
       "hostConnectionChanged": "La conexión con el host cambió. Vuelve a intentar reanudar.",
-      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo."
+      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo.",
+      "oldFolder": "Este hilo se ejecutó en {{folder}} y es posible que su espacio de trabajo se haya movido desde entonces. Para reanudarlo, usa Orca en tu ordenador."
     },
     "interrupted": {
       "failed": "No se pudieron reanudar los chats interrumpidos.",
@@ -2228,7 +2229,6 @@
       "sendUnsentNotes": "Enviar notas pendientes",
       "statusUnreadable": "No se pudo leer el estado de este host. Reintentando…",
       "terminal": "Terminal",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_many": "{{count}} notas sin enviar",
       "unsentNotes_one": "{{count}} nota sin enviar",
       "unsentNotes_other": "{{count}} notas sin enviar",
@@ -4477,6 +4477,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Cuenta de {{agent}} eliminada",
+      "removedDetail": "La conversación de esta terminal se eliminó con ella.",
+      "unreadable": "No se pudo leer la cuenta de {{agent}}",
+      "tryAgain": "Intentar de nuevo"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Ocultar teclado",
       "sendKey": "Enviar {{label}}",
@@ -11120,6 +11126,15 @@
   },
   "whatsNew": {
     "title": "Novedades",
-    "page": "Página {{number}} de {{count}}"
+    "page": "Página {{number}} de {{count}}",
+    "threads": {
+      "listTitle": "Hilos, ahora en tu teléfono",
+      "listBody": "Todos los chats de todos tus equipos en una lista. Los que requieren tu atención están arriba.",
+      "doneTitle": "Desliza cuando termines",
+      "doneBody": "Desliza un hilo a la izquierda para marcarlo como hecho y cerrar su pestaña. Pruébalo con este.",
+      "snoozeTitle": "Pospón para más tarde",
+      "snoozeBody": "Vuelve a la hora que elijas, o antes si te necesita.",
+      "open": "Abrir Hilos"
+    }
   }
 }

@@ -78,17 +78,24 @@ function getOwnedState(indexPath: string): OwnedProfileIndexState | null {
 
 /** Read-only connector previews must not initialize or repair a server profile. */
 export async function readActiveProfileCloud(userDataPath: string) {
+  return (await readActiveProfile(userDataPath))?.cloud
+}
+
+/** Never initializes or repairs the index; undefined when it can't be read. */
+export async function readActiveProfile(
+  userDataPath: string
+): Promise<OrcaProfileSummary | undefined> {
   const path = getOrcaProfileIndexPath(userDataPath)
   const ownedIndex = getOwnedState(path)?.index
   if (ownedIndex) {
-    return getActiveProfile(ownedIndex).cloud
+    return getActiveProfile(ownedIndex)
   }
   const read = (file: string) =>
     readFile(file, 'utf8')
       .then((json) => normalizeProfileIndex(JSON.parse(json)))
       .catch(() => null)
   const index = (await read(path)) ?? (await read(`${path}.bak`))
-  return index ? getActiveProfile(index).cloud : undefined
+  return index ? getActiveProfile(index) : undefined
 }
 
 export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
