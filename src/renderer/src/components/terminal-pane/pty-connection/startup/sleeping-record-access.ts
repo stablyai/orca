@@ -205,6 +205,7 @@ export function installSleepingRecordAccess(session: SleepingRecordAccessSession
     useAppStore
       .getState()
       .registerAgentLaunchConfig(session.cacheKey, session.paneStartup.launchConfig, {
+        customCliAgent: session.paneStartup.customCliAgent,
         agentType: session.paneStartup.launchAgent ?? session.paneStartup.initialAgentStatus?.agent,
         ...(session.launchToken ? { launchToken: session.launchToken } : {}),
         tabId: session.deps.tabId,
@@ -249,6 +250,7 @@ export function installSleepingRecordAccess(session: SleepingRecordAccessSession
       effectiveLaunchConfig.agentCommand
     )?.agent
     useAppStore.getState().registerAgentLaunchConfig(session.cacheKey, effectiveLaunchConfig, {
+      customCliAgent: session.paneStartup?.customCliAgent,
       agentType:
         metadata?.launchAgent ??
         session.paneStartup?.launchAgent ??

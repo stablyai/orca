@@ -1,3 +1,4 @@
+import type { CustomCliAgentRowInput } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AppState } from '../../../types'
 import type {
   AgentStatusEntry,
@@ -39,6 +40,7 @@ export type DropAgentStatusByTabPrefixOptions = {
 }
 
 export type AgentLaunchConfigRegistrationMetadata = {
+  customCliAgent?: CustomCliAgentRowInput
   agentType?: AgentType
   launchToken?: string
   tabId?: string

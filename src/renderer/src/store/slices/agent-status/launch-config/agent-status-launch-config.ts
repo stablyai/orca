@@ -20,6 +20,7 @@ export function normalizeLaunchConfigRegistrationMetadata(
   metadata: AgentLaunchConfigRegistrationMetadata | undefined
 ): AgentLaunchConfigRegistrationMetadata {
   return {
+    ...(metadata?.customCliAgent ? { customCliAgent: metadata.customCliAgent } : {}),
     ...(metadata?.agentType ? { agentType: metadata.agentType } : {}),
     ...(metadata?.launchToken ? { launchToken: metadata.launchToken } : {}),
     tabId: metadata?.tabId ?? getTabIdFromPaneKey(paneKey) ?? undefined,
@@ -36,6 +37,7 @@ export function launchConfigRegistryEntriesEqual(
   return (
     a !== undefined &&
     launchConfigsEqual(a.launchConfig, b.launchConfig) &&
+    a.identity.customCliAgent === b.identity.customCliAgent &&
     a.identity.agentType === b.identity.agentType &&
     a.identity.launchToken === b.identity.launchToken &&
     a.identity.tabId === b.identity.tabId &&

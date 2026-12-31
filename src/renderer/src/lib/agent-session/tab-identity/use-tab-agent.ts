@@ -60,8 +60,12 @@ function createTabHookAgentResolver(): (
   }
 }
 
-/** Resolve pane identity, separate from activity, without foreground probes: live focused hook → process (normalized to owner group) → reuse/hookless title → completed focused identity → sleeping session → launch → reattach launch record → sibling fallback. Native OpenCode titles cannot displace durable ownership; local OSC 133;D suppresses exited idle identity. */
 export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
+  return useTabAgentIdentity(tab).agent
+}
+
+/** Resolve pane identity, separate from activity, without foreground probes: live focused hook → process (normalized to owner group) → reuse/hookless title → completed focused identity → sleeping session → launch → reattach launch record → sibling fallback. Native OpenCode titles cannot displace durable ownership; local OSC 133;D suppresses exited idle identity. */
+export function useTabAgentIdentity(tab: TerminalTab) {
   const [resolveHookAgents] = useState(createTabHookAgentResolver)
   const {
     focusedPaneKey,
@@ -185,7 +189,7 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     tab.title
   ])
 
-  return resolveTabAgentFromSignals({
+  const agent = resolveTabAgentFromSignals({
     hasObservedAgentSignal,
     isRemote: isRemoteLike,
     title: tab.title,
@@ -200,4 +204,5 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     sleepingSessionAgent,
     launchAgent: tab.launchAgent
   })
+  return { agent, focusedPaneKey, processShellForeground }
 }
