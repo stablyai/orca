@@ -41,6 +41,8 @@ export function useProjectGroupSetup(
   )
   const groupId = group?.id
   const hostId = group ? getRepoExecutionHostId(group) : null
+  // Changes with every save of the group, here or elsewhere, so the inspection is read again.
+  const storedSettings = group?.hookSettings
   useEffect(() => {
     if (!inspect || !context || !groupId || !hostId || support !== 'supported') {
       return
@@ -49,14 +51,18 @@ export function useProjectGroupSetup(
     void checkRuntimeGroupHooks(hostId, groupId, { background: true })
       .then((result) => {
         if (!cancelled && !result.unavailable) {
-          setInspection({ context, result })
+          // Answers during a startup policy save may be older than the choice; its end brings a new one.
+          const saving = policySaves.current.has(context)
+          setInspection((shown) =>
+            saving && shown?.context === context ? shown : { context, result }
+          )
         }
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [context, groupId, hostId, support, inspect])
+  }, [context, groupId, hostId, support, inspect, storedSettings])
   const ready = inspection?.context === context
   const inspectedGroup =
     group && ready ? { ...group, hookSettings: inspection.result.hookSettings } : group

@@ -7,7 +7,7 @@ import type { StructuredAgentSessionAdapterPermission } from './structured-agent
 import type { StructuredAgentSessionAdapterStop } from './structured-agent-session-adapter-stop'
 import type { StructuredAgentSessionAdapterModPanes } from './structured-agent-session-mod-panes'
 
-export type StructuredAgentSessionAdapterAccount = {
+type StructuredAgentSessionAdapterAccount = {
   /** The account key a start of this session would record now; a running child whose
    *  `accountKey` differs launched on another account. Null when the agent has none. */
   launchAccountKey?(sessionId: string): string | null

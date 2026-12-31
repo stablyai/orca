@@ -16,7 +16,7 @@ import type { StartupFollowupPromptOptions } from './runtime-worktree-startup-re
 import type { provisionWorktreeTerminals } from './runtime-worktree-terminal-provisioning'
 import { wslUserAct } from './workspace-create-activation'
 
-export type CreatedWorktreeTerminalsHost = {
+type CreatedWorktreeTerminalsHost = {
   getPtyController(): RuntimePtyController | null
   getNotifier(): RuntimeNotifier | null
   getGraphStatus(): RuntimeGraphStatus

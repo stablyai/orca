@@ -5,9 +5,10 @@ import {
   applyWindowPageLimit,
   deriveAdvertisedTotalPages,
   resolveEmptyPageOutcome
-} from '../../../../src/shared/work-items/work-item-empty-page'
-import { hasRepoWithFullPage } from '../../../../src/shared/work-items/work-item-pagination'
+} from '#shared/work-items/work-item-empty-page'
+import { hasRepoWithFullPage } from '#shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
+import { loadErrorLine } from '../../components/feedback/load-error-description'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
 import { githubRowsPerRepo } from './github-task-order'
 import { useCallback, useState } from 'react'
@@ -53,6 +54,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     setLinearConnectState,
     setLinearConnected,
     setRetryingGithubSourceRepoPaths,
+    setShowFilterSheet,
     setShowLinearConnect,
     setVisibleProviders,
     taskUiReady,
@@ -111,13 +113,14 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
         setLinearConnectState('idle')
         setLinearConnectError('')
         setShowLinearConnect(false)
+        setShowFilterSheet(false)
         setError(err.message)
         return
       }
       setLinearConnectState('error')
       setLinearConnectError(
         err instanceof Error
-          ? err.message
+          ? loadErrorLine(err, translate)
           : translate('tasks.workspaceSshGate.connectionFailed', 'Connection failed')
       )
     }

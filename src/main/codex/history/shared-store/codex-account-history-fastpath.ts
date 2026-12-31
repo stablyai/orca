@@ -127,7 +127,7 @@ export async function markHomeLinked(accountHome: string): Promise<boolean> {
   return (await lstatIfPresent(join(accountHome, LINKED_MANAGED_HOME_MARKER)))?.isFile() ?? false
 }
 
-export type CodexHistoryFastPathArgs = {
+type CodexHistoryFastPathArgs = {
   accountHome: string
   storeHome: string
   sqliteHome: string | null

@@ -29,7 +29,7 @@ import {
 } from './lifecycle-reset'
 
 /** Releases the outgoing slot's credit, accounting, and view marks for one detached PTY. */
-export function detachPtyFromSlot(
+function detachPtyFromSlot(
   session: PtyIpcSession,
   id: string,
   previousSlot: PtyWindowDeliverySlot | null,
