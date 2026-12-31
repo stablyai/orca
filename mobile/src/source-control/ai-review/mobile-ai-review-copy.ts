@@ -1,7 +1,4 @@
-import type {
-  AiReviewReviewerState,
-  AiReviewSeverity
-} from '../../../../src/shared/ai-review/ai-review-types'
+import type { AiReviewReviewerState, AiReviewSeverity } from '#shared/ai-review/ai-review-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export function mobileAiReviewerStateLabel(state: AiReviewReviewerState, t: Translate): string {

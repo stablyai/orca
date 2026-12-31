@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
-import { AiReviewRunStatusSchema } from '../../../../src/shared/ai-review/ai-review-schema'
+import { AiReviewRunStatusSchema } from '#shared/ai-review/ai-review-schema'
 
 const ReviewerSchema = z.object({
   id: z.string(),

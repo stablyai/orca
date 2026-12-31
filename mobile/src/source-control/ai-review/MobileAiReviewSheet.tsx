@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
-import type {
-  AiReviewRange,
-  AiReviewSeverity
-} from '../../../../src/shared/ai-review/ai-review-types'
+import type { AiReviewRange, AiReviewSeverity } from '#shared/ai-review/ai-review-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'

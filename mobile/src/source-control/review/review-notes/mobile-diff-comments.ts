@@ -4,7 +4,7 @@ import type {
 } from '../../../../../src/shared/file-review/diff-comment-types'
 import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
-import { AiReviewNoteTagSchema } from '../../../../../src/shared/ai-review/ai-review-schema'
+import { AiReviewNoteTagSchema } from '#shared/ai-review/ai-review-schema'
 import { isRecord } from '../../../../../src/shared/validation/record'
 
 type CreateMobileDiffCommentInput = {

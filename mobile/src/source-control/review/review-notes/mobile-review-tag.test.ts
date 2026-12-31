@@ -4,7 +4,7 @@ import {
   normalizeMobileDiffComments,
   removeDeliveredMobileDiffComments
 } from './mobile-diff-comments'
-import { applyDiffCommentWrite } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import { applyDiffCommentWrite } from '#shared/file-review/diff-comment-mutation'
 
 const tag = { runId: 'r', reviewerId: 'x', reviewerLabel: 'X', severity: 'nit', title: 't' }
 const stored = {
