@@ -67,13 +67,13 @@ async function describeUnusableFolder(
 }
 
 export const REPO_HANDLERS: Record<string, CommandHandler> = {
-  'repo list': async ({ client, json }) => {
+  'repo list': async ({ client, json, projectRows }) => {
     const response =
       await client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
     const result = json
       ? { ...response.result, repos: response.result.repos.map(withoutEmbeddedIconData) }
       : response.result
-    printResult({ ...response, result }, json, formatRepoList)
+    printResult({ ...response, result }, json, formatRepoList, projectRows)
   },
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')

@@ -79,13 +79,13 @@ function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent
 
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
-  'worktree list': async ({ flags, client, json }) => {
+  'worktree list': async ({ flags, client, json, projectRows }) => {
     const result = await client.call('worktree.list', {
       repo: getOptionalStringFlag(flags, 'repo'),
       limit: getOptionalPositiveIntegerFlag(flags, 'limit')
     })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
-    printResult(result, json, formatWorktreeList)
+    printResult(result, json, formatWorktreeList, projectRows)
   },
   'worktree show': async ({ flags, client, cwd, json }) => {
     const result = await client.call('worktree.show', {

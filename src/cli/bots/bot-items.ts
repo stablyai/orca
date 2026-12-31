@@ -15,6 +15,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
+import type { ListingProjection } from '../output/listing-projection'
 import { printResult } from '../output/command-result-output'
 import {
   botItemJsonView,
@@ -48,10 +49,16 @@ function statusFlag(value: string): BotItemStatus {
 function print<T extends BotItemsView>(
   response: RuntimeRpcSuccess<T>,
   json: boolean,
-  format: (value: T) => string
+  format: (value: T) => string,
+  projectRows?: ListingProjection
 ): void {
   if (json) {
-    printResult({ ...response, result: botItemJsonView(response.result) }, true, () => '')
+    printResult(
+      { ...response, result: botItemJsonView(response.result) },
+      true,
+      () => '',
+      projectRows
+    )
     return
   }
   printResult(response, false, format)
@@ -222,7 +229,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(expectedVersion === undefined ? {} : { expectedVersion })
     })
   },
-  'bot item list': async ({ flags, client, json }) => {
+  'bot item list': async ({ flags, client, json, projectRows }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
@@ -239,7 +246,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {}),
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
-    print(result, json, (value) => formatBotItemList(value, Date.now()))
+    print(result, json, (value) => formatBotItemList(value, Date.now()), projectRows)
   },
   'bot item show': async ({ flags, client, json }) => {
     const result = await callBots(client, 'bots.items.show', {
