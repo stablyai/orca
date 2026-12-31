@@ -21,7 +21,7 @@ function savedAtLabel(savedAt: number, intlLocale: string): string {
   }).format(saved)
 }
 
-/** What the offer says: when the edits are from, and whether the desktop file moved on, or closed, since. */
+/** What the offer says: when the edits are from, and whether the computer's file moved on, or closed, since. */
 export function documentEditDraftOfferText(
   offer: DocumentEditDraftOffer & { closed?: boolean },
   t: Translate,
@@ -39,7 +39,7 @@ export function documentEditDraftOfferText(
     ? t('files.unsavedEditsOffer.unsavedFrom', 'Unsaved edits from {{time}}', { time })
     : t(
         'files.unsavedEditsOffer.changedSince',
-        'Changed on desktop since your edits from {{time}}',
+        'Changed on your computer since your edits from {{time}}',
         { time }
       )
 }

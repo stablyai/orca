@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import type * as ProcessHost from '@orca/process-host'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
-import { installBackendWslReask } from '../backend/backend-wsl-reask'
+import { installBackendWslReask } from '../backend/backend-wsl-reask-ipc-registration'
 import * as gate from '../wsl/discovery/wsl-background-distro-gate'
 import * as execGate from '../wsl/discovery/wsl-background-exec-gate'
 import { onWslDistroLaunchSignal } from '../wsl/discovery/wsl-distro-launch-signal'
