@@ -61,6 +61,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'meaningful_activity_day',
   'native_chat_prompt_submitted',
   'native_chat_switch_outcome',
+  'native_chat_send_cut',
   'opencode_account_removed_continued',
   'claude_added_model_refused',
   'managed_agent_update',

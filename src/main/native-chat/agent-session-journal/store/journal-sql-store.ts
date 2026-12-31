@@ -26,6 +26,7 @@ import type {
   JournalStagedReceipt
 } from '../writing/journal-row-writer'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
+import { recordCutChatSends } from '../../../telemetry/native-chat-cut-sends'
 import { SqlJournalQueuedMessages, type JournalSqlQueueWrite } from './journal-sql-queued-messages'
 import { SqlJournalReopenMarks } from '../queued-messages/journal-sql-reopen-marks'
 import type { JournalQueueReopenCause } from '../queued-messages/queued-message-pause-marks'
@@ -124,6 +125,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
     }
+    recordCutChatSends(commit.openRecovery?.cutSends)
     // The database drains admitted writes on close. An opening command takes no edit leases.
     options.signal?.throwIfAborted()
     return new SqlAgentSessionJournal(database, identity, target, now, commit, !!options.locked)

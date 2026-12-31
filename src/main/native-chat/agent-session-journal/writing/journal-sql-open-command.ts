@@ -26,6 +26,8 @@ export type JournalOpenRecoveryResult = {
     failure: JournalSqlFailure
   }[]
   reopenFloor: AgentJournalCursor | null
+  /** Sends the earlier process left: kept for the person, or impossible to tell. */
+  cutSends: { returned: number; in_doubt: number }
 }
 
 /** Opening recovers journal-only obligations at the same writer position, before any reader. */
@@ -54,7 +56,11 @@ export function applyJournalSqlOpenCommand(
   if (requested !== 'keptWriter') {
     settleOpeningLiveWork(db, target, savedAt)
   }
-  const recovery: JournalOpenRecoveryResult = { failures: [], reopenFloor: null }
+  const recovery: JournalOpenRecoveryResult = {
+    failures: [],
+    reopenFloor: null,
+    cutSends: { returned: 0, in_doubt: 0 }
+  }
   const attempt = <Value>(
     step: JournalOpenRecoveryResult['failures'][number]['step'],
     run: () => Value
@@ -91,6 +97,8 @@ export function applyJournalSqlOpenCommand(
       )
     )
     returnedDraft ||= kind === 'hold-unsent' && !!result?.cards.some(queuedByPersonInOrca)
+    recovery.cutSends[kind === 'hold-unsent' ? 'returned' : 'in_doubt'] +=
+      result?.promptDispatches?.length ?? 0
     if (result && 'failure' in result.value) {
       recovery.failures.push({ step: kind, failure: result.value.failure })
     }
