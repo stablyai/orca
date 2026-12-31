@@ -22,6 +22,7 @@ const fsHooks = vi.hoisted(
     onBeforeSymlink?: (target: string) => void
     onBeforeCopyFile?: (dest: string, mode?: number) => void
     onBeforeCp?: (dest: string) => void
+    onBeforeRename?: (from: string, to: string) => void
     failMarkerWrite?: boolean
   } => ({})
 )
@@ -58,6 +59,13 @@ vi.mock('node:fs', async (importOriginal) => {
     ) => {
       fsHooks.onBeforeCp?.(String(dest))
       return actual.cpSync(src, dest, opts)
+    },
+    renameSync: (
+      oldPath: Parameters<typeof actual.renameSync>[0],
+      newPath: Parameters<typeof actual.renameSync>[1]
+    ) => {
+      fsHooks.onBeforeRename?.(String(oldPath), String(newPath))
+      return actual.renameSync(oldPath, newPath)
     },
     writeFileSync: (...args: Parameters<typeof actual.writeFileSync>) => {
       if (fsHooks.failMarkerWrite && String(args[0]).includes('.orca-resource-copies')) {
@@ -101,6 +109,7 @@ afterEach(() => {
   delete fsHooks.onBeforeSymlink
   delete fsHooks.onBeforeCopyFile
   delete fsHooks.onBeforeCp
+  delete fsHooks.onBeforeRename
   fsHooks.failMarkerWrite = false
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
@@ -357,4 +366,85 @@ it('publishes the exact AGENTS.override.md snapshot bytes that were hashed into 
     managedHomePath: snapshotHome
   })
   expect(existsSync(overrideTarget)).toBe(false)
+  expect(readdirSync(snapshotHome).filter((name) => name.includes('.orca-discarded'))).toEqual([])
+})
+
+it('preserves an AGENTS.override.md edit saved during refresh or removal without replacing newer files', () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const systemHome = join(root, 'system')
+  const overrideSource = join(systemHome, 'AGENTS.override.md')
+
+  // 1. User saves an edit right before refresh renames the copy aside: restore the edit cleanly.
+  const refreshHome = join(root, 'refresh-edit-race')
+  const refreshTarget = join(refreshHome, 'AGENTS.override.md')
+  writeFileSync(overrideSource, 'override v1\r\n')
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: refreshHome
+  })
+  expect(readFileSync(refreshTarget, 'utf-8')).toBe('override v1\r\n')
+
+  writeFileSync(overrideSource, 'override v2\r\n')
+  let injectedRefreshEdit = false
+  fsHooks.onBeforeRename = (from, to) => {
+    if (from === refreshTarget && to.includes('.orca-discarded-')) {
+      injectedRefreshEdit = true
+      writeFileSync(refreshTarget, 'user edit saved during refresh\r\n')
+    }
+  }
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: refreshHome
+  })
+  delete fsHooks.onBeforeRename
+
+  expect(injectedRefreshEdit).toBe(true)
+  expect(readFileSync(refreshTarget, 'utf-8')).toBe('user edit saved during refresh\r\n')
+  expect(readdirSync(refreshHome).filter((name) => name.includes('.orca-discarded'))).toEqual([])
+
+  // Subsequent syncs continue preserving the restored edit.
+  writeFileSync(overrideSource, 'override v3\r\n')
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: refreshHome
+  })
+  expect(readFileSync(refreshTarget, 'utf-8')).toBe('user edit saved during refresh\r\n')
+
+  // 2. Concurrent replacement appears before restore: keep the new file AND keep the renamed file + log its path.
+  const conflictHome = join(root, 'refresh-restore-conflict')
+  const conflictTarget = join(conflictHome, 'AGENTS.override.md')
+  writeFileSync(overrideSource, 'override v1\r\n')
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: conflictHome
+  })
+
+  rmSync(overrideSource)
+  fsHooks.onBeforeRename = (from, to) => {
+    if (from === conflictTarget && to.includes('.orca-discarded-')) {
+      writeFileSync(conflictTarget, 'user edit 1 before rename\r\n')
+    }
+  }
+  fsHooks.onBeforeCopyFile = (dest) => {
+    if (dest === conflictTarget) {
+      writeFileSync(conflictTarget, 'user edit 2 before restore\r\n')
+    }
+  }
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: conflictHome
+  })
+  delete fsHooks.onBeforeRename
+  delete fsHooks.onBeforeCopyFile
+
+  expect(readFileSync(conflictTarget, 'utf-8')).toBe('user edit 2 before restore\r\n')
+  const preservedFiles = readdirSync(conflictHome).filter((name) =>
+    name.includes('.orca-discarded-')
+  )
+  expect(preservedFiles).toHaveLength(1)
+  const preservedPath = join(conflictHome, preservedFiles[0])
+  expect(readFileSync(preservedPath, 'utf-8')).toBe('user edit 1 before rename\r\n')
+  expect(
+    warnSpy.mock.calls.some((args) => args.some((arg) => String(arg).includes(preservedPath)))
+  ).toBe(true)
 })

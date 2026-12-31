@@ -20,7 +20,10 @@ vi.mock('node:os', async () => {
   return { ...actual, homedir: homedirMock }
 })
 
-import { syncSystemCodexResourcesIntoManagedHome } from './codex-home-paths'
+import {
+  syncCodexGlobalInstructionsIntoManagedHome,
+  syncSystemCodexResourcesIntoManagedHome
+} from './codex-home-paths'
 
 let fakeHomeDir: string
 let userDataDir: string
@@ -255,4 +258,109 @@ it('does not let the default home AGENTS.override.md hide a custom CODEX_HOME AG
   syncSystemCodexResourcesIntoManagedHome(account)
   expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
   expect(readFileSync(join(account, 'AGENTS.override.md'), 'utf-8')).toBe('default override\n')
+})
+
+it('treats a rejected custom AGENTS.override.md as absent when custom AGENTS.md applies, while honoring direct system-override links', () => {
+  const defaultHome = join(fakeHomeDir, '.codex')
+  const defaultOverride = join(defaultHome, 'AGENTS.override.md')
+  writeFileSync(defaultOverride, 'default override\n')
+
+  // 1. Custom CODEX_HOME has valid AGENTS.md + non-regular AGENTS.override.md (directory).
+  const dirCustomHome = join(fakeHomeDir, 'custom-dir-override')
+  const accountWithLink = join(userDataDir, 'rejected-dir-link-account')
+  const accountWithCopy = join(userDataDir, 'rejected-dir-copy-account')
+  const freshAccount = join(userDataDir, 'rejected-dir-fresh-account')
+  const ownAccount = join(userDataDir, 'rejected-dir-own-account')
+  mkdirSync(join(dirCustomHome, 'AGENTS.override.md'), { recursive: true })
+  mkdirSync(ownAccount)
+  writeFileSync(join(dirCustomHome, 'AGENTS.md'), 'custom agents from dir test\n')
+  writeFileSync(join(ownAccount, 'AGENTS.override.md'), 'account own override\n')
+
+  // Seed prior unedited default override mirrors (both normal symlink/mirror and copy-mode copy).
+  syncSystemCodexResourcesIntoManagedHome(accountWithLink)
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: defaultHome,
+    managedHomePath: accountWithCopy
+  })
+  expect(readFileSync(join(accountWithLink, 'AGENTS.override.md'), 'utf-8')).toBe(
+    'default override\n'
+  )
+  expect(readFileSync(join(accountWithCopy, 'AGENTS.override.md'), 'utf-8')).toBe(
+    'default override\n'
+  )
+
+  vi.stubEnv('CODEX_HOME', dirCustomHome)
+  syncSystemCodexResourcesIntoManagedHome(accountWithLink)
+  syncSystemCodexResourcesIntoManagedHome(accountWithCopy)
+  syncSystemCodexResourcesIntoManagedHome(freshAccount)
+  syncSystemCodexResourcesIntoManagedHome(ownAccount)
+  expect(readFileSync(join(accountWithLink, 'AGENTS.md'), 'utf-8')).toBe(
+    'custom agents from dir test\n'
+  )
+  expect(() => lstatSync(join(accountWithLink, 'AGENTS.override.md'))).toThrow()
+  expect(readFileSync(join(accountWithCopy, 'AGENTS.md'), 'utf-8')).toBe(
+    'custom agents from dir test\n'
+  )
+  expect(() => lstatSync(join(accountWithCopy, 'AGENTS.override.md'))).toThrow()
+  expect(readFileSync(join(freshAccount, 'AGENTS.md'), 'utf-8')).toBe(
+    'custom agents from dir test\n'
+  )
+  expect(() => lstatSync(join(freshAccount, 'AGENTS.override.md'))).toThrow()
+  expect(readFileSync(join(ownAccount, 'AGENTS.override.md'), 'utf-8')).toBe(
+    'account own override\n'
+  )
+
+  if (process.platform !== 'win32') {
+    // 2. Custom CODEX_HOME has valid AGENTS.md + AGENTS.override.md linked into a marked Orca account home.
+    const privateHome = join(userDataDir, 'relocated-private-account')
+    const accountLinkedCustom = join(fakeHomeDir, 'custom-account-linked-override')
+    const staleAccount = join(userDataDir, 'rejected-link-stale-account')
+    const cleanAccount = join(userDataDir, 'rejected-link-clean-account')
+    mkdirSync(privateHome, { recursive: true })
+    mkdirSync(accountLinkedCustom, { recursive: true })
+    writeFileSync(join(privateHome, '.orca-managed-home'), 'account-a\n')
+    writeFileSync(join(privateHome, 'AGENTS.override.md'), 'private account override\n')
+    writeFileSync(join(accountLinkedCustom, 'AGENTS.md'), 'custom agents from link test\n')
+    symlinkSync(
+      join(privateHome, 'AGENTS.override.md'),
+      join(accountLinkedCustom, 'AGENTS.override.md')
+    )
+
+    vi.stubEnv('CODEX_HOME', undefined)
+    syncSystemCodexResourcesIntoManagedHome(staleAccount)
+    expect(readFileSync(join(staleAccount, 'AGENTS.override.md'), 'utf-8')).toBe(
+      'default override\n'
+    )
+
+    vi.stubEnv('CODEX_HOME', accountLinkedCustom)
+    syncSystemCodexResourcesIntoManagedHome(staleAccount)
+    syncSystemCodexResourcesIntoManagedHome(cleanAccount)
+    expect(readFileSync(join(staleAccount, 'AGENTS.md'), 'utf-8')).toBe(
+      'custom agents from link test\n'
+    )
+    expect(() => lstatSync(join(staleAccount, 'AGENTS.override.md'))).toThrow()
+    expect(readFileSync(join(cleanAccount, 'AGENTS.md'), 'utf-8')).toBe(
+      'custom agents from link test\n'
+    )
+    expect(() => lstatSync(join(cleanAccount, 'AGENTS.override.md'))).toThrow()
+
+    // 3. Custom CODEX_HOME has valid AGENTS.md + AGENTS.override.md linked directly to ~/.codex/AGENTS.override.md.
+    const systemLinkCustom = join(fakeHomeDir, 'custom-system-link-override')
+    const systemLinkAccount = join(userDataDir, 'system-link-override-account')
+    mkdirSync(systemLinkCustom, { recursive: true })
+    writeFileSync(
+      join(systemLinkCustom, 'AGENTS.md'),
+      'custom agents with chosen system override\n'
+    )
+    symlinkSync(defaultOverride, join(systemLinkCustom, 'AGENTS.override.md'))
+
+    vi.stubEnv('CODEX_HOME', systemLinkCustom)
+    syncSystemCodexResourcesIntoManagedHome(systemLinkAccount)
+    expect(readFileSync(join(systemLinkAccount, 'AGENTS.md'), 'utf-8')).toBe(
+      'custom agents with chosen system override\n'
+    )
+    expect(readFileSync(join(systemLinkAccount, 'AGENTS.override.md'), 'utf-8')).toBe(
+      'default override\n'
+    )
+  }
 })

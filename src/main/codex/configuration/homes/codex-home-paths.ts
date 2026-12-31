@@ -66,13 +66,14 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
   for (const entryName of CODEX_GLOBAL_INSTRUCTIONS_ENTRIES) {
     const fallbackHome =
       entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY ? baseInstructionsHome : systemHomePath
-    const instructionsHome = resolveGlobalInstructionsHome(systemHomePath, entryName, fallbackHome)
+    const resolution = resolveGlobalInstructionsHome(systemHomePath, entryName, fallbackHome)
     if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
-      baseInstructionsHome = instructionsHome
+      baseInstructionsHome = resolution.kind === 'home' ? resolution.homePath : null
     }
-    if (instructionsHome) {
-      linkSystemCodexResource(instructionsHome, targetHome, entryName, {
-        recordLink: instructionsHome !== systemHomePath,
+    if (resolution.kind !== 'skip') {
+      linkSystemCodexResource(resolution.homePath, targetHome, entryName, {
+        recordLink: resolution.homePath !== systemHomePath,
+        sourceAbsent: resolution.kind === 'absent',
         mirrored: readCopiedResourceMarker(targetHome, entryName) ?? {
           sourcePath: join(systemHomePath, entryName)
         }
@@ -82,23 +83,31 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
 
-/** Where the user keeps global instructions; null when that cannot be read or told apart from an Orca home. */
+type GlobalInstructionsSourceResolution =
+  | { kind: 'home'; homePath: string }
+  | { kind: 'absent'; homePath: string }
+  | { kind: 'skip' }
+
+/** Where the user keeps global instructions; skip when unreadable or told apart only with indeterminate probes. */
 function resolveGlobalInstructionsHome(
   systemHomePath: string,
   entryName: string = CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
   fallbackHome: string | null = systemHomePath
-): string | null {
+): GlobalInstructionsSourceResolution {
   const userHome = getUserCodexHomeOverride()
   if (!userHome) {
-    return systemHomePath
+    return { kind: 'home', homePath: systemHomePath }
   }
   const resolveLinks = (path: string) => observe(() => realpathSync.native(path))
   const realHome = resolveLinks(userHome)
   const realFile = resolveLinks(join(userHome, entryName))
   const realSystemFile = resolveLinks(join(systemHomePath, entryName))
   if (realFile.kind !== 'present' || realHome.kind !== 'present') {
+    if (realFile.kind !== 'absent' || fallbackHome === null) {
+      return { kind: 'skip' }
+    }
     // Codex reads AGENTS.override.md first, so an absent custom override follows AGENTS.md's home.
-    return realFile.kind === 'absent' ? fallbackHome : null
+    return { kind: 'home', homePath: fallbackHome }
   }
   // The file can itself be a link into an account, so its own folder is checked too.
   const folders = [realHome.value, dirname(realFile.value)]
@@ -108,16 +117,23 @@ function resolveGlobalInstructionsHome(
     )
   )
   const instructions = observeResolvedPathEntry(realFile.value)
+  // Reaching the system file through a direct link honors the user's choice without self-linking.
+  if (realSystemFile.kind === 'present' && realSystemFile.value === realFile.value) {
+    return { kind: 'home', homePath: systemHomePath }
+  }
   if (
     (instructions.kind === 'present' && !instructions.value.isFile()) ||
     folders.some(isOrcaCodexHome) ||
-    markers.includes('present') ||
-    // Reaching the system file through an account's link would point that account at itself.
-    (realSystemFile.kind === 'present' && realSystemFile.value === realFile.value)
+    markers.includes('present')
   ) {
-    return systemHomePath
+    if (entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY && fallbackHome !== systemHomePath) {
+      return fallbackHome === null ? { kind: 'skip' } : { kind: 'absent', homePath: fallbackHome }
+    }
+    return { kind: 'home', homePath: systemHomePath }
   }
-  return [instructions.kind, ...markers].includes('indeterminate') ? null : userHome
+  return [instructions.kind, ...markers].includes('indeterminate')
+    ? { kind: 'skip' }
+    : { kind: 'home', homePath: userHome }
 }
 
 export function syncCodexGlobalInstructionsIntoManagedHome({
@@ -143,29 +159,40 @@ function linkSystemCodexResource(
   {
     preferCopy = false,
     recordLink = false,
+    sourceAbsent = false,
     mirrored = { sourcePath: join(systemHomePath, entryName) }
-  }: { preferCopy?: boolean; recordLink?: boolean; mirrored?: CopiedResourceMarker } = {}
+  }: {
+    preferCopy?: boolean
+    recordLink?: boolean
+    sourceAbsent?: boolean
+    mirrored?: CopiedResourceMarker
+  } = {}
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
-  const sourceObservation = observeResolvedPathEntry(sourcePath)
-  if (sourceObservation.kind === 'indeterminate') {
+  const sourceObservation = sourceAbsent ? null : observeResolvedPathEntry(sourcePath)
+  if (sourceObservation?.kind === 'indeterminate') {
     return
   }
   const isUsable =
-    sourceObservation.kind === 'present' &&
+    sourceObservation?.kind === 'present' &&
     (!isCodexGlobalInstructionsEntry(entryName) || sourceObservation.value.isFile())
   const isSameSource = isSameCopySource(mirrored.sourcePath, sourcePath)
   // An unreadable new source must not cost the account the instructions it already has.
   if (isUsable && !isSameSource && observeAgentStateFile(sourcePath).kind !== 'present') {
     return
   }
-  if (!isUsable && sourceObservation.kind === 'present') {
+  if (!isUsable && sourceObservation?.kind === 'present') {
     console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
   }
 
-  if (isUsable && !preferCopy && targetPointsTo(targetPath, sourcePath)) {
+  let targetLink: ReturnType<typeof observe<string>> | undefined
+  const targetPointsTo = (expectedSource: string): boolean => {
+    targetLink ??= observe(() => readlinkSync(targetPath))
+    return targetLink.kind === 'present' && linkTargetsMatch(targetLink.value, expectedSource)
+  }
+  if (isUsable && !preferCopy && targetPointsTo(sourcePath)) {
     if (!mirrored.isLink || !isSameSource) {
       clearCopiedResourceMarker(managedHomePath, entryName)
     }
@@ -179,7 +206,7 @@ function linkSystemCodexResource(
   ) {
     return
   }
-  if (targetPointsTo(targetPath, mirrored.sourcePath)) {
+  if (targetPointsTo(mirrored.sourcePath)) {
     if (!removeSymlinkEntry(targetPath)) {
       return
     }
@@ -270,6 +297,10 @@ function isAlreadyPresentError(error: unknown): boolean {
   )
 }
 
+function copyFileExclusively(sourcePath: string, targetPath: string): void {
+  copyFileSync(sourcePath, targetPath, constants.COPYFILE_EXCL)
+}
+
 function copySystemCodexResourceAsOwnedFallback(
   sourcePath: string,
   targetPath: string,
@@ -301,7 +332,7 @@ function copySystemCodexResourceAsOwnedFallback(
     const contents = isInstructions ? readFileSync(copyPath) : undefined
     markCopiedResource(managedHomePath, entryName, sourcePath, { contents })
     if (isOverride) {
-      copyFileSync(copyPath, targetPath, constants.COPYFILE_EXCL)
+      copyFileExclusively(copyPath, targetPath)
     } else if (copyPath !== targetPath) {
       renameFileWithWindowsRetry(copyPath, targetPath)
     }
@@ -336,17 +367,39 @@ function copySystemCodexResourceAsOwnedFallback(
  * Renames before deleting: another launch may put a link to the user's folder at `path` meanwhile. That
  * folder holds the same names, so a delete still working at `path` would remove them there.
  */
-function removeUnderOwnName(path: string): void {
+function removeUnderOwnName(path: string, shouldDelete?: (ownPath: string) => boolean): boolean {
   const ownPath = `${path}.orca-discarded-${randomUUID()}`
   try {
     renameFileWithWindowsRetry(path, ownPath)
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
-      return
+      return true
     }
     throw error
   }
-  removeTreeKeepingLinkTargetsSync(ownPath)
+  let restored = false
+  if (shouldDelete && !shouldDelete(ownPath)) {
+    try {
+      copyFileExclusively(ownPath, path)
+    } catch (restoreError) {
+      console.warn('[codex-home] Preserved modified Codex override copy:', ownPath, restoreError)
+      return false
+    }
+    restored = true
+  }
+  try {
+    removeTreeKeepingLinkTargetsSync(ownPath)
+  } catch (cleanupError) {
+    if (!restored) {
+      throw cleanupError
+    }
+    console.warn(
+      '[codex-home] Failed to remove restored Codex override copy:',
+      ownPath,
+      cleanupError
+    )
+  }
+  return !restored
 }
 
 /** Returns false when the copy stays: it matches `replacementPath` or cannot be read. */
@@ -356,10 +409,12 @@ function discardResourceCopy(
   replacementPath: string | null
 ): boolean {
   const entryName = basename(targetPath)
+  const readBytes = (path: string): Buffer => readFileSync(path)
+  let verifyMovedOverride: ((ownPath: string) => boolean) | undefined
   if (ownedCopy && isCodexGlobalInstructionsEntry(entryName)) {
     const contents = observe(() => {
       const paths = replacementPath ? [targetPath, replacementPath] : [targetPath]
-      const [copy, replacement] = paths.map((path) => readFileSync(path))
+      const [copy, replacement] = paths.map(readBytes)
       return { copy, replacement }
     })
     if (contents.kind !== 'present' || !contents.value.copy) {
@@ -380,14 +435,14 @@ function discardResourceCopy(
       console.warn('[codex-home] Backed up edited Codex instructions:', backupPath)
       return true
     }
+    if (entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY) {
+      verifyMovedOverride = (ownPath) => {
+        const moved = observe(() => readBytes(ownPath))
+        return moved.kind === 'present' && !mayHoldUserEdits(ownedCopy, moved.value)
+      }
+    }
   }
-  removeUnderOwnName(targetPath)
-  return true
-}
-
-function targetPointsTo(targetPath: string, sourcePath: string): boolean {
-  const link = observe(() => readlinkSync(targetPath))
-  return link.kind === 'present' && linkTargetsMatch(link.value, sourcePath)
+  return removeUnderOwnName(targetPath, verifyMovedOverride)
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {
