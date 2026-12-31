@@ -207,7 +207,11 @@ export function qoderCnInstallDirectories(
 export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'qoder-cn',
   command: 'qoderclicn',
-  args: () => ['--acp'],
+  // Qoder CLI persists an ACP `session/set_model` write into the user-global settings.json
+  // (`model.name`), so a bot's pick leaks into every other qoder chat. Carrying the saved model
+  // on the launch line applies it for this run without that write.
+  args: ({ model }) => ['--acp', ...(model ? ['--model', model] : [])],
+  launchesWithModel: true,
   env: {},
   dialect: QODER_CN_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('qoder-cn')?.loginCommand ?? [],
