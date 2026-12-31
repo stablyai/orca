@@ -1,4 +1,5 @@
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { readCursorAgentTypedDraft } from '#shared/terminal/input/cursor-agent-composer-draft'
 import { isTerminalComposerInShellMode } from '#shared/terminal/input/terminal-composer-draft'
 import {
   agentComposerHoldsTextAtCursor,
@@ -67,7 +68,11 @@ export function evaluatePtyDeliveryHold(args: {
   const draft =
     agentComposerHoldsUnsentText(cursor, args.agent) ||
     args.providerHasDraft === true ||
-    args.reportedDraft === true
+    args.reportedDraft === true ||
+    // Only here, so the cap bounds a misread of Cursor's box.
+    (args.agent === 'cursor' &&
+      facts.readLastTypedInputAt(ptyId) !== null &&
+      Boolean(readCursorAgentTypedDraft(cursor)))
   const typedAt = facts.readLastDrivingInputAt(ptyId)
   const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)
   // A held mailbox notice is a draft Orca typed: no later notice is typed over it.
