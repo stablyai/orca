@@ -154,9 +154,9 @@ export type UISlicePreferences = {
   setWorkspaceBoardOpacity: (opacity: number) => void
   workspaceBoardColumnWidth: number
   setWorkspaceBoardColumnWidth: (width: number) => void
-  /** Dragged height of the sidebar Bots section; null keeps the default 40% cap. */
+  /** Dragged size of the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
-  /** The Bots height was dragged to with the Projects list in view, so it may leave that list no room. */
+  /** The Bots height is the section's real height; false means it is only a maximum. */
   sidebarBotsHeightIsExact: boolean
   sidebarThreadsHeight: number | null
   /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
