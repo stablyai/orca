@@ -167,8 +167,6 @@ export function structuredAgentSessionRideAlong(
       catchUp = prepared
     },
     outgoing: (sent, handoff) => {
-      // A plan may only vouch for what the launch gave, with nothing to say.
-      const text = plan?.text || null
       const source =
         body.origin === 'automation-run'
           ? '[Orca sent this automation run. No person sent a new message.]'
@@ -183,7 +181,10 @@ export function structuredAgentSessionRideAlong(
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
-      const compose = (words: AgentJournalMessageItem): AgentJournalMessageItem => {
+      const compose = (
+        words: AgentJournalMessageItem,
+        text = plan?.text
+      ): AgentJournalMessageItem => {
         if (!carried && text) {
           // One context block ahead of the words: merging them would glue it on with a single `\n`.
           return {
@@ -196,10 +197,25 @@ export function structuredAgentSessionRideAlong(
           ahead
         )
       }
+      // A plan may only vouch for what the launch gave, with nothing to say.
+      const message = compose(sent)
       const line = ctx.record?.()?.provider === 'codex' ? workerMailLine(ctx.sessionId, sent) : null
+      const standing = plan?.standing
+      if (!line && !standing) {
+        // Unchanged, it must stay the same object: `dispatchedBody` keeps its quoted spans by that.
+        return message
+      }
       return {
-        ...compose(sent),
-        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {})
+        ...message,
+        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {}),
+        ...(standing
+          ? {
+              standing: {
+                text: standing.text,
+                blocks: compose(line?.words ?? sent, standing.rest).blocks
+              }
+            }
+          : {})
       }
     },
     uncertain: async () => {
