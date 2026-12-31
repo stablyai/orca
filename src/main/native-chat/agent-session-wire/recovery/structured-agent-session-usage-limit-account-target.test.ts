@@ -1,3 +1,5 @@
+import { ACCOUNT_SELECTION_METHODS } from '../../../runtime/rpc/methods/accounts/manual-switch-methods'
+import type { RpcContext } from '../../../runtime/rpc/core'
 import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
 import {
   applyAccountMove,
@@ -11,8 +13,7 @@ import {
 } from '../../../runtime/agent-session/installation/manual-switch-offer'
 import {
   HostAccountMutationQueue,
-  selectionCommits,
-  desktopSelection
+  selectionCommits
 } from '../../../providers/accounts/host-account-mutation-queue'
 import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import * as support from '../providers/structured-agent-session-provider-support'
@@ -441,14 +442,31 @@ it.each(['desktop', 'paired:web', 'mobile', 'stale', 'changed', 'full', 'twice']
         }
       })
       const owner = mode === 'mobile' || mode === 'paired:web' ? mode : 'desktop'
-      const press = async (turnItemId: string) => {
+      const method = ACCOUNT_SELECTION_METHODS.find((m) => m.name === 'accounts.selectClaude')!
+      const selectClaude = async () => {
         const reply = {}
         selectionCommits.get(store)!(queue, 'b', false, reply)
-        return desktopSelection(Promise.resolve(reply), 'b', owner, {
-          sessionId: 'first',
-          turnItemId
-        })
+        return reply
       }
+      Object.assign(pick.runtime.parts.host.accounts, { selectClaude })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: transport identity and the account selector are the handler's only dependencies.
+      const ctx = {
+        runtime: pick.runtime,
+        caller:
+          owner === 'desktop' ? { kind: 'desktop' } : { kind: 'paired-device', deviceId: 'web' },
+        clientKind: owner === 'mobile' ? 'mobile' : 'runtime',
+        callerScope:
+          owner === 'paired:web' ? { kind: 'runtime-paired', browser: true, grants: [] } : undefined
+      } as unknown as RpcContext
+      const press = async (turnItemId: string) =>
+        method.handler(
+          method.params.parse({
+            accountId: 'b',
+            limitedChat: { sessionId: 'first', turnItemId },
+            ...(owner === 'mobile' ? {} : { asksToMove: true, runningSessions: 'ask' })
+          }),
+          ctx
+        )
       const result = await press(mode === 'stale' ? 'old' : raw.turnItemId)
       await listed.promise
       if (mode === 'changed' || mode === 'stale') {
