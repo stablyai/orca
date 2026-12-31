@@ -98,7 +98,7 @@ export class RuntimeProjectsPart implements RuntimeProjects {
     return this.worktreeLineage.resolveCreate(
       input,
       childRepo ? getRepoExecutionHostId(childRepo) : undefined,
-      childRepo && this.deps.host.store?.getSettings?.().workspaceLineagePolicy === 'same-project'
+      childRepo
         ? confirmedRepoLineageProject(
             {
               projects: this.deps.host.store?.getProjects?.() ?? [],

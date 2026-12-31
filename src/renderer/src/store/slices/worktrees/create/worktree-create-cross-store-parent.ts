@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
-import { buildCrossStoreParentRef } from '../metadata/cross-store-parent-ref'
+import { buildCrossStoreParentRef, CrossStorePolicyError } from '../metadata/cross-store-parent-ref'
 import type { WorktreeCreateParentPick } from './worktree-create-parent-pick'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -30,7 +30,7 @@ export async function resolveCreateCrossStoreParent(
     pick: WorktreeCreateParentPick
     requestedParentWorktreeId: string | undefined
     note: string | undefined
-    warnParentDropped: () => void
+    warnParentDropped: (reason?: string) => void
   }
 ): Promise<Partial<InferredNoteParent>> {
   const { pick } = create
@@ -47,7 +47,7 @@ export async function resolveCreateCrossStoreParent(
       if (!pick.crossStoreParentIsActiveFolder) {
         throw error
       }
-      create.warnParentDropped()
+      create.warnParentDropped(error instanceof CrossStorePolicyError ? error.message : undefined)
       return {}
     }
   }

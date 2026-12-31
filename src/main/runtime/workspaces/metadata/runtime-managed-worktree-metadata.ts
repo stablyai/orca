@@ -116,18 +116,15 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     currentParentWorkspaceKey
   )
   const assertParentUnchanged = move.beforeWrite
-  if (move.restoreIfRequested()) {
-    args.ports.invalidateResolved()
-    args.ports.notifyChanged(worktree.repoId)
-    return args.ports.showWorktree(`id:${worktree.id}`)
-  }
-  if (lineage?.noParent === true) {
+  const restored = move.restoreIfRequested()
+  const placement = restored ? undefined : lineage
+  if (placement?.noParent === true) {
     assertParentUnchanged()
     args.store.removeWorktreeLineage(target)
-  } else if (lineage?.crossStoreParent) {
+  } else if (placement?.crossStoreParent) {
     // Trusted like any paired mutation, unverified here: a forged ref only nests falsely and readers drop cycles.
     await assertParentInAnotherStore(
-      lineage.crossStoreParent,
+      placement.crossStoreParent,
       async () => await args.ports.readStoreInstallationId?.()
     )
     if (!worktree.instanceId) {
@@ -141,10 +138,10 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       {
         childWorkspaceKey: worktreeWorkspaceKey(worktree.id),
         childInstanceId: worktree.instanceId,
-        parent: lineage.crossStoreParent,
+        parent: placement.crossStoreParent,
         origin: 'manual',
         capture: {
-          source: lineage.crossStoreParentIsBotHome ? 'bot-hand-over' : 'manual-action',
+          source: placement.crossStoreParentIsBotHome ? 'bot-hand-over' : 'manual-action',
           confidence: 'explicit'
         },
         createdAt: Date.now()
@@ -157,16 +154,16 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
         'A same-id workspace on another host owns this lineage.'
       )
     }
-  } else if (lineage?.parentWorktree) {
+  } else if (placement?.parentWorktree) {
     const parent = await args.ports
-      .resolveParent(lineage.parentWorktree, {
-        matchFolders: lineage.matchFolderWorkspaces === true
+      .resolveParent(placement.parentWorktree, {
+        matchFolders: placement.matchFolderWorkspaces === true
       })
       .catch((error: unknown) => {
         throw explicitParentError(error)
       })
     const installationId =
-      parent.type === 'folder' && lineage.takeBotOwnership
+      parent.type === 'folder' && placement.takeBotOwnership
         ? await args.ports.readStoreInstallationId?.()
         : undefined
     assertParentUnchanged()
@@ -185,12 +182,11 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       )
     }
   }
-  move.afterWrite()
   const metadataUpdates = stripOrcaProvenanceMetaUpdates(persisted)
   const botOwner = handedOverBotOwner
     ? pairedBotOwner(args.store, target, handedOverBotOwner, lineage)
     : homeOwner
-  if (botOwner || lineage?.noParent === true) {
+  if (!restored && (botOwner || lineage?.noParent === true)) {
     metadataUpdates.botOwner = botOwner
   }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
@@ -201,6 +197,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     ? withoutNameOnceChosen(args.store, target, worktree.branch, metadataUpdates)
     : metadataUpdates
   args.store.setWorktreeMeta(target, written)
+  move.afterWrite()
   // Push explicitly for CLI mutations outside renderer optimistic updates.
   args.ports.invalidateResolved()
   args.ports.notifyChanged(worktree.repoId)

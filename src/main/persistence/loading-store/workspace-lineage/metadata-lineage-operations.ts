@@ -217,9 +217,10 @@ export class MetadataLineageOperations {
   private readonly handovers = new records.WorkspaceHandovers()
 
   captureHandover(target: HostWorktreeTarget, instance: string, id: string) {
-    return this.handovers.capture(this.runtime, target, instance, id, () =>
+    return this.handovers.capture(this.runtime, target, instance, id, (botOwner) => {
+      this.setWorktreeMeta(target, { botOwner })
       this.saveDomains(saved.WORKSPACE_LINEAGE_DOMAINS)
-    )
+    })
   }
 
   restoreHandover(target: HostWorktreeTarget, id: string): boolean {

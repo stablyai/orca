@@ -1,3 +1,5 @@
+import { translate } from '@/i18n/i18n'
+import { localizeProjectLineageMessage } from '#shared/workspace-lineage-policy'
 import type { WorktreeLineageWarning } from '#shared/worktree/lineage-types'
 import { toast } from 'sonner'
 import type { CreateWorktreeResult } from '#shared/worktree/create-types'
@@ -18,6 +20,6 @@ export function showWorktreeCreateWarningToast(
 
 export function showLineageWarnings(warnings: readonly WorktreeLineageWarning[]): void {
   for (const diagnostic of warnings) {
-    toast.warning(diagnostic.message)
+    toast.warning(localizeProjectLineageMessage(diagnostic.message, translate))
   }
 }

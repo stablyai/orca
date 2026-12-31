@@ -1,3 +1,5 @@
+import { isCrossStoreWorkspaceLineage } from '#shared/worktree/lineage/cross-store-lineage-records'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { peekWorktreeMetaForHost } from '../worktree-metadata/worktree-identity-metadata'
 import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
@@ -121,14 +123,17 @@ export class WorkspaceHandovers {
     target: HostWorktreeTarget,
     instance: string,
     id: string,
-    save: () => void
+    save: (owner: WorkspaceBotOwner | undefined) => void
   ) {
     const { state } = runtime
     const key = worktreeWorkspaceKey(target.id)
+    const owner = () => peekWorktreeMetaForHost(runtime, target.id, target.hostId)?.botOwner
+    const previousOwner = owner()
     const original = state.worktreeLineageById[target.id]
     const folder = state.workspaceLineageByChildKey[key]
     const remote = state.crossStoreLineageByChildKey?.[key]
     return () => {
+      const temporaryOwner = owner()
       const current = state.workspaceLineageByChildKey[key]
       const cross = state.crossStoreLineageByChildKey?.[key]
       const local = state.worktreeLineageById[target.id]
@@ -146,6 +151,7 @@ export class WorkspaceHandovers {
         restore: () => {
           if (
             runtime.state !== state ||
+            owner() !== temporaryOwner ||
             peekWorktreeMetaForHost(runtime, target.id, target.hostId)?.instanceId !== instance ||
             state.worktreeLineageById[target.id] !== local ||
             state.workspaceLineageByChildKey[key] !== current ||
@@ -178,7 +184,7 @@ export class WorkspaceHandovers {
             state.crossStoreLineageByChildKey ??= {}
             state.crossStoreLineageByChildKey[key] = remote
           }
-          save()
+          save(previousOwner)
           return true
         }
       })
@@ -206,6 +212,10 @@ export function savedLineageReader(
   options?: { skipMalformed: boolean }
 ) {
   return {
+    getCrossStoreWorkspaceLineage: (key: WorkspaceKey) => {
+      const row = state.crossStoreLineageByChildKey?.[key]
+      return isCrossStoreWorkspaceLineage(row) && row.childWorkspaceKey === key ? row : undefined
+    },
     getWorktreeLineage: (id: string) => state.worktreeLineageById[id],
     getWorkspaceLineage: (key: WorkspaceKey): WorkspaceLineage | undefined =>
       state.workspaceLineageByChildKey[key],

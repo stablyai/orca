@@ -84,6 +84,16 @@ export class WorkspaceSelectorLookup {
     )
   }
 
+  private refreshMissedCheckout(selector: string, requiredHostId?: ExecutionHostId) {
+    return outdateRowsMissingCheckout({
+      selector,
+      requiredHostId,
+      repos: this.store?.getRepos() ?? [],
+      peek: (repo) => this.scans.peekObservation(repo),
+      onOutdated: () => this.cache.invalidateResolved()
+    })
+  }
+
   private async findGitWorktree(
     selector: string,
     requiredHostId?: ExecutionHostId,
@@ -95,13 +105,7 @@ export class WorkspaceSelectorLookup {
       if (!isWorkspaceSelectorNotFound(error)) {
         throw error
       }
-      const worktreeId = await outdateRowsMissingCheckout({
-        selector,
-        requiredHostId,
-        repos: this.store?.getRepos() ?? [],
-        peek: (repo) => this.scans.peekObservation(repo),
-        onOutdated: () => this.cache.invalidateResolved()
-      })
+      const worktreeId = await this.refreshMissedCheckout(selector, requiredHostId)
       // Read only the owning repo, without `reads`, whose rows predate the refresh.
       const found =
         worktreeId && (await this.catalog.resolveScopedId(worktreeId, LOCAL_EXECUTION_HOST_ID))
@@ -299,6 +303,24 @@ export class WorkspaceSelectorLookup {
       undefined,
       requiredHostId
     )
+    if (
+      options.readOnlyAdmission &&
+      !folders.length &&
+      !worktrees.length &&
+      selector.startsWith('path:') &&
+      (await this.refreshMissedCheckout(selector, requiredHostId))
+    ) {
+      const refreshed = await this.catalog.compute(undefined, true)
+      return {
+        kind: 'worktree',
+        worktree: this.matchWorktree(
+          selector,
+          refreshed.worktrees.filter((row) => onHost(row.hostId)),
+          undefined,
+          requiredHostId
+        )
+      }
+    }
     if (!folders.length) {
       return { kind: 'worktree', worktree: selectSingleWorktreeCandidate(worktrees) }
     }

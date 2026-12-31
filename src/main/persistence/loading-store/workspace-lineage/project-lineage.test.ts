@@ -184,17 +184,24 @@ describe('project-scoped persisted lineage', () => {
       store.setWorktreeLineage(hostWorktreeTarget({ id: two, hostId: 'local' }), original)
       store.updateSettings({ workspaceLineagePolicy: 'same-project' })
       expect(store.getWorktreeLineage(two)).toBeUndefined()
+      const target = hostWorktreeTarget({ id: two, hostId: 'local' })
+      const prior = { installationId: 'old', botId: 'old', how: 'created' as const }
+      store.setWorktreeMeta(target, { botOwner: prior })
       const handoverId = 'temporary-move'
       const move = { parentWorktree: `id:${three}`, handoverId }
       await runtime.parts.workspaces.updateManagedWorktreeMeta(
         `id:${two}`,
-        { lineage: move },
+        {
+          lineage: move,
+          handedOverBotOwner: { installationId: 'new', botId: 'new', how: 'handed-over' }
+        },
         undefined
       )
       const rollback = () =>
         runtime.parts.workspaces.updateManagedWorktreeMeta(
           `id:${two}`,
           {
+            comment: 'restored',
             lineage: { noParent: true, ifParentWorkspace: worktreeWorkspaceKey(three), handoverId }
           },
           undefined
@@ -214,7 +221,9 @@ describe('project-scoped persisted lineage', () => {
       if (change !== 'unchanged') {
         await expect(rollback()).rejects.toThrow('lineage_parent_changed')
       } else {
+        expect(store.getWorktreeMeta(two)?.botOwner?.botId).toBe('new')
         await rollback()
+        expect(store.getWorktreeMeta(two)).toMatchObject({ botOwner: prior, comment: 'restored' })
         expect(store.getWorktreeLineage(two)).toBeUndefined()
       }
       store.updateSettings({ workspaceLineagePolicy: 'any-project' })
@@ -366,6 +375,36 @@ describe('project-scoped persisted lineage', () => {
       expect(worktree.comment).toContain(parentWorkspace)
     }
   )
+
+  it('keeps a same-project parent when policy tightens during resolution', async () => {
+    const { store, runtime, three } = catalogFixture()
+    store.updateSettings({ workspaceLineagePolicy: 'any-project' })
+    const pending = runtime.parts.projects.resolveLineageForWorktreeCreate(
+      { parentWorktree: `id:${three}` },
+      store.getRepo('repo-a')!
+    )
+    store.updateSettings({ workspaceLineagePolicy: 'same-project' })
+    await expect(pending).resolves.toMatchObject({ kind: 'lineage' })
+  })
+
+  it('admits a new external checkout by path without migrating metadata', async () => {
+    const { store, runtime, snapshot } = catalogFixture('git')
+    const path = store.getRepo('repo-a')!.path
+    const external = join(testState.dir, 'external')
+    const author = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+    execFileSync('git', [...author, 'commit', '--allow-empty', '-qm', 'initial'], { cwd: path })
+    const selectors = runtime.parts.catalog.workspaceSelectors
+    await selectors.resolveWorkspace(`path:${path}`)
+    execFileSync('git', ['-C', path, 'worktree', 'add', '-q', '-b', 'external', external])
+    const before = await snapshot()
+    await expect(
+      selectors.resolveWorkspace(`path:${external}`, { readOnlyAdmission: true })
+    ).resolves.toMatchObject({
+      kind: 'worktree',
+      worktree: { path: external }
+    })
+    expect(await snapshot()).toEqual(before)
+  })
 
   it('still resolves a cached checkout when a new fleet scan is unavailable', async () => {
     const { runtime, three } = catalogFixture()

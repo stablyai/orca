@@ -89,7 +89,7 @@ it('rejects an invalid renderer policy without freezing later durable saves', as
   const store = createStore()
   const invalid = JSON.parse('{"workspaceLineagePolicy":"unsupported"}')
   await expect(handleSettingsSet(store, undefined, event, invalid)).rejects.toThrow(
-    'Invalid workspace lineage policy'
+    /^(Invalid workspace lineage policy[.]|Invalid settings update: workspaceLineagePolicy)$/
   )
   await handleSettingsSet(store, undefined, event, { workspaceLineagePolicy: 'same-project' })
   expect(store.getSettings().workspaceLineagePolicy).toBe('same-project')

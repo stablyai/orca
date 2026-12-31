@@ -13,7 +13,9 @@ import {
   type LineageProjectCatalog,
   confirmedWorktreeLineageProject,
   getWorkspaceLineagePolicy,
-  PROJECT_LINEAGE_CONFLICT_MESSAGE
+  PROJECT_LINEAGE_CONFLICT_MESSAGE,
+  PROJECT_ROOT_CREATED,
+  PROJECT_ROOT_KEPT
 } from '#shared/workspace-lineage-policy'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
@@ -76,7 +78,7 @@ export function admitProject(
         warnings: [
           {
             code: 'LINEAGE_PARENT_CONTEXT_CONFLICT',
-            message: `Workspace created as a root. ${PROJECT_LINEAGE_CONFLICT_MESSAGE}`,
+            message: PROJECT_ROOT_CREATED,
             details: {
               ...input?.orchestrationContext,
               createdByTerminalHandle: input?.callerTerminalHandle,
@@ -266,7 +268,7 @@ export function projectConflictAfterCheckout(
       code: 'LINEAGE_PARENT_CONTEXT_CONFLICT',
       message: explicit
         ? 'The requested parent became unavailable during checkout. The workspace already exists as a root. Reparent it instead of creating it again.'
-        : `Workspace kept as a root. ${PROJECT_LINEAGE_CONFLICT_MESSAGE}`,
+        : PROJECT_ROOT_KEPT,
       details: {
         parentWorkspaceKey: resolution.parent.workspaceKey,
         explicitParent: explicit,

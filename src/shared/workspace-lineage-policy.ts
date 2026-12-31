@@ -107,6 +107,30 @@ export class WorkspaceLineagePolicyError extends Error {
 export const PROJECT_LINEAGE_CONFLICT_MESSAGE =
   'Parent and child must have the same confirmed project identity. Choose a parent in this project, or use --no-parent.'
 
+export const PROJECT_ROOT_CREATED = `Workspace created as a root. ${PROJECT_LINEAGE_CONFLICT_MESSAGE}`
+export const PROJECT_ROOT_KEPT = `Workspace kept as a root. ${PROJECT_LINEAGE_CONFLICT_MESSAGE}`
+
+export function localizeProjectLineageMessage(
+  message: string,
+  t: (key: string, fallback: string) => string
+): string {
+  switch (message) {
+    case PROJECT_LINEAGE_CONFLICT_MESSAGE:
+      return t(
+        'worktree.projectParentConflict',
+        'Parent and child must have the same confirmed project identity. Choose a parent in this project, or use --no-parent.'
+      )
+    case PROJECT_ROOT_CREATED:
+    case PROJECT_ROOT_KEPT:
+      return t(
+        'worktree.projectRootWarning',
+        'The workspace is at the root because Orca could not confirm that both workspaces belong to the same project.'
+      )
+    default:
+      return message
+  }
+}
+
 type LineageState = Pick<
   PersistedState,
   | 'folderWorkspaces'

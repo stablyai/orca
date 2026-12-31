@@ -70,6 +70,8 @@ export function isHandedOverWorkspace(
 ): boolean {
   const store = source.parts?.metadata?.savedLineageReader?.() ?? source
   if (
+    store.getCrossStoreWorkspaceLineage?.(worktreeWorkspaceKey(summary.worktreeId))?.capture
+      .source === 'bot-hand-over' ||
     store.getWorktreeLineage?.(summary.worktreeId)?.capture?.source === 'bot-hand-over' ||
     meta?.botOwner?.how === 'handed-over' ||
     summary.crossStoreParent?.capture.source === 'bot-hand-over'
@@ -96,8 +98,10 @@ export function hasManualNonBotParent(
   let currentId: string | null = summary.worktreeId
   for (let depth = 0; currentId !== null && !seen.has(currentId) && depth < 32; depth++) {
     seen.add(currentId)
+    const remote = store.getCrossStoreWorkspaceLineage?.(worktreeWorkspaceKey(currentId))
     const parentEdge: WorktreeLineage | undefined = parentEdges[currentId]
     if (
+      (remote && !remote.parent.botOwned) ||
       wsEdges[worktreeWorkspaceKey(currentId)]?.origin === 'manual' ||
       parentEdge?.origin === 'manual'
     ) {

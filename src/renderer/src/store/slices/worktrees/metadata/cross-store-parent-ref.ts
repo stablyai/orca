@@ -22,6 +22,8 @@ import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-wor
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import { readBotWorkspacePlace } from '@/attention/bot-spawned-agent'
 
+export class CrossStorePolicyError extends Error {}
+
 /** Whether a parent lives in another Orca store than the child, so the link needs a cross-store ref. */
 export function isCrossStoreParent(child: Worktree, parent: Worktree): boolean {
   const childStore = lineageStoreKeyOfRow(child)
@@ -60,7 +62,7 @@ export async function buildCrossStoreParentRef(
 }> {
   const childStatus = await callRuntimeRpc(childTarget, 'status.get')
   if (childStatus.workspaceLineagePolicy === 'same-project') {
-    throw new Error(
+    throw new CrossStorePolicyError(
       translate(
         'worktree.sameProjectRequired',
         'The workspace host requires a parent with a confirmed project in the same store.'

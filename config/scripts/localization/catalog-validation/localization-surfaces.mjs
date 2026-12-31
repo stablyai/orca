@@ -63,6 +63,7 @@ export const LOCALIZATION_SURFACES = {
     sourceRoots: [
       path.join('src', 'renderer', 'src'),
       path.join('src', 'main'),
+      path.join('src', 'shared', 'workspace-lineage-policy.ts'),
       // Shared copy the desktop draws (the phone draws it too).
       path.join('src', 'shared', 'bots', 'items', 'bot-item-note-lines.ts'),
       path.join('src', 'shared', 'bots', 'look-around', 'bot-first-look-words.ts'),

@@ -114,12 +114,12 @@ export function createCreateWorktree(
         options?.submittedActiveWorkspace
       )
       let warnedParentDropped = false
-      const warnParentDroppedOnce = (): void => {
+      const warnParentDroppedOnce = (reason?: string): void => {
         if (warnedParentDropped) {
           return
         }
         warnedParentDropped = true
-        notifyWorktreeParentDropped(get(), parent)
+        notifyWorktreeParentDropped(get(), parent, reason)
       }
       if (parent.staleBeforeCreate) {
         warnParentDroppedOnce()
