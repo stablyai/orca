@@ -3,6 +3,7 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
+import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
@@ -112,7 +113,9 @@ type Commit = 'forgotten' | 'reopened' | 'refused' | 'worker'
 function commitChatDeletion(
   host: ChatHost,
   chatId: string,
-  records: readonly AgentSessionRecord[]
+  records: readonly AgentSessionRecord[],
+  /** Its whole bot goes, so an orchestration waiting on it hears that instead. */
+  evenOwingWork = false
 ): Promise<Commit> {
   const sessionIds = records.map((record) => record.sessionId)
   return inLanes(host, sessionIds, async (): Promise<Commit> => {
@@ -121,7 +124,7 @@ function commitChatDeletion(
     }
     // Read again in the lanes: a send since the first read may have added a provider conversation.
     const current = sessionIds.flatMap((id) => host.deps.store.getRecord(id) ?? [])
-    if (ownsOpenDispatch(host, current)) {
+    if (!evenOwingWork && ownsOpenDispatch(host, current)) {
       return 'worker'
     }
     const forgotten = await host.deps.store
@@ -222,14 +225,142 @@ async function forgetDeletedHome(
     .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted Home', error))
 }
 
+/** Clears what phones and paired computers still wait on from it. */
+function settleDeletedChat(
+  runtime: OrcaRuntimeService,
+  records: readonly AgentSessionRecord[]
+): void {
+  for (const record of records) {
+    runtime.parts.events.mobileNotifications.reconcileStructuredQuestionAttention(
+      record.location,
+      record.sessionId,
+      null
+    )
+  }
+  // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
+  withdrawClientAsksOf(
+    sharedDatabaseLookup(runtime),
+    records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
+  )
+}
+
+/** Share one lookup only within synchronous cleanup. Handover can change Run bindings. */
+function sharedDatabaseLookup(runtime: OrcaRuntimeService) {
+  let db: OrchestrationDb | null | undefined
+  return {
+    getExistingOrchestrationDb: () => {
+      if (db === undefined) {
+        db = runtime.parts.orchestration.getExistingOrchestrationDb()
+      }
+      return db
+    }
+  }
+}
+
+function retireDeletedChat(
+  runtime: OrcaRuntimeService,
+  host: ChatHost,
+  records: readonly AgentSessionRecord[]
+): void {
+  const cleanup = sharedDatabaseLookup(runtime)
+  for (const record of records) {
+    // It never reads for its Runs again: their open worker asks are told now.
+    // After a bot handover no Run is bound here, so this only covers an early return.
+    retireChatRuns(cleanup, record.sessionId)
+    // An agent the terminal host still keeps for it (or its kept output) goes with it.
+    dropListedProviderRelay(record.sessionId)
+    dropMcpAppModelContext(record.sessionId)
+  }
+  // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
+  void (async () => {
+    for (const record of records) {
+      await forgetHostChatFiles(host, record).catch(() => {})
+    }
+  })()
+}
+
+async function stopAndForget(
+  runtime: OrcaRuntimeService,
+  host: ChatHost,
+  chat: { root: string; records: AgentSessionRecord[] },
+  evenOwingWork = false
+): Promise<Commit> {
+  let committed: Commit = 'reopened'
+  for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
+    if (!(await stopChat(runtime, host, chat.records))) {
+      return 'refused'
+    }
+    committed = await commitChatDeletion(host, chat.root, chat.records, evenOwingWork)
+  }
+  return committed
+}
+
+async function writableChatHost(runtime: OrcaRuntimeService): Promise<ChatHost | null> {
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+  const host = getStructuredAgentSessionHost()
+  return host && !host.deps.store.readOnly ? host : null
+}
+
+/** The chats `sessionIds` belong to, each once. */
+function chatsOf(host: ChatHost, sessionIds: readonly string[]) {
+  const chats = sessionIds.flatMap((id) => chatLineage(host, id) ?? [])
+  return [...new Map(chats.map((chat) => [chat.root, chat])).values()]
+}
+
+/** Before a bot goes with every chat: ends their turns, and answers the agents' conversations only
+ *  these chats hold, which nothing can name once they are deleted. */
+export async function stopBotChats(
+  runtime: OrcaRuntimeService,
+  sessionIds: readonly string[]
+): Promise<DeletedChatConversation[]> {
+  const host = await writableChatHost(runtime)
+  const chats = host ? chatsOf(host, sessionIds) : []
+  for (const chat of chats) {
+    if (!(await stopChat(runtime, host!, chat.records))) {
+      throw new InvalidArgumentError("Couldn't stop one of this bot's chats. Try again.")
+    }
+  }
+  return host ? conversationsHeldByChats(host, chats) : []
+}
+
+const conversationsHeldByChats = (host: ChatHost, chats: ReturnType<typeof chatsOf>) =>
+  conversationsHeldOnlyBy(
+    host.deps.store,
+    chats.flatMap(({ records }) => records.map(({ sessionId }) => sessionId))
+  )
+
+/** The agents whose own files hold a conversation of these chats. */
+export async function agentsOfChats(
+  runtime: OrcaRuntimeService,
+  sessionIds: readonly string[]
+): Promise<string[]> {
+  const host = await writableChatHost(runtime)
+  const held = host ? conversationsHeldByChats(host, chatsOf(host, sessionIds)) : []
+  return [...new Set(held.map(({ provider }) => provider))]
+}
+
+/** Deletes a deleted bot's chats, its Home and room chats included: nothing is handed on. */
+export async function deleteBotChats(
+  runtime: OrcaRuntimeService,
+  sessionIds: readonly string[]
+): Promise<void> {
+  const host = await writableChatHost(runtime)
+  for (const chat of host ? chatsOf(host, sessionIds) : []) {
+    if ((await stopAndForget(runtime, host!, chat, true)) !== 'forgotten') {
+      throw new InvalidArgumentError("Couldn't delete one of this bot's chats. Try again.")
+    }
+    settleDeletedChat(runtime, chat.records)
+    retireDeletedChat(runtime, host!, chat.records)
+  }
+}
+
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
 export async function deleteOrcaChat(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Promise<OrcaChatDeleteResult> {
-  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
-  const host = getStructuredAgentSessionHost()
-  if (!host || host.deps.store.readOnly) {
+  const host = await writableChatHost(runtime)
+  if (!host) {
     return { outcome: 'refused', reason: 'unavailable' }
   }
   const chat = chatLineage(host, sessionId)
@@ -251,38 +382,11 @@ export async function deleteOrcaChat(
   if (ownsOpenDispatch(host, chat.records)) {
     return { outcome: 'refused', reason: 'workers' }
   }
-  let committed: Commit = 'reopened'
-  for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
-    if (!(await stopChat(runtime, host, chat.records))) {
-      return { outcome: 'refused', reason: 'unavailable' }
-    }
-    committed = await commitChatDeletion(host, chat.root, chat.records)
-  }
+  const committed = await stopAndForget(runtime, host, chat)
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
   }
-  for (const record of chat.records) {
-    runtime.parts.events.mobileNotifications.reconcileStructuredQuestionAttention(
-      record.location,
-      record.sessionId,
-      null
-    )
-  }
-  // Share one lookup only within synchronous cleanup. Handover can change Run bindings.
-  let db: OrchestrationDb | null | undefined
-  const cleanup = {
-    getExistingOrchestrationDb: () => {
-      if (db === undefined) {
-        db = runtime.parts.orchestration.getExistingOrchestrationDb()
-      }
-      return db
-    }
-  }
-  // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
-  withdrawClientAsksOf(
-    cleanup,
-    chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
-  )
+  settleDeletedChat(runtime, chat.records)
   if (bot) {
     await forgetDeletedHome(runtime, bot, chat.records)
     const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id) ?? bot
@@ -292,22 +396,8 @@ export async function deleteOrcaChat(
       chatTitle,
       reason: 'deleted'
     })
-    db = undefined
   }
-  for (const record of chat.records) {
-    // It never reads for its Runs again: their open worker asks are told now.
-    // After a bot handover no Run is bound here, so this only covers an early return.
-    retireChatRuns(cleanup, record.sessionId)
-    // An agent the terminal host still keeps for it (or its kept output) goes with it.
-    dropListedProviderRelay(record.sessionId)
-    dropMcpAppModelContext(record.sessionId)
-  }
-  // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
-  void (async () => {
-    for (const record of chat.records) {
-      await forgetHostChatFiles(host, record).catch(() => {})
-    }
-  })()
+  retireDeletedChat(runtime, host, chat.records)
   if (bot) {
     for (const record of chat.records) {
       // Mail it never read goes unanswered, and its senders hear so.

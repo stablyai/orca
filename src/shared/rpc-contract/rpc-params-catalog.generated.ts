@@ -298,6 +298,7 @@ import {
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
+  BotDeletePlanRead,
   BotSkillProjectsScan,
   BotUpdate,
   WorktreeReleaseBotHome
@@ -1619,6 +1620,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.deletePlan': BotDeletePlanRead,
   'bots.discord.disconnect': BotDiscordGuild,
   'bots.discord.guilds': null,
   'bots.discord.install': null,

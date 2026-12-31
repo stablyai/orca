@@ -12,7 +12,7 @@ import {
   BotToolsList,
   BotToolProblems
 } from '#shared/rpc-contract/bots-tools-params'
-import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
+import { botHomeFolder, botsRootFolder } from '../../../../../bots/workspaces/bot-home'
 import { resolveBotMcpWorkspaceKey } from '../../../../../bots/workspaces/bot-project-session-context'
 import { forgetBotToolCredentialsAsync } from '../../../../../bots/tools/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../../../bots/tool-oauth/bot-tool-oauth-revoke'
@@ -131,13 +131,18 @@ export async function scrubBotToolSecrets(rt: OrcaRuntimeService, bot: Bot, agen
   }
 }
 
-/** Signs a bot's tools out before the bot is deleted; a CLI that can't run doesn't stop the delete. */
-export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+/** Signs a bot's tools out before the bot is deleted; a CLI that can't run doesn't stop the delete.
+ *  `servers`: read before its folder went, which the CLI then can't run in. */
+export async function forgetDeletedBotTools(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  servers?: readonly BotToolServer[]
+): Promise<void> {
   const warn = (message: string) => (error: unknown) => console.warn(message, error)
   forgetBotToolSignIns(bot.id)
   forgetBotToolsEpoch(botHomeFolder(bot))
   await botToolsHome(runtime, bot)
-    .then(forgetBotTools)
+    .then((home) => forgetBotTools(servers ? { ...home, folder: botsRootFolder() } : home, servers))
     .catch(warn("[bots] signing out a deleted bot's tools failed:"))
   // Whether or not its CLI could run, the bot's token and saved values go with it.
   await botToolRelay

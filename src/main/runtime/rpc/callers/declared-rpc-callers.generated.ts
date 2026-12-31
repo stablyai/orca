@@ -378,6 +378,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.create': CALLERS_1,
   'bots.createOffer': CALLERS_0,
   'bots.delete': CALLERS_1,
+  'bots.deletePlan': CALLERS_1,
   'bots.discord.disconnect': CALLERS_14,
   'bots.discord.guilds': CALLERS_14,
   'bots.discord.install': CALLERS_14,

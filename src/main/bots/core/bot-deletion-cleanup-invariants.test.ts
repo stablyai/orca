@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,9 @@ import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { initDataPath } from '../../persistence/loading-store/user-data-path'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { releaseBotHomeOwners } from '../../runtime/workspaces/metadata/release-bot-home-owners'
@@ -32,6 +35,7 @@ import {
   salvageFileIo,
   salvageStoreFile
 } from '../soul-memory/bot-memory-salvage-store'
+import { planBotFolder } from '../workspaces/bot-home-removal'
 import { botOwnerOf } from '../workspaces/bot-workspace-place'
 import { teammateTabListKey } from '../team-share/teammate-rules'
 import { withCatalogReads } from '../../runtime/construction/test-context/catalog-reads-fixture'
@@ -250,6 +254,49 @@ describe('bot deletion & group cleanup invariants', () => {
       createBotGroup(groupsRuntime, { name: 'Rollback Room', botIds: ['bot-1'] })
     ).rejects.toThrow('disk_full')
     expect(createdDir && existsSync(createdDir)).toBe(false)
+  })
+
+  it('takes away only the real folder of this bot that nothing else uses', async () => {
+    const userData = mkTemp('orca-bot-folder-')
+    setAppEnvironment(stub({ getPath: () => userData }))
+    initDataPath()
+    const root = join(userData, 'bots')
+    const elsewhere = join(userData, 'elsewhere')
+    for (const [dir, id] of [
+      [join(root, 'mine'), 'bot-1'],
+      [join(root, 'taken'), 'bot-2'],
+      [join(root, 'used'), 'bot-1'],
+      [elsewhere, 'bot-1']
+    ]) {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'bot.json'), JSON.stringify({ id }))
+    }
+    mkdirSync(join(root, 'unnamed'))
+    symlinkSync(elsewhere, join(root, 'linked'), 'junction')
+    const runtime = stub<OrcaRuntimeService>({
+      parts: {
+        window: { headlessServer: true },
+        bots: { servedOrcaProfileId: null },
+        host: {
+          requireStore: () => ({
+            getRepos: () => [{ path: join(root, 'used', 'tool') }],
+            getFolderWorkspaces: () => [{ id: 'fw-1', folderPath: join(root, 'mine') }]
+          })
+        }
+      }
+    })
+    const planned = async (folder: string) => {
+      const plan = await planBotFolder(
+        runtime,
+        stub<Bot>({ id: 'bot-1', folder, folderWorkspaceId: 'fw-1' })
+      )
+      return plan.why ?? plan.result
+    }
+    expect(await planned('mine')).toBe('erased')
+    expect(await planned('used')).toBe('in-use')
+    for (const folder of ['taken', 'unnamed', 'linked', '../elsewhere', '.']) {
+      expect(await planned(folder), folder).toBe('not-its-own')
+    }
   })
 
   it('releases handed-over vs created botOwner stamps safely for local, remote, and legacy callers', () => {

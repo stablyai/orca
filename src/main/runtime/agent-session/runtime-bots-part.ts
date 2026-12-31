@@ -97,7 +97,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   private botSessionHooks: BotSessionHooks = UNSET_BOT_SESSION_HOOKS
   /** A profile switch publishes another active profile while this store lives on. */
-  private servedOrcaProfileId: string | null
+  servedOrcaProfileId: string | null
   private readonly shareHostKeyListeners = new Set<() => void>()
   private readonly announcements: BotAnnouncements
   private readonly shareServices: LazyBotShareServices

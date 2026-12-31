@@ -284,6 +284,13 @@ export const BotDelete = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     /** The home folder, soul and memory included, is kept unless this is set. */
-    deleteFolder: OptionalBoolean
+    deleteFolder: OptionalBoolean,
+    /** Its chats go for good and its folder to the Trash, as `bots.deletePlan` said; older hosts
+     *  have no plan and ignore this. */
+    everything: OptionalBoolean
   })
+)
+
+export const BotDeletePlanRead = lazyZodSchema(() =>
+  z.object({ botId: requiredString('Missing bot id') })
 )

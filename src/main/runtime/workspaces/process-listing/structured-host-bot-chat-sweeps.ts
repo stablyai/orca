@@ -4,11 +4,12 @@ import {
   createDailyQuietBotChatSweep,
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
 } from '../../../bots/chats/bot-finished-chat-sweeps'
+import { resumeBotDeletions } from '../../rpc/methods/bots/roster/delete-cleanup'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** The chat host's start pass and daily quiet sweep that close finished bot chats; the start pass
- *  first puts Default bots' Home chats on the Settings default, then wakes the bot chats a restart held. */
+ *  first finishes deletes a restart cut, puts Default bots' Home chats on the Settings default, then wakes the bot chats a restart held. */
 export function structuredHostBotChatSweeps(
   runtime: OrcaRuntimeService
 ): Pick<
@@ -18,7 +19,9 @@ export function structuredHostBotChatSweeps(
   const sweep = createDailyQuietBotChatSweep(runtime, QUIET_BOT_CHAT_SWEEP_INTERVAL_MS, Date.now())
   return {
     closeFinishedBotChatsOnStart: () =>
-      void syncDefaultBotHomePermissions(runtime)
+      void resumeBotDeletions(runtime)
+        .catch((error: unknown) => console.warn('[bots] could not read cut deletes', error))
+        .then(() => syncDefaultBotHomePermissions(runtime))
         .catch((error: unknown) =>
           console.warn('[bots] could not put Home chats on the permission default', error)
         )

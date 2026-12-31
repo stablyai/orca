@@ -70,8 +70,11 @@ export async function removeBotTool(cli: BotToolsHome, name: string): Promise<vo
 }
 
 /** A deleted bot's sign-ins and Claude sign-in folder; its tool file goes with its home folder. */
-export async function forgetBotTools(cli: BotToolsHome): Promise<void> {
-  for (const server of await readBotToolServers(cli.folder)) {
+export async function forgetBotTools(
+  cli: BotToolsHome,
+  servers?: readonly BotToolServer[]
+): Promise<void> {
+  for (const server of servers ?? (await readBotToolServers(cli.folder))) {
     await signOut(cli, server.name, server)
   }
   await rm(cli.signInFolder, { recursive: true, force: true })
