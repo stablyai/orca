@@ -27,6 +27,7 @@ function invokeError(channel: string, error: unknown): Error {
   return new Error(`Error invoking remote method '${channel}': ${String(cause)}`)
 }
 
+// Exported for the speech bridge to transfer its audio port with the dictation start call.
 export function invokeDocument(
   channel: string,
   args: unknown[],
