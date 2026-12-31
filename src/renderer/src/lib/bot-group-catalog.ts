@@ -312,7 +312,7 @@ export function selectActiveBotGroupRoomId(state: AppState): string | null {
   return tab?.contentType === 'room' ? tab.entityId : null
 }
 
-/** Deletes the group on its host, then closes its room tab. */
+/** Deletes the group and closes its tabs. The caller refreshes the list separately. */
 export async function deleteBotGroup(group: BotGroup): Promise<void> {
   await callBotRpc(group, 'bots.groups.delete', { groupId: group.id })
   const state = useAppStore.getState()
@@ -322,5 +322,4 @@ export async function deleteBotGroup(group: BotGroup): Promise<void> {
       state.closeUnifiedTab(room.id)
     }
   }
-  await refreshBotHostGroups(group.hostId)
 }

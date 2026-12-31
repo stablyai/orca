@@ -16,6 +16,7 @@ import {
   stampBotGroupHost
 } from '@/lib/bot-group-catalog-snapshot'
 import { deleteBotGroup } from '@/lib/bot-group-catalog'
+import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { botErrorText } from '../core/bot-presentation'
@@ -113,6 +114,26 @@ export function useBotGroupDelete(): (group: BotGroup) => Promise<boolean> {
       toast.error(botErrorText(error))
       return false
     }
+    function warnKept(names: string[]): void {
+      toast.warning(
+        t('bots.groups.deleteIncomplete', 'Group deleted. Could not delete {{names}}.', {
+          names: names.join(', ')
+        })
+      )
+    }
+    try {
+      await refreshBotHostGroups(group.hostId)
+    } catch {
+      // The group is gone. Keep the selected bots when membership cannot be verified.
+      if (selected.length) {
+        warnKept(selected.map((bot) => bot.name))
+      } else {
+        toast.warning(
+          t('bots.groups.deleteRefreshFailed', 'Group deleted. Could not refresh the group list.')
+        )
+      }
+      return true
+    }
     const kept: string[] = []
     for (const bot of selected) {
       try {
@@ -124,11 +145,7 @@ export function useBotGroupDelete(): (group: BotGroup) => Promise<boolean> {
       }
     }
     if (kept.length) {
-      toast.warning(
-        t('bots.groups.deleteIncomplete', 'Group deleted. Could not delete {{names}}.', {
-          names: kept.join(', ')
-        })
-      )
+      warnKept(kept)
     }
     return true
   }
