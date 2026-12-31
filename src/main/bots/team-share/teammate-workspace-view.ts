@@ -107,7 +107,8 @@ export async function teammateAgentOrchestration(
       }
     }
   }
-  return { contexts: {} }
+  // An empty answer would clear the reader's nesting; a failed read keeps it and is asked again.
+  throw new Error('workspaces_changed')
 }
 
 /** The edges with both ends in the share, without titles, names or handles: a worker there can have

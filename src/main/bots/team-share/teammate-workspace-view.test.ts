@@ -362,6 +362,14 @@ describe('a workspace teammate on a shared agent', () => {
       catalog.invalidateResolvedWorktreeCache()
       slow.resolve(scanOf([owned]))
       expect(await answer).toEqual({ result: { contexts: {} } })
+
+      // An empty success would clear the reader's nesting with nothing asking again.
+      catalog.invalidateResolvedWorktreeCache()
+      compute.mockImplementation(async () => {
+        catalog.invalidateResolvedWorktreeCache()
+        return scanOf([owned])
+      })
+      expect(await read()).toMatchObject({ code: 'runtime_error', message: 'workspaces_changed' })
     }
   )
 
