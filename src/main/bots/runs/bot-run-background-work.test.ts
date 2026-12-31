@@ -450,7 +450,7 @@ describe('automation runs with late Claude background work', () => {
     h.frame(successResult('r-joined'))
     h.notifyTurnEnd()
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(run.ended).toEqual({ unavailable: 'shared' })
+    expect(run.ended).toEqual({ unavailable: 'shared', answered: true })
     const { posted, deliver } = makeDeliveryDeps()
     expect(await deliver(run.ended!)).toMatchObject({ status: 'completed', outputSnapshot: null })
     expect(posted).toEqual([])
@@ -551,7 +551,7 @@ describe('automation runs with late Claude background work', () => {
       await vi.advanceTimersByTimeAsync(1_000)
       expect(run.ended).toEqual(
         failed
-          ? { unavailable: 'shared' }
+          ? { unavailable: 'shared', answered: true }
           : { outcome: 'success', message: 'Scan A found one alert.' }
       )
     }
@@ -622,7 +622,7 @@ describe('automation runs with late Claude background work', () => {
       expect(run.ended).toEqual(
         earlier
           ? { outcome: 'success', message: 'Scan found one alert.' }
-          : { unavailable: 'shared' }
+          : { unavailable: 'shared', answered: true }
       )
       const { posted, deliver } = makeDeliveryDeps()
       await deliver(run.ended!)
@@ -701,7 +701,7 @@ describe('automation runs with late Claude background work', () => {
       h.frame({ ...successResult('r-own'), ...(restarted ? origin('own') : {}) })
       h.notifyTurnEnd()
       await vi.advanceTimersByTimeAsync(1_000)
-      expect(watched.ended).toEqual({ unavailable: 'shared' })
+      expect(watched.ended).toEqual({ unavailable: 'shared', answered: true })
     }
   )
 
