@@ -234,6 +234,26 @@ it.each([
   }
 )
 
+it.each([
+  ['marks an image without a request number as no answer', true, {}, 'ack-pending-overflow'],
+  ['marks no answer', true, { requestId: 1 }, undefined],
+  ['sends an older app the frames it knows', false, {}, undefined]
+])('%s', async (_what, readsCoveredOutput, request, reason) => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  const stream = await open(1)
+  Object.assign(stream, { readsCoveredOutput })
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValue({
+    data: 'IMAGE',
+    cols: 80,
+    rows: 24,
+    seq: 0,
+    source: 'headless'
+  })
+  await state.sendRequestedSnapshot(stream, request)
+  const start = events.flat().find((text) => String(text).startsWith('{'))
+  expect(JSON.parse(String(start)).reason).toBe(reason)
+})
+
 const CLIPBOARD = '\x1b]52;c;aGk=\x1b\\'
 
 it('sends the signals that an image left waiting in a pause, and what comes behind them', async () => {
