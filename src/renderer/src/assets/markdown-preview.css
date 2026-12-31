@@ -189,6 +189,21 @@
   margin-right: 0;
 }
 
+/* Why: with no outer notes in the way, a nested note uses the page's rail, not the quote's text width. */
+:is(.markdown-annotation-block, .markdown-annotation-list-block)
+  :is(.markdown-annotation-block, .markdown-annotation-list-block):is(
+    .has-review-notes,
+    .is-adding-note
+  ):not(
+    :is(.markdown-annotation-block, .markdown-annotation-list-block):is(
+        .has-review-notes,
+        .is-adding-note
+      )
+      *
+  ) {
+  margin-right: calc(-1 * var(--md-rail-space));
+}
+
 /* Why: an empty nested rail would squeeze quote text; the kept gap still holds the add button. */
 :is(.markdown-annotation-block, .markdown-annotation-list-block)
   :is(.markdown-annotation-block, .markdown-annotation-list-block):not(
