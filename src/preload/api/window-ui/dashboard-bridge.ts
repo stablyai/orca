@@ -25,11 +25,13 @@ export const dashboardApi = {
       callback(args)
     return subscribeToIpc('ui:revealDashboardAgent', listener)
   },
-  onAckAgent: (callback: (paneKey: string, intent: 'view' | 'explicit') => void): (() => void) => {
+  onAckAgent: (
+    callback: (paneKey: string, intent: 'view' | 'explicit', shownStateAt?: number) => void
+  ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      ack: { paneKey: string; intent: 'view' | 'explicit' }
-    ): void => callback(ack.paneKey, ack.intent)
+      ack: { paneKey: string; intent: 'view' | 'explicit'; shownStateAt?: number }
+    ): void => callback(ack.paneKey, ack.intent, ack.shownStateAt)
     return subscribeToIpc('ui:ackDashboardAgent', listener)
   },
 
@@ -41,6 +43,6 @@ export const dashboardApi = {
   },
   revealAgent: (args: DashboardRevealAgentArgs): Promise<void> =>
     ipcRenderer.invoke('dashboardPopout:revealAgent', args),
-  ackAgent: (paneKey: string, intent: 'view' | 'explicit'): Promise<void> =>
-    ipcRenderer.invoke('dashboardPopout:ackAgent', { paneKey, intent })
+  ackAgent: (paneKey: string, intent: 'view' | 'explicit', shownStateAt?: number): Promise<void> =>
+    ipcRenderer.invoke('dashboardPopout:ackAgent', { paneKey, intent, shownStateAt })
 } satisfies PreloadApi['dashboard']

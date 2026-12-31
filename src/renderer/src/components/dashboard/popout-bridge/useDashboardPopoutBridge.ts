@@ -13,6 +13,7 @@ import {
   subscribeStructuredChatTabNames,
   getStructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-name-observation'
+import { acknowledgeDashboardAgents } from '../acknowledge-dashboard-agents'
 import { revealDashboardAgent } from '../navigation/reveal-dashboard-agent'
 import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import {
@@ -122,8 +123,8 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     if (!enabled) {
       return
     }
-    return window.api.dashboard.onAckAgent?.((paneKey, intent) => {
-      useAppStore.getState().acknowledgeAgents([paneKey], undefined, intent)
+    return window.api.dashboard.onAckAgent?.((paneKey, intent, shownStateAt) => {
+      acknowledgeDashboardAgents([{ paneKey, shownStateAt }], intent)
     })
   }, [enabled])
 

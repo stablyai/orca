@@ -14,6 +14,7 @@ import { mainProcessState as state } from '../../startup/main-process-state'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
 import { isFullTrustUIRenderer } from '../ui'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 import {
   admitDashboardSnapshot,
   isDashboardPaneKey,
@@ -123,7 +124,10 @@ export function registerDashboardPopoutHandlers(
     }
     sendToMainWindow('ui:ackDashboardAgent', {
       paneKey,
-      intent: 'intent' in ack && ack.intent === 'explicit' ? 'explicit' : 'view'
+      intent: 'intent' in ack && ack.intent === 'explicit' ? 'explicit' : 'view',
+      ...('shownStateAt' in ack && isFiniteNumber(ack.shownStateAt)
+        ? { shownStateAt: ack.shownStateAt }
+        : {})
     })
   })
 

@@ -14,12 +14,14 @@ export type DashboardApi = {
   onPopoutOpenChanged: (callback: (open: boolean) => void) => () => void
   onSnapshotRequested: (callback: () => void) => () => void
   onRevealAgent: (callback: (args: DashboardRevealAgentArgs) => void) => () => void
-  /** `explicit` only for a click on the card; watching an open dialog is a view. */
-  onAckAgent: (callback: (paneKey: string, intent: 'view' | 'explicit') => void) => () => void
+  /** `explicit` only for a click; watching an open dialog is a view. `shownStateAt` limits the read to the state the board showed. */
+  onAckAgent: (
+    callback: (paneKey: string, intent: 'view' | 'explicit', shownStateAt?: number) => void
+  ) => () => void
   requestSnapshot: () => Promise<void>
   onSnapshot: (callback: (snapshot: DashboardSnapshot) => void) => () => void
   revealAgent: (args: DashboardRevealAgentArgs) => Promise<void>
-  ackAgent: (paneKey: string, intent: 'view' | 'explicit') => Promise<void>
+  ackAgent: (paneKey: string, intent: 'view' | 'explicit', shownStateAt?: number) => Promise<void>
 }
 
 export type TerminalPreviewApi = {
