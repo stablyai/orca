@@ -24776,6 +24776,17 @@
         "text": "このプロジェクトは {{distro}} ホストに移動したため、新規チャットはそこで開始されます。",
         "open": "そこで新規チャット"
       },
+      "move": {
+        "continuesOn": "{{computer}} で続いています",
+        "connect": "接続",
+        "tryAgain": "再試行",
+        "keepHere": "ここに残す",
+        "notThere": "チャットは {{computer}} にありません。",
+        "cannotReach": "{{computer}} に接続できません。チャットはすでにそちらにある可能性があります。",
+        "movingTo": "{{computer}} に移動しています…",
+        "unpaired": "このチャットは、ペアリングが解除された {{computer}} にあります。",
+        "deleted": "このチャットは {{computer}} で削除されました。"
+      },
       "terminalInstall": {
         "installing": "{{agent}} をインストール中",
         "terminal": "ターミナルでインストールします。",

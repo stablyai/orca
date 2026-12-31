@@ -25841,6 +25841,17 @@
         "text": "Ce projet a été déplacé vers l’hôte {{distro}}, les nouveaux chats y démarrent donc.",
         "open": "Nouveau chat là-bas"
       },
+      "move": {
+        "continuesOn": "Se poursuit sur {{computer}}",
+        "connect": "Se connecter",
+        "tryAgain": "Réessayer",
+        "keepHere": "Garder ici",
+        "notThere": "Le chat n’est pas sur {{computer}}.",
+        "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
+        "movingTo": "Déplacement vers {{computer}}…",
+        "unpaired": "Ce chat est sur {{computer}}, qui n’est plus jumelé.",
+        "deleted": "Ce chat a été supprimé sur {{computer}}."
+      },
       "terminalInstall": {
         "installing": "Installation de {{agent}}",
         "terminal": "S’installe dans un terminal.",
