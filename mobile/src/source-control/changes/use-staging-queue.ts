@@ -5,7 +5,7 @@ import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { useClientState } from '../../query/host-mutation'
 import type { HostQueryTarget } from '../../query/host-query-key'
-import { isLostWriteText, isOfflineRefusal, useRefusalExpiry } from '../../query/offline-refusal'
+import { useRefusalExpiry } from '../../query/offline-refusal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { StagingQueue, stagingFailureLead } from './staging-queue'
 import { stagingMove, type StageableFile, type StagingSide } from './staging-moves'
@@ -35,10 +35,11 @@ export function useStagingQueue(hostId: string, client: RpcClient | null, worktr
     [exec, hostId, queryClient, worktreeId]
   )
   const { moves, failure } = useSyncExternalStore(queue.subscribe, queue.read, queue.read)
-  // Once the computer is back, the rows show what did land.
-  const linkFailed =
-    failure !== null && (isOfflineRefusal(failure.reason) || isLostWriteText(failure.reason))
-  useRefusalExpiry(linkFailed, useClientState(client) === 'connected', queue.clearFailure)
+  useRefusalExpiry(
+    failure?.link === true,
+    useClientState(client) === 'connected',
+    queue.clearFailure
+  )
   const move = useCallback(
     (files: readonly StageableFile[], to: StagingSide, branch: string | undefined) => {
       if (files.length === 0) {
@@ -52,7 +53,7 @@ export function useStagingQueue(hostId: string, client: RpcClient | null, worktr
     },
     [client, queue]
   )
-  const failureLead = failure && !linkFailed ? stagingFailureLead(failure, t) : null
+  const failureLead = failure && !failure.link ? stagingFailureLead(failure, t) : null
   return {
     moves,
     failure,

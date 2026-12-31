@@ -19,22 +19,15 @@ export function offlineRefusal(): string {
 
 export const isOfflineRefusal = (error: unknown): boolean => said.has(errorMessage(error))
 
-const lost = new Set<string>()
-
 /** What to say of a write whose reply went with the connection: it may have landed. Null for any other failure. */
 export function lostWriteText(error: unknown): string | null {
-  if (!isRpcDeliveryUnknown(error)) {
-    return null
-  }
-  const words = translate(
-    'common.offline.mayHaveGoneThrough',
-    'The connection dropped. This may still have gone through, so check before you try again.'
-  )
-  lost.add(words)
-  return words
+  return isRpcDeliveryUnknown(error)
+    ? translate(
+        'common.offline.mayHaveGoneThrough',
+        'The connection dropped. This may still have gone through, so check before you try again.'
+      )
+    : null
 }
-
-export const isLostWriteText = (text: string): boolean => lost.has(text)
 
 /**
  * A refusal for being offline leaves by itself, at the latest when the computer is back: until then the offline

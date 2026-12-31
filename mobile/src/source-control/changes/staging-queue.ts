@@ -21,8 +21,10 @@ import { withStagingMoves, type StagingMove, type StagingSide } from './staging-
 type StagingFailure = {
   /** The refused files, each with the side it was to move to. */
   files: ReadonlyMap<string, StagingSide>
-  /** Git's own words. */
+  /** Git's own words, or what became of the link. */
   reason: string
+  /** The link failed, not Git: once the computer is back, the rows show what did land. */
+  link: boolean
 }
 
 type StagingState = {
@@ -145,6 +147,7 @@ export class StagingQueue {
       const failed = new Set(moves)
       const before = this.state.failure
       const lost = lostWriteText(error)
+      const offline = isOfflineRefusal(error)
       this.lostWrite = lost ?? this.lostWrite
       this.refusals += 1
       this.update({
@@ -155,9 +158,10 @@ export class StagingQueue {
             ...moves.map((move) => [move.path, to] as const)
           ]),
           reason:
-            this.lostWrite !== null && isOfflineRefusal(error)
+            this.lostWrite !== null && offline
               ? this.lostWrite
-              : (lost ?? (error instanceof Error ? error.message : ''))
+              : (lost ?? (error instanceof Error ? error.message : '')),
+          link: offline || lost !== null
         }
       })
       if (this.listeners.size > 0) {
