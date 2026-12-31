@@ -45,7 +45,10 @@ import {
   nativeChatAgentRowWords
 } from '../../messages/rows/native-chat-message-row-words'
 
-import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import {
+  nativeChatReanchoredExpanded,
+  type NativeChatTranscriptSlotsInput
+} from './native-chat-transcript-input'
 import {
   nativeChatSlotOffersFork,
   type NativeChatSideChatForkPoint
@@ -170,7 +173,6 @@ export function buildNativeChatTranscript(
     turnStatuses,
     turnDiffs,
     openedPullRequests: openedPullRequestsByTurn,
-    expandedTurnKeys,
     subagentHeads = NO_SUBAGENT_HEADS,
     liveThoughtIds,
     forkOffer,
@@ -183,6 +185,15 @@ export function buildNativeChatTranscript(
       .map(([turnKey]) => turnKey)
   )
   const { quiet, leaving, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
+  const reanchored = nativeChatReanchoredExpanded(
+    messages,
+    turnKeys,
+    input.expandedTurnKeys,
+    input.paintedCut
+  )
+  const expandedTurnKeys = reanchored
+    ? new Set([...input.expandedTurnKeys, reanchored.to])
+    : input.expandedTurnKeys
   unsettleNativeChatLeavingTurns(settledTurnKeys, leaving)
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
   const quietAnswers = nativeChatQuietAnswers(messages, turnKeys, {

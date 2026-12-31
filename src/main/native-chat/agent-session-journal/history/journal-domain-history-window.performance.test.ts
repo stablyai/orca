@@ -257,20 +257,20 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
           ]
           stmt.all = (...a: Parameters<typeof all>) => {
             const out = all(...a)
-            io.sqlCalls += 1
+            io.sqlCalls++
             io.rowsScanned += out.length
             return out
           }
           stmt.get = (...a: Parameters<typeof get>) => {
             const out = get(...a)
-            io.sqlCalls += 1
+            io.sqlCalls++
             io.rowsScanned += Number(out !== undefined)
             return out
           }
           stmt.iterate = function* (...a: Parameters<typeof iter>) {
-            io.sqlCalls += 1
+            io.sqlCalls++
             for (const row of iter(...a)) {
-              io.rowsScanned += 1
+              io.rowsScanned++
               yield row
             }
           }
@@ -286,13 +286,12 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
         const oldestTurnId =
           items[0]?.turnScope?.kind === 'turn' ? items[0].turnScope.turnItemId : undefined
         return {
-          shape: {
-            rows: totalRows,
-            returned: items.length,
-            turns: items.filter((i) => i.body.kind === 'turn').length,
-            boundaryPresent:
-              oldestTurnId === undefined || items.some((i) => i.itemId === oldestTurnId)
-          },
+          shape: [
+            totalRows,
+            items.length,
+            items.filter((i) => i.body.kind === 'turn').length,
+            oldestTurnId === undefined || items.some((i) => i.itemId === oldestTurnId)
+          ],
           io
         }
       } finally {
@@ -300,9 +299,9 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
       }
     })
     expect(stats.map((s) => s.shape)).toEqual([
-      { rows: 300, returned: 99, turns: 10, boundaryPresent: true },
-      { rows: 3_000, returned: 99, turns: 10, boundaryPresent: true },
-      { rows: 30_000, returned: 99, turns: 10, boundaryPresent: true }
+      [300, 99, 10, true],
+      [3_000, 99, 10, true],
+      [30_000, 99, 10, true]
     ])
     expect([stats[1]!.io, stats[2]!.io]).toEqual([stats[0]!.io, stats[0]!.io])
   })

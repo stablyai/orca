@@ -17,79 +17,64 @@ import { noteRevisedInPlace } from '#shared/agent-session/view/revised-in-place-
 
 const autoRun = (runId: string) => ({
   runId,
+  trigger: 'scheduled' as const,
+  instructionsLength: 10,
   automation: {
-    id: 'auto-1',
-    name: 'Nightly check',
+    id: 'a1',
+    name: 'Nightly',
     enabled: true,
     nextRunAt: 0,
     updatedAt: 1000,
     dtstart: 1000,
     rrule: '',
     workspaceId: 'ws-1'
-  },
-  trigger: 'scheduled' as const,
-  instructionsLength: 10
+  }
 })
 
-const msg = (
-  id: string,
-  sequence: number,
-  fields: Partial<NativeChatMessage>
-): NativeChatMessage => ({
+const txt = (text: string) => [{ type: 'text' as const, text }]
+const msg = (id: string, seq: number, f: Partial<NativeChatMessage>): NativeChatMessage => ({
   id,
   role: 'assistant',
   blocks: [],
-  timestamp: sequence * 1000,
+  timestamp: seq * 1000,
   source: 'transcript',
-  journalPosition: { sequence, index: 0 },
-  ...fields
+  journalPosition: { sequence: seq, index: 0 },
+  ...f
 })
-
-const updateMessage = (id: string, sequence: number, dispatchId?: string) =>
-  msg(id, sequence, {
+const updateMessage = (id: string, seq: number, dispatchId?: string) =>
+  msg(id, seq, {
     role: 'system',
-    blocks: [{ type: 'text', text: `Update ${id}` }],
+    blocks: txt(`Update ${id}`),
     agentStart: true,
     ...(dispatchId ? { agentStartDispatchId: dispatchId } : {})
   })
-
-const seqUpdates = (prefix: string, start: number, count: number) =>
-  Array.from({ length: count }, (_, i) => updateMessage(`${prefix}-${i + 1}`, start + i))
-
-const failedRunMessage = (id: string, sequence: number, runId: string) =>
-  msg(id, sequence, {
+const seqUpdates = (p: string, start: number, n: number) =>
+  Array.from({ length: n }, (_, i) => updateMessage(`${p}-${i + 1}`, start + i))
+const failedRunMessage = (id: string, seq: number, runId: string) =>
+  msg(id, seq, {
     role: 'user',
-    blocks: [{ type: 'text', text: `Failed ${runId}` }],
+    blocks: txt(`Failed ${runId}`),
     automationRunNotStarted: {
       run: autoRun(runId),
       actsFor: [{ kind: 'owner' }],
       error: 'Host busy',
       text: `Failed ${runId}`,
-      at: sequence * 1000
+      at: seq * 1000
     }
   })
-
-const toolMessage = (id: string, sequence: number) =>
-  msg(id, sequence, {
+const toolMessage = (id: string, seq: number) =>
+  msg(id, seq, {
     state: 'completed',
     blocks: [
-      {
-        type: 'tool-call',
-        name: 'Read',
-        input: { path: 'a.ts' },
-        callId: `call-${id}`,
-        state: 'completed'
-      }
+      { type: 'tool-call', name: 'Read', input: { path: 'a.ts' }, callId: id, state: 'completed' }
     ]
   })
-
 const worked = (workedSeconds: number) => ({
   startedAt: 1000,
   thinking: false,
   workedSeconds,
   verdict: 'success' as const
 })
-
 const baseInput = (
   messages: readonly NativeChatMessage[],
   overrides: Partial<NativeChatTranscriptSlotsInput> = {}
@@ -107,17 +92,11 @@ const baseInput = (
   botAnswers: true,
   ...overrides
 })
-
-const build = (
-  messages: readonly NativeChatMessage[],
-  overrides: Partial<NativeChatTranscriptSlotsInput> = {}
-) => buildNativeChatTranscript(baseInput(messages, overrides))
-
-const messageSlots = (slots: readonly { kind: string }[]) =>
-  slots.filter((slot): slot is NativeChatMessageSlot => slot.kind === 'message')
-
-const foldSlots = (slots: readonly { kind: string }[]) =>
-  messageSlots(slots).filter((slot) => Boolean(slot.updates))
+const build = (m: readonly NativeChatMessage[], o?: Partial<NativeChatTranscriptSlotsInput>) =>
+  buildNativeChatTranscript(baseInput(m, o))
+const messageSlots = (s: readonly { kind: string }[]) =>
+  s.filter((x): x is NativeChatMessageSlot => x.kind === 'message')
+const foldSlots = (s: readonly { kind: string }[]) => messageSlots(s).filter((x) => !!x.updates)
 
 describe('bot chat fold stability across painted cuts', () => {
   it('keeps painted 9-update fold intact on prepend (never 9 -> 48 -> 61) and separates catch-up additions', () => {
@@ -186,23 +165,20 @@ describe('bot chat fold stability across painted cuts', () => {
   it('keeps painted partial-turn tool visible across tA -> A reanchor on prepend and keeps failures distinct', () => {
     const openerRow = msg('A', 1, {
       role: 'user',
-      blocks: [{ type: 'text', text: 'Run nightly check' }],
+      blocks: txt('Run'),
       automationRun: autoRun('run-a')
     })
     const toolRow = toolMessage('tool-1', 101)
-    const latestTurn = {
-      itemId: 'tA',
-      observedAt: 2,
-      turn: {
-        kind: 'turn' as const,
-        turnId: 'tA',
-        state: 'completed' as const,
-        userItemId: 'A',
-        startedAt: 1000,
-        completedAt: 3000,
-        outcome: 'success' as const
-      }
+    const turnBody = {
+      kind: 'turn' as const,
+      turnId: 'tA',
+      state: 'completed' as const,
+      userItemId: 'A',
+      startedAt: 1000,
+      completedAt: 3000,
+      outcome: 'success' as const
     }
+    const latestTurn = { itemId: 'tA', observedAt: 2, turn: turnBody }
     const item = (
       itemId: string,
       sequence: number,
@@ -228,15 +204,16 @@ describe('bot chat fold stability across painted cuts', () => {
       submissions: [],
       latestTurn
     })
-    expect([
-      init.turnKeys,
-      init.partialTurnKey,
-      build([toolRow], {
-        turnKeys: init.turnKeys,
-        partialTurnKey: init.partialTurnKey,
-        turnStatuses: { active: null, completedByTurn: { tA: status } }
-      }).quietTurnKeys.has('tA')
-    ]).toEqual([['tA'], 'tA', false])
+    const initBuild = build([toolRow], {
+      turnKeys: init.turnKeys,
+      partialTurnKey: init.partialTurnKey,
+      turnStatuses: { active: null, completedByTurn: { tA: status } }
+    })
+    expect([init.turnKeys, init.partialTurnKey, initBuild.quietTurnKeys.has('tA')]).toEqual([
+      ['tA'],
+      'tA',
+      false
+    ])
 
     const cut = createPaintedSuffixCut()
     cut.commit('chat:id:0', undefined, {
@@ -249,17 +226,16 @@ describe('bot chat fold stability across painted cuts', () => {
     })
 
     // Prepend automation opener A (seq 1), turn record tA (seq 2), and 6 failed runs (seq 90..95): tA reanchors to A.
-    const openerItem = item('A', 1, {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'Run nightly check' }]
-    })
     const failures = Array.from({ length: 6 }, (_, i) =>
       failedRunMessage(`fail-${i + 1}`, 90 + i, `run-${i + 1}`)
     )
     const afterMessages = [openerRow, ...failures, toolRow]
     const after = nativeChatTurnMembership(afterMessages, {
-      items: [openerItem, item('tA', 2, latestTurn.turn), toolItem],
+      items: [
+        item('A', 1, { kind: 'message', role: 'user', blocks: txt('Run') }),
+        item('tA', 2, turnBody),
+        toolItem
+      ],
       submissions: [],
       latestTurn
     })
@@ -287,19 +263,17 @@ describe('bot chat fold stability across painted cuts', () => {
       afterBuilt.foldedTurnOf('tool-1'),
       messageSlots(afterBuilt.slots).map((s) => s.message.id)
     ]).toEqual([false, status, true, 'A', ['A', ...failures.map((f) => f.id)]])
-    expect(
-      messageSlots(buildAfter({ paintedCut, expandedTurnKeys: new Set(['A']) }).slots).some(
-        (s) => s.message.id === 'tool-1' && s.drawsMessage
-      )
-    ).toBe(true)
+
+    const afterExpanded = buildAfter({ paintedCut, expandedTurnKeys: new Set(['tA']) })
+    expect([
+      afterExpanded.foldedTurnOf('tool-1'),
+      messageSlots(afterExpanded.slots).some((s) => s.message.id === 'tool-1' && s.drawsMessage)
+    ]).toEqual([undefined, true])
   })
 
   it('does zero structural rebuilds per streamed token when stable cut scalars are passed', () => {
     const updates = seqUpdates('u', 1, 300)
-    const reply = msg('live-reply', 301, {
-      state: 'running',
-      blocks: [{ type: 'text', text: 'Hi' }]
-    })
+    const reply = msg('live-reply', 301, { state: 'running', blocks: txt('Hi') })
     const saved = [...updates, reply]
     const input = baseInput(saved, {
       paintedCut: { frozenFoldBoundarySeq: 250, openingTailSeq: 301, openingTailIndex: 0 }
@@ -308,10 +282,7 @@ describe('bot chat fold stability across painted cuts', () => {
     const firstFoldSlot = streamed(input, saved, saved).slots[0]
     let current = saved
     for (let token = 1; token <= 50; token += 1) {
-      const nextRows = [
-        ...updates,
-        { ...reply, blocks: [{ type: 'text' as const, text: `Hi ${'tok '.repeat(token)}` }] }
-      ]
+      const nextRows = [...updates, { ...reply, blocks: txt(`Hi ${'tok '.repeat(token)}`) }]
       noteRevisedInPlace(nextRows, current, [saved.length - 1])
       expect(streamed(input, saved, nextRows).slots[0]).toBe(firstFoldSlot)
       current = nextRows
@@ -324,10 +295,7 @@ describe('bot chat fold stability across painted cuts', () => {
       const messages = Array.from({ length: count }, (_, i) => {
         const pos = { sequence: i + 1, index: 0 }
         return Object.defineProperty(
-          msg(`plain-${i + 1}`, i + 1, {
-            state: 'completed',
-            blocks: [{ type: 'text', text: 'R' }]
-          }),
+          msg(`plain-${i + 1}`, i + 1, { state: 'completed', blocks: txt('R') }),
           'journalPosition',
           { enumerable: true, get: () => ((visits += 1), pos) }
         )

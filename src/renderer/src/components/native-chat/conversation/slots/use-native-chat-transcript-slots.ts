@@ -4,7 +4,14 @@ import {
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useContext, useDeferredValue, useLayoutEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useLayoutEffect,
+  useMemo,
+  useState
+} from 'react'
 import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
@@ -23,6 +30,7 @@ import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 import {
   createPaintedSuffixCut,
+  nativeChatReanchoredExpanded,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
@@ -76,6 +84,7 @@ export function useNativeChatTranscriptSlots(
     isVisible?: boolean
     botHome?: { firstScreen: unknown }
     loadedMessageIds?: ReadonlySet<string>
+    onToggleExpandedTurn?: (turnKey: string) => void
     /** The live turn is over, and only drawn as working until it folds. */
     turnEnded: boolean
     line: {
@@ -282,6 +291,21 @@ export function useNativeChatTranscriptSlots(
     (shown: NativeChatLiveLine | null) => shown?.reasoning?.rowIds ?? NO_THOUGHT_IDS
   )(liveLine)
   const [leavingTurns, setLeavingTurns] = useState(NO_LEAVING_TURNS)
+  const reanchoredExpanded = useMemo(
+    () => nativeChatReanchoredExpanded(structureRows, turnKeys, expandedTurnKeys, paintedCut),
+    [structureRows, turnKeys, expandedTurnKeys, paintedCut]
+  )
+  const effectiveExpandedTurnKeys = useMemo(
+    () =>
+      reanchoredExpanded ? new Set([...expandedTurnKeys, reanchoredExpanded.to]) : expandedTurnKeys,
+    [expandedTurnKeys, reanchoredExpanded]
+  )
+  const { onToggleExpandedTurn } = input
+  const toggleExpandedTurn = useCallback(
+    (key: string) =>
+      onToggleExpandedTurn?.(reanchoredExpanded?.to === key ? reanchoredExpanded.from : key),
+    [reanchoredExpanded, onToggleExpandedTurn]
+  )
   const buildInput = useMemo(
     () => ({
       imageSources,
@@ -295,7 +319,7 @@ export function useNativeChatTranscriptSlots(
       turnStatuses,
       turnDiffs,
       openedPullRequests,
-      expandedTurnKeys,
+      expandedTurnKeys: effectiveExpandedTurnKeys,
       isWorking,
       queueSendsNext,
       lifecycleWorking,
@@ -329,7 +353,7 @@ export function useNativeChatTranscriptSlots(
       turnWatch,
       usageLimitNoticeDraws,
       workers,
-      expandedTurnKeys,
+      effectiveExpandedTurnKeys,
       imageSources,
       forkOffer,
       isWorking,
@@ -402,6 +426,8 @@ export function useNativeChatTranscriptSlots(
     liveStep,
     botChat,
     unfoldedForFind,
-    quietTurnKeys
+    quietTurnKeys,
+    expandedTurnKeys: effectiveExpandedTurnKeys,
+    onToggleExpandedTurn: toggleExpandedTurn
   }
 }

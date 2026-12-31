@@ -488,54 +488,46 @@ describe('older history on return to a chat', () => {
   })
 
   it('requires real upward transcript intent (not directionless, downward, or nested-scroller touch) to load older history on an exposed Home page', async () => {
-    const asSynthetic = <T>(event: unknown): T =>
+    const asEvent = <T>(event: unknown): T =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes minimal synthetic React event fields read by nativeChatReaderScrollInputHandlers.
       event as T
     const setupHome = async () => {
       const { result, root } = await openHomeAtRest(300)
-      const [content, nested, nestedChild] = [
-        document.createElement('div'),
-        document.createElement('div'),
-        document.createElement('span')
-      ]
-      nested.style.overflowY = 'auto'
-      Object.defineProperties(nested, {
+      const [content, nested, child] = ['div', 'div', 'span'].map((t) => document.createElement(t))
+      nested!.style.overflowY = 'auto'
+      Object.defineProperties(nested!, {
         clientHeight: { value: 100, configurable: true },
         scrollHeight: { value: 400, configurable: true },
         scrollTop: { value: 40, configurable: true }
       })
-      nested.appendChild(nestedChild)
-      root.append(content, nested)
+      nested!.appendChild(child!)
+      root.append(content!, nested!)
       document.body.appendChild(root)
-      return { root, content, nestedChild, result }
+      return { root, content: content!, child: child!, result }
     }
-    const touch = (target: EventTarget, currentTarget: HTMLDivElement, clientY?: number) =>
-      asSynthetic<React.TouchEvent<HTMLDivElement>>({
-        target,
-        currentTarget,
-        touches: clientY === undefined ? [] : [{ clientY }]
-      })
-    const runAndDispose = async (fn: (c: Awaited<ReturnType<typeof setupHome>>) => void) => {
-      const c = await setupHome()
-      act(() => fn(c))
-      await settle(0)
-      expect(host.history).toHaveBeenCalledTimes(1)
-      c.root.remove()
+    const dispose = (root: HTMLElement) => {
+      root.remove()
       cleanup()
       resetStructuredAgentSessionReadOwnersForTests()
     }
+    const touch = (target: EventTarget, currentTarget: HTMLDivElement, y?: number) =>
+      asEvent<React.TouchEvent<HTMLDivElement>>({
+        target,
+        currentTarget,
+        touches: y === undefined ? [] : [{ clientY: y }]
+      })
 
     const c1 = await setupHome()
-    const props1 = () => c1.result.current.readerInput.scrollerProps
+    const props = () => c1.result.current.readerInput.scrollerProps
     const drag = (target: EventTarget, y0: number, y1: number) => {
-      props1().onTouchStart?.(touch(target, c1.root, y0))
-      props1().onTouchMove?.(touch(target, c1.root, y1))
-      props1().onTouchEnd?.(touch(target, c1.root))
+      props().onTouchStart?.(touch(target, c1.root, y0))
+      props().onTouchMove?.(touch(target, c1.root, y1))
+      props().onTouchEnd?.(touch(target, c1.root))
     }
     act(() => {
-      props1().onTouchMove?.(touch(c1.content, c1.root, 200))
+      props().onTouchMove?.(touch(c1.content, c1.root, 200))
       drag(c1.content, 240, 200)
-      drag(c1.nestedChild, 200, 250)
+      drag(c1.child, 200, 250)
     })
     await settle(100)
     expect([host.history.mock.calls.length, c1.result.current.retention.browsing]).toEqual([
@@ -545,24 +537,23 @@ describe('older history on return to a chat', () => {
     act(() => drag(c1.content, 200, 250))
     await settle(0)
     expect(host.history).toHaveBeenCalledTimes(1)
-    c1.root.remove()
-    cleanup()
-    resetStructuredAgentSessionReadOwnersForTests()
+    dispose(c1.root)
 
-    await runAndDispose((c) =>
-      c.result.current.readerInput.scrollerProps.onWheel?.(
-        asSynthetic({ target: c.content, currentTarget: c.root, deltaY: -40 })
-      )
-    )
-    await runAndDispose((c) =>
-      c.result.current.readerInput.scrollerProps.onKeyDown?.(
-        asSynthetic({
-          target: c.content,
-          currentTarget: c.root,
-          key: 'ArrowUp',
-          nativeEvent: { isComposing: false }
-        })
-      )
-    )
+    for (const fire of [
+      (c: Awaited<ReturnType<typeof setupHome>>) =>
+        c.result.current.readerInput.scrollerProps.onWheel?.(
+          asEvent({ target: c.content, currentTarget: c.root, deltaY: -40 })
+        ),
+      (c: Awaited<ReturnType<typeof setupHome>>) =>
+        c.result.current.readerInput.scrollerProps.onKeyDown?.(
+          asEvent({ target: c.content, currentTarget: c.root, key: 'ArrowUp', nativeEvent: {} })
+        )
+    ]) {
+      const c = await setupHome()
+      act(() => fire(c))
+      await settle(0)
+      expect(host.history).toHaveBeenCalledTimes(1)
+      dispose(c.root)
+    }
   })
 })

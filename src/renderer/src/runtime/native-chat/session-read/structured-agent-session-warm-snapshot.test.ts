@@ -23,9 +23,8 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-subscriptions',
   subscribeStructuredAgentSession: (t: unknown, s: string, d: Deliver) => host.subscribe(t, s, d)
 }))
 
-const makeItems = (count: number, textBytes = 24): AgentJournalRenderItem[] => {
-  const text = 'a'.repeat(textBytes)
-  return Array.from({ length: count }, (_, i) => ({
+const makeItems = (count: number, textBytes = 24): AgentJournalRenderItem[] =>
+  Array.from({ length: count }, (_, i) => ({
     itemId: `item-${i + 1}`,
     revision: 1,
     sequence: i + 1,
@@ -34,16 +33,13 @@ const makeItems = (count: number, textBytes = 24): AgentJournalRenderItem[] => {
       kind: 'message',
       role: i % 2 === 0 ? 'user' : 'assistant',
       state: 'completed',
-      blocks: [{ type: 'text', text: `${i + 1}:${text}` }]
+      blocks: [{ type: 'text', text: `${i + 1}:${'a'.repeat(textBytes)}` }]
     }
   }))
-}
 
 const makePage = (items: AgentJournalRenderItem[], epoch = 'epoch-1'): AgentSessionHistoryPage => {
-  const [oldest, newest] = [
-    { epoch, sequence: items[0]!.sequence },
-    { epoch, sequence: items.at(-1)!.sequence }
-  ]
+  const oldest = { epoch, sequence: items[0]!.sequence }
+  const newest = { epoch, sequence: items.at(-1)!.sequence }
   return {
     sessionId: 'chat',
     epoch,
@@ -91,8 +87,10 @@ describe('warm snapshot eviction with leftPage releasedOwnLimit', () => {
     const owner = createReadOwner('local:chat', 'chat', null, makeSnapshot(makeItems(120, 32)))
     const checkWarm = (count: number) => {
       const warm = owner.createWarmSnapshot?.()
-      expect(warm!.snapshot.state.items).toHaveLength(count)
-      expect(warm!.bytes).toBeLessThanOrEqual(MAX_WARM_SNAPSHOT_ENTRY_BYTES)
+      expect([
+        warm?.snapshot.state.items.length,
+        (warm?.bytes ?? Infinity) <= MAX_WARM_SNAPSHOT_ENTRY_BYTES
+      ]).toEqual([count, true])
     }
     checkWarm(40)
     owner.keepPageFrom(1)
@@ -118,26 +116,18 @@ describe('warm snapshot eviction with leftPage releasedOwnLimit', () => {
     })
     const staleWarm = resetOwner.createWarmSnapshot?.()
     stop()
-    expect([staleWarm!.snapshot.state.epoch, staleWarm!.snapshot.state.items.length]).toEqual([
+    expect([staleWarm?.snapshot.state.epoch, staleWarm?.snapshot.state.items.length]).toEqual([
       'epoch-2',
       40
     ])
   })
 
   it('steps down from oversized preferredOwnLimit to existing tiers and preserves bookmark minimums', () => {
-    const stepped = buildCompactWarmReadSnapshot(
-      makeSnapshot(makeItems(100, 4_000)),
-      MAX_WARM_SNAPSHOT_ENTRY_BYTES,
-      100
-    )!
-    expect(stepped.snapshot.state.items.length).toBeLessThanOrEqual(40)
-    expect(stepped.bytes).toBeLessThanOrEqual(MAX_WARM_SNAPSHOT_ENTRY_BYTES)
-    expect(
-      buildCompactWarmReadSnapshot(
-        makeSnapshot(makeItems(90, 24), true),
-        MAX_WARM_SNAPSHOT_ENTRY_BYTES,
-        300
-      )!.snapshot.state.items
-    ).toHaveLength(90)
+    const cap = MAX_WARM_SNAPSHOT_ENTRY_BYTES
+    const compact = (n: number, bytes: number, pref: number, keep = false) =>
+      buildCompactWarmReadSnapshot(makeSnapshot(makeItems(n, bytes), keep), cap, pref)!
+    const stepped = compact(100, 4_000, 100)
+    expect([stepped.snapshot.state.items.length <= 40, stepped.bytes <= cap]).toEqual([true, true])
+    expect(compact(90, 24, 300, true).snapshot.state.items).toHaveLength(90)
   })
 })

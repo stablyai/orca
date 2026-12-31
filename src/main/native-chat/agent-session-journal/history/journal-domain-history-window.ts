@@ -306,15 +306,21 @@ function historyWindow(
   const maxOwnRows = turnTarget ? Math.max(limit, turnTarget.maxOwnRows) : limit
   let own = 0
   let turns = 0
+  let cutGroup: JournalDomainHistoryHeader[] | undefined
   for (const group of journalDomainSequenceGroups(headers)) {
     const count = group.filter((header) => header.own).length
     if (count === 0) {
       continue
     }
-    own += count
-    turns += group.filter((header) => header.own && header.turnMarker).length
-    if (windowTargetReached(own, turns, limit, turnTarget)) {
-      let whole = extendCutToMissingTurns(headers, group, group[0]!.sequence, own, maxOwnRows)
+    const overMax = Boolean(turnTarget && cutGroup && own + count > maxOwnRows)
+    if (!overMax) {
+      own += count
+      turns += group.filter((header) => header.own && header.turnMarker).length
+      cutGroup = group
+    }
+    if (overMax || windowTargetReached(own, turns, limit, turnTarget)) {
+      const cut = cutGroup!
+      let whole = extendCutToMissingTurns(headers, cut, cut[0]!.sequence, own, maxOwnRows)
       const bounded = whole
       const firstOf = new Map<string, number>()
       for (const header of headers) {

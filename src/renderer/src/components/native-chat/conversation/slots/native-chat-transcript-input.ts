@@ -84,8 +84,32 @@ type NativeChatPaintedCut = {
   readonly frozenFoldBoundarySeq?: number
   readonly openingTailSeq?: number
   readonly openingTailIndex?: number
-  /** Stable painted member id of an initially partial turn; keeps it visible across reanchoring. */
+  /** Stable painted member id and opening turn key of an initially partial turn. */
   readonly paintedPartialMemberId?: string
+  readonly paintedPartialTurnKey?: string
+}
+
+export function nativeChatPaintedPartialTurnKey(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  cut?: NativeChatPaintedCut
+): string | undefined {
+  const id = cut?.paintedPartialMemberId
+  return id === undefined ? undefined : turnKeys[rows.findIndex((row) => row.id === id)]
+}
+
+export function nativeChatReanchoredExpanded(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  expanded: ReadonlySet<string>,
+  cut?: NativeChatPaintedCut
+): { from: string; to: string } | undefined {
+  const from = cut?.paintedPartialTurnKey
+  if (from === undefined || !expanded.has(from)) {
+    return undefined
+  }
+  const to = nativeChatPaintedPartialTurnKey(rows, turnKeys, cut)
+  return to !== undefined && to !== from && !expanded.has(to) ? { from, to } : undefined
 }
 
 export function nativeChatCutZone(
@@ -171,7 +195,9 @@ export function createPaintedSuffixCut() {
         cut: {
           frozenFoldBoundarySeq: first.journalPosition.sequence,
           ...(tail ? { openingTailSeq: tail.sequence, openingTailIndex: tail.index } : {}),
-          ...(paintedPartialMemberId ? { paintedPartialMemberId } : {})
+          ...(paintedPartialMemberId
+            ? { paintedPartialMemberId, paintedPartialTurnKey: args.partialTurnKey }
+            : {})
         }
       }
     }
