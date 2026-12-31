@@ -5,15 +5,15 @@ import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
 import {
   MATCH_TERMINAL_APP_THEME,
   pluginAppThemeSlotUpdate
-} from '../../../../../shared/plugins/appearance/plugin-theme-settings'
+} from '#shared/plugins/appearance/plugin-theme-settings'
 import {
   hasTerminalColorOverrides,
   TERMINAL_COLOR_OVERRIDES_SETTING
-} from '../../../../../shared/terminal-themes/terminal-color-overrides'
+} from '#shared/terminal-themes/terminal-color-overrides'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
-} from '../../../../../shared/terminal-themes/terminal-theme-defaults'
+} from '#shared/terminal-themes/terminal-theme-defaults'
 import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
 import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal-theme'
 import { disambiguatedPluginContentLabels } from '@/lib/plugins/plugin-name-disambiguation'
@@ -25,9 +25,9 @@ import {
   usePluginThemeStore,
   usePluginTerminalThemeStore
 } from '@/store/plugins/appearance/plugin-themes'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { PluginThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PluginThemeRegistration } from '#shared/plugins/artifacts/plugin-theme-artifact'
+import type { PluginTerminalThemeRegistration } from '#shared/plugins/artifacts/plugin-terminal-theme-artifact'
 
 export function isPluginAppThemeSelected(
   settings: Pick<GlobalSettings, 'pluginAppThemeDark' | 'pluginAppThemeLight'>,

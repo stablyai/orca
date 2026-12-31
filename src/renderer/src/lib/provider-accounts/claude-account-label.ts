@@ -2,6 +2,7 @@ import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel
 } from '../../../../shared/agent-accounts/managed-account-display-names'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
@@ -50,7 +51,7 @@ export function getClaudeAccountLabel(
   accountId: string | null | undefined
 ): string {
   if (accountId == null) {
-    return translate('accounts.claude.systemDefault', 'System default')
+    return cliLoginLabel('claude', translate)
   }
   const account = state.accounts.find((entry) => entry.id === accountId)
   return account

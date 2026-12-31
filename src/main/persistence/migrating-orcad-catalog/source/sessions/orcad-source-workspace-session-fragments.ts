@@ -24,7 +24,7 @@ export function sessionPartitions(
   ]
 }
 
-export type MergedSessionFragments = {
+type MergedSessionFragments = {
   session: WorkspaceSessionState | null
   conflicts: string[]
 }
@@ -170,7 +170,7 @@ export function collectSessionOwnerKeys(session: WorkspaceSessionState): Set<str
   return keys
 }
 
-export function collectSessionEntityKeys(session: WorkspaceSessionState): string[] {
+function collectSessionEntityKeys(session: WorkspaceSessionState): string[] {
   const keys: string[] = []
   Object.values(session.tabsByWorktree ?? {})
     .flat()

@@ -1,8 +1,5 @@
-import { normalizeProxyBypassRules, normalizeProxyUrl } from '../../shared/network/network-proxy'
-import {
-  matchesProxyBypassRules,
-  type ProxyBypassTarget
-} from '../../shared/network/proxy-bypass-rules'
+import { normalizeProxyBypassRules, normalizeProxyUrl } from '#shared/network/network-proxy'
+import { matchesProxyBypassRules, type ProxyBypassTarget } from '#shared/network/proxy-bypass-rules'
 
 export const MAX_PARSED_SYSTEM_PROXIES = 3
 const DEFAULT_PORTS: Readonly<Record<string, number>> = { 'http:': 80, 'https:': 443 }

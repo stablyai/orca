@@ -1,13 +1,13 @@
 /** Carry the listed owner into actions so a host move fences against the incarnation the user saw. Owned rows act normally, orphans allow pause/delete/history but cannot execute, and unfenced legacy rows stay view-only. */
 
-import { AUTOMATION_CAPTURED_HOST_REFUSALS } from '../../../../../shared/automations/ownership/automation-owner-conflict'
-import { AUTOMATION_ORPHAN_ISSUES } from '../../../../../shared/automations/ownership/automation-list-scope'
+import { AUTOMATION_CAPTURED_HOST_REFUSALS } from '#shared/automations/ownership/automation-owner-conflict'
+import { AUTOMATION_ORPHAN_ISSUES } from '#shared/automations/ownership/automation-list-scope'
 import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { ownerKey } from '../../../../../shared/automations/ownership/automation-owner-key'
-import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-ref'
+import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
+import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { AutomationHostRow, AutomationHostRowSelector } from './automation-host-cache-types'
@@ -17,7 +17,7 @@ import type { AutomationHostRecoveryAction } from './automation-host-status-desc
 /** Every action the page can start against one stored automation. */
 export type AutomationRowAction = 'edit' | 'save' | 'toggle' | 'delete' | 'run' | 'history'
 
-export type AutomationActionBlockReason = 'orphan' | 'unfenced'
+type AutomationActionBlockReason = 'orphan' | 'unfenced'
 
 export type AutomationActionBlock = {
   reason: AutomationActionBlockReason
@@ -40,7 +40,7 @@ export type AutomationActionAvailability =
   /** No metadata was captured; preserve the unfenced legacy path for mixed-version clients until host ownership can be established. */
   | { kind: 'uncaptured' }
 
-export const UNCAPTURED_AUTOMATION_OWNER: AutomationCapturedOwner = { owner: null, selector: null }
+const UNCAPTURED_AUTOMATION_OWNER: AutomationCapturedOwner = { owner: null, selector: null }
 
 /** Orphans retain pause, delete and history; execution requires a live owning host. */
 const ORPHAN_ACTIONS: ReadonlySet<AutomationRowAction> = new Set(['delete', 'toggle', 'history'])

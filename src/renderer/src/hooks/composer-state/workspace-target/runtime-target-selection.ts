@@ -2,15 +2,16 @@ import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-h
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useComposerProjectHostSetupOptions } from './use-composer-project-options'
 import { useMemo } from 'react'
-import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
+import { currentTarget, openedTarget, useRestoredTarget } from './use-is-restored-target'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
-import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getSelectedRepoSshGate } from '@/lib/workspace/creation/new-workspace-ssh-gate'
 import { selectRepoSshGateInput } from '@/lib/workspace/catalog/repo-ssh-connection'
 import { useFolderWorkspaceComposerPathStatus } from '@/lib/workspace/creation/folder/folder-workspace-composer-path-status'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { resolveNewTabWindowsShell } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -18,12 +19,12 @@ import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/pref
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { repoIsRemote } from '../../../../../shared/agent-launch/startup/agent-launch-remote'
+import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
 import { getRuntimeEnvironmentIdForRepo } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { useEphemeralVmRecipeOptions } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
 import { selectProjectFirstReason } from './runtime-target-selection-copy'
 import type { ComposerGroups } from '../composer-groups'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 
 export function useComposerRuntimeTargetSelection(
@@ -155,6 +156,12 @@ export function useComposerRuntimeTargetSelection(
       ? selectedWorkspaceTarget.target.repo
       : undefined
 
+  const { isRestoredTarget, isRestoredStartPoint, moveStartPoint } = useRestoredTarget(
+    openedTarget(groups),
+    currentTarget(selectedProjectGroup, resolvedRepoId, selectedRepo, selectedWorkspaceTarget),
+    groups.composerTargetStore.initialChoices === undefined
+  )
+
   const selectedRepoIsGit = selectedRepo ? isGitRepoKind(selectedRepo) : false
 
   const selectedRepoExecutionHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
@@ -261,7 +268,10 @@ export function useComposerRuntimeTargetSelection(
     repoExecutionHostId: selectedRepo ? getRepoExecutionHostId(selectedRepo) : null,
     projectGroupTarget: isProjectGroupTarget,
     initialRecipeId: initialEphemeralVmRecipeId,
-    restoresInitialRecipeOnce: groups.composerTargetStore.keepsSetupChoice
+    isRestoredTarget,
+    restoresInitialRecipeOnce:
+      groups.composerTargetStore.keepsSetupChoice ||
+      groups.composerTargetStore.initialChoices !== undefined
   })
 
   // Why the shared gate: a paired server's own SSH target is read from that server (#25887).
@@ -287,6 +297,11 @@ export function useComposerRuntimeTargetSelection(
 
   return {
     isProjectGroupTarget,
+    /** A repo is picked, but its project or host is missing right now. */
+    isTargetMissing: !isProjectGroupTarget && resolvedRepoId !== '' && !selectedRepo,
+    isRestoredTarget,
+    isRestoredStartPoint,
+    moveStartPoint,
     folderSourceRepos,
     folderTargetRuntimeEnvironmentId,
     folderTargetConnectionId,

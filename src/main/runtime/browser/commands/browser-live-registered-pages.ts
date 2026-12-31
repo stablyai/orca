@@ -34,7 +34,7 @@ export function hasListedHostBrowserPage(
 ): boolean | undefined {
   return host
     .readBrowserTabBar?.(worktreeId)
-    .some((page) => !page.clientHosted && page.browserPageId === browserPageId)
+    ?.some((page) => !page.clientHosted && page.browserPageId === browserPageId)
 }
 
 /** No window lists the page and it is not still opening (an opening page is listed nowhere yet). */

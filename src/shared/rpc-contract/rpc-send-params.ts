@@ -23,7 +23,7 @@ type SendFields<Fields> = Prettify<
 >
 
 /** Unlisted wrappers (record/tuple/lazy/intersection) retain the shipped z.output fallback. */
-export type RpcSendInput<Schema> =
+type RpcSendInput<Schema> =
   Schema extends z.ZodOptional<infer Inner>
     ? RpcSendInput<Inner> | undefined
     : Schema extends z.ZodDefault<infer Inner>

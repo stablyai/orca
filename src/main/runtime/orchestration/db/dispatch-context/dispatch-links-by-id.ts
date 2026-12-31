@@ -55,13 +55,16 @@ const REMOTE_ACTIVE = `rd.status IN ('pending', 'dispatched')`
 const REMOTE_LIVE = `(${REMOTE_ACTIVE} AND rd.task_settled_here <> 2
   AND (rd.worker_state IS NULL OR rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
   AND rl.state IS NOT 'closed')`
-export const REMOTE_DISPATCH_LINK_COLUMNS = `rd.dispatch_id AS id,
-  CASE WHEN ${REMOTE_LIVE} OR NOT ${REMOTE_ACTIVE} THEN rd.status
-    WHEN rd.worker_state = 'succeeded' THEN 'completed' ELSE 'failed' END AS status,
-  CASE WHEN rd.task_settled_here = 2 THEN 'abandoned'
+/** The outcome this Orca shows for `rd` (remote_dispatches), given its `rl` (remote_run_links). */
+export const REMOTE_DISPATCH_STATUS = `CASE WHEN ${REMOTE_LIVE} OR NOT ${REMOTE_ACTIVE} THEN rd.status
+    WHEN rd.worker_state = 'succeeded' THEN 'completed' ELSE 'failed' END`
+export const REMOTE_DISPATCH_LAST_FAILURE = `CASE WHEN rd.task_settled_here = 2 THEN 'abandoned'
     WHEN rd.worker_state IN ('stopped', 'abandoned') THEN rd.worker_state
     WHEN ${REMOTE_ACTIVE} AND rl.state = 'closed' THEN 'server_unlinked'
-    ELSE rd.last_failure END AS last_failure,
+    ELSE rd.last_failure END`
+export const REMOTE_DISPATCH_LINK_COLUMNS = `rd.dispatch_id AS id,
+  ${REMOTE_DISPATCH_STATUS} AS status,
+  ${REMOTE_DISPATCH_LAST_FAILURE} AS last_failure,
   rd.creator_orca_session_id, rd.creator_pane_key,
   0 AS reassigned, NULL AS assignee_orca_session_id, NULL AS assignee_pane_key, rd.worktree_id,
   CASE WHEN ${REMOTE_LIVE} THEN rd.created_at ELSE rd.updated_at END AS at, rd.created_at,

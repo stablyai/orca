@@ -1,4 +1,4 @@
-import type { AgentTokenUsageDaily } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
+import type { AgentTokenUsageDaily } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import type { UsageWorktreeRef } from './worktree-attribution/usage-worktree-metadata'
 
 export type UsageWorktreeCatalog = {

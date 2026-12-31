@@ -6,6 +6,7 @@ import type { ConnectorAckReactions } from '../external-conversations/connector-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
@@ -13,7 +14,7 @@ import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard, telegramReplyAccount } from './telegram-bridge-delivery'
 import { handleTelegramTurnEndReply } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
-import { editTelegramStatus, TELEGRAM_WORKING_TEXT } from './telegram-turn-status'
+import { editTelegramStatus } from './telegram-turn-status'
 
 const TYPING_REFRESH_MS = 4_500
 const MAX_UNBOUND_SLOT_TTL_MS = 10 * 60_000
@@ -110,7 +111,7 @@ export function createTelegramTurnUi(p: {
       const msg = await client
         .sendMessage({
           chatId: target.chatId,
-          text: TELEGRAM_WORKING_TEXT,
+          text: WORKING_TEXT,
           messageThreadId: target.threadId,
           replyToMessageId,
           replyMarkup: buildStopKeyboard(s.stopToken),
@@ -122,7 +123,7 @@ export function createTelegramTurnUi(p: {
       }
       const ref = { chatId: target.chatId, messageId: msg.message_id }
       s.statusRef = ref
-      s.meta.shownText = TELEGRAM_WORKING_TEXT
+      s.meta.shownText = WORKING_TEXT
       if (s.active) {
         await stateStore.addMessageToThread(s.accountId, s.externalId, msg.message_id)
       }

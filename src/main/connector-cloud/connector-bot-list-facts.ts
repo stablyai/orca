@@ -1,7 +1,10 @@
 // What `bots.list` says of this host's connector: the cloud's features the bot UI offers, and its status.
-import type { ConnectorCloudStatus } from '../../shared/bots/connectors/connector-cloud-status'
-import type { ConnectorCloudFeature } from '../../shared/connectors/connector-cloud-contract'
-import { listsTeams } from '#shared/connector-cloud-features'
+import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
+import type { ConnectorCloudFeature } from '#shared/connectors/connector-cloud-contract'
+import {
+  CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE,
+  listsTeams
+} from '#shared/connector-cloud-features'
 import type { ConnectorCloud } from './connector-cloud'
 
 export type ConnectorBotListFacts = {
@@ -10,6 +13,7 @@ export type ConnectorBotListFacts = {
   githubWorkflows: boolean
   githubCiFinished: boolean
   teams?: boolean
+  teamsEvents?: true
   connectorStatus: ConnectorCloudStatus
   connectorMessage?: string
   connectorNeedsSignIn?: true
@@ -35,6 +39,7 @@ export function connectorBotListFacts(
     // Whether the account has Microsoft Teams, so a phone offers no people where it doesn't. Left out until
     // the cloud answered: not known is not off.
     ...(features ? { teams: listsTeams(features) } : {}),
+    ...(features?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ? { teamsEvents: true } : {}),
     connectorStatus,
     ...((connectorStatus === 'refused' || connectorStatus === 'needs-sign-in') && refusal
       ? { connectorMessage: refusal }

@@ -47,7 +47,7 @@ export type BundledSkillPlanInput = BundledSkillTargetRequest & {
   sources: readonly BundledSkillSource[]
 }
 
-export type ResolvedBundledSkillPlan = {
+type ResolvedBundledSkillPlan = {
   plan: BundledSkillPlan
   roots: BundledSkillTargetRoot[]
 }

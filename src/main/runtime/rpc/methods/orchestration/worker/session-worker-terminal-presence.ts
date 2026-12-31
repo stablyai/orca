@@ -10,7 +10,7 @@ import type { SessionTabListsPart } from '../../../../session-tabs/publication/s
 import type { TerminalQueriesPart } from '../../../../terminal/query/terminal-queries-part'
 
 /** The terminal reads that tell a missing terminal from an unconfirmed one; a reader without them never says missing. */
-export type TerminalPresenceReads = {
+type TerminalPresenceReads = {
   parts: {
     records: Pick<
       TerminalRecordsPart,
@@ -87,7 +87,7 @@ function missingFromGraph(
  * is then checked against the graph it settled, and a census that can't vouch for this host, or a controller swap or
  * graph reload before the checks end, keeps all of them unconfirmed.
  */
-export async function terminalsProvenAbsent(
+async function terminalsProvenAbsent(
   runtime: PartialTerminalPresenceReads,
   candidates: readonly TerminalPresenceCandidate[]
 ): Promise<boolean[]> {

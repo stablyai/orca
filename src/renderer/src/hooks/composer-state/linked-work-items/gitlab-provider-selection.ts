@@ -1,10 +1,10 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   buildGitLabWorkspaceSource as toGitLabLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../../shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 import { getLinkedItemDisplayName } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
@@ -115,8 +115,7 @@ export function useGitLabProviderSelection(
             item,
             result.pushTarget,
             result.compareBaseRef,
-            result.branchNameOverride,
-            { sourceAlreadyLinked: true }
+            result.branchNameOverride
           )
         })
         .catch((error: unknown) => {
@@ -127,6 +126,9 @@ export function useGitLabProviderSelection(
           setBaseBranch(undefined)
           setCompareBaseRef(undefined)
           setPushTarget(undefined)
+          if (startPointSelection.failureReportedBySubmit) {
+            return
+          }
           toast.error(
             readIpcErrorDetail(error) ??
               translate('auto.hooks.useComposerState.5f3d2c8a1b', 'Failed to resolve MR base.')

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -48,15 +48,17 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       error: null,
       startedAt: 1_000,
       dispatchedAt: 1_000,
-      createdAt: 1_700_000_000_000
+      createdAt: 1_700_000_000_000,
+      resultsTo: { linearIssue: 'ENG-7' }
     }
+    // Edited since the run started: its result still goes where it was to go then.
     const automation = testAutomation({
       id: 'auto-1',
       name: 'Daily report',
       prompt: 'Summarize today.',
       enabled: true,
       dtstart: 1_000,
-      bot: { botId: BOT.id, runsIn: 'new', resultsTo: { linearIssue: 'ENG-7' } }
+      bot: { botId: BOT.id, runsIn: 'new', resultsTo: { linearIssue: 'ENG-8' } }
     })
     const messageId = automationRunOperationId(run, 'run-message')
     let turnState: 'running' | 'completed' = 'running'
@@ -119,6 +121,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
     }
 
     const host = {
+      usageLimitContinue: { onDispositionChange: () => () => {} },
       deps: {
         store: {
           getConversation: () => ({ currentFence: 1 }),

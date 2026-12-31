@@ -1,9 +1,9 @@
 import {
   isAgentSessionOwnerBinding,
   type AgentSessionOwnerBinding
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { MAX_CLAIMED_AGENT_PTY_OWNER_ENTRIES } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
-import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { MAX_CLAIMED_AGENT_PTY_OWNER_ENTRIES } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import { cloneAgentSessionOwnerBinding } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
 import { isMissingWindowsNamedPipeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
 import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
@@ -103,6 +103,9 @@ export class DaemonPtySessionInventory {
                 : {}),
               ...(worktreeId ? { worktreeId } : {}),
               ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
+              ...(session.openCodeProfileId
+                ? { openCodeProfileId: session.openCodeProfileId }
+                : {}),
               ...(session.paneKey ? { paneKey: session.paneKey } : {}),
               ...(session.wslDistro !== undefined ? { wslDistro: session.wslDistro } : {}),
               ...(session.wslGuestRoot ? { wslGuestRoot: session.wslGuestRoot } : {}),

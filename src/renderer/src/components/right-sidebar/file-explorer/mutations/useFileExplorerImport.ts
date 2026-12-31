@@ -24,7 +24,7 @@ import {
   getFileExplorerHistoryMark
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 
-export const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
+const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
 
 type UseFileExplorerImportParams = {
   worktreeId: string | null
