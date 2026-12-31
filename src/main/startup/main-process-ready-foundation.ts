@@ -7,19 +7,17 @@ import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { initializeDesktopProfile, scheduleDesktopSecretReport } from './desktop-start-shared'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { prepareFirstRunEducationState } from './profile-startup/onboarding-settlement'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { errorMessage } from '../../shared/errors/error-message'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import { finishJournaledProjectMoves } from './wsl-startup/journaled-project-moves'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { initSshHostKeyStoreFile } from '../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../managed-server/activation/orcad-held-fence-tokens'
@@ -115,39 +113,7 @@ export async function initializeReadyFoundation(): Promise<void> {
       usesMockKeychain: app.commandLine.hasSwitch('use-mock-keychain')
     })
   }
-  // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.
-  if (process.platform === 'win32' && app.isPackaged) {
-    state.managedWslCliReconciliationStatus = 'pending'
-    state.managedWslCliReconciliationReady =
-      import('../cli/wsl/wsl-cli-registration-reconciliation')
-        .then(async ({ logWslCliReconciliationResults, reconcileManagedWslCliRegistrations }) => {
-          const results = await reconcileManagedWslCliRegistrations({
-            isPackaged: app.isPackaged,
-            userDataPath: canonicalUserDataPath,
-            appVersion: app.getVersion()
-          })
-          logWslCliReconciliationResults(results)
-          state.managedWslCliReconciliationStatus = 'settled'
-        })
-        .catch((error) => {
-          state.managedWslCliReconciliationStatus = 'failed'
-          console.warn(
-            '[wsl-cli] Managed registration reconciliation discovery failed:',
-            errorMessage(error)
-          )
-        })
-    const { createWslCliReconciliationStartupBarrier } =
-      await import('./wsl-startup/wsl-cli-reconciliation-startup-barrier')
-    state.managedWslCliStartupBarrierReady = createWslCliReconciliationStartupBarrier(
-      state.managedWslCliReconciliationReady
-    )
-  } else {
-    state.managedWslCliReconciliationStatus = 'settled'
-    state.managedWslCliReconciliationReady = Promise.resolve()
-    state.managedWslCliStartupBarrierReady = Promise.resolve()
-  }
-  const profile = ensureActiveOrcaProfile()
-  state.activeOrcaProfile = profile
+  const profile = await initializeDesktopProfile(canonicalUserDataPath)
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   await initializeBrowserClientHostId(profile.profileDirectory)
@@ -231,13 +197,7 @@ export async function initializeReadyFoundation(): Promise<void> {
       startWslHostsPolicyLiveUpdates()
     }
   })
-  // Wait for profile-sidecar location, then defer potentially blocking OS-keyring probes past first paint (STA-5765).
-  scheduleSecretProtectionGapReport({
-    dataFile: profile.dataFile,
-    force: process.env.ORCA_ALWAYS_REPORT_SECRET_PROTECTION === '1',
-    deferUntilFirstWindow: !state.isServeMode,
-    skipInDevelopment: !app.isPackaged
-  })
+  scheduleDesktopSecretReport(profile.dataFile)
   // Bind the profile host-key sidecar before connects or accepted trust records silently vanish each launch.
   initSshHostKeyStoreFile(profile.dataFile)
   initOrcadHeldFenceTokenFile(profile.dataFile)
