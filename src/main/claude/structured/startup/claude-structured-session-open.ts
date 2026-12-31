@@ -5,7 +5,7 @@ import type {
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { readClaudeStructuredSessionSettings } from '../launch/claude-structured-session-acquisition-options'
 import { openClaudeSession, readClaudeStartupFacts } from './claude-structured-session-startup'
 import { seedRetiredClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
@@ -228,5 +228,11 @@ async function openStartingClaudeSession(
     claudePermissionPickedWhileStarting(session, false)
   }
   kept?.releaseOutput()
-  return { ...result, link: session.link, newConversation: !resumesTranscript }
+  // After a resume Claude may switch from the recorded prompt to this launch's on compaction.
+  return {
+    ...result,
+    link: session.link,
+    newConversation: !resumesTranscript,
+    ...(!kept ? { promptAfterCompaction: 'opening-or-launch' as const } : {})
+  }
 }

@@ -1,10 +1,10 @@
 // Main places/removes listed chats and frames draw their tabs; listing changes only labels in framed workspaces.
 
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { syncHostDrawnChatLabelsInWindowLayoutCopy } from '../../lib/workspace/persistence/main-owned-session-saves'
 import { runWithUnifiedTabBaselineUpdate } from '../../lib/workspace/persistence/window-layout-copy-state'
 import { windowAcknowledgedSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'

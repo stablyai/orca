@@ -2,8 +2,8 @@ import {
   decodeMobileWebBundlePackFrame,
   isMobileWebBundlePackFrameKind,
   readPackStreamIdParam
-} from '../../../../src/shared/mobile-web-bundle/pack-stream-protocol'
-import { MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD } from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+} from '#shared/mobile-web-bundle/pack-stream-protocol'
+import { MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   decodeBrowserScreencastFrame,
   type BrowserScreencastFrame
@@ -20,7 +20,7 @@ import {
   stripTerminalSubscribeIntentForReplay,
   updateTerminalSubscriptionViewport
 } from './rpc-client-terminal-subscription'
-import * as ready from '../../../../src/shared/remote-runtime/relay/client/relay-stream-unsubscribe'
+import * as ready from '#shared/remote-runtime/relay/client/relay-stream-unsubscribe'
 import { isStreamingOpenerReply } from './rpc-acceptance-policies'
 import {
   isStreamEndResult,

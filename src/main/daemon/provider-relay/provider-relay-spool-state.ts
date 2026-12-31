@@ -5,7 +5,7 @@ import type { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
 import type { SpoolKeptTail } from './provider-relay-spool-kept-tail'
 import { SpoolPressureTracker } from './provider-relay-spool-pressure'
 
-export type SpoolMode = 'attached' | 'replaying' | 'detached'
+type SpoolMode = 'attached' | 'replaying' | 'detached'
 
 export abstract class ProviderRelaySpoolState {
   protected nextSeqValue = 1

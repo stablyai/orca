@@ -3,13 +3,13 @@ import {
   AiVaultLocalScanError
 } from '../../ai-vault/listing/cached-session-list'
 import { aiVaultScanIssueResult } from '../../ai-vault/listing/session-list-results'
-import { classifyAiVaultScanError } from '../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
+import { classifyAiVaultScanError } from '#shared/ai-vault/scanning/ai-vault-scan-error-message'
 import {
   isAiVaultScanCancelledError,
   type AiVaultListArgs,
   type AiVaultListResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 // Like remote failures, local scanner/cache/WSL failures must degrade to issues without discarding healthy hosts.
 export async function scanLocalAiVaultSessionsAsIssue(

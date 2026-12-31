@@ -1,5 +1,5 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
 import * as tasksMax from '../process-scopes/daemon-scope-tasks-max'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
@@ -27,7 +27,7 @@ import {
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
-export const WEDGED_DAEMON_GRACE_RETRIES = 11
+const WEDGED_DAEMON_GRACE_RETRIES = 11
 
 export async function prepareDaemonReplacement(
   options: ReplacementPreflightOptions

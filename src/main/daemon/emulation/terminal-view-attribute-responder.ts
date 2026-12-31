@@ -21,7 +21,7 @@ type ViewAttributeParser = Pick<
   'registerOscHandler' | 'registerCsiHandler' | 'registerEscHandler'
 >
 
-export type TerminalViewAttributeResponderDeps = {
+type TerminalViewAttributeResponderDeps = {
   parser: ViewAttributeParser
   /** No renderer attributes means silence for color/scheme queries; fabricated defaults can report the wrong theme. */
   getBaseAttributes: () => TerminalViewAttributes | null

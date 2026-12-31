@@ -12,7 +12,7 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { BranchPickerRow } from './branch-picker-rows'
 import { useBranchPicker, type BranchPickerOptions } from './use-branch-picker'
 
-export type BranchPickerProps = BranchPickerOptions & {
+type BranchPickerProps = BranchPickerOptions & {
   /** Replaces the header trigger; it must forward a ref and props to a button. */
   trigger?: ReactNode
   /** Adds a copy button to the current branch's row. */

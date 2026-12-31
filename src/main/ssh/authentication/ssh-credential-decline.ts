@@ -2,11 +2,11 @@ import { sshHoldsChanged } from '../application/ssh-holds-changed'
 import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   SSH_SIGN_IN_AWAITED_SUFFIX,
   SSH_SIGN_IN_CANCELLED_SUFFIX
-} from '../../../shared/remote-runtime/ssh/ssh-sign-in-required-copy'
+} from '#shared/remote-runtime/ssh/ssh-sign-in-required-copy'
 
 /** Suppress automatic prompts after decline until explicit connect; background status/tunnels/reconnects would otherwise reopen the modal repeatedly. */
 // The declining attempt may try other methods; only later attempts are barred. awaitingSignIn records credentials not yet supplied this launch.

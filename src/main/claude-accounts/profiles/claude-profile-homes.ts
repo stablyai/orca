@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync } from 'node:fs'
 import { access, lstat, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 
 /** Exclude linked history directories to avoid reading them twice. */

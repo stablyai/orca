@@ -16,7 +16,7 @@ import {
   type BrowserHistorySqliteFormat,
   type BrowserHistoryWorkerResult
 } from './browser-history-result'
-import type { BrowserHistorySource, InstalledHistoryRead } from './browser-history-source'
+import type { BrowserHistorySource, BrowserHistoryReadScope } from './browser-history-source'
 import {
   parseSiteCookieSourceRead,
   siteCookieSourceReadFailure,
@@ -319,10 +319,10 @@ export class ForeignSqliteReaderClient {
     dbPath: string,
     format: BrowserHistorySqliteFormat,
     fileIdentity?: BrowserHistorySource,
-    installed?: InstalledHistoryRead
+    scope?: BrowserHistoryReadScope
   ): Promise<BrowserHistoryWorkerResult> {
-    const key = JSON.stringify([format, dbPath, fileIdentity])
-    const preview = installed?.purpose === 'preview'
+    const key = JSON.stringify([format, dbPath, fileIdentity, scope?.folderId])
+    const preview = scope?.purpose === 'preview'
     // A count can join a pending import, but an import needs the complete rows.
     const importing = preview && this.browserHistory.pendingRead(key)
     if (importing) {
@@ -330,7 +330,7 @@ export class ForeignSqliteReaderClient {
     }
     return this.browserHistory.read(
       preview ? `count:${key}` : key,
-      (id) => ({ id, kind: 'browserHistory', dbPath, format, fileIdentity, installed }),
+      (id) => ({ id, kind: 'browserHistory', dbPath, format, fileIdentity, scope }),
       whenAbsent(() => presence.sqliteDatabaseAbsent(dbPath), { status: 'missing' })
     )
   }

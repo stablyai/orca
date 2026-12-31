@@ -1,8 +1,8 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike
-} from '../../../../src/shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
 import { translate } from '../../i18n/mobile-i18n'
 import {
@@ -15,7 +15,7 @@ import {
   type MobileFilePreviewHref,
   type MobileFilePreviewRouteParams
 } from '../preview/mobile-file-preview-route'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 const TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
 const RAW_TRANSPORT_DETAIL_PATTERN =
@@ -25,7 +25,7 @@ const WINDOWS_DRIVE_PATTERN = /^([A-Za-z]:)([\\/])(.*)$/
 const WINDOWS_DRIVE_RELATIVE_PATTERN = /^[A-Za-z]:(?![\\/])/
 const HOST_SPECIAL_PREFIX_PATTERN = /^(?:~(?:\/|$)|[A-Za-z]:)/
 
-export type MobileMarkdownHostPathTarget = {
+type MobileMarkdownHostPathTarget = {
   path: string
   line: number | null
   column: number | null
@@ -35,7 +35,7 @@ export type MobileMarkdownHostPathTarget = {
   rootRelative?: boolean
 }
 
-export type MobileMarkdownHostPathRequest = {
+type MobileMarkdownHostPathRequest = {
   requestPath: string
   cwd?: string
   line: number | null
@@ -48,7 +48,7 @@ type MobileMarkdownHostFileLinkFailure = {
   message: string
 }
 
-export type MobileMarkdownHostFileLinkResult =
+type MobileMarkdownHostFileLinkResult =
   | { ok: true; href: MobileFilePreviewHref }
   | MobileMarkdownHostFileLinkFailure
 
@@ -97,7 +97,7 @@ export function parentDirectoryOfAbsolutePath(absolutePath: string): string | nu
 }
 
 /** Express a document-relative link target relative to the workspace root so the host resolves `../` from the document's folder. */
-export function relativePathFromWorktreeRoot(
+function relativePathFromWorktreeRoot(
   documentRelativePath: string,
   targetRelativePath: string
 ): string | null {
