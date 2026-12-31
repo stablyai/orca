@@ -173,6 +173,7 @@ const PORTABLE_SETTINGS = {
   editorHighlightAmbiguousCharacters: setting('editor.highlightAmbiguousCharacters', bool),
   editorWordWrap: setting('editor.wordWrap', bool),
   editorPreviewTabsEnabled: setting('editor.previewTabs', bool),
+  editorOpenOsFilesToSide: setting('editor.openOsFilesToSide', bool),
   richMarkdownSpellcheckEnabled: setting('markdown.spellcheck', bool),
   markdownDefaultViewMode: setting(
     'markdown.defaultView',
