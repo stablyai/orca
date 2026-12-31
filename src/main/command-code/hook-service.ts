@@ -1,222 +1,82 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { SFTPWrapper } from 'ssh2'
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorMessage } from '../../shared/errors/error-message'
 import {
   buildManagedCommandHook,
-  type HooksConfig,
-  type HookDefinition
+  type HookDefinition,
+  type HooksConfig
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
   createManagedCommandMatcher,
-  removeManagedCommands
+  removeManagedCommands,
+  stripManagedHookEntries
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
-import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  hooksJsonErrorStatus,
-  readHooksJsonWithRaw
+  parseHooksJsonText,
+  readHooksJsonWithRaw,
+  type HooksJsonSnapshot
 } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
+import { withoutManagedHooks } from '../agent-hooks/installation/configuration/hooks-json-write'
 import {
-  withoutManagedHooks,
-  writeHooksJson
-} from '../agent-hooks/installation/configuration/hooks-json-write'
-import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+  hooksJsonEventsRunning,
+  statusFromPresentEvents
+} from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import {
-  readHooksJsonRemote,
-  writeHooksJsonRemote
-} from '../agent-hooks/installation/configuration/hooks-json-remote'
-import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
+  createManagedHookConfigService,
+  unusableConfig
+} from '../agent-hooks/installation/managed-hook-config-installer'
 import { buildCommandCodeManagedScript } from './command-code-managed-script'
 
-const COMMAND_CODE_EVENTS = [
-  {
-    eventName: 'PreToolUse',
-    definition: { matcher: '.*', hooks: [{ type: 'command', command: '' }] }
+const COMMAND_CODE_EVENTS = {
+  PreToolUse: { matcher: '.*' },
+  PostToolUse: { matcher: '.*' },
+  Stop: {}
+} as const
+const EVENT_NAMES = Object.keys(COMMAND_CODE_EVENTS)
+
+const toText = (config: HooksConfig): string => `${JSON.stringify(config, null, 2)}\n`
+
+type CommandCodeConfig = { raw: string | null; config: HooksConfig }
+
+function usable({ raw, config }: HooksJsonSnapshot, detail: string, kind?: 'parse' | 'read') {
+  return config ? { config: { raw, config } } : unusableConfig(detail, kind)
+}
+
+export const commandCodeHookService = createManagedHookConfigService<CommandCodeConfig>({
+  agent: 'command-code',
+  displayName: 'Command Code',
+  scriptBaseName: 'command-code-hook',
+  script: buildCommandCodeManagedScript,
+  configPath: () => join(homedir(), '.commandcode', 'settings.json'),
+  remoteConfigPath: (remoteHome) => `${remoteHome.replace(/\/$/, '')}/.commandcode/settings.json`,
+  read: (configPath) => {
+    const snapshot = readHooksJsonWithRaw(configPath)
+    const kind = snapshot.unparsable ? 'parse' : 'read'
+    return usable(snapshot, 'Could not parse Command Code settings.json', kind)
   },
-  {
-    eventName: 'PostToolUse',
-    definition: { matcher: '.*', hooks: [{ type: 'command', command: '' }] }
+  parseRemote: (raw) =>
+    usable(
+      { raw, config: raw === null ? {} : parseHooksJsonText(raw) },
+      'Could not parse remote Command Code settings.json'
+    ),
+  withHooks: ({ config }, script) => {
+    const isManagedCommand = createManagedCommandMatcher(script.fileName)
+    const hooks = { ...config.hooks }
+    // Retired events lose Orca's entries; the user's own stay.
+    stripManagedHookEntries(hooks, isManagedCommand, new Set(EVENT_NAMES))
+    for (const [eventName, matcher] of Object.entries(COMMAND_CODE_EVENTS)) {
+      const current = Array.isArray(hooks[eventName]) ? hooks[eventName] : []
+      const managed: HookDefinition = {
+        ...matcher,
+        hooks: [buildManagedCommandHook(script.command)]
+      }
+      hooks[eventName] = [...removeManagedCommands(current, isManagedCommand), managed]
+    }
+    return { text: toText({ ...config, hooks }) }
   },
-  { eventName: 'Stop', definition: { hooks: [{ type: 'command', command: '' }] } }
-] as const
-
-function getConfigPath(): string {
-  return join(homedir(), '.commandcode', 'settings.json')
-}
-
-function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'command-code-hook.cmd' : 'command-code-hook.sh'
-}
-
-function getManagedScriptPath(): string {
-  return getSharedManagedScriptPath(getManagedScriptFileName())
-}
-
-function getManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : getPosixManagedCommand(scriptPath)
-}
-
-function getPosixManagedCommand(scriptPath: string): string {
-  return wrapPosixHookCommand(scriptPath)
-}
-
-function buildInstalledConfig(config: HooksConfig, command: string, scriptFileName: string): void {
-  const nextHooks = { ...config.hooks }
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
-  const managedEvents = new Set<string>(COMMAND_CODE_EVENTS.map((event) => event.eventName))
-
-  // Remove retired Orca-managed entries while preserving user-authored hooks.
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (managedEvents.has(eventName) || !Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
-  }
-
-  for (const event of COMMAND_CODE_EVENTS) {
-    const current = Array.isArray(nextHooks[event.eventName]) ? nextHooks[event.eventName] : []
-    const cleaned = removeManagedCommands(current, isManagedCommand)
-    const definition: HookDefinition = {
-      ...event.definition,
-      hooks: [buildManagedCommandHook(command)]
-    }
-    nextHooks[event.eventName] = [...cleaned, definition]
-  }
-
-  config.hooks = nextHooks
-}
-
-const PARSE_ERROR_DETAIL = 'Could not parse Command Code settings.json'
-
-export class CommandCodeHookService {
-  async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getManagedScriptPath(), buildCommandCodeManagedScript())
-  }
-
-  getStatus(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const scriptPath = getManagedScriptPath()
-    const { config, unparsable } = readHooksJsonWithRaw(configPath)
-    if (!config) {
-      return hooksJsonErrorStatus('command-code', configPath, PARSE_ERROR_DETAIL, unparsable)
-    }
-
-    const command = getManagedCommand(scriptPath)
-    const missing: string[] = []
-    let presentCount = 0
-    for (const event of COMMAND_CODE_EVENTS) {
-      const definitions = Array.isArray(config.hooks?.[event.eventName])
-        ? config.hooks![event.eventName]!
-        : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
-        presentCount += 1
-      } else {
-        missing.push(event.eventName)
-      }
-    }
-
-    const managedHooksPresent = presentCount > 0
-    let state: AgentHookInstallState
-    let detail: string | null
-    if (missing.length === 0) {
-      state = 'installed'
-      detail = null
-    } else if (presentCount === 0) {
-      state = 'not_installed'
-      detail = null
-    } else {
-      state = 'partial'
-      detail = `Managed hook missing for events: ${missing.join(', ')}`
-    }
-    return { agent: 'command-code', state, configPath, managedHooksPresent, detail }
-  }
-
-  install(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const scriptPath = getManagedScriptPath()
-    const { config, unparsable } = readHooksJsonWithRaw(configPath)
-    if (!config) {
-      return hooksJsonErrorStatus('command-code', configPath, PARSE_ERROR_DETAIL, unparsable)
-    }
-
-    buildInstalledConfig(config, getManagedCommand(scriptPath), getManagedScriptFileName())
-    writeManagedScript(scriptPath, buildCommandCodeManagedScript())
-    writeHooksJson(configPath, config)
-    return this.getStatus()
-  }
-
-  async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
-    const home = remoteHome.replace(/\/$/, '')
-    const remoteConfigPath = `${home}/.commandcode/settings.json`
-    const remoteScriptPath = `${home}/.orca/agent-hooks/command-code-hook.sh`
-    try {
-      const config = await readHooksJsonRemote(sftp, remoteConfigPath)
-      if (!config) {
-        return {
-          agent: 'command-code',
-          state: 'error',
-          configPath: remoteConfigPath,
-          managedHooksPresent: false,
-          detail: 'Could not parse remote Command Code settings.json'
-        }
-      }
-
-      buildInstalledConfig(config, getPosixManagedCommand(remoteScriptPath), 'command-code-hook.sh')
-      await writeManagedScriptRemote(sftp, remoteScriptPath, buildCommandCodeManagedScript('posix'))
-      await writeHooksJsonRemote(sftp, remoteConfigPath, config)
-
-      return {
-        agent: 'command-code',
-        state: 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail: null
-      }
-    } catch (err) {
-      return {
-        agent: 'command-code',
-        state: 'error',
-        configPath: remoteConfigPath,
-        managedHooksPresent: false,
-        detail: errorMessage(err)
-      }
-    }
-  }
-
-  remove(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const { config, raw, unparsable } = readHooksJsonWithRaw(configPath)
-    if (!config) {
-      return hooksJsonErrorStatus('command-code', configPath, PARSE_ERROR_DETAIL, unparsable)
-    }
-
-    const next = withoutManagedHooks(
-      config,
-      raw,
-      createManagedCommandMatcher(getManagedScriptFileName())
-    )
-    if (next) {
-      writeHooksJson(configPath, next)
-    }
-    return this.getStatus()
-  }
-}
-
-export const commandCodeHookService = new CommandCodeHookService()
+  withoutHooks: ({ config, raw }, scriptFileName) => {
+    const next = withoutManagedHooks(config, raw, createManagedCommandMatcher(scriptFileName))
+    return next && toText(next)
+  },
+  status: ({ config }, command) =>
+    statusFromPresentEvents(EVENT_NAMES, hooksJsonEventsRunning(config, EVENT_NAMES, command))
+})

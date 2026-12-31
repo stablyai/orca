@@ -1,31 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, posix as pathPosix } from 'node:path'
-import type { SFTPWrapper } from 'ssh2'
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorMessage } from '../../shared/errors/error-message'
-import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
-import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { statusFromPresentEvents } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
+import { createManagedHookConfigService } from '../agent-hooks/installation/managed-hook-config-installer'
 import {
-  readTextFileRemote,
-  writeTextFileRemoteAtomic
-} from '../agent-hooks/installation/remote/hook-text-files-remote'
-import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
-import {
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsCmdPaneEarlyExitLine
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+  buildSpooledFormPost,
+  buildStatusHookScript
+} from '../agent-hooks/installation/scripts/status-hook-script'
 import {
   applyManagedKimiHooks,
   KIMI_HOOK_EVENTS,
@@ -34,76 +17,15 @@ import {
 } from './kimi-hook-config-toml'
 
 // Honor the same KIMI_CODE_HOME as the CLI and session scanner.
-function getKimiHome(): string {
-  return process.env.KIMI_CODE_HOME?.trim() || join(homedir(), '.kimi-code')
-}
-
 function getConfigPath(): string {
-  return join(getKimiHome(), 'config.toml')
+  return join(process.env.KIMI_CODE_HOME?.trim() || join(homedir(), '.kimi-code'), 'config.toml')
 }
 
 const UNMERGEABLE_CONFIG_DETAIL =
   "Could not add Orca's [[hooks]] without making Kimi config.toml invalid. Remove the inline `hooks = [...]` line from config.toml or convert it to [[hooks]] tables, then restart Orca."
 
-// Kimi uses cmd.exe on Windows and sh elsewhere; Git Bash is only for its Shell tool.
-const POSIX_SCRIPT_FILE_NAME = 'kimi-hook.sh'
-const WINDOWS_SCRIPT_FILE_NAME = 'kimi-hook.cmd'
-
-// Share ownership across status/install/remove/orphan recovery, including legacy .sh entries on Windows.
-const isManagedKimiCommand = createManagedCommandMatcher(POSIX_SCRIPT_FILE_NAME)
-
-function getManagedScriptPath(): string {
-  return getSharedManagedScriptPath(
-    process.platform === 'win32' ? WINDOWS_SCRIPT_FILE_NAME : POSIX_SCRIPT_FILE_NAME
-  )
-}
-
-export function getManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : wrapPosixHookCommand(scriptPath)
-}
-
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal DisableDelayedExpansion',
-      buildWindowsCmdPaneEarlyExitLine(),
-      buildWindowsAgentHookPostCommand('kimi'),
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-  return [
-    '#!/bin/sh',
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('kimi'),
-    // Refresh endpoint credentials for PTYs surviving an Orca restart.
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    // Form fields preserve arbitrary path text; stdin and curl -K keep payloads and tokens off argv.
-    ...buildPosixFormHookPostCommand({
-      pathname: '/hook/kimi',
-      includeLaunchToken: true,
-      dataUrlencodeFields: [
-        'paneKey=${ORCA_PANE_KEY}',
-        'tabId=${ORCA_TAB_ID}',
-        'worktreeId=${ORCA_WORKTREE_ID}',
-        'env=${ORCA_AGENT_HOOK_ENV}',
-        'version=${ORCA_AGENT_HOOK_VERSION}'
-      ],
-      suffix: ' >/dev/null 2>&1 || spool_hook_event'
-    }),
-    'exit 0',
-    ''
-  ].join('\n')
-}
+// The matcher also takes the .sh entries older builds wrote on Windows.
+const isManagedKimiCommand = createManagedCommandMatcher('kimi-hook.sh')
 
 /** Empty means missing; null means unreadable and must surface an error. */
 function readConfigToml(configPath: string): string | null {
@@ -142,143 +64,36 @@ function checkedKimiConfig(
   }
 }
 
-function buildStatus(present: Set<string>, configPath: string): AgentHookInstallStatus {
-  const missing = KIMI_HOOK_EVENTS.filter((event) => !present.has(event))
-  let state: AgentHookInstallState
-  let detail: string | null
-  if (missing.length === 0) {
-    state = 'installed'
-    detail = null
-  } else if (present.size === 0) {
-    state = 'not_installed'
-    detail = null
-  } else {
-    state = 'partial'
-    detail = `Managed hook missing for events: ${missing.join(', ')}`
-  }
-  return { agent: 'kimi', state, configPath, managedHooksPresent: present.size > 0, detail }
+function readKimiConfig(configPath: string, text: string | null, location: 'local' | 'remote') {
+  const checked = checkedKimiConfig(configPath, text, location)
+  return 'text' in checked ? { config: checked } : { problem: checked }
 }
 
-export class KimiHookService {
-  async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
-  }
-
-  getStatus(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
-    if (!('text' in config)) {
-      return config
-    }
-    return buildStatus(config.events, configPath)
-  }
-
-  install(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
-    if (!('text' in config)) {
-      return config
-    }
-    const scriptPath = getManagedScriptPath()
-    const next = applyManagedKimiHooks(
-      config.text,
-      getManagedCommand(scriptPath),
-      isManagedKimiCommand
-    )
-    if (next?.installed) {
-      // Write the script first so config.toml never points at a missing script.
-      writeManagedScript(scriptPath, getManagedScript())
-    }
+export const kimiHookService = createManagedHookConfigService<{
+  text: string
+  events: Set<string>
+}>({
+  agent: 'kimi',
+  displayName: 'Kimi',
+  scriptBaseName: 'kimi-hook',
+  script: (target) =>
+    buildStatusHookScript('kimi', target, { post: buildSpooledFormPost('kimi') }, {}),
+  configPath: getConfigPath,
+  remoteConfigPath: (remoteHome) => pathPosix.join(remoteHome, '.kimi-code', 'config.toml'),
+  newFileMode: 0o600,
+  read: (configPath) => readKimiConfig(configPath, readConfigToml(configPath), 'local'),
+  // Kimi creates config lazily; a missing remote file starts empty.
+  parseRemote: (text, configPath) => readKimiConfig(configPath, text ?? '', 'remote'),
+  withHooks: ({ text }, { command }) => {
+    const next = applyManagedKimiHooks(text, command, isManagedKimiCommand)
     // A refused merge still writes the repaired text that drops a stale duplicate block.
-    if (next) {
-      writeHooksJson(
-        configPath,
-        {},
-        { serialized: next.text, preserveMode: true, defaultMode: 0o600 }
-      )
-    }
-    if (!next?.installed) {
-      console.warn(
-        `[agent-hooks] Kimi managed hook install failed for ${configPath}: ${UNMERGEABLE_CONFIG_DETAIL}`
-      )
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: UNMERGEABLE_CONFIG_DETAIL
-      }
-    }
-    return this.getStatus()
-  }
-
-  // Remote hooks assume POSIX sh.
-  async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
-    const remoteConfigPath = pathPosix.join(remoteHome, '.kimi-code', 'config.toml')
-    const remoteScriptPath = pathPosix.join(
-      remoteHome,
-      '.orca',
-      'agent-hooks',
-      POSIX_SCRIPT_FILE_NAME
-    )
-    try {
-      // Kimi creates config lazily; a missing remote file starts empty.
-      const config = checkedKimiConfig(
-        remoteConfigPath,
-        (await readTextFileRemote(sftp, remoteConfigPath)) ?? '',
-        'remote'
-      )
-      if (!('text' in config)) {
-        return config
-      }
-      const next = applyManagedKimiHooks(
-        config.text,
-        wrapPosixHookCommand(remoteScriptPath),
-        isManagedKimiCommand
-      )
-      if (!next?.installed) {
-        if (next) {
-          await writeTextFileRemoteAtomic(sftp, remoteConfigPath, next.text)
-        }
-        throw new Error(UNMERGEABLE_CONFIG_DETAIL)
-      }
-      // Write the script first so config.toml never points at a missing script.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
-      await writeTextFileRemoteAtomic(sftp, remoteConfigPath, next.text)
-      return {
-        agent: 'kimi',
-        state: 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail: null
-      }
-    } catch (err) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath: remoteConfigPath,
-        managedHooksPresent: false,
-        detail: errorMessage(err)
-      }
-    }
-  }
-
-  remove(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
-    if (!('text' in config)) {
-      return config
-    }
-    const { text: nextText, changed } = removeManagedKimiHooks(config.text, isManagedKimiCommand)
-    if (changed) {
-      writeHooksJson(
-        configPath,
-        {},
-        { serialized: nextText, preserveMode: true, defaultMode: 0o600 }
-      )
-    }
-    return this.getStatus()
-  }
-}
-
-export const kimiHookService = new KimiHookService()
+    return next?.installed
+      ? { text: next.text }
+      : { text: next?.text ?? null, refusal: UNMERGEABLE_CONFIG_DETAIL }
+  },
+  withoutHooks: ({ text }) => {
+    const next = removeManagedKimiHooks(text, isManagedKimiCommand)
+    return next.changed ? next.text : null
+  },
+  status: ({ events }) => statusFromPresentEvents(KIMI_HOOK_EVENTS, events)
+})

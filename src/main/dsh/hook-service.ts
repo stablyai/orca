@@ -7,9 +7,13 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import type { CommandOverrideSettings } from '../agent-hooks/installation/local-agent-cli-presence'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  buildSpooledJsonPost,
+  buildStatusHookScript,
+  type HookScriptTarget
+} from '../agent-hooks/installation/scripts/status-hook-script'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
@@ -17,12 +21,6 @@ import {
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
-import {
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsCmdPaneEarlyExitLine
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
   buildPosixScrubSafeEnvRestoreLines,
   buildWindowsScrubSafeEnvRestoreLines
@@ -54,40 +52,14 @@ import {
   readManagedDshHookEvents
 } from './hook-settings'
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal DisableDelayedExpansion',
-      // Restore DSH-scrubbed KEY/TOKEN variables before any guard or spool code reads them.
-      ...buildWindowsScrubSafeEnvRestoreLines(),
-      buildWindowsCmdPaneEarlyExitLine(),
-      buildWindowsAgentHookPostCommand('dsh'),
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-
-  return [
-    '#!/bin/sh',
-    // DSH scrubs KEY/TOKEN variables; recover canonical names from the aliases set at spawn.
-    ...buildPosixScrubSafeEnvRestoreLines(),
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('dsh'),
-    // Refresh endpoint credentials for PTYs that outlive an Orca restart.
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    ...buildPosixAgentHookPostCommand('dsh').map((line, index, lines) =>
-      index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
-    ),
-    'exit 0',
-    ''
-  ].join('\n')
+function getManagedScript(target: HookScriptTarget = 'local'): string {
+  // DSH scrubs KEY/TOKEN variables; recover them from the aliases set at spawn before anything reads them.
+  return buildStatusHookScript(
+    'dsh',
+    target,
+    { beforeStdin: buildPosixScrubSafeEnvRestoreLines(), post: buildSpooledJsonPost('dsh') },
+    { beforePaneCheck: buildWindowsScrubSafeEnvRestoreLines() }
+  )
 }
 
 /** Distinguish absent files ('') from unreadable files (null). */

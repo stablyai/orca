@@ -4,7 +4,6 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
   hooksJsonErrorStatus,
@@ -13,6 +12,11 @@ import {
 import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-content'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  buildSpooledFormPost,
+  buildStatusHookScript,
+  type HookScriptTarget
+} from '../agent-hooks/installation/scripts/status-hook-script'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -21,12 +25,6 @@ import {
   writeHooksJsonRemote
 } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
-import {
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsCmdPaneEarlyExitLine
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import {
   DROID_EVENTS,
@@ -54,45 +52,8 @@ function getManagedCommand(scriptPath: string): string {
     : wrapPosixHookCommand(scriptPath)
 }
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal DisableDelayedExpansion',
-      buildWindowsCmdPaneEarlyExitLine(),
-      buildWindowsAgentHookPostCommand('droid'),
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-
-  return [
-    '#!/bin/sh',
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('droid'),
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    // Bound stalled posts and keep large payloads and tokens off argv.
-    ...buildPosixFormHookPostCommand({
-      pathname: '/hook/droid',
-      includeLaunchToken: true,
-      dataUrlencodeFields: [
-        'paneKey=${ORCA_PANE_KEY}',
-        'tabId=${ORCA_TAB_ID}',
-        'worktreeId=${ORCA_WORKTREE_ID}',
-        'env=${ORCA_AGENT_HOOK_ENV}',
-        'version=${ORCA_AGENT_HOOK_VERSION}'
-      ],
-      suffix: ' >/dev/null 2>&1 || spool_hook_event'
-    }),
-    'exit 0',
-    ''
-  ].join('\n')
+function getManagedScript(target: HookScriptTarget = 'local'): string {
+  return buildStatusHookScript('droid', target, { post: buildSpooledFormPost('droid') }, {})
 }
 
 function droidHookError(configPath: string, detail: string): AgentHookInstallStatus {

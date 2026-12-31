@@ -13,6 +13,7 @@
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
 6 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
+2 src/main/agent-hooks/installation/managed-hook-config-installer.ts # one-shot hook install/remove; the same two writes left command-code, devin and kimi hook-service.ts (18 -> 6 references there)
 1 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
@@ -344,7 +345,7 @@
 1 src/main/codex/trust/identity/codex-trust-identity.ts
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
 18 src/main/codex/trust/toml/config-toml-trust.ts
-6 src/main/command-code/hook-service.ts
+2 src/main/command-code/hook-service.ts
 1 src/main/command-path/command-path-directory-worker-client.ts
 5 src/main/composio/composio-bot-tool.ts
 5 src/main/composio/composio-bots.ts
@@ -444,8 +445,8 @@
 1 src/main/daemon/transport/stream/daemon-stream-data-batcher.ts
 2 src/main/daemon/transport/stream/daemon-stream-droppable-membership.ts
 1 src/main/daemon/transport/stream/daemon-stream-keep-tail-drop.ts
-2 src/main/devin/hook-config-json.ts # readDevinHooksConfig delegates to readDevinHooksSource (main-sync-fs 4 -> 2); the .bak is read only when a crash NUL-filled the hook config (#53927)
-6 src/main/devin/hook-service.ts
+1 src/main/devin/hook-config-json.ts # one-shot hook install/status read (main-sync-fs 4 -> 2); the .bak is read only when a crash NUL-filled the hook config (#53927)
+2 src/main/devin/hook-service.ts
 2 src/main/diagnostics/main-thread-churn-probe.ts
 2 src/main/diagnostics/startup-diagnostics.ts
 2 src/main/droid/droid-hook-config-files.ts # hooks.json, or legacy hooks/hooks.json while it is absent, is read on the same one-shot startup install, toggle, status and uninstall paths as settings.json
@@ -616,7 +617,7 @@
 1 src/main/jsonl-rpc/agent-connection.ts
 10 src/main/keybindings/keybinding-file.ts
 4 src/main/keybindings/keybinding-service.ts
-6 src/main/kimi/hook-service.ts
+2 src/main/kimi/hook-service.ts
 8 src/main/kiro/hook-service.ts
 5 src/main/kiro/standalone-hooks.ts
 14 src/main/linear/accounts/linear-account-client.ts

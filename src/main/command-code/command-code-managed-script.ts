@@ -1,19 +1,93 @@
-import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import {
+  buildPosixStatusHookScript,
+  buildSpooledFormPost,
+  type HookScriptTarget
+} from '../agent-hooks/installation/scripts/status-hook-script'
 import { ORCA_AGENT_HOOKS_DISABLED_ENV } from '../../shared/agent-hook-listener/transport/agent-hook-suppression-env'
 import { buildPosixScrubSafeEnvRestoreLines } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
   buildWindowsCmdPaneEarlyExitLine
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
-export type CommandCodeManagedScriptTarget = 'local' | 'posix'
+const POSIX_TOKEN_RECOVERY_FUNCTIONS = [
+  '__orca_read_ancestor_var() {',
+  '  __orca_name="$1"',
+  '  __orca_pid="${PPID:-}"',
+  '  while [ -n "$__orca_pid" ] && [ "$__orca_pid" != "0" ] && [ "$__orca_pid" != "1" ]; do',
+  '    __orca_env=""',
+  '    if [ -r "/proc/$__orca_pid/environ" ]; then',
+  '      __orca_env=$(tr "\\000" "\\n" < "/proc/$__orca_pid/environ" 2>/dev/null)',
+  '    fi',
+  '    if [ -z "$__orca_env" ]; then',
+  '      __orca_env=$(ps eww -p "$__orca_pid" -o command= 2>/dev/null | tr " " "\\n")',
+  '    fi',
+  // A scrubbed hook may recover identity, but must never cross a background launch.
+  `    if printf '%s\\n' "$__orca_env" | grep -qx '${ORCA_AGENT_HOOKS_DISABLED_ENV}=1'; then return 1; fi`,
+  '    __orca_value=$(printf "%s\\n" "$__orca_env" | sed -n "s/^${__orca_name}=//p" | head -n 1)',
+  '    if [ -n "$__orca_value" ]; then',
+  '      printf "%s\\n" "$__orca_value"',
+  '      return 0',
+  '    fi',
+  '    __orca_pid=$(ps -o ppid= -p "$__orca_pid" 2>/dev/null | tr -d " ")',
+  '  done',
+  '  return 1',
+  '}',
+  '__orca_fill_token_from_ancestor() {',
+  '  __orca_value=$(__orca_read_ancestor_var ORCA_AGENT_HOOK_TOKEN) || return 0',
+  '  [ -n "$__orca_value" ] && export "ORCA_AGENT_HOOK_TOKEN=$__orca_value"',
+  '}',
+  '__orca_endpoint_value() {',
+  '  __orca_endpoint_name="$1"',
+  '  __orca_endpoint_path="$2"',
+  '  sed -n "s/^${__orca_endpoint_name}=//p" "$__orca_endpoint_path" 2>/dev/null | head -n 1',
+  '}',
+  '__orca_fill_from_endpoint_file() {',
+  '  __orca_endpoint_path="$1"',
+  '  [ -r "$__orca_endpoint_path" ] || return 0',
+  '  __orca_endpoint_port=$(__orca_endpoint_value ORCA_AGENT_HOOK_PORT "$__orca_endpoint_path")',
+  '  if [ -n "${ORCA_AGENT_HOOK_PORT:-}" ] && [ -n "$__orca_endpoint_port" ] && [ "$__orca_endpoint_port" != "$ORCA_AGENT_HOOK_PORT" ]; then',
+  '    return 0',
+  '  fi',
+  '  for __orca_endpoint_name in ORCA_AGENT_HOOK_PORT ORCA_AGENT_HOOK_TOKEN ORCA_AGENT_HOOK_ENV ORCA_AGENT_HOOK_VERSION; do',
+  '    eval "__orca_current=\\${$__orca_endpoint_name:-}"',
+  '    [ -z "$__orca_current" ] || continue',
+  '    __orca_endpoint_value=$(__orca_endpoint_value "$__orca_endpoint_name" "$__orca_endpoint_path")',
+  '    [ -n "$__orca_endpoint_value" ] && export "$__orca_endpoint_name=$__orca_endpoint_value"',
+  '  done',
+  '}'
+]
 
-export function buildCommandCodeManagedScript(
-  target: CommandCodeManagedScriptTarget = 'local'
-): string {
+const POSIX_TOKEN_RECOVERY = [
+  '# Recover stripped token metadata by matching the preserved loopback port.',
+  'if [ -z "$ORCA_AGENT_HOOK_TOKEN" ] && [ -n "$ORCA_AGENT_HOOK_PORT" ]; then',
+  '  for endpoint in \\',
+  '    "$HOME/Library/Application Support/orca-dev/agent-hooks"/*/endpoint.env \\',
+  '    "$HOME/Library/Application Support/orca-dev/agent-hooks/endpoint.env" \\',
+  '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev/agent-hooks"/*/endpoint.env \\',
+  '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev/agent-hooks/endpoint.env" \\',
+  '    "$HOME/Library/Application Support/orca-dev-wt"/*/agent-hooks/*/endpoint.env \\',
+  '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev-wt"/*/agent-hooks/*/endpoint.env \\',
+  '    "$HOME/Library/Application Support/orca/agent-hooks/endpoint.env" \\',
+  '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca/agent-hooks/endpoint.env"; do',
+  '    [ -r "$endpoint" ] || continue',
+  '    endpoint_port=$(sed -n "s/^ORCA_AGENT_HOOK_PORT=//p" "$endpoint" | head -n 1)',
+  '    if [ "$endpoint_port" = "$ORCA_AGENT_HOOK_PORT" ]; then',
+  '      __orca_fill_from_endpoint_file "$endpoint"',
+  '      ORCA_AGENT_HOOK_ENDPOINT="$endpoint"',
+  '      break',
+  '    fi',
+  '  done',
+  'fi',
+  // Last resort for hosts without an endpoint file: read only the token from the parent TUI.
+  'if [ -z "$ORCA_AGENT_HOOK_TOKEN" ] && [ -n "$ORCA_PANE_KEY" ] && [ -n "$ORCA_AGENT_HOOK_PORT" ]; then',
+  '  ORCA_AGENT_HOOK_ENDPOINT=',
+  '  __orca_fill_token_from_ancestor',
+  'fi'
+]
+
+export function buildCommandCodeManagedScript(target: HookScriptTarget = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
@@ -54,104 +128,12 @@ export function buildCommandCodeManagedScript(
     ].join('\r\n')
   }
 
-  return [
-    '#!/bin/sh',
+  return buildPosixStatusHookScript('command-code', {
     // Command Code strips TOKEN-named variables from hook env; pane identity survives.
-    ...buildPosixScrubSafeEnvRestoreLines(),
-    ...buildPosixHookPayloadCapture(),
-    `if [ "\${${ORCA_AGENT_HOOKS_DISABLED_ENV}:-}" = 1 ]; then exit 0; fi`,
-    ...buildPosixHookSpoolLines('command-code'),
-    '__orca_read_ancestor_var() {',
-    '  __orca_name="$1"',
-    '  __orca_pid="${PPID:-}"',
-    '  while [ -n "$__orca_pid" ] && [ "$__orca_pid" != "0" ] && [ "$__orca_pid" != "1" ]; do',
-    '    __orca_env=""',
-    '    if [ -r "/proc/$__orca_pid/environ" ]; then',
-    '      __orca_env=$(tr "\\000" "\\n" < "/proc/$__orca_pid/environ" 2>/dev/null)',
-    '    fi',
-    '    if [ -z "$__orca_env" ]; then',
-    '      __orca_env=$(ps eww -p "$__orca_pid" -o command= 2>/dev/null | tr " " "\\n")',
-    '    fi',
-    // A scrubbed hook may recover identity, but must never cross a background launch.
-    `    if printf '%s\\n' "$__orca_env" | grep -qx '${ORCA_AGENT_HOOKS_DISABLED_ENV}=1'; then return 1; fi`,
-    '    __orca_value=$(printf "%s\\n" "$__orca_env" | sed -n "s/^${__orca_name}=//p" | head -n 1)',
-    '    if [ -n "$__orca_value" ]; then',
-    '      printf "%s\\n" "$__orca_value"',
-    '      return 0',
-    '    fi',
-    '    __orca_pid=$(ps -o ppid= -p "$__orca_pid" 2>/dev/null | tr -d " ")',
-    '  done',
-    '  return 1',
-    '}',
-    '__orca_fill_token_from_ancestor() {',
-    '  __orca_value=$(__orca_read_ancestor_var ORCA_AGENT_HOOK_TOKEN) || return 0',
-    '  [ -n "$__orca_value" ] && export "ORCA_AGENT_HOOK_TOKEN=$__orca_value"',
-    '}',
-    '__orca_endpoint_value() {',
-    '  __orca_endpoint_name="$1"',
-    '  __orca_endpoint_path="$2"',
-    '  sed -n "s/^${__orca_endpoint_name}=//p" "$__orca_endpoint_path" 2>/dev/null | head -n 1',
-    '}',
-    '__orca_fill_from_endpoint_file() {',
-    '  __orca_endpoint_path="$1"',
-    '  [ -r "$__orca_endpoint_path" ] || return 0',
-    '  __orca_endpoint_port=$(__orca_endpoint_value ORCA_AGENT_HOOK_PORT "$__orca_endpoint_path")',
-    '  if [ -n "${ORCA_AGENT_HOOK_PORT:-}" ] && [ -n "$__orca_endpoint_port" ] && [ "$__orca_endpoint_port" != "$ORCA_AGENT_HOOK_PORT" ]; then',
-    '    return 0',
-    '  fi',
-    '  for __orca_endpoint_name in ORCA_AGENT_HOOK_PORT ORCA_AGENT_HOOK_TOKEN ORCA_AGENT_HOOK_ENV ORCA_AGENT_HOOK_VERSION; do',
-    '    eval "__orca_current=\\${$__orca_endpoint_name:-}"',
-    '    [ -z "$__orca_current" ] || continue',
-    '    __orca_endpoint_value=$(__orca_endpoint_value "$__orca_endpoint_name" "$__orca_endpoint_path")',
-    '    [ -n "$__orca_endpoint_value" ] && export "$__orca_endpoint_name=$__orca_endpoint_value"',
-    '  done',
-    '}',
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    '# Recover stripped token metadata by matching the preserved loopback port.',
-    'if [ -z "$ORCA_AGENT_HOOK_TOKEN" ] && [ -n "$ORCA_AGENT_HOOK_PORT" ]; then',
-    '  for endpoint in \\',
-    '    "$HOME/Library/Application Support/orca-dev/agent-hooks"/*/endpoint.env \\',
-    '    "$HOME/Library/Application Support/orca-dev/agent-hooks/endpoint.env" \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev/agent-hooks"/*/endpoint.env \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev/agent-hooks/endpoint.env" \\',
-    '    "$HOME/Library/Application Support/orca-dev-wt"/*/agent-hooks/*/endpoint.env \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev-wt"/*/agent-hooks/*/endpoint.env \\',
-    '    "$HOME/Library/Application Support/orca/agent-hooks/endpoint.env" \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca/agent-hooks/endpoint.env"; do',
-    '    [ -r "$endpoint" ] || continue',
-    '    endpoint_port=$(sed -n "s/^ORCA_AGENT_HOOK_PORT=//p" "$endpoint" | head -n 1)',
-    '    if [ "$endpoint_port" = "$ORCA_AGENT_HOOK_PORT" ]; then',
-    '      __orca_fill_from_endpoint_file "$endpoint"',
-    '      ORCA_AGENT_HOOK_ENDPOINT="$endpoint"',
-    '      break',
-    '    fi',
-    '  done',
-    'fi',
-    // Last resort for hosts without an endpoint file: read only the token from the parent TUI.
-    'if [ -z "$ORCA_AGENT_HOOK_TOKEN" ] && [ -n "$ORCA_PANE_KEY" ] && [ -n "$ORCA_AGENT_HOOK_PORT" ]; then',
-    '  ORCA_AGENT_HOOK_ENDPOINT=',
-    '  __orca_fill_token_from_ancestor',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    // Bound stalled posts and keep payloads and tokens off curl argv.
-    ...buildPosixFormHookPostCommand({
-      pathname: '/hook/command-code',
-      includeLaunchToken: true,
-      dataUrlencodeFields: [
-        'paneKey=${ORCA_PANE_KEY}',
-        'tabId=${ORCA_TAB_ID}',
-        'worktreeId=${ORCA_WORKTREE_ID}',
-        'env=${ORCA_AGENT_HOOK_ENV}',
-        'version=${ORCA_AGENT_HOOK_VERSION}'
-      ],
-      suffix: ' >/dev/null 2>&1 || spool_hook_event'
-    }),
-    'exit 0',
-    ''
-  ].join('\n')
+    beforeStdin: buildPosixScrubSafeEnvRestoreLines(),
+    afterStdin: [`if [ "\${${ORCA_AGENT_HOOKS_DISABLED_ENV}:-}" = 1 ]; then exit 0; fi`],
+    beforeReload: POSIX_TOKEN_RECOVERY_FUNCTIONS,
+    afterReload: POSIX_TOKEN_RECOVERY,
+    post: buildSpooledFormPost('command-code')
+  })
 }

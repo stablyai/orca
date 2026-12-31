@@ -1,5 +1,4 @@
 import { dirname, join, win32 } from 'node:path'
-import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   buildWindowsHookPowerShellCommand,
@@ -14,12 +13,12 @@ import {
   type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { buildWindowsCmdPaneEarlyExitLine } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsCmdPaneEarlyExitLine
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
+  buildSpooledFormPost,
+  buildStatusHookScript,
+  type HookScriptTarget
+} from '../agent-hooks/installation/scripts/status-hook-script'
 import {
   buildPosixGrokReplayGuardLines,
   buildWindowsGrokReplayGuardLines
@@ -141,55 +140,27 @@ export function getManagedCommand(scriptPath: string, eventName: CursorEvent): s
   return getWindowsManagedCommand(scriptPath, eventName)
 }
 
-export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      // Delayed expansion corrupts literal ! characters in paths and hook coordinates.
-      'setlocal DisableDelayedExpansion',
+export function getManagedScript(target: HookScriptTarget = 'local'): string {
+  return buildStatusHookScript(
+    'cursor',
+    target,
+    {
       // Cursor permission hooks reject empty or invalid stdout (#15462).
-      `if defined ${CURSOR_HOOK_RESPONSE_ENV} (echo %${CURSOR_HOOK_RESPONSE_ENV}%) else (echo {})`,
-      buildWindowsCmdPaneEarlyExitLine(),
-      ...buildWindowsGrokReplayGuardLines(),
-      buildWindowsAgentHookPostCommand('cursor'),
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-
-  return [
-    '#!/bin/sh',
-    // Cursor permission hooks reject empty or invalid stdout (#15462).
-    `if [ -n "$${CURSOR_HOOK_RESPONSE_ENV}" ]; then`,
-    `  printf '%s\\n' "$${CURSOR_HOOK_RESPONSE_ENV}"`,
-    'else',
-    '  printf "{}\\n"',
-    'fi',
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixGrokReplayGuardLines(),
-    ...buildPosixHookSpoolLines('cursor'),
-    // Refresh endpoints for PTYs that survived an Orca restart.
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    // Form encoding handles path-bearing IDs; stdin and curl -K keep payloads and tokens off argv.
-    ...buildPosixFormHookPostCommand({
-      pathname: '/hook/cursor',
-      includeLaunchToken: true,
-      dataUrlencodeFields: [
-        'paneKey=${ORCA_PANE_KEY}',
-        'tabId=${ORCA_TAB_ID}',
-        'worktreeId=${ORCA_WORKTREE_ID}',
-        'env=${ORCA_AGENT_HOOK_ENV}',
-        'version=${ORCA_AGENT_HOOK_VERSION}'
+      beforeStdin: [
+        `if [ -n "$${CURSOR_HOOK_RESPONSE_ENV}" ]; then`,
+        `  printf '%s\\n' "$${CURSOR_HOOK_RESPONSE_ENV}"`,
+        'else',
+        '  printf "{}\\n"',
+        'fi'
       ],
-      suffix: ' >/dev/null 2>&1 || spool_hook_event'
-    }),
-    'exit 0',
-    ''
-  ].join('\n')
+      afterStdin: buildPosixGrokReplayGuardLines(),
+      post: buildSpooledFormPost('cursor')
+    },
+    {
+      beforePaneCheck: [
+        `if defined ${CURSOR_HOOK_RESPONSE_ENV} (echo %${CURSOR_HOOK_RESPONSE_ENV}%) else (echo {})`
+      ],
+      beforePost: buildWindowsGrokReplayGuardLines()
+    }
+  )
 }
