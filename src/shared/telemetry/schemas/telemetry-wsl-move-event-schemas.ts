@@ -4,7 +4,8 @@ import {
   WSL_HOST_FAILED_STEP_VALUES,
   WSL_HOST_HANG_TIMER_VALUES,
   WSL_HOST_HANG_WHERE_VALUES,
-  WSL_HOST_FAILURE_REASON_VALUES
+  WSL_HOST_FAILURE_REASON_VALUES,
+  WSL_SHARED_SERVER_KIND_VALUES
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import {
   WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES,
@@ -284,6 +285,8 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       host_failed_step: z.enum(WSL_HOST_FAILED_STEP_VALUES).optional(),
       host_hang_where: z.enum(WSL_HOST_HANG_WHERE_VALUES).optional(),
       host_hang_timer: z.enum(WSL_HOST_HANG_TIMER_VALUES).optional(),
+      // Only with the `ssh_managed` failure.
+      host_shared_server: z.enum(WSL_SHARED_SERVER_KIND_VALUES).optional(),
       host_failed_again: z.boolean().optional(),
       // Only with a `manifest_too_large` refusal.
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),

@@ -58,6 +58,8 @@ const filledIn = (): boolean =>
 function looksLikeALaunch(): boolean {
   if (
     !filledIn() ||
+    // On an opened iPhone Duo a computer's screen stands beside Home, and a launch opens without it.
+    window.location.pathname.startsWith('/h/') ||
     document.querySelector('[aria-modal="true"]') ||
     document.activeElement?.matches('input,textarea')
   ) {

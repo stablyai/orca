@@ -759,7 +759,6 @@
         "distroListUnavailable": "O Windows não forneceu ao Orca a lista de distribuições WSL instaladas. Tente novamente em instantes.",
         "wsl1": "{{distro}} usa WSL 1, que o Orca não suporta mais. Converta-a para WSL 2 em um terminal do Windows com: {{command}}",
         "notRegistered": "{{distro}} não é uma distribuição WSL instalada. Execute {{command}} em um terminal do Windows para ver as instaladas ou reinstale-a e tente novamente.",
-        "sshManaged": "{{distro}} já executa o servidor Orca de “{{server}}”, que este computador acessa por SSH. Remova esse servidor primeiro; ainda não há suporte para movê-lo para um host WSL.",
         "nodeDownload": "O Orca não conseguiu baixar o Node.js para o host {{distro}}. Verifique sua rede ou proxy, ou defina um espelho de download do Node.js.",
         "nodeDownloadMirrorTried": "O Orca não conseguiu baixar o Node.js para o host {{distro}}, nem mesmo pelo seu espelho de download do Node.js. Verifique sua rede ou proxy e a configuração do espelho.",
         "diskFull": "{{distro}} não tem espaço livre em disco suficiente para o servidor do Orca. Libere espaço em {{distro}} e tente novamente.",
@@ -4830,6 +4829,8 @@
         "valuePlaceholder": "Valor",
         "emptyPlain": "Vazio",
         "editValue": "Editar valor",
+        "windowsPathIgnored": "O Linux e o macOS ignoram este caminho do Windows.",
+        "ownFolderInstead": "Neles, os agentes normalmente usam a pasta do próprio computador ou a conta escolhida no Orca.",
         "remove": "Remover variável de ambiente",
         "removeShort": "Remover variável",
         "importEmpty": "Nenhum par CHAVE=VALOR válido encontrado no texto .env.",
@@ -16197,7 +16198,7 @@
           "29c56f30ee": "Verificar Atualizações",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
-          "5f83d86d92": "Changelog",
+          "5f83d86d92": "Registro de alterações",
           "cdc87f897e": "Documentação",
           "e565171a7c": "Atalhos de Teclado",
           "4cf5b868d7": "Enviar Feedback",
@@ -16699,7 +16700,7 @@
           "a4c2d8f1b0": "Ocultar worktrees externas?",
           "6e91b3c4d2": "As worktrees externas não serão mais exibidas na barra lateral ou nesta lista para {{value0}}, incluindo as criadas depois.",
           "1f8a5d9e73": "Você pode reativar isso depois nas configurações do projeto.",
-          "8c0b2e7a41": "Configurações de árvores de trabalho",
+          "8c0b2e7a41": "Configurações de worktree",
           "5d1c9f0a82": "Cancelar",
           "3b7e4a1c96": "Ocultar worktrees externas"
         },
@@ -28949,6 +28950,7 @@
       }
     },
     "toastFallbacks": {
+      "orcaRestartedMayBeDone": "O Orca reiniciou antes de confirmar isto. A ação pode ter sido concluída.",
       "worktreeCreateFailed": "Não foi possível criar a worktree.",
       "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
       "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",
@@ -29025,7 +29027,10 @@
         "silentDescription": "O serviço de terminal não está respondendo. Reiniciá-lo encerrará os terminais e agentes que ele executa, inclusive os que não têm uma aba aberta, e os que você abriu desde que ele parou de responder. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
         "someSessionsUnchecked": "Não foi possível verificar algumas sessões.",
-        "restartDescription": "Reiniciar encerra tudo o que está em execução nos seus terminais abertos, incluindo os agentes. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados."
+        "restartDescription": "Reiniciar encerra tudo o que está em execução nos seus terminais abertos, incluindo os agentes. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados.",
+        "restartedOlderServiceKept": "Serviço de terminal reiniciado.",
+        "adoptedOlderKeptDescription": "Reiniciar encerrará seus terminais e agentes, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido. Um serviço de terminal mais antigo continua ativo. Os terminais e agentes dele seguem em execução, mas o Orca não consegue acessá-los.",
+        "olderServiceKept": "Um serviço de terminal mais antigo continua ativo. Os terminais e agentes dele seguem em execução, mas o Orca não consegue acessá-los."
       }
     },
     "sidebar": {

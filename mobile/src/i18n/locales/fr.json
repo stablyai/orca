@@ -3581,6 +3581,11 @@
     },
     "bottomBar": {
       "new": "Nouveau"
+    },
+    "beside": {
+      "opensFullScreen": "Ceci s’ouvre en plein écran",
+      "nothingOpen": "Rien d’ouvert",
+      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici."
     }
   },
   "hooks": {
@@ -4839,7 +4844,8 @@
       "sourceControl": "Contrôle de code source",
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
-      "items": "Éléments"
+      "items": "Éléments",
+      "tabsAndFiles": "Onglets et fichiers"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
