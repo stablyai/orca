@@ -175,7 +175,7 @@ export class SystemSshSession {
               )
               if (!userAskpass) {
                 // The user typed what the helper said, so the host judges that answer again.
-                if (withheld?.answer === answer) {
+                if (withheld && withheld.answer === answer) {
                   this.probeAnswers.add(withheld.digest)
                 }
                 return answer
