@@ -9,7 +9,8 @@ function hasDuplicateKey(map: YAMLMap): boolean {
   const seen = new Set<unknown>()
   return map.items.some(({ key }) => {
     const value = isScalar(key) ? key.value : key
-    const known = seen.has(value)
+    // yaml compares with ===, so NaN keys (`.nan`, or `e1` in YAML 1.1) never repeat.
+    const known = seen.has(value) && !Number.isNaN(value)
     seen.add(value)
     return known
   })
