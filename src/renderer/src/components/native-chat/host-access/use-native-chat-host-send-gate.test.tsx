@@ -21,7 +21,7 @@ it('offers to check the permissions again only while the host is up', async () =
   }
   const hostUp: { outage: NativeChatHostOutage | null } = { outage: null }
   const { result, rerender } = renderHook(
-    ({ outage }) => useNativeChatHostSendGate(TARGET, 'claude', outage),
+    ({ outage }) => useNativeChatHostSendGate(TARGET, 'claude', outage, null),
     { initialProps: hostUp }
   )
   await waitFor(() => expect(result.current.notice?.action?.label).toBe('Check again'))
