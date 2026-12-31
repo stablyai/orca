@@ -209,9 +209,9 @@ export async function readClaudeWindowsEntry(
     return { kind: on === undefined ? 'unknown' : 'off' }
   }
   const dir = location.keychainConfigDir
-  const asSet = dir && readUserClaudeConfigDirAsSet(process.env)
+  const asSet = dir && readUserClaudeConfigDirAsSet((await location.launchEnv?.()) ?? process.env)
   return readClaudeWindowsEntryNamed(
-    [dir, asSet && path.resolve(asSet.trim()) === dir ? asSet : dir].map(claudeWindowsEntryName)
+    [asSet && path.resolve(asSet.trim()) === dir ? asSet : dir, dir].map(claudeWindowsEntryName)
   )
 }
 

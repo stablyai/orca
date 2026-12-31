@@ -17,8 +17,8 @@ async function savedParts(
   name: string
 ): Promise<{ login: string[]; pieces: string[] }> {
   try {
-    const [whole, list, pending] = await Promise.all(
-      [name, `${name}#m`, `${name}#p`].map((part) => readText(addon, part))
+    const [whole, list] = await Promise.all(
+      [name, `${name}#m`].map((part) => readText(addon, part))
     )
     const count = pieceList(list ?? null)?.count ?? 0
     const pieces: string[] = []
@@ -33,7 +33,7 @@ async function savedParts(
     return {
       // The list wins over a whole entry, so the login in use goes last.
       login: [...(whole === null ? [] : [name]), ...(list === null ? [] : [`${name}#m`])],
-      pieces: [...pieces, ...(pending === null ? [] : [`${name}#p`])]
+      pieces
     }
   } catch (error) {
     if (isRefusedByWindows(error)) {
@@ -57,12 +57,24 @@ export async function deleteClaudeWindowsEntry(
   if ('error' in security) {
     return
   }
-  const { login, pieces } = await savedParts(security.addon, claudeWindowsEntryName(configDir))
+  const name = claudeWindowsEntryName(configDir)
+  const { login, pieces } = await savedParts(security.addon, name)
+  if (pieces.length > 0) {
+    // Left by an interrupted save; from here on this mark means a newer one.
+    await security.addon.deleteGenericCredentialAsync(`${name}#p`).catch(() => {})
+  }
   for (const part of login) {
     await security.addon.deleteGenericCredentialAsync(part)
   }
   onGone?.()
   for (const part of pieces) {
+    // A running Claude sets `#p` before it writes pieces and `#m` after: these are a newer login's.
+    if (
+      (await readText(security.addon, `${name}#p`)) !== null ||
+      (await readText(security.addon, `${name}#m`)) !== null
+    ) {
+      return
+    }
     await security.addon.deleteGenericCredentialAsync(part)
   }
 }

@@ -248,11 +248,14 @@ async function transferWindowsCredentials(
     try {
       await deleteClaudeWindowsEntry(realDir, () => (entryGone = true))
     } catch {
-      if (!entryGone) {
+      // With Claude's switch off the entry is not in use, so leaving it changes nothing.
+      if (!entryGone && usesEntry !== false) {
         await restore()
         throw withSignInReason(new Error(MISSING_CREDENTIALS_ERROR), 'storage')
       }
-      console.warn('[claude-accounts] Could not remove every piece of the previous Claude login.')
+      console.warn(
+        '[claude-accounts] Could not remove all of the previous Claude login from Windows.'
+      )
     }
   }
   return restore

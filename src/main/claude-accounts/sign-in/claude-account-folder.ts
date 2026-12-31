@@ -276,13 +276,18 @@ export async function removeClaudeAccountFolder(
   const failed = (error: unknown) => {
     failure ??= error
   }
+  // An entry Windows won't delete belongs to a folder no account will ever use again.
+  const deleteWindowsEntry = (dir: string) =>
+    deleteClaudeWindowsEntry(dir).catch(() =>
+      console.warn('[claude-accounts] Could not remove an account’s login from Credential Manager.')
+    )
   await deleteClaudeKeychainCredentials(home, homedir()).catch(failed)
-  await deleteClaudeWindowsEntry(home).catch(failed)
+  await deleteWindowsEntry(home)
 
   async function removeSecrets(dir: string): Promise<void> {
     if (dir !== home) {
       await deleteClaudeKeychainCredentials(dir, homedir()).catch(failed)
-      await deleteClaudeWindowsEntry(dir).catch(failed)
+      await deleteWindowsEntry(dir)
     }
     const entry = await lstat(dir).catch((error: unknown) => {
       if (!isDefinitiveAbsence(error)) {

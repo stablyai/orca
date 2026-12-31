@@ -2,7 +2,7 @@ import type * as FsPromises from 'node:fs/promises'
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
@@ -157,4 +157,16 @@ it('stops watching for a changed login when the usage read is stopped and the fo
   stop.abort()
   await watched
   vi.mocked(stat).mockImplementation(real)
+})
+
+it('names the entry after the folder as the person’s shell profile spells it', async () => {
+  await turnSwitch(true)
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
+  onTestFinished(() => void vi.unstubAllEnvs())
+  store.set(`${claudeKeychainService(`${dir}/`)}/claude-code-user`, login('entry'))
+  const location = { credentialsFileConfigDir: dir, keychainConfigDir: dir }
+  const launchEnv = async () => ({ CLAUDE_CONFIG_DIR: `${dir}/` })
+  expect(await readClaudeOAuthCredentials({ ...location, launchEnv })).toMatchObject({
+    token: 'entry'
+  })
 })

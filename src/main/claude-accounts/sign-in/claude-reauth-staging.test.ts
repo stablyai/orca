@@ -217,17 +217,26 @@ function windowsAccounts({ switchOn = true, stagedInEntry = false } = {}) {
       ? [[claudeWindowsEntryName(staging.configDir), JSON.stringify(fresh)] as const]
       : [])
   ])
-  const refused = { deletes: false }
+  const refused = { deletes: false, reads: false }
+  const claude = { saves: () => {} }
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   setWindowsSecurityForTests({
     ...createFakeWindowsSecurity(),
-    readGenericCredentialAsync: async (target) =>
-      store.has(target) ? Buffer.from(store.get(target)!) : null,
+    readGenericCredentialAsync: async (target) => {
+      if (refused.reads) {
+        throw Object.assign(new Error('CredReadW failed'), { win32Code: 1450 })
+      }
+      return store.has(target) ? Buffer.from(store.get(target)!) : null
+    },
     deleteGenericCredentialAsync: async (target) => {
       if (refused.deletes) {
         throw Object.assign(new Error('CredDeleteW failed'), { win32Code: 5 })
       }
-      return store.delete(target)
+      const deleted = store.delete(target)
+      if (deleted && target === `${name}#m`) {
+        claude.saves()
+      }
+      return deleted
     }
   })
   onTestFinished(() => {
@@ -237,7 +246,7 @@ function windowsAccounts({ switchOn = true, stagedInEntry = false } = {}) {
   })
   const file = join(a.readPath, '.credentials.json')
   const commit = () => commitClaudeReauthStagingFolder(staging, a, { runtime: 'host' }, true)
-  return { root, a, store, others, refused, file, commit, old, name }
+  return { root, a, store, others, refused, claude, file, commit, old, name }
 }
 
 it.each([{}, { stagedInEntry: true }, { switchOn: false }])(
@@ -273,4 +282,28 @@ it('removes an account’s own Windows entries and no other login', async () => 
   const { root, store, others } = windowsAccounts({ stagedInEntry: true })
   await removeClaudeAccountFolder(root, 'a', false)
   expect(Object.fromEntries(store)).toEqual(others)
+})
+
+it.each(['reads', 'deletes'] as const)(
+  'signs in again as before when Windows fails %s of an entry Claude does not use',
+  async (failing) => {
+    const { refused, file, commit } = windowsAccounts({ switchOn: false })
+    refused[failing] = true
+    await commit()
+    expect(readJson(file).claudeAiOauth).toEqual({ accessToken: 'new' })
+  }
+)
+
+it('leaves the pieces a running Claude saves while the old login goes away', async () => {
+  const { store, claude, commit, name } = windowsAccounts()
+  claude.saves = () => store.set(`${name}#p`, '1').set(`${name}#0`, 'newer')
+  await commit()
+  expect(store.get(`${name}#0`)).toBe('newer')
+})
+
+it('finishes removing an account whose Windows entry can’t be deleted', async () => {
+  const { root, refused } = windowsAccounts()
+  refused.deletes = true
+  await removeClaudeAccountFolder(root, 'a', false)
+  expect(existsSync(join(root, 'claude-profiles', 'a'))).toBe(false)
 })
