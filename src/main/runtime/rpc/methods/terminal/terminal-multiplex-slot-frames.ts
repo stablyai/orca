@@ -186,6 +186,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     const requestId = request.requestId
     let sentSnapshotOutputSeq: number | undefined
     let sentSnapshotEscapeTail: string | undefined
+    const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
       let serialized = await serializeBudgetedRequestedSnapshot(
@@ -273,6 +274,13 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
           if (typeof requestId !== 'number') {
+            if (typeof sentSnapshotOutputSeq === 'number') {
+              stream.recoveryImage = {
+                seq: sentSnapshotOutputSeq,
+                pendingEscapeTailAnsi: sentSnapshotEscapeTail,
+                numbering
+              }
+            }
             replaySnapshotCoveredQueries(
               state,
               stream,

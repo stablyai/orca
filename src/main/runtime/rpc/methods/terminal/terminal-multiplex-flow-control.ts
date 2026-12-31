@@ -38,6 +38,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     }
     stream.ackRecoverySnapshotInFlight = true
     stream.ackRecoveryImageOutdated = false
+    const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
@@ -96,6 +97,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
+        stream.recoveryImage = {
+          seq: snapshotSeq,
+          pendingEscapeTailAnsi: serialized.pendingEscapeTailAnsi,
+          numbering
+        }
         const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
           typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
         markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))

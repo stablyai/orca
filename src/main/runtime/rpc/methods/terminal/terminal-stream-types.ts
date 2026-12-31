@@ -7,6 +7,7 @@ import type {
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
 import type { TerminalReplyQueryScanState } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
+import type { SentRecoveryImage } from './terminal-multiplex-recovery-image'
 
 export type SnapshotFrameOptions = {
   kind: 'scrollback' | 'resized'
@@ -112,6 +113,7 @@ export type TerminalMultiplexStream = {
   yieldedQueryScan: TerminalReplyQueryScanState
   /** A recovery went out screen-only while the link was saturated; history follows once it drains. */
   ackRecoveryHistoryOwed: boolean
+  recoveryImage: SentRecoveryImage | null
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean
