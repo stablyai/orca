@@ -26155,7 +26155,16 @@
         "loading": "Loading hosts…",
         "noHosts": "No paired host to move to",
         "untrusted": "Trust is none: raise it to restricted in Fleet first",
-        "movedBranch": "It runs there now, on branch {{branch}}."
+        "movedBranch": "It runs there now, on branch {{branch}}.",
+        "continuesOn": "Continues on {{computer}}",
+        "connect": "Connect",
+        "tryAgain": "Try again",
+        "keepHere": "Keep it here",
+        "notThere": "The chat isn’t on {{computer}}.",
+        "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
+        "movingTo": "Moving to {{computer}}…",
+        "unpaired": "This chat is on {{computer}}, which is no longer paired.",
+        "deleted": "This chat was deleted on {{computer}}."
       },
       "steer": {
         "notAnswered": "Not answered",
@@ -26190,17 +26199,6 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
-      },
-      "move": {
-        "continuesOn": "Continues on {{computer}}",
-        "connect": "Connect",
-        "tryAgain": "Try again",
-        "keepHere": "Keep it here",
-        "notThere": "The chat isn’t on {{computer}}.",
-        "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
-        "movingTo": "Moving to {{computer}}…",
-        "unpaired": "This chat is on {{computer}}, which is no longer paired.",
-        "deleted": "This chat was deleted on {{computer}}."
       },
       "loadingLatestMessages": "Loading latest messages…",
       "terminalInstall": {
