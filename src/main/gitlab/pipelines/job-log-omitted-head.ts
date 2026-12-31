@@ -43,5 +43,6 @@ export function limitJobLogToContentBudget(
     }
     start = chunkStart
   }
-  return jobLogTailResult(trace.slice(start))
+  // The cut can split a character; its second half alone is unreadable.
+  return jobLogTailResult(trace.slice(start).replace(/^[\uDC00-\uDFFF]/, ''))
 }
