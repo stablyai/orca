@@ -94,7 +94,7 @@ export class CliInstallLocation {
       if (status.state !== 'not_installed') {
         if (reachedDefaultCommandPath && !isDefaultCommandPath && status.state === 'conflict') {
           // Installing in the empty default slot can shadow this command without replacing it.
-          continue
+          return null
         }
         // Match shell PATH precedence, including conflicts that shadow Orca.
         return commandPath
