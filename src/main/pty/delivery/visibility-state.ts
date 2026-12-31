@@ -1,4 +1,4 @@
-import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
+import { attachingRendererViewPtys } from '../../providers/pty/restore-priority'
 
 export const PRODUCER_FLOW_CONTROL_ENABLED = true
 // Mobile needs PTY geometry before a renderer snapshot exists.

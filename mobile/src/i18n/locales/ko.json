@@ -2577,6 +2577,7 @@
         "reasonEmpty": "게시할 내용이 없었습니다.",
         "reasonTooLong": "메시지가 너무 길어 Slack에 게시할 수 없습니다.",
         "reasonFile": "파일이 너무 커서 Slack에 게시할 수 없습니다.",
+        "changeFailed": "Slack 게시 설정을 변경하지 못했습니다. 다시 시도하세요.",
         "switch": "이 채팅을 Slack에 게시",
         "delete": "Slack에서 삭제",
         "channel": "{{channel}} 스레드에도 게시",
@@ -3258,6 +3259,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",
+      "closedSince": "컴퓨터에 더 이상 열려 있지 않습니다. {{time}} 편집 내용은 여기에만 있습니다",
       "copyMyEdits": "내 편집 복사",
       "discard": "버리기",
       "restore": "복원",
@@ -4832,9 +4834,9 @@
       "cli": "CLI",
       "cliOnly": "CLI 전용",
       "chatOnly": "채팅 전용",
-      "saveChangesTo": "{{name}}의 변경 사항을 저장할까요?",
-      "saveChangesToNotes": "노트 {{count}}개의 변경 사항을 저장할까요?",
-      "editsOnPhone": "편집한 내용은 이 휴대폰에만 있습니다.",
+      "saveChanges": "변경 사항을 저장할까요?",
+      "editsToNoteOnPhone": "{{name}}에서 편집한 내용은 이 휴대폰에만 있습니다.",
+      "editsToNotesOnPhone": "노트 {{count}}개에서 편집한 내용은 이 휴대폰에만 있습니다.",
       "saveAll": "모두 저장",
       "dontSave": "저장하지 않음",
       "copyNotes": "메모 복사",
@@ -5105,6 +5107,7 @@
       "pendingWork": "남은 작업과 메시지 처리가 끝날 때까지 기다린 후 이 명령을 사용하세요.",
       "promptPending": "에이전트가 질문 또는 승인 요청에 대한 응답을 기다리고 있습니다.",
       "questionChanged": "이 질문은 이미 답변되었거나 변경되었습니다.",
+      "botPaused": "이 봇은 일시 중지되었습니다.",
       "queueTooLarge": "대기열에 쌓인 텍스트가 너무 많습니다.",
       "quitTerminalAgent": "여기에서 채팅을 계속하려면 해당 에이전트를 종료하세요.",
       "reattachFile": "제거한 후 다시 첨부하세요.",
@@ -5306,6 +5309,7 @@
       "failed": "채팅에서 계속할 수 없습니다. {{detail}}",
       "failedAfterClose": "채팅에서 계속할 수 없습니다. {{detail}} 대화는 에이전트 기록에 있습니다.",
       "otherJob": "이 터미널에서 {{process}}이(가) 실행 중입니다. 종료한 뒤 채팅에서 계속하세요.",
+      "unsent": "여기에 아직 보내지 않은 메시지가 있습니다. 보내거나 지운 뒤 채팅에서 계속하세요.",
       "terminalChanged": "Orca가 확인하는 동안 이 터미널이 바뀌었습니다. 다시 시도하세요.",
       "tryAgain": "다시 시도하세요.",
       "unavailable": "이 컴퓨터에서는 {{agent}} 채팅을 사용할 수 없습니다.",
@@ -6321,8 +6325,8 @@
       "needsYourReview": "내 리뷰 필요",
       "openIssues": "열린 이슈",
       "closedIssues": "닫힌 이슈",
-      "closedPullRequests": "닫힌 풀 리퀘스트",
-      "mergedPullRequests": "병합된 풀 리퀘스트",
+      "closedPullRequests": "닫힌 PR",
+      "mergedPullRequests": "병합된 PR",
       "showMore": "더 보기"
     },
     "itemDetailPage": {
@@ -6479,7 +6483,7 @@
       "team": "팀",
       "updated": "업데이트됨",
       "newest": "최신순",
-      "pullRequests": "풀 리퀘스트"
+      "pullRequests": "PR"
     },
     "pickerProjection": {
       "allRepos": "모든 저장소",
@@ -6550,10 +6554,10 @@
     "taskViewOptions": {
       "noLinearTasks": "Linear 작업 없음",
       "noClosedIssues": "닫힌 이슈 없음",
-      "noClosedPullRequests": "닫힌 풀 리퀘스트 없음",
-      "noMergedPullRequests": "병합된 풀 리퀘스트 없음",
+      "noClosedPullRequests": "닫힌 PR 없음",
+      "noMergedPullRequests": "병합된 PR 없음",
       "noOpenIssues": "열린 이슈 없음",
-      "noOpenPullRequests": "열린 풀 리퀘스트 없음",
+      "noOpenPullRequests": "열린 PR 없음",
       "nothingForYou": "나에게 할당된 항목 없음"
     },
     "tasksCreateDrawers": {
@@ -10803,7 +10807,7 @@
       "children_one": "하위 워크스페이스 {{count}}개",
       "children_other": "하위 워크스페이스 {{count}}개",
       "more": "{{count}}개 더",
-      "pullRequest": "풀 리퀘스트 {{state}}",
+      "pullRequest": "PR {{state}}",
       "showFewer": "간단히 보기"
     }
   },
