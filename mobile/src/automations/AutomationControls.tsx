@@ -5,7 +5,7 @@ import { MobileSegmentedControl } from '../components/controls/MobileSegmentedCo
 import { Plus } from 'lucide-react-native'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { MobileLoadErrorState } from '../components/feedback/MobileStateView'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { ListGroup } from '../components/list/ListGroup'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
@@ -30,6 +30,7 @@ export function AutomationNewButton(props: { disabled: boolean; onPress: () => v
     />
   )
 }
+asNavBarButton(AutomationNewButton)
 
 /** Above the content: a failed action, or a list that never loaded. */
 export function AutomationCatalogNotes(props: {
