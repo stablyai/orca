@@ -17,7 +17,7 @@ export const CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND = 'message:system:local_comm
 export const CODEX_PLAN_UPDATED_FRAME_KIND = 'notification:turn/plan/updated'
 
 /** The fields the wordless check reads: a journal status row, or the text block it projects to. */
-export type ProviderFrameRowText = {
+type ProviderFrameRowText = {
   text: string
   tone?: string
   presentation?: string

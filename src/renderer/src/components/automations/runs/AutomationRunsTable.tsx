@@ -10,7 +10,7 @@ import {
 } from '@/lib/list-interaction/list-table-layout'
 import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
 import { isAutomationRunFolded } from './automation-run-occurrences'
 import {
@@ -41,8 +41,8 @@ export function AutomationRunsTable({
   hasMore: boolean
   onLoadMore: () => void
   onOpenRun: (entry: AutomationRunsDashboardEntry) => void
-  /** The live workspace a run launched, if it still exists. */
-  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
+  /** The live workspace a run launched, or a stand-in while only its paired owner can open it. */
+  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Pick<Worktree, 'displayName'> | null
 }): React.JSX.Element {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)

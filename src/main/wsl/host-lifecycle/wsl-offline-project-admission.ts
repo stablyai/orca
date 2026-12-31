@@ -17,6 +17,7 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { WslProjectNeedsHostError } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
+import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
 import {
   getWorktreePathSettings,
@@ -143,7 +144,7 @@ export async function admitProjectFolder(
  * handed back when its recorded origin is `url`; its folder can't be read, so any other is refused.
  */
 export async function admitClonePath(
-  store: ProjectCatalog,
+  store: ProjectCatalog & Parameters<typeof keepProjectRow>[0],
   clonePath: string,
   url: string
 ): Promise<{ clonePath: string; saved?: Repo }> {
@@ -160,7 +161,7 @@ export async function admitClonePath(
       (origin.canonicalKey === normalizeGitRemoteUrl(url) ||
         isSameCloneRemote(origin.remoteUrl, url))
     ) {
-      return { clonePath, saved }
+      return { clonePath, saved: keepProjectRow(store, saved) }
     }
     assertNewProjectNotInOfflineWsl(saved)
   }

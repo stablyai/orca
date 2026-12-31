@@ -1,7 +1,4 @@
-import type {
-  PluginHostListEntry,
-  PluginHostNewFile
-} from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry, PluginHostNewFile } from '#shared/plugins/plugin-list-entry'
 import {
   installedPluginDisplayNames,
   isLivePlugin,

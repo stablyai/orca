@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { WorkerDockRowView } from './WorkerDockRow'
-import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { workerDockClearable } from '#shared/orchestration/dock/worker-dock'
 import { workerDockIsAgentKind, workerDockIsSubagentKind } from './worker-dock-labels'
 import { workerDockOpenIdentities } from './worker-dock-summary'
 import { compareWorkerDockCardRows } from './worker-dock-card-order'
@@ -91,7 +91,7 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
 }
 
 /** The pill names the most pressing row of either group: a failed command outranks a running agent. */
-export function workerDockTopRow(
+function workerDockTopRow(
   identities: readonly WorkerDockIdentity[],
   rows: Rows
 ): WorkerDockIdentity | undefined {

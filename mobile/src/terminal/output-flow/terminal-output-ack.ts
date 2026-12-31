@@ -13,7 +13,7 @@ const ACK_BATCH_UNITS = 128 * 1024
 // Measured from the first unacked unit, so a steady trickle can't postpone it and typing echoes share one ack.
 const ACK_DELAY_MS = 250
 
-export type TerminalOutputAck = {
+type TerminalOutputAck = {
   /** The `terminal.subscribe` capabilities, with `outputAck` when this terminal can ack. */
   capabilities: Record<string, 1>
   /** Reads the host's `subscribed` reply; a replayed subscribe brings a new token and forgets the old stream's debt. */

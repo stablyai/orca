@@ -2,7 +2,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../../persistence/loading-store/store'
-import type { SparsePreset } from '../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import {
   normalizeSparsePresetDirectories,
   normalizeSparsePresetName
@@ -10,7 +10,7 @@ import {
 import {
   SparsePresetValidationError,
   type SparsePresetFailure
-} from '../../../shared/worktree/creation/sparse-preset-failure'
+} from '#shared/worktree/creation/sparse-preset-failure'
 import { assertWslMoveProjectWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
 

@@ -1,4 +1,4 @@
-import { isAiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AppState } from '@/store/types'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { collectAgentPaneConversations } from '../../identity/pane-agent-conversations'

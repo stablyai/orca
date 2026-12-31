@@ -1,19 +1,16 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/file-access/cross-platform-path'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { createNestedRepoScanId } from '../../project-admission/dialog/add-repo-dialog-types'
 
-export type FolderProjectGroupRefreshDependencies = Pick<
+type FolderProjectGroupRefreshDependencies = Pick<
   AppState,
   'scanNestedRepos' | 'importNestedRepos' | 'moveProjectToGroup'
 > & {
@@ -38,7 +35,7 @@ function getRefreshOwner(
   return null
 }
 
-export function canRefreshFolderProjectGroup(group: ProjectGroup | null): group is ProjectGroup {
+function canRefreshFolderProjectGroup(group: ProjectGroup | null): group is ProjectGroup {
   return getRefreshOwner(group) !== null
 }
 

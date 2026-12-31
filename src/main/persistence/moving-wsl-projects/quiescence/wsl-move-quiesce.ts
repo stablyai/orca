@@ -46,6 +46,8 @@ export type WslMoveQuiesceDeps = {
     workspaceIds: readonly string[],
     pausedIds: readonly string[]
   ) => Promise<WslMoveSleepResult>
+  /** How many terminals of the workspace ended only after a Sleep was given up, for telemetry. */
+  lateSleepEnds?: (workspaceId: string) => number
   listPanes: () => readonly WslMoveRestoreHintPane[]
   /** Include degraded-mode PTYs absent from daemon censuses. */
   livePtyIds: (workspaceIds: readonly string[]) => readonly string[]

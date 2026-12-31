@@ -1,6 +1,6 @@
-import type { PrepaidAccountBalance } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import { formatPrepaidBalanceEntry } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import type { PrepaidAccountBalance } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCurrencyAmount } from '#shared/agent-usage/display/currency-format'
+import { formatPrepaidBalanceEntry } from '#shared/agent-usage/display/prepaid-balance-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export function PrepaidBalanceDetails({
@@ -50,7 +50,7 @@ export function PrepaidBalanceDetails({
                 : t('auto.components.status.bar.prepaidBalance.balanceTitle', 'Balance')}
             </span>
             <span className={`shrink-0 font-semibold tabular-nums ${textClass}`}>
-              {formatPrepaidBalanceEntry(entry)}
+              {formatPrepaidBalanceEntry(entry, locale)}
             </span>
           </div>
           {entry.toppedUp !== undefined && entry.granted !== undefined ? (
@@ -59,12 +59,12 @@ export function PrepaidBalanceDetails({
             >
               <span>
                 {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
-                  amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode)
+                  amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode, locale)
                 })}
               </span>
               <span>
                 {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
-                  amount: formatCurrencyAmount(entry.granted, entry.currencyCode)
+                  amount: formatCurrencyAmount(entry.granted, entry.currencyCode, locale)
                 })}
               </span>
             </div>
@@ -77,7 +77,11 @@ export function PrepaidBalanceDetails({
             'auto.components.status.bar.prepaidBalance.weeklyBilling',
             'Last 7 days (UTC) · {{spent}} cash spent · {{tokens}} billed tokens',
             {
-              spent: formatCurrencyAmount(balance.billing.spent, balance.billing.currencyCode),
+              spent: formatCurrencyAmount(
+                balance.billing.spent,
+                balance.billing.currencyCode,
+                locale
+              ),
               tokens: new Intl.NumberFormat(locale).format(balance.billing.tokens)
             }
           )}
@@ -108,6 +112,7 @@ export function PrepaidBalanceRosterSummary({
   balance: PrepaidAccountBalance
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   if (balance.entries.length === 0) {
     return (
       <span className="text-[11px] text-muted-foreground">
@@ -124,7 +129,9 @@ export function PrepaidBalanceRosterSummary({
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px] tabular-nums">
       {balance.entries.map((entry) => (
         <span key={entry.currencyCode} className="inline-flex items-center gap-1.5 text-[11px]">
-          <span className="font-medium text-foreground">{formatPrepaidBalanceEntry(entry)}</span>
+          <span className="font-medium text-foreground">
+            {formatPrepaidBalanceEntry(entry, locale)}
+          </span>
           {entry.granted !== undefined &&
           entry.toppedUp !== undefined &&
           entry.granted > 0 &&
@@ -134,8 +141,8 @@ export function PrepaidBalanceRosterSummary({
                 'auto.components.status.bar.prepaidBalance.splitShort',
                 '({{toppedUp}} topped up · {{granted}} granted)',
                 {
-                  toppedUp: formatCurrencyAmount(entry.toppedUp, entry.currencyCode),
-                  granted: formatCurrencyAmount(entry.granted, entry.currencyCode)
+                  toppedUp: formatCurrencyAmount(entry.toppedUp, entry.currencyCode, locale),
+                  granted: formatCurrencyAmount(entry.granted, entry.currencyCode, locale)
                 }
               )}
             </span>

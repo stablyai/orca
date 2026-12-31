@@ -1,9 +1,6 @@
-import type {
-  SearchFileResult,
-  SearchOptions
-} from '../../../../../shared/file-search/code-search-types'
+import type { SearchFileResult, SearchOptions } from '#shared/file-search/code-search-types'
 import { escapeRegex } from '#shared/text/regex-escaping'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { areSameFilePaths } from './same-file-paths'
 import {
   resolveGrammarForFile,
@@ -28,6 +25,11 @@ export const MAX_DECLARATION_RESULTS = 2_000
 // A Go const group can omit both the type and value after the first entry.
 export function buildGoGroupEntryPattern(name: string): string {
   return `^\\s+(${name})(?:[ \\t]+[\\w.]+)?\\s*(?:$|//|=(?:[^=]|$))`
+}
+
+// A Rust trait's associated constants are indented and have no visibility modifier.
+export function buildRustConstPattern(name: string): string {
+  return `^\\s+const\\s+(${name})\\s*:`
 }
 
 /** Regex source, for ripgrep and JavaScript, for lines that declare `name` (also a source). */
@@ -80,6 +82,10 @@ export function declarationSearches(
     wholeWord: false,
     maxResults: MAX_DECLARATION_RESULTS
   }
+  // Function-local constants must not crowd out a public constant.
+  if (family === 'rust') {
+    return [keywords, { ...keywords, query: buildRustConstPattern(name) }]
+  }
   // Ordinary writes can fill the result cap. Let keyword declarations go first.
   return family === 'go'
     ? [keywords, { ...keywords, query: buildGoGroupEntryPattern(name) }]
@@ -115,11 +121,7 @@ export function foldNameSeparators(name: string): string {
 }
 
 /** Scores cross-file candidate files so nearby implementation files rank ahead of tests and mocks. */
-export function scoreCandidateFile(
-  candidateRel: string,
-  currentRel: string,
-  symbolName: string
-): number {
+function scoreCandidateFile(candidateRel: string, currentRel: string, symbolName: string): number {
   let score = 0
   const candLower = candidateRel.toLowerCase()
   const symLower = symbolName.toLowerCase()
@@ -155,7 +157,7 @@ export function scoreCandidateFile(
   return score
 }
 
-export type TimedLruCache<V> = {
+type TimedLruCache<V> = {
   get: (key: string) => V | undefined
   set: (key: string, value: V) => void
   clear: () => void
@@ -202,7 +204,7 @@ export function createTimedLruCache<V>(maxEntries: number, ttlMs: number): Timed
   }
 }
 
-export type RankedCrossFileCandidate = {
+type RankedCrossFileCandidate = {
   filePath: string
   relativePath: string
   grammar: GrammarSpec

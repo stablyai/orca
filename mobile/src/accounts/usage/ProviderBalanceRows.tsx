@@ -1,8 +1,9 @@
 import { Text, View } from 'react-native'
-import type { PrepaidAccountBalance } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-types'
-import { formatCurrencyAmount } from '../../../../src/shared/agent-usage/display/currency-format'
-import { formatPrepaidBalanceEntry } from '../../../../src/shared/agent-usage/display/prepaid-balance-format'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import type { PrepaidAccountBalance } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCurrencyAmount } from '#shared/agent-usage/display/currency-format'
+import { formatPrepaidBalanceEntry } from '#shared/agent-usage/display/prepaid-balance-format'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
@@ -10,6 +11,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 export function ProviderBalanceRows({ balance }: { balance: PrepaidAccountBalance }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
 
   if (balance.entries.length === 0) {
     return (
@@ -35,7 +37,7 @@ export function ProviderBalanceRows({ balance }: { balance: PrepaidAccountBalanc
                   })
                 : t('accounts.usage.balance', 'Balance')}
             </Text>
-            <Text style={styles.total}>{formatPrepaidBalanceEntry(entry)}</Text>
+            <Text style={styles.total}>{formatPrepaidBalanceEntry(entry, intlLocale)}</Text>
           </View>
           {entry.toppedUp !== undefined && entry.granted !== undefined ? (
             <Text style={styles.breakdown}>
@@ -43,8 +45,8 @@ export function ProviderBalanceRows({ balance }: { balance: PrepaidAccountBalanc
                 'accounts.usage.balanceBreakdown',
                 'Topped up {{toppedUp}} · Granted {{granted}}',
                 {
-                  toppedUp: formatCurrencyAmount(entry.toppedUp, entry.currencyCode),
-                  granted: formatCurrencyAmount(entry.granted, entry.currencyCode)
+                  toppedUp: formatCurrencyAmount(entry.toppedUp, entry.currencyCode, intlLocale),
+                  granted: formatCurrencyAmount(entry.granted, entry.currencyCode, intlLocale)
                 }
               )}
             </Text>

@@ -1,6 +1,6 @@
 import { runHostDaemonLaunch } from '../../host/host-shutdown-state'
 import { randomUUID } from 'node:crypto'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import * as childSpawn from './daemon-launched-child-spawn'
 import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import * as preflightGuard from './daemon-preflight-guard'
@@ -227,6 +227,9 @@ export function createOutOfProcessLauncher(
                 pidPath,
                 leaseHandle,
                 launchStaged: async (sPath, tPath, pPath, launchOpts) => {
+                  if (policy.beforeDaemonSpawn) {
+                    await policy.beforeDaemonSpawn()
+                  }
                   const staged = await spawnDaemonProcess({
                     socketPath: sPath,
                     tokenPath: tPath,
@@ -286,6 +289,10 @@ export function createOutOfProcessLauncher(
         })
         if (preservedHandle) {
           return preservedHandle
+        }
+        if (policy.beforeDaemonSpawn) {
+          await policy.beforeDaemonSpawn()
+          signal.throwIfAborted()
         }
         await guard.settle()
         if (await crashes?.beforeSpawn(initialOwner)) {

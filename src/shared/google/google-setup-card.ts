@@ -9,7 +9,7 @@ import type {
 import { GOOGLE_SETUP_STEPS } from './google-setup-run'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const GOOGLE_SETUP_CARD_PRESENTATION = 'google-setup'
+const GOOGLE_SETUP_CARD_PRESENTATION = 'google-setup'
 
 /**
  * - `path`, `account`, `services`: a choice the owner answers once.
@@ -18,7 +18,7 @@ export const GOOGLE_SETUP_CARD_PRESENTATION = 'google-setup'
  * - `connect`: the owner's own sign-in with the new app.
  * - `connected`: what the bot can now use.
  */
-export const GOOGLE_SETUP_CARD_KINDS = [
+const GOOGLE_SETUP_CARD_KINDS = [
   'path',
   'account',
   'services',
@@ -27,9 +27,9 @@ export const GOOGLE_SETUP_CARD_KINDS = [
   'connect',
   'connected'
 ] as const
-export type GoogleSetupCardKind = (typeof GOOGLE_SETUP_CARD_KINDS)[number]
+type GoogleSetupCardKind = (typeof GOOGLE_SETUP_CARD_KINDS)[number]
 
-export const GoogleSetupCardRefSchema = lazyZodSchema(() =>
+const GoogleSetupCardRefSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1).max(200),
     /** The run it belongs to; a card from an earlier run says it ended rather than showing this one. */

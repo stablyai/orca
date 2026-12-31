@@ -159,7 +159,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath, {
     serveMode: state.isServeMode,
     phoneHoldsMoves: async () =>
-      (await import('../ipc/wsl/wsl-move-phone-hold-at-launch')).phoneHoldsWslMoves(userDataPath)
+      (await import('../ipc/wsl/wsl-move-phone-hold-at-launch')).phoneHoldsWslMoves(userDataPath),
+    noteStoppedMoves: async () =>
+      (await import('../ipc/wsl/wsl-move-stopped-hold-online')).noteSavedStoppedMoves(userDataPath)
   })
   await loadWslMoveFenceAndMovedChats(userDataPath)
   const profileState = await createProfileStateStoreForStartup({

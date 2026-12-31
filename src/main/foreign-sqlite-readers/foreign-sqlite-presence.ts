@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import type { HermesSubagentsQuery, HermesSubagentsReadResult } from './hermes-subagents-result'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { readCodexConfiguredSqliteHome } from '../codex/configuration/toml/config-toml-shared-sqlite-home'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Keep UNC (including WSL 9P) behind the worker's deadline and distro admission.
 function isShare(path: string): boolean {

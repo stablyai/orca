@@ -1,5 +1,5 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import * as z from 'zod'
-import { getMainHttpClient } from '../../../network/http-client'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   ProviderRateLimits,
@@ -61,7 +61,7 @@ async function fetchQuota(
   signal: AbortSignal | undefined
 ): Promise<ProviderRateLimits> {
   try {
-    const res = await getMainHttpClient().fetch(RETRIEVE_QUOTA_URL, {
+    const res = await getRateLimitHttpClient().fetch(RETRIEVE_QUOTA_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ project: projectId }),

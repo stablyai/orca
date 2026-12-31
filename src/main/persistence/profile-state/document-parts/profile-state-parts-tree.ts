@@ -66,7 +66,7 @@ function defineOwn(target: Record<string, unknown>, key: string, value: unknown)
   })
 }
 
-/** The same leaves splitProfileStateDomainValue stores, built from a value parsed from JSON. */
+/** The same leaves splitProfileStateDomainPathParts stores, built from a value parsed from JSON. */
 function partsEntryFromValue(value: unknown, remaining: number): PartsNode | PartsLeaf {
   if (remaining > 0 && isPlainRecord(value) && Object.keys(value).length > 0) {
     const node: PartsNode = { children: {} }
@@ -331,7 +331,7 @@ export function applyPatchToPartsTree(
 /** A stored part with its row key, JSON.stringify(path). */
 type PartsTreePart = ProfileStateDocumentPathPart & { key: string; hash: string }
 
-/** Depth-first stored parts, exactly as splitProfileStateDomainValue orders them. */
+/** Depth-first stored parts, exactly as splitProfileStateDomainPathParts orders them. */
 export function* partsTreeParts(root: PartsNode): Generator<PartsTreePart> {
   // Keys extend the parent's prefix, so no write re-serializes every part's path.
   function* visit(node: PartsNode, path: string[], prefix: string): Generator<PartsTreePart> {

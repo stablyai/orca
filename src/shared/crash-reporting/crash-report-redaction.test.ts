@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  containsSecretLike,
-  redactSecretLike,
-  sanitizeCrashReportString
-} from './crash-report-redaction'
+import { containsSecretLike } from './contains-secret-like'
+import { redactSecretLike, sanitizeCrashReportString } from './crash-report-redaction'
 
 it('redacts env-style secret assignments whose key word has a prefix', () => {
   expect(
@@ -15,10 +12,147 @@ it('redacts env-style secret assignments whose key word has a prefix', () => {
   )
 })
 
+it.each([
+  [
+    'GITHUB_TOKEN=\nCLIENT_SECRET="my top secret phrase"',
+    'GITHUB_TOKEN=\nCLIENT_SECRET=[redacted]'
+  ],
+  ['API_KEY=\r\nAUTH_TOKEN=Bearer synthetic-key', 'API_KEY=\r\nAUTH_TOKEN=[redacted]'],
+  [
+    'API_KEY=\nDATABASE_URL="postgres://internal secret words"',
+    'API_KEY=\nDATABASE_URL=[redacted]'
+  ],
+  ['token:\n  password: "my private words"', 'token:\n  password=[redacted]'],
+  ['token:\npassword:\n  "my private words"', 'token:\npassword=[redacted]'],
+  [
+    'token:\n  "secret": "my private words", "keep": 1',
+    'token:\n  "secret": [redacted], "keep": 1'
+  ],
+  ['token:\n  DB_PASS: "my private words"', 'token=[redacted]'],
+  ['token:\n  AUTHORIZATION: Basic abc123==', 'token=[redacted]'],
+  ['token:\n  DATABASE_URL=\n  "my private words"', 'token=[redacted]'],
+  ['token:\n  CLIENT_SECRET="first\nsecond"', 'token:\n  CLIENT_SECRET=[redacted]'],
+  ['token:\n  "my private words"', 'token=[redacted]'],
+  ['password:\n  QUJDREVG==', 'password=[redacted]'],
+  ['token:\n  "secret=my private words"', 'token=[redacted]'],
+  [
+    'Authorization: Basic QUJDREU=\nError: failed',
+    'Authorization: [redacted-secret]\nError: failed'
+  ],
+  [
+    'Authorization:\nBearer\nshort-key\nnext detail',
+    'Authorization:\n[redacted-secret]\nnext detail'
+  ],
+  [
+    'Authorization:\r\nBasic\r\nQUJDREU=\r\nError: failed',
+    'Authorization:\r\n[redacted-secret]\r\nError: failed'
+  ],
+  ['Authorization: Token\nshort-key status=401', 'Authorization: [redacted-secret] status=401'],
+  ['token:\nBearer "my private words"', 'token=[redacted]'],
+  ['token:\nBearer password="my private words"', 'token=[redacted]'],
+  [
+    String.raw`token:
+CLIENT_SECRET='my \'quoted\' private phrase' status=401`,
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  [
+    String.raw`token:
+CLIENT_SECRET=\'my private phrase\' status=401`,
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  [
+    String.raw`token:
+\"secret\": \"my \\\"quoted\\\" private phrase\", \"status\":401`,
+    String.raw`token:
+\"secret\": [redacted], \"status\":401`
+  ],
+  [
+    'token:\nCLIENT_SECRET=\\"first private\nsecond private\\" status=401',
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  ['token:\nCLIENT_SECRET="private_TOKEN="', 'token:\nCLIENT_SECRET=[redacted]'],
+  ['token:\nToken ="my private words"', 'token:\nToken=[redacted]'],
+  ['token:\nBearer : "my private words"', 'token=[redacted]'],
+  ['token:\nconfig: Bearer\nprivateCredential42', 'token=[redacted]'],
+  ['token:\nAPI_KEY=Basic\r\n"my private words"', 'token=[redacted]'],
+  ['token:\nconfig: Bearer\nDOMException: denied', 'token=[redacted]\nDOMException: denied'],
+  ['token:\nFOO=\nTypeError: failed', 'token=[redacted]\nTypeError: failed'],
+  ['token:\nQUJDREU=\nError: failed', 'token=[redacted]\nError: failed'],
+  [
+    'password:\nFOO=\n  at async checkAuth (/app/auth.ts:12)',
+    'password=[redacted]\n  at async checkAuth ([redacted-path])'
+  ],
+  ['password:\nuser: password="my private words"', 'password=[redacted]'],
+  ['password:\nuser: Bearer password="my private words"', 'password=[redacted]'],
+  ['GITHUB_TOKEN=   \nTypeError: ECONNREFUSED', 'GITHUB_TOKEN=   \nTypeError: ECONNREFUSED'],
+  [
+    'Error: missing token:\n  at new CheckAuth (/app/auth.ts:12)',
+    'Error: missing token:\n  at new CheckAuth ([redacted-path])'
+  ]
+])('protects a credential across a line break in crash details %#', (input, expected) => {
+  expect(sanitizeCrashReportString(input)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+})
+
 it('leaves prose and non-secret assignments alone', () => {
   const text =
     'max_tokens=4096 used; MY_TOKEN_COUNT is 3; sort_key=name; mytoken=abc; the secret is out'
   expect(redactSecretLike(text)).toBe(text)
+})
+
+it('flags secret-shaped assignments without blocking ordinary issue titles', () => {
+  for (const input of [
+    'password=hunter2',
+    'DB_PASSWORD=s3cr3t99',
+    'password = "hunter2"',
+    "password='hunter2'",
+    'password=`hunter2`',
+    '{"password": "hunter2"}',
+    String.raw`{\"password\": \"hunter2\"}`,
+    'password:hunter2',
+    "password: 'hunter2'",
+    'api_key: "s3cr3tK3y99"',
+    'token=null password=hunter2',
+    'token = abc123',
+    'password="hunter2',
+    'password: "hunter2\nnext line',
+    String.raw`password="ab\"cd1234"`,
+    'password=ABCD-1234',
+    'password:hunter-22',
+    'token=eyJhbGci1.eyJzdWIi2.c2lnbmF0',
+    'config:password=hunter2'
+  ]) {
+    expect(containsSecretLike(input), input).toBe(true)
+  }
+
+  for (const input of [
+    'Reset password: the email never arrives',
+    'Client secret: move it to the vault',
+    'token=null crashes login',
+    'Refresh token: oauth2 flow fails',
+    'Access token: sha256 hash mismatch',
+    'Client secret: base64 padding bug',
+    'Reset password: issue123',
+    'password=\nhunter2',
+    'token=null&retry=1',
+    'token="null" password="undefined." token=`null`',
+    'password=`${DB_PASSWORD2}` token={{TOKEN42}}',
+    'token=<token123> password=$PASSWORD2 token=[redacted-123]',
+    'token=example123 password=placeholder42',
+    'token=invalid_grant password=required',
+    'max_tokens=4096 token=4096',
+    'token=abc12.',
+    'token="SHA256." token=base64url token=ed25519',
+    'token=https://example.com/v2',
+    'https://github.com/acme/app/issues?q=label:token:v2-rollout',
+    'Fix token:ORC-1234 parsing',
+    'design_token=blue500',
+    'password=req.body.p1',
+    'The `token=` parameter is lost in step2',
+    'The `token=` parameter breaks oauth2 with `state`'
+  ]) {
+    expect(containsSecretLike(input), input).toBe(false)
+  }
 })
 
 it('redacts Slack xoxe- refresh tokens', () => {
@@ -194,6 +328,37 @@ it.each([
       'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a, https://example.com//wsl.localhost/x and https://github.com/stablyai/orca'
   }
 ])('redacts forward-slash WSL paths in crash reports: $name', ({ input, expected }) => {
+  const once = sanitizeCrashReportString(input)
+  expect(once).toBe(expected)
+  expect(sanitizeCrashReportString(once)).toBe(once)
+})
+
+it.each([
+  {
+    name: 'Windows and macOS profile folders',
+    input:
+      'open C:\\Users\\John Smith\\AppData\\state.json failed, C:/Users/John Smith/a now, /Users/Mary Jane Smith/x.txt now, spawn C:\\Users\\Ana María Pérez\\x.exe ENOENT',
+    expected:
+      'open [redacted-path] failed, [redacted-path] now, [redacted-path] now, spawn [redacted-path] ENOENT'
+  },
+  {
+    name: 'prose after a path',
+    input: 'open C:\\Users\\bob\\a.ts and Retry later, /Users/bob read/write access denied',
+    expected: 'open [redacted-path] and Retry later, [redacted-path] read/write access denied'
+  },
+  {
+    name: 'a quoted path, which the quoted rules take whole',
+    input: 'open "C:/Users/John Smith/My Docs/a.txt" failed',
+    expected: 'open [redacted-path] failed'
+  },
+  {
+    name: 'a secret key inside a path, whose value stays redacted',
+    input:
+      'cwd C:/Users/John Smith/password: hunter2abc9 x, /Users/John Smith/a;password=\\"hunter2 abc\\" x, /Users/John Smith/Bearer abcdefghijklmnopqrstuvwxyz',
+    expected:
+      'cwd [redacted-path] Smith/password=[redacted] x, [redacted-path] Smith/a;password=[redacted] x, [redacted-path] Smith/[redacted-secret]'
+  }
+])('redacts profile names with spaces in crash reports: $name', ({ input, expected }) => {
   const once = sanitizeCrashReportString(input)
   expect(once).toBe(expected)
   expect(sanitizeCrashReportString(once)).toBe(once)

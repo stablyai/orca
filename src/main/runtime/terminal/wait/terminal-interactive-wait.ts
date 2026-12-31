@@ -1,12 +1,12 @@
 import type {
   RuntimeTerminalAgentStatus,
   RuntimeTerminalInteractiveWait
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
 import type { TerminalInteractiveWaitEvidence } from './interactive-wait-evidence'
 
-export type TerminalInteractiveWaitsHost = {
+type TerminalInteractiveWaitsHost = {
   getPtyId(handle: string): string
   readEvidence(
     handle: string,
