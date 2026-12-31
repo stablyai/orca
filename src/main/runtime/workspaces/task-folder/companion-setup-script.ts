@@ -172,6 +172,8 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   return { steps, unapprovedMembers, ...(skippedByPolicy.length ? { skippedByPolicy } : {}) }
 }
 
+const MAX_NAMED_COMPANIONS = 3
+
 /** Names the linked repositories whose setup a server create left out. Reads their orca.yaml and runs nothing. */
 export async function companionSetupNotRunWarning(
   args: Omit<
@@ -180,6 +182,7 @@ export async function companionSetupNotRunWarning(
   > & { store: RuntimeStore }
 ): Promise<string | undefined> {
   const { store, ...create } = args
+  const hostId = getRepoExecutionHostId(args.anchorRepo)
   const {
     steps,
     unapprovedMembers = [],
@@ -187,13 +190,16 @@ export async function companionSetupNotRunWarning(
   } = await resolveTrustedCompanionSetupSteps({
     ...create,
     getCommittedTrust: () => ({
-      repos: store.getRepos(),
+      repos: store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === hostId),
       trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store)
     })
   })
   const names = [...steps.map((step) => step.displayName), ...unapprovedMembers, ...skippedByPolicy]
+  const shown =
+    names.length > MAX_NAMED_COMPANIONS ? names.slice(0, MAX_NAMED_COMPANIONS - 1) : names
+  const more = names.length - shown.length
   return names.length > 0
-    ? `Setup did not run for ${names.join(', ')}. Run it in each linked repository if needed.`
+    ? `Setup did not run for ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Run it in each linked repository if needed.`
     : undefined
 }
 

@@ -53,6 +53,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   metadataResult: T
   staleBaseWarning?: string
   includeCopyWarning?: string
+  companionSetupWarning?: string
 }> {
   const {
     request,
@@ -151,24 +152,27 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     localWorktreeGitOptions,
     timing
   )
-  const companionWarnings = materializedTaskFolder
-    ? [
-        materializedTaskFolder.staleBaseWarning,
-        await companionSetupNotRunWarning({
+  // A worker's setup choice is made for it, so its receipt says nothing about linked repositories.
+  const forWorker =
+    request.orchestrationProvenance ||
+    request.lineage?.crossStoreParentInferredFrom === 'orchestration-context'
+  const companionSetupWarning =
+    materializedTaskFolder && !forWorker
+      ? await companionSetupNotRunWarning({
           anchorRepo: repo,
           anchorCheckoutPath: created.path,
           members: materializedTaskFolder.members,
           setupDecision: resolveRuntimeSetupDecision(request),
           store
         })
-      ]
-        .filter(Boolean)
-        .join(' ')
-    : ''
+      : undefined
   return {
     worktree,
     metadataResult,
-    ...(companionWarnings ? { staleBaseWarning: companionWarnings } : {}),
+    ...(materializedTaskFolder?.staleBaseWarning
+      ? { staleBaseWarning: materializedTaskFolder.staleBaseWarning }
+      : {}),
+    ...(companionSetupWarning ? { companionSetupWarning } : {}),
     ...(includeCopyWarning ? { includeCopyWarning } : {})
   }
 }
