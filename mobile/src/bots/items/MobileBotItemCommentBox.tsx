@@ -171,6 +171,8 @@ export function MobileBotItemCommentBox({
     selfBotId: bot.id
   })
   const hidden = useMobileNativeChatHiddenCharacters(key, text)
+  const scope = `bot-item-comment:${key}`
+  const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const menu = useMobileNativeChatComposerMenu({
     value: text,
     onChangeText: setText,
@@ -181,6 +183,7 @@ export function MobileBotItemCommentBox({
     mentionBots,
     filePaths: catalog.nativeChatFilePaths,
     onNeedFiles: catalog.loadNativeChatFiles,
+    focused,
     skillDiscovery: catalog.nativeChatSkills,
     onNeedSkills: catalog.loadNativeChatSkills,
     // A scanned skill names no file chat would send; the comment's mail names the one it was found at.
@@ -197,8 +200,6 @@ export function MobileBotItemCommentBox({
     },
     focusField: () => input.current?.focus()
   })
-  const scope = `bot-item-comment:${key}`
-  const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value: text,

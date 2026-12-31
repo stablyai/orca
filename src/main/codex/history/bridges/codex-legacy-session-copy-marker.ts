@@ -67,7 +67,7 @@ export function parseLegacyCopiedSessionMarker(text: string): LegacyCopiedSessio
 }
 
 /** Older builds match a marker's source by exact path, so the `/./` spelling makes them skip it. */
-export function protectedSpelling(sourcePath: string): string {
+function protectedSpelling(sourcePath: string): string {
   return `${dirname(sourcePath)}${sep}.${sep}${basename(sourcePath)}`
 }
 

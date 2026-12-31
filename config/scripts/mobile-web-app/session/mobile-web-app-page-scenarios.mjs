@@ -84,7 +84,7 @@ const HOME_SCENARIO = {
     const pair = words('home.computers.pairComputer')
     await text(pair).waitFor()
     await openTab(words('home.tabs.bots'), 'Scout')
-    await openTab(words('home.tabs.sessions'), 'Claude Chat')
+    await openTab(words('home.tabs.sessions'), 'Annotate capabilities')
     await openTab(words('homeSessions.segments.workspaces'), 'forks')
     await openTab(words('home.tabs.feed'), pair)
     await openFromMore(words('home.tabs.usage'), 'personal@example.com')

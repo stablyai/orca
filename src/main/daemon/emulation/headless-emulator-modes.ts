@@ -55,7 +55,7 @@ function asModeCore(terminal: Terminal): TerminalCoreForModes | undefined {
   return (terminal as Terminal & { _core?: TerminalCoreForModes })._core
 }
 
-export function readKittyKeyboardFlags(terminal: Terminal): number {
+function readKittyKeyboardFlags(terminal: Terminal): number {
   const flags = asModeCore(terminal)?.coreService?.kittyKeyboard?.flags
   return typeof flags === 'number' ? flags : 0
 }

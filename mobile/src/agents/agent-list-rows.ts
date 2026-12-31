@@ -397,6 +397,10 @@ export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
 export const byLastMessage = (a: AgentListRow, b: AgentListRow): number =>
   b.placedAt - a.placedAt || compareText(a.hostId, b.hostId) || compareText(a.key, b.key)
 
+/** A named group's order: what needs the user first, each part by last message. */
+export const byNeedsYouThenLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  Number(rowNeedsYou(b)) - Number(rowNeedsYou(a)) || byLastMessage(a, b)
+
 const placedOrReturnedAt = ({ placedAt, thread }: AgentListRow): number =>
   Math.max(placedAt, thread?.returnedAt ?? 0)
 
