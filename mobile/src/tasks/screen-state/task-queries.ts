@@ -1,9 +1,11 @@
-import { hashKey, type QueryClient } from '@tanstack/react-query'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
-import { defineHostQuery, readHostQueryLive } from '../../query/host-query'
+import { hashKey, replaceEqualDeep, type QueryClient } from '@tanstack/react-query'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { askableRead } from '../../query/askable-reads'
+import { defineHostQuery, prefetchHostQuery, readHostQueryLive } from '../../query/host-query'
 import { hostQueryKey, type HostQueryParams } from '../../query/host-query-key'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { setScreenReadAhead } from '../../query/screen-read-ahead'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
 import {
   readJiraConnectionProbeReply,
@@ -33,7 +35,7 @@ import {
   taskStreamStorage
 } from './task-query-storage'
 
-export type LinearStatusWorkspaceFields = {
+type LinearStatusWorkspaceFields = {
   selectedWorkspaceId?: string | null
   activeWorkspaceId?: string | null
   workspaces?: readonly { id: string }[]
@@ -51,9 +53,13 @@ export function resolveLinearStatusWorkspaceId(
 export type TaskHydration = {
   settings: RuntimeTaskSettings
   ui: { taskResumeState?: TaskResumeState; trustedOrcaHooks?: PersistedTrustedOrcaHooks } | null
+  /** Only when the computer says so; not stored, and older computers leave it out. */
+  ghMissing?: boolean
   glabInstalled: boolean
   linearConnected: boolean
   linearWorkspaceId?: string | null
+  /** The teams its Linear lists were read for, which name those lists before the teams are read again. */
+  linearTeamIds?: string[]
 }
 
 export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration>({
@@ -81,17 +87,22 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema checks the `{ ui }` container and leaves both members `unknown`, because each is forwarded whole and re-read field by field with its own defaults downstream.
           ((ui.value as TaskHydration['ui'] | undefined) ?? null)
         : null,
+      ghMissing: preflight.accepted && preflight.value?.gh?.installed === false,
       glabInstalled: preflight.accepted && preflight.value?.glab?.installed === true,
       linearConnected,
       linearWorkspaceId
     }
   },
+  keepCached: (read, kept) =>
+    kept?.linearTeamIds && kept.linearWorkspaceId === read.linearWorkspaceId
+      ? { ...read, linearTeamIds: kept.linearTeamIds }
+      : read,
   gcTime: 10 * 60_000,
   retry: false
 })
 
 // Jira is advisory: its own read, so it never holds up the other providers.
-export const taskJiraStatusQuery = defineHostQuery<typeof NO_INPUT, MobileJiraConnection>({
+const taskJiraStatusQuery = defineHostQuery<typeof NO_INPUT, MobileJiraConnection>({
   ...taskJiraStatusStorage,
   fetch: (client) =>
     jiraConnectionStatusProbe
@@ -117,15 +128,26 @@ export function readKeptTaskHydration(
   }
 }
 
+// The connection each computer's read ahead went out on, by when it connected.
+const aheadConnections = new Map<string, number | null>()
+
+setScreenReadAhead('tasks', async (queryClient, host) => {
+  aheadConnections.set(host.hostId, host.client.getLastConnectedAt())
+  await prefetchHostQuery(queryClient, taskHydrationQuery, host, TASKS_TARGET, NO_INPUT)
+  await prefetchHostQuery(queryClient, taskJiraStatusQuery, host, TASKS_TARGET, NO_INPUT)
+})
+
 export function readTaskHydration(queryClient: QueryClient, hostId: string, client: RpcClient) {
+  const isAhead = aheadConnections.get(hostId) === client.getLastConnectedAt()
+  aheadConnections.delete(hostId)
   return readHostQueryLive(
     queryClient,
     taskHydrationQuery,
     { hostId, client },
     TASKS_TARGET,
     NO_INPUT,
-    // Each connection reads its own; a read still out belongs to the previous one.
-    { replace: true }
+    // Each connection reads its own; unless it was sent ahead on this one, a read still out belongs to the previous one.
+    { replace: !isAhead }
   )
 }
 
@@ -162,16 +184,19 @@ export function patchTaskHydration(
   )
 }
 
-/** Keeps the cached hydration's Linear workspace in sync with live status reads without bumping write guards. */
-export function syncTaskHydrationLinearWorkspace(
+/** Keeps the cached hydration's Linear workspace and its teams in sync with live reads without bumping write guards. */
+export function syncTaskHydrationLinear(
   queryClient: QueryClient,
   hostId: string,
-  linearWorkspaceId: string | null
+  linear: Pick<TaskHydration, 'linearWorkspaceId' | 'linearTeamIds'>
 ): void {
   queryClient.setQueryData<TaskHydration>(
     hostQueryKey(hostId, taskHydrationQuery.family, TASKS_TARGET, NO_INPUT),
-    (kept) =>
-      kept && kept.linearWorkspaceId !== linearWorkspaceId ? { ...kept, linearWorkspaceId } : kept
+    (kept) => {
+      const sameTeams = linear.linearWorkspaceId === kept?.linearWorkspaceId
+      const linearTeamIds = linear.linearTeamIds ?? (sameTeams ? kept?.linearTeamIds : undefined)
+      return kept && replaceEqualDeep(kept, { ...kept, ...linear, linearTeamIds })
+    }
   )
 }
 
@@ -226,7 +251,7 @@ export function readTaskList(
 ): Promise<TaskListSnapshot> {
   return readHostQueryLive(queryClient, query, host, TASKS_TARGET, taskCacheParams(params), {
     replace: true,
-    read
+    read: (signal) => askableRead(() => read(signal))
   })
 }
 

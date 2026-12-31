@@ -32,7 +32,7 @@ import {
 
 /** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
  *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
-export function switchBatches(
+function switchBatches(
   adapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>,
   cuts: ReadonlyMap<AutomaticSwitchProvider, readonly AutomaticAccountSwitchCut[]>
 ) {
@@ -70,7 +70,8 @@ export function createAccountSwitchController(
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     attributionCurrent: (id: string) => boolean,
-    scopedSessionIds?: ReadonlySet<string>
+    scopedSessionIds?: ReadonlySet<string>,
+    spentHost?: (id: string, cut: HostUsageLimitCut) => boolean
   ) => {
     const active = verdicts.active
     const fallback = () =>
@@ -98,7 +99,7 @@ export function createAccountSwitchController(
       | undefined
     const check = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
-      return (
+      const current =
         record !== undefined &&
         active() &&
         !modelFallbackBlocked(cut, auto, context.now) &&
@@ -134,7 +135,11 @@ export function createAccountSwitchController(
           live.sleptAt === undefined
         ) &&
         switchRuntimeCurrent(record, live, () => attributionCurrent(id))
-      )
+      return current === true &&
+        record.provider === 'antigravity' &&
+        context.deps.adapter?.usageLimitWork?.(id)?.schedule
+        ? 'defer'
+        : current
     }
     const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
     return {
@@ -145,15 +150,22 @@ export function createAccountSwitchController(
           cut,
           active(),
           verdicts.cancelling,
-          after
+          after,
+          (reason) => limits.attempt(id, cut, context.now(), reason)
         )
-        if (entry?.record && isCurrent(entry)) {
+        if (entry?.record && check(entry) !== false) {
           const list = cuts.get(entry.record.provider) ?? []
+          // The old agent may be gone by the time the continuation starts.
+          if (entry.record.provider === 'antigravity') {
+            entry.commandsRunning =
+              context.deps.adapter?.usageLimitWork?.(id)?.command === true ||
+              context.childWorkOpen(id, 'commands')
+          }
           list.push(entry)
           cuts.set(entry.record.provider, list)
-          return true
+          return entry
         }
-        return false
+        return undefined
       },
       apply: async () => {
         await notes.flush(active)
@@ -168,6 +180,16 @@ export function createAccountSwitchController(
             if (current === 'defer') {
               deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))
             }
+            if (
+              current === true &&
+              spentHost?.(candidate.id, candidate.cut) &&
+              attributionCurrent(candidate.id)
+            ) {
+              const selected = adapter.terminal?.hostAccount()
+              candidate.spentHost = () =>
+                adapter.terminal?.hostAccount() === selected &&
+                spentHost(candidate.id, candidate.cut)
+            }
             return current === true
           })
           if (!candidates.length || !active()) {
@@ -180,7 +202,9 @@ export function createAccountSwitchController(
             .map((c, i) =>
               c.onward
                 ? `${candidateKeys[i]}:onward:${c.onward.accountId}:${c.onward.cause ?? 'signed-out'}:${c.onward.signedOutAt}`
-                : candidateKeys[i]
+                : c.spentHost
+                  ? `${candidateKeys[i]}:spent:${c.record?.lease.runtimeFence}:${(c.cut.resetsAt ?? Infinity) > now}`
+                  : candidateKeys[i]
             )
             .join(',')}`
           const record = (
@@ -196,7 +220,9 @@ export function createAccountSwitchController(
                 if (current !== true) {
                   return current
                 }
-                return attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'
+                return attributionCurrent(c.id)
+                  ? !c.spentHost && isMovedBySwitch(c.id, c.cut)
+                  : 'defer'
               },
               deferredKeys,
               processedKeys,
@@ -275,13 +301,13 @@ export function createAccountSwitchController(
             (!!moved || attributionCurrent(cut.id))
           const wroteReasons =
             result && 'reasons' in result && active()
-              ? await notes.writeResult(result, adapter, canNote)
+              ? await notes.writeResult(result, adapter.label, canNote)
               : true
           if (moved) {
             skipped.delete(provider)
             record(candidates, report, moved)
             if (active()) {
-              await notes.writeResult(moved, adapter, canNote)
+              await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -22,13 +22,15 @@ afterEach(async () => {
 const deletingRuntime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; it finds no orchestration db.
   ({
-    ensureStructuredAgentSessionHost: async () => {},
-    reconcileStructuredQuestionAttention: () => {},
-    bots: { list: () => [] },
-    chatTabPeople: () => [],
     // Only the host's list holds the chat here.
-    parts: { tabClose: { closeChatTabs: async () => ({ hostList: true }) } },
-    getExistingOrchestrationDb: () => null
+    parts: {
+      bots: { records: { list: () => [] } },
+      events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
+      orchestration: { getExistingOrchestrationDb: () => null },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      chats: { chatTabPeople: () => [] },
+      tabClose: { closeChatTabs: async () => ({ hostList: true }) }
+    }
   }) as unknown as OrcaRuntimeService
 
 const recordTurn = (state: 'running' | 'completed') =>

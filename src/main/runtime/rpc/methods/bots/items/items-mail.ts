@@ -2,12 +2,14 @@
 // send one orchestration mail to that chat (or Home Chat when it takes no mail) and show a passive chat
 // note; the owner's answer mails the chat that asked instead, while it takes mail; same-bot sibling-chat
 // changes only show the passive chat note without waking the bot.
-import type { Bot } from '../../../../../../shared/bot-types'
-import { botItemEventId, type BotItemActor } from '../../../../../../shared/bots/items/bot-items'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
-import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/items/bot-item-mail-sender'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import type { Bot } from '#shared/bot-types'
+import { botItemEventId, type BotItemActor } from '#shared/bots/items/bot-items'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
+import { nativeChatBotNoteAskedItems } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { isAnother, whomByAccess } from '../../../../../bots/turns/bot-read-for'
 import { botMailSession, botMailSessionStillCurrent } from '../../../../../bots/chats/bot-mail-chat'
 import {
   ownerCommentAttachmentBody,
@@ -24,8 +26,8 @@ import {
   getAgentSessionAttachmentStore
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { agentSessionAttachmentReferences } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import type { BotItemNoteBy } from '../../../../../../shared/bots/items/bot-item-note'
-import { normalizeBotItemOwner } from '../../../../../../shared/bots/items/bot-item-owner'
+import type { BotItemNoteBy } from '#shared/bots/items/bot-item-note'
+import { normalizeBotItemOwner } from '#shared/bots/items/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
@@ -41,6 +43,14 @@ import {
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteQuestionEdge } from '../../../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import {
+  actsForOwner,
+  askedBy,
+  distinctAskers,
+  passedOn,
+  whoAsked,
+  type BotRequestAsker
+} from '#shared/bots/access/bot-acts-for'
 import { botChatTakingMail } from '../chats/chat-reach'
 
 /** A message id from the first item event it carries. */
@@ -64,7 +74,7 @@ function noteBy(
   if (actor.botId !== bot.id) {
     return 'other-agent'
   }
-  const items = runtime.botItems
+  const items = runtime.parts.bots.botItems
   const source = items.chatSource(bot, actor.chatId, (id) => items.chatRootOf(id), null)
   const chat = items.owningChat({ chatId: actor.chatId, ownerBotId: bot.id, source })
   if (chat.gone) {
@@ -129,6 +139,52 @@ function answerAskedIn(owed: BotItemMail): string | null {
   return null
 }
 
+/** Whom the work this write wakes is for: whom an answered question was asked for, else the teammate who
+ *  wrote unasked, else whom the item was made for. Undefined where Orca kept nobody. */
+function mailIsFor({ changes }: BotItemMail): BotRequestAsker[] | undefined {
+  const teammates = changes.flatMap(({ event: { actor } }): BotRequestAsker[] => {
+    const { accountId: userId, name } = (actor.kind === 'owner' && actor.person) || {}
+    return userId
+      ? [
+          askedBy({
+            kind: 'person',
+            source: 'orca',
+            userId,
+            name,
+            workspaceId: null,
+            role: 'member'
+          })
+        ]
+      : []
+  })
+  const answers = changes.filter(({ event }) => typeof event.data.answers === 'string')
+  const kept =
+    answers.length > 0
+      ? answers.map(({ event }) => event.data.askedFor)
+      : teammates.length > 0
+        ? [teammates]
+        : changes.map(({ workIsFor }) => workIsFor)
+  if (!kept.every(Array.isArray)) {
+    return undefined
+  }
+  // The card says whose work it is, not that they wrote this.
+  const people = passedOn(distinctAskers(kept.flat()))
+  // A teammate's words never act as the owner's own, though the work stays the owner's.
+  return teammates.length > 0 && actsForOwner(people) ? [...people, { kind: 'unknown' }] : people
+}
+
+/** Someone who may only ask, as the mail names them. Whoever opened the asking turn is kept first: the
+ *  owner's own work names nobody. */
+function askerNamed(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  isFor: readonly BotRequestAsker[]
+): string | undefined {
+  const whom = whomByAccess(runtime, botId, whoAsked(isFor).slice(0, 1))
+  const name = whom.kind === 'person' && whom.name
+  return isAnother(whom) ? name || 'somebody who may only ask' : undefined
+}
+
 /** The chats' async questions the owner's answers in this write settle (bot-items-owner.ts). */
 function answeredChatQuestions(changes: BotItemMail['changes']): BotItemChatQuestion[] {
   return changes.flatMap(({ event }) => {
@@ -168,13 +224,31 @@ export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
   owed: BotItemMail
 ): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  // Settling an answered question must not tell a waiting worker its coordinator stopped before the answer's mail lands.
+  const releases = answeredChatQuestions(owed.changes).map(({ sessionId }) =>
+    runtime.parts.bots.holdQuestionSession(sessionId)
+  )
+  try {
+    return await mailBotItemChanges(runtime, owed)
+  } finally {
+    releases.forEach((release) => release())
+  }
+}
+
+async function mailBotItemChanges(
+  runtime: OrcaRuntimeService,
+  owed: BotItemMail
+): Promise<boolean> {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = botItemMailId(owed.id)
   if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
-  const mail = botItemChangeMail(owed.changes)
-  const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === owed.ownerBotId)
+  const texts = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot ?? null))
+  const isFor = mailIsFor(owed)
+  const worksFor = bot && isFor && askerNamed(runtime, bot.id, isFor)
+  const mail = botItemChangeMail(owed.changes, texts, worksFor)
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {
     return true
@@ -184,7 +258,7 @@ export async function sendBotItemMail(
   // await falls between the recipient check and the insert.
   for (const question of answeredChatQuestions(owed.changes)) {
     try {
-      await runtime.ensureStructuredAgentSessionHost()
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       await getStructuredAgentSessionHost()?.mutations.skipAsyncQuestions(
         question.sessionId,
         question.itemId
@@ -194,7 +268,7 @@ export async function sendBotItemMail(
     }
   }
   // Never opens a store: a drain only runs on one already open.
-  const items = selfEcho ? null : runtime.botItems.openedStore()
+  const items = selfEcho ? null : runtime.parts.bots.botItems.openedStore()
   let { chatId, sessionId, takenOver } = await recipientTakingOver(runtime, bot, owed, items)
   if (!selfEcho) {
     const expired = new Set<string>()
@@ -222,11 +296,11 @@ export async function sendBotItemMail(
           }
           // The chat that asked is not taking the item over.
           const from = chatId === owed.chatId ? [chatId] : []
-          await claimTakenOverItemUploads(runtime.botItems, sessionId, takenOver, from)
+          await claimTakenOverItemUploads(runtime.parts.bots.botItems, sessionId, takenOver, from)
           if (botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
             break
           }
-          const current = runtime.bots.list().find((entry) => entry.id === bot.id)
+          const current = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
           if (!current) {
             return true
           }
@@ -241,7 +315,9 @@ export async function sendBotItemMail(
       ? botItemMailWithoutExpiredImages(owed.changes, expired)
       : owed.changes
     const images = botItemMailImages(deliveredChanges)
-    const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
+    const delivered = expired.size
+      ? (botItemChangeMail(deliveredChanges, texts, worksFor) ?? mail)
+      : mail
     const asker = answerAskedIn(owed)
     const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     // Only the owner's own writes clear bot memory's outside-source tag; a teammate's (`person`) does not.
@@ -261,7 +337,8 @@ export async function sendBotItemMail(
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
       // checks it is that chat (conversation-ask-answer.ts).
-      ...(asker ? { askedInConversation: asker } : {})
+      ...(asker ? { askedInConversation: asker } : {}),
+      ...(isFor ? { isFor } : {})
     })
     const to = `orca_session_id:${sessionId}`
     db.messages.insertMessage({
@@ -277,7 +354,7 @@ export async function sendBotItemMail(
       orcaAuthored: 'item-mail'
     })
     noteQuestionEdge({ kind: 'mail', ids: [id] })
-    runtime.notifyMessageArrived(to, 'status')
+    runtime.parts.mail.notifyMessageArrived(to, 'status')
   }
   // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and
   // Orca's own automated mail (e.g. 3-day check-backs) wakes the bot without an extra chat note card.
@@ -286,7 +363,7 @@ export async function sendBotItemMail(
   if (
     by !== null &&
     by !== 'owner' &&
-    (typeof by !== 'object' || by.chatId !== runtime.botItems.chatRootOf(sessionId))
+    (typeof by !== 'object' || by.chatId !== runtime.parts.bots.botItems.chatRootOf(sessionId))
   ) {
     const owner = selfEcho ? null : normalizeBotItemOwner(bot.id, bot.name)
     const note = botItemNote(`m${owed.id}`, by, owed.changes, owner)

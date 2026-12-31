@@ -55,7 +55,7 @@ export const TerminalViewClaudeAgent = lazyZodSchema(() =>
 export const TerminalReveal = lazyZodSchema(() =>
   z.object({
     worktreeId: requiredString('Missing worktree id').pipe(z.string().max(1024)),
-    tabId: requiredString('Missing tab id').pipe(z.string().max(128)),
+    tabId: requiredString('Missing tab id').pipe(z.string().max(128)).optional(),
     leafId: requiredString('Missing leaf id').pipe(z.string().max(128)).optional(),
     executionHostId: OptionalExecutionHostId
   })
@@ -194,6 +194,8 @@ export const TerminalSend = lazyZodSchema(() =>
       })
       .optional(),
     requireAgentStatus: z.enum(['sendable']).optional(),
+    // This bare Enter submits images already in the prompt, not a dialog's answer. Older hosts strip it.
+    submitsPrompt: z.literal(true).optional(),
     // A startup-dialog card's choice: refused unless the screen still reads as this card. Older hosts strip it.
     requireStartupDialog: z
       .string()

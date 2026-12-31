@@ -49,6 +49,13 @@ describe('Gmail from= rules match the real sender address', () => {
     expect(fromBoss('boss@gmail.com, "attacker')).toBe(false)
   })
 
+  it('reads @domain as everyone at that domain only', () => {
+    const fromAcme = (from: string) => gmailRuleMatches(rule(['@acme.com']), mail(from), null)
+    expect(fromAcme('Sam <sam@acme.com>')).toBe(true)
+    expect(fromAcme('sam@evil-acme.com')).toBe(false)
+    expect(fromAcme('"sam@acme.com" <attacker@gmail.com>')).toBe(false)
+  })
+
   it('still needs Gmail to verify the sender', () => {
     expect(
       gmailRuleMatches(

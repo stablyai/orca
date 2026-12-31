@@ -1,8 +1,8 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { SshPendingPtyKill } from '../../../shared/remote-runtime/ssh/ssh-pending-pty-kill'
-import type { SshRemotePtyLease } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { SshPendingPtyKill } from '#shared/remote-runtime/ssh/ssh-pending-pty-kill'
+import type { SshRemotePtyLease } from '#shared/remote-runtime/ssh/ssh-types'
 import type { PtyRetirementEvidence } from '../../pty/process-retirement/pty-exit-proof'
-import { sshRemotePtyLeaseAllowsReattach } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { sshRemotePtyLeaseAllowsReattach } from '#shared/remote-runtime/ssh/ssh-types'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { pruneRetiredSshRemotePtyLeaseTombstones } from './ssh-pty-lease-tombstone-retention'
 

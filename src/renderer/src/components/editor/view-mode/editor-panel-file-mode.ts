@@ -1,6 +1,6 @@
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
-import { isSvgFilePath } from '../../../../../shared/file-preview/svg-document'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
+import { isSvgFilePath } from '#shared/file-preview/svg-document'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getEditorToggleModes } from './markdown-preview-controls'
 

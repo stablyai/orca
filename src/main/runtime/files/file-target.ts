@@ -2,8 +2,8 @@ import {
   joinWorktreeRelativePath,
   normalizeRuntimeRelativePath
 } from '../../filesystem/runtime-relative-paths'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import {
   ExecutionHostNotDispatchableError,
   resolveFilesystemRouteForHost
@@ -18,6 +18,8 @@ import type {
   LocalFilesystemProvider,
   LocalFilesystemProviderOptions
 } from '../../providers/filesystem/local-provider'
+import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { assertPassiveReadEntersNoStoppedDistro } from '../../wsl/filesystem/wsl-passive-link-read'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 
 export type ResolvedRuntimeFileWorktree = Worktree & { git: GitWorktreeInfo }
@@ -37,7 +39,7 @@ export type RuntimeFileExplorerPath = {
 
 /** This process serves local/SSH routes only. runtime:<env> belongs to that environment's server;
  * its nested SSH id is scoped by environment and must never enter this client's SSH namespace. */
-export type RuntimeFileRoute =
+type RuntimeFileRoute =
   | { kind: 'local'; createProvider: typeof createLocalFilesystemProvider }
   /** Unsupported SSH routes must fail/degrade to empty, never read locally. */
   | { kind: 'ssh'; connectionId: string }
@@ -78,10 +80,43 @@ export function requireRuntimeFileProvider(
   })
 }
 
-export type RuntimeReadFileProvider = Pick<
-  LocalFilesystemProvider,
-  'readDir' | 'stat' | 'pathsExist'
->
+type RuntimeReadFileProvider = Pick<LocalFilesystemProvider, 'readDir' | 'stat' | 'pathsExist'>
+
+/** Clients also read on reconnects and restores, and can't say which was a click: none starts a distro. */
+export function guardRuntimeRead<T>(path: string, read: () => Promise<T>): Promise<T> {
+  return guardWslUncPathAccess(path, read, { retryStartsIt: false })
+}
+
+/** The read a save does first: a save is a user act, so it may start the distro like its write. */
+export function guardRuntimeSaveRead<T>(path: string, read: () => Promise<T>): Promise<T> {
+  return guardWslUncPathAccess(path, read, { wake: true })
+}
+
+/** guardRuntimeRead for a read without path authorization, which would check the path's links. */
+export function guardRuntimeLinkedRead<T>(
+  path: string,
+  read: () => Promise<T>,
+  alsoReads: readonly string[] = []
+): Promise<T> {
+  return guardRuntimeRead(path, async () => {
+    for (const each of new Set([path, ...alsoReads])) {
+      await assertPassiveReadEntersNoStoppedDistro(each)
+    }
+    return read()
+  })
+}
+
+/** `forSave` is missing from older clients: their view and a save's read look alike, so neither is held back. */
+export function guardRuntimeGrantRead<T>(
+  path: string,
+  forSave: boolean | undefined,
+  read: () => Promise<T>
+): Promise<T> {
+  if (forSave === undefined) {
+    return read()
+  }
+  return forSave ? guardRuntimeSaveRead(path, read) : guardRuntimeLinkedRead(path, read)
+}
 
 export function requireRuntimeReadFileProvider(
   target: { executionHostId: ExecutionHostId },
@@ -101,8 +136,9 @@ export function requireRuntimeReadFileProvider(
         : resolveRuntimeAuthorizedPath
   })
   return {
-    readDir: provider.readDir,
-    stat: provider.stat,
+    readDir: (path, readOptions) =>
+      guardRuntimeRead(path, () => provider.readDir(path, readOptions)),
+    stat: (path) => guardRuntimeRead(path, () => provider.stat(path)),
     ...(provider.pathsExist ? { pathsExist: provider.pathsExist } : {})
   }
 }

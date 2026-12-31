@@ -10,9 +10,9 @@ import {
   publish,
   status
 } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { toRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { setRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { folderRowToMark } from './workspace-unread-flag-reads'
 
 const INSTALLATION = '11111111-2222-4333-8444-555555555555'

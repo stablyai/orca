@@ -14,7 +14,7 @@ import {
   unservedServerStatus
 } from '../../ssh/host-server/ssh-host-unserved-status'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { admitSshManagedServerStatus } from '../../../shared/remote-runtime/ssh/ssh-managed-server-status-admission'
+import { admitSshManagedServerStatus } from '#shared/remote-runtime/ssh/ssh-managed-server-status-admission'
 import {
   hostDownloadNodeRuntimeCommand,
   hostNodeRuntimeUrl,

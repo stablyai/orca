@@ -46,7 +46,7 @@ import {
 import * as sched from './workspace-cleanup-run-schedule'
 
 const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: 'uncached' } as const
-export type WorkspaceCleanupRunnerDeps = {
+type WorkspaceCleanupRunnerDeps = {
   runtime: OrcaRuntimeService
   store: RuntimeStore
   /** Profile storage directory: the run history and space-analysis sidecars live here. */
@@ -85,7 +85,7 @@ export class WorkspaceCleanupRunner {
       this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
       this.oldOrcaChats.rememberEnabledParts()
     }
-    this.unsubscribe = this.deps.runtime.onClientEvent(
+    this.unsubscribe = this.deps.runtime.parts.events.clientEvents.on(
       (event) => {
         if (isWorkspaceCleanupRulesChangeEvent(event)) {
           this.noteRulesChanged()

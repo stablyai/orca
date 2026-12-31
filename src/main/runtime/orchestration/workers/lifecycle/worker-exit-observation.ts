@@ -8,18 +8,19 @@ import {
   type WorkerGone
 } from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../archives/worker-output-archive'
 import { isEndedByStop, isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
+import { archiveFinishedCodexWorker } from '../../../rpc/methods/orchestration/worker/codex-worker-thread'
 import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
 /** The coordinator asked for a stop: the worker going away is what it asked for. */
-export function isWorkerStopRequested(state: WorkerState): boolean {
+function isWorkerStopRequested(state: WorkerState): boolean {
   return state === 'stopping' || state === 'stop_unknown'
 }
 
@@ -104,6 +105,7 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
       )
   })
   if (settled?.disposition === 'released') {
+    archiveFinishedCodexWorker(db, resource)
     deps.notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
     if (isEndedByStop(owner)) {
       deps.closeStoppedWorkerTerminals?.(resource.owner_dispatch_id)
@@ -111,7 +113,7 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
   }
 }
 
-export type WorkerEnd = Pick<
+type WorkerEnd = Pick<
   TerminalWorkerExit,
   'error' | 'options' | 'processExited' | 'processDeathCertified' | 'gone'
 > & {
@@ -142,7 +144,9 @@ export function observeWorkerEnd(
     if (end.processExited || !stopInFlight) {
       // The certified exit releases an earlier stop's terminal itself, keeping the worker's output.
       const processExited = claimsAnyExit && end.processExited
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)
       db.workerStops.settleWorkerStop(dispatch.id, { error: end.error, processExited })
+      archiveFinishedCodexWorker(db, resource)
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)

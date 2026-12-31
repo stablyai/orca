@@ -64,6 +64,12 @@ const ISOLATED_LAZY_CHUNKS = [
     why: 'Keep terminal.list independent of unrelated feature code.'
   },
   {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}media-preview`,
+    roots: ['/src/main/media/backend-media-preview-reader.ts'],
+    rootsName: 'the media-preview rule in MAIN_LAZY_DOMAIN_RULES',
+    why: 'The first media request must not load unrelated features in the desktop process.'
+  },
+  {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}link-preview`,
     roots: [
       '/src/main/runtime/rpc/methods/link-preview/link-preview.ts',
@@ -72,6 +78,18 @@ const ISOLATED_LAZY_CHUNKS = [
     ],
     rootsName: 'the link-preview rule in MAIN_LAZY_DOMAIN_RULES',
     why: "A link's first hover card must not load unrelated feature code."
+  },
+  {
+    name: 'main-lazy-browser',
+    roots: ['/src/main/browser/hub/browser-hub.ts'],
+    rootsName: 'the browser rule in MAIN_LAZY_DOMAIN_RULES',
+    allowed: new Set([
+      'main-lazy-backend-ready',
+      'main-lazy-boot',
+      'main-lazy-deferred',
+      'packed-backend-lazy-browser-shared'
+    ]),
+    why: 'Opening the first tab must not load unrelated desktop features.'
   }
 ] as const
 

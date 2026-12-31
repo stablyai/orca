@@ -1,6 +1,16 @@
+import { win32 } from 'node:path'
+import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line'
+import { argvRequestsBackgroundOpen } from '#shared/app-lifecycle/launch/background-open-argv'
+import { isCodexManagedDaemonCommand } from '../pty/process-retirement/pty-shell-job-preservation'
+import { readWindowsProcessTableFresh } from './windows-process-table'
 import type { IPty } from 'node-pty'
-import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
-import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import {
+  windowsProcessDescendants,
+  terminateWindowsProcessTreeMembers
+} from './windows-process-tree-identity'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import { installSiblingRequire } from '#shared/runtime/install-sibling-require'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasActiveRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
 import {
@@ -21,7 +31,7 @@ export { getPtyActiveProcessLimit }
 
 /** Kernel job handles own ConPTY descendants across PID reuse/reparenting (#9045/#10475/#10087). Per-PTY jobs make explicit teardown exact without kill-on-close, preserving background children on clean shell exit. */
 
-const requireFromMain = installSiblingRequire(__filename)
+declare const __ORCA_BUN_AOT__: boolean | undefined
 
 type ConptyNative = {
   terminateJob: (id: number, shellPid: number) => boolean
@@ -53,11 +63,12 @@ function loadConptyNative(): ConptyNative | null {
   if (cachedNative !== undefined) {
     return cachedNative
   }
-  if (process.platform !== 'win32') {
+  if (process.platform !== 'win32' || (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__)) {
     cachedNative = null
     return cachedNative
   }
   try {
+    const requireFromMain = installSiblingRequire(__filename)
     const { loadNativeModule } = requireFromMain('node-pty/lib/utils') as {
       loadNativeModule: (name: string) => { module: unknown }
     }
@@ -87,8 +98,66 @@ export type JobTerminationOutcome = 'terminated' | 'unavailable'
 
 /** Unavailable job ownership is never successful termination; callers must use their fallback. */
 export function terminatePtyJob(
-  proc: IPty
+  proc: IPty,
+  isAgent = false
 ): JobTerminationOutcome | Promise<JobTerminationOutcome> {
+  return isAgent ? terminateAgentJob(proc) : terminateOwnedJob(proc)
+}
+
+function isSharedServer(command: string): boolean {
+  const [exe = '', ...args] = parseWindowsCommandLine(command)
+  const name = win32
+    .basename(exe)
+    .toLowerCase()
+    .replace(/\.exe$/, '')
+  return argvRequestsBackgroundOpen(args) || isCodexManagedDaemonCommand([name, ...args].join(' '))
+}
+
+// Git Bash and Store PowerShell can launch commands outside the terminal's job.
+async function escapedAgentCommands(proc: IPty) {
+  const rows = await readWindowsProcessTableFresh()
+  const byPid = new Map(rows.map((row) => [row.pid, row]))
+  const born = byPid.get(proc.pid)?.creationTimeMs
+  if (born === undefined) {
+    return null
+  }
+  const root = { pid: proc.pid, born }
+  const tree = windowsProcessDescendants(rows, root, true)
+  // Confirm the root still belongs to this PTY after the table read, before breaking ancestry.
+  const job = new Set(await listPtyJobProcessIdsAsync(proc))
+  if (!tree || !job.has(root.pid)) {
+    return null
+  }
+  // The walk visits parents first. A shared server's children belong to all its clients.
+  const spared = new Set<number>()
+  const members = tree.filter(({ pid }) => {
+    const row = byPid.get(pid)!
+    if (
+      spared.has(row.ppid) ||
+      (!job.has(pid) && (!row.command || row.commandLineUnavailable || isSharedServer(row.command)))
+    ) {
+      spared.add(pid)
+      return false
+    }
+    return !job.has(pid)
+  })
+  return { root, members }
+}
+
+async function terminateAgentJob(proc: IPty): Promise<JobTerminationOutcome> {
+  const escaped = await withTimeout(escapedAgentCommands(proc), 200, null)
+  const outcome = await terminateOwnedJob(proc)
+  if (escaped && outcome === 'terminated') {
+    try {
+      terminateWindowsProcessTreeMembers(escaped)
+    } catch {
+      // A failed cleanup cannot undo job termination or authorize a PID-based fallback.
+    }
+  }
+  return outcome
+}
+
+function terminateOwnedJob(proc: IPty): JobTerminationOutcome | Promise<JobTerminationOutcome> {
   const owned: SelfOwnedPty = proc
   if (typeof owned.terminateOwnedTree === 'function') {
     let outcomeOrPromise: JobTerminationOutcome | Promise<JobTerminationOutcome>

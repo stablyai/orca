@@ -3,9 +3,9 @@ import {
   parseExecutionHostId,
   type ParsedExecutionHost,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   getConnectionIdForWorktreeCopy,
   getConnectionIdFromState
@@ -19,8 +19,8 @@ import {
   runtimeEnvironmentIdOrLocalUnlessTwin
 } from '../../../lib/workspace/ownership/worktree-runtime-owner'
 import { translate } from '@/i18n/i18n'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ExecutionHostPlatformFact } from './execution-host-platform-fact'

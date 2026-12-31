@@ -5,16 +5,16 @@ import {
   nodeDistMirrorUrl,
   normalizeNodeDistMirrorUrl,
   type NodeDistMirrorAttempt
-} from '../../../shared/node-runtime/node-dist-mirror'
+} from '#shared/node-runtime/node-dist-mirror'
 import {
   NODE_RUNTIME_PIN,
   nodeRuntimeReleaseUrl,
   pinnedNodeRuntimeAsset,
   type NodeRuntimeTarget
-} from '../../../shared/node-runtime/node-runtime-pin'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/node-runtime/node-runtime-pin'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isWindowsRemoteHost,
   joinRemotePath,

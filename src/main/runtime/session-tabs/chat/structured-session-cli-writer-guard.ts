@@ -1,15 +1,15 @@
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { assertCliConversationWritersExited } from '../../agent-session/lifecycle/structured-agent-cli-writers'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { CLI_CONVERSATION_ADOPTING_AGENTS } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { recordConversationKey } from '../../../native-chat/conversation-adoption/structured-conversation-key'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-export type StructuredSessionCliWriterGuardHost = {
+type StructuredSessionCliWriterGuardHost = {
   getAgentProviderSessionRows(): AgentStatusIpcPayload[]
   readHookCliWriterObservation: NonNullable<
     RuntimeConstructionDependencies['readHookCliWriterObservation']

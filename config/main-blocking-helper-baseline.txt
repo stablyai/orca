@@ -12,7 +12,7 @@
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
-8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
+6 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 1 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
@@ -69,6 +69,7 @@
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 1 src/main/backend-desktop/backend-bootstrap.ts # one-shot pre-Store startup resolution of desktop-core-owner.json
 1 src/main/backend-desktop/backend-supervisor.ts # re-exports one-shot startup captureBackendBootstrap
+1 src/main/backend/backend-accounts-ipc-registration.ts # one-shot lazy registration of registerCodexAccountHandlers in the backend utility process
 5 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
@@ -96,7 +97,7 @@
 1 src/main/bots/items/bot-items-linked-worker-prints.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/bots/look-around/bot-look-around-store.ts
-13 src/main/bots/requests/bot-replaced-home-requests.ts
+11 src/main/bots/requests/bot-replaced-home-requests.ts
 2 src/main/bots/runs/bot-side-chat-active-runs.ts
 13 src/main/bots/runs/bot-side-chat-handover.ts
 1 src/main/bots/shared-with-me/shared-bot-host-store.ts # per pairing or held-message change writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
@@ -107,6 +108,7 @@
 1 src/main/bots/soul-memory/bot-memory-history.ts
 1 src/main/bots/team-share/bot-share-chats.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
+1 src/main/bots/team-share/bot-share-roles.ts # writeSecureFileAsync: only its rename, when a team list is saved (every 5 minutes at most); all else is async
 1 src/main/bots/team-share/bot-share-session-start.ts
 2 src/main/bots/team-share/work-person.ts
 5 src/main/bots/tool-oauth/bot-tool-credential-source.ts # +1: endRefusedBotToolSignIn, once per sign-in the app refuses right after a refresh
@@ -144,11 +146,9 @@
 1 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
 1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
 1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts
-3 src/main/browser/cookies/sources/browser-cookie-detection.ts
 4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
-1 src/main/browser/cookies/sources/resolve-cookie-import-browser.ts # source profile lookup moved here from browser-route-partition-cookie-import.ts, shared with the site-list worker
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
 3 src/main/browser/extensions/browser-extension-management.ts
 6 src/main/browser/extensions/installation/browser-extension-load-directory.ts
@@ -164,7 +164,6 @@
 1 src/main/browser/guest-lifecycle/prompts/browser-system-dialogs.ts
 5 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/import/browser-data-import-categories.ts # user-initiated import orchestrates existing cookie importer and off-main-thread history worker
-1 src/main/browser/import/import-browser-data.ts # user-initiated import looks up one browser family and shares one keychain lookup across categories
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 1 src/main/browser/sessions/browser-session-frame-preloads.ts
@@ -194,7 +193,7 @@
 7 src/main/claude-accounts/sign-in/claude-command-process.ts
 2 src/main/claude-usage/store.ts
 2 src/main/claude-usage/transcript-file-discovery.ts
-11 src/main/claude/agent-view/agent-view-install.ts
+13 src/main/claude/agent-view/agent-view-install.ts # rmSync became removeTreeKeepingLinkTargetsSync
 2 src/main/claude/agent-view/agent-view-plugin.ts
 1 src/main/claude/child-process/claude-agent-sdk-process-spawn.ts
 1 src/main/claude/conversation-naming/claude-naming-invocation.ts
@@ -212,10 +211,12 @@
 1 src/main/claude/transcripts/claude-transcript-catch-up.ts
 1 src/main/claude/transcripts/claude-transcript-recovery.ts
 10 src/main/cli/appimage/appimage-copy-pre-extraction.ts # one-shot AppImage pre-extraction opens O_NOFOLLOW descriptor before extracting (#17321)
+14 src/main/cli/appimage/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor helpers split out of appimage-runtime-identity.ts (#17321)
 4 src/main/cli/appimage/appimage-extract-runner.ts # one-shot AppImage extraction runner split out of appimage-extracted-root.ts (whose row shrank by 14, #17321)
 12 src/main/cli/appimage/appimage-extracted-root.ts
 1 src/main/cli/appimage/appimage-extraction-pruning.ts
 1 src/main/cli/appimage/appimage-generation-stable-launcher.ts
+10 src/main/cli/appimage/appimage-runtime-identity.ts
 4 src/main/cli/appimage/appimage-serve-preparation.ts # one-shot AppImage serve preparation opens O_NOFOLLOW descriptor before extracting (#17321)
 22 src/main/cli/appimage/appimage-stable-launcher.ts
 8 src/main/cli/appimage/cli-appimage.ts
@@ -234,7 +235,7 @@
 1 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-look.ts # once per distro and launch: runWslProcess, and a pane registry already warmed off the event loop
 6 src/main/codex-accounts/login/codex-login-session.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
-3 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
+1 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
 2 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 2 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 1 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
@@ -264,7 +265,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-21 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387); +1 only when AGENTS.md changed: rename its finished copy into place
+26 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387); +1 only when AGENTS.md changed: rename its finished copy into place; rmSync became removeTreeKeepingLinkTargetsSync; a copy is renamed before it is deleted
 2 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 6 -> 5): one small marker save per managed-home resource copy, never per keystroke or stream chunk
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 10 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -369,7 +370,7 @@
 6 src/main/daemon/admission/host-terminal-ledger.ts
 1 src/main/daemon/admission/host-terminal-policy.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
-12 src/main/daemon/daemon-entry.ts
+13 src/main/daemon/daemon-entry.ts # removes its run record as it stops, when nothing async may finish
 8 src/main/daemon/daemon-relay-entry.ts # standalone relay daemon entry one-shot startup calls
 7 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 1 src/main/daemon/endpoint/identity/daemon-process-inspection.ts
@@ -382,7 +383,6 @@
 1 src/main/daemon/executable-host/linux/daemon-appimage-launch.ts
 1 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
 1 src/main/daemon/executable-host/windows/daemon-host-pinned-versions.ts # moved unchanged from daemon-host-relocation.ts, whose row shrank by more; once per daemon provider init
-13 src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 3 src/main/daemon/health/daemon-health.ts
 3 src/main/daemon/health/daemon-liveness-report.ts
 4 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
@@ -392,13 +392,15 @@
 2 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 2 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/history/storage/terminal-history-session-writer.ts
+1 src/main/daemon/launch/bun-daemon-crash.ts # reads /proc once per dead daemon, before a daemon starts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 3 src/main/daemon/launch/daemon-endpoint-adoption.ts
 2 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
+1 src/main/daemon/launch/daemon-hosted-work.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
-11 src/main/daemon/launch/daemon-out-of-process-launcher.ts
+10 src/main/daemon/launch/daemon-out-of-process-launcher.ts
 1 src/main/daemon/launch/daemon-preserved-handle.ts # moved unchanged from daemon-out-of-process-launcher.ts (total unchanged at 16)
 6 src/main/daemon/launch/daemon-replacement-preflight.ts
 5 src/main/daemon/launch/daemon-spawner.ts
@@ -415,6 +417,7 @@
 3 src/main/daemon/providers/adapter/daemon-pty-history-isolation.ts # moved from daemon-pty-session-spawn.ts
 3 src/main/daemon/providers/adapter/daemon-pty-idle-replacement.ts # moved from daemon-pty-daemon-recovery.ts
 2 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
+1 src/main/daemon/providers/lifecycle/daemon-provider-deferred-restart.ts # one-shot: reads the pid record and /proc once, only when a requested Restart could not start a daemon
 15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
 2 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts # one-shot manual restart also stops the provider-relay daemon (second cleanupDaemonForProtocol call)
 4 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
@@ -492,11 +495,9 @@
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 6 src/main/gemini/hook-service.ts
-4 src/main/git/command-runner/host-routing/git-command-resolution.ts
+2 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
 2 src/main/git/command-runner/host-routing/wsl-command-resolution.ts
-1 src/main/git/command-runner/host-routing/wsl-drive-checkout-git-routing.ts
-2 src/main/git/command-runner/host-routing/wsl-git-read-environment.ts
 1 src/main/git/command-runner/hosted-cli/default-wsl-cli-fallback.ts
 1 src/main/git/command-runner/hosted-cli/gh-exec-file.ts
 1 src/main/git/command-runner/hosted-cli/glab-exec-file.ts
@@ -509,9 +510,9 @@
 2 src/main/github/pr-watch/pr-pending-actions.ts
 18 src/main/github/pr-watch/pr-watch-storage.ts
 2 src/main/google/google-drive-read.ts
-1 src/main/google/google-pdf-text-client.ts
-1 src/main/google/google-pdf-text-worker-entry.ts
 1 src/main/google/google-trigger-state.ts
+1 src/main/google/pdf/google-pdf-text-client.ts
+1 src/main/google/pdf/google-pdf-text-worker-entry.ts
 1 src/main/grok-accounts/status.ts
 1 src/main/grok/grok-text-task.ts
 16 src/main/grok/hook-service.ts
@@ -522,8 +523,7 @@
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
 10 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change); writeFileAtomically takes over two writeFileSync calls (sync-fs row 8 -> 7) and runs only when a plugin file changed
-2 src/main/hermes/hermes-transcript-import.ts
-28 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
+30 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change); rmSync became removeTreeKeepingLinkTargetsSync
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
@@ -540,7 +540,7 @@
 1 src/main/ipc/browser/browser-extensions.ts
 1 src/main/ipc/browser/browser-passwords-import-ipc.ts
 1 src/main/ipc/browser/browser-passwords-ipc.ts
-2 src/main/ipc/browser/browser-session-profile-ipc.ts
+1 src/main/ipc/browser/browser-session-profile-ipc.ts
 1 src/main/ipc/browser/lazy-browser-session-profile-ipc.ts # session-profile charge moved from browser.ts; the module imports on first invoke, so readFileSync never runs at boot
 6 src/main/ipc/cli.ts
 2 src/main/ipc/computer-use-permissions.ts
@@ -564,13 +564,11 @@
 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 1 src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts
 1 src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts
-1 src/main/ipc/hooks/register-worktree-hook-file-handlers.ts
 1 src/main/ipc/linear/register-handlers.ts
 1 src/main/ipc/notebook-ipc-registration.ts # one-shot lazy notebook IPC registration moved from lazy-rare-ipc-handlers.ts (2 -> 1)
 3 src/main/ipc/notebook.ts
-1 src/main/ipc/orca-uninstall.ts
+1 src/main/ipc/orca-uninstall-desktop.ts # Linux package lookup moved from orca-uninstall.ts, only on preview
 1 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
-1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
 10 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
@@ -583,8 +581,7 @@
 1 src/main/ipc/pty/spawn/spawn-begin.ts
 2 src/main/ipc/pty/spawn/spawn-host-env.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
-1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
-1 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
+2 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 1 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
 4 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
 1 src/main/ipc/repos/local-repo-registration.ts
@@ -598,10 +595,8 @@
 2 src/main/ipc/settings/settings.ts
 3 src/main/ipc/shell/shell.ts
 2 src/main/ipc/source-control/hosted-review.ts
-2 src/main/ipc/ssh/ssh-connection-handlers.ts
 1 src/main/ipc/ssh/ssh-host-server-on-connect-wiring.ts
 2 src/main/ipc/ssh/ssh-target-crud-handlers.ts
-1 src/main/ipc/ssh/ssh.ts
 1 src/main/ipc/worktrees.ts
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
@@ -642,7 +637,7 @@
 1 src/main/linear/projects/linear-project-team-queries.ts
 5 src/main/linear/teams/linear-team-queries.ts
 6 src/main/macos-permissions/macos-tcc-prompt-notice.ts
-7 src/main/managed-data-accounts/credential-capture.ts
+5 src/main/managed-data-accounts/credential-capture.ts
 1 src/main/managed-data-accounts/profile-removal.ts
 2 src/main/managed-data-accounts/service.ts
 2 src/main/managed-server/activation/orcad-activation-fence-hold.ts
@@ -674,23 +669,22 @@
 2 src/main/mcp-servers/session-mcp-launch.ts # per chat launch and turn: the bot launch read of its tools file and its revision check (moved from bot-structured-session-wiring.ts)
 1 src/main/mcp-servers/terminal/terminal-mcp-launch.ts # the stale-terminal count reads the host list once per count (after an MCP edit or a host start), in place of one read per terminal
 1 src/main/mcp-servers/terminal/terminal-mcp-servers.ts # wslGuestOrcaLauncher: the managed WSL CLI launcher, resolved once per data folder per run
-3 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run; settleWslAutomountRoot reads a distro mount root once per distro start (cached after)
+2 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run
 1 src/main/memory/hydrate-local-pty-registry.ts
 13 src/main/mimo/hook-service.ts
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/muse/hook-service.ts
+1 src/main/muse/msp/msp-connection.ts # one-shot: spawns one muse serve process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
+1 src/main/muse/msp/msp-launch.ts # one-shot: Windows process start-time availability check during session launch (cached readFileSync once per process)
 4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
-1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
-1 src/main/native-chat/agent-model-catalog/agent-model-catalog-scope.ts
 4 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
 11 src/main/native-chat/agent-session-journal/database/journal-database.ts
 3 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 1 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
-1 src/main/native-chat/agent-session-journal/history-import/adopted-transcript-source.ts
 2 src/main/native-chat/agent-session-journal/history-import/journal-legacy-import.ts
 1 src/main/native-chat/agent-session-journal/maintenance/journal-domain-import-discard.ts
 2 src/main/native-chat/agent-session-journal/maintenance/journal-domain-maintenance.ts # worker-only: the retired prune settles its pending entry on the journal SQL worker
@@ -703,18 +697,9 @@
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
 3 src/main/native-chat/chat-deletion/orca-chat-delete.ts
-1 src/main/native-chat/conversation-adoption/codex-adoption-preparation.ts
-1 src/main/native-chat/conversation-adoption/structured-agent-cli-conversations.ts
-3 src/main/native-chat/conversation-files/native-chat-media-path.ts
 2 src/main/native-chat/session-file-resolver.ts
-1 src/main/native-chat/transcript-discovery/transcript-path-admission.ts
-3 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-dispatch.ts
-1 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spawn.ts
-2 src/main/native-chat/transcript-filesystem/wsl-transcript-fs-access.ts
-2 src/main/native-chat/transcript-history/codex/codex-rollout-history-source.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
-3 src/main/node-runtime/managed-runtime-installation.ts
-1 src/main/node-runtime/managed-runtime-release-install.ts
+2 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-users.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when a launch runs from a managed release
 1 src/main/node-runtime/managed-runtime-release.ts
 9 src/main/notebook/python-environments.ts
@@ -736,7 +721,6 @@
 1 src/main/opencode/text-tasks/opencode-text-task.ts
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry.ts
 3 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
-2 src/main/opencode/transcripts/opencode-transcript-import.ts
 7 src/main/orca-profiles/catalog/other-profile-workspace-catalog.ts
 2 src/main/orca-profiles/catalog/profile-project-presence.ts
 3 src/main/orca-profiles/cloud-auth/account-deletion-service.ts # click-time account deletion reads the profile index once
@@ -750,7 +734,7 @@
 1 src/main/orca-profiles/cloud-console/cloud-console-link.ts # click-time console link reads the profile index once
 2 src/main/orca-profiles/cloud-org/profile-cloud-org-selection.ts
 9 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.ts
-21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
+20 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
 10 src/main/orca-profiles/orca-account-service.ts # +1 openConsole, +2 accountDeletionPreview/Start: click-time actions read the profile index once
@@ -797,7 +781,7 @@
 4 src/main/orcad/host-lifecycle/orcad-lifecycle.ts
 3 src/main/orcad/host-runtime/orcad-entry.ts
 5 src/main/orcad/host-runtime/orcad-host-adapters.ts
-2 src/main/orcad/host-runtime/orcad-runtime-rpc.ts
+3 src/main/orcad/host-runtime/orcad-runtime-rpc.ts # desktop backend checks the bundled web client once at startup instead of the server lookup
 2 src/main/orcad/host-runtime/orcad-session-scanner-idle.ts
 1 src/main/orcad/host-runtime/orcad-speech-services.ts
 2 src/main/orcad/host-runtime/orcad-wsl-host-login-environment.ts
@@ -813,7 +797,6 @@
 13 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts # one-shot CLI reclaim tool: +1 for the ended-PID-namespace verdict a normal WSL host start would reach
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
 5 src/main/orcad/launcher.cjs # runs once before a server exists: the old service command's process checks its slot and hands off
-10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
 1 src/main/orcad/migration/orcad-migration-destination-capabilities.ts
 3 src/main/orcad/migration/orcad-migration-wsl-destination.ts
 2 src/main/orcad/native-runtime/node-pty-prebuilt-slot.ts
@@ -925,7 +908,6 @@
 1 src/main/plugins/panels/frame-serving/plugin-frame-module-transform.ts
 1 src/main/plugins/panels/plugin-frame-protocol.ts
 2 src/main/plugins/panels/plugin-source-transpile-client.ts
-2 src/main/plugins/storage/plugin-secrets-store.ts
 2 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/workers/parent-process/plugin-worker-env.ts # one-shot per worker spawn: the same CLI launcher path terminals and agent children already resolve
 1 src/main/ports/darwin-listener-verify.ts # Targeted Darwin lsof runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
@@ -1019,7 +1001,6 @@
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
 2 src/main/runtime/agent-session/runtime-bots-part.ts
 1 src/main/runtime/agent-session/status/follow-agent-changes.ts
-1 src/main/runtime/browser/commands/browser-profiles.ts
 1 src/main/runtime/client/settings/runtime-client-settings-hook-reconcile.ts # existing isWslHostOrcadProcess check moved here from runtime-client-settings.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
@@ -1055,7 +1036,7 @@
 2 src/main/runtime/orchestration/crew/crew-recipient-inputs.ts
 5 src/main/runtime/orchestration/crew/crew-source-inputs.ts
 1 src/main/runtime/orchestration/crew/orchestration-projection-debt.ts # scoped revision and the existing TEMP debt share a read
-7 src/main/runtime/orchestration/crew/orchestration-projection-facts.ts
+6 src/main/runtime/orchestration/crew/orchestration-projection-facts.ts
 1 src/main/runtime/orchestration/crew/orchestration-reply-inputs.ts
 1 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 4 src/main/runtime/orchestration/crew/runtime-agent-orchestration-projection.ts
@@ -1101,7 +1082,7 @@
 3 src/main/runtime/orchestration/db/messages/message-insert.ts
 1 src/main/runtime/orchestration/db/messages/message-read-mailboxes.ts
 2 src/main/runtime/orchestration/db/messages/message-sender-dispatch.ts
-9 src/main/runtime/orchestration/db/messages/role-mailbox-delivery.ts
+8 src/main/runtime/orchestration/db/messages/role-mailbox-delivery.ts
 4 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 1 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
@@ -1162,7 +1143,7 @@
 17 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-outcome.ts # the same ready transaction lifts the Task block of a start seen only late, inside orchestration DB writes that were already synchronous
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-settlement.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stage.ts
-9 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts
+10 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts # +1: a linked worker's sender pair, written in the start's own transaction so both commit together
 19 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stop.ts
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-restart-resume.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-claim.ts
@@ -1187,7 +1168,7 @@
 1 src/main/runtime/orchestration/dock/worker-dock-acknowledgment.ts # only on the user's Clear, Clear all or Show in dock again click; no passive caller
 1 src/main/runtime/orchestration/dock/worker-dock-activity.ts
 2 src/main/runtime/orchestration/dock/worker-dock-delegation-wake.ts
-12 src/main/runtime/orchestration/dock/worker-dock-delegations.ts # one-time backfill per database, one page per transaction and per turn: at most 500 bot requests by rowid (no index built), newest first, keeping those of the 30 days before it started, its cursor stored with the page; then one primary-key lookup per pair the page wrote (at most 500); only the first page inside a dock read, later pages on later timer turns; live handoffs write inside the mail's own savepoint
+13 src/main/runtime/orchestration/dock/worker-dock-delegations.ts # one-time backfill per database, one page per transaction and per turn: at most 500 bot requests by rowid (no index built), newest first, keeping those of the 30 days before it started, its cursor stored with the page; then one primary-key lookup per pair the page wrote (at most 500); only the first page inside a dock read, later pages on later timer turns; live handoffs write inside the mail's own savepoint # +1: a linked worker's sender pair, written in the start's own transaction so both commit together
 1 src/main/runtime/orchestration/dock/worker-dock-elsewhere-activity.ts
 3 src/main/runtime/orchestration/dock/worker-dock-elsewhere.ts
 2 src/main/runtime/orchestration/dock/worker-dock-provider-failures.ts # only when a provider subagent or command fails: one transaction per failure batch, so a failure stays until the user clears it; successful child events never reach the database
@@ -1215,7 +1196,7 @@
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-item-mail.ts
 3 src/main/runtime/orchestration/federation/remote-owned/remote-owned-reads.ts
-27 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
+26 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
 9 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
 6 src/main/runtime/orchestration/federation/remote-owned/remote-owned-stop.ts
 8 src/main/runtime/orchestration/federation/remote-owned/remote-stop-proof-settlement.ts # one lifecycle transaction reconciling a remote dispatch's proven terminal state and interruption Task half on workerStop, around orchestration DB writes that were already synchronous
@@ -1320,14 +1301,13 @@
 2 src/main/runtime/push/push-unregister-outbox.ts
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
-1 src/main/runtime/repositories/runtime-repository-issue-command.ts
 1 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
 2 src/main/runtime/rpc/methods/bots-update.ts
-3 src/main/runtime/rpc/methods/bots.ts
+2 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
 2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
 1 src/main/runtime/rpc/methods/bots/items/items-add.ts
@@ -1339,6 +1319,7 @@
 1 src/main/runtime/rpc/methods/bots/roster/list-facts.ts
 5 src/main/runtime/rpc/methods/bots/tools/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 1 src/main/runtime/rpc/methods/bots/tools/owned-sign-in.ts
+1 src/main/runtime/rpc/methods/bots/work-intro.ts # moved from worker-code-work-tip.ts
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
 15 src/main/runtime/rpc/methods/computer/computer.ts
 1 src/main/runtime/rpc/methods/connectors/connector-react.ts
@@ -1424,7 +1405,7 @@
 2 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-start-agent-placement.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts
-1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-code-work-tip.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-handoff-link.ts # looks up who an item's handoff mail reached, by primary key, once per new worker started on such an item
 10 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts
@@ -1436,13 +1417,14 @@
 7 src/main/runtime/rpc/methods/orchestration/worker/worker-keep-open.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/worker-list-method.ts
 8 src/main/runtime/rpc/methods/orchestration/worker/worker-release.ts
-6 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts
+7 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts # +1: the handoff a new worker is for, read once per start
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-stop.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-transcript.ts
 6 src/main/runtime/rpc/methods/paired-server-asks/paired-server-asks-methods.ts
 1 src/main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method.ts
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts
 3 src/main/runtime/rpc/methods/terminal/terminal-lifecycle-methods.ts
+1 src/main/runtime/rpc/server/desktop-runtime-rpc-options.ts # existing one-time bundled web client lookup moved from main-process-runtime-launch.ts
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
@@ -1501,7 +1483,6 @@
 12 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 1 src/main/sqlite/row-cache/legacy-json-source.ts
 8 src/main/sqlite/versioned-cache-database.ts
-1 src/main/ssh/application/ssh-application.ts # one-shot registerSshConnectionHandlers moved here from ipc/ssh/ssh.ts, whose row dropped 2 to 1
 1 src/main/ssh/authentication/ssh-agent-identity-filter.ts
 2 src/main/ssh/authentication/ssh-auth-resolution.ts
 1 src/main/ssh/authentication/ssh-identity-file-read.ts
@@ -1535,8 +1516,10 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
+1 src/main/startup/backend-native-ipc.ts # Registers the same deferred diagnostic preview as normal mode. No file access at registration.
 9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
+8 src/main/startup/desktop-start-shared.ts # One-shot profile, deferred secret report, Windows install repair and AppImage preparation shared by both desktop startup paths.
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
@@ -1546,21 +1529,21 @@
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
 1 src/main/startup/main-process-ipc-bootstrap.ts
-2 src/main/startup/main-process-observers.ts
+2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
 1 src/main/startup/main-process-preflight-failure.ts
-24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution
-10 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
-11 src/main/startup/main-process-ready-foundation.ts
+25 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution; +1 one-shot pre-ready macOS update-restart sentinel
+12 src/main/startup/main-process-ready-backend.ts # first HTTP marker sync moved from main-process-ready-foundation.ts + backend exit profile check before restart + one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
+9 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
 1 src/main/startup/main-window/main-process-i18n-menu.ts
 15 src/main/startup/main-window/main-window-controller.ts
 3 src/main/startup/main-window/main-window-core-services.ts
-1 src/main/startup/native-setting-subscriptions.ts # HTTP/1 marker write moved here from main-process-ready-foundation.ts (settings change only)
+1 src/main/startup/native-setting-subscriptions.ts # HTTP/1 marker shared by both startup paths, once and on change
 3 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 9 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
-1 src/main/startup/plugin-startup/lazy-main-process-plugins.ts # moved unchanged from desktop-core-composition.ts (one-shot lazy plugin startup)
 2 src/main/startup/plugin-startup/main-process-plugins.ts
+2 src/main/startup/profile-startup/backend-profile-recovery.ts # read index and move intents at core exit before a replacement writer can start
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
@@ -1569,7 +1552,6 @@
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
 3 src/main/startup/runtime-startup/main-process-runtime-service.ts
-1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts
 2 src/main/startup/serve-launch/main-process-serve.ts
 3 src/main/startup/serve-launch/serve-cli-registration.ts
 1 src/main/startup/serve-launch/serve-user-data-path-guard.ts
@@ -1605,20 +1587,18 @@
 1 src/main/updater/install/install-requests.ts # call moved unchanged from lifecycle/updater-remote-status.ts
 4 src/main/updater/install/update-installer.ts
 2 src/main/updater/lifecycle/main-window-updater.ts
-1 src/main/updater/lifecycle/update-downloads.ts # call moved unchanged from lifecycle/updater-download-install.ts
 1 src/main/updater/lifecycle/updater-settings.ts # call moved unchanged from lifecycle/updater-remote-status.ts
 4 src/main/updater/lifecycle/updater-setup.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
-14 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor helpers split out of appimage-runtime-identity.ts (#17321)
-10 src/main/updater/linux-package/appimage-runtime-identity.ts
 2 src/main/updater/linux-package/linux-package-downloaded-status.ts
-3 src/main/updater/linux-package/linux-package-install-command.ts
+2 src/main/updater/linux-package/linux-package-install-command.ts
 2 src/main/updater/linux-package/linux-package-update-recovery.ts
-4 src/main/updater/linux-package/linux-update-package-type.ts
+2 src/main/updater/linux-package/linux-update-package-type.ts
 1 src/main/updater/linux-package/updater-package-recovery.ts
+8 src/main/updater/mac-install/update-reopen-guard.ts # one-shot pre-ready macOS update-restart sentinel reads park.json, Info.plist, and ShipItState.plist
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
-3 src/main/updater/updater-events.ts
+2 src/main/updater/updater-events.ts
 2 src/main/updater/windows-bridge-onehop/startup.ts # one-shot Windows signing-bridge startup/shutdown reusing resolveWindowsUpdateInstallDirectory and armUpdateInstallExitWatchdog (#66318)
 6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/auto-discovered-theme-files.ts
@@ -1628,11 +1608,12 @@
 1 src/main/webhooks/webhook-call-runs.ts
 1 src/main/webhooks/webhook-host-ledger.ts
 2 src/main/webhooks/webhook-host-newer-agent-hooks.ts # the ledger's two secure writes, moved out of webhook-host-ledger.ts (its count dropped by 2)
-5 src/main/window/attach-main-window-services.ts
+2 src/main/window/attach-main-window-services.ts
 2 src/main/window/createMainWindow.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
 3 src/main/window/desktop-integration/app-icon.ts
 1 src/main/window/desktop-integration/custom-app-icon.ts
 2 src/main/window/desktop-integration/macos-press-and-hold-default.ts
+2 src/main/window/tcc-prompt-notice-handlers.ts # Moved from attach-main-window-services with the notice handlers.
 1 src/main/windows/windows-directory-acl.ts
 1 src/main/windows/windows-job-object.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
 13 src/main/windows/windows-process-table.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); 13th is readWindowsProcessCreationTimeAnyOwner (#61561), same cached loader, no new sync fs
@@ -1642,7 +1623,6 @@
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 1 src/main/workspace-hooks/hooks.ts
-1 src/main/workspace-hooks/issue-command-file.ts
 1 src/main/workspaces/authorized-roots/registered-worktree-root-probes.ts
 3 src/main/workspaces/catalog/detected-worktree-scan-cache.ts
 6 src/main/workspaces/catalog/folder-repo-git-conversion.ts
@@ -1679,7 +1659,7 @@
 5 src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts # one-shot startup, only with a journaled move, before the profile loads
 3 src/main/wsl/filesystem/saved-state-rekey-commit.ts # moved from wsl-drive-unc-conversion-startup.ts (5 -> 2); one-shot startup before the profile loads
 1 src/main/wsl/filesystem/unc-path-access.ts
-4 src/main/wsl/filesystem/wsl-automount-root.ts
+3 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts
 2 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
@@ -1693,16 +1673,18 @@
 2 src/main/wsl/host-lifecycle/wsl-host-removal.ts
 1 src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 1 src/main/wsl/host-lifecycle/wsl-hosts-policy-live-update.ts
+1 src/main/wsl/orcad/connection/wsl-orcad-connection.ts
+1 src/main/wsl/orcad/liveness/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-account-facts.ts # per connect of a pinned host: one default-user wsl.exe transport; its only sync step is the cached wsl.exe existsSync
-1 src/main/wsl/orcad/wsl-orcad-connection.ts
 3 src/main/wsl/orcad/wsl-orcad-deploy.ts
 1 src/main/wsl/orcad/wsl-orcad-failed-install-removal.ts
 2 src/main/wsl/orcad/wsl-orcad-host-transport.ts
 5 src/main/wsl/orcad/wsl-orcad-instance-adoption.ts
-1 src/main/wsl/orcad/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
+1 src/main/zcode/app-server/zcode-app-server-connection.ts # one-shot: spawns one zcode app-server process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
+1 src/main/zcode/structured/credentials/zcode-account-config-push.ts # one-shot: reads ZCode v2 credentials once during session/probe startup via readZcodeV2PlanCredential
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts
@@ -1732,6 +1714,7 @@
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
 3 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
 9 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
+2 src/shared/file-write/windows-transient-lock-removal.ts # removeTreeSync repeats removeTreeKeepingLinkTargetsSync
 4 src/shared/plugins/declarative/testing/orca-testing.ts
 7 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
 4 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor.ts
@@ -1758,7 +1741,7 @@
 1 src/shared/remote-runtime/requests/remote-runtime-request-own-socket.ts # moved unchanged from remote-runtime-request-socket.ts
 1 src/shared/remote-runtime/requests/remote-runtime-request-websocket.ts
 1 src/shared/remote-runtime/requests/remote-runtime-subscription-transport.ts
-5 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts
+9 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts # +4 bounded nonblocking regular-file reader and read-only sync park/bundle helpers for pre-ready macOS update-restart sentinel
 2 src/shared/remote-runtime/serve-supervisor/serve-user-data-path.ts
 1 src/shared/secure-storage/bounded-secure-json-file.ts
 4 src/shared/secure-storage/secure-file-async-write.ts # Windows compatible async path moves handle.sync and retry backoff off-thread; retains in-process DACL create and guarded renameSync

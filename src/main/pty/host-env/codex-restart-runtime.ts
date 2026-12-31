@@ -1,9 +1,9 @@
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { dropAgentResumeArgvFromCommand } from '../../../shared/agent-launch/startup/agent-resume-argv-drop'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { dropAgentResumeArgvFromCommand } from '#shared/agent-launch/startup/agent-resume-argv-drop'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { THREAD_LOCK_NAME } from '../../codex/history/shared-store/codex-thread-lock-probe-scripts'
 import type { RuntimePtyController } from '../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
@@ -75,7 +75,11 @@ export async function prepareWindowsCodexAccountRestart(args: {
   beforeStop?: () => void
   stop: () => Promise<void>
   hasStopResult: () => boolean
-}): Promise<{ prepared: PreparedCodexResumeHome | null; keptOldAccount?: boolean } | null> {
+}): Promise<{
+  prepared: PreparedCodexResumeHome | null
+  keptOldAccount?: boolean
+  transcriptPath?: string
+} | null> {
   let stopStarted = false
   const runStop = async () => {
     stopStarted = true
@@ -93,7 +97,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
     return null
   }
   if (
-    !providerSession.transcriptPath ||
+    (process.platform === 'win32' && !providerSession.transcriptPath) ||
     !THREAD_LOCK_NAME.test(`${providerSession.id}.lock`) ||
     !args.command ||
     dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
@@ -101,13 +105,15 @@ export async function prepareWindowsCodexAccountRestart(args: {
   ) {
     throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
   }
+  let fallbackSession = providerSession
+  let canMove: (() => boolean) | undefined
   const prepareHome = (
     useSelectedAccount: boolean,
     accountRestart?: PrepareCodexResumeHomeArgs['accountRestart']
   ) =>
     args.prepareCodexResumeHome({
       launchAgent: 'codex',
-      providerSession,
+      providerSession: fallbackSession,
       target: { runtime: 'host' },
       launchEnv: args.launchEnv,
       useSelectedAccount,
@@ -121,7 +127,11 @@ export async function prepareWindowsCodexAccountRestart(args: {
     homeRoute: owner.record?.homeRoute,
     pinDestination: args.pinDestination,
     allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
-    stop: async () => {
+    stop: async (fallbackPath, canMoveOnFailure) => {
+      canMove = canMoveOnFailure
+      if (fallbackPath) {
+        fallbackSession = { ...providerSession, transcriptPath: fallbackPath }
+      }
       if (!owner.isCurrent()) {
         throw new Error('terminal_pane_owner_changed')
       }
@@ -131,12 +141,17 @@ export async function prepareWindowsCodexAccountRestart(args: {
     }
   })
   const fallbackOldSession = async () => {
-    const fallback = prepareHome(false)
+    const useNextAccount = canMove?.() ?? false
+    const fallback = prepareHome(useNextAccount)
     const fallbackResolved = fallback ? await fallback.preparation : null
     if (!fallback || fallbackResolved?.outcome !== 'resume') {
       throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
     }
-    return { keptOldAccount: true as const, prepared: fallback }
+    return {
+      keptOldAccount: !useNextAccount,
+      prepared: fallback,
+      ...(fallbackResolved.transcriptPath && { transcriptPath: fallbackResolved.transcriptPath })
+    }
   }
   try {
     const resolved = prepared ? await prepared.preparation : null
@@ -146,7 +161,12 @@ export async function prepareWindowsCodexAccountRestart(args: {
       }
       throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
     }
-    return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
+    return {
+      prepared,
+      ...(!resolved.windowsRestartKeptOldAccount &&
+        resolved.transcriptPath && { transcriptPath: resolved.transcriptPath }),
+      ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true })
+    }
   } catch (error) {
     if (stopStarted && args.hasStopResult()) {
       return await fallbackOldSession()
@@ -173,6 +193,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   providerSession: AgentProviderSessionMetadata | null
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
+  onHold?: (reason: 'superseded') => void
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
   manual?: { stopBegan: boolean }
   pinDestination?: boolean
@@ -197,10 +218,11 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     stopped,
     release
   })
-  const okResult = (keptOldAccount?: boolean) => ({
+  const okResult = (keptOldAccount?: boolean, transcriptPath?: string) => ({
     ok: true as const,
     stopped: true as const,
     ...(keptOldAccount && { keptOldAccount: true as const }),
+    ...(transcriptPath && { transcriptPath }),
     release
   })
   const runStop = async () => {
@@ -211,6 +233,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       leafId
     })
     if (args.worker?.acquire() === false) {
+      args.onHold?.('superseded')
       preStopRefusal = 'busy'
       return false
     }
@@ -275,7 +298,9 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       hasStopResult: () => stopped
     })
     releaseCodexRestart = prepared.release
-    return stopped ? okResult(prepared.keptOldAccount) : fail(preStopRefusal ?? 'stop_failed')
+    return stopped
+      ? okResult(prepared.keptOldAccount, prepared.transcriptPath)
+      : fail(preStopRefusal ?? 'stop_failed')
   } catch {
     const refusal = args.pinDestination ? 'account_preparation_failed' : 'busy'
     return fail(

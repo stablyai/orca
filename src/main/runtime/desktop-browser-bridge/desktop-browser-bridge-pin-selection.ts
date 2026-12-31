@@ -4,7 +4,7 @@ import {
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
   desktopBrowserBridgeUnroutedMessage,
   type DesktopBrowserBridgeUnroutedReason
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import {
   desktopBrowserBridgePeerMatchesDevice,
   desktopBrowserBridgePeersCompatible,
@@ -20,7 +20,7 @@ export type DesktopBrowserBridgePageOwner = DesktopBrowserBridgeAttachmentPeer &
   detachedAtSeq?: number
 }
 
-export type DesktopBrowserBridgeResolvedPin = {
+type DesktopBrowserBridgeResolvedPin = {
   pageOwner?: DesktopBrowserBridgePageOwner
   pinnedPeer?: string
   fallbackDeclaredPeer?: string

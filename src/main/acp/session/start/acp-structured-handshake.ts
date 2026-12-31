@@ -96,9 +96,8 @@ export async function initializeAcpStructuredSession(
   const initialized = await connection.initialize()
   assertStarting()
   observeAcpForkSupport(spec.agent, initialized)
-  const sessionMetaRefused = Boolean(
-    launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
-  )
+  const acceptsMeta = launch.sessionMeta && launch.takesSessionMeta?.(initialized)
+  const sessionMetaRefused = acceptsMeta === false
   if (sessionMetaRefused && !launch.sessionMetaOptional) {
     const version = initialized.agentInfo?.version
     throw new Error(
@@ -250,6 +249,15 @@ export async function initializeAcpStructuredSession(
   // `asked` is not awaited: a slow answer must not hold the chat's start.
   const { announced: steering, asked } = startAcpSteering(child, initialized)
   assertStarting()
+  if (
+    spec.agent === 'cursor' &&
+    started.kind === 'new' &&
+    !connection.kept &&
+    launch.handoffFrom &&
+    launch.handoffFrom !== spec.agent
+  ) {
+    liveLane.translator.context.awaitHandoffUsage()
+  }
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
   const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
     child,
@@ -308,6 +316,13 @@ export async function initializeAcpStructuredSession(
   notifyAcpAuthObserved(spec, true, launch, authSnapshot)
   return {
     link,
+    // agy keeps session/new's appended prompt on resume and through compaction.
+    ...(spec.agent === 'antigravity' &&
+    acceptsMeta &&
+    !launch.sessionMetaOptional &&
+    !connection.kept
+      ? { promptAfterCompaction: 'opening' as const }
+      : {}),
     reportedOptions: options.observedCurrent(child.permissionModes),
     ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
       ? { steering: 'inject' as const }

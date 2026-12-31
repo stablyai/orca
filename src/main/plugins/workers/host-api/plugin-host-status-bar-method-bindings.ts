@@ -1,5 +1,5 @@
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import type { PluginStatusBarItemPatch } from '../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
+import type { PluginStatusBarItemPatch } from '#shared/plugins/contributions/plugin-status-bar-item-contribution'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 
