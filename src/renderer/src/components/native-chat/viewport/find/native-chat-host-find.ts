@@ -100,14 +100,6 @@ export type NativeChatFindMerge = {
   extrasAt: number[]
 }
 
-// Merged mail draws newer messages first. Both index lookups need sorted host offsets.
-function placeExtra(extrasAt: number[], before: number): number {
-  const at = Math.max(before, extrasAt.at(-1) ?? 0)
-  const position = at + extrasAt.length
-  extrasAt.push(at)
-  return position
-}
-
 /** `range` is what `result` answered for; stored rows drawn outside it wait for the next answer. */
 export function mergeNativeChatFindMatches(
   matches: readonly Range[],
@@ -120,11 +112,12 @@ export function mergeNativeChatFindMatches(
   if (landed) {
     covered.set(landed.itemId, landed)
   }
-  const merge: NativeChatFindMerge = { total: 0, positions: [], extrasAt: [] }
+  const positions: number[] = []
+  const extras: number[] = []
   const nth = new Map<string, number>()
   // Settledness scans message blocks, so compute it once per matched row.
   const settledOf = new Map<string, boolean>()
-  let hostBefore = result.before
+  let hostBefore = landed ? 0 : result.before
   // Until the jump's window is counted, only place extras adjacent to a known message.
   let waitingFrom = landed ? 0 : -1
   for (const match of matches) {
@@ -144,42 +137,54 @@ export function mergeNativeChatFindMatches(
     }
     if (entry && (item === undefined || settled)) {
       if (waitingFrom !== -1) {
-        for (let i = waitingFrom; i < merge.positions.length; i++) {
-          merge.positions[i] = placeExtra(merge.extrasAt, entry.startIndex)
+        for (let i = waitingFrom; i < positions.length; i++) {
+          extras.push(i)
+          positions[i] = entry.startIndex
         }
         waitingFrom = -1
       }
       const occurrence = nth.get(entry.itemId) ?? 0
       nth.set(entry.itemId, occurrence + 1)
-      hostBefore = entry.startIndex + entry.count
+      hostBefore = Math.max(hostBefore, entry.startIndex + entry.count)
       // Place is fixed below, once every drawn-only match before it is known.
-      merge.positions.push(occurrence < entry.count ? -2 - (entry.startIndex + occurrence) : -1)
+      positions.push(occurrence < entry.count ? -2 - (entry.startIndex + occurrence) : -1)
     } else if (
       item !== undefined &&
       settled &&
       (!range || item.sequence < range.from || item.sequence > range.to)
     ) {
       // A stored row the last answer didn't list: counting it here too would count it twice.
-      merge.positions.push(-1)
+      positions.push(-1)
       if (landed) {
-        waitingFrom = merge.positions.length
+        waitingFrom = positions.length
       }
     } else if (waitingFrom !== -1) {
-      merge.positions.push(-1)
+      positions.push(-1)
     } else {
       const parentId = !itemId && owner?.closest(ENTRY_SELECTOR)?.getAttribute(ENTRY_ATTRIBUTE)
       const row = parentId && covered.get(parentId)
       let before = hostBefore
       if (row) {
         // Math follows the prose seen so far. Later extras follow even the row's folded hits.
-        hostBefore = row.startIndex + row.count
-        before = Math.min(hostBefore, row.startIndex + (nth.get(row.itemId) ?? 0))
+        hostBefore = Math.max(hostBefore, row.startIndex + row.count)
+        before = row.startIndex + Math.min(row.count, nth.get(row.itemId) ?? 0)
       }
-      merge.positions.push(placeExtra(merge.extrasAt, before))
+      extras.push(positions.length)
+      positions.push(before)
     }
   }
-  merge.total = result.totalMatches + merge.extrasAt.length
-  merge.positions = merge.positions.map((place) =>
+
+  // Merged mail draws newer messages first. Keep each extra at its own host offset.
+  if (extras.some((index, i) => i > 0 && positions[index] < positions[extras[i - 1]])) {
+    extras.sort((a, b) => positions[a] - positions[b])
+  }
+  const extrasAt = extras.map((index, rank) => {
+    const before = positions[index]
+    positions[index] = before + rank
+    return before
+  })
+  const merge = { total: result.totalMatches + extrasAt.length, positions, extrasAt }
+  merge.positions = positions.map((place) =>
     place <= -2 ? nativeChatFindPlaceOf(merge, -2 - place) : place
   )
   return merge
