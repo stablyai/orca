@@ -7,16 +7,16 @@ import type {
   PtyDeliveryWriteOff,
   PtyRendererDeliveryStateReport
 } from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
-import type { PtyRendererDeliveryDebugSnapshot } from './delivery/debug'
-import { PtyProducerFlowController } from './delivery/pty-producer-flow-control'
-import { PtyPendingDataDrainQueue } from './delivery/pty-pending-data-drain-queue'
-import type { PendingPtyData } from './delivery/pty-pending-data-drain-contract'
-import { activeRendererPtys } from './delivery/visibility-state'
+import type { PtyRendererDeliveryDebugSnapshot } from '../../pty/delivery/debug'
+import { PtyProducerFlowController } from '../../pty/delivery/pty-producer-flow-control'
+import { PtyPendingDataDrainQueue } from '../../pty/delivery/pty-pending-data-drain-queue'
+import type { PendingPtyData } from '../../pty/delivery/pty-pending-data-drain-contract'
+import { activeRendererPtys } from '../../pty/delivery/visibility-state'
 import {
   isHiddenPtyDeliveryGateEnabled,
   shouldDropHiddenRendererPtyData,
   type HiddenRendererPtyReveal
-} from './delivery/pty-hidden-delivery-gate'
+} from '../../pty/delivery/pty-hidden-delivery-gate'
 import { tryGetProviderForPty } from '../../providers/pty/registry'
 import {
   PtyWindowHolderRegistry,
