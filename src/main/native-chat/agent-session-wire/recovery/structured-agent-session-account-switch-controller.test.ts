@@ -8,12 +8,21 @@ it.each([
   ['claude', 'successive'],
   ['claude', 'last'],
   ['opencode2', 'first'],
-  ['antigravity', 'same quota']
+  ['antigravity', 'same quota'],
+  ['opencode2', 'held then failed'],
+  ['antigravity', 'late notice'],
+  ['antigravity', 'long schedule']
 ] as const)('%s switch with a resume save (%s)', async (provider, scenario) => {
   const workers = provider === 'claude' ? 10 : 1
   const ids = Array.from({ length: workers }, (_, i) => String(i))
-  const now = 1_800_000_000_000
-  const cut = { turnItemId: 'turn', chain: 0, fence: 1, turnEndedAt: now, resetsAt: now + 60000 }
+  let now = 1_800_000_000_000
+  const cut = {
+    turnItemId: 'turn',
+    chain: 0,
+    fence: 1,
+    turnEndedAt: now,
+    resetsAt: now + 3_600_000
+  }
   const accountHome = {
     variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'XDG_DATA_HOME',
     path: '/A'
@@ -122,10 +131,27 @@ it.each([
     }
     await sweep.apply()
   }
-  const waiting = waits()
+  let waiting = scenario === 'late notice' ? [] : waits()
   if (scheduled) {
     await run()
     expect(moved).toEqual([])
+    if (scenario === 'late notice') {
+      now += 60_000
+      await run()
+      waiting = waits()
+      await Promise.resolve()
+      expect(await Promise.race([waiting[0], 'pending'])).toBe('held')
+    }
+    if (scenario === 'long schedule') {
+      now += 59_000
+      await run()
+      expect(await Promise.race([waiting[0], 'pending'])).toBe('pending')
+      now += 1000
+      await run()
+      expect(await Promise.race([waiting[0], 'pending'])).toBe('held')
+      expect(controller.wasSwitched('0', cut)).toBe(false)
+      expect(moved).toEqual([])
+    }
     scheduled = false
   }
   await run()
@@ -134,10 +160,23 @@ it.each([
     await run()
   }
   expect(moved).toEqual(ids)
+  if (scenario === 'held then failed') {
+    await controller.releaseSwitched('0', cut, 'blocked')
+    now += 60_000
+    await controller.releaseSwitched('0', cut, 'blocked')
+    expect(await waiting[0]).toBe('held')
+    await controller.failSwitched('0', cut, 'failed')
+    expect(await controller.awaitSwitch('0', cut.turnItemId)).toBe('stays')
+    expect(controller.isMoved('0', cut)).toBe(false)
+    expect(released).toEqual(['0', '0'])
+    return
+  }
   for (const id of moved) {
     expect(controller.isSwitchedPending(id, cut)).toBe(true)
     controller.confirmContinued(id, cut)
   }
   expect(released).toEqual([])
-  expect(await Promise.all(waiting)).toEqual(ids.map(() => 'moved'))
+  expect(await Promise.all(waiting)).toEqual(
+    ids.map(() => (scenario === 'long schedule' || scenario === 'late notice' ? 'held' : 'moved'))
+  )
 })

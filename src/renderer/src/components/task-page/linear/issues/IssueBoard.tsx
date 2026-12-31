@@ -110,7 +110,7 @@ export function TaskPageLinearIssueBoard({
           </p>
         </div>
       ) : activeLinearIssueError ? (
-        <div className="border-b border-border px-4 py-4 text-sm text-destructive">
+        <div className="border-b border-border rail-page-row-gutter py-4 text-sm text-destructive">
           {activeLinearIssueError}
         </div>
       ) : null}
