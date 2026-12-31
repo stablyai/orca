@@ -33,6 +33,40 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
   },
   serviceUnconfirmed: () =>
     translate('sidebar.wslHosts.statusDetails.serviceUnconfirmed', DETAIL.serviceUnconfirmed),
+  distroStoppedMeanwhile: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.distroStoppedMeanwhile',
+          DETAIL.distroStoppedMeanwhile,
+          { distro }
+        )
+  },
+  removeCommandFailed: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.removeCommandFailed',
+          DETAIL.removeCommandFailed,
+          {
+            distro
+          }
+        )
+  },
+  removeCommandUnanswered: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.removeCommandUnanswered',
+          DETAIL.removeCommandUnanswered,
+          {
+            distro
+          }
+        )
+  },
   peerCheckFailed: ({ text }) => {
     const detail = text('detail')
     return detail === null

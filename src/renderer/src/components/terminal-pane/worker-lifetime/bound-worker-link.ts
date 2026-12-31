@@ -3,7 +3,7 @@ import { stripLeadingAgentTitleDecoration } from '#shared/agent-status/title/age
 import type { BoundWorker } from '#shared/orchestration/workers/worker-auto-close'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
-export type BoundWorkerLink = {
+type BoundWorkerLink = {
   name: string
   /** The worker's tab while it is open, for its agent icon. */
   tab?: TerminalTab

@@ -8,7 +8,7 @@ import { isLocalCodexSelectionLaneKey } from '@/lib/agent-session/accounts/codex
 import { classifyPaneLocalIdleState } from '@/lib/provider-accounts/account-switch-smart-sessions'
 import { callOffRestartTypedIn } from '@/lib/provider-accounts/restart-typing-hold'
 import type { AppState } from '@/store/types'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { LocatedCodexPane } from './detached/located-codex-pane'
 
 function readSettingsActiveCodexAccountIdForLane(

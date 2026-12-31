@@ -6,7 +6,7 @@ import {
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   assertClipboardImageBase64LengthWithinLimit,
   assertClipboardImageByteLengthWithinLimit
-} from '../../../../src/shared/clipboard/clipboard-image'
+} from '#shared/clipboard/clipboard-image'
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
 import { isPickedImageMime } from '../../platform/media-picking/mobile-picked-file-name'
 // Import permission errors from the Expo-free contract so page-side catches cannot pull native picker code into the bundle.
@@ -19,7 +19,7 @@ import type {
 import type { RecentPhotoDevice } from '../../platform/media-picking/native-recent-photos'
 
 const MOBILE_IMAGE_READ_CHUNK_BYTES = 256 * 1024
-export const MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT = 10
+const MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT = 10
 
 /** Library picks that agents and the page's canvas can read: HEIC arrives as JPEG on both platforms. */
 export function agentReadableLibraryImageOptions(): ImagePicker.ImagePickerOptions {

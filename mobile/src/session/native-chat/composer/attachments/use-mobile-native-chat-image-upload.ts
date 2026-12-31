@@ -37,6 +37,7 @@ import {
   fitMobileAgentImages,
   MobileImageCountError
 } from '../../../../files/attachments/mobile-agent-image-fit'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 type CurrentRef<T> = { readonly current: T }
 export type MobileComposerImageSource =
@@ -110,7 +111,8 @@ export function useMobileNativeChatImageUpload(args: {
       if (availableSlots() < 1) {
         release?.([])
         onError?.()
-        showToast(
+        failToast(
+          showToast,
           translate(
             'chat.useImageUpload.imageCountLimit',
             'Up to {{max}} images per message. Remove other images or split the screenshot.',
@@ -229,7 +231,8 @@ export function useMobileNativeChatImageUpload(args: {
         const message = errorMessage(uploadError)
         onError?.()
         if (connStateRef.current !== 'connected') {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
             1500
           )
@@ -243,14 +246,16 @@ export function useMobileNativeChatImageUpload(args: {
           return
         }
         if (uploadError instanceof ImageLibraryPermissionError) {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.permissionDenied', 'Photo permission denied'),
             1500
           )
           return
         }
         if (uploadError instanceof MobileImageCountError) {
-          showToast(
+          failToast(
+            showToast,
             translate(
               'chat.useImageUpload.imageCountLimit',
               'Up to {{max}} images per message. Remove other images or split the screenshot.',
@@ -261,13 +266,14 @@ export function useMobileNativeChatImageUpload(args: {
           return
         }
         if (message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR) {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
             1500
           )
           return
         }
-        showToast(translate('chat.useImageUpload.attachFailed', 'Attach failed'), 1500)
+        failToast(showToast, translate('chat.useImageUpload.attachFailed', 'Attach failed'), 1500)
       }
     },
     [

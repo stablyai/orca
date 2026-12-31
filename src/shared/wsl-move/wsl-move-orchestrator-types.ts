@@ -136,8 +136,18 @@ export type WslMoveOrchestratorRecord = {
    */
   lostMove?: string
   /** Failures that paused nothing since the last finished move, whatever states lay between. */
-  /** `hostSetup`: every one of them was a host that could not be set up. */
-  failing?: { tries: number; since: number; last: number; hostSetup?: true }
+  /**
+   * `hostSetup`: every one of them was a host that could not be set up. `checks`: none was the start
+   * of a move. `passed`: what got through for everything left; a count is also zero for less.
+   */
+  failing?: {
+    tries: number
+    since: number
+    last: number
+    hostSetup?: true
+    checks?: true
+    passed?: 'check' | 'move'
+  }
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number
@@ -197,12 +207,14 @@ export type WslMoveOrchestratorNotice =
    * `skipped`: projects it left on this computer (ids and reasons only, at most
    * WSL_MOVE_NOTICE_SKIPPED_MAX);
    * `skippedMore` counts any past that. `later`: how many the next move takes.
+   * `byUser`: their Retry moved them; kept only while projects are left.
    */
   | {
       kind: 'moved'
       migrationId: string
       pending?: true
       later?: number
+      byUser?: true
       skipped?: WslMoveNoticeSkipped[]
       skippedMore?: number
     }

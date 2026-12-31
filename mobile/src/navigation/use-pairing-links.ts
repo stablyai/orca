@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
-import { parseConnectorLinkUrl } from '../../../src/shared/connectors/connector-return-link-url'
+import { parseConnectorLinkUrl } from '#shared/connectors/connector-return-link-url'
 import { phoneAccount } from '../account/phone-account'
 import { extractPairingCodeFromUrl } from '../pairing/pairing'
 import { consumeInitialLaunchIntent } from './initial-launch-intent'

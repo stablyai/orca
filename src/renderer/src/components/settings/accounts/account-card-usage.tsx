@@ -3,17 +3,17 @@ import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
   isSpendWithoutLimit,
   WEEKLY_WINDOW_MINUTES
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
-import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+} from '#shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isClaudeAccountNotChecked } from '../../status-bar/accounts/AccountUsageGauge'
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
@@ -60,10 +60,7 @@ export type AccountCardResetAction = {
 }
 
 /** True when a free re-read could change what a Claude or Codex card displays. */
-export function needsAccountUsageRefresh(
-  reading: ProviderRateLimits | null,
-  now = Date.now()
-): boolean {
+function needsAccountUsageRefresh(reading: ProviderRateLimits | null, now = Date.now()): boolean {
   return Boolean(
     reading &&
     (reading.provider === 'claude' || reading.provider === 'codex') &&
@@ -72,7 +69,7 @@ export function needsAccountUsageRefresh(
 }
 
 /** Earliest future reset time across used windows so Refresh appears once a window expires. */
-export function getNextAccountUsageResetAt(
+function getNextAccountUsageResetAt(
   reading: ProviderRateLimits | null,
   now: number
 ): number | null {
@@ -243,9 +240,11 @@ function missingUsageReason(
     return { reason, unnamed: true }
   }
   const state = limits && getUsageRosterRowState(limits, false, t)
+  if (state?.kind === 'sign-in') {
+    return { reason: t('accounts.antigravity.notSignedIn', 'Not signed in'), unnamed: false }
+  }
   const named =
     state?.kind === 'error' ||
-    state?.kind === 'sign-in' ||
     limits?.usageMetadata?.ownerNotSetUp ||
     limits?.usageMetadata?.chatBilledMethod ||
     limits?.apiSpend

@@ -7,9 +7,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import type { CrewRelevance } from './crew-changes'
 
 /** Which naming inputs to compare: one worktree's, or only the tabs and chats crew rows show. */
-export type CrewWorkspaceNamesScope =
-  | { worktreeId: string }
-  | Pick<CrewRelevance, 'tabs' | 'sessions'>
+type CrewWorkspaceNamesScope = { worktreeId: string } | Pick<CrewRelevance, 'tabs' | 'sessions'>
 
 /** Excludes scrollback, focus, bells and other session bookkeeping from name invalidation. */
 export function crewWorkspaceNames(

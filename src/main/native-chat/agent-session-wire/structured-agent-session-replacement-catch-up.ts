@@ -15,7 +15,7 @@ import { writeContinuationContext } from './recovery/structured-agent-session-co
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import { portableRewindOfContext } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
-export function replacementOwingCatchUp(record: AgentSessionRecord | null | undefined) {
+function replacementOwingCatchUp(record: AgentSessionRecord | null | undefined) {
   const chain = record?.providerHandleChain
   const head = chain?.at(-1)
   if (head?.handle.agent !== 'antigravity' || head.handle.transport !== 'acp') {

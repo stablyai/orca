@@ -6,7 +6,7 @@ import { ADD_PROJECT_MENU_ATTRIBUTE } from '@/components/sidebar/project-admissi
 import { AddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectMenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { COMBOBOX_MENU_ROW } from '../type-ahead/type-ahead-combobox-styles'
 
 export type ProjectComboboxAddProjectMenu = {

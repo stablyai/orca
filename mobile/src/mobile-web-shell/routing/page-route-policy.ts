@@ -45,9 +45,9 @@ function isRestSegment(segment: string): boolean {
   return isDynamicSegment(segment) && segment.slice(1, -1).startsWith('...')
 }
 
-export const ROUTE_PATTERN_REFUSALS = ['rest-segment-not-last', 'rest-segments-repeated'] as const
+const ROUTE_PATTERN_REFUSALS = ['rest-segment-not-last', 'rest-segments-repeated'] as const
 
-export type RoutePatternRefusal = (typeof ROUTE_PATTERN_REFUSALS)[number]
+type RoutePatternRefusal = (typeof ROUTE_PATTERN_REFUSALS)[number]
 
 // Support one trailing rest segment only; refuse non-trailing/repeated rest rather than guess, even though Expo’s internal matcher accepts some non-trailing shapes.
 export function routePatternRefusal(pattern: string): RoutePatternRefusal | null {
