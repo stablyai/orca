@@ -342,6 +342,13 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'appMetrics') {
     return readDesktopMetrics()
   }
+  if (parsed.op === 'restartToFinishMove') {
+    const { restartToFinishMove } = await import('../wsl/restart-to-finish-move')
+    if (!signal?.aborted) {
+      restartToFinishMove(undefined, parsed.reason)
+    }
+    return null
+  }
   if (parsed.op === 'desktopNotice') {
     return getRuntimeDesktopSurface().showNotification(parsed.notice)
   }
