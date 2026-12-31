@@ -9,6 +9,33 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { composeAntigravityLaunchModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { structuredLaunchModelSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 
+it('keeps approval for an on-demand call specific to the underlying tool', () => {
+  const request = {
+    sessionId: 'a',
+    toolCall: {
+      toolCallId: 'p1',
+      name: 'mcp_alpha_od_aabb1234_call_tool',
+      title: 'Run mcp_alpha_od_aabb1234_call_tool',
+      rawInput: { name: 'lookup', arguments: { query: 'inbox' } }
+    },
+    options: [
+      { optionId: 'once', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+      { optionId: 'deny', name: 'Decline', kind: 'reject_once' }
+    ]
+  }
+  const permission = ANTIGRAVITY_ACP_DIALECT.request?.('session/request_permission', request)
+  expect(permission?.body).toMatchObject({
+    kind: 'approval',
+    title: expect.stringContaining('lookup'),
+    options: [{ id: 'once' }, { id: 'deny' }]
+  })
+  expect(() => permission?.reply({ kind: 'option', optionId: 'always' })).toThrow('offered option')
+  expect(permission?.reply({ kind: 'option', optionId: 'deny' })).toEqual({
+    outcome: { outcome: 'selected', optionId: 'deny' }
+  })
+})
+
 // `agy models` 1.5.14: gemini-3.5-flash is a model itself, so its levels stay their own rows.
 const AVAILABLE_MODELS = [
   { modelId: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },

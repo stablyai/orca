@@ -147,6 +147,11 @@ export class HttpBridge {
     this.upstream = upstream
     this.generation += 1
     if (previous) {
+      if (this.first.onDemand) {
+        void this.stdio
+          .send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
+          .catch(() => {})
+      }
       this.failPendingFor(previous, new Error('The MCP session was replaced.'))
       void this.endSession(previous)
     }
@@ -284,6 +289,10 @@ export class HttpBridge {
       if (this.closed || !this.upstream) {
         throw new Error(CONNECTION_CLOSED)
       }
+      // An approval applies to the session where we checked the underlying tool.
+      if (this.first.onDemand && isRequest(message) && message.method === 'tools/call') {
+        throw new Error('The server reconnected. Check the tool again before retrying.')
+      }
       await this.sendOver(this.upstream, message)
     } catch (error) {
       this.fail(message, error)
@@ -312,7 +321,11 @@ export class HttpBridge {
     this.ensureOpen()
     const connection = await this.connect()
     this.ensureOpen()
-    if (!connection.on || !('url' in connection)) {
+    if (
+      !connection.on ||
+      !('url' in connection) ||
+      connection.onDemand?.revision !== this.first.onDemand?.revision
+    ) {
       throw new Error('This server is no longer on for this session.')
     }
     const upstream = await this.create(connection)

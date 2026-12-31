@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   isAntigravityVerificationNotice
@@ -63,9 +64,39 @@ function warnedApproval(method: string, params: unknown): AcpRequestPresentation
     .map((option) => securityWarningSchema.safeParse(option._meta).data?.['agy.security.warning'])
     .map((found) => found?.message?.trim() || found?.title?.trim())
     .find(Boolean)
-  return warning
-    ? acpPermissionPresentation(params, sliceAtCodeUnitLimit(warning, WARNING_MAX_CHARS))
-    : undefined
+  const reason = warning && sliceAtCodeUnitLimit(warning, WARNING_MAX_CHARS)
+  const raw = request?.toolCall.rawInput
+  const name = request?.toolCall.name
+  // agy 1.6 can itself dispatch the wrapper through call_mcp_tool.
+  const nested = name === 'call_mcp_tool' && isPlainRecord(raw) && raw.ToolName === 'call_tool'
+  const input = nested ? raw.Arguments : raw
+  const server = nested ? raw.ServerName : name?.match(/^mcp_(.+)_call_tool$/)?.[1]
+  // An "always" grant here would approve every target tool behind the same wrapper.
+  if (
+    request &&
+    typeof server === 'string' &&
+    /_od_[0-9a-f]{8}$/.test(server) &&
+    isPlainRecord(input) &&
+    typeof input.name === 'string' &&
+    isPlainRecord(input.arguments)
+  ) {
+    const options = request.options.filter(
+      (option) => option.kind === 'allow_once' || option.kind === 'reject_once'
+    )
+    return acpPermissionPresentation(
+      {
+        ...request,
+        options,
+        toolCall: {
+          ...request.toolCall,
+          title: null,
+          name: `${server} → ${JSON.stringify(input.name)}`
+        }
+      },
+      reason
+    )
+  }
+  return reason ? acpPermissionPresentation(params, reason) : undefined
 }
 
 // Normalize the server's command-field variants to command/cwd and stdout/exitCode, and its

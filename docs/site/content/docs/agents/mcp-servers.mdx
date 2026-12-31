@@ -22,6 +22,20 @@ For a machine-readable inventory, run `orca mcp list --json` on the host, or use
 source plugin key when applicable, agent exclusions, and counts of explicit workspace assignments.
 The command reads Orca's host configuration. Applications can also maintain their own MCP settings.
 
+## Load one server’s tools on demand
+
+If a tool disappears after you connect another server, your agent may have reached its limit for tool definitions. Pick the large server's ID from `orca mcp list` and run:
+
+```sh
+orca mcp set-loading <id> --mode on-demand
+```
+
+Start a fresh session. The selected server offers `search_tools`, `get_tool_schema` and `call_tool`. Ask the agent to search for the tool, read its arguments and call it. Other servers keep their own loading mode. The bridge checks the current server catalog and your access before dispatch.
+
+Antigravity chats use their existing permission prompt. Other clients need MCP form support to confirm the target tool and its arguments. Keep direct loading for clients that cannot show these prompts, entries with client-side tool filters, and tools that render MCP Apps. Standalone commands running inside WSL stay in the guest and load directly.
+
+To restore the default, run `orca mcp set-loading <id> --mode direct` and start a fresh session.
+
 ## Add a server
 
 **Add a server** opens a catalog of popular servers (GitHub, Linear, Sentry, Vercel, Notion and more). Choose **Add**; a server that needs a sign-in opens your browser right away.
