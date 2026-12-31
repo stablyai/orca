@@ -5,7 +5,7 @@ import { gitExecOptions, type GitWorktreeExecOptions } from '../worktree-operati
 const GIT_HOOK_RUN_MIN_MAJOR = 2
 const GIT_HOOK_RUN_MIN_MINOR = 36
 
-export function supportsGitHookRunVersion(versionOutput: string): boolean {
+function supportsGitHookRunVersion(versionOutput: string): boolean {
   const match = /\bgit version (\d+)\.(\d+)/i.exec(versionOutput)
   if (!match) {
     return false

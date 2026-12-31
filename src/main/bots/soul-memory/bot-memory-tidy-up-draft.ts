@@ -30,7 +30,7 @@ export const TIDY_UP_TOPIC_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
 /** A draft that no longer fits the file: nothing is written. */
 export class TidyUpRefused extends Error {}
 
-export type TidyUpDraft = {
+type TidyUpDraft = {
   index: string
   /** Lines to add to memory/<topic>.md, by topic. */
   topics: Map<string, string[]>

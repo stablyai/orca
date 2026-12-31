@@ -226,5 +226,11 @@ async function openStartingClaudeSession(
     claudePermissionPickedWhileStarting(session, false)
   }
   kept?.releaseOutput()
-  return { ...result, link: session.link, newConversation: !resumesTranscript }
+  // After a resume Claude may switch from the recorded prompt to this launch's on compaction.
+  return {
+    ...result,
+    link: session.link,
+    newConversation: !resumesTranscript,
+    ...(!kept ? { promptAfterCompaction: 'opening-or-launch' as const } : {})
+  }
 }

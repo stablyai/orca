@@ -4,6 +4,12 @@ import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/str
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '#shared/bot-types'
 import * as chatHost from './external-conversation-chat'
+import {
+  clearChat,
+  cleared,
+  directCommandOf,
+  sayInOrcasWords
+} from './external-conversation-direct-command'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
@@ -111,10 +117,20 @@ export class ExternalConversationSeam {
     answer: string | ConnectorAnswer,
     meta?: AnswerMeta
   ): Promise<Delivery> {
+    const given = typeof answer === 'string' ? { optionId: answer } : answer
+    if (given.text !== undefined && meta?.asker && meta.deliveryId) {
+      const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
+      // A command answers nothing: its question stays open unless its chat was cleared.
+      if (directCommandOf(key, words)) {
+        return this.send(host, key, meta.deliveryId, words).then((sent) =>
+          sent.outcome === 'accepted' && !sent.cleared ? refused('prompt_unsupported') : sent
+        )
+      }
+    }
     const seam = { ...this.deps, events: this.events, send: this.send.bind(this) }
     return answerConversation(host, seam, key, {
       promptId,
-      ...(typeof answer === 'string' ? { optionId: answer } : answer),
+      ...given,
       ...meta,
       signal: this.abort.signal
     })
@@ -325,6 +341,25 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
+    if (chat.bot && directCommandOf(key, message) === 'new') {
+      if (!message.reply) {
+        return refused('agent_not_reachable')
+      }
+      this.chatDeliveries.linkCommand(key, { ...chat, account: host.account }, message)
+      const why = await clearChat(host.chat, key, chat.sessionId, message.deliveryId, signal)
+      if (why && typeof why !== 'string') {
+        return why
+      }
+      const line = { ...message.reply, deliveryId: message.deliveryId }
+      const said = await sayInOrcasWords(key, chat.sessionId, line, why ?? cleared()).catch(
+        () => false
+      )
+      this.deps.repliesFilled()
+      // Once cleared it is taken, said or not: a second delivery could clear newer words.
+      return said || !why
+        ? { outcome: 'accepted', answered: true, ...(why ? {} : { cleared: true }) }
+        : refused('agent_not_reachable')
+    }
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
