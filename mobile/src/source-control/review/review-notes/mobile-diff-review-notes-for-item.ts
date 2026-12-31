@@ -14,14 +14,11 @@ function isMobileDiffReviewCommentStale(
   diffIdentity: string,
   content: UnstagedContent | undefined
 ): boolean {
-  if (comment.diffIdentity !== undefined && comment.diffIdentity !== diffIdentity) {
-    return true
+  // The same text is the same diff, though the file's counts were read later than the note's lines.
+  if (comment.unstagedDiffContentId !== undefined && content !== undefined) {
+    return content === 'too-large' || comment.unstagedDiffContentId !== content()
   }
-  return (
-    comment.unstagedDiffContentId !== undefined &&
-    content !== undefined &&
-    (content === 'too-large' || comment.unstagedDiffContentId !== content())
-  )
+  return comment.diffIdentity !== undefined && comment.diffIdentity !== diffIdentity
 }
 
 /** The open file's notes by line, and which were written against an older version of its diff. */
