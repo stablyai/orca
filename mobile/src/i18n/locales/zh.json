@@ -3420,6 +3420,11 @@
     },
     "bottomBar": {
       "new": "新建"
+    },
+    "beside": {
+      "opensFullScreen": "这会全屏打开",
+      "nothingOpen": "没有打开的内容",
+      "pickFromList": "从列表中选择一项，在这里打开。"
     }
   },
   "hooks": {
@@ -4637,7 +4642,8 @@
       "sourceControl": "源代码控制",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
-      "items": "事项"
+      "items": "事项",
+      "tabsAndFiles": "标签页和文件"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
