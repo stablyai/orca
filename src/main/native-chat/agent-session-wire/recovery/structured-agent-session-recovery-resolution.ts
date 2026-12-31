@@ -47,8 +47,13 @@ export async function resolveStructuredSessionRecovery(
   }
   let probe = await deps.probeRecord(record)
   const owner = record.lease.ownerProcess
-  if (owner && record.lease.claimStatus === 'conflicted' && !isProvenDeadProbe(probe)) {
-    // Terminal transport survives runtime restart; require proven exit.
+  if (
+    owner &&
+    !isProvenDeadProbe(probe) &&
+    (record.lease.claimStatus === 'conflicted' ||
+      (probe.outcome === 'indeterminate' && probe.awaitingTerminalHost === true))
+  ) {
+    // Terminal transport or an unreachable terminal host may still hold this owner; wait for a verdict or proven exit.
     return 'unresolved'
   }
   if (owner && isProvenAliveProbe(probe)) {

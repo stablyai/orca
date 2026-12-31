@@ -38,7 +38,7 @@ export type AgentSessionOwnerProbe =
   /** No process carries the reserved spawn token and the provider saw no activity after it. */
   | { outcome: 'reservation-unused' }
   /** The host could not answer — restricted container, no start time, no token echo. */
-  | { outcome: 'indeterminate'; reason: string }
+  | { outcome: 'indeterminate'; reason: string; awaitingTerminalHost?: true }
 
 type AgentSessionLeaseRefusalCode =
   | 'agent_session_checkpoint_stale'

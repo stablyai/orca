@@ -532,3 +532,124 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'preserves replaced-runtime identity across restarts while a terminal daemon is silent or fails reattach, then releases the owner once gone',
+  async () => {
+    const { pid: liveDaemonPid, agent: liveDaemon } = liveAgent()
+    try {
+      const startedAtMs = await readProcessStartTimeMs(liveDaemonPid)
+      expect(startedAtMs).not.toBeNull()
+      const daemonInfo = { pid: liveDaemonPid, startedAtMs: startedAtMs! }
+      let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+      const relays = await fresh([daemon('daemon-start-alive', () => listing)])
+      const { createStructuredAgentSessionOwnerProbe } =
+        await import('../../../../runtime/agent-session/ownership/structured-agent-session-owner-probe')
+      const { resolveStructuredSessionRecovery } =
+        await import('../../recovery/structured-agent-session-recovery-resolution')
+      const { releaseUnprovenAgentSessionOwner } =
+        await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
+      const { agentSessionReplacedRuntimes } =
+        await import('../../../../runtime/agent-session/ownership/agent-session-replaced-runtime')
+      const { attributeAgentSessionRuntimeRecord } =
+        await import('../../../../runtime/agent-session/records/agent-session-runtime-attribution')
+
+      const live = attributeAgentSessionRuntimeRecord(
+        undefined,
+        await liveRelayedRecord(daemonInfo, { relayId: 'r-silent' }),
+        undefined,
+        'runtime-1'
+      )
+      expect(live.lastRunPlacement?.kind).toBe('relayed')
+      if (live.lastRunPlacement?.kind !== 'relayed') {
+        throw new Error('expected relayed placement')
+      }
+      expect(live.lastRunPlacement.agent.runtime).toBe('runtime-1')
+      let current: AgentSessionRecord = {
+        ...live,
+        lease: { ...live.lease, handoffStage: 'recovering' }
+      }
+      const updateRecord = vi.fn(async (_id: string, cmd: { kind: string }) => {
+        if (cmd.kind === 'release-unproven') {
+          current = releaseUnprovenAgentSessionOwner({
+            record: current,
+            expectedFence: current.lease.runtimeFence,
+            now: 10
+          })
+        }
+        return current
+      })
+      const evictProvenDeadOwner = vi.fn(async () => current)
+      const stopOwnerProcess = vi.fn()
+      const store = {
+        hostId: 'local',
+        getRecord: () => current,
+        updateRecord,
+        evictProvenDeadOwner
+      }
+      const probeRecord = createStructuredAgentSessionOwnerProbe('local')
+
+      // While daemon is silent ('unknown'), recovery stays unresolved and keeps ownerProcess intact.
+      expect(
+        await resolveStructuredSessionRecovery(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
+          { store: store as never, probeRecord, now: () => 10, stopOwnerProcess },
+          SESSION
+        )
+      ).toBe('unresolved')
+      expect(updateRecord).not.toHaveBeenCalled()
+      expect(stopOwnerProcess).not.toHaveBeenCalled()
+      expect(current.lease.ownerProcess?.runtime).toBe('runtime-1')
+      expect(current.lease.runtimeFence).toBe(3)
+
+      // Once daemon lists the relay ('kept'), recovery releases unproven without signalling the PID.
+      listing = [relay('r-silent')]
+      expect(
+        await resolveStructuredSessionRecovery(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
+          { store: store as never, probeRecord, now: () => 11, stopOwnerProcess },
+          SESSION
+        )
+      ).toBe('resolved')
+      expect(stopOwnerProcess).not.toHaveBeenCalled()
+      expect(current.lease.ownerProcess).toBeNull()
+
+      // Even if that reattach failed (released or killed while reserved, with no deathEvidence)
+      // before a second restart, the next server still recovers runtime-1 from the relayed placement.
+      for (const claimStatus of ['released', 'reserved'] as const) {
+        const record: AgentSessionRecord = {
+          ...current,
+          lease: { ...current.lease, claimStatus, deathEvidence: null }
+        }
+        const replaced = agentSessionReplacedRuntimes(
+          {
+            records: new Map([[SESSION, record]]),
+            operations: new Map(),
+            retiredClaimKeys: [],
+            unreadableRecords: new Map(),
+            sessionTabs: null
+          },
+          { hostId: 'local', incarnation: 'runtime-3' }
+        )
+        expect(replaced.get(SESSION)?.runtime).toBe('runtime-1')
+      }
+
+      // Once the daemon reports the relay gone, local PID probing evicts the dead owner cleanly.
+      current = { ...live, lease: { ...live.lease, handoffStage: 'recovering' } }
+      listing = [relay('r-silent', { code: 0, signal: null })]
+      expect(await relays.providerRelayRunLiveness(live, { fresh: true })).toBe('gone')
+      expect(
+        await resolveStructuredSessionRecovery(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
+          { store: store as never, probeRecord, now: () => 12, stopOwnerProcess },
+          SESSION
+        )
+      ).toBe('resolved')
+      expect(evictProvenDeadOwner).toHaveBeenCalledTimes(1)
+    } finally {
+      if (!liveDaemon.killed) {
+        liveDaemon.kill('SIGKILL')
+      }
+    }
+  }
+)
