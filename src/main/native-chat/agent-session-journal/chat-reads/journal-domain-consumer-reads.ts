@@ -179,6 +179,7 @@ export function readJournalDomainConsumer(
     case 'automation-run':
       break
   }
+  // Read past a clear, which must not hide how a run ended.
   const card = journalDomainQueueRow(scope.db, scope, operation.messageId)?.card
   const ids = [
     ...new Set([
@@ -189,7 +190,7 @@ export function readJournalDomainConsumer(
   ]
   const submissions = ids.flatMap((id) => {
     const send = journalDomainSubmission(scope, id)
-    return send && (floor === 0 || (send.acceptedSequence ?? 0) > floor) ? [send] : []
+    return send ? [send] : []
   })
   const items = new Map<string, { item: AgentJournalRenderItem; ordinal: number }>()
   for (const send of submissions) {
@@ -201,14 +202,14 @@ export function readJournalDomainConsumer(
       scope.db
         .prepare(`SELECT payload_json,sequence,sequence_index,ordinal FROM journal_items
       INDEXED BY journal_items_opener WHERE session_id=? AND epoch=? AND hidden=0 AND opener_item_id=?
-      AND root=1 AND turn_id IS NOT NULL AND sequence>? ORDER BY sequence,sequence_index,ordinal LIMIT 1`)
-        .all(...scope.prefix, key, floor)
+      AND root=1 AND turn_id IS NOT NULL ORDER BY sequence,sequence_index,ordinal LIMIT 1`)
+        .all(...scope.prefix, key)
     )
     if (send.answeredInTurn?.via === 'start') {
       const row = scope.db
         .prepare(`SELECT payload_json,sequence,sequence_index,ordinal FROM journal_items
-        WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0 AND root=1 AND turn_id IS NOT NULL AND sequence>?`)
-        .get(...scope.prefix, send.answeredInTurn.turnItemId, floor)
+        WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0 AND root=1 AND turn_id IS NOT NULL`)
+        .get(...scope.prefix, send.answeredInTurn.turnItemId)
       if (row) {
         candidates.push(row)
       }
@@ -230,9 +231,9 @@ export function readJournalDomainConsumer(
       const rows = scope.db
         .prepare(`SELECT ordinal,payload_json FROM journal_items INDEXED BY journal_items_stop_turn
         WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=? AND ordinal>?
-        AND root=1 AND kind='message' AND message_role='assistant' AND turn_scope_kind='turn' AND sequence>?
+        AND root=1 AND kind='message' AND message_role='assistant' AND turn_scope_kind='turn'
         ORDER BY ordinal LIMIT 128`)
-        .all(...scope.prefix, turn.itemId, ordinal, floor)
+        .all(...scope.prefix, turn.itemId, ordinal)
       for (const row of rows) {
         const item = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
         items.set(item.itemId, { item, ordinal: Number(row.ordinal) })

@@ -148,15 +148,16 @@ export async function earlierRunWaitsInChat(
     }
     const sentAs = card?.consumedAs ?? messageId
     const rows = await host.reads.automationRun(sessionId, messageId, [sentAs])
-    const turnId = resolveChatAutomationRun(rows, sentAs, '').turnItem?.itemId
-    if (!turnId) {
+    const turn = resolveChatAutomationRun(rows, sentAs, '').turnItem
+    const cleared = await (await host.journalReads(sessionId)).contextFloor()
+    if (!turn || turn.sequence <= (cleared?.sequence ?? 0)) {
       return false
     }
     // A prompt that joined another message's turn as its start is not among that turn's messages.
     const owed = host.usageLimitContinue.disposition
     if (
       last.status === 'dispatched' &&
-      (await owed(sessionId, turnId).catch(() => null)) === 'pending'
+      (await owed(sessionId, turn.itemId).catch(() => null)) === 'pending'
     ) {
       return true
     }
@@ -164,7 +165,7 @@ export async function earlierRunWaitsInChat(
     return Boolean(
       limit &&
       (limit.switchResetAt ?? limit.continueAt ?? limit.resetsAt) > Date.now() &&
-      turnId === limit.turnItemId
+      turn.itemId === limit.turnItemId
     )
   } catch {
     return false
