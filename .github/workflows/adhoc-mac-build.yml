@@ -163,7 +163,6 @@ jobs:
         env:
           REF: ${{ inputs.ref || github.ref_name }}
           LABEL: ${{ inputs.label }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # Old branch refs may predate adhoc version scripts; report that explicitly.
@@ -174,10 +173,13 @@ jobs:
             fi
           done
           # Unpublishing deletes releases but leaves version-owning tags; use tags to prevent updater regression.
-          # On lookup failure the script falls back to package.json.
-          published="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api \
-            "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
-            --jq '.[].ref | sub("^refs/tags/"; "")' || true)"
+          # Plain git, because the API allowance all workflows share can be used up. package.json alone is far too low.
+          published="$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY" 'refs/tags/v*' |
+            sed 's#.*refs/tags/##')" || published=''
+          if [[ -z "$published" ]]; then
+            echo "::error::Could not read the published version tags, so this build would get too low a version. Rerun the job."
+            exit 1
+          fi
           ORCA_PUBLISHED_VERSIONS="$published" ORCA_ADHOC_LABEL="${LABEL:-$REF}" \
             node "$(if [ -f config/scripts/release/versioning/adhoc-build-version.mjs ]; then printf %s config/scripts/release/versioning/adhoc-build-version.mjs; else printf %s config/scripts/adhoc-build-version.mjs; fi)" \
             >"$RUNNER_TEMP/adhoc-identity.txt"

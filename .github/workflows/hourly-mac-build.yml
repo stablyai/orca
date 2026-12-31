@@ -51,11 +51,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
           FORCED: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: |
           set -euo pipefail
-          head_sha="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          # Plain git, because the API allowance all workflows share can be used up.
+          head_sha="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" || head_sha=''
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not resolve main"; exit 1; }
           echo "head_sha=$head_sha" >>"$GITHUB_OUTPUT"
           if [[ "$FORCED" == "true" ]]; then
@@ -150,22 +150,25 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # The script continues numbering for its resolved base version; stranded drafts still reserve numbers,
           # although freshness checks exclude them because they never shipped.
           names="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json name \
             --jq '.[].name // empty')"
-          # Tags survive release deletion, preventing updater version regression. Use a separate token because
-          # GH_TOKEN’s App grant is scoped to the channel repo; lookup failure falls back to package.json.
+          # Tags survive release deletion, preventing updater version regression.
           # 2026-09-14: deleting v1.4.202 made release-list fallback ship 1.4.202-hourly below installed 1.4.203-hourly.
-          main_tags="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api \
-            "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
-            --jq '.[].ref | sub("^refs/tags/"; "")' || true)"
+          # Plain git, because the API allowance all workflows share can be used up.
+          version_tags() {
+            git ls-remote --tags --refs "https://github.com/$1" 'refs/tags/v*' | sed 's#.*refs/tags/##'
+          }
+          main_tags="$(version_tags "$GITHUB_REPOSITORY")" || main_tags=''
           # Already-shipped channel tags also floor versions: never follow installed 1.4.203-hourly with 1.4.202-hourly.
-          channel_tags="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json tagName \
-            --jq '.[].tagName' || true)"
+          channel_tags="$(version_tags "$HOURLY_REPO")" || channel_tags=''
+          if [[ -z "$main_tags" || -z "$channel_tags" ]]; then
+            echo "::error::Could not read the published version tags, so this hourly could get a version below the installed one."
+            exit 1
+          fi
           published="$main_tags"$'\n'"$channel_tags"
           echo "Published version sources: $(grep -c . <<<"$main_tags" || true) main tags, $(grep -c . <<<"$channel_tags" || true) channel tags"
           ORCA_PUBLISHED_VERSIONS="$published" ORCA_HOURLY_RELEASE_NAMES="$names" \
