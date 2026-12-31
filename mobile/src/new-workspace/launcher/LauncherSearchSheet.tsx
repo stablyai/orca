@@ -39,6 +39,8 @@ export type LauncherSheetItem =
 type SearchSheetProps = {
   placeholder: string
   onClose: () => void
+  /** Something was typed. */
+  onSearch?: () => void
   /** `query` is trimmed. Return picks the first row while something is typed. */
   children: (query: string) => readonly LauncherSheetItem[]
 }
@@ -67,7 +69,7 @@ export function LauncherSearchSheet({
   )
 }
 
-function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
+function SearchSheetBody({ placeholder, onClose, onSearch, children }: SearchSheetProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(launcherStylesSheet)
   const [query, setQuery] = useState('')
@@ -80,7 +82,12 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
       <View style={styles.searchHeader}>
         <MobileSearchField
           value={query}
-          onChangeText={setQuery}
+          onChangeText={(text) => {
+            setQuery(text)
+            if (text.trim()) {
+              onSearch?.()
+            }
+          }}
           placeholder={placeholder}
           accessibilityLabel={placeholder}
           autoFocus
