@@ -4372,6 +4372,7 @@
         "reactionCount_one": "{{count}} 个 {{reaction}} 回应",
         "filesViewed_one": "已查看 {{viewed}} / {{count}} 个文件",
         "unableToIdentifyItem": "无法识别此 GitHub 项目。请从“任务”中重新打开。",
+        "stillCannotRefresh": "仍无法从 GitHub 刷新，正在显示上次已知状态",
         "unableToLoadDetails": "无法加载此 GitHub 项目的详细信息。"
       },
       "GitLabItemDialog": {
@@ -6026,6 +6027,7 @@
             "wslStartRetryHint": "WSL 响应时间过长。WSL 就绪后，点击“重试”会重新启动此终端，并运行仍在等待的命令（如有）。",
             "retryUnavailable": "暂时无法重新连接，请稍后重试",
             "ownerUnaskedDaemon": "较旧的终端服务可能仍在运行此终端，因此 Orca 没有启动第二个副本。请退出并重新打开 Orca 以尝试重新连接。",
+            "ownerSilentDaemon": "终端服务没有响应。此终端可能仍在其中运行。请重启该服务以重新使用终端。重启会终止你打开的终端和智能体。",
             "retryStillHeld": "仍被保留。请退出并重新打开 Orca。",
             "retryRunningElsewhere": "此智能体会话已在另一个标签页中运行。",
             "openNewTerminal": "打开新终端",
@@ -7407,7 +7409,7 @@
           "c760c481c5": "使用概述",
           "55c910f4f1": "- 部分模型价格不详",
           "enableMuse": "启用 Muse",
-          "noLocalUsageYet": "尚未找到本地 Claude、Codex、OpenCode 或 Muse 使用情况，概览将在下一个智能体会话写入token日志后填充",
+          "noLocalUsageYet": "尚未找到本地 Claude、Codex、OpenCode 或 Muse 使用情况，概览将在下一个智能体会话写入 token 日志后填充",
           "providersEnabledWithData": "{{enabled}} 个已启用 - {{withData}} 个有数据",
           "sessionCount_other": "{{formatted}} 个会话",
           "sessionCount_one": "{{formatted}} 个会话"
@@ -7509,12 +7511,12 @@
         "MuseUsagePane": {
           "title": "Muse 使用情况跟踪",
           "enableLabel": "启用 Muse 使用情况分析",
-          "disabledDescription": "读取本地 Muse 会话日志以显示token、模型和会话统计信息",
+          "disabledDescription": "读取本地 Muse 会话日志以显示 token、模型和会话统计信息",
           "scopeAll": "所有本地 Muse 使用情况",
           "optionsLabel": "Muse 使用情况选项",
           "refreshAriaLabel": "刷新 Muse 使用情况",
           "emptyMessage": "尚未找到此范围内的本地 Muse 使用情况",
-          "noCostNote": "Muse 会话日志只记录token而不记录费用，因此不显示费用估算",
+          "noCostNote": "Muse 会话日志只记录 token 而不记录费用，因此不显示费用估算",
           "recentSessionsDescription": "此范围内最近的本地 Muse 会话"
         },
         "usageFormatters": {
@@ -11476,7 +11478,7 @@
           "9589abc009": "默认 shell",
           "5a5eac2f44": "未找到 shell：{{value0}}",
           "d54811df09": "允许写入剪贴板（OSC 52）",
-          "1be0263c55": "PowerShell版本",
+          "1be0263c55": "PowerShell 版本",
           "8c07bc4d7a": "焦点跟随鼠标",
           "37389522c6": "GPU加速",
           "5aab473c7e": "Windows Shell",
@@ -26242,6 +26244,7 @@
       "undoCreateKeptContent": "“{{name}}”创建后添加了内容，因此撤销时已将其保留",
       "fileMoveFailed": "移动“{{name}}”失败",
       "fileRenameFailed": "重命名“{{name}}”失败",
+      "orcaRestartedMayBeDone": "Orca 在确认此操作之前重新启动了。操作可能已完成。",
       "worktreeCreateFailed": "创建工作树失败",
       "missingBaseBranchHelp": "请先创建初始提交（例如在 main 分支上），或在“创建来源”中选择现有分支，然后重试",
       "baseBranchLookupFailedTitle": "无法查询基准分支",
@@ -26316,9 +26319,13 @@
         "checkingRelay": "正在检查…",
         "adoptedTitle": "要重启正在运行的终端服务吗？",
         "adoptedDescription": "Orca 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
+        "silentDescription": "终端服务没有响应。重启会终止该服务运行的终端和智能体，包括没有打开标签页的，以及服务停止响应后你打开的终端和智能体。未保存的工作将会丢失。远程主机上的终端不受影响。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
         "someSessionsUnchecked": "无法检查部分会话。",
-        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。"
+        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。",
+        "restartedOlderServiceKept": "终端服务已重启。",
+        "adoptedOlderKeptDescription": "重启会终止你的终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。较旧的终端服务会继续运行。其终端和智能体仍在运行，但 Orca 无法访问它们。",
+        "olderServiceKept": "较旧的终端服务会继续运行。其终端和智能体仍在运行，但 Orca 无法访问它们。"
       }
     },
     "ui": {
@@ -28665,7 +28672,7 @@
     "name": "名称",
     "namePlaceholder": "Web应用与共享UI",
     "directories": "目录",
-    "coneHelp": "Git还会保留仓库根目录以及这些目录的父文件夹中的文件",
+    "coneHelp": "Git 还会保留仓库根目录以及这些目录的父文件夹中的文件",
     "cancel": "取消",
     "save": "保存预设",
     "new": "新建稀疏检出预设",
@@ -37410,7 +37417,7 @@
     "codexAppServerTimedOut": "codex app-server 会话已超过 {{limit}}",
     "codexNoSignInLink": "Codex 未返回登录链接。",
     "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用 Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
     "claudeCommandExited": "Claude 命令已退出，退出代码为 {{code}}。",
     "claudeCommandExitedWithoutCode": "Claude 命令已退出，退出代码未知。",
     "claudeSignInDenied": "Claude 登录被拒绝。请重试。",
