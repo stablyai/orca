@@ -5,7 +5,6 @@ import net from 'node:net'
 import { dirname, join } from 'node:path'
 import { resolveDaemonUnixSocketPath } from '../../daemon/endpoint/publication/daemon-unix-socket-path'
 import { isTransientConnectError } from './rust-pty-host-connect-errors'
-import { macTerminalHostIdentityArgs } from './mac-terminal-host-identity'
 import { errorMessage } from '#shared/errors/error-message'
 import { isRecord } from '#shared/validation/record'
 
@@ -214,7 +213,8 @@ export async function ensureDetachedRustPtyHostServer(
     endpoint.pidPath,
     // Keep pre- and post-handover Windows PTY descendants bound to orca-terminal-host's own kill-on-close job.
     ...(process.platform === 'win32' ? ['--kill-on-close-job'] : []),
-    ...(await macTerminalHostIdentityArgs(dirname(endpoint.tokenPath))),
+    // Otherwise terminals lose Local Network access when the daemon that started this host exits (#63342).
+    ...(process.platform === 'darwin' ? ['--own-terminal-identity'] : []),
     ...(options?.idleTimeoutMs ? ['--idle-timeout-ms', String(options.idleTimeoutMs)] : [])
   ]
   if (options?.wrapLaunch) {

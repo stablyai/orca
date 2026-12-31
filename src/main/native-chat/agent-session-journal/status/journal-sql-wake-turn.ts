@@ -1,3 +1,4 @@
+import { unsentContinueTag } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isStructuredAgentSessionWakeTurn } from '#shared/agent-session/requests/structured-agent-session-wake-turn'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -69,6 +70,7 @@ function hasLimitSinceRequest(
   if (!limit) {
     return false
   }
+  let unsent = false
   for (const row of db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_status_prompt
     WHERE session_id=? AND epoch=? AND hidden=0 AND prompt=1
@@ -86,6 +88,10 @@ function hasLimitSinceRequest(
       continue
     }
     const send = journalDomainInputForItem(scope, id)
+    if (send && !unsent && unsentContinueTag(send)) {
+      unsent = true
+      continue
+    }
     if (
       !send ||
       (!refusedUsageLimitContinue(send) && !agentJournalSubmissionReturnedToCard(send))

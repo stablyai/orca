@@ -293,9 +293,11 @@ export class AiVaultScannerServiceClient {
         this.queue.length > 0 ||
         this.invalidations.size > 0 ||
         !this.child,
-      this.sessionSearch.isBackgroundWake
-        ? Math.min(idleMs, state.AI_VAULT_SERVICE_BACKGROUND_RECONCILE_IDLE_TIMEOUT_MS)
-        : idleMs,
+      this.options.shouldReplaceChild?.()
+        ? Math.min(idleMs, state.AI_VAULT_SERVICE_REPLACE_IDLE_TIMEOUT_MS)
+        : this.sessionSearch.isBackgroundWake
+          ? Math.min(idleMs, state.AI_VAULT_SERVICE_BACKGROUND_RECONCILE_IDLE_TIMEOUT_MS)
+          : idleMs,
       () => this.retireChild()
     )
   }

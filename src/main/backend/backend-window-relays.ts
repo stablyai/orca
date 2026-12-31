@@ -1,3 +1,4 @@
+import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
 import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
@@ -89,6 +90,9 @@ function createWindowDirectory(
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
     const existing = byKey.get(row.windowKey)
+    if (row.focused && !existing?.row.focused) {
+      onSpeechWindowFocus()
+    }
     if (
       existing &&
       existing.row.windowId === row.windowId &&

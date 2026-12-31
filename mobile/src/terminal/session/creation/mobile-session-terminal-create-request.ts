@@ -10,6 +10,8 @@ export type MobileSessionTerminalCreateOptions = NewTabAgentLaunchOptions & {
   typedPrompt?: string
   /** With throughEntryId, a terminal Claude chat's fork cut at that transcript entry. */
   sourceChatFork?: { sessionId: string; agent: string; throughEntryId?: string; name?: string }
+  /** The host made the terminal's tab. */
+  onTerminalTab?: (tabId: string, terminal?: string | null) => void
   /** Display name for a custom ACP agent launched via `agentSession.create`. */
   agentLabel?: string
   /** One of desktop's Windows shell entries; only sent to hosts that take a shell pick. */

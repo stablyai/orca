@@ -9,7 +9,8 @@ export function normalizeJiraSiteUrl(siteUrl: string): string {
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
     throw new Error('Enter an HTTP or HTTPS Jira site URL without credentials.')
   }
-  url.pathname = url.pathname.replace(/\/+$/, '')
+  // A Cloud site has no context path, so a path here comes from a pasted page address.
+  url.pathname = isJiraCloudHostname(url.hostname) ? '' : url.pathname.replace(/\/+$/, '')
   url.search = ''
   url.hash = ''
   return url.toString().replace(/\/$/, '')
