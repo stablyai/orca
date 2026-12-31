@@ -65,6 +65,11 @@ export type BackendCoreHost = {
   ): Promise<void> | void
   getUsageTelemetry?(): UsageTelemetryHost | undefined
   getAutomationTelemetryTick?(): (() => unknown) | undefined
+  helperRuntime?: {
+    beforeDaemonSpawn(): Promise<void>
+    prepare(store: Store): Promise<void>
+    cancel(): void
+  }
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void

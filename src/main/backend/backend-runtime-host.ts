@@ -4,6 +4,7 @@ import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-c
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
+import { createBackendBunRuntime } from './backend-desktop-groups-ipc-registration'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
@@ -86,6 +87,7 @@ import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-s
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
+import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
 
 export type DesktopBackendRuntimeHost = {
@@ -274,6 +276,9 @@ export async function startDesktopBackendRuntimeHost(args: {
           awaitAfterProfileSave
         })
       },
+      helperRuntime: createBackendBunRuntime((path, held) => {
+        void notifyHost({ op: 'bunAotRuntime', path, held })
+      }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -300,6 +305,11 @@ export async function startDesktopBackendRuntimeHost(args: {
           control,
           registerCleanup,
           profileStateAuthority
+        })
+        await prepareNodeTerminalFastPath(store, {
+          userDataPath: config.paths.userData,
+          appVersion: config.build,
+          isPackaged: config.isPackaged
         })
       },
       getUsageTelemetry: () => backendTelemetry?.usageTelemetry,
