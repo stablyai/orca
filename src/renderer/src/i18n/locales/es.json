@@ -10776,8 +10776,7 @@
           "installOutro": ", luego empareja a continuación.",
           "androidApkLabel": "Android APK",
           "49089c92b3": "Mostrar botón de Orca Mobile",
-          "signInOutro": ", luego inicia sesión o empareja a continuación.",
-          "accountAccessNote": "Los teléfonos con la sesión iniciada en tu cuenta pueden abrir este equipo."
+          "signInAsOutro": ", luego inicia sesión como {{email}} o empareja a continuación."
         },
         "NotificationsPane": {
           "2772d2f257": "Omitir notificaciones cuando el worktree que las activó ya esté visible.",
@@ -18351,6 +18350,7 @@
           "androidHelp": {
             "guide": "Guía de instalación"
           },
+          "openAppAndSignIn": "Abre Orca Mobile e inicia sesión como <strong>{{email}}</strong>, o escanea este código.",
           "scanWithApp": "Abre Orca Mobile y escanea este código."
         },
         "MobilePage": {
