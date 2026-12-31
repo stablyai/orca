@@ -1,10 +1,10 @@
 // A chat's listings belong to the account it runs on: its running agent's, else the one its next
 // start launches under, else the record's. A chat moves accounts when the selection changes.
 
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentModelCatalogRecord } from './agent-model-catalog-workspace'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 export type AgentModelCatalogRunningAccountDeps = {
   /** The account the chat's running agent launched under, when it reports one. */
@@ -23,7 +23,7 @@ export function onLiveAccount<T extends AgentModelCatalogRecord>(
 }
 
 /** For a read: a chat at rest reads the account its next start launches under. */
-export async function onRunningAccount(
+async function onRunningAccount(
   deps: AgentModelCatalogRunningAccountDeps & {
     getRecord: (sessionId: string) => AgentSessionRecord | undefined
   },

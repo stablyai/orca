@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   Snapshot,
   type BrowserSnapshotOptions
-} from '../../../../shared/rpc-contract/browser/browser-observation-params'
+} from '#shared/rpc-contract/browser/browser-observation-params'
 import { BrowserError } from '../../../browser/browser-error'
 import { agentBrowserSnapshotArgs } from '../../../browser/agent-browser/protocol/agent-browser-snapshot-arguments'
 import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
@@ -26,7 +26,7 @@ import {
   type ExternalChromiumPageRecord
 } from './external-chromium-tab-projection'
 import { maskExternalChromiumSnapshotPasswords } from './external-chromium-password-mask'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const AgentBrowserSnapshot = lazyZodSchema(() =>
   z.object({

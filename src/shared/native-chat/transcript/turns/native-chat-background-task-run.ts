@@ -15,6 +15,7 @@ import {
 import { formatContextTokenCount } from '../../native-chat-context-usage-summary'
 import type { NativeChatBackgroundTaskBlock } from '../../native-chat-types'
 import type { CopyTranslate } from '../../../i18n/english-translate'
+import { nativeChatToolOutputText } from '../../tools/native-chat-tool-output'
 import { formatNativeChatDuration } from './native-chat-turn-status'
 
 /** Orca's ACP handoff names a backgrounded call's task by the call id and reports the call's output tail,
@@ -57,8 +58,16 @@ export function nativeChatBackgroundTaskRun(
     block.settledAt !== undefined
       ? formatNativeChatDuration(Math.max(0, (block.settledAt - block.startedAt) / 1000), translate)
       : null
+  const stateWords = [
+    failed ? null : backgroundTaskStateWord(state, say),
+    backgroundTaskStateReason(state, say)
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ')
+  const tokens = block.tokens === undefined ? null : formatContextTokenCount(block.tokens)
   const report = block.summary?.trim() || block.error?.trim() || null
-  const commandOutput = report !== null && reportsCommandOutput(block, kind) ? report : null
+  const commandOutput =
+    report !== null && reportsCommandOutput(block, kind) ? nativeChatToolOutputText(report) : null
   const exitCodeMatch =
     kind === 'command' && commandOutput === null && report ? EXIT_CODE_REPORT.exec(report) : null
   return {
@@ -66,14 +75,9 @@ export function nativeChatBackgroundTaskRun(
     dotState,
     // Share naming with the live strip so one task cannot appear as two different tasks.
     label: resolveBackgroundTaskName({ id: block.taskId, kind, description: block.label }, say),
-    status: [
-      failed ? null : backgroundTaskStateWord(state, say),
-      backgroundTaskStateReason(state, say),
-      block.tokens === undefined ? null : formatContextTokenCount(block.tokens),
-      duration
-    ]
-      .filter((part): part is string => part !== null)
-      .join(' · '),
+    status: [stateWords, tokens, duration].filter(Boolean).join(' · '),
+    stateWords,
+    tokens,
     duration,
     // Only from the provider's sentence: stdout may mention an exit code it did not have.
     exitCode: exitCodeMatch ? Number(exitCodeMatch[1]) : null,

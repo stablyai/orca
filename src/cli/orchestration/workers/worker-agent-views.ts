@@ -12,7 +12,7 @@ import type {
   WorkerListResult,
   WorkerProjection,
   WorkerShowResult
-} from './worker-view-results'
+} from '#shared/orchestration/workers/orchestration-worker-view-results'
 
 type WorkerShowFields = {
   settings?: ReturnType<typeof workerSettings>
@@ -20,6 +20,7 @@ type WorkerShowFields = {
   taskId?: string
   runId?: string
   followUpOf?: string
+  followedBy?: string
   state: string
   stage: string
   liveness?: string
@@ -55,6 +56,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       taskId: value.dispatch?.taskId,
       runId: value.dispatch?.runId ?? value.projection?.runId,
       followUpOf: value.dispatch?.followUpOf ?? undefined,
+      followedBy: value.dispatch?.followedBy ?? undefined,
       state: value.worker.state,
       stage: value.worker.stage,
       settings: workerSettings(value.worker.startOptions),

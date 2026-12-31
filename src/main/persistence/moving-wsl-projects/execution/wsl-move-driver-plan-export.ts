@@ -1,17 +1,19 @@
 /** Exports a planned move, leaving out only the projects whose saved state can't be. */
-import type {
-  WslMoveRefusal,
-  WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { wslMoveSourcePathToLinux } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { CrossStoreLinkedWorkspaceMoveError } from '../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
+import type { WslMoveRefusal, WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { findUnsupportedMigrationBlobKind } from '#shared/orcad-migration/orcad-migration-blob-transfer'
+import { wslMoveSourcePathToLinux } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { CrossStoreLinkedWorkspaceMoveError } from '#shared/worktree/lineage/cross-store-lineage-move-refusal'
 import {
   ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT,
   type OrcadMigrationScrollbackDigests
 } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
-import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
+import {
+  assertWslMoveManifestFits,
+  WslMoveManifestTooLargeError,
+  wslMovePauseGrowthBytes
+} from '../manifest-scope/wsl-move-manifest-budget'
 import {
   type WslMoveManifestExport,
   type WslMoveManifestExportRequest,
@@ -32,12 +34,6 @@ import {
 } from './wsl-move-driver-blocked-projects'
 import type { WslMoveDriverDeps, WslMoveHost } from './wsl-move-driver-ports'
 
-export const WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX = 'wsl_move_manifest_too_large:'
-// Thrown by manifest parsing past the absolute cap, before the journal's own budget can explain.
-const MANIFEST_OVER_CAP = 'orcad_migration_manifest_too_large'
-const MANIFEST_OVER_CAP_MESSAGE =
-  'The saved state of these projects is too large to move in one step. Move fewer projects at a time, or close unused tabs and clear old terminal history first.'
-
 export function refusal(
   code: WslMoveRefusal['code'],
   extra: Omit<WslMoveRefusal, 'outcome' | 'code'> = {}
@@ -50,22 +46,21 @@ export function isWslMoveScopeChanged(error: unknown): boolean {
   return error instanceof WslMoveScopeChangedError
 }
 
-/** The too-large refusal carries its user-facing message after the code. */
 export function manifestTooLargeRefusal(error: unknown): WslMoveRefusal | null {
-  const message = error instanceof Error ? error.message : ''
-  if (message === MANIFEST_OVER_CAP) {
-    return refusal('wsl_move_manifest_too_large', { message: MANIFEST_OVER_CAP_MESSAGE })
-  }
-  return message.startsWith(WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX)
+  return error instanceof WslMoveManifestTooLargeError
     ? refusal('wsl_move_manifest_too_large', {
-        message: message.slice(WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX.length)
+        largestPart: error.largestPart,
+        tooLarge: error.size
       })
     : null
 }
 
 /** Fixed id and clock, so a re-export of unchanged state signs the same digest. */
 export function exportRequestOf(
-  prepared: { plan: WslMovePlan; host: Pick<WslMoveHost, 'environmentId' | 'distroGuid'> },
+  prepared: {
+    plan: WslMovePlan
+    host: Pick<WslMoveHost, 'environmentId' | 'distroGuid' | 'capabilities'>
+  },
   migrationId: string,
   startedAt: Date,
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
@@ -81,6 +76,10 @@ export function exportRequestOf(
     generation: plan.generation,
     repoIds: plan.repoIds,
     folderWorkspaceIds: plan.folderWorkspaceIds,
+    runHistoryAsBlob: !findUnsupportedMigrationBlobKind(
+      [{ blobKind: 'automation-run-history' }],
+      host.capabilities
+    ),
     ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
     ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
     ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {}),
@@ -118,7 +117,11 @@ function userFacingReasons(error: unknown): string[] {
     : []
 }
 
-type FailedCheck = { reasons: readonly string[]; error?: unknown }
+type FailedCheck = {
+  reasons: readonly string[]
+  blockedBy?: WslMoveManifestExport['blockedBy']
+  error?: unknown
+}
 
 /** Size limits belong to the whole move, and a stale plan is planned again: neither is one project's. */
 function isWholeMoveFailure(error: unknown): boolean {
@@ -129,7 +132,12 @@ function isWholeMoveFailure(error: unknown): boolean {
   )
 }
 
-const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+/** Checked before the pause: no terminal is put to sleep only to find the move too large. */
+function assertFitsOncePaused({ manifest }: WslMoveManifestExport, spareBytes = 0): void {
+  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest) + spareBytes)
+}
+
+export const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export async function exportPlannedWslMove(
   deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'crossProjectRows' | 'readCatalog'>,
@@ -140,6 +148,8 @@ export async function exportPlannedWslMove(
     migrationId: string
     startedAt: Date
     request: WslMoveRequest
+    /** Kept free beside what the pause usually adds. */
+    spareBytes?: number
   }
 ): Promise<{ plan: WslMovePlan; exported: WslMoveManifestExport } | WslMoveRefusal> {
   const { host, migrationId, startedAt, request } = args
@@ -154,7 +164,7 @@ export async function exportPlannedWslMove(
         throw new WholeWslMoveBlockedError([...exported.blockers])
       }
       return exported.blockers.length > 0
-        ? { reasons: exported.blockers }
+        ? { reasons: exported.blockers, blockedBy: exported.blockedBy }
         : { exported, reasons: [] }
     } catch (error) {
       if (isWholeMoveFailure(error)) {
@@ -166,7 +176,7 @@ export async function exportPlannedWslMove(
   try {
     const whole = check(args.plan)
     if ('exported' in whole) {
-      assertWslMoveManifestFits(whole.exported.manifest)
+      assertFitsOncePaused(whole.exported, args.spareBytes)
       return { plan: args.plan, exported: whole.exported }
     }
     const picked = Boolean(request.repoIds || request.folderWorkspaceIds)
@@ -183,23 +193,19 @@ export async function exportPlannedWslMove(
     // Projects the user ticked are never quietly dropped: named, so they can be unticked.
     if (!exported || (picked && left.length > 0)) {
       return refusal('wsl_move_export_incomplete', {
+        exportReason: whole.blockedBy ?? 'projects_blocked',
         reasons: namedReasons(deps, left),
         ...(picked ? {} : { refused: plan.refused })
       })
     }
-    const { previewMoving } = request
-    const shownMoving = left.some(({ kind, id }) =>
-      (kind === 'repo' ? previewMoving?.repoIds : previewMoving?.folderWorkspaceIds)?.includes(id)
-    )
-    if (shownMoving) {
-      // Blocked since the preview: the user is shown it staying before anything moves.
-      return refusal('wsl_move_scope_changed')
-    }
-    assertWslMoveManifestFits(exported.manifest)
+    assertFitsOncePaused(exported, args.spareBytes)
     return { plan, exported }
   } catch (error) {
     if (error instanceof WholeWslMoveBlockedError) {
-      return refusal('wsl_move_export_incomplete', { reasons: error.reasons })
+      return refusal('wsl_move_export_incomplete', {
+        exportReason: 'scrollback_over_limit',
+        reasons: error.reasons
+      })
     }
     const tooLarge = manifestTooLargeRefusal(error)
     if (tooLarge) {
@@ -209,6 +215,31 @@ export async function exportPlannedWslMove(
       return refusal('wsl_move_scope_changed')
     }
     throw error
+  }
+}
+
+export function wslMovePlanRefs(plan: WslMovePlan): WslMoveRowRef[] {
+  return [
+    ...plan.repoIds.map((id) => ({ kind: 'repo' as const, id })),
+    ...plan.folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
+  ]
+}
+
+/** `plan` for only these of its projects. */
+export function wslMovePlanOfProjects(
+  { plan, driveWorkspaces }: { plan: WslMovePlan; driveWorkspaces: WslMoveDriveWorkspaces },
+  refs: readonly WslMoveRowRef[]
+): WslMovePlan {
+  const ids = (kind: WslMoveRowRef['kind'], planned: readonly string[]): string[] => {
+    const wanted = new Set(refs.flatMap((ref) => (ref.kind === kind ? [ref.id] : [])))
+    return planned.filter((id) => wanted.has(id))
+  }
+  const repoIds = ids('repo', plan.repoIds)
+  return {
+    ...plan,
+    repoIds,
+    folderWorkspaceIds: ids('folder', plan.folderWorkspaceIds),
+    ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
   }
 }
 
@@ -267,26 +298,9 @@ async function withoutBlockedProjects(
   left: WslMoveScope['refused']
 }> {
   const rows = deps.crossProjectRows()
-  const groups = wslMoveProjectsMovingTogether(
-    [
-      ...plan.repoIds.map((id) => ({ kind: 'repo' as const, id })),
-      ...plan.folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
-    ],
-    rows
-  )
-  const only = (refs: readonly { kind: 'repo' | 'folder'; id: string }[]): WslMovePlan => {
-    const ids = (kind: 'repo' | 'folder', planned: readonly string[]): string[] => {
-      const wanted = new Set(refs.flatMap((ref) => (ref.kind === kind ? [ref.id] : [])))
-      return planned.filter((id) => wanted.has(id))
-    }
-    const repoIds = ids('repo', plan.repoIds)
-    return {
-      ...plan,
-      repoIds,
-      folderWorkspaceIds: ids('folder', plan.folderWorkspaceIds),
-      ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
-    }
-  }
+  const groups = wslMoveProjectsMovingTogether(wslMovePlanRefs(plan), rows)
+  const only = (refs: readonly WslMoveRowRef[]): WslMovePlan =>
+    wslMovePlanOfProjects({ plan, driveWorkspaces }, refs)
   const { moving, exported, left } = await leaveOutBlockedWslMoveProjects(
     groups,
     whole,

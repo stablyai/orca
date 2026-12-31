@@ -10,28 +10,28 @@ import {
   UNSTOPPED_PTY_REMOVAL_PREFIX,
   WORKTREE_TEARDOWN_FORCE_HINT,
   LOCKED_WORKTREE_REMOVAL_PREFIX
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import {
   readStructuredSessionTeardownRefusal,
   StructuredSessionTeardownRefusedError,
   STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND
-} from '../../../shared/worktree/removal/structured-session-teardown-refusal'
+} from '#shared/worktree/removal/structured-session-teardown-refusal'
 import {
   ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
   formatArchiveHookFailure,
   WorktreeArchiveHookFailedError
-} from '../../../shared/worktree/removal/archive-hook-removal-gate'
-import { RecipeWorkspaceRemovalError } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+} from '#shared/worktree/removal/archive-hook-removal-gate'
+import { RecipeWorkspaceRemovalError } from '#shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import {
   isNestedWorktreeRemovalError,
   NESTED_WORKTREE_REMOVAL_PREFIX
 } from '#shared/worktree/removal/nested-removal'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { deleteLostContact } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import {
   removeNestedWorktreePlanChildren,
-  withNestedPreservedBranches
+  withNestedBranchContext
 } from './nested-worktree-removal-plan'
 
 const STRICT = { force: false, allowUnverifiedPtyStop: false }
@@ -157,9 +157,11 @@ describe('structured-session teardown refusal provenance', () => {
 
   it("keeps proof only for the target's own refusal through nesting", async () => {
     const own = new StructuredSessionTeardownRefusedError(refusalMessage('/w/parent'), 'live')
-    const suffixed = withNestedPreservedBranches(own, [
-      { worktreeId: 'repo-1::/w/parent/child', branchName: 'child', head: '1111111' }
-    ])
+    const suffixed = withNestedBranchContext(own, {
+      nestedPreservedBranches: [
+        { worktreeId: 'repo-1::/w/parent/child', branchName: 'child', head: '1111111' }
+      ]
+    })
     if (!(suffixed instanceof StructuredSessionTeardownRefusedError)) {
       throw new Error('the suffix wrapper dropped the refusal class')
     }

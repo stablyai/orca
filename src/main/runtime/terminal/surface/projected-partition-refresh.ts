@@ -1,12 +1,12 @@
 // Refresh one host's ProjectedPartition or unwatched overlaid read from the single saved-partition cache + thin runtime overlay.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PartitionHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   ProjectedPartition,
   runtimeLayoutLoadContext,

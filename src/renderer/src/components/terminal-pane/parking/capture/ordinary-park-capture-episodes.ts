@@ -1,7 +1,7 @@
 import {
   shouldPreserveTerminalScrollbackBuffers,
   type RepoConnection
-} from '../../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+} from '#shared/workspace-session/workspace-session-terminal-buffers'
 
 /** Serializes a mounted tab's scrollback, one pane per task; the result stores it client-locally. */
 export type OrdinaryParkCapture = (signal: AbortSignal) => Promise<() => void>
@@ -69,6 +69,9 @@ export class OrdinaryParkCaptureEpisodes {
         // Buffer capture is optional recovery evidence; parking must still commit.
       }
     }
+    // Stored captures need no abort; their listeners would retain disposed terminals while parked.
+    episode.aborter.abort()
+    episode.aborter = new AbortController()
     return mounted.length === request.tabIds.length ? 'complete' : 'partial'
   }
 

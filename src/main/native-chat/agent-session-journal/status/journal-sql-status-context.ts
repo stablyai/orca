@@ -1,6 +1,6 @@
 import { readJournalSqlStatusHead } from './journal-sql-status-head'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import {
   readJournalSqlWorkItems,
   hydrateJournalSqlWorkDependencies
@@ -12,9 +12,9 @@ import {
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLaunchedAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import { journalContextEpoch } from '../context-epochs/journal-context-epoch'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -56,6 +56,8 @@ export class JournalSqlStatusContext {
   readonly lastActivityAt: number
   private recoverable: AgentJournalSubmission[] | undefined
   readonly submissionCount: number
+  readonly queueRevision?: number
+  readonly submissionsRevision?: number
   readonly stop: JournalLatestStop | null
 
   private unsettled: AgentJournalSubmission[] | undefined
@@ -66,7 +68,7 @@ export class JournalSqlStatusContext {
 
   constructor(
     readonly scope: JournalSqlScope,
-    work?: 'state' | 'input'
+    work?: 'state' | 'input' | 'status'
   ) {
     const row = readJournalSqlStatusHead(scope, work)
     if (!row) {
@@ -74,7 +76,10 @@ export class JournalSqlStatusContext {
     }
     scope.examined(row)
     this.inputHead = work === 'input' ? row : undefined
-    if (work) {
+    if (work === 'status') {
+      this.queueRevision = Number(row.queue_revision)
+      this.submissionsRevision = Number(row.submissions_revision)
+    } else if (work) {
       this.workFloor = Number(row.work_floor ?? 0)
       this.rawWorkFloor = Number(row.raw_work_floor ?? 0)
     }

@@ -7,8 +7,8 @@ import type { AcpLaunchSpec, AcpTextTaskHome } from '../../acp/launch/acp-launch
 import {
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { resolveAntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { resolveAntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { agyCredentialPresence } from '../login/agy-credential-presence'
 import { antigravityKeyringFallbackMarker } from '../credentials/native-credential-backend'

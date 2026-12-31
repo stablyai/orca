@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useId, useState } from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import type { SettingsSearchEntry } from '../search/settings-search'

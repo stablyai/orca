@@ -1,22 +1,26 @@
 // Local images a visual names by path: where the page names them, and the page with them filled in.
 
-/** Apart from the 512 KiB page: per image, per page, and distinct images per page. */
-export const NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
-export const NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES = 16 * 1024 * 1024
-export const NATIVE_CHAT_VISUAL_IMAGES_MAX_COUNT = 32
+import {
+  DecodingMode,
+  EntityDecoder,
+  htmlDecodeTree,
+  replaceCodePoint
+} from 'entities/lib/decode.js'
+import { NATIVE_CHAT_VISUAL_IMAGE_EXTENSION } from './native-chat-visual-image-extension'
+import {
+  isNativeChatVisualImageSrc,
+  stripNativeChatVisualImageQuery
+} from './native-chat-visual-image-source'
+
 // Uses filled in per page; later ones keep their path, so a page repeating one name can't multiply its size.
 const MAX_REFS = 256
-const SRC_MAX_LENGTH = 1024
-
-const IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i
-// Segments never start with `.` or space (blocking `..` and hidden dirs); no `?` or leading `#` so `#icon.svg` stays a fragment while `C#/plot.png` works.
-const RELATIVE_PATH = /^(?:\.\/)?[^\s./\\:#?][^/\\:?]*(?:\/[^\s./\\:?][^/\\:?]*)*$/
 // Attributes whose value is a URL the page draws; others (alt, title, data) may mention a file without showing it.
 const IMAGE_ATTRIBUTES = new Set(['src', 'href', 'xlink:href', 'poster', 'background', 'data-src'])
 const NON_IMAGE_HREF_TAGS = new Set(['a', 'link', 'area'])
 const TAG_NAME = /^<([A-Za-z][A-Za-z0-9:-]*)/
 const ATTRIBUTE = /\s([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
-const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]*))\s*\)/gi
+// Non-breaking spaces belong to the filename, including when spelled &nbsp;.
+const CSS_URL = /url\([ \t\n\f\r]*(?:"([^"]*)"|'([^']*)'|([^"'() \t\n\f\r]*))[ \t\n\f\r]*\)/gi
 // Whole comment and string tokens, escapes included, so a `don't` in a comment or an empty string never shifts which quotes pair up.
 const SCRIPT_TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g
 // Quoted values inside a string that holds markup, such as a template building `<img src="…">`.
@@ -30,46 +34,8 @@ function withoutCssComments(css: string): string {
   return css.replace(CSS_COMMENT, (comment) => ' '.repeat(comment.length))
 }
 
-const HAS_PARENT_SEGMENT = /(?:^|[\\/])\.\.(?:$|[\\/])/
-const ABSOLUTE_LOCAL_IMAGE = /^(?:file:\/\/|[A-Za-z]:[\\/]|\/(?!\/))/i
-
-/** A local image path a page may name: absolute, `file:`, Windows drive, or relative inside the chat's folder. */
-export function isLocalNativeChatVisualImagePath(path: string): boolean {
-  const validShape = Boolean(path) && !path.includes('?') && !HAS_PARENT_SEGMENT.test(path)
-  if (!validShape || !IMAGE_PATH.test(path)) {
-    return false
-  }
-  return ABSOLUTE_LOCAL_IMAGE.test(path) || RELATIVE_PATH.test(path)
-}
-
-/** Strip trailing `?query` and/or `#fragment`, preserving literal `#` path segments like `C#/plot.png?v=1`. */
-export function stripNativeChatVisualImageQuery(src: string): string {
-  const q = src.indexOf('?')
-  const base = q === -1 ? src : src.slice(0, q)
-  if (base !== src && isLocalNativeChatVisualImagePath(base)) {
-    return base
-  }
-  for (let cut = base.lastIndexOf('#'); cut > 0; cut = base.lastIndexOf('#', cut - 1)) {
-    const candidate = base.slice(0, cut)
-    if (isLocalNativeChatVisualImagePath(candidate)) {
-      return candidate
-    }
-  }
-  return base
-}
-
-export function isNativeChatVisualImageSrc(src: string): boolean {
-  if (!src || src.length > SRC_MAX_LENGTH) {
-    return false
-  }
-  return (
-    isLocalNativeChatVisualImagePath(src) ||
-    isLocalNativeChatVisualImagePath(stripNativeChatVisualImageQuery(src))
-  )
-}
-
 /** `start`/`end` bound the path itself, inside any quotes or `url()`. */
-export type NativeChatVisualImageRef = { start: number; end: number; src: string }
+type NativeChatVisualImageRef = { start: number; end: number; src: string }
 
 function collect(
   refs: NativeChatVisualImageRef[],
@@ -94,7 +60,7 @@ const cssUrl = (match: RegExpMatchArray): string | undefined => match[1] ?? matc
 
 /** Collect local image URLs from an HTML `srcset` attribute, preserving each candidate's exact span. */
 function collectSrcset(refs: NativeChatVisualImageRef[], value: string, offset: number): void {
-  const token = /[^\s,]\S*/g
+  const token = /[^ \t\n\f\r,][^ \t\n\f\r]*/g
   for (let match = token.exec(value); match && refs.length < MAX_REFS; match = token.exec(value)) {
     const raw = match[0]
     const candidate = raw.replace(/,+$/, '')
@@ -109,6 +75,56 @@ function collectSrcset(refs: NativeChatVisualImageRef[], value: string, offset: 
   }
 }
 
+function decodeImageAttribute(raw: string, offset: number) {
+  let amp = raw.indexOf('&')
+  let replacement = ''
+  const decoder = new EntityDecoder(htmlDecodeTree, (code, size) => {
+    // The decoder overflows on long digit runs, including valid zero-padded references.
+    if (!Number.isFinite(code)) {
+      const digits = raw.slice(amp + 2, amp + size).replace(/;$/, '')
+      code = replaceCodePoint(Number(`0${digits}`))
+    }
+    replacement += String.fromCodePoint(code)
+  })
+  const readEntity = () => {
+    replacement = ''
+    decoder.startEntity(DecodingMode.Attribute)
+    const length = decoder.write(raw, amp + 1)
+    const consumed = length < 0 ? decoder.end() : length
+    if (!consumed) {
+      replacement = '&'
+    }
+    return consumed || 1
+  }
+
+  let value = ''
+  let source = 0
+  while (amp !== -1) {
+    const length = readEntity()
+    value += raw.slice(source, amp) + replacement
+    source = amp + length
+    amp = raw.indexOf('&', source)
+  }
+  const lastEntityEnd = offset + value.length
+  value += raw.slice(source)
+
+  // Only boundaries between entities need another look. Matches arrive in source order.
+  amp = raw.indexOf('&')
+  let shift = 0
+  const rawIndex = (index: number) => {
+    if (index >= lastEntityEnd) {
+      return index + raw.length - value.length
+    }
+    while (amp !== -1 && offset + amp - shift < index) {
+      const length = readEntity()
+      shift += length - replacement.length
+      amp = raw.indexOf('&', amp + length)
+    }
+    return index + shift
+  }
+  return { value, rawIndex }
+}
+
 function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset: number): void {
   const tagName = TAG_NAME.exec(tag)?.[1].toLowerCase()
   for (const match of tag.matchAll(ATTRIBUTE)) {
@@ -116,21 +132,40 @@ function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset
       return
     }
     const name = match[1].toLowerCase()
-    const value = match[2] ?? match[3] ?? match[4]
-    const valueStart = offset + match.index + match[0].lastIndexOf(value)
+    if (name !== 'style' && name !== 'srcset' && !IMAGE_ATTRIBUTES.has(name)) {
+      continue
+    }
+    if ((name === 'href' || name === 'xlink:href') && tagName && NON_IMAGE_HREF_TAGS.has(tagName)) {
+      continue
+    }
+    const raw = match[2] ?? match[3] ?? match[4]
+    const valueStart = offset + match.index + match[0].lastIndexOf(raw)
+    const decoded = raw.includes('&') ? decodeImageAttribute(raw, valueStart) : null
+    const value = decoded?.value ?? raw
+    const first = refs.length
     if (name === 'style') {
       collect(refs, withoutCssComments(value), valueStart, CSS_URL, cssUrl)
     } else if (name === 'srcset') {
       collectSrcset(refs, value, valueStart)
-    } else if (
-      IMAGE_ATTRIBUTES.has(name) &&
-      !((name === 'href' || name === 'xlink:href') && tagName && NON_IMAGE_HREF_TAGS.has(tagName))
-    ) {
-      const trimmed = value.trim()
-      if (isNativeChatVisualImageSrc(trimmed)) {
-        const leading = value.length - value.trimStart().length
-        const start = valueStart + leading
-        refs.push({ start, end: start + trimmed.length, src: trimmed })
+    } else {
+      let start = 0
+      let end = value.length
+      while (start < end && value[start] <= ' ') {
+        start++
+      }
+      while (start < end && value[end - 1] <= ' ') {
+        end--
+      }
+      const src = value.slice(start, end)
+      if (isNativeChatVisualImageSrc(src)) {
+        refs.push({ start: valueStart + start, end: valueStart + end, src })
+      }
+    }
+    if (decoded) {
+      for (let i = first; i < refs.length; i++) {
+        const ref = refs[i]
+        ref.start = decoded.rawIndex(ref.start)
+        ref.end = decoded.rawIndex(ref.end)
       }
     }
   }
@@ -242,7 +277,9 @@ function escapeXml(text: string): string {
 }
 
 function displayName(src: string): string {
-  const bare = IMAGE_PATH.test(src) ? src : stripNativeChatVisualImageQuery(src) || src
+  const bare = NATIVE_CHAT_VISUAL_IMAGE_EXTENSION.test(src)
+    ? src
+    : stripNativeChatVisualImageQuery(src) || src
   // By code point, so an emoji is never split.
   const name = Array.from(bare.split(/[\\/]/).pop() ?? bare)
   return name.length > 40
@@ -251,7 +288,7 @@ function displayName(src: string): string {
 }
 
 /** A visible stand-in that names the file and why it isn't shown; safe inside any quote or `url()`. */
-export function nativeChatVisualImagePlaceholder(src: string, message: string): string {
+function nativeChatVisualImagePlaceholder(src: string, message: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120" font-family="system-ui,-apple-system,sans-serif" font-size="13"><rect x="0.5" y="0.5" width="319" height="119" rx="8" fill="#8881" stroke="#8888" stroke-dasharray="4 3"/><g fill="none" stroke="#888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(148 24)"><rect x="2" y="2" width="20" height="20" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m22 15-5-5L6 21M2 2l20 20"/></g><text x="160" y="74" text-anchor="middle" fill="#888" font-weight="600">${escapeXml(message)}</text><text x="160" y="94" text-anchor="middle" fill="#888">${escapeXml(displayName(src))}</text></svg>`
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg).replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`
 }

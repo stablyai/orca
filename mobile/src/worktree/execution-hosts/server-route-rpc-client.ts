@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from './execution-host-scoped-rpc-client'

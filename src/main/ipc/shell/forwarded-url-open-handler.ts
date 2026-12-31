@@ -4,7 +4,7 @@ import { systemBrowserUrlForForward } from '../../ports/forwarded-url-system-bro
 import {
   isForwardedUrlOpenRequest,
   type ForwardedUrlOpenResult
-} from '../../../shared/workspace/ports/forwarded-url-open'
+} from '#shared/workspace/ports/forwarded-url-open'
 
 export function registerForwardedUrlOpenHandler(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle(

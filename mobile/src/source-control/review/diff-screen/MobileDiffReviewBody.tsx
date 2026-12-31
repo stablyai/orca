@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { FileText, ListChecks } from 'lucide-react-native'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../../components/feedback/MobileStateView'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../../components/host-connection/MobileOfflineState'
+import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
-import { MobileDiffReviewLines, type LineRange } from './MobileDiffReviewLines'
+import { MobileDiffReviewLines } from './MobileDiffReviewLines'
+import type { LineRange } from '../diff-state/mobile-diff-line-moves'
 import { MobileFileMediaPreview } from '../../../files/media/MobileFileMediaPreview'
 import { MobilePanZoomImage } from '../../../files/media/presentation/MobilePanZoomImage'
 import type { MobileFilePreviewRpcSender } from '../../../files/preview/mobile-file-preview-operations'
@@ -25,6 +24,7 @@ import type {
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { LoadedContent } from '../../../components/motion/LoadedContent'
 
 type Props = {
   client?: MobileFilePreviewRpcSender | null
@@ -73,7 +73,8 @@ export function MobileDiffReviewBody({
   onBack
 }: Props) {
   const t = useMobileTranslation()
-  if (screenState.kind === 'loading') {
+  // A file known before the review's own reads land draws its diff meanwhile.
+  if (screenState.kind === 'loading' && !currentItem) {
     return (
       <MobileStateView
         loading
@@ -93,9 +94,9 @@ export function MobileDiffReviewBody({
       />
     )
   }
-  if (screenState.kind === 'error') {
+  if (screenState.kind === 'error' && !currentItem) {
     return offline ? (
-      <MobileOfflineState onReconnect={onRetry} />
+      <MobileOfflineState />
     ) : (
       <MobileLoadErrorState
         title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
@@ -104,16 +105,18 @@ export function MobileDiffReviewBody({
       />
     )
   }
-  if (filteredCount === 0) {
+  if (screenState.kind === 'ready' && filteredCount === 0) {
+    const readError = filter === 'branch' ? undefined : mobileStatusReadError(screenState.status)
     const branchError =
       filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
-    if (branchError) {
+    const loadError = readError || branchError
+    if (loadError) {
       return offline ? (
-        <MobileOfflineState onReconnect={onRetry} />
+        <MobileOfflineState />
       ) : (
         <MobileLoadErrorState
           title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
-          error={branchError}
+          error={loadError}
           onRetry={onRetry}
         />
       )
@@ -154,7 +157,7 @@ export function MobileDiffReviewBody({
   }
   if (diffState.kind === 'error') {
     return offline ? (
-      <MobileOfflineState onReconnect={onRetry} />
+      <MobileOfflineState />
     ) : (
       <MobileLoadErrorState error={diffState.message} onRetry={onRetry} />
     )
@@ -181,21 +184,24 @@ export function MobileDiffReviewBody({
     return <DiffUnavailableState diffState={diffState} />
   }
   return (
-    <MobileDiffReviewLines
-      key={diffState.itemKey}
-      lines={diffState.lines}
-      truncated={diffState.truncated}
-      commentsByLine={commentsByLine}
-      staleCommentIds={staleCommentIds}
-      threadsByLine={threadsByLine}
-      threadActions={threadActions}
-      selectedRange={selectedRange}
-      scrollToLine={scrollToLine}
-      onScrolledToLine={onScrolledToLine}
-      {...(currentItem?.scope === 'commit' ? {} : { onSelectLines })}
-      onOpenThread={onOpenThread}
-      onEditNote={onEditNote}
-    />
+    <LoadedContent fill>
+      <MobileDiffReviewLines
+        key={diffState.itemKey}
+        lines={diffState.lines}
+        filePath={currentItem?.filePath ?? ''}
+        truncated={diffState.truncated}
+        commentsByLine={commentsByLine}
+        staleCommentIds={staleCommentIds}
+        threadsByLine={threadsByLine}
+        threadActions={threadActions}
+        selectedRange={selectedRange}
+        scrollToLine={scrollToLine}
+        onScrolledToLine={onScrolledToLine}
+        {...(currentItem?.scope === 'commit' ? {} : { onSelectLines })}
+        onOpenThread={onOpenThread}
+        onEditNote={onEditNote}
+      />
+    </LoadedContent>
   )
 }
 

@@ -1,19 +1,22 @@
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { parseAgentStatusPaneIdentity } from '../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { toWebTerminalSurfaceTabId } from '../../../../shared/workspace-layout/terminal-surface-id'
+import {
+  isRestoredLineage,
+  type AgentStatusOrchestrationContext
+} from '#shared/agent-status/contracts/agent-status-types'
+import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { orchestrationContextsEqual } from '@/store/slices/agent-status/orchestration/agent-status-orchestration-context'
 import type { AppState } from '@/store/types'
 import { aliasKey, rowIdentities, type RowIdentities } from './orchestration-row-identities'
 import { terminalProvenance } from './terminal-provenance'
 
 type Contexts = Record<string, AgentStatusOrchestrationContext>
-export type TerminalHosts = {
+type TerminalHosts = {
   ptys: ReadonlyMap<string, string | null>
   tabs: ReadonlyMap<string, string | null>
 }
 
-export const EMPTY_REMOTE_ROWS: Contexts = Object.freeze({})
+const EMPTY_REMOTE_ROWS: Contexts = Object.freeze({})
 type RemoteRowState = Parameters<typeof rowIdentities>[0] &
   Parameters<typeof terminalProvenance>[0] &
   Partial<Pick<AppState, 'runtimeAgentOrchestrationByPaneKey' | 'remoteAgentOrchestrationByHost'>>
@@ -80,8 +83,25 @@ function terminalHostOf(tabId: string, terminals: TerminalHosts): string | null 
   return terminals.tabs.get(tabId) ?? terminals.ptys.get(tabId)
 }
 
-function withoutParent(context: AgentStatusOrchestrationContext): AgentStatusOrchestrationContext {
-  const { parentPaneKey: _dropped, ...rest } = context
+function translateParent(
+  context: AgentStatusOrchestrationContext,
+  field: 'parentPaneKey' | 'restoredParentPaneKey',
+  host: string,
+  rows: RowIdentities,
+  terminals: TerminalHosts
+): AgentStatusOrchestrationContext {
+  const key = context[field]
+  if (!key) {
+    return context
+  }
+  const parent = rowOnHost(host, key, rows, terminals)
+  if (parent === key) {
+    return context
+  }
+  if (parent) {
+    return { ...context, [field]: parent }
+  }
+  const { [field]: _dropped, ...rest } = context
   return rest
 }
 
@@ -114,15 +134,12 @@ export function remoteRowContexts(
       if (!row) {
         continue
       }
-      const parentKey = context.parentPaneKey
-      // A host's parent must be a row that same host runs here; otherwise the link is dropped.
-      const parent = parentKey ? rowOnHost(host, parentKey, rows, terminals) : undefined
-      const next =
-        parent === parentKey
-          ? context
-          : parent
-            ? { ...context, parentPaneKey: parent }
-            : withoutParent(context)
+      // Keep live and historical links separate, and drop parents absent on this host.
+      const live = translateParent(context, 'parentPaneKey', host, rows, terminals)
+      const next = translateParent(live, 'restoredParentPaneKey', host, rows, terminals)
+      if (isRestoredLineage(context) && !isRestoredLineage(next)) {
+        continue
+      }
       const kept = previous?.[row]
       if (!Object.hasOwn(contexts, row)) {
         contextCount += 1

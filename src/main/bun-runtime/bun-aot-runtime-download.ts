@@ -41,7 +41,7 @@ export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
 }
 
 export type SupportedBunAotPlatform = 'darwin' | 'linux' | 'win32'
-export type SupportedBunAotArch = 'arm64' | 'x64'
+type SupportedBunAotArch = 'arm64' | 'x64'
 
 export function resolveBunAotTarget(
   platform: NodeJS.Platform = process.platform,
@@ -54,6 +54,11 @@ export function resolveBunAotTarget(
     return null
   }
   return { platform, arch }
+}
+
+/** The published Windows file is unsigned, so Windows runs only the signed one inside the installer. */
+export function canDownloadBunAotRuntime(platform: NodeJS.Platform = process.platform): boolean {
+  return platform !== 'win32'
 }
 
 export function bunAotRuntimeInstallPath(
@@ -126,6 +131,9 @@ export async function resolveAvailableBunAotBinary(options: {
   const bundledPath = bunAotRuntimeBundledPath(options.resourcesPath, platform)
   if (bundledPath && (await isUsableBunAotBinary(bundledPath, platform))) {
     return { path: bundledPath, bundled: true }
+  }
+  if (!canDownloadBunAotRuntime(platform)) {
+    return null
   }
   const installPath = bunAotRuntimeInstallPath(options.userDataPath, options.appVersion, platform)
   return (await isUsableBunAotBinary(installPath, platform))

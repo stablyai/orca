@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // agy spells a tool's arguments with capitalised keys — `{"Path": …, "Edits": [{"Target",
 // "Replacement"}]}` — while every Orca row reads the spellings the other agents send. Aliasing

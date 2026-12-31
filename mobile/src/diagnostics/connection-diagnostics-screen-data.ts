@@ -4,7 +4,7 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import type { RpcClientContextValue } from '../transport/connection/rpc-client-context-contract'
 
 /** Route identity token: compared by reference to detect navigating away and back, never read. */
-export type DiagnosticsRouteKey = Record<string, never>
+type DiagnosticsRouteKey = Record<string, never>
 
 export type DiagnosticsHostSelection = {
   hostId: string
@@ -12,10 +12,10 @@ export type DiagnosticsHostSelection = {
   routeKey?: DiagnosticsRouteKey
 }
 
-export type DiagnosticsSubmissionState = 'sending' | 'sent' | 'failed'
+export type DiagnosticsSubmissionState = 'sending' | 'sent'
 export type DiagnosticsSubmissionStates = Readonly<Record<string, DiagnosticsSubmissionState>>
 
-export function selectDiagnosticsHostId(
+function selectDiagnosticsHostId(
   hosts: readonly HostProfile[],
   requestedHostId: string | undefined,
   previousHostId: string | null

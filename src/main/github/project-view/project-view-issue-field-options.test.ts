@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { groupRowsByField, sortRows } from '../../../shared/github/projects/project-group-sort'
-import { projectRelationsTableFixture } from '../../../shared/github/projects/project-relations.test-fixture'
+import { groupRowsByField, sortRows } from '#shared/github/projects/project-group-sort'
+import { projectRelationsTableFixture } from '#shared/github/projects/project-relations.test-fixture'
 import { normalizeField, normalizeFieldValue } from './project-view-field-normalization'
 import { fillIssueFieldOptions, parseIssueFieldOptions } from './project-view-issue-field-options'
 

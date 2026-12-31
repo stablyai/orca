@@ -6,7 +6,7 @@ export type ComputerTreeElement = {
   lines: string[]
 }
 
-export type ComputerTreeText = {
+type ComputerTreeText = {
   header: string[]
   elements: ComputerTreeElement[]
   footer: string[]

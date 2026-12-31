@@ -9,6 +9,9 @@ import type { Worktree } from '#shared/worktree/types'
 import { resolveFloatingTerminalCwd } from '../../../workspaces/paths/floating-workspace-directory'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { probeRecoveredStartupCwdDirectory } from '../../../pty/host-env/startup-cwd-directory-exists'
+import { isWorkspaceSelectorNotFound } from '../../workspaces/catalog/workspace-selector-candidates'
 import { launchTargetGitSelector } from '../../workspaces/catalog/launch-target-git-selector'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { ScopedWorktreeReads } from '../../workspaces/catalog/scoped-worktree-row-resolution'
@@ -19,13 +22,19 @@ import { resolveCreatedWorktreeTerminalTarget } from './runtime-created-worktree
 import { triggerWorktreeLaunchPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
 import type { ResolvedTerminalWorkspaceLaunchTarget } from './terminal-workspace-launch-target'
 
-type LaunchOptions = { wslUserAct?: boolean; readOnly?: boolean }
+type LaunchOptions = {
+  wslUserAct?: boolean
+  readOnly?: boolean
+  /** Restarts a saved pane, so its workspace may be one Git's listing misses. */
+  reopensPane?: boolean
+}
 
-export type TerminalWorkspaceTargetSources = {
+type TerminalWorkspaceTargetSources = {
   getStore(): RuntimeStore | null
   selection: RuntimeWorkspaceSelection
   folderToWorktree(folder: FolderWorkspace): ResolvedWorktree
   resolveGitWorktree: WorkspaceLookups['resolveGitWorktreeSelector']
+  savedLocalWorktree(worktreeId: string): ResolvedWorktree | null
   showWorktree(selector: string, requiredHostId: ExecutionHostId): Promise<ResolvedWorktree>
 }
 
@@ -34,10 +43,14 @@ export class TerminalWorkspaceTargets {
   constructor(private readonly sources: TerminalWorkspaceTargetSources) {}
 
   // Floating terminals and chats must use the panel's configured floating directory.
-  async floatingPath(): Promise<string> {
+  async floatingPath(userAct = false): Promise<string> {
     const store = this.sources.getStore()
     return store
-      ? resolveFloatingTerminalCwd(store, { path: store.getSettings().floatingTerminalCwd })
+      ? resolveFloatingTerminalCwd(
+          store,
+          { path: store.getSettings().floatingTerminalCwd },
+          { userAct }
+        )
       : homedir()
   }
 
@@ -90,7 +103,7 @@ export class TerminalWorkspaceTargets {
       return {
         scope: {
           id: setupTerminalId ?? FLOATING_TERMINAL_WORKTREE_ID,
-          path: setupTerminalId ? homedir() : await this.floatingPath(),
+          path: setupTerminalId ? homedir() : await this.floatingPath(options.wslUserAct),
           connectionId: null,
           repo: null,
           folderWorkspace: null
@@ -116,8 +129,29 @@ export class TerminalWorkspaceTargets {
     const worktree =
       resolvedWorktree ??
       resolveCreatedWorktreeTerminalTarget(this.sources.getStore(), selector, createdWorktree) ??
-      (await this.sources.resolveGitWorktree(launchTargetGitSelector(selector) ?? selector))
+      (await this.gitWorktree(launchTargetGitSelector(selector) ?? selector, options))
     return this.worktreeTarget(worktree, options)
+  }
+
+  /** A WSL move sleeps a workspace the lookup misses; its panes must open again if it stays here. */
+  private async gitWorktree(selector: string, options: LaunchOptions): Promise<ResolvedWorktree> {
+    try {
+      return await this.sources.resolveGitWorktree(selector)
+    } catch (error) {
+      const saved =
+        options.reopensPane && !options.readOnly && isWorkspaceSelectorNotFound(error)
+          ? this.sources.savedLocalWorktree(selector.replace(/^id:/, ''))
+          : null
+      // A blocked distro is not read: the start's own hold decides there.
+      const there =
+        saved &&
+        ((await blockedWslDistroForPath(saved.path)) ||
+          (await probeRecoveredStartupCwdDirectory(saved.path)))
+      if (!there) {
+        throw error
+      }
+      return saved
+    }
   }
 
   private worktreeTarget(

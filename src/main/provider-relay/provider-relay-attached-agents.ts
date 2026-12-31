@@ -5,7 +5,7 @@ import {
 } from './provider-relay-detach-policy-for'
 export { policyFor, type ProviderRelayOpenWork }
 import type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   RELAYED_CHILD_DAEMON_DETACHED,
   RELAYED_CHILD_HANDED_OFF,
@@ -23,17 +23,18 @@ import {
 } from './provider-relay-shared-agents'
 import {
   pooledProviderRelayChat,
-  pooledProviderRelayChatsPresent,
   providerRelayQuitWorkSettled,
   runProviderRelayQuitListeners
 } from './provider-relay-pooled-chats'
 
 /** Quit waits at most this for detaches before disconnecting; a closing stream detaches anyway. */
 const QUIT_DETACH_WAIT_MS = 5_000
+/** How long one hand-back waits for its paused reader, apart from quit's shared deadline. */
+export const HAND_BACK_READER_WAIT_MS = 2_000
 
 /** Every relay this app is attached to, by chat; quit detaches these instead of closing them. */
 export const attached = new Map<string, RelayedProviderChild>()
-export const markersFor = new WeakMap<RelayedProviderChild, ProviderRelayWorkMarkers>()
+const markersFor = new WeakMap<RelayedProviderChild, ProviderRelayWorkMarkers>()
 export const carriedFor = new WeakMap<RelayedProviderChild, ProviderRelayCarriedWork>()
 /** The listed relay a reattached child came from, re-listed if a quit hands it back. */
 export const relayOf = new WeakMap<RelayedProviderChild, KeptProviderRelay>()
@@ -99,11 +100,8 @@ export function providerRelayRunOutlivesQuit(placement: 'direct' | 'relayed'): b
   return quitting && placement === 'relayed'
 }
 
-/** Resolves when chat shutdown finished its detaches, at once when no chat is relayed. */
+/** Resolves when chat shutdown finished its detaches; a chat still starting may attach after quit begins. */
 export function providerRelayDetachesSettled(shutdown: Promise<unknown>): Promise<void> {
-  if (attached.size === 0 && !pooledProviderRelayChatsPresent()) {
-    return Promise.resolve()
-  }
   return withTimeout(
     shutdown.then(providerRelayQuitWorkSettled, providerRelayQuitWorkSettled),
     QUIT_DETACH_WAIT_MS,
@@ -173,14 +171,16 @@ export async function detachProviderRelayToDaemon(
   open: () => ProviderRelayOpenWork | null,
   handBack: ProviderRelayHandBack
 ): Promise<boolean> {
-  return (await detachAttached(chatKey, open, handBack)) ?? false
+  const waitMs = providerRelayQuitting() ? undefined : HAND_BACK_READER_WAIT_MS
+  return (await detachAttached(chatKey, open, handBack, waitMs)) ?? false
 }
 
 /** Null when nothing live is attached under this key. */
 function detachAttached(
   chatKey: string,
   open: ProviderRelayOpenWork | null | (() => ProviderRelayOpenWork | null),
-  handBack?: ProviderRelayHandBack
+  handBack?: ProviderRelayHandBack,
+  waitMs?: number
 ) {
   const child = attached.get(chatKey)
   const markers = child ? markersFor.get(child) : undefined
@@ -199,7 +199,10 @@ function detachAttached(
   // Read once the child reads no more lines, so the work covers all it handled.
   const work = () => (typeof open === 'function' ? open() : open)
   return child
-    .detach(() => policyFor(markers, carriedFor.get(child)?.merge(work()) ?? work(), handBack))
+    .detach(
+      () => policyFor(markers, carriedFor.get(child)?.merge(work()) ?? work(), handBack),
+      waitMs
+    )
     .catch(() => {})
     .then(() => true)
 }

@@ -6,7 +6,7 @@ import {
   type AgentSessionFailureCopyId,
   type AgentSessionFailureCopyValues,
   type AgentSessionFailureSay
-} from '../../../../../shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import { AVAILABILITY_PIECES } from './agent-session-availability-words-text'
 import { ATTACHMENT_FAILURE_PIECES } from './agent-session-failure-attachment-words-text'
 import { STOP_FAILURE_PIECES } from './agent-session-failure-stop-words-text'
@@ -230,7 +230,10 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     cancelled: () => translate('components.native-chat.failureWords.cancelled', COPY.cancelled),
     chatClosed: () => translate('components.native-chat.failureWords.chatClosed', COPY.chatClosed),
     hostRestarted: () =>
-      translate('components.native-chat.failureWords.hostRestarted', COPY.hostRestarted),
+      translate(
+        'components.native-chat.failureWords.hostRestarted',
+        'The app restarted before this message was sent.'
+      ),
     notDelivered: () =>
       translate('components.native-chat.failureWords.notDelivered', COPY.notDelivered),
     notDeliveredSendAgain: () =>
@@ -273,6 +276,13 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         COPY.commandAfterAnswer,
         values
       ),
+    contextFull: () =>
+      translate('components.native-chat.failureWords.contextFull', COPY.contextFull),
+    contextFullNotFreed: () =>
+      translate(
+        'components.native-chat.failureWords.contextFullNotFreed',
+        COPY.contextFullNotFreed
+      ),
     compactionFailed: () =>
       translate('components.native-chat.failureWords.compactionFailed', COPY.compactionFailed),
     compactionFailedQuoted: (values) =>
@@ -280,6 +290,21 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.compactionFailedQuoted',
         COPY.compactionFailedQuoted,
         values
+      ),
+    compactionTooFewMessages: () =>
+      translate(
+        'components.native-chat.failureWords.compactionTooFewMessages',
+        COPY.compactionTooFewMessages
+      ),
+    compactionNotEnoughFreed: () =>
+      translate(
+        'components.native-chat.failureWords.compactionNotEnoughFreed',
+        COPY.compactionNotEnoughFreed
+      ),
+    compactionMediaTooLarge: () =>
+      translate(
+        'components.native-chat.failureWords.compactionMediaTooLarge',
+        COPY.compactionMediaTooLarge
       ),
     compactionUnconfirmed: () =>
       translate(

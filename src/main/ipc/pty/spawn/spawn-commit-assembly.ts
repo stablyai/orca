@@ -1,19 +1,23 @@
-import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { CodexResumeLaunch } from '../../../pty/host-env/codex-resume'
+import { readTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtySpawnSizeSeed } from './spawn-size-seed'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import type { AgentSessionClaimedSpawnResult } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { markNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type {
+  CodexPaneAccountRecord,
+  CodexPaneHomeRoute
+} from '../../../codex/configuration/homes/codex-pane-account-registry-types'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import type { PtySpawnTiming } from './pty-spawn-timing'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/types'
@@ -69,9 +73,12 @@ export type PtySpawnCommitState = {
   stablePaneOwner: StablePaneOwner | null
   provisionalPtySize: PtySpawnSizeSeed | undefined
   isDaemonHostSpawn: boolean
-  codexResumeHomeSelected: boolean
+  codexResumeLaunch?: CodexResumeLaunch
   codexResumeUnavailable?: boolean
   selectedCodexHomePath: string | null
+  codexLaunchAccount: CodexPaneAccountRecord | null
+  /** As handed to the provider, after every edit. */
+  spawnOptions: Pick<PtySpawnOptions, 'env' | 'envToDelete'>
   codexSelectionTarget: CodexAccountSelectionTarget
   codexHomeLaunchStartedAt: Date | undefined
   codexHomeLaunchStartedSequence: number | undefined
@@ -104,6 +111,7 @@ export type PtySpawnCommitInput = {
     rendererLaunchAuthority: ReturnType<typeof admitRendererAgentLaunchAuthority>
     /** The agent a fresh spawn's launch command starts; null for reattaches, adoptions and shells. */
     launchedAgent: TuiAgent | null
+    launchHasMoreSteps?: boolean
     /** Neither a reattach nor an adoption of a live pane's process. */
     freshSpawn: boolean
   }
@@ -126,12 +134,12 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   const { state } = input
   const { result } = state
   const runtime = state.deps.runtime
-  admitPtySpawnOwnership(runtime, result)
+  admitPtySpawnOwnership(runtime?.parts.registry, result)
   if (input.nativeWindowsConptySpawn) {
     markNativeWindowsConptyPty(result.id)
   }
   // Seed before the first disk await so live output appends to the restored history.
-  seedHeadlessTerminalFromSpawnResult(runtime, result)
+  seedHeadlessTerminalFromSpawnResult(runtime?.parts.screens, result)
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   const providerReattachLaunchIdentity = admitProviderReattachLaunchIdentity(result)
   if (input.adoptedAgentSession) {
@@ -142,7 +150,11 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     )
   }
   if (state.args.tabId && state.metadataLeafId) {
-    runtime?.continueSavedPaneLineCursors?.(result.id, state.args.tabId, state.metadataLeafId)
+    runtime?.parts.records.continueSavedPaneLineCursors(
+      result.id,
+      state.args.tabId,
+      state.metadataLeafId
+    )
   }
   reportRuntimeResumeOutcome({
     args: state.args,
@@ -158,13 +170,13 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   ) {
     // Saving the binding shows the pane, so a reader would issue it a handle that registration replaces.
     // A name already in use waits for the save: a discarded process must not end its Dispatch.
-    runtime.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
+    runtime.parts.records.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
   }
   if (input.paneBinding) {
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.
     if (result.incarnationId) {
-      runtime?.noteTerminalSpawnCommit?.(
+      runtime?.parts.records.noteTerminalSpawnCommit(
         { ...result, spawnRequestedAt: state.spawnRequestedAt },
         input.expectedSourceBinding
       )
@@ -196,6 +208,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
               ? { agentLaunchAuthority: registration.rendererLaunchAuthority }
               : {}),
             ...(registration.launchedAgent ? { launchedAgent: registration.launchedAgent } : {}),
+            ...(registration.launchHasMoreSteps ? { launchHasMoreSteps: true } : {}),
             ...(providerReattachLaunchIdentity ? { providerReattachLaunchIdentity } : {}),
             ...(registration.freshSpawn ? { freshSpawn: true as const } : {}),
             ...reattachLaunchBinding(result)
@@ -211,7 +224,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
         }
         terminalStartFailure = readTerminalStartFailure(error)
       })
-      runtime?.cancelPendingPtyRegistration?.(
+      runtime?.parts.registry.cancelPendingPtyRegistration(
         result.id,
         result.incarnationId,
         state.pendingRegistrationClaim
@@ -224,7 +237,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       }
     }
   } else if (state.pendingRegistrationPtyId) {
-    runtime?.cancelPendingPtyRegistration?.(
+    runtime?.parts.registry.cancelPendingPtyRegistration(
       state.pendingRegistrationPtyId,
       result.incarnationId,
       state.pendingRegistrationClaim
@@ -266,8 +279,8 @@ async function commitAdoptedAgentSession(
   if (rejectedRegistration) {
     return rejectedRegistration
   }
-  runtime?.noteTerminalSpawnCommit?.(result, input.expectedSourceBinding)
-  runtime?.registerPreAllocatedHandleForPty(result.id, surface.terminalHandle)
+  runtime?.parts.records.noteTerminalSpawnCommit(result, input.expectedSourceBinding)
+  runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, surface.terminalHandle)
   state.deps.options?.onCodexHomePtySpawned?.({
     id: result.id,
     codexHomePath: state.selectedCodexHomePath,
@@ -281,7 +294,7 @@ async function commitAdoptedAgentSession(
     result: adoptedResult,
     requested: { cols: state.args.cols, rows: state.args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
-    reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
+    screens: runtime?.parts.screens
   })
   if (!state.args.connectionId && state.codexSelectionTarget.runtime !== 'wsl') {
     runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(

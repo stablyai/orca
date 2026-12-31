@@ -1,4 +1,5 @@
 import { forgottenPathUpdate } from './forgotten-path-update'
+import type { ProjectRemovalCaller } from './project-removal-caller'
 import type { ProfileSaveDomains } from '../profile-save-domains'
 import type {
   Project,
@@ -11,21 +12,21 @@ import type {
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
-} from '../../../shared/project/project-types'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
+} from '#shared/project/project-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   createRepoRowExecutionHostLookup,
   type RepoRowExecutionHostLookup
-} from '../../../shared/execution-host/worktree-execution-host-resolution'
-import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
+} from '#shared/execution-host/worktree-execution-host-resolution'
+import { findProjectHostSetup } from '#shared/project/host-setup/project-host-setup-target'
 import { makeProjectHostSetupId } from './project-host-compatibility'
 import {
   applyProjectRecordUpdates,
@@ -48,7 +49,7 @@ export type ProjectHostMutationOperations = {
     setup: ProjectHostSetup,
     updates: ProjectHostSetupUpdateArgs['updates']
   ) => ProjectHostSetup
-  removeProjectForHost: (target: RepoHostTarget) => void
+  removeProjectForHost: (target: RepoHostTarget, caller?: ProjectRemovalCaller) => void
   scheduleSave: (
     domains: ProfileSaveDomains,
     options?: { preservesRoutingCatalog?: boolean }
@@ -138,10 +139,6 @@ export class ProjectHostPersistenceOperations {
 
   private hydrateRepo(repo: Repo): Repo {
     return this.operations.hydrateRepo(repo)
-  }
-
-  private removeProjectForHost(target: RepoHostTarget): void {
-    this.operations.removeProjectForHost(target)
   }
 
   private scheduleSave(domains: ProfileSaveDomains): void {
@@ -274,7 +271,10 @@ export class ProjectHostPersistenceOperations {
       : undefined
   }
 
-  deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
+  deleteProjectHostSetup(
+    args: ProjectHostSetupDeleteArgs,
+    caller?: ProjectRemovalCaller
+  ): ProjectHostSetupDeleteResult | null {
     const setup = findProjectHostSetup(this.state.projectHostSetups, args)
     if (!setup) {
       return null
@@ -285,7 +285,7 @@ export class ProjectHostPersistenceOperations {
     }
     const repo = this.findSetupRepo(setup)
     if (repo) {
-      this.removeProjectForHost(repo)
+      this.operations.removeProjectForHost(repo, caller)
       return { project, setup, repo: this.hydrateRepo(repo) }
     }
     this.state.projectHostSetups = this.state.projectHostSetups.filter((entry) => entry !== setup)

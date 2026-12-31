@@ -65,7 +65,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     getSettings: () => managed.AccountSwitchSettings
     onSettingsChanged?: RuntimeStore['onSettingsChanged']
     updateSettings?: (patch: managed.AccountSwitchStatePatch) => void
-    flushPendingOrThrowAsync?: (opts: {
+    flushPendingOrThrowAsync: (opts: {
       drainToStableGeneration: boolean
       trackedOnly: boolean
     }) => Promise<void>
@@ -120,9 +120,9 @@ export function createHostAutomaticSwitchAdapters(
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
     const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
+    const deferred = new WeakMap<Promise<void>, Promise<boolean>>()
     const { settings, usageRateLimits } = deps
     const targetHold = switchTargetHold(provider, settings, usageRateLimits, terminal.hostAccount)
-    const deferred = new WeakMap<Promise<void>, Promise<boolean>>()
     return {
       provider,
       targetHold,
@@ -240,7 +240,6 @@ export function createHostAutomaticSwitchAdapters(
       const store = deps.requireStore()
       if (
         !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
-        !store.flushPendingOrThrowAsync ||
         !store.updateSettings
       ) {
         return input.stop?.('could-not-check')
@@ -259,7 +258,7 @@ export function createHostAutomaticSwitchAdapters(
           store.updateSettings?.(patch)
         },
         flushState: () =>
-          store.flushPendingOrThrowAsync!({
+          store.flushPendingOrThrowAsync({
             drainToStableGeneration: false,
             trackedOnly: true
           }),
@@ -282,8 +281,9 @@ export function createHostAutomaticSwitchAdapters(
   // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
   const openCode = dataAdapter('opencode', 'OpenCode')
   const devin = dataAdapter('devin', 'Devin')
+  const muse = dataAdapter('muse', 'Muse')
   onProfileSignIn((provider, id, signedIn) => {
-    const adapter = provider === 'opencode' ? openCode : devin
+    const adapter = provider === 'opencode' ? openCode : provider === 'devin' ? devin : muse
     if (signedIn) {
       adapter.signedIn(id)
     } else {
@@ -298,6 +298,7 @@ export function createHostAutomaticSwitchAdapters(
     ].map((adapter) => [adapter.provider, adapter] as const),
     ['opencode', openCode],
     ['opencode2', openCode],
-    ['devin', devin]
+    ['devin', devin],
+    ['muse', muse]
   ])
 }

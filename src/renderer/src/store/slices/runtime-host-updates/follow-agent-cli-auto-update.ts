@@ -1,5 +1,5 @@
-import type { AgentCliAutoUpdateState } from '../../../../../shared/updater/agent-cli-update-mode'
-import type { AgentCliUpdateRunResult } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliAutoUpdateState } from '#shared/updater/agent-cli-update-mode'
+import type { AgentCliUpdateRunResult } from '#shared/agent-launch/installation/agent-cli-update'
 
 type AutoAgent = AgentCliAutoUpdateState['agent']
 
@@ -36,7 +36,7 @@ export function createAgentCliAutoUpdateFollower(
         agent,
         status === 'failed'
           ? { ok: false, output: state.detail, latestVersion: state.targetVersion }
-          : { ok: true }
+          : { ok: true, version: state.version }
       )
       detachIfIdle()
     }

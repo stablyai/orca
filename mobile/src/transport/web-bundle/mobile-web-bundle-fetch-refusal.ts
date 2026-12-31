@@ -13,7 +13,7 @@ export const MOBILE_WEB_BUNDLE_FETCH_REFUSALS = [
   'fetch-stopped'
 ] as const
 
-export type MobileWebBundleFetchRefusal = (typeof MOBILE_WEB_BUNDLE_FETCH_REFUSALS)[number]
+type MobileWebBundleFetchRefusal = (typeof MOBILE_WEB_BUNDLE_FETCH_REFUSALS)[number]
 
 export class MobileWebBundleFetchError extends Error {
   constructor(

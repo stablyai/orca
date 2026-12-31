@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { BrowserError } from '../../../browser/browser-error'
 import type { BrowserScreencastStartResult } from '../../../runtime/browser/screencast/browser-screencast-contracts'
 import { registerBrowserScreencastFrameCredit } from '../../../runtime/browser/screencast/browser-screencast-frame-credit'
@@ -17,7 +17,7 @@ import type {
   ElectronSidecarPage,
   ElectronSidecarTabRegistry
 } from './electron-sidecar-tab-registry'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const READY_TIMEOUT_MS = 30_000
 const MAX_PRE_READY_BUFFERED_EVENTS = 64
