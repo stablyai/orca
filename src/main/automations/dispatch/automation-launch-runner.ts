@@ -195,8 +195,6 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ...launchRunTarget,
       // Watched completions omit the precheck result.
       ...(precheckResult ? { precheckResult } : {}),
-      ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
-      ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
       error: null
     })
   } finally {
@@ -269,8 +267,14 @@ function openedAgent(target: AutomationLaunch | undefined): boolean {
   )
 }
 
+// Why: a failed prompt delivery must keep the skipped setup the user still needs to review.
 function launchRunTargetOf(launch: AutomationLaunch) {
-  return { ...launchPlaceOf(launch), chatSessionId: launch.chatSessionId ?? null }
+  return {
+    ...launchPlaceOf(launch),
+    chatSessionId: launch.chatSessionId ?? null,
+    ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
+    ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {})
+  }
 }
 
 function launchPlaceOf(launch: AutomationLaunch) {

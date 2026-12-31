@@ -28677,6 +28677,12 @@
     },
     "errors": {
       "runtimeHostsUnavailable": "Runtime hosts are unavailable."
+    },
+    "oldFolder": {
+      "title": "Resume in the original folder?",
+      "description": "This chat ran in {{folder}}. Its workspace may have moved to a Windows drive since. If it has, an agent started there changes files you don’t see in your workspace.",
+      "handOff": "To go on in your workspace, use “{{action}}”.",
+      "confirm": "Resume in the original folder"
     }
   },
   "common": {
