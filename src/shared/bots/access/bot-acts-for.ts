@@ -17,6 +17,9 @@ export type BotRequestPerson = {
   placeKind?: ConnectorAskerPlaceKind
   /** The Orca account their connector login is linked to, as the cloud stamped it. */
   viaAccount?: string
+  /** Theirs too, where they were added by hand under Who can ask: only for what they may change of a bot
+   *  on a team. Never beside `viaAccount`. */
+  sharedAccount?: string
   /** Orca doesn't know that they wrote it themself, such as a request another assistant passed on: no
    *  permission of theirs comes with it. */
   relayed?: true
