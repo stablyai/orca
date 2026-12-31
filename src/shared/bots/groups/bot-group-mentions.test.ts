@@ -35,6 +35,23 @@ it.each([
 })
 
 it.each([
+  [
+    '@[Alice](https://example.org\n"Profile") added a label',
+    { ids: ['bot-bob'], addressed: false }
+  ],
+  [
+    '@[Alice](https://example.org\r\n"Profile") added a label',
+    { ids: ['bot-bob'], addressed: false }
+  ],
+  ['@[Alice](https://example.org\n\n) added a label', 'invalid'],
+  ['@[Alice](https://example.org\r\n \r\n) added a label', 'invalid'],
+  ['@[Alice](<https://example.org>\n\n"Profile") added a label', 'invalid'],
+  ['@[Alice](https://example.org "Pro\n\nfile") added a label', 'invalid']
+])('ends a Markdown profile link at a blank line: %j', (text, audience) => {
+  expect(botGroupDraftAudience(text, group, bots)).toEqual(audience)
+})
+
+it.each([
   ['https://x.org/@Alice', false],
   ['https://x.org/search?q=ping+@Alice', false],
   [String.raw`@Bob check {"message":"Say \"@everyone hello\" now"}`, false],
