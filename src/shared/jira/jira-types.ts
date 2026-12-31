@@ -148,6 +148,11 @@ export type JiraIssueUpdate = {
   transitionComment?: string
 }
 
+/** Custom field edits are exposed through the capability-checked CLI, outside desktop IPC. */
+export type JiraAgentIssueUpdate = JiraIssueUpdate & {
+  customTextField?: { field: string; value: string }
+}
+
 export type JiraIssueFilter = 'assigned' | 'reported' | 'all' | 'done'
 export type JiraIssueListFilters = { statuses?: string[]; currentSprint?: boolean }
 

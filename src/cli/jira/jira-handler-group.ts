@@ -15,6 +15,7 @@ export const JIRA_HANDLER_GROUP: HandlerGroup = {
     'jira comment add',
     'jira status list',
     'jira status set',
+    'jira field set',
     'jira assignee list',
     'jira assignee set',
     'jira assignee clear',

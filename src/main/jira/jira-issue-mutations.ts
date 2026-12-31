@@ -1,8 +1,9 @@
 import { taskProviderFailure } from '../../shared/work-items/task-provider-failure'
+import { buildJiraCreateTextAdf } from '#shared/jira/jira-create-adf'
 import type {
   JiraCreateIssueArgs,
   JiraCreateIssueResult,
-  JiraIssueUpdate,
+  JiraAgentIssueUpdate,
   JiraMutationResult,
   JiraSite
 } from '../../shared/jira/jira-types'
@@ -10,7 +11,7 @@ import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest } from './authenticated-request'
 import { clearToken, getClients, isAuthError } from './client'
 import { issueUrl, toBodyText, toCustomFieldValue } from './jira-issue-mapping'
-import type { JiraRecord } from './jira-record-pages'
+import { asRecord, asString, asStringArray, type JiraRecord } from './jira-record-pages'
 
 /** Cloud uses accountId; Server/DC uses username, stored in mapUser's accountId slot. */
 export function userFieldRef(site: JiraSite, id: string | null): JiraRecord {
@@ -80,11 +81,53 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
   }
 }
 
+/** Resolve against this issue's edit screen. A field available on creation may not be editable. */
+function customTextFieldUpdate(
+  site: JiraSite,
+  editable: unknown,
+  { field, value }: NonNullable<JiraAgentIssueUpdate['customTextField']>
+): JiraRecord {
+  const customFieldId = /^customfield_\d+$/
+  const byId = customFieldId.test(field)
+  const name = field.toLowerCase()
+  const matches = Object.entries(asRecord(editable)).filter(([id, metadata]) =>
+    byId ? id === field : asString(asRecord(metadata).name).toLowerCase() === name
+  )
+  if (matches.length !== 1) {
+    throw new Error(
+      matches.length
+        ? 'More than one editable Jira field has that name. Use the customfield_ ID.'
+        : 'No matching field is editable on this Jira issue.'
+    )
+  }
+  const [id, raw] = matches[0]
+  const metadata = asRecord(raw)
+  if (!asStringArray(metadata.operations).includes('set')) {
+    throw new Error('Jira does not allow setting this field on this issue.')
+  }
+  // Other fields, such as URLs and pickers, can also advertise a string schema.
+  const custom = asRecord(metadata.schema).custom
+  const multiline = custom === 'com.atlassian.jira.plugin.system.customfieldtypes:textarea'
+  if (
+    !customFieldId.test(id) ||
+    (!multiline && custom !== 'com.atlassian.jira.plugin.system.customfieldtypes:textfield')
+  ) {
+    throw new Error('Choose a single-line or multiline Jira custom text field.')
+  }
+  if (!multiline && /[\r\n]/.test(value)) {
+    throw new Error('This Jira field only accepts a single line of text.')
+  }
+  return { [id]: multiline && site.authType !== 'server' ? buildJiraCreateTextAdf(value) : value }
+}
+
 export async function updateIssue(
   key: string,
-  updates: JiraIssueUpdate,
+  updates: JiraAgentIssueUpdate,
   siteId?: string | null
 ): Promise<JiraMutationResult> {
+  if (updates.customTextField && (!siteId?.trim() || siteId === 'all')) {
+    return { ok: false, error: 'Choose a single Jira site to update a custom text field.' }
+  }
   const entry = (await getClients(siteId))[0]
   if (!entry) {
     return taskProviderFailure('jira.notConnected', 'Not connected to Jira.')
@@ -105,6 +148,13 @@ export async function updateIssue(
       fields.priority = updates.priorityId ? { id: updates.priorityId } : null
     }
     const issueBase = `${apiBasePath(entry.site)}/issue/${encodeURIComponent(key)}`
+    if (updates.customTextField) {
+      const edit = await jiraRequest<{ fields?: unknown } | null>(entry, `${issueBase}/editmeta`)
+      Object.assign(
+        fields,
+        customTextFieldUpdate(entry.site, edit?.fields, updates.customTextField)
+      )
+    }
     const labelOperations: ({ add: string } | { remove: string })[] = [
       ...[...new Set(updates.labelOperations?.add ?? [])].map((add) => ({ add })),
       ...[...new Set(updates.labelOperations?.remove ?? [])].map((remove) => ({ remove }))

@@ -1,5 +1,8 @@
 import type { JiraSite } from '../../shared/jira/jira-types'
-import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../shared/jira/jira-agent-capability'
+import {
+  JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY,
+  JIRA_CUSTOM_TEXT_FIELD_RUNTIME_CAPABILITY
+} from '../../shared/jira/jira-agent-capability'
 import {
   getMatchingJiraSites,
   JIRA_ISSUE_KEY_PATTERN,
@@ -9,10 +12,12 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
+type JiraTargetOptions = { siteFlag?: string; requireCustomTextField?: boolean }
+
 export function resolveJiraTarget(
   context: HandlerContext,
   input: string,
-  options?: { siteFlag?: string }
+  options?: JiraTargetOptions
 ): Promise<{ site: JiraSite; siteId: string; key: string }>
 export function resolveJiraTarget(
   context: HandlerContext
@@ -20,7 +25,7 @@ export function resolveJiraTarget(
 export async function resolveJiraTarget(
   context: HandlerContext,
   input?: string,
-  options: { siteFlag?: string } = {}
+  options: JiraTargetOptions = {}
 ): Promise<{ site: JiraSite; siteId: string; key?: string }> {
   const parsed = input === undefined ? null : parseJiraIssueUrl(input)
   if (input !== undefined && !parsed && !JIRA_ISSUE_KEY_PATTERN.test(input.trim())) {
@@ -39,6 +44,15 @@ export async function resolveJiraTarget(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'Update Orca on the execution host to use verified Jira commands.'
+    )
+  }
+  if (
+    options.requireCustomTextField &&
+    !runtime.result.capabilities.includes(JIRA_CUSTOM_TEXT_FIELD_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update Orca on the execution host to set Jira custom text fields.'
     )
   }
   const { result: status } = await context.client.call('jira.status')

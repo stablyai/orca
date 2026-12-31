@@ -12,7 +12,7 @@ import type {
   JiraCreateIssueArgs,
   JiraIssueFilter,
   JiraIssueListFilters,
-  JiraIssueUpdate,
+  JiraAgentIssueUpdate,
   JiraSiteSelection
 } from '#shared/jira/jira-types'
 import type { JiraMediaFormat } from '#shared/jira/jira-attachment-image'
@@ -119,7 +119,7 @@ export class RuntimeJiraCommands {
 
   async jiraUpdateIssue(
     key: string,
-    updates: JiraIssueUpdate,
+    updates: JiraAgentIssueUpdate,
     siteId?: string
   ): ReturnType<typeof updateIssue> {
     return updateIssue(key, updates, siteId)
