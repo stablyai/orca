@@ -11,6 +11,7 @@ import {
 import { backendDocumentRole } from './backend-desktop-capabilities'
 
 export type BackendSupervisorOptions = {
+  readPluginShortcuts?: () => BackendBootstrap['pluginShortcuts']
   readTerminalViewAttributes?: () => BackendBootstrap['terminalViewAttributes']
   readWindowRestore?: () => BackendWindowRestore | undefined
   role?: BackendSupervisorRole

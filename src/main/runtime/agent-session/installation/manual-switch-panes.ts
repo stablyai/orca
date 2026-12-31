@@ -12,6 +12,9 @@ const isPane = (id: string) => id.startsWith(prefix)
 export async function discoverSessions(pick: Pick, batch: Batch, counted?: Map<string, string>) {
   const chats = counted && new Map([...counted].filter(([id]) => !isPane(id) && !isWaitingPane(id)))
   await discoverChats(pick, batch, chats)
+  if (batch.pressed) {
+    return
+  }
   batch.counts = (keys) => ({ terminalCount: [...keys.keys()].filter(isPane).length })
   if (pick.current()) {
     const panes = counted && [...counted.keys()].filter(isPane).map((id) => id.slice(prefix.length))
@@ -120,7 +123,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
         }
         return { key, live: false, run }
       }
-      const usable = await (room ??= quotaCheck(pick))
+      const usable = await (room ??= quotaCheck(pick, starting))
       const allowed = () => !!usable && usable(cut.source, cut.model, cut.group)
       return allowed() ? { key, live: false, run: () => cut.run(allowed, 'confirmed') } : undefined
     }

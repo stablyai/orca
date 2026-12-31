@@ -26,6 +26,7 @@ import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD,
   hostTestAttachParams,
+  hostTestMessage,
   hostTestOperationId
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -465,6 +466,34 @@ it('blames a failed login on the account it was tried on, not on one picked sinc
     accounts.settings.claudeManagedAccounts = [c]
     accounts.settings.activeClaudeManagedAccountIdsByRuntime = pick('c', true)
     expect(await line()).toMatchObject({ state: 'removed', accountId: 'c' })
+  } finally {
+    await dispose()
+  }
+})
+
+it('keeps a returned queued instruction ahead of a later typed instruction', async () => {
+  const { rig, dispose } = await chatOnRemovedAccount([])
+  try {
+    const first = hostTestOperationId()
+    rig.failNextStart(claudeProfileMissing())
+    await rig
+      .journal()
+      .queuedMessages.insert({
+        messageId: first,
+        body: hostTestMessage('first'),
+        deliveryMode: 'queue'
+      })
+    await eventually(async () =>
+      expect(await rig.drafts()).toEqual([{ messageId: first, state: 'returned' }])
+    )
+    rig.failNextStart(claudeProfileMissing())
+    const fence = rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+    const second = rig.send('second', undefined, { fence })
+    await second.result
+    await eventually(async () =>
+      expect(await rig.drafts()).toContainEqual({ messageId: second.id, state: 'returned' })
+    )
+    expect((await rig.drafts()).map((row) => row.messageId)).toEqual([first, second.id])
   } finally {
     await dispose()
   }

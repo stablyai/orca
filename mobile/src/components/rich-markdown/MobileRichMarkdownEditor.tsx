@@ -3,6 +3,7 @@ import { View, type HostInstance } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { MobileRichMarkdownToolbar } from './MobileRichMarkdownToolbar'
 import { TextInputModal } from '../sheets/TextInputModal'
@@ -195,6 +196,17 @@ function MobileRichMarkdownEditorWebInner({
   useEffect(() => {
     onEditingChange?.(editing)
   }, [editing, onEditingChange])
+
+  // The keyboard rises over the lower half of the note, which is often where the tap was.
+  const reduceMotion = useReduceMotion()
+  const roomTaken = editing ? formatRowBottom : 0
+  const roomTakenRef = useRef(0)
+  useLayoutEffect(() => {
+    if (roomTaken > roomTakenRef.current) {
+      send((api) => api.revealCaret(reduceMotion ? 'auto' : 'smooth'))
+    }
+    roomTakenRef.current = roomTaken
+  }, [reduceMotion, roomTaken, send])
 
   return (
     <View style={[styles.container, editing && { paddingBottom: formatRowBottom }]}>

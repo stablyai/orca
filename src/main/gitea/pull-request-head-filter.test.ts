@@ -81,6 +81,8 @@ const lookup = async (branch: string) =>
     ?.number ?? null
 
 beforeEach(() => {
+  // With a token set, the read does not start this machine's login shell, which would outlive the file.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', repo.apiBaseUrl)
   getReviewBranchSource.mockResolvedValue({
     urls: ['https://gitea.example/team/repo.git', 'https://gitea.example/me/repo.git']
