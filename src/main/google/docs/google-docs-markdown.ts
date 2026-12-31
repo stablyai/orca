@@ -134,7 +134,8 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       const shown = inline(line.slice(from, from + linkText.length), start, spans, LABEL_INLINE)
       text += shown
       if (link.url === undefined) {
-        text += link.mail && !shown.includes(link.mail) ? ` (${link.mail})` : ''
+        const { mail } = link
+        text += mail && shown.trim().toLowerCase() !== mail.toLowerCase() ? ` (${mail})` : ''
         continue
       }
       const url = link.url.replace(

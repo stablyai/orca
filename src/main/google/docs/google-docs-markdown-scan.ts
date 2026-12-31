@@ -12,7 +12,7 @@ export const IMAGE_DESTINATION = String.raw`\(\s*(?:\\\S|[^\s()\\]|\([^\s()]*\))
 // Surely a file or heading. `orca.dev`, `localhost:3000` and `//cdn.io/a` may be web addresses.
 const LOCAL_START =
   /\s*<?(?:#|\.{0,2}\/(?!\/)|~\/|[a-z]:[\\/]|file:|(?!localhost\/)\.?[\p{L}\p{N}_-]+\/[^\s<>()]*\.[a-z])/iuy
-const MAIL_START = /\s*<?mailto:([^\s<>()\\?&@]+@[^\s<>()\\?&@]+)(?=[\s>)])/iy
+const MAIL_START = /\s*(?:<(?=[^\s>]*>))?mailto:([^\s<>()\\?&@]+@[^\s<>()\\?&@]+)(?=[\s>)])/iy
 const PLAIN_DESTINATION = new RegExp(
   String.raw`\s*(?:<[^<>\n]+>|(?:\\\S|[^\s()\\]|\([^\s()]*\))+)(?:${LINK_TITLE.source}|${LINK_CLOSE.source})`,
   'y'
