@@ -354,6 +354,42 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
   })
 
+  it('keeps the starts when a lost idle reply is not proven retired', async () => {
+    const ownership = trackManagedProviderRelayOwnership()
+    cleanups.unshift(async () => ownership())
+    const retiring = await daemon()
+    const first = await retiring.start()
+    replaceDaemonProvider(first.adapter)
+    await expect(
+      spawnSettlingUnanswered(providerRelayChannel(first.client), 'unproven-lost', async () => {
+        throw new DaemonRequestTimeoutError('spawn reply lost')
+      })
+    ).rejects.toThrow()
+    const realRequest = first.client.request.bind(first.client)
+    vi.spyOn(first.client, 'request').mockImplementation(async (type, payload, timeout, signal) => {
+      if (type === 'shutdownIfIdle') {
+        await realRequest(type, payload, timeout, signal)
+        throw new DaemonConnectionLostError('shutdownIfIdle reply lost')
+      }
+      return realRequest(type, payload, timeout, signal)
+    })
+    const stopped = first.idled.then(() => first.stop())
+    // The daemon went away, but the exit is not proven as a retirement: the wait answers without `retired`.
+    vi.mocked(checkUnansweredIdleRetirement).mockImplementationOnce(async () => {
+      await stopped
+      return { cleaned: false, killedCount: 0 }
+    })
+    await expect(
+      cleanupDaemonForProtocol(retiring.dir, PROTOCOL_VERSION, undefined, {
+        idleOnly: true,
+        existingClient: first.client
+      })
+    ).resolves.toMatchObject({ cleaned: false })
+    replaceDaemonProvider((await retiring.start()).adapter)
+    // The unproven instance's start still covers the census, so it stays unverifiable.
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+  })
+
   it('refuses atomic retirement for a relay admitted after the stop census', async () => {
     const current = await (await daemon()).start()
     replaceDaemonProvider(current.adapter)
