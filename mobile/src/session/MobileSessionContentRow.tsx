@@ -179,7 +179,11 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
                 />
               </TerminalRailScheme>
               {opening ? (
-                <PendingTabPage tab={opening} terminals={controller.terminalState.terminals} />
+                <PendingTabPage
+                  tab={opening}
+                  terminals={controller.terminalState.terminals}
+                  ground={terminalGround}
+                />
               ) : null}
             </SessionPageStage>
           </MobileDictationLiveContext.Provider>
@@ -205,10 +209,13 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
 // Keeps typing and touches from the tab under it, which is no longer the one in front.
 function PendingTabPage({
   tab,
-  terminals
+  terminals,
+  ground: around
 }: {
   tab: PendingNewTab
   terminals: MobileSessionContentRowController['terminalState']['terminals']
+  /** What the bar and strip around it still show, until its tab opens. */
+  ground: string | null
 }) {
   const styles = useThemedStyles(stylesSheet)
   // Until a terminal here has told the computer's colours, the page's own ground.
@@ -220,7 +227,8 @@ function PendingTabPage({
         styles.pendingTabPage,
         tab.type === 'terminal' &&
           !tab.agentId &&
-          ground !== undefined && { backgroundColor: ground }
+          ground !== undefined && { backgroundColor: ground },
+        around !== null && { backgroundColor: around }
       ]}
       accessibilityState={{ busy: true }}
     />
