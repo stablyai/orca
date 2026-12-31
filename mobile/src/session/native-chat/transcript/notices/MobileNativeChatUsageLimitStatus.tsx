@@ -7,6 +7,7 @@ import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
@@ -75,6 +76,25 @@ function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: num
     movedFree:
       shownPassed && !movedOutOfQuota && shownAt !== undefined && shownAt < (resetsAt ?? Infinity)
   }
+}
+
+/** The card's muted line. A picked account's card names only a try the host has planned. */
+function usageLimitCardMeta(
+  card: {
+    picked: boolean
+    movedFree: boolean
+    autoClock: string | null
+    status: Parameters<typeof nativeChatUsageLimitMeta>[0]
+  },
+  t: Translate,
+  locale: string
+): string | null {
+  if (card.picked) {
+    return card.autoClock
+      ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: card.autoClock })
+      : null
+  }
+  return card.movedFree ? null : nativeChatUsageLimitMeta(card.status, t, locale)
 }
 
 /**
@@ -160,19 +180,16 @@ export function MobileNativeChatUsageLimitCard({
   const ink = mobileNativeChatToneInk(colors, shownPassed ? 'neutral' : 'amber')
   const clockAt = autoOn ? (switchAt ?? shownAt) : shownAt
   const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
-  const pickedMeta =
-    autoOn && clock
-      ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: clock })
-      : null
-  const meta = picked
-    ? pickedMeta
-    : movedFree
-      ? null
-      : nativeChatUsageLimitMeta(
-          { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
-          t,
-          locale
-        )
+  const meta = usageLimitCardMeta(
+    {
+      picked: picked !== null,
+      movedFree,
+      autoClock: autoOn ? clock : null,
+      status: { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount }
+    },
+    t,
+    locale
+  )
   const continuesItself = autoOn && continueNow === null
   const mark = (size: number) => <Gauge size={size} color={ink} strokeWidth={2} />
   const settable = auto !== null && setAuto !== null && auto.autoContinuePending === null
