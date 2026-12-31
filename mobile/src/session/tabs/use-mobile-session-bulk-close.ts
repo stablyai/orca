@@ -6,6 +6,7 @@ import {
 } from './mobile-bulk-close-sheet-actions'
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { mobileNativeChatHoldsUnsent } from '../native-chat/composer/drafts/mobile-native-chat-unsent'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import { countMobileSessionDesktopTabs, mobileSessionTabStatus } from './mobile-session-tab-rows'
 import { mobileSessionTabKeepsRunning, mobileSessionTabStopKind } from './mobile-session-tab-stop'
@@ -47,7 +48,11 @@ export function useMobileSessionBulkClose(
     null
   )
   // Kept once answered, so the confirm's words hold still while it slides away.
-  const [{ count: bulkCloseCount, stopping }, setBulkClosing] = useState({ count: 0, stopping: 0 })
+  const [{ count: bulkCloseCount, stopping, unsent }, setBulkClosing] = useState({
+    count: 0,
+    stopping: 0,
+    unsent: false
+  })
   const resolveBulkCloseConfirm = (confirmed: boolean) => {
     answerBulkClose?.(confirmed)
     setAnswerBulkClose(null)
@@ -62,7 +67,7 @@ export function useMobileSessionBulkClose(
         : t('session.bulkTabClose.titleOthers_other', 'Close {{count}} other tabs?', {
             count: bulkCloseCount
           }),
-    message:
+    message: [
       stopping > 0
         ? t(
             'session.bulkTabClose.stops',
@@ -72,7 +77,9 @@ export function useMobileSessionBulkClose(
               defaultValue_one: "{{count}} agent hasn't finished. Closing stops it."
             }
           )
-        : undefined,
+        : '',
+      unsent ? t('session.tabsSheet.unsentToo', "Anything you haven't sent is deleted.") : ''
+    ].filter(Boolean),
     confirmLabel:
       bulkCloseCount === 1
         ? t('session.bulkTabClose.confirm_one', 'Close {{count}} tab', { count: bulkCloseCount })
@@ -103,7 +110,8 @@ export function useMobileSessionBulkClose(
               mobileSessionTabStopKind(agentDotState(status, now)) !== null &&
               !mobileSessionTabKeepsRunning(client, tab)
             )
-          }).length
+          }).length,
+          unsent: closing.some((tab) => mobileNativeChatHoldsUnsent(scope.route, tab.id))
         })
         setAnswerBulkClose(() => resolve)
       })
