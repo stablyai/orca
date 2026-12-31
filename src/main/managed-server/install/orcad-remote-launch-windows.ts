@@ -27,7 +27,7 @@ import {
 import { orcadManagedLaunchEnv, type OrcadLaunchSpec } from './orcad-remote-launch'
 import { ORCAD_WINDOWS_LAUNCH_REFUSED_CODE } from '../../orcad/diagnostics/orcad-host-unavailable'
 
-export class OrcadWindowsLaunchRefusedError extends Error {
+class OrcadWindowsLaunchRefusedError extends Error {
   readonly code = ORCAD_WINDOWS_LAUNCH_REFUSED_CODE
   constructor(reason: string) {
     super(

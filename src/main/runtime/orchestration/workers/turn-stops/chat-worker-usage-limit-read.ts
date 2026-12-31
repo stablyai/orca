@@ -4,6 +4,7 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 export type ChatWorkerUsageLimit = {
   /** Orca still continues the chat by itself. */
   continues: boolean
+  switchHeld?: true
   resetsAt?: number
   /** When it continues; absent while it waits for its account to show room. */
   continuesAt?: number
@@ -27,7 +28,7 @@ export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
 async function awaitChatWorkerLimitSwitch(
   sessionId: string,
   turnItemId: string
-): Promise<'moved' | 'stays' | null> {
+): Promise<'moved' | 'stays' | 'held' | null> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return null
@@ -48,6 +49,9 @@ export async function readChatWorkerUsageLimitAfterSwitch(
   console.info('[orchestration] worker usage-limit switch', { sessionId, verdict })
   if (verdict === 'moved') {
     return 'moved'
+  }
+  if (verdict === 'held') {
+    return { continues: true, switchHeld: true }
   }
   return readChatWorkerUsageLimit(sessionId, turnItemId)
 }

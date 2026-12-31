@@ -165,7 +165,9 @@ export async function createClaudeTranscriptItemReader(
   }
   const loadRow = (row: Record<string, unknown>, providerSessionId: string) =>
     loadRows([row], providerSessionId)
-  return { saved, localPrompt, scopeOf, promptScope, dependencies, load, loadRow, loadRows }
+  /** Reads a loaded item without making the commit depend on it. */
+  const peek = (key: string) => journal.item(key)
+  return { saved, peek, localPrompt, scopeOf, promptScope, dependencies, load, loadRow, loadRows }
 }
 
 export type ClaudeTranscriptItemReader = Awaited<

@@ -223,6 +223,7 @@ export function LauncherModelPicker(props: {
         visible={visible && searching}
         placeholder={searchLabel}
         onClose={() => setSearching(false)}
+        onSearch={models.onSearch}
       >
         {searchAll}
       </LauncherSearchSheet>

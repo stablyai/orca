@@ -19,6 +19,8 @@ import {
   mockLocalShellSpawn
 } from './daemon-pty-adapter-harness.test-fixture'
 
+const createLauncher = launcher.createOutOfProcessLauncher
+
 export async function serveDaemon(
   servers: DaemonServer[],
   protocolVersion: number,
@@ -61,7 +63,6 @@ export async function checkPreservedReconnect(state: 'unavailable' | 'degraded' 
   const resume = sessionId ? Promise.withResolvers<void>() : undefined
   using _spawn = mockLocalShellSpawn(shell, size, resume?.promise)
   let silent = true
-  const createLauncher = launcher.createOutOfProcessLauncher
   using _launch = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockImplementation((...args) => {
     const launch = createLauncher(...args)
     return (options) => {

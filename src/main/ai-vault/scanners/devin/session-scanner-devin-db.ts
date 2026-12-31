@@ -48,7 +48,7 @@ export function withDevinSessionsDbScan<T>(fn: () => Promise<T>): Promise<T> {
   return scanDbFailures.run(new Set(), fn)
 }
 
-export function devinSessionsDbPath(transcriptFilePath: string): string {
+function devinSessionsDbPath(transcriptFilePath: string): string {
   return join(dirname(dirname(transcriptFilePath)), 'sessions.db')
 }
 

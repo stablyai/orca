@@ -55,7 +55,7 @@ function validateReviews(rows: unknown[], branch: string): GitLabBranchReview[] 
   return rows
 }
 
-export function isActiveGitLabReview(review: GitLabBranchReview): boolean {
+function isActiveGitLabReview(review: GitLabBranchReview): boolean {
   return review.state === 'opened' || review.state === 'locked'
 }
 

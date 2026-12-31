@@ -5,15 +5,29 @@ import { AgentOwnTabs } from './agent-own-tabs'
 import { runInAgentTab } from './agent-tab-call'
 
 /** Open tabs by workspace, and the one in each that a command without a page reaches. */
-function browser(open: Record<string, string>, userTabs: Record<string, string>) {
+function browser(
+  open: Record<string, string>,
+  userTabs: Record<string, string>,
+  openers: Record<string, string> = {}
+) {
   const tabs = new AgentOwnTabs()
   const state = { open, userTabs, failWith: noError, slowLookup: noWait }
   const show = async ({ page }: { page: string }) => {
     if (!state.open[page]) {
       throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
     }
-    return { browserPageId: page, worktreeId: state.open[page] }
+    return { browserPageId: page, worktreeId: state.open[page], openerBrowserPageId: openers[page] }
   }
+  // Another agent's tab is the workspace's active one.
+  const list = (worktree: string) => ({
+    tabs: Object.keys(state.open)
+      .filter((page) => state.open[page] === worktree)
+      .map((page) => ({
+        browserPageId: page,
+        active: page === 'own',
+        ...(page === state.userTabs[worktree] ? { userCurrent: true } : {})
+      }))
+  })
   const send = (agent: string, method: string, params: Record<string, unknown>) =>
     runInAgentTab(tabs, {
       method,
@@ -21,6 +35,9 @@ function browser(open: Record<string, string>, userTabs: Record<string, string>)
       params,
       invoke: async (sent) => {
         const target = isPlainRecord(sent) ? sent : {}
+        if (method === 'browser.tabList') {
+          return list(String(target.worktree))
+        }
         const userTab = state.userTabs[String(target.worktree)]
         const page = method === 'browser.tabCreate' ? target.url : (target.page ?? userTab)
         const { browserPageId } = await show({ page: String(page) })
@@ -35,14 +52,7 @@ function browser(open: Record<string, string>, userTabs: Record<string, string>)
         }
         return show(target)
       },
-      // Another agent's tab is the workspace's active one.
-      listTabs: async ({ worktree }) => ({
-        tabs: Object.keys(state.open).map((page) => ({
-          browserPageId: page,
-          active: page === 'own',
-          ...(page === state.userTabs[worktree] ? { userCurrent: true } : {})
-        }))
-      }),
+      listTabs: async ({ worktree }) => list(worktree),
       workspaceIdOf: async (selector) => selector
     })
   return { state, send }
@@ -89,6 +99,31 @@ describe('an agent stays off tabs the user opens', () => {
     release()
     await earlier
     expect(await send('a', 'browser.type', { worktree: 'w' })).toEqual(on('later'))
+  })
+
+  it('lists the opener of a closed popup without moving the agent in another workspace', async () => {
+    const { state, send } = browser(
+      { own: 'w', user: 'w', checkout: 'w', popup: 'w', elsewhere: 'w2' },
+      { w: 'user' },
+      { popup: 'checkout' }
+    )
+    const list = () => send('a', 'browser.tabList', { worktree: 'w' })
+    await send('a', 'browser.eval', { page: 'elsewhere' })
+    await send('a', 'browser.eval', { page: 'popup' })
+    expect(await list()).toEqual({
+      tabs: expect.arrayContaining([{ browserPageId: 'popup', active: true }])
+    })
+    delete state.open.popup
+    const closed = {
+      tabs: [
+        { browserPageId: 'own', active: false },
+        { browserPageId: 'user', active: false, userCurrent: true },
+        { browserPageId: 'checkout', active: true }
+      ]
+    }
+    expect(await list()).toEqual(closed)
+    expect(await list()).toEqual(closed)
+    expect(await send('a', 'browser.type', {})).toEqual(on('elsewhere'))
   })
 
   it('refuses commands after its tab closes until it picks another', async () => {

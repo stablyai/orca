@@ -169,7 +169,7 @@ export function MobileRelayMintFailureNotice({
               variant="outline"
               onClick={onRetry}
               disabled={busy}
-              className="w-28"
+              className="min-w-28"
             >
               {visibleBusy ? <Loader2 className="animate-spin" /> : null}
               {visibleBusy

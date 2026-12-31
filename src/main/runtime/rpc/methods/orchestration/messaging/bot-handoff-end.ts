@@ -55,9 +55,16 @@ export async function atLatestTurnEnd(
   )
 }
 
-export type WorkerRecovery = { otherReports: string[]; current: () => boolean }
+export type HandoffRecovery = {
+  otherReports: string[]
+  current: () => boolean
+  /** Previously answered handoffs whose end was superseded. */
+  answered?: string[]
+  /** Left open over a day ago: settled without asking their senders to redo the work. */
+  old?: string[]
+}
 
-/** End answered handoffs, settle the turn's own requests, then check workers displaced by a later turn. */
+/** End answered handoffs, settle the turn's own requests, then recover displaced handoffs. */
 export async function finishBotHandoffs(
   db: OrchestrationDb,
   botId: string,
@@ -79,7 +86,7 @@ export async function finishBotHandoffs(
     turnMailIds: ReadonlySet<string>
     inheritsRuns: boolean
   },
-  settle: (ids: readonly string[], recovery?: WorkerRecovery) => Promise<'stale' | void>
+  settle: (ids: readonly string[], recovery?: HandoffRecovery) => Promise<'stale' | void>
 ): Promise<void> {
   // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
   const closing = requestIds.filter((id) => {
@@ -89,22 +96,36 @@ export async function finishBotHandoffs(
     const end = db.botRequestOutcomes.getBotRequestOutcomeEnd(id)
     return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
   })
-  if (closing.length === 0 && workerReports.length === 0) {
-    await settle(requestIds)
-    return
-  }
   const own = [...turnMailIds, ...requestIds]
   const ignore = JSON.stringify(own)
   const handles = chatHandles(sessionId)
   // A reserved card may wake this chat again. Reject a worker snapshot across local or external writes.
-  const version = (exclude: string | null = ignore) =>
+  const state = (exclude: string | null) =>
     db.db
       .prepare(
-        `SELECT total_changes() || ':' || data_version AS stamp FROM pragma_data_version
+        `SELECT total_changes() || ':' || data_version AS stamp,
+           EXISTS (SELECT 1 FROM remote_run_links INDEXED BY idx_remote_run_links_open
+             WHERE state = 'open') AS linked
+         FROM pragma_data_version
          WHERE ?2 IS NULL OR NOT EXISTS (SELECT 1 FROM structured_mail_sends WHERE session_id = ?1
            AND message_id NOT IN (SELECT value FROM json_each(?2)))`
       )
-      .get(sessionId, exclude)?.stamp
+      .get(sessionId, exclude)
+  const version = (exclude: string | null = ignore) => state(exclude)?.stamp
+  // A held request settles on a later clean turn once the chat is idle, such as the one the server's
+  // report, failure or unlinking wakes. A failed check alone must not hold it: nothing would wake the chat.
+  if (requestIds.length > 0 && state(null)?.linked === 1) {
+    const remote = await orchestrationReader()
+      .read(db, 'remoteWorkPending', { handles })
+      .catch((error: unknown) => {
+        console.warn('[bots] could not check paired-server work', turnId, error)
+        return false
+      })
+    // A turn that started during the check may continue this request.
+    if (remote || !(await atLatestTurnEnd(reads, turnId, 'close'))) {
+      return
+    }
+  }
   if (
     closing.length > 0 &&
     (await atLatestTurnEnd(reads, turnId, 'close')) &&
@@ -120,30 +141,31 @@ export async function finishBotHandoffs(
           parentId: id
         })
       ) {
-        db.botRequestOutcomes.recordBotHandoffEnded(id)
+        db.botRequestOutcomes.recordBotHandoffsEnded([id])
       }
     }
   }
-  // Never delay this turn's own requests on the reader or on a second journal read.
+  // Without open paired-server links, this turn's own unanswered requests settle with no further journal read.
   await settle(requestIds)
-  if (workerReports.length === 0) {
-    return
-  }
   try {
     // A cold reader often spans unrelated writes. Allow up to three quick rechecks on the warm thread.
     for (let attempt = 0; attempt < 4; attempt++) {
       // Only the reader knows which reserved messages belong to unrelated work.
       const before = version(null)
+      const idle = !hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
       const result = await orchestrationReader().read(db, 'workerHandoffs', {
         botId,
         handles,
-        reports: workerReports
+        reports: workerReports,
+        idle,
+        own
       })
       if (!result) {
         return
       }
-      const ids = result.ids.filter((id) => !requestIds.includes(id))
-      if (ids.length === 0) {
+      const ids = result.ids.filter((id) => !own.includes(id))
+      const answered = result.answered?.filter((id) => !own.includes(id))
+      if (ids.length === 0 && !answered?.length) {
         return
       }
       const exclude = JSON.stringify([...own, ...result.otherReports])
@@ -155,13 +177,18 @@ export async function finishBotHandoffs(
       const current = () => version(exclude) === before
       if (
         after === before &&
-        (await settle(ids, { otherReports: result.otherReports, current })) !== 'stale'
+        (await settle(ids, {
+          answered,
+          old: result.old,
+          otherReports: result.otherReports,
+          current
+        })) !== 'stale'
       ) {
         return
       }
     }
-    console.warn('[bots] handoff changed while checking worker reports', turnId)
+    console.warn('[bots] handoff changed during recovery', turnId)
   } catch (error) {
-    console.warn('[bots] could not check reported handoffs', turnId, error)
+    console.warn('[bots] could not recover handoffs', turnId, error)
   }
 }

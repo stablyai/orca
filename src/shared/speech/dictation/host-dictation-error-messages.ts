@@ -1,3 +1,4 @@
+export const STT_WORKER_EXITED_ERROR = 'The speech engine stopped unexpectedly. Try again.'
 export const DICTATION_SESSION_LOST_MESSAGE =
   'Dictation lost its connection to the computer. Try again.'
 export const CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR = 'dictation_cloud_blocked_by_team'

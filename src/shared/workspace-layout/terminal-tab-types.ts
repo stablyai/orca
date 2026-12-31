@@ -75,6 +75,8 @@ export type TerminalTab = {
   startupCwd?: string
   /** Show the launched agent’s icon before its first hook; live status later wins. Plain terminals/manually started agents omit this. */
   launchAgent?: TuiAgent
+  /** Current mirrored handles only. A split can run different custom CLIs on each side. */
+  customCliAgentIdByPty?: Record<string, string>
   /** Session-only agent.launch pane reservation, cleared on attachment/return to an ordinary terminal.
    * Retain main’s outcome until it quits or a different operationId reuses the pane; same-launch retries do not change it. Never persist. */
   agentLaunchPane?: { leafId: string; operationId?: string; outcome?: AgentLaunchPaneOutcome }

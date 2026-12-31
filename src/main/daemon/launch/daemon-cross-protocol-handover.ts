@@ -16,6 +16,7 @@ import {
   reportHandoverSucceeded,
   requestHandoverImport,
   retireLegacyHandoverSource,
+  trackExportDeclined,
   trackHandover
 } from './daemon-live-handover-rebind'
 
@@ -70,9 +71,7 @@ export async function tryCrossProtocolDaemonHandover(
       timeouts.rpcTimeoutMs
     )
     if (!exported?.ok) {
-      if (exported?.reason === 'session_export_incomplete') {
-        trackHandover('fallback_node', 'export_incomplete')
-      }
+      trackExportDeclined(exported?.reason)
       return decline(describeHandoverDeclineReason(exported?.reason))
     }
     exportedBundlePath = exported.bundlePath

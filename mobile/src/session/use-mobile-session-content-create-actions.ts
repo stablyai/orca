@@ -15,7 +15,7 @@ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-mes
 import { reconnectedAfterLostReply } from '../transport/rpc/lost-reply'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import { dropPendingTab } from './tabs/pending-new-tab'
+import { dropPendingTab, lostTabDeadline } from './tabs/pending-new-tab'
 import { useCreateMarkdownNote } from './use-create-markdown-note'
 import { failToast } from '../components/feedback/fail-toast'
 
@@ -134,7 +134,7 @@ export function useMobileSessionContentCreateActions(
     markPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
     // The renderer can publish a link tab long before its guest registers. A blank tab needs address focus.
     const isLink = !isBlankBrowserUrl(url)
-    const blankSwitchSeq = isLink ? null : tabSwitchSeqRef.current
+    const blankSwitchSeq = isLink ? null : ++tabSwitchSeqRef.current
     route.provisionalFocusId = isLink ? provisionalPageId : null
     pendingBrowserFocusPageIdRef.current = route.provisionalFocusId
     linkTabRef.current.pageId = tappedLink ? route.provisionalFocusId : null
@@ -249,12 +249,16 @@ export function useMobileSessionContentCreateActions(
             markNewBrowserTabForAddressFocus(provisionalPageId)
           }
           void fetchPendingBrowserSessionTabs()
-          scheduleDelayedAction(() => {
-            if (pendingBrowserFocusPageIdRef.current === provisionalPageId) {
-              pendingBrowserFocusPageIdRef.current = null
-              reportFailure(err)
-            }
-          }, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
+          scheduleDelayedAction(
+            () => {
+              if (pendingBrowserFocusPageIdRef.current === provisionalPageId) {
+                pendingBrowserFocusPageIdRef.current = null
+                dropPending()
+                reportFailure(err)
+              }
+            },
+            lostTabDeadline(sentAt) - Date.now()
+          )
         }
         return true
       }

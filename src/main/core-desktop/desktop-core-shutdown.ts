@@ -28,6 +28,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '#shared/plugins/workers/plugin-host-protocol'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
+import { checkpointDailyUsage } from '../telemetry/daily-usage-rollup'
 
 // Allow pack-refs time to terminate and unlink its lock.
 const REF_MAINTENANCE_QUIT_DEADLINE_MS = 2_000
@@ -65,6 +66,8 @@ function stopPluginsAndSessions(
   // Final stats flush closes working sessions synchronously; quit supplies no terminating hook to preserve their duration.
   core.starNag?.stop()
   core.automations?.stop()
+  core.stopDailyUsageTelemetry?.()
+  core.stopDailyUsageTelemetry = null
   core.stopTeamPolicyRefresh?.()
   core.stopTeamPolicyRefresh = null
   core.stopTeamPluginPolicy?.()
@@ -195,6 +198,7 @@ export function beginDesktopCoreShutdown(
       if (!finalStore) {
         return
       }
+      checkpointDailyUsage(finalStore, { force: true })
       try {
         await finalStore.flushFinalOrThrowAsync()
         await finalStore.freezeWritesAsync()

@@ -17,6 +17,7 @@ import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/br
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { forgetLastPush, repeatsLastPush } from './repeated-push'
 import { stringifyRouteHref, type RouterHref } from './route-href'
+import { RouteLeftContext } from './route-shown'
 import { useBackClaim } from './use-back-claim.web'
 import { leaveHostRoute } from '../host-route-exit'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
@@ -168,6 +169,7 @@ export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
   const peer = useContext(WorkspacePeerContext)
   const router = useRouter()
+  const hasLeft = useContext(RouteLeftContext)
   const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
@@ -204,7 +206,8 @@ export function useRouteHandoff(): RouteHandoff {
     return {
       ...router,
       push: (href, options) => {
-        if (repeatsLastPush(stringifyRouteHref(href))) {
+        // An answer that comes as its screen slides away must not open over the one it was left for.
+        if (hasLeft() || repeatsLastPush(stringifyRouteHref(href))) {
           return
         }
         const outcome = handOff(href)
@@ -248,7 +251,7 @@ export function useRouteHandoff(): RouteHandoff {
         }
       }
     }
-  }, [client, router, peer])
+  }, [client, hasLeft, router, peer])
 }
 
 // The session to return to is an entry on the native stack, so the shell is asked even for a target this document serves.

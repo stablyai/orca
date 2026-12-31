@@ -50,6 +50,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
+import { useNavRail } from '../layout/nav-rail'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 
@@ -84,9 +85,8 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   press: (action: () => void) => () => void
 }) {
   const t = useMobileTranslation()
-  const { activeSessionTab, activeHandleRef } = controller.selection
-  const { activeSessionTabId, activeSessionTabIdRef, activeHandle, sessionTabsRef } =
-    controller.tabState
+  const { activeSessionTab } = controller.selection
+  const { activeSessionTabId, activeHandle } = controller.tabState
   const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
   const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
   if (
@@ -108,28 +108,8 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   }
   const switchView = () => {
     controller.terminalWebview.stopTerminalScroll()
-    controller.terminalSend.openAfterKeyboardDismiss(() => {
-      if (
-        activeSessionTabIdRef.current !== activeSessionTabId ||
-        activeHandleRef.current !== activeHandle
-      ) {
-        return
-      }
-      // The same pane can retire or switch conversations while the keyboard closes.
-      if (!showNativeChat) {
-        const tab = sessionTabsRef.current.find((candidate) => candidate.id === activeSessionTabId)
-        const current = tab?.type === 'terminal' ? mobileAgentViewSwitch({ ...view, tab }) : null
-        if (
-          !current ||
-          current.chat.agent !== action.chat.agent ||
-          current.chat.sessionId !== action.chat.sessionId ||
-          current.chat.transcriptPath !== action.chat.transcriptPath
-        ) {
-          return
-        }
-      }
-      setTabView(activeSessionTabId, showNativeChat ? 'terminal' : 'chat')
-    })
+    controller.terminalSend.dismissSoftwareKeyboard()
+    setTabView(activeSessionTabId, showNativeChat ? 'terminal' : 'chat')
   }
   return (
     <NavBarButton
@@ -193,8 +173,7 @@ export function MobileSessionHeader({
   const { handlePanelTap } = controller.panelRoutes
   const { terminalResume } = controller.subscriptions
   const { activeSessionTab } = controller.selection
-  const { activeSessionTabId, activeSessionTabIdRef } = controller.tabState
-  const { openAfterKeyboardDismiss } = controller.terminalSend
+  const { activeSessionTabId } = controller.tabState
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
   const catchingUp = useSyncExternalStore(terminalResume.subscribe, terminalResume.anyCatchingUp)
   // While offline the header already says so; a resume queued for the reconnect isn't a refresh.
@@ -207,16 +186,13 @@ export function MobileSessionHeader({
   const botItems = itemsOnPhone && routeBot ? routeBot : null
   const openMenu = () => {
     controller.terminalWebview.stopTerminalScroll()
-    const expectedTabId = activeSessionTab?.id ?? null
+    controller.terminalSend.dismissSoftwareKeyboard()
     const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
-    openAfterKeyboardDismiss(() => {
-      if (expectedTabId !== null && activeSessionTabIdRef.current !== expectedTabId) {
-        return
-      }
-      setHeaderMoreActionsTarget({ scopeKey, tabId: expectedTabId })
-    })
+    setHeaderMoreActionsTarget({ scopeKey, tabId: activeSessionTab?.id ?? null })
   }
   const revealSidebar = useHostSidebarReveal()
+  // The side strip starts with Back on every screen.
+  const inRail = useNavRail()
   const besideHostList = useContext(RouteBesideHostListContext)
   const showsBack = !besideHostList || canReturnToChat || chatReturn.canReturn
   const topChrome = useTopChromeSpace()
@@ -258,26 +234,26 @@ export function MobileSessionHeader({
     workerLabel === 'header'
       ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
       : tabStatus
+  const reveal = revealSidebar ? (
+    <NavBarButton
+      accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
+      icon={PanelLeftOpen}
+      onPress={press(revealSidebar)}
+    />
+  ) : null
+  const back = showsBack ? (
+    <NavBarButton
+      accessibilityLabel={
+        canReturnToChat ? t('session.header.backToChat', 'Back to chat') : t('common.back', 'Back')
+      }
+      icon={ChevronLeft}
+      onPress={press(handleBack)}
+    />
+  ) : null
   const leading = (
     <>
-      {revealSidebar ? (
-        <NavBarButton
-          accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
-          icon={PanelLeftOpen}
-          onPress={press(revealSidebar)}
-        />
-      ) : null}
-      {showsBack ? (
-        <NavBarButton
-          accessibilityLabel={
-            canReturnToChat
-              ? t('session.header.backToChat', 'Back to chat')
-              : t('common.back', 'Back')
-          }
-          icon={ChevronLeft}
-          onPress={press(handleBack)}
-        />
-      ) : null}
+      {inRail ? back : reveal}
+      {inRail ? reveal : back}
       {!routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null}
     </>
   )

@@ -610,7 +610,9 @@ describe('the share guard', () => {
     const status: object | null = response.ok ? Object(response.result) : null
     expect(status).toMatchObject({
       runtimeId: runtime.parts.host.getRuntimeId(),
-      capabilities: runtime.parts.host.getStatus().capabilities,
+      capabilities: runtime.parts.host
+        .getStatus()
+        .capabilities?.filter((name) => name !== 'notifications.desktop-presence.v1'),
       authoritativeWindowId: null,
       liveTabCount: 0,
       liveLeafCount: 0
