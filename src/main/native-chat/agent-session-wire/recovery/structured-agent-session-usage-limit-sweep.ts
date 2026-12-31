@@ -178,7 +178,7 @@ export async function runUsageLimitContinueSweep(args: {
       const candidate =
         automatic &&
         !deps.accountSwitch?.wasSwitched(id, read) &&
-        !holds.staleAfterRestart(read, deps.now()) &&
+        !holds.staleAfterRestart(read) &&
         automatic.collect(id, read)
       childWorkActive = await holds.attribute(id, deps.host, read, deps.now())
       if (candidate) {

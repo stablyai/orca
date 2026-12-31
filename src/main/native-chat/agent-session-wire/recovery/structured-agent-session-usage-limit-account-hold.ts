@@ -197,11 +197,12 @@ export class UsageLimitAccountHolds {
       this.demands.set(id, demand)
     }
     const cut = switchFreeIdentity(limited)
-    const preStartAt = this.preStartEndedAt(limited, record?.provider)
     noteAccountMove(this.movedSince, id, {
       cut,
       to: movedTo,
-      now: preStartAt ?? Math.max(now, limited.turnEndedAt ?? now),
+      now:
+        this.staleAfterRestart(limited, record?.provider) ??
+        Math.max(now, limited.turnEndedAt ?? now),
       savedMove,
       selected,
       group: demand ?? group,
@@ -245,23 +246,20 @@ export class UsageLimitAccountHolds {
     }
     return holds
   }
-  private preStartEndedAt(
-    cut: Pick<HostUsageLimitCut, 'turnEndedAt' | 'signedOut'>,
-    provider?: AgentSessionRecord['provider']
-  ): number | undefined {
-    const endedAt = Math.max(cut.turnEndedAt ?? 0, cut.signedOut?.at ?? 0)
-    const manual = provider ? (this.auto?.manualSwitchAt?.(provider) ?? 0) : 0
-    return endedAt > 0 && endedAt < this.startedAt && manual < this.startedAt ? endedAt : undefined
-  }
   staleAfterRestart(
     cut: Pick<HostUsageLimitCut, 'resetsAt' | 'turnEndedAt' | 'signedOut'>,
-    now: number
-  ): boolean {
-    const endedAt =
-      cut.resetsAt === undefined && cut.signedOut?.resetsAt === undefined
-        ? this.preStartEndedAt(cut)
-        : undefined
-    return endedAt !== undefined && now - endedAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+    provider?: AgentSessionRecord['provider']
+  ): number | undefined {
+    if (cut.resetsAt !== undefined || cut.signedOut?.resetsAt !== undefined) {
+      return undefined
+    }
+    const endedAt = Math.max(cut.turnEndedAt ?? 0, cut.signedOut?.at ?? 0)
+    const manual = provider ? (this.auto?.manualSwitchAt?.(provider) ?? 0) : 0
+    return endedAt > 0 &&
+      manual < this.startedAt &&
+      this.startedAt - endedAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+      ? endedAt
+      : undefined
   }
   private caches(): Map<string, unknown>[] {
     const { holds, scopes, bindings, providers, demands, movedSince } = this
