@@ -1,16 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { ensurePRWatchTables } from '../../../github/pr-watch/pr-watch-tables'
 import {
-  closeSync,
-  constants,
-  copyFileSync,
   existsSync,
-  fsyncSync,
   linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readdirSync,
   readlinkSync,
   realpathSync,
@@ -47,6 +42,8 @@ import { captureJournalLegacySourceReceipt } from './journal-legacy-source-captu
 import { JournalSqlWriteVolumeDatabase } from './journal-sql-write-volume-database'
 
 const INITIALIZER_DIRECTORY = /^\.journal-domain-import-([1-9][0-9]*)-[A-Za-z0-9]{6}$/
+const STAGED_DATABASE_PREFIX = '.journal-domain-staged-'
+const STAGED_DATABASE = /^\.journal-domain-staged-([1-9][0-9]*)-[0-9a-f-]{36}\.db$/
 
 /** Run once on the writer worker, before opening its steady-state writable connection. */
 export async function initializeJournalDomainDatabase(stateDirectory: string): Promise<string> {
@@ -82,19 +79,30 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     } finally {
       db.close()
     }
-    let published = true
-    try {
-      // Publish complete metadata without replacing another initializer's result.
-      linkSync(filename, destination)
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
-        throw error
-      }
-      published = false
+    // A closed database leaves no WAL; a non-empty one holds rows the moved main file would not carry.
+    if (statSync(`${filename}-wal`, { throwIfNoEntry: false })?.size) {
+      throw new Error(
+        'chat initialization left unfolded WAL; refusing to publish a partial database'
+      )
     }
-    // Where hard links are emulated as symlinks, the link dangles once the temporary folder is removed.
-    if (published && lstatSync(destination).isSymbolicLink()) {
-      publishSnapshotCopy(filename, destination)
+    // Staged beside the destination, not in the temporary folder: a link's backing file must outlive that folder.
+    const staged = join(
+      stateDirectory,
+      `${STAGED_DATABASE_PREFIX}${process.pid}-${randomUUID()}.db`
+    )
+    try {
+      renameSync(filename, staged)
+      try {
+        // Publish complete metadata without replacing another initializer's result.
+        linkSync(staged, destination)
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+          throw error
+        }
+      }
+    } finally {
+      // Removes only this name; the database itself lives on under the destination.
+      rmSync(staged, { force: true })
     }
     return destination
   } finally {
@@ -138,32 +146,16 @@ function refuseMissingLinkTarget(destination: string): void {
   }
 }
 
-/** Replaces the symlink at `destination` with a complete copy of `snapshot`, never writing the final name directly. */
-function publishSnapshotCopy(snapshot: string, destination: string): void {
-  // Same folder, so the rename is atomic and stays on one filesystem.
-  const staged = `${destination}.${process.pid}-${randomUUID()}.tmp`
-  try {
-    // A closed database leaves no WAL; a non-empty one holds rows a copy of the main file would miss.
-    if (statSync(`${snapshot}-wal`, { throwIfNoEntry: false })?.size) {
-      throw new Error('chat initialization left unfolded WAL; refusing a partial copy')
-    }
-    // COPYFILE_EXCL: never overwrite a file we did not just create.
-    copyFileSync(snapshot, staged, constants.COPYFILE_EXCL)
-    fsyncFile(staged)
-    renameSync(staged, destination)
-  } catch (error) {
-    rmSync(staged, { force: true })
-    throw error
-  }
-}
-
-function fsyncFile(path: string): void {
-  const fd = openSync(path, 'r+')
-  try {
-    fsyncSync(fd)
-  } finally {
-    closeSync(fd)
-  }
+/** Same directory on disk, however either path spells it (a state directory may be a symlink). */
+function isSameDirectory(a: string, b: string): boolean {
+  const first = statSync(a, { throwIfNoEntry: false })
+  const second = statSync(b, { throwIfNoEntry: false })
+  return (
+    first !== undefined &&
+    second !== undefined &&
+    first.dev === second.dev &&
+    first.ino === second.ino
+  )
 }
 
 /** Removes only a link an interrupted start left into its own, now missing, temporary folder. */
@@ -176,9 +168,9 @@ function removeStuckInitializerLink(stateDirectory: string, destination: string)
   }
   const folder = dirname(resolve(dirname(destination), readlinkSync(destination)))
   if (
-    dirname(folder) !== resolve(stateDirectory) ||
     !INITIALIZER_DIRECTORY.test(basename(folder)) ||
-    lstatSync(folder, { throwIfNoEntry: false })
+    lstatSync(folder, { throwIfNoEntry: false }) ||
+    !isSameDirectory(dirname(folder), stateDirectory)
   ) {
     return
   }
@@ -223,8 +215,9 @@ function absorbOlderOrcaWrites(stateDirectory: string, destination: string): voi
 /** Only recognized dead-PID initializers are ours to discard; live and unknown owners stay. */
 function removeAbandonedInitializers(directory: string): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const match = INITIALIZER_DIRECTORY.exec(entry.name)
-    if (!entry.isDirectory() || !match) {
+    // A staged database that survived its process is one more name for a live file: unlink that name only.
+    const match = (entry.isDirectory() ? INITIALIZER_DIRECTORY : STAGED_DATABASE).exec(entry.name)
+    if (!match) {
       continue
     }
     const pid = Number(match[1])
@@ -235,7 +228,12 @@ function removeAbandonedInitializers(directory: string): void {
       process.kill(pid, 0)
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ESRCH') {
-        rmSync(join(directory, entry.name), { recursive: true, force: true })
+        const path = join(directory, entry.name)
+        if (entry.isDirectory()) {
+          rmSync(path, { recursive: true, force: true })
+        } else {
+          unlinkSync(path)
+        }
       }
     }
   }

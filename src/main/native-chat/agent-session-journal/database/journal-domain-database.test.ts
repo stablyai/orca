@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -9,13 +10,12 @@ import {
   readlinkSync,
   renameSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import {
@@ -38,33 +38,34 @@ import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 
-// Termux under proot --link2symlink turns each hard link into a symlink; these switches emulate that.
+// Termux under proot --link2symlink: a link's backing file stays in its source's folder and both names point at it.
 const fsFaults = vi.hoisted(() => ({
-  linkAsSymlink: false,
-  failCopy: false,
-  failRename: false,
-  copies: 0
+  prootLinks: false,
+  linkError: '',
+  linkSources: [] as string[]
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
+  const path = await import('node:path')
   return {
     ...actual,
-    linkSync: (existing: NodeFs.PathLike, path: NodeFs.PathLike) =>
-      fsFaults.linkAsSymlink ? actual.symlinkSync(existing, path) : actual.linkSync(existing, path),
-    copyFileSync: (from: NodeFs.PathLike, to: NodeFs.PathLike, mode?: number) => {
-      if (String(to).endsWith('.tmp')) {
-        fsFaults.copies++
-        if (fsFaults.failCopy) {
-          throw new Error('injected copy failure')
-        }
+    linkSync: (existing: NodeFs.PathLike, target: NodeFs.PathLike) => {
+      fsFaults.linkSources.push(String(existing))
+      if (fsFaults.linkError) {
+        throw Object.assign(new Error(`${fsFaults.linkError}: injected`), {
+          code: fsFaults.linkError
+        })
       }
-      return actual.copyFileSync(from, to, mode)
-    },
-    renameSync: (from: NodeFs.PathLike, to: NodeFs.PathLike) => {
-      if (fsFaults.failRename && String(from).endsWith('.tmp')) {
-        throw new Error('injected rename failure')
+      if (!fsFaults.prootLinks) {
+        return actual.linkSync(existing, target)
       }
-      return actual.renameSync(from, to)
+      const backing = path.join(
+        path.dirname(String(existing)),
+        `.l2s.${path.basename(String(existing))}`
+      )
+      actual.renameSync(existing, backing)
+      actual.symlinkSync(backing, existing)
+      actual.symlinkSync(backing, target)
     }
   }
 })
@@ -72,7 +73,7 @@ vi.mock('node:fs', async (importOriginal) => {
 const cleanup: (() => void)[] = []
 afterEach(() => {
   vi.restoreAllMocks()
-  Object.assign(fsFaults, { linkAsSymlink: false, failCopy: false, failRename: false, copies: 0 })
+  Object.assign(fsFaults, { prootLinks: false, linkError: '', linkSources: [] })
   for (const close of cleanup.splice(0).toReversed()) {
     close()
   }
@@ -175,25 +176,25 @@ it.runIf(process.platform !== 'win32')(
   }
 )
 
+function stagedNames(stateDirectory: string): string[] {
+  return readdirSync(stateDirectory).filter((name) => name.startsWith('.journal-domain-staged-'))
+}
+
 it.runIf(process.platform !== 'win32')(
-  'publishes a regular database where hard links are symlinks, and it survives temp cleanup and reopens with its data',
+  'publishes from a source beside the destination, so a link backing file survives temp cleanup and the database reopens with its data',
   async () => {
     const stateDirectory = directory()
-    fsFaults.linkAsSymlink = true
+    fsFaults.prootLinks = true
     const filename = await initializeJournalDomainDatabase(stateDirectory)
-    expect(lstatSync(filename).isSymbolicLink()).toBe(false)
+    expect(fsFaults.linkSources.map((source) => dirname(source))).toEqual([stateDirectory])
     const seeded = openJournalDomainDatabase(filename).db
     seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
     seeded.close()
-    expect(
-      readdirSync(stateDirectory).filter((name) => name.startsWith('.journal-domain-import-'))
-    ).toEqual([])
 
     const reopened = open(await initializeJournalDomainDatabase(stateDirectory))
     expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
       record_json: '{"title":"saved chat"}'
     })
-    expect(fsFaults.copies).toBe(1)
   }
 )
 
@@ -203,7 +204,7 @@ it.runIf(process.platform !== 'win32')(
     const stateDirectory = directory()
     const filename = journalDomainDatabasePath(stateDirectory)
     symlinkSync(
-      join(stateDirectory, '.journal-domain-import-999999-stale1', 'snapshot.db'),
+      join(stateDirectory, '.journal-domain-import-999999-stale1', '.l2s.snapshot.db0001'),
       filename
     )
 
@@ -242,33 +243,82 @@ it.runIf(process.platform !== 'win32')(
 )
 
 it.runIf(process.platform !== 'win32')(
-  'leaves no private file or half-written database when the copy or the rename fails, and the next start recovers',
+  'recovers a stuck link when the state directory is reached through a symlink',
   async () => {
-    for (const fault of ['failCopy', 'failRename'] as const) {
-      const stateDirectory = directory()
-      const filename = journalDomainDatabasePath(stateDirectory)
-      fsFaults.linkAsSymlink = true
-      fsFaults[fault] = true
-      await expect(initializeJournalDomainDatabase(stateDirectory)).rejects.toThrow('injected')
-      fsFaults[fault] = false
+    const realState = directory()
+    const stateDirectory = join(directory(), 'state')
+    symlinkSync(realState, stateDirectory)
+    // proot writes the canonical path into the link, not the path the caller used.
+    symlinkSync(
+      join(realState, '.journal-domain-import-999999-stale1', '.l2s.snapshot.db0001'),
+      journalDomainDatabasePath(stateDirectory)
+    )
 
-      expect(readdirSync(stateDirectory).filter((name) => name.endsWith('.tmp'))).toEqual([])
-      expect(lstatSync(filename).isSymbolicLink()).toBe(true)
-      const db = open(await initializeJournalDomainDatabase(stateDirectory))
-      expect(lstatSync(filename).isSymbolicLink()).toBe(false)
-      expect(db.prepare('SELECT COUNT(*) AS saved FROM agent_session_records').get()).toEqual({
-        saved: 0
-      })
-    }
+    const db = open(await initializeJournalDomainDatabase(stateDirectory))
+    expect(lstatSync(journalDomainDatabasePath(realState)).isSymbolicLink()).toBe(false)
+    expect(db.prepare('SELECT COUNT(*) AS saved FROM agent_session_records').get()).toEqual({
+      saved: 0
+    })
   }
 )
 
-it('keeps a native hard link as the published database without a copy', async () => {
+it('removes the staged name after a successful link, a lost race and a failed link', async () => {
+  const published = directory()
+  await initializeJournalDomainDatabase(published)
+  expect(stagedNames(published)).toEqual([])
+
+  const lostRace = directory()
+  fsFaults.linkError = 'EEXIST'
+  await expect(initializeJournalDomainDatabase(lostRace)).resolves.toBe(
+    journalDomainDatabasePath(lostRace)
+  )
+  expect(stagedNames(lostRace)).toEqual([])
+
+  const failed = directory()
+  fsFaults.linkError = 'EIO'
+  await expect(initializeJournalDomainDatabase(failed)).rejects.toThrow('injected')
+  fsFaults.linkError = ''
+  expect(stagedNames(failed)).toEqual([])
+  expect(readdirSync(failed).filter((name) => name.startsWith('.journal-domain-import-'))).toEqual(
+    []
+  )
+  open(await initializeJournalDomainDatabase(failed))
+})
+
+it.runIf(process.platform !== 'win32')(
+  'unlinks only the name of a staged database left by a dead process, never its contents',
+  async () => {
+    const stateDirectory = directory()
+    const filename = await initializeJournalDomainDatabase(stateDirectory)
+    const seeded = openJournalDomainDatabase(filename).db
+    seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+    seeded.close()
+    linkSync(
+      filename,
+      join(stateDirectory, '.journal-domain-staged-999999-00000000-0000-4000-8000-000000000000.db')
+    )
+
+    await initializeJournalDomainDatabase(stateDirectory)
+    expect(stagedNames(stateDirectory)).toEqual([])
+    const reopened = open(filename)
+    expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+      record_json: '{"title":"saved chat"}'
+    })
+  }
+)
+
+it('keeps a native hard link as the published database, with the staged name removed', async () => {
   const stateDirectory = directory()
   const filename = await initializeJournalDomainDatabase(stateDirectory)
-  expect(lstatSync(filename).isFile()).toBe(true)
-  expect(statSync(filename).nlink).toBe(1)
-  expect(fsFaults.copies).toBe(0)
+  expect(fsFaults.linkSources.map((source) => dirname(source))).toEqual([stateDirectory])
+  expect(stagedNames(stateDirectory)).toEqual([])
+  const seeded = openJournalDomainDatabase(filename).db
+  seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+  seeded.close()
+  const reopened = open(await initializeJournalDomainDatabase(stateDirectory))
+  expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+    record_json: '{"title":"saved chat"}'
+  })
 })
 
 it('copies opaque profile metadata in source order from the committed WAL, without copying transcripts or changing the original', async () => {
