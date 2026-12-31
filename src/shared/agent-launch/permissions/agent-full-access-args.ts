@@ -197,6 +197,9 @@ export function withoutBlockedFullAccessWords(
 
 const CODEX_NAMES_SANDBOX =
   /^(?:-s|--sandbox(?:=|$)|--approve-for-me$|--full-auto$|sandbox_mode\s*=)/
+const CODEX_SANDBOX_SETTING = /(?:sandbox_mode|default_permissions)\p{White_Space}*=/u
+const CODEX_ATTACHED_LIMITED_SANDBOX =
+  /^(?:-c=?|--config=)[ \t]*sandbox_mode[ \t]*=[ \t]*(["']?)(?:read-only|workspace-write)\1[ \t]*$/
 const CODEX_NAMES_APPROVAL = /^(?:-a|--ask-for-approval(?:=|$)|approval_policy\s*=)/
 
 /** Codex restores a thread's saved full access unless the launch names a permission, so a resume
@@ -232,6 +235,21 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
   const added = args.some((arg) => CODEX_NAMES_APPROVAL.test(arg))
     ? ['-s', 'read-only']
     : agentPermissionArgs('codex', 'ask').split(' ')
+  // Preserve Ask's approval and reviewer. A second sandbox selector makes the choice ambiguous.
+  const settings = args.filter((arg) => CODEX_SANDBOX_SETTING.test(arg))
+  if (
+    executable !== -1 &&
+    settings.length === 1 &&
+    CODEX_ATTACHED_LIMITED_SANDBOX.test(settings[0]!)
+  ) {
+    const sandbox = added.indexOf('-s')
+    if (sandbox !== -1) {
+      added.splice(sandbox, 2)
+    }
+    if (!added.length) {
+      return command
+    }
+  }
   const quoted = added.map((arg) => quoteStartupArg(arg, shell)).join(' ')
   // Behind a wrapper Orca can't see through (`npx @openai/codex`), only the subcommand is a safe mark.
   const at = executable === -1 ? parsed.spans[subcommand]!.start : parsed.spans[executable]!.end + 1

@@ -219,6 +219,11 @@ describe('withoutFullAccessCommand', () => {
       "codex -c 'sandbox_mode=read-only' resume abc",
       "codex -c 'sandbox_mode=read-only' resume abc"
     ],
+    [
+      'codex',
+      'codex --config=sandbox_mode=workspace-write resume abc',
+      'codex -a on-request -c approvals_reviewer=user --config=sandbox_mode=workspace-write resume abc'
+    ],
     ['codex', 'codex -- resume', 'codex -- resume'],
     ['kiro', 'kiro-cli chat -a', 'kiro-cli chat'],
     ['devin', 'devin --permission-mode dangerous', 'devin'],
