@@ -2,13 +2,13 @@ import type {
   ProviderRateLimits,
   RateLimitState,
   RateLimitWindow
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   ResourceEvidence,
   ResourceEvidenceProvider,
   ResourceEvidenceWindow,
   ResourceEvidenceWindowScope
-} from '../../shared/resource-evidence-types'
+} from '#shared/resource-evidence-types'
 
 // Why: the caller's horizon roles come from the window's real duration; an
 // unrecognised duration stays UNKNOWN rather than guessing a horizon. `scope`

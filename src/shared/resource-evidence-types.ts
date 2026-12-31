@@ -10,7 +10,7 @@ import type { ProviderRateLimits } from './agent-usage/rate-limits/rate-limit-ty
  * and an unrecognised duration is `UNKNOWN`. It is deliberately not a stable
  * identity — several distinct quotas can share a role.
  */
-export type ResourceEvidenceWindowRole = 'BURST' | 'BUDGET' | 'UNKNOWN'
+type ResourceEvidenceWindowRole = 'BURST' | 'BUDGET' | 'UNKNOWN'
 
 /**
  * Stable discriminator for the underlying normalized quota window, mirroring the

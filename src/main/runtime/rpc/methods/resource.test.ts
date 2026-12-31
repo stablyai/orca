@@ -11,6 +11,7 @@ it.each([false, true])('reads identity-free usage with refresh=%s', async (refre
     refreshIfStale: vi.fn().mockResolvedValue(snapshot)
   }
   const accounts = { requireUsageRateLimits: () => limits }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler only reads the usage service from host accounts.
   const ctx = { runtime: { parts: { host: { accounts } } } } as unknown as RpcContext
   const params = ResourceStatusParams.parse(refresh ? { refresh } : {})
   const result = await RESOURCE_METHODS[0]!.handler(params, ctx)

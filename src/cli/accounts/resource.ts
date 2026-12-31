@@ -1,6 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import type { ResourceEvidence } from '../../shared/resource-evidence-types'
+import type { ResourceEvidence } from '#shared/resource-evidence-types'
 
 /**
  * One concise line per provider plus one per window, for `orca resource status`
@@ -8,14 +8,13 @@ import type { ResourceEvidence } from '../../shared/resource-evidence-types'
  * stay distinct. Machine consumers should use `--json`.
  */
 function formatResourceEvidence(evidence: ResourceEvidence): string {
-  const providerNames = Object.keys(evidence.providers) as (keyof ResourceEvidence['providers'])[]
+  const providers = Object.entries(evidence.providers)
   const lines = [`Resource evidence (queried ${evidence.queriedAt}):`]
-  if (providerNames.length === 0) {
+  if (providers.length === 0) {
     lines.push('  (no provider usage data)')
     return lines.join('\n')
   }
-  for (const name of providerNames) {
-    const provider = evidence.providers[name]
+  for (const [name, provider] of providers) {
     if (!provider) {
       continue
     }

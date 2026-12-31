@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
 import type { HandlerContext } from '../dispatch/dispatch'
-import type { ResourceEvidence } from '../../shared/resource-evidence-types'
+import type { ResourceEvidence } from '#shared/resource-evidence-types'
 import { RESOURCE_HANDLERS } from './resource'
 
 const evidence: ResourceEvidence = {
@@ -34,6 +34,7 @@ function context(
   overrides: Partial<HandlerContext> = {}
 ): HandlerContext {
   return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler uses only the mocked call method.
     client: { call } as unknown as RuntimeClient,
     cwd: process.cwd(),
     json: true,
@@ -55,7 +56,7 @@ describe('resource status CLI handler', () => {
 
     expect(call).toHaveBeenCalledWith('resource.status', { refresh: false })
     expect(log).toHaveBeenCalledTimes(1)
-    const parsed = JSON.parse(log.mock.calls[0]![0] as string)
+    const parsed = JSON.parse(String(log.mock.calls[0]![0]))
     expect(parsed.result.providers.codex.windows[0].role).toBe('BURST')
     expect(JSON.stringify(parsed)).not.toContain('email')
   })
@@ -81,7 +82,7 @@ describe('resource status CLI handler', () => {
 
     await RESOURCE_HANDLERS['resource status']!(context(call, { json: false }))
 
-    const output = log.mock.calls[0]![0] as string
+    const output = String(log.mock.calls[0]![0])
     expect(output).toContain('codex: available')
     expect(output).toContain('session [BURST, 300m]: ~81% left')
   })

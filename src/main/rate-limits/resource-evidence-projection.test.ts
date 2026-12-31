@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createEmptyRateLimitState as state } from '../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createEmptyRateLimitState as state } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { projectResourceEvidence } from './resource-evidence-projection'
 
 const QUERIED_AT_MS = Date.parse('2026-09-09T12:00:00.000Z')
