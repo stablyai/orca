@@ -1,0 +1,231 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import type * as RuntimeHostStatus from '#shared/remote-runtime/host-status/runtime-host-status'
+import {
+  forgetHostAgentLaunchReads,
+  readHostAgentLaunchDefaults
+} from './agent-launch-settings-transport'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn() }))
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  runtimeEnvironmentSupportsCapability: vi.fn(async () => true)
+}))
+vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
+  readRuntimeHostStatusEntry: () => null
+}))
+vi.mock('#shared/remote-runtime/host-status/runtime-host-status', async (importOriginal) => {
+  const actual = await importOriginal<typeof RuntimeHostStatus>()
+  return {
+    ...actual,
+    lastVerifiedRuntimeStatus: () => null,
+    isRuntimeHostContactRevoked: () => false
+  }
+})
+const environment = vi.hoisted(() => ({
+  revision: 1,
+  retire: (_ids: readonly string[]) => {},
+  revise: (_ids: readonly string[]) => {}
+}))
+vi.mock('@/runtime/rpc/environment-revisions/runtime-environment-revision', () => ({
+  getRuntimeEnvironmentRevision: () => environment.revision,
+  onRuntimeEnvironmentsRetired: (listener: typeof environment.retire) => {
+    environment.retire = listener
+    return () => {}
+  },
+  onRuntimeEnvironmentRevisionsChanged: (listener: typeof environment.revise) => {
+    environment.revise = listener
+    return () => {}
+  }
+}))
+
+const owner = { environmentId: 'remote-1', pairingRevision: 1, runtimeId: 'runtime-1' }
+const launch = {
+  defaultTuiAgent: 'claude',
+  disabledTuiAgents: ['codex'],
+  agentCmdOverrides: {},
+  agentDefaultArgs: {},
+  environmentNames: {},
+  permissionMode: 'own',
+  autoPermissionMode: true,
+  agentChoices: { defaults: {}, userArgs: {} }
+} as const
+
+beforeEach(() => {
+  vi.mocked(callRuntimeRpc).mockReset()
+  vi.mocked(runtimeEnvironmentSupportsCapability).mockResolvedValue(true)
+  environment.revision = 1
+})
+
+afterEach(() => {
+  environment.retire([owner.environmentId])
+  forgetHostAgentLaunchReads(owner.environmentId)
+  vi.mocked(callRuntimeRpc).mockReset()
+})
+
+describe('host agent launch defaults', () => {
+  it('returns explicit null without a compatibility read', async () => {
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      if (method === 'settings.getAgentLaunch') {
+        return { settings: { ...launch, nativeChatDefaults: null } }
+      }
+      throw new Error('compatibility read must not run')
+    })
+
+    const result = await readHostAgentLaunchDefaults(owner, new AbortController().signal, false)
+
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({
+      settings: { disabledTuiAgents: ['codex'], nativeChatDefaults: null },
+      surface: { state: 'no-choice' }
+    })
+  })
+
+  it('publishes main settings before a slow compatibility answer', async () => {
+    let answerCompatibility!: (value: unknown) => void
+    const progress: { disabledTuiAgents: readonly string[]; surface: string }[] = []
+    let progressAtCompatibility: typeof progress = []
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      if (method === 'settings.getAgentLaunch') {
+        return { settings: launch }
+      }
+      progressAtCompatibility = [...progress]
+      return new Promise((resolve) => {
+        answerCompatibility = resolve
+      })
+    })
+
+    const reading = readHostAgentLaunchDefaults(
+      owner,
+      new AbortController().signal,
+      false,
+      (value) => {
+        progress.push({
+          disabledTuiAgents: value.settings.disabledTuiAgents ?? [],
+          surface: value.surface.state
+        })
+      }
+    )
+    for (let index = 0; index < 6; index += 1) {
+      await Promise.resolve()
+    }
+
+    expect(progress).toEqual([{ disabledTuiAgents: ['codex'], surface: 'pending' }])
+    expect(progressAtCompatibility).toEqual([{ disabledTuiAgents: ['codex'], surface: 'pending' }])
+    answerCompatibility({
+      settings: {
+        nativeChatDefaults: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+      }
+    })
+
+    await expect(reading).resolves.toMatchObject({
+      settings: {
+        disabledTuiAgents: ['codex'],
+        nativeChatDefaults: { agentDefaultSurface: 'terminal' }
+      },
+      surface: {
+        state: 'value',
+        value: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+      }
+    })
+    expect(progress).toEqual([{ disabledTuiAgents: ['codex'], surface: 'pending' }])
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not turn a compatibility transport failure into null', async () => {
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      if (method === 'settings.getAgentLaunch') {
+        return { settings: launch }
+      }
+      throw new Error('offline')
+    })
+
+    await expect(
+      readHostAgentLaunchDefaults(owner, new AbortController().signal, false)
+    ).rejects.toThrow('offline')
+  })
+
+  it('does not turn a main transport failure into an older-host fallback', async () => {
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      if (method === 'settings.getAgentLaunch') {
+        throw new Error('main offline')
+      }
+      return { settings: launch }
+    })
+
+    await expect(readHostAgentLaunchDefaults(owner, undefined, false)).rejects.toThrow(
+      'main offline'
+    )
+  })
+
+  it('returns unavailable for a successful compatibility reply without the key', async () => {
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      return { settings: method === 'settings.getAgentLaunch' ? launch : {} }
+    })
+
+    const result = await readHostAgentLaunchDefaults(owner, undefined, false)
+
+    expect(result).toMatchObject({
+      settings: { disabledTuiAgents: ['codex'] },
+      structuredKnown: false,
+      surface: { state: 'unavailable' }
+    })
+    expect(result?.settings).not.toHaveProperty('nativeChatDefaults')
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves an explicit no-choice compatibility answer', async () => {
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      return {
+        settings: method === 'settings.getAgentLaunch' ? launch : { nativeChatDefaults: null }
+      }
+    })
+
+    await expect(readHostAgentLaunchDefaults(owner, undefined, false)).resolves.toMatchObject({
+      settings: { disabledTuiAgents: ['codex'], nativeChatDefaults: null },
+      surface: { state: 'no-choice' }
+    })
+  })
+
+  it('returns unavailable for an own undefined main key without a compatibility read', async () => {
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      if (method === 'settings.getAgentLaunch') {
+        return { settings: { ...launch, nativeChatDefaults: undefined } }
+      }
+      throw new Error('compatibility read must not run')
+    })
+
+    await expect(readHostAgentLaunchDefaults(owner, undefined, false)).resolves.toMatchObject({
+      settings: { disabledTuiAgents: ['codex'] },
+      surface: { state: 'unavailable' }
+    })
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { settings: { ...launch, nativeChatDefaults: null }, surface: { state: 'no-choice' } },
+    { settings: launch, surface: { state: 'unavailable' } }
+  ])(
+    'retains the capability-refusal startup fallback: $surface.state',
+    async ({ settings, surface }) => {
+      vi.mocked(runtimeEnvironmentSupportsCapability).mockResolvedValue(false)
+      vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+        if (method === 'settings.get') {
+          return { settings }
+        }
+        throw new Error('main read must not run')
+      })
+
+      const result = await readHostAgentLaunchDefaults(owner, undefined, false)
+
+      expect(result).toMatchObject({
+        settings: { disabledTuiAgents: ['codex'] },
+        structuredKnown: true,
+        surface
+      })
+      if (surface.state === 'no-choice') {
+        expect(result?.settings).toHaveProperty('nativeChatDefaults', null)
+      }
+    }
+  )
+})
