@@ -1,5 +1,5 @@
 import { useBrowserCertificateFailure } from './use-browser-certificate-failure'
-import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage as BrowserPageState } from '#shared/browser/workspaces/browser-workspace-types'
 import { BrowserLoadFailureOverlay } from './browser-load-failure-overlay'
 import {
   getRemoteRoutedOpenableExternalUrl,

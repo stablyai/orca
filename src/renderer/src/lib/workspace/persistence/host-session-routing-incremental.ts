@@ -1,9 +1,6 @@
 // Incremental update of memoized host routing indexes for pure non-contested worktree/repo deletions.
 
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo

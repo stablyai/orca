@@ -53,6 +53,10 @@ export class RateLimitService {
     this.parts.lifecycle.attach(mainWindow, publishToWindows)
   }
 
+  setDesktopPublisher(publish: ((state: RateLimitState) => void) | null): void {
+    this.parts.window.publishState = publish
+  }
+
   refreshOnOwnerReturn(): Promise<void> {
     return this.parts.lifecycle.refreshOnOwnerReturn()
   }

@@ -10,7 +10,7 @@ import { cronDateMatches } from './automation-cron-occurrence'
 // which is the only part of matching that depends on the calendar rather than the sets.
 const DRIFT_SCAN_DAYS = 730
 
-export type AutomationScheduleDrift = {
+type AutomationScheduleDrift = {
   expression: string
   /** Runs a year under the cadence as it was read before the repair, and as it reads now. */
   previousRunsPerYear: number

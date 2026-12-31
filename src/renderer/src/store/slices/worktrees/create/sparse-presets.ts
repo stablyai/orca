@@ -1,16 +1,16 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import type { AppState } from '../../../types'
-import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import type { SparsePresetFailure } from '../../../../../../shared/worktree/creation/sparse-preset-failure'
+import type { SparsePresetFailure } from '#shared/worktree/creation/sparse-preset-failure'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getRepoHostIdentityForParts,
   type HostScopedRepoKey,
@@ -42,7 +42,7 @@ function sparsePresetFailureMessage(failure: SparsePresetFailure): string {
   }
 }
 
-export type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
+type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
 export type SparsePresetsSlice = {
   /** Keyed by sparsePresetCacheKey. Missing means unfetched; [] means fetched with no presets. */

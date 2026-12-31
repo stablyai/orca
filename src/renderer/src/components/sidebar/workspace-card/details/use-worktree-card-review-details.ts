@@ -4,6 +4,7 @@ import { getWorkspaceReferenceLinearWorkspaceId } from '@/lib/workspace/referenc
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
+import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import {
   areTaskSourceContextsEqual,
@@ -43,19 +44,23 @@ export function useWorktreeCardReviewDetails({
       : null
     : null
   const isFolder = repo ? isFolderRepo(repo) : folderWorkspaceId !== null
+  const isThread = folderWorkspaceId !== null && isThreadWorktree(worktree)
   const hasPathIdentityEnabled = cardProps.includes('branch')
   const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
   // Why: without project groups a folder path is opt-in (Card display › Folder path), so hovers and
   // cards that never showed it keep hiding it until someone turns that row on.
   const folderPathIdentityDisplay =
-    isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
+    isFolder &&
+    !isThread &&
+    (hasProjectGroups || hasPathIdentityEnabled) &&
+    worktree.path.trim().length > 0
       ? worktree.path
       : undefined
   const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
   const showIdentityInNewCard = newCardStyle && hasPathIdentityEnabled && Boolean(identityDisplay)
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)
-    : isFolder
+    : isFolder && !isThread
   // An owned repo scopes both caches even when local. Focused-server fallback is for missing owners.
   const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(worktree, repo, null)
   const issueCacheKey =
@@ -157,6 +162,7 @@ export function useWorktreeCardReviewDetails({
     folderWorkspaceId,
     isFolder,
     branchIdentityDisplay,
+    isThread,
     folderPathIdentityDisplay,
     identityDisplay,
     showIdentityInNewCard,

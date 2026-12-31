@@ -16,13 +16,10 @@ import { runtimeHostPlatform } from '@/runtime/hosted-terminals/identity/pty-own
 import {
   agentSessionInstallCommand,
   agentSessionSignInCommand,
-  agentSessionSignInDisplayCommand
+  agentSessionSignInDisplayCommand,
+  customAgentSignInCommand
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { formatCustomAcpArgsText } from '#shared/acp/custom-acp-agents'
-import {
-  quoteStartupArg,
-  type AgentStartupShell
-} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { readHostSettings } from '@/components/settings/host-scope/host-settings-read'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
@@ -46,7 +43,10 @@ import {
   activeManagedSignInAccountId,
   activeSignInAccountLabel
 } from './native-chat-sign-in-account'
-import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
+import {
+  nativeChatSignInRunsInWsl,
+  useNativeChatTerminalSignIn
+} from './native-chat-terminal-sign-in'
 import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
 import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
 
@@ -102,6 +102,8 @@ export type NativeChatHostSetup = {
   install: NativeChatInstall | null
   /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
+  /** The chat's agent has background work, so Orca keeps it even after its CLI is updated. */
+  backgroundWork?: boolean
   /** The chat's host, so setup links open Settings on it. */
   host?: RuntimeClientTarget
   /** Rows whose failure no later successful turn resolved; absent when the transcript is unknown. */
@@ -149,25 +151,6 @@ type NativeChatHostSetupInput = {
   onRechecked: () => void
 }
 
-const SAFE_UNQUOTED_LOGIN_CMD_RE = /^[A-Za-z0-9_@%+=:,./\\-]+$/
-
-function formatExecutableLoginCommand(
-  tokens: readonly string[] | null,
-  shell: AgentStartupShell | null
-): string | null {
-  if (!tokens?.length) {
-    return null
-  }
-  const targetShell = shell ?? 'posix'
-  const [rawHead, ...rest] = tokens
-  const head = SAFE_UNQUOTED_LOGIN_CMD_RE.test(rawHead)
-    ? rawHead
-    : targetShell === 'powershell'
-      ? `& ${quoteStartupArg(rawHead, targetShell)}`
-      : quoteStartupArg(rawHead, targetShell)
-  return [head, ...rest.map((token) => quoteStartupArg(token, targetShell))].join(' ')
-}
-
 function useNativeChatSignIn(
   input: NativeChatHostSetupInput,
   terminal: NativeChatHostCommandTerminal | null,
@@ -190,7 +173,7 @@ function useNativeChatSignIn(
     if (!platform) {
       return null
     }
-    return (
+    const hostShell =
       resolveHostAgentStartupShell({
         platform,
         isRemote: input.target.kind !== 'local',
@@ -201,7 +184,13 @@ function useNativeChatSignIn(
         gitBashAvailable:
           input.target.kind === 'local' ? readLocalGitBashAvailability() : status?.gitBashAvailable
       }) ?? (platform === 'win32' ? null : 'posix')
-    )
+    // The host's shell setting can name a Windows shell while the workspace's terminals run in WSL.
+    return hostShell !== 'posix' &&
+      !isTuiAgent(input.agent) &&
+      input.worktreeId !== null &&
+      nativeChatSignInRunsInWsl(s, statuses, input.target, input.worktreeId)
+      ? 'posix'
+      : hostShell
   })
   // agy signs in from Orca, so its terminal command (`system`) never runs from here.
   const antigravity = useNativeChatAgySignIn(
@@ -258,7 +247,7 @@ function useNativeChatSignIn(
       : remoteCustomLogin?.key === remoteLoginKey
         ? remoteCustomLogin.tokens
         : null
-  const customLoginCommand = formatExecutableLoginCommand(customLoginTokens, shell)
+  const customLoginCommand = customAgentSignInCommand(customLoginTokens, shell)
   const customLoginDisplayCommand = customLoginTokens
     ? formatCustomAcpArgsText(customLoginTokens)
     : null

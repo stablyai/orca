@@ -37,7 +37,7 @@ const pluginVmRecipeArtifactSchema = lazyZodSchema(() =>
     })
 )
 
-export type PluginVmRecipeCommand = {
+type PluginVmRecipeCommand = {
   phase: 'create' | 'suspend' | 'resume' | 'destroy'
   command: string
 }

@@ -10,7 +10,7 @@ import {
 const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
 const MAX_PREVIOUS_RUNS_PER_CHILD = 256
 
-export type ChildWorkLifetimeToken = { readonly childWorkLifetime: true }
+type ChildWorkLifetimeToken = { readonly childWorkLifetime: true }
 const newToken = (): ChildWorkLifetimeToken => ({ childWorkLifetime: true })
 
 type ChildLifetime = {
@@ -26,7 +26,12 @@ type SessionWork = {
   closed: Map<string, ChildLifetime>
 }
 
-export type ChildWorkFilter = 'non-agent' | 'blocks-limit-switch' | 'commands' | 'non-command'
+export type ChildWorkFilter =
+  | 'non-agent'
+  | 'non-agent-or-owed'
+  | 'blocks-limit-switch'
+  | 'commands'
+  | 'non-command'
 
 export class StructuredAgentSessionOpenChildWork {
   private readonly sessions = new Map<string, SessionWork>()
@@ -107,7 +112,11 @@ export class StructuredAgentSessionOpenChildWork {
       if (filter !== 'non-command' && isAgentChildWorkKind(child.kind)) {
         continue
       }
-      if (filter === 'non-agent' || (filter === 'commands') === command) {
+      if (
+        filter === 'non-agent' ||
+        filter === 'non-agent-or-owed' ||
+        (filter === 'commands') === command
+      ) {
         return true
       }
     }

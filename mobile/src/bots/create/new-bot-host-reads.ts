@@ -4,14 +4,10 @@ import {
   forgetSettledBotOfferRead,
   sharedBotOfferRead,
   type BotOfferReadEntry
-} from '../../../../src/shared/bots/requests/bot-offer-agent-read-cache'
-import type { BotNewChatAgent } from '../../../../src/shared/bots/settings/bot-agent-choices'
-import {
-  BOT_AGENTS,
-  BOT_NEW_AGENT_PRIORITY,
-  isBotAgent,
-  type BotAgent
-} from '../../../../src/shared/bot-types'
+} from '#shared/bots/requests/bot-offer-agent-read-cache'
+import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
+import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, isBotAgent, type BotAgent } from '#shared/bot-types'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -89,10 +85,19 @@ export type NewBotAgentChoices = {
 
 /** The agents the host's own New bot offers there. A host that can't say (an older build, a failed
  *  read) keeps every agent, as the desktop keeps a failed check choosable. */
-export async function readNewBotAgentChoices(client: RpcClient): Promise<NewBotAgentChoices> {
+export async function readNewBotAgentChoices(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<NewBotAgentChoices> {
   try {
-    return botAgentChoicesRead.interpret(await botAgentChoicesRead.request(client))
-  } catch {
+    const response = signal
+      ? await readAcrossReconnect(client, () => botAgentChoicesRead.request(client), signal)
+      : await botAgentChoicesRead.request(client)
+    return botAgentChoicesRead.interpret(response)
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
     return { agents: [...BOT_AGENTS], failed: true }
   }
 }
@@ -120,8 +125,11 @@ export function forgetOfferAgentChoices(client: RpcClient, stale: NewBotAgentCho
   forgetSettledBotOfferRead(offerChoiceReads, client, stale)
 }
 
-export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {
-  return (await readNewBotAgentChoices(client)).agents
+export async function readBotAgentChoices(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<BotAgent[]> {
+  return (await readNewBotAgentChoices(client, signal)).agents
 }
 
 /** The agents the host's + menu offers a side chat with a bot on `ownAgent`; null when the host
@@ -130,9 +138,10 @@ export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]
  *  off; the oldest, which don't say why, give New bot's list. */
 export async function readHostNewChatAgents(
   client: RpcClient,
-  ownAgent: string
+  ownAgent: string,
+  signal?: AbortSignal
 ): Promise<BotNewChatAgent<string, string>[] | null> {
-  const choices = await readNewBotAgentChoices(client)
+  const choices = await readNewBotAgentChoices(client, signal)
   if (choices.newChatAgents) {
     return choices.newChatAgents
   }
@@ -163,17 +172,27 @@ const orcaAccountStatusRead = bindDeferredRpcOperation(
 
 /** The host's Orca sign-in, as its status says it; null when it can't say (an older host, a failed read). */
 export async function readOrcaAccount(
-  client: RpcClient
+  client: RpcClient,
+  signal?: AbortSignal
 ): Promise<{ state: string; email?: string } | null> {
   try {
-    return orcaAccountStatusRead.interpret(await orcaAccountStatusRead.request(client))
-  } catch {
+    const response = signal
+      ? await readAcrossReconnect(client, () => orcaAccountStatusRead.request(client), signal)
+      : await orcaAccountStatusRead.request(client)
+    return orcaAccountStatusRead.interpret(response)
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
     return null
   }
 }
 
 /** The account a host is signed in to, or null when it isn't (or can't say). */
-export async function readSignedInEmail(client: RpcClient): Promise<string | null> {
-  const account = await readOrcaAccount(client)
+export async function readSignedInEmail(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const account = await readOrcaAccount(client, signal)
   return account?.state === 'signed-in' && account.email ? account.email : null
 }

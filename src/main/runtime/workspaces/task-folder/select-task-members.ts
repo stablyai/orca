@@ -1,6 +1,6 @@
-import type { ProjectMember } from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import type { ProjectMember } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 /** A submitted selection names exact Git members. A changed project must never silently expand it. */
 export function selectTaskMembers(

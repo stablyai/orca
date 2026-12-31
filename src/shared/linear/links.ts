@@ -122,7 +122,7 @@ export function parseLinearIssueUrlIntent(input: string): LinearIssueUrlIntent |
   }
 }
 
-export function findLinearIssueWorkspaceId(
+function findLinearIssueWorkspaceId(
   intent: LinearIssueUrlIntent,
   workspaces: readonly Pick<LinearWorkspace, 'id' | 'organizationUrlKey'>[] | undefined
 ): string | null {
@@ -134,7 +134,7 @@ export function findLinearIssueWorkspaceId(
   )
 }
 
-export function findLinearIssueWorkspaceIdFromStatus(
+function findLinearIssueWorkspaceIdFromStatus(
   intent: LinearIssueUrlIntent,
   status: Pick<
     LinearConnectionStatus,
@@ -215,7 +215,7 @@ export const LINEAR_ISSUE_LINK_CLEARED: LinearIssueLinkUpdates = {
   linkedLinearIssueOrganizationUrlKey: null
 }
 
-export type ParsedLinearCustomViewInput = {
+type ParsedLinearCustomViewInput = {
   viewIdOrSlug: string
   organizationUrlKey?: string
 }
@@ -233,7 +233,7 @@ export function parseLinearCustomViewInput(input: string): ParsedLinearCustomVie
   }
 
   try {
-    const url = new URL(trimmed)
+    const url = new URL(soleLinkField(trimmed))
     const pathMatch =
       /^\/([^/]+)(?:\/team\/[^/]+)?\/view\/([^/]+)(?:\/(?:issues|projects))?\/?$/.exec(url.pathname)
     if (

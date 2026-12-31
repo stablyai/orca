@@ -184,6 +184,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       rrule: AutomationSchedule.optional(),
       dtstart: requiredNumber('Missing trigger start time').optional(),
       enabled: OptionalBoolean,
+      keepDueRun: OptionalBoolean,
       missedRunGraceMinutes: OptionalPositiveInt
     })
     .superRefine(refuseUnknownNamedZone)

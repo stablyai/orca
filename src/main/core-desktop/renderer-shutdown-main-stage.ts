@@ -91,14 +91,14 @@ export function stagedSessionForMain(
     quitRecords.length > 0
       ? withQuitSleepRecords(hostId, session, quitRecords)
       : { session, workspaces: new Set<string>() }
-  const { session: nextSession, touched } = windowViewSaveForMainWithTouched(
-    quitApplied.session,
-    state,
+  const { session: nextSession, touched } = windowViewSaveForMainWithTouched({
+    stored: quitApplied.session,
+    save: state,
     hostId,
-    view,
-    reconnectFactsFor,
-    store
-  )
+    record: view,
+    reconnectFacts: reconnectFactsFor,
+    cacheOwner: store
+  })
   const unchanged =
     quitRecords.length === 0 &&
     touched !== null &&

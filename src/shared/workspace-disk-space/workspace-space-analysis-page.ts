@@ -8,7 +8,7 @@ import type {
 } from './workspace-space-types'
 
 /** Keeps each RPC reply well below transport frame limits while preserving acknowledged flow control. */
-export const WORKSPACE_SPACE_PAGE_MAX_BYTES = 512 * 1024
+const WORKSPACE_SPACE_PAGE_MAX_BYTES = 512 * 1024
 
 const PAGE_ENVELOPE_OVERHEAD_BYTES = 256
 const MIN_ROW_BUDGET_BYTES = 1024
@@ -18,7 +18,7 @@ function utf8JsonBytes(value: unknown): number {
   return utf8Encoder.encode(JSON.stringify(value)).byteLength
 }
 
-export function toWorkspaceSpaceAnalysisHeader(
+function toWorkspaceSpaceAnalysisHeader(
   analysis: WorkspaceSpaceAnalysis
 ): WorkspaceSpaceAnalysisHeader {
   return {

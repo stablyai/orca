@@ -1,14 +1,14 @@
 import type { AcpItemOwnership } from './acp-item-ownership'
 import { z } from 'zod'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { nativeChatToolSavedImages } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import { nativeChatToolSavedImages } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   AcpToolBackgroundHandoff,
   type AcpToolBackgroundOptions
@@ -100,7 +100,8 @@ export class AcpToolTimeline {
         snapshot.turn !== turn ||
         snapshot.pending ||
         (options?.executeOnly && !snapshot.execute) ||
-        (options?.include && !options.include({ name: snapshot.body.name }))
+        (options?.include &&
+          !options.include({ name: snapshot.body.name, execute: snapshot.execute }))
       ) {
         continue
       }

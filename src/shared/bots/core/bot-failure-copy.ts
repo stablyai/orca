@@ -3,6 +3,10 @@
 import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
 
 export const BOT_FAILURE_COPY = {
+  agentDisabledWithAlternatives:
+    'Bot agent "{{agent}}" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.',
+  agentDisabledNoAlternatives:
+    'Bot agent "{{agent}}" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.',
   lookUnfinished: "The last look didn't finish.",
   lookTimedOut: 'The last look was stopped after {{minutes}} min.',
   lookInterrupted: 'Orca stopped during the last look.',
@@ -82,7 +86,7 @@ export const BOT_FAILURE_COPY = {
   groupBotGone: 'A selected bot is no longer available.',
   groupLocalOnly: 'Groups currently support bots on this local execution host only.',
   groupChanged: 'The group changed. Reopen this dialog and try again.',
-  groupReplierGone: 'Choose a current member in Room replies.',
+  groupReplierGone: 'Choose a current member under “Replies:”.',
   groupEmptyBeforeThread: 'Every bot has left this group. Add a bot before starting a thread.',
   groupNeedsLocalBot: 'This group needs at least one bot on this computer.',
   groupNameTaken:
