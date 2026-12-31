@@ -15611,7 +15611,7 @@
           "copyContentHash": "콘텐츠 해시 복사",
           "reviewUpdate": "업데이트 검토",
           "dataLoadFailed": "파일을 불러오지 못했습니다",
-          "updateNeedsReview": "업데이트 {{value0}} 검토 필요",
+          "updateNeedsReview": "업데이트 {{value0}} 리뷰 필요",
           "updatedTo": "{{value0}}(으)로 업데이트됨"
         },
         "PluginSettingsOverview": {
@@ -15740,7 +15740,7 @@
           "use": "사용"
         },
         "PluginStatus": {
-          "needsReview": "검토 필요",
+          "needsReview": "리뷰 필요",
           "restarting": "다시 시작 중",
           "stopped": "중지됨",
           "cantLoad": "불러올 수 없음",
@@ -15909,7 +15909,7 @@
           "next": "다음 스크린샷"
         },
         "PluginChips": {
-          "updateNeedsReview": "업데이트 검토 필요",
+          "updateNeedsReview": "업데이트 리뷰 필요",
           "updatedTo": "{{value0}}(으)로 업데이트됨",
           "devUnverified": "개발 · 미검증"
         },

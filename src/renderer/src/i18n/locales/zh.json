@@ -15616,7 +15616,7 @@
           "copyContentHash": "复制内容哈希",
           "reviewUpdate": "审核更新",
           "dataLoadFailed": "无法加载其文件",
-          "updateNeedsReview": "更新 {{value0}} 需要审查",
+          "updateNeedsReview": "更新 {{value0}} 待评审",
           "updatedTo": "已更新到 {{value0}}"
         },
         "PluginSettingsOverview": {
@@ -15745,7 +15745,7 @@
           "use": "使用"
         },
         "PluginStatus": {
-          "needsReview": "需要审查",
+          "needsReview": "待评审",
           "restarting": "正在重启",
           "stopped": "已停止",
           "cantLoad": "无法加载",
@@ -15836,7 +15836,7 @@
           "next": "下一张截图"
         },
         "PluginChips": {
-          "updateNeedsReview": "更新需要审查",
+          "updateNeedsReview": "更新待评审",
           "updatedTo": "已更新到 {{value0}}",
           "devUnverified": "开发 · 未验证"
         },
