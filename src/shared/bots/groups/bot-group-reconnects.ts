@@ -17,20 +17,12 @@ function reconnectStep(message: NativeChatMessage): 'retry' | 'fallback' | null 
     return null
   }
   if (block.providerFrame.kind === 'notification:error' && isNativeChatProviderRetryRow(message)) {
-    const detail = block.failure?.detail
-    const match =
-      detail?.audience === 'person' &&
-      /^Reconnecting\.\.\. ([1-9]\d*)\/([1-9]\d*)\.?$/.exec(detail.text)
-    return match && Number.isSafeInteger(Number(match[2])) && Number(match[1]) <= Number(match[2])
-      ? 'retry'
-      : null
+    return 'retry'
   }
   if (
     !block.failure &&
     block.providerFrame.kind === 'notification:warning' &&
-    /^Falling back from WebSockets to HTTPS transport\.(?:[ \n]request timed out\.?)?$/.test(
-      block.text
-    )
+    block.text.startsWith('Falling back from WebSockets to HTTPS transport.')
   ) {
     return 'fallback'
   }

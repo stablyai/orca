@@ -21,9 +21,9 @@ const fallback: AgentJournalStatusItem = {
   providerFrame: { provider: 'codex', kind: 'notification:warning', payload }
 }
 
-function retry(attempt: number): AgentJournalStatusItem {
+function retry(progress: string): AgentJournalStatusItem {
   const failure = agentSessionFailureFact('providerRetrying', {
-    detail: { audience: 'person', text: `Reconnecting... ${attempt}/5` },
+    detail: { audience: 'person', text: `Reconnecting... ${progress}` },
     retry: { cause: 'request timed out' }
   })
   return {
@@ -47,17 +47,29 @@ function journal(bodies: AgentJournalRenderItem['body'][]): AgentJournalRenderIt
 }
 
 it('keeps the newest Codex diagnostic in a continuous run without concealing the terminal error', () => {
-  const cycle = [retry(2), retry(3), retry(4), retry(5), fallback]
+  const offline = retry('waiting for network')
+  const closed = {
+    ...fallback,
+    text: 'Falling back from WebSockets to HTTPS transport. stream disconnected before completion: closed'
+  }
   const items = journal([
-    ...cycle,
-    ...cycle,
-    ...cycle,
+    offline,
+    offline,
+    offline,
+    retry('2/5'),
+    retry('5/5'),
+    closed,
+    offline,
+    retry('2/5'),
+    fallback,
+    offline,
+    closed,
     { kind: 'status', tone: 'error', text: 'request timed out' }
   ])
   expect(shownIds(items.slice(0, 3))).toEqual(['2'])
-  expect(shownIds(items)).toEqual(['14', '15'])
+  expect(shownIds(items)).toEqual(['10', '11'])
   expect(shown(items)[0]?.blocks[0]).toMatchObject({
-    text: fallback.text,
+    text: closed.text,
     providerFrame: fallback.providerFrame
   })
 })
@@ -65,16 +77,16 @@ it('keeps the newest Codex diagnostic in a continuous run without concealing the
 it('keeps lookalikes separate and never attributes a fallback to another run, agent or turn', () => {
   const items = journal([
     fallback,
-    retry(2),
-    retry(3),
+    retry('2/5'),
+    retry('3/5'),
     fallback,
-    retry(2),
+    retry('2/5'),
     fallback,
-    retry(2),
+    retry('2/5'),
     fallback,
     { ...fallback, text: 'A separate warning' },
     { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: fallback.text }] },
-    retry(2),
+    retry('2/5'),
     fallback
   ])
   items[3]!.agentId = 'child'
