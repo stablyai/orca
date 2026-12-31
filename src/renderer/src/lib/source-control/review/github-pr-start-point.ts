@@ -1,6 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { REVIEW_START_POINT_REPLY_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubPrStartPoint } from '#shared/worktree/types'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
@@ -12,6 +13,7 @@ type GitHubPrStartPointInput = {
   headRefName?: string
   baseRefName?: string
   isCrossRepository?: boolean
+  state?: GitHubWorkItem['state']
 }
 
 export async function resolveGitHubPrStartPointForRepo({
@@ -20,7 +22,8 @@ export async function resolveGitHubPrStartPointForRepo({
   target,
   headRefName,
   baseRefName,
-  isCrossRepository
+  isCrossRepository,
+  state
 }: GitHubPrStartPointInput): Promise<GitHubPrStartPoint> {
   if (!target) {
     throw new Error('The project host is unresolved. Refresh the project and retry.')
@@ -31,7 +34,8 @@ export async function resolveGitHubPrStartPointForRepo({
     prNumber,
     ...(headRefName ? { headRefName } : {}),
     ...(baseRefName ? { baseRefName } : {}),
-    ...(isCrossRepository !== undefined ? { isCrossRepository } : {})
+    ...(isCrossRepository !== undefined ? { isCrossRepository } : {}),
+    ...(state ? { state } : {})
   }
   const result =
     target.kind === 'local'

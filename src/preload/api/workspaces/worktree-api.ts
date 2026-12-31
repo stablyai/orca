@@ -102,6 +102,7 @@ export type WorktreeApi = {
     headRefName?: string
     baseRefName?: string
     isCrossRepository?: boolean
+    state?: string
     /** The user creating or launching from the PR: it may start a stopped WSL distro. */
     wakeWslDistro?: boolean
   }) => Promise<GitHubPrStartPoint | { error: string }>

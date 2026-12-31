@@ -126,7 +126,8 @@ export function useGitHubProviderSelection(
         ...(normalizedItem.baseRefName ? { baseRefName: normalizedItem.baseRefName } : {}),
         ...(normalizedItem.isCrossRepository !== undefined
           ? { isCrossRepository: normalizedItem.isCrossRepository }
-          : {})
+          : {}),
+        state: normalizedItem.state
       })
       startPointSelection.pending = resolvePrBase
       void resolvePrBase

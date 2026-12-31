@@ -231,6 +231,7 @@ export const WORKTREE_METHODS = [
         headRefName: params.headRefName,
         baseRefName: params.baseRefName,
         isCrossRepository: params.isCrossRepository,
+        state: params.state,
         wakeWslDistro: params.wakeWslDistro
       })
   }),

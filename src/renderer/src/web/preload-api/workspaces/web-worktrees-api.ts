@@ -143,6 +143,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       headRefName,
       baseRefName,
       isCrossRepository,
+      state,
       wakeWslDistro
     }) =>
       callRuntimeResult(
@@ -153,6 +154,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           headRefName,
           baseRefName,
           isCrossRepository,
+          state,
           ...(wakeWslDistro ? { wakeWslDistro } : {})
         },
         undefined,

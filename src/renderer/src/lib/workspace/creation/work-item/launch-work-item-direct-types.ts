@@ -1,6 +1,7 @@
 import type { AgentLaunchInputViews } from '../../../../../../shared/agent-launch/choices/agent-launch-choices'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import type { LinkedWorkItemContext } from '@/lib/work-items/linked-work-item-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { TaskProvider } from '../../../../../../shared/work-items/task-providers'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../../shared/workspace/creation/workspace-source'
@@ -23,6 +24,7 @@ export type LaunchableWorkItem = {
   branchName?: string
   baseRefName?: string
   isCrossRepository?: boolean
+  state?: GitHubWorkItem['state']
   pasteContent?: string
   linearIdentifier?: string
   linearWorkspaceId?: string

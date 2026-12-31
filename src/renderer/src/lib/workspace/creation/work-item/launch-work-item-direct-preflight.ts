@@ -33,6 +33,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { GitHubPrStartPoint, GitLabMrStartPoint } from '#shared/worktree/types'
 import type {
   DirectWorkItemLaunchInputs,
+  LaunchableWorkItem,
   LaunchWorkItemDirectArgs
 } from './launch-work-item-direct-types'
 
@@ -45,6 +46,7 @@ export async function resolveDirectPrStartPoint(
     headRefName?: string
     baseRefName?: string
     isCrossRepository?: boolean
+    state?: LaunchableWorkItem['state']
   } = {}
 ): Promise<GitHubPrStartPoint> {
   return resolveGitHubPrStartPointForRepo({
@@ -53,7 +55,8 @@ export async function resolveDirectPrStartPoint(
     target,
     headRefName: hints.headRefName ?? hints.branchName,
     baseRefName: hints.baseRefName,
-    isCrossRepository: hints.isCrossRepository
+    isCrossRepository: hints.isCrossRepository,
+    state: hints.state
   })
 }
 

@@ -29,8 +29,9 @@ export async function resolveComposerPrBase(args: {
   headRefName?: string
   baseRefName?: string
   isCrossRepository?: boolean
+  state?: string
 }): Promise<GitHubPrStartPoint> {
-  const { client, repoId, prNumber, headRefName, baseRefName, isCrossRepository } = args
+  const { client, repoId, prNumber, headRefName, baseRefName, isCrossRepository, state } = args
   const reply = await worktreePrBaseResolve.request(
     client,
     {
@@ -38,7 +39,8 @@ export async function resolveComposerPrBase(args: {
       prNumber,
       ...(headRefName ? { headRefName } : {}),
       ...(baseRefName ? { baseRefName } : {}),
-      ...(isCrossRepository !== undefined ? { isCrossRepository } : {})
+      ...(isCrossRepository !== undefined ? { isCrossRepository } : {}),
+      ...(state ? { state } : {})
     },
     { timeoutMs: 30_000, responseTimeoutMs: REVIEW_START_POINT_REPLY_TIMEOUT_MS }
   )
@@ -59,9 +61,19 @@ export function resolveComposerHostedItemBase(args: {
   branchName?: string
   baseRefName?: string
   isCrossRepository?: boolean
+  state?: string
 }): Promise<ComposerHostedBase> | null {
-  const { client, repoId, provider, type, number, branchName, baseRefName, isCrossRepository } =
-    args
+  const {
+    client,
+    repoId,
+    provider,
+    type,
+    number,
+    branchName,
+    baseRefName,
+    isCrossRepository,
+    state
+  } = args
   const crossRepo = isCrossRepository === undefined ? {} : { isCrossRepository }
   if (provider === 'github') {
     return type === 'pr'
@@ -71,7 +83,8 @@ export function resolveComposerHostedItemBase(args: {
           prNumber: number,
           ...(branchName ? { headRefName: branchName } : {}),
           ...(baseRefName ? { baseRefName } : {}),
-          ...crossRepo
+          ...crossRepo,
+          state
         })
       : null
   }

@@ -120,6 +120,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
         branchName?: string
         baseRefName?: string
         isCrossRepository?: boolean
+        state?: string
       }
       provider: 'github' | 'gitlab'
       linked: MobileLinkedWorkItem

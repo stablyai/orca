@@ -172,7 +172,8 @@ export function useMobileTasksWorkspaceCreateActions(
               number: source.number,
               branchName: source.branchName,
               baseRefName: source.baseRefName,
-              isCrossRepository: source.isCrossRepository
+              isCrossRepository: source.isCrossRepository,
+              state: source.state
             })) ?? undefined
         }
         const params = buildTaskWorkspaceCreateParams({
