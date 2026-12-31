@@ -15,8 +15,7 @@ import { getAttachedWorktreesForFolderWorkspace } from '../../folder-workspaces/
 import { FolderWorkspacePrChecksRow } from './FolderWorkspacePrChecksRow'
 import type { ParentPrChecksRefreshOutcome, ParentPrChecksRow } from './parent-pr-checks-row-types'
 import {
-  createParentPrChecksHeadReader,
-  getParentPrChecksHeadReads,
+  createChangedReviewChecksReader,
   getParentPrChecksRefreshCandidates,
   reviewFetchOwner,
   runLimitedParentPrChecksRefreshes
@@ -50,8 +49,8 @@ export default function FolderWorkspacePrChecksPanel({
     ReadonlyMap<string, ParentPrChecksRefreshOutcome>
   >(() => new Map())
   const [readingContextKeys, setReadingContextKeys] = useState<ReadonlySet<string>>(() => new Set())
-  const [readChangedHeads] = useState(() =>
-    createParentPrChecksHeadReader({
+  const [readChangedReviewChecks] = useState(() =>
+    createChangedReviewChecksReader({
       fetchPRChecks,
       onReadingChange: (contextKey, isReading) =>
         setReadingContextKeys((current) => {
@@ -172,9 +171,9 @@ export default function FolderWorkspacePrChecksPanel({
 
   useEffect(() => {
     if (isVisible) {
-      readChangedHeads(getParentPrChecksHeadReads(projection.rows, refreshOutcomes), repos)
+      readChangedReviewChecks(projection.rows, refreshOutcomes, repos)
     }
-  }, [isVisible, projection.rows, refreshOutcomes, repos, readChangedHeads])
+  }, [isVisible, projection.rows, refreshOutcomes, repos, readChangedReviewChecks])
 
   const currentRefreshIdentities = useMemo(
     () => new Set(refreshCandidates.map((candidate) => candidate.identity)),
