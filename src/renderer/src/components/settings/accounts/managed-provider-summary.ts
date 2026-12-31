@@ -1,6 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
-import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { getObservedAccountUsage } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import {
   getProviderAccountRuntime,
   providerAccountIsActiveInView

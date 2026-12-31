@@ -199,7 +199,7 @@ export function persistEmittedSetupGuideStepId(id: FeatureWallSetupStepId): void
   }
 }
 
-export function reserveTerminalPaneSplitTelemetry(
+function reserveTerminalPaneSplitTelemetry(
   source: TerminalPaneSplitSource,
   direction: 'vertical' | 'horizontal'
 ): boolean {

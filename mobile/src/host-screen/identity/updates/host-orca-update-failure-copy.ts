@@ -1,5 +1,5 @@
 import type { Translate } from '../../../i18n/mobile-i18n'
-import { UPDATER_FAILURE_COPY } from '../../../../../src/shared/updater/updater-failure-copy'
+import { UPDATER_FAILURE_COPY } from '#shared/updater/updater-failure-copy'
 
 type CodedUpdaterFailure = {
   message: string

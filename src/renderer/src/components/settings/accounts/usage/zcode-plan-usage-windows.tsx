@@ -8,9 +8,9 @@ import type {
 import { formatCompactResetDuration } from '../../../status-bar/usage/rate-limit-window-localized-label'
 import { Badge } from '../../../ui/badge'
 
-export type ZcodeUsageWindowKind = 'session' | 'weekly' | 'monthly'
+type ZcodeUsageWindowKind = 'session' | 'weekly' | 'monthly'
 
-export type ZcodeUsageWindowRow = {
+type ZcodeUsageWindowRow = {
   kind: ZcodeUsageWindowKind
   window: RateLimitWindow
 }
@@ -25,7 +25,7 @@ function windowLabel(kind: ZcodeUsageWindowKind, t: Translate = translate): stri
   return t('auto.components.settings.ZcodePlanAccountsSection.window.mcp', 'MCP monthly')
 }
 
-export function formatWindowReset(
+function formatWindowReset(
   window: RateLimitWindow,
   now: number,
   t: Translate = translate

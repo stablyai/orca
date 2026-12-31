@@ -1,12 +1,14 @@
 import { Plus } from 'lucide-react-native'
 import { useState, useCallback, useMemo, useEffect, type ReactNode } from 'react'
-import { Keyboard, View } from 'react-native'
+import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { HomeBotRow } from '../bots/home-bot-rows'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
+import { MotionView } from '../../components/motion/css-transition'
+import { REDUCED_MOTION_FADE_MS } from '../../components/motion/sheet-motion-values'
+import { useFadePresence } from '../../components/motion/use-fade-presence'
 import { asTopLevel, everyRow, hostAgents } from '../../agents/agent-list-rows'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { createHomeSearch, EMPTY_RESULTS, type HomeSearchWorkspace } from './home-search-model'
@@ -34,6 +36,8 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   const { data, onBarHeightChange, barHeight, onOpenBot } = props
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
+  // Over Feed, which stays laid out under it: hidden, its sections would all slide in from the top again.
+  const resultsPage = useFadePresence(open)
   const [startOpen, setStartOpen] = useState(false)
   const startSideChat = useStartHomeBotSideChat(props.active)
   const sideChatBots = useMemo(
@@ -52,9 +56,9 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     const timer = setTimeout(() => setDebouncedQuery(query), SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [query])
-  // Clearing the field clears results at once; only typing waits.
-  const settledQuery = query.trim() ? debouncedQuery : ''
-  const searching = props.active && settledQuery.trim() !== ''
+  // Clearing the field clears results at once; only typing waits. A closed page keeps its results as it fades.
+  const settledQuery = query.trim() || !open ? debouncedQuery : ''
+  const searching = props.active && resultsPage.mounted && settledQuery.trim() !== ''
   const search = useMemo(() => {
     if (!searching) {
       return null
@@ -80,18 +84,9 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   // Leaving search for what was picked: the next visit to Feed starts clean.
   const done = useCallback(() => {
     setQuery('')
-    setDebouncedQuery('')
     setOpen(false)
     Keyboard.dismiss()
   }, [])
-  useBackClaim(
-    props.active && open
-      ? () => {
-          done()
-          return true
-        }
-      : null
-  )
   const then =
     <A extends unknown[]>(action: (...args: A) => void) =>
     (...args: A) => {
@@ -117,8 +112,12 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     }),
     [done, props.agentHandlers]
   )
-  const panel =
-    props.active && open ? (
+  const panel = resultsPage.mounted ? (
+    <MotionView
+      ref={resultsPage.motion.ref}
+      style={[StyleSheet.absoluteFill, resultsPage.motion.style]}
+      pointerEvents={open ? 'auto' : 'none'}
+    >
       <MobileHomeFeedSearchResults
         query={settledQuery}
         results={results}
@@ -130,7 +129,8 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
         onNewWorkspace={props.onNewWorkspace ? then(props.onNewWorkspace) : undefined}
         onNewBot={props.onNewBot ? then(props.onNewBot) : undefined}
       />
-    ) : null
+    </MotionView>
+  ) : null
   const bar = props.active ? (
     <BottomSearchBar
       value={query}
@@ -140,26 +140,29 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       bottomInset={0}
       grouped
       prominent
-      onFocus={() => setOpen(true)}
+      inColumn
+      onFocus={() => {
+        if (!open) {
+          setDebouncedQuery('')
+          setOpen(true)
+        }
+      }}
       hasSearch={open}
       onClear={done}
-      primary={
-        hasBots || props.onNewWorkspace
+      primary={{
+        icon: Plus,
+        accessibilityLabel: t('home.bottomBar.new', 'New'),
+        onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
+        ...(hasBots
           ? {
-              icon: Plus,
-              accessibilityLabel: t('home.bottomBar.new', 'New'),
-              onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
-              ...(hasBots
-                ? {
-                    onLongPress: () => setStartOpen(true),
-                    accessibilityHint: t('home.start.hold', 'Hold for bots')
-                  }
-                : {}),
-              // Keep the plus button visually paired with the search field.
-              plain: true
+              onLongPress: () => setStartOpen(true),
+              accessibilityHint: t('home.start.hold', 'Hold for bots')
             }
-          : undefined
-      }
+          : {}),
+        disabled: !hasBots && !props.onNewWorkspace,
+        // Keep the plus button visually paired with the search field.
+        plain: true
+      }}
       onCoveredHeightChange={onBarHeightChange}
     />
   ) : null
@@ -176,10 +179,28 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
   )
   return (
     <>
-      <View style={panel ? { display: 'none' } : { flex: 1 }}>{props.children}</View>
-      {panel}
+      <View style={styles.fill}>
+        <View style={[styles.fill, open && COVERED]} aria-hidden={open}>
+          {props.children}
+        </View>
+        {panel}
+      </View>
       {bar}
       {sheet}
     </>
   )
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } })
+
+// On the page, Tab would still reach a covered Feed. It hides once the results have faded in, and is back at once.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes these CSS strings through; guarded by Platform.OS === 'web'.
+const COVERED = (
+  Platform.OS === 'web'
+    ? {
+        visibility: 'hidden',
+        transitionProperty: 'visibility',
+        transitionDuration: `${REDUCED_MOTION_FADE_MS}ms`
+      }
+    : null
+) as ViewStyle | null

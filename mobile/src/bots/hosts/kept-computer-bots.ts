@@ -1,10 +1,10 @@
 // Each paired computer's last answers for Home, kept beside its servers' kept listings so a computer that
 // is down after a phone restart still lists its bots, dimmed.
 import * as z from 'zod'
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { BotComputerAnswer } from '../links/bot-link-host-reads'
 import { hostBotsKey } from '../core/host-bots-read'
 import { phoneBotSchema } from '../core/host-bots-operations'
@@ -17,7 +17,7 @@ import {
   keptSlot,
   stored
 } from './kept-server-bot-listings'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 const COMPUTER_KEY = 'bots.homeComputer.v1'
 

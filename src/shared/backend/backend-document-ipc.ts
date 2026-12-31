@@ -1,3 +1,4 @@
+import { BACKEND_EMULATOR_INVOKES, BACKEND_EMULATOR_PUSHES } from './backend-emulator-ipc-channels'
 // Direct: small reads, status, streams. Changes and large content: main.
 import type { RuntimeRpcFailure } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from './backend-service-constants'
@@ -61,6 +62,7 @@ const invokes = new Set<string>([
   'speech:feedAudio',
   'speech:stopDictation',
   'speech:cancelDictation',
+  ...BACKEND_EMULATOR_INVOKES,
   'git:status',
   'git:cancelStatus',
   'git:submoduleStatus',
@@ -96,6 +98,7 @@ const invokes = new Set<string>([
   'nativeChat:conversationNameFailureOutput'
 ] satisfies (
   | (typeof SPEECH_IPC_CHANNELS)[number]
+  | (typeof BACKEND_EMULATOR_INVOKES)[number]
   | (typeof BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS)[number]
 )[])
@@ -103,9 +106,11 @@ const invokes = new Set<string>([
 // Keep file and folder watches with their replies on main so a port change cannot reorder deletions.
 const pushes = new Set<string>([
   ...SPEECH_PUSH_CHANNELS,
+  ...BACKEND_EMULATOR_PUSHES,
   'fs:localLogTailChanged',
   'nativeChat:appended'
 ] satisfies (
+  | (typeof BACKEND_EMULATOR_PUSHES)[number]
   | (typeof SPEECH_PUSH_CHANNELS)[number]
   | (typeof BACKEND_FILESYSTEM_HOST_SEND_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS)[number]

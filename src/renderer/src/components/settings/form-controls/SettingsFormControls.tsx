@@ -10,7 +10,7 @@ import { normalizeColor } from '@/lib/terminal/appearance/terminal-theme'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingScopeLabel } from '../host-scope/setting-scope-label'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export { SettingsSegmentedControl } from './SettingsSegmentedControl'
 

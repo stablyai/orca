@@ -3,7 +3,7 @@ import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
 export type BackendStreamFrame = {
-  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'speech'
+  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
   c: string
   p?: unknown
   bytes?: number
@@ -31,6 +31,8 @@ const channels = {
     'pty:setHiddenRendererPty',
     'pty:setPtyDeliveryInterest',
     'pty:serializeBuffer:response',
+    'terminalPreview:serverFrame',
+    'terminalPreview:serverClose',
     'terminalPreview:ack',
     'terminalPreview:unsubscribe'
   ]),
@@ -50,16 +52,20 @@ const channels = {
     'pty:resetInputModes:request',
     'pty:requestDeliveryResync',
     'pty:writeUnavailable',
+    'terminalPreview:serverEvent',
     'terminalPreview:data'
   ])
 }
 const directMethods = new Set([
+  'runtimeEnvironments:subscribe',
+  'runtimeEnvironments:sendSubscriptionBinary',
   'pty:writeAccepted',
   'pty:evaluateDraftHook',
   'pty:reportRendererDeliveryState',
   'pty:kill',
   'pty:killFenced',
   'pty:sleepAdmitted',
+  'terminalPreview:serverOpen',
   'terminalPreview:connect',
   'terminalPreview:input',
   'terminalPreview:fit'
@@ -70,7 +76,7 @@ export function allowsTerminalChannel(binding: BackendDocumentBinding, channel: 
     (binding.role === 'main' && binding.trust === 'full') ||
     (binding.role === 'popout' &&
       binding.trust === 'companion' &&
-      channel.startsWith('terminalPreview:'))
+      (channel.startsWith('terminalPreview:') || channel === 'runtime:received'))
   )
 }
 
@@ -99,19 +105,13 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     }
   }
   switch (value.t) {
-    case 'speech':
+    case 'server':
       return (
-        direction === 'toBackend' &&
-        value.c === 'speech:feedAudio' &&
         'p' in value &&
-        Array.isArray(value.p) &&
-        value.p.length === 3 &&
-        value.p[0] instanceof Uint8Array &&
-        value.p[0].byteLength % 4 === 0 &&
-        value.p[0].byteOffset % 4 === 0 &&
-        Number.isFinite(value.p[1]) &&
-        value.p[1] > 0 &&
-        typeof value.p[2] === 'string'
+        (direction === 'toRenderer'
+          ? value.c === 'runtimeEnvironments:subscriptionEvent'
+          : value.c === 'runtimeEnvironments:subscriptionBinary' ||
+            value.c === 'runtimeEnvironments:unsubscribe')
       )
     case 'receipt':
       return (

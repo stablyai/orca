@@ -176,6 +176,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主機。",
         "distroStopped": "讀取清單後，{{distro}} 已停止。選擇「啟動並新增」以啟動它。",
+        "setUpCommandFailed": "Orca 未能完成 {{distro}} 的設定。請再試一次。",
+        "setUpCommandUnanswered": "{{distro}} 在 Orca 設定期間未及時回應。請再試一次。",
         "distroStoppedInSetUp": "{{distro}} 在 Orca 設定期間停止了。再次新增即可啟動它。",
         "distroUnverifiable": "WSL 沒有回應 {{distro}} 是否正在執行。請重新整理清單，或從對話框新增，系統會視需要啟動它。",
         "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
@@ -192,6 +194,9 @@
         "guestUnanswered": "發行版正在執行，但未回應 Orca 的檢查。",
         "orcadUnanswered": "發行版中的 Orca 伺服器未回應。",
         "restartGaveUp_other": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
+        "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求時，Orca 才會再次啟動它。",
+        "removeCommandFailed": "Orca 無法確認其在 {{distro}} 中的伺服器已停止。",
+        "removeCommandUnanswered": "{{distro}} 在 Orca 停止其伺服器期間未及時回應。",
         "serviceUnconfirmed": "WSL 服務未確認此發行版是否正在執行。",
         "peerCheckFailed": "Orca 無法向 WSL 主機詢問此電腦上的另一個 Orca 是否仍在使用該主機：{{detail}}",
         "removalUnrecorded": "Orca 無法記錄此次移除後仍在執行的項目：{{detail}}",
@@ -480,6 +485,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送達。請再試一次，或取消後重新開始。"
+    },
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "無法用於所選主機上的此設定檔。",
@@ -945,11 +953,8 @@
       "retry": "再試一次",
       "done": "完成",
       "title": "匯入瀏覽資料",
-      "subtitle": "選擇要匯入內建瀏覽器的資料",
-      "fromLabel": "來源",
       "noBrowsers": "這部裝置上找不到支援的瀏覽器。",
       "detectingBrowsers": "正在尋找已安裝的瀏覽器…",
-      "fromFile": "Cookie 檔案…",
       "cancel": "取消",
       "importing": "正在匯入…",
       "submit": "匯入",
@@ -987,8 +992,6 @@
         "writeRejected_other": "無法將 {{count}} 個 Cookie 寫入工作階段。"
       },
       "actionShort": "匯入",
-      "completeSubtitle": "{{browser}} 匯入摘要",
-      "completeSubtitleGeneric": "請查看下方的匯入結果",
       "status": {
         "success": "已匯入",
         "warning": "已匯入，但有警告",
@@ -1899,6 +1902,8 @@
         "unavailable": "無法使用瀏覽器識別設定。"
       },
       "sitePermissions": {
+        "unsaved": "此變更現已生效，但無法儲存。結束 Orca 後可能會遺失。",
+        "changeFailed": "無法變更此權限。請再試一次。",
         "allow": "允許",
         "block": "封鎖",
         "ask": "再次詢問",
@@ -2135,7 +2140,7 @@
       "permissionFromArgsTerminals": "{{agent}} 在終端機中已設為 {{mode}}。",
       "permissionOwnAgent": "使用 {{agent}} 自身的設定",
       "permissionOwnAll": "各代理程式自身的設定",
-      "permissionOwnLegacyDescription": "Orca 不會在終端機中加入權限旗標；聊天則使用「設定」→「聊天」中的設定。",
+      "permissionOwnLegacyDescription": "Orca 不會在終端機中加入權限旗標；聊天則使用「設定」→「聊天與語音」→「聊天介面」中的設定。",
       "permissionOwnDescription": "終端機和聊天依照代理程式自身的權限設定。",
       "permissionOwnShort": "自身設定",
       "permissionWithoutAuto": "不支援「替我核准」的代理程式",
@@ -2433,6 +2438,7 @@
       "onlyForBot": "僅適用於 {{name}}",
       "permissionDefaultTooltipTeamDisabled": "你的團隊已關閉「{{configured}}」，因此 bot 會以「{{mode}}」模式啟動。",
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
+      "soulEditKept": "你的編輯已保留。請重新開啟「靈魂」以儲存。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
       "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天和群組會在下一則訊息時更新。",
@@ -2964,6 +2970,8 @@
     "automaticUpdates": {
       "title": "更新方式",
       "description": "在背景檢查更新、自動安裝符合條件的更新，或關閉更新。",
+      "serverTitle": "自動更新 {{host}}",
+      "serverDescription": "Orca 會在該裝置上安裝新版本，並僅在沒有工作執行時重新啟動。",
       "saveFailed": "無法儲存自動更新設定。",
       "modeOff": "關閉",
       "modeNotify": "檢查",
@@ -3296,7 +3304,8 @@
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
         "chat": "刪除聊天",
-        "phone": "移除手機"
+        "phone": "移除手機",
+        "thread": "刪除討論串"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -3344,7 +3353,8 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "關於",
           "nest": "巢狀",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "thread": "討論串"
         }
       },
       "cli": {
@@ -4841,15 +4851,15 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密。你可以使用「從檔案…」從檔案匯入 Cookie。",
-              "undecryptableAppBoundMixed": "Orca 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密；另有 {{value1}} 個 Cookie 因其他原因無法解密。你可以使用「從檔案…」從檔案匯入 Cookie。",
+              "undecryptableAppBound": "Orca 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密。你可以使用「匯出的檔案」從檔案匯入 Cookie。",
+              "undecryptableAppBoundMixed": "Orca 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密；另有 {{value1}} 個 Cookie 因其他原因無法解密。你可以使用「匯出的檔案」從檔案匯入 Cookie。",
               "undecryptableKeyring_one": "由於系統鑰匙圈無法使用，有 {{value0}} 個 Cookie 無法解密。請解鎖登入鑰匙圈（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "undecryptableKeyring_other": "由於系統鑰匙圈無法使用，有 {{value0}} 個 Cookie 無法解密。請解鎖登入鑰匙圈（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "undecryptableKeyringMixed_one": "因系統鑰匙圈無法使用，有 {{value0}} 個 Cookie 無法解密；另外 {{value1}} 個 Cookie 因其他原因無法解密。請解鎖登入鑰匙圈（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "undecryptableKeyringMixed_other": "因系統鑰匙圈無法使用，有 {{value0}} 個 Cookie 無法解密；另外 {{value1}} 個 Cookie 因其他原因無法解密。請解鎖登入鑰匙圈（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "secretToolMissing": "Orca 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為尚未安裝 secret-tool。請安裝 libsecret-tools（或所用發行版的對應套件），然後重新匯入。",
               "cookieKeyLocked": "Orca 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為系統鑰匙圈已鎖定或存取遭拒。請解鎖登入鑰匙圈，若出現提示則允許存取，再重新匯入。",
-              "cookieKeyUnavailable": "Orca 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為無法讀取 Cookie 加密金鑰。請重試匯入、使用「從檔案…」匯入 Cookie，或直接在 Orca 中登入。",
+              "cookieKeyUnavailable": "Orca 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為無法讀取 Cookie 加密金鑰。請重試匯入、使用「匯出的檔案」匯入 Cookie，或直接在 Orca 中登入。",
               "otherUndecryptableCookies_one": "另有 {{count}} 個 Cookie 因其他原因無法解密。",
               "otherUndecryptableCookies_other": "另有 {{count}} 個 Cookie 因其他原因無法解密。",
               "undecryptableUnknown_one": "有 {{value0}} 個 Cookie 無法解密，已略過。請完全關閉來源瀏覽器，再嘗試匯入。",
@@ -7414,7 +7424,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "磁碟空間分析",
             "ae20d0ffc2": "關閉",
-            "38c282a2c4": "分析器直接從這裡開啟。你也可以稍後從左下角的工具箱選單中選擇「空間分析器」將其開啟。"
+            "38c282a2c4": "分析器直接從這裡開啟。你也可以稍後從狀態列的資源管理員 > 清理 > 空間開啟。"
           },
           "zcode": {
             "missing": {
@@ -11028,10 +11038,8 @@
           "973741a871": "讓現有的 Gemini CLI 工作階段保持可用。Gemini 憑證不會讓你登入 Antigravity。",
           "0c64dc2a64": "Gemini CLI（舊版）",
           "3d245ef7d9": "Codex 報告此登入已過時",
-          "b4c9450319": "在你於此新增帳戶前，{{value0}} 會使用 Codex CLI 登入。",
           "94d351af4a": "AI 帳戶",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "在你於此新增帳戶前，{{value0}} 會使用 Claude CLI 登入。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登入資訊。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 帳戶更新失敗。",
@@ -11080,8 +11088,6 @@
           "remoteServerFallback": "遠端伺服器",
           "loadAccountsFailed": "無法載入供應商帳戶。",
           "accountScopeRemoteServerUnnamed": "遠端伺服器",
-          "remoteEmptyClaudeAccounts": "{{value0}} 使用 Claude CLI 登入。請在該伺服器上新增帳戶。",
-          "remoteEmptyCodexAccounts": "{{value0}} 使用 Codex CLI 登入。請在該伺服器上新增帳戶。",
           "codexSystemDefaultCustomProvider": "自訂供應商 — 不追蹤用量。",
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登入資訊。",
           "codexConfigSyncMissingSource": "由於缺少 {{value0}}，Codex 仍在使用上次同步的設定。請恢復該檔案以恢復同步。",
@@ -11197,7 +11203,7 @@
         "AppearancePane": {
           "b707773a0d": "關閉視窗後，Orca 會繼續在系統匣中執行。Linux 若未偵測到系統匣，則會將 Orca 最小化。",
           "0cd9b8228f": "顯示於 Dock 與視窗切換器。",
-          "61d842eca0": "從側邊欄隱藏後，Orca Mobile 仍會保留在工具箱中。",
+          "61d842eca0": "從側邊欄隱藏後，Orca Mobile 仍會保留在設定 > 行動版中。",
           "dc29f3cc0d": "側邊欄",
           "ef89200c1f": "當不在終端機窗格中時。",
           "fd89b5487c": "淺色",
@@ -11614,7 +11620,7 @@
           "3f6892f307": "開啟",
           "5195f0b9ef": "在豐富文字編輯器中顯示拼字錯誤與建議。",
           "9b18de6eea": "在檔案編輯器中自動換行長行，而無需水平捲動。",
-          "collapseUnchangedDescription": "顯示變更及周圍的行，並可依需要展開隱藏的行。「檢視所有變更」一律摺疊未變更的行。",
+          "collapseUnchangedDescription": "顯示變更及周圍的行，並可依需要展開隱藏的行。「檢視全部」一律摺疊未變更的行。",
           "markdownDefaultViewDesc": "在 Markdown 分頁的檢視切換器上按右鍵，可變更預設開啟的檢視。",
           "a37865966c": "自動儲存檔案",
           "8b3f8e6b83": "Markdown 審查筆記",
@@ -11907,7 +11913,7 @@
           "pairingCodeReady": "配對碼已準備就緒",
           "copyPairingCode": "複製配對碼",
           "diagnosticsCopyFailed": "無法複製診斷訊息",
-          "5e2c7a1f84": "保持手機大小以避免重新排版，或還原桌面大小。稍後可使用橫幅中的「還原」或「全部還原」調整大小。",
+          "5e2c7a1f84": "保持手機大小以避免重新排版，或還原桌面大小。稍後可使用橫幅中的「恢復」或「全部恢復」調整大小。",
           "codeRefreshesAutomatically": "配對碼會自動重新整理。複製的配對碼最多可使用 10 分鐘。",
           "legacyEncryption": "使用舊版加密。請在此裝置上更新 Orca 應用程式。",
           "olderPairingMethod": "使用較舊的配對方式。請更新這支手機上的 Orca App。",
@@ -13906,7 +13912,7 @@
             "4497e2e2bb": "在豐富文字編輯器中顯示拼字錯誤與建議。",
             "005be5c699": "在檔案編輯器中自動換行長行，而無需水平捲動。",
             "editorFontFamilyDesc": "適用於編輯器、差異檢視與 Markdown 程式碼。留空以使用終端機字型。",
-            "collapseUnchangedDesc": "顯示變更及周圍的行，並可依需要展開隱藏的行。「檢視所有變更」一律摺疊未變更的行。",
+            "collapseUnchangedDesc": "顯示變更及周圍的行，並可依需要展開隱藏的行。「檢視全部」一律摺疊未變更的行。",
             "collapseUnchangedKw": "摺疊 折疊",
             "hideUnchangedKw": "隱藏未變更內容",
             "foldKw": "摺疊 折疊",
@@ -21094,11 +21100,11 @@
           "55127a3706": "聽寫失敗：{{value0}}",
           "bb7f599ee7": "開啟設定",
           "2d5b9fabf9": "麥克風存取被拒絕。在系統設定中授予存取權限，然後重新啟動 Orca。",
-          "noModel": "未選擇語音模型。請在「設定 > 語音」中下載一個。",
-          "disabled": "語音聽寫已停用。請在「設定 > 語音」中啟用。",
-          "notReady": "語音模型尚未就緒。請在「設定 > 語音」中下載。",
-          "modelNeedsUpdate": "你的語音模型需要更新才能繼續使用。請在「設定 > 語音」中更新到更快的版本。",
-          "unknownModel": "所選模型已無法使用。請在「設定 > 語音」中選擇其他模型。",
+          "noModel": "未選擇語音模型。請在「設定 > 聊天與語音 > 語音」中下載一個。",
+          "disabled": "語音聽寫已停用。請在「設定 > 聊天與語音 > 語音」中啟用。",
+          "notReady": "語音模型尚未就緒。請在「設定 > 聊天與語音 > 語音」中下載。",
+          "modelNeedsUpdate": "你的語音模型需要更新才能繼續使用。請在「設定 > 聊天與語音 > 語音」中更新到更快的版本。",
+          "unknownModel": "所選模型已無法使用。請在「設定 > 聊天與語音 > 語音」中選擇其他模型。",
           "5d2c3e7ae3": "未偵測到語音。",
           "micFallback": "所選麥克風不可用。使用系統預設值。",
           "micDisconnected": "麥克風已中斷連線。聽寫已停止。",
@@ -21169,7 +21175,7 @@
             "notice": {
               "unknownError": "當機報告請求失敗，且未傳回原因。",
               "ticketUploaded": "診斷工單 {{value0}} 已上傳但未關聯。",
-              "uncheckDiagnostics": "取消勾選「附加最近的診斷記錄」並重試，或複製詳細資訊。",
+              "uncheckDiagnostics": "取消勾選「包含近期記錄（已遮蔽）」並重試，或複製詳細資訊。",
               "checkConnection": "請檢查網路連線並重試，或複製詳細資訊。",
               "notSent": "當機報告未傳送",
               "copyDetails": "複製詳情",
@@ -21481,7 +21487,7 @@
             "756bfc25c9": "開啟",
             "09a9489aa5": "顯示",
             "2a4c4b8e1f": "複製",
-            "fileUrlUnsupported": "此瀏覽器分頁無法開啟本機檔案。請對檔案使用「開啟側邊預覽」。",
+            "fileUrlUnsupported": "此瀏覽器分頁無法開啟本機檔案。請對檔案使用「在 Orca 瀏覽器中開啟」。",
             "addToDictionary": "新增至字典",
             "undo": "復原",
             "redo": "重做",
@@ -23515,10 +23521,10 @@
         "opensInTerminalFit": "<em>{{agent}} 會在終端機中開啟</em>，因此終端機更適合。",
         "useTerminalInstead": "改用終端機",
         "terminalTipHow": "顯示如何在終端機中啟動代理程式",
-        "terminalTip": "隨時可在<em>設定 → 聊天介面</em>中切換回來。你也可以從 <em>+</em> 選單在終端機中啟動任何代理程式。",
+        "terminalTip": "隨時可在<em>設定 → 聊天與語音 → 聊天介面</em>中切換回來。你也可以從 <em>+</em> 選單在終端機中啟動任何代理程式。",
         "terminalTipWeb": "隨時可在<em>設定 → 入門清單</em>中切換回來。你也可以從 <em>+</em> 選單在終端機中啟動任何代理程式。",
         "terminalTipCaption": "按一下分頁列中的 <em>+</em>，然後選擇標示 <em>(CLI)</em> 的代理程式。如果已安裝聊天代理程式的 CLI，將游標移到該列上，再按一下終端機圖示即可使用 CLI。",
-        "chatTip": "也想使用聊天？隨時可在<em>設定 → 聊天介面</em>中開啟。",
+        "chatTip": "也想使用聊天？隨時可在<em>設定 → 聊天與語音 → 聊天介面</em>中開啟。",
         "turnOnChat": "立即開啟",
         "opensInTerminal": "在終端機中開啟",
         "notInstalled": "未安裝"
@@ -23535,7 +23541,7 @@
           "label": "終端機",
           "description": "各代理程式自己的 CLI，與原版完全相同。支援所有 CLI 代理程式。"
         },
-        "switchNote": "這不是永久的選擇。隨時可在<em>設定 → 聊天介面</em>中切換。",
+        "switchNote": "這不是永久的選擇。隨時可在<em>設定 → 聊天與語音 → 聊天介面</em>中切換。",
         "preview": {
           "userMessage": "為 fetchUser 加入重試",
           "agentMessage": "失敗的要求現在最多會重試 3 次。",
@@ -25263,10 +25269,10 @@
       },
       "cardKindHidden": {
         "description": "你可以隨時在此處變更",
-        "settingsLink": "設定 > 聊天介面 > 回合活動",
-        "failed": "無法儲存。你可以在「設定 > 聊天介面 > 回合活動」中將其關閉。",
-        "behaviorSettingsLink": "設定 > 聊天介面 > 行為",
-        "behaviorFailed": "無法儲存。你可以在「設定 > 聊天介面 > 行為」中將其關閉。"
+        "settingsLink": "設定 > 聊天與語音 > 聊天介面 > 回合活動",
+        "failed": "無法儲存。你可以在「設定 > 聊天與語音 > 聊天介面 > 回合活動」中將其關閉。",
+        "behaviorSettingsLink": "設定 > 聊天與語音 > 聊天介面 > 行為",
+        "behaviorFailed": "無法儲存。你可以在「設定 > 聊天與語音 > 聊天介面 > 行為」中將其關閉。"
       },
       "ciResultLine": {
         "failingLead": "CI 失敗於",
@@ -27406,6 +27412,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "無法變更自動關閉設定。請再試一次。",
         "badgeTooltip": "編排工作者",
         "keepOpen": "保持開啟",
         "badge": "工作者",
@@ -27830,7 +27837,7 @@
     "voice": {
       "unassignedInstruction": "在聚焦的窗格中使用語音聽寫前，請先設定聽寫快速鍵。",
       "shortcutInstruction": "將焦點移至終端機、編輯器或代理程式提示詞輸入框，然後按 <shortcut/> 開始語音聽寫。再按一次 <shortcut/> 即可停止。",
-      "changeInSettings": "隨時在<link>設定 → 語音</link>中變更模型、聽寫模式或快速鍵。",
+      "changeInSettings": "隨時在<link>設定 → 聊天與語音 → 語音</link>中變更模型、聽寫模式或快速鍵。",
       "title": "在任何窗格中聽寫",
       "description": "在任何已聚焦的窗格中開始語音聽寫，再次使用快速鍵即可停止。",
       "cta": "設定聽寫",
@@ -27906,13 +27913,13 @@
       "offTerminal": "比較喜歡終端機？終端機仍會獲得完整支援。在你選擇聊天之前，代理程式都會繼續在終端機中開啟。",
       "onIntro": "聊天介面已結束實驗階段，正式成為 Orca 的一部分。你的代理程式會繼續以聊天方式開啟，支援豐富訊息、視覺內容和圖片。",
       "onTerminal": "終端機同樣會獲得完整支援。你隨時可以把任何代理程式切換回終端機。",
-      "changeInSettings": "隨時可在<link>設定 → 聊天介面</link>中變更。",
+      "changeInSettings": "隨時可在<link>設定 → 聊天與語音 → 聊天介面</link>中變更。",
       "stayInTerminal": "繼續使用終端機",
       "switchToTerminal": "切換到終端機",
       "cta": "使用聊天介面",
-      "saveFailed": "無法開啟聊天介面。請在「設定 → 聊天介面」中開啟。",
-      "terminalSaveFailed": "無法切換到終端機。請在「設定 → 聊天介面」中關閉聊天介面。",
-      "switched": "聊天介面現在是新代理程式的預設。你隨時可以在「設定 → 聊天介面」中切換回來。",
+      "saveFailed": "無法開啟聊天介面。請在「設定 → 聊天與語音 → 聊天介面」中開啟。",
+      "terminalSaveFailed": "無法切換到終端機。請在「設定 → 聊天與語音 → 聊天介面」中關閉聊天介面。",
+      "switched": "聊天介面現在是新代理程式的預設。你隨時可以在「設定 → 聊天與語音 → 聊天介面」中切換回來。",
       "demoTabTitle": "說明登入流程",
       "demoPrompt": "說明登入是怎麼運作的",
       "demoReply": "登入從 {{file}} 開始：瀏覽器送出到 /login，伺服器檢查密碼並建立工作階段，然後將你重新導向到應用程式。流程如下：",
@@ -28209,7 +28216,7 @@
         "agentCannotGenerateBranchName": "代理程式「{{agent}}」不支援原始碼控制 AI 分支名稱。支援的代理程式：{{agents}}，或選擇「自訂命令」。",
         "agentCannotGenerateChatName": "代理程式「{{agent}}」不支援聊天名稱。支援的代理程式：{{agents}}，或選擇「自訂命令」。",
         "noModelForAgent": "{{label}} 沒有可用的模型。",
-        "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git → AI 提交訊息」中新增。",
+        "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git 與審查 → 原始碼控制 AI 預設值」中新增。",
         "planAgentUnsupported": "代理程式「{{agent}}」不支援 AI 提交訊息。",
         "planModelUnavailable": "模型「{{model}}」無法用於 {{label}}。",
         "planModelWithoutThinking": "模型「{{model}}」不支援設定思考強度。",
@@ -28377,9 +28384,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "無法在此主機上檢查必要機密",
-      "missingTitle": "有 {{count}} 個必要機密未繫結",
-      "failedTitle": "有 {{count}} 個必要機密無法解析",
-      "attentionTitle": "有 {{count}} 個必要機密需要注意",
+      "missingTitle_one": "有 {{count}} 個必要機密未繫結",
+      "missingTitle_other": "有 {{count}} 個必要機密未繫結",
+      "failedTitle_one": "有 {{count}} 個必要機密無法解析",
+      "failedTitle_other": "有 {{count}} 個必要機密無法解析",
+      "attentionTitle_one": "有 {{count}} 個必要機密需要注意",
+      "attentionTitle_other": "有 {{count}} 個必要機密需要注意",
       "configure": "設定"
     }
   },
@@ -28776,6 +28786,8 @@
       "count": "{{count}} 個正在執行的終端機"
     },
     "restartedInputNotSent": "終端機在你輸入時重新啟動，部分輸入可能未送達。請先檢視新的 shell，再重新輸入。",
+    "typedTextMayBeLost": "部分輸入的文字可能未送達終端機。",
+    "orcaReconnecting": "正在重新連線…",
     "typingBeforeStartNotSent": "終端機啟動期間輸入的部分按鍵未送出。",
     "windowsFontWeight": {
       "title": "Windows 上的終端機文字現在變細了",
@@ -29335,8 +29347,15 @@
       "add": "加入 Orca",
       "addHint": "再登入一次，自動切換即可使用此帳戶。",
       "name": "{{agent}} CLI 登入",
-      "foundHere": "在你的系統上找到的 {{agent}} CLI 帳戶。自動切換只會使用儲存在 Orca 中的帳戶。",
-      "foundOnHost": "在 {{host}} 上找到的 {{agent}} CLI 帳戶。自動切換只會使用儲存在 Orca 中的帳戶。"
+      "here": "這台電腦的登入，未儲存在 Orca 中",
+      "hereSaved": "這台電腦的登入，也已儲存在 Orca 中",
+      "hereSignedOut": "這台電腦的登入，已登出",
+      "onHost": "{{host}} 上的登入，未儲存在 Orca 中",
+      "onHostSaved": "{{host}} 上的登入，也已儲存在 Orca 中",
+      "onHostSignedOut": "{{host}} 上的登入，已登出",
+      "signIn": "登入",
+      "hereOnly": "這台電腦的登入",
+      "onHostOnly": "{{host}} 上的登入"
     }
   },
   "fileSearch": {
@@ -30735,14 +30754,14 @@
       "selfPairingCode": "此配對碼是給目前這個 Orca 用的。請改在另一臺電腦上產生配對碼。",
       "managedDeployment": "Orca 會在 SSH 主機上為你執行此伺服器；無法在此取代或移除其配對。若要停用，請執行 `orca environment stop --environment <name> --yes`，或使用設定 > SSH 主機上的 Orca；若主機已不存在，請執行 `orca environment forget --environment <name> --yes`。",
       "wslHostDeployment": "Orca 會在 WSL 發行版中為你執行此伺服器；無法在此取代或移除其配對。請在 Orca 中移除該 WSL 主機，或執行 `orca environment forget --environment <name> --yes`，在不連線至其發行版的情況下將其移除。",
-      "sshAccessChangePending": "此伺服器的 SSH 存取變更未完成。取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器 > 已配對伺服器的 SSH 存取中重試或取消變更。",
-      "sshAccessLinked": "取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器 > 已配對伺服器的 SSH 存取中解除此伺服器的 SSH 存取連結。",
+      "sshAccessChangePending": "此伺服器的 SSH 存取變更未完成。取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器中重試或取消變更。",
+      "sshAccessLinked": "取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器中開啟此伺服器的選單，選擇「SSH 路由…」，然後選擇「停止使用 SSH」。",
       "alreadyPairedCloudWorkspace": "此伺服器已配對為「{{name}}」。它屬於雲端工作區，該工作區恢復執行時會再次與其配對。",
       "alreadyPairedCloudIdentity": "此伺服器已配對為「{{name}}」。雲端工作區的伺服器重複使用了該伺服器的身分，因此未儲存。",
       "alreadyPairedWslHost": "此伺服器已配對為「{{name}}」。Orca 將其作為 WSL 主機管理，因此無法在此取代其配對。",
       "alreadyPairedManagedDeployment": "此伺服器已配對為「{{name}}」。Orca 會在 SSH 主機上為你執行此伺服器；無法在此取代或移除其配對。若要停用，請執行 `orca environment stop --environment <name> --yes`，或使用設定 > SSH 主機上的 Orca；若主機已不存在，請執行 `orca environment forget --environment <name> --yes`。",
-      "alreadyPairedSshAccessChangePending": "此伺服器已配對為「{{name}}」。此伺服器的 SSH 存取變更未完成。取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器 > 已配對伺服器的 SSH 存取中重試或取消變更。",
-      "alreadyPairedSshAccessLinked": "此伺服器已配對為「{{name}}」。取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器 > 已配對伺服器的 SSH 存取中解除此伺服器的 SSH 存取連結。",
+      "alreadyPairedSshAccessChangePending": "此伺服器已配對為「{{name}}」。此伺服器的 SSH 存取變更未完成。取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器中重試或取消變更。",
+      "alreadyPairedSshAccessLinked": "此伺服器已配對為「{{name}}」。取代配對或移除此伺服器前，請在設定 > 遠端 Orca 伺服器中開啟此伺服器的選單，選擇「SSH 路由…」，然後選擇「停止使用 SSH」。",
       "alreadyPairedAddAgain": "此伺服器已配對為「{{name}}」。若要更新其連線，請在設定 > 遠端 Orca 伺服器中重新新增。",
       "alreadyPairedUnreadable": "此伺服器已配對為「{{name}}」，但此版本的 Orca 無法讀取其已儲存的設定。",
       "nameTaken": "名為「{{name}}」的伺服器已存在。",
@@ -31273,7 +31292,8 @@
       "driveProjectRefusalPaired": "此工作區位於另一台電腦的 {{distro}} 內，那台電腦上的 Orca 不再從 Windows 開啟它。請在那台電腦上將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
       "driveRefusalPaired": "在另一台電腦上透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在那台電腦上從其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
       "refusalPaired": "在另一台電腦上從 Windows 開啟的 {{distro}} 專案已離線。請在那台電腦上將它們移到 {{distro}} 主機，或從 Orca 中移除。如果 {{distro}} 使用 WSL 1，請先在那台電腦上轉換：{{command}}",
-      "removeNotInstalled": "此操作僅將 {{name}} 從 Orca 中移除。其檔案原本位於 {{distro}} 中，但該發行版已不在 WSL 的已安裝清單中。"
+      "removeNotInstalled": "此操作僅將 {{name}} 從 Orca 中移除。其檔案原本位於 {{distro}} 中，但該發行版已不在 WSL 的已安裝清單中。",
+      "terminalsKeepWorking": "仍在執行的終端機會繼續運作，直到你將其關閉。"
     },
     "typingLock": {
       "title": "正在完成專案移動…",
@@ -35624,11 +35644,11 @@
       "connection": {
         "installedBy": "由 {{name}} 安裝",
         "yourDefaultHere": "你在此伺服器的預設對象：{{name}}",
-        "removeSharedNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。你的帳戶仍與 {{server}} 保持連線。如果其他電腦未使用此連線，可前往「設定 › Discord」中斷連線。",
+        "removeSharedNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。你的帳戶仍與 {{server}} 保持連線。如果其他電腦未使用此連線，可前往「設定 › Bots › Discord」中斷連線。",
         "removeTeammateNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。",
         "removeLastNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。Orca 會中斷 {{server}} 與你帳戶之間的連線。如果仍有其他 Orca 帳戶使用該伺服器，Orca 會留在其中。",
         "removeConfirm": "移除",
-        "disconnectRetryHint": "{{error}} 你可以前往「設定 › Discord」，再試一次中斷與 {{server}} 的連線。",
+        "disconnectRetryHint": "{{error}} 你可以前往「設定 › Bots › Discord」，再試一次中斷與 {{server}} 的連線。",
         "finishSetup": "完成設定",
         "unlinked": "請連結你的 Discord 帳戶，以便在 {{server}} 中回覆。",
         "notInstalled": "{{server}} 尚未安裝 Orca。",
@@ -35662,7 +35682,7 @@
         "yourDefaultHere": "你在此伺服器的預設對象",
         "serverDefaultLabel": "你在 {{server}} 的預設對象",
         "linkFromApp": "請在與 {{host}} 配對的電腦上開啟 Orca 並連結 Discord。",
-        "unlinked": "請在「連接器」或「設定 › 帳戶 › 已連結的帳戶」中新增 Discord，以連結你的帳戶。"
+        "unlinked": "請在「連接器」或「設定 › Orca 帳戶 › 已連結的帳戶」中新增 Discord，以連結你的帳戶。"
       },
       "signOut": {
         "title": "要登出 Discord 帳戶 @{{username}} 嗎？",
@@ -35959,7 +35979,7 @@
         "removeTitle": "要從 {{place}} 移除 {{name}} 嗎？",
         "removeNote": "移除會停止接收來自 {{service}} 的新工作，並從 {{host}} 清除其憑證。這不會在 {{service}} 中刪除應用程式。",
         "removeConfirm": "移除",
-        "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code> 以開啟討論串。在討論串中回覆即可繼續對話。",
+        "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code>。回覆它的訊息即可繼續對話。",
         "appSettings": "{{service}} 應用程式設定",
         "exportDiagnostics": "匯出診斷資訊",
         "listensLocal": "在 {{host}} 處於喚醒狀態時監聽。",
@@ -36175,8 +36195,8 @@
         "failedNext": "沒有遺失任何內容。重試即可從該處繼續。如果一直失敗，請中斷連線並重新設定 {{name}}。"
       },
       "prepare": {
-        "seen": "其他人在 Teams 中看到的就是這樣。",
-        "check": "請先檢查名稱和圖片。之後變更需要再次聯絡 Teams 管理員。"
+        "seen": "在 Teams 中，其他人看到的是這個名稱，而不是這張圖片。",
+        "check": "請先檢查名稱。之後變更需要再次聯絡 Teams 管理員。"
       },
       "done": {
         "title": "{{name}} 已加入 Teams",
@@ -36275,16 +36295,16 @@
       "itsMe": {
         "title": "連結你的 Microsoft 帳號",
         "why": "讓你的 bot 在 Teams 中認得你",
-        "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
-        "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
+        "which": "請使用你在按下「Link Orca account」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
+        "again": "每個「Link Orca account」按鈕只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
         "done": "你的 Microsoft 帳號已連結"
       },
       "update": {
         "button": "在 Teams 中更新",
-        "old": "Teams 仍顯示 {{name}} 的舊名稱或舊圖片。",
+        "old": "Teams 仍顯示 {{name}} 的舊名稱。",
         "title": "在 Teams 中更新 {{name}}",
-        "how": "Teams 仍顯示舊名稱和舊圖片。你的 Teams 管理員可用此檔案更新它們。",
+        "how": "Teams 仍顯示舊名稱。你的 Teams 管理員可用此檔案更新它。",
         "message": "請在 Teams 系統管理中心更新助理 {{name}}：在「管理應用程式」中開啟它，選擇「上傳檔案」，然後選取附加的檔案。",
         "addAgain": "更新後，請將 {{name}} 從每個團隊中移除，再重新新增。否則它可能看不到討論串中較早的訊息。"
       },
@@ -36431,12 +36451,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} 正在控制一個瀏覽器分頁",
-    "description": "此 SSH 主機上的代理程式可以開啟並使用其工作區中的 Orca 瀏覽器分頁。它控制的分頁會顯示其名稱。你可以在「設定 > SSH」中變更此項。",
+    "description": "此 SSH 主機上的代理程式可以開啟並使用其工作區中的 Orca 瀏覽器分頁。它控制的分頁會顯示其名稱。你可以在「設定 > 遠端主機 > SSH 主機」中變更此項。",
     "stop": "停止",
     "disallow": "不允許",
     "stopped": "在 Orca 重新啟動之前，{{host}} 將不再控制瀏覽器分頁。",
-    "disallowed": "{{host}} 已無法控制瀏覽器分頁。可在「設定 > SSH」中重新開啟。",
-    "failed": "無法停止 {{host}}。請在「設定 > SSH」中關閉其瀏覽器控制。"
+    "disallowed": "{{host}} 已無法控制瀏覽器分頁。可在「設定 > 遠端主機 > SSH 主機」中重新開啟。",
+    "failed": "無法停止 {{host}}。請在「設定 > 遠端主機 > SSH 主機」中關閉其瀏覽器控制。"
   },
   "macosUpdateRequirement": {
     "title": "Orca 更新現在需要 macOS {{macos}}",
@@ -36534,7 +36554,7 @@
       "european": "25 種歐洲語言",
       "cjk": "中日韓 + 英語",
       "allLanguages": "所有語言（約 100 種）",
-      "advanced": "設定 → 語音 · 雲端與進階",
+      "advanced": "設定 → 聊天與語音 → 語音 · 雲端與進階",
       "ready": "聽寫已就緒。按下 <kbd></kbd>",
       "readyNoShortcut": "聽寫已就緒。",
       "failed": "下載已中斷。請檢查網路連線。",
@@ -37454,8 +37474,8 @@
     "finishedUnread": "代理程式已完成 · 未讀",
     "delete": "刪除討論串",
     "deleteTitle": "要刪除討論串「{{title}}」嗎？",
-    "deleteClosed": "這會從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
-    "deleteOpen": "這會關閉窗格、停止執行中的代理程式，並從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
+    "deleteClosed": "從側邊欄移除。已儲存的工作階段和檔案會保留。",
+    "deleteOpen": "關閉窗格並停止執行中的代理程式。已儲存的工作階段和檔案會保留。",
     "changed": "討論串已變更，請再試一次。",
     "stopUnconfirmed": "無法確認代理程式是否已停止。請再次選擇「刪除討論串」。",
     "closeError": "無法關閉討論串。",
@@ -37464,8 +37484,9 @@
     "deleteCountMenu": "刪除 {{count}} 個討論串",
     "deleteCount": "刪除 {{count}} 個討論串",
     "deleteCountTitle": "要刪除 {{count}} 個討論串嗎？",
-    "deleteWorkspace": "這會關閉所有分頁、停止執行中的工作，並捨棄未傳送的訊息。已儲存的工作階段會保留。",
-    "filesKept": "在此建立的檔案會保留。",
+    "deleteWorkspace": "關閉分頁並停止執行中的工作。已儲存的工作階段會保留。",
+    "deleteWorkspaceUnknownDrafts": "關閉分頁、停止執行中的工作並捨棄未傳送的訊息。已儲存的工作階段會保留。",
+    "filesKept": "檔案會保留。",
     "showFiles": "顯示檔案",
     "filesStayOnHost": "{{hosts}} 上的檔案會保留。",
     "doneError": "無法儲存討論串狀態。",

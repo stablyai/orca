@@ -5,7 +5,7 @@ import { translateUnassignedLabel } from '@/i18n/unassigned-label'
 import {
   canonicalizeLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 import { getLinearPriorityLabel } from '../../task-page-localized-options'
 import { isLinearMetadataGroupSelectionPartial } from '@/lib/work-items/linear/linear-issue-attribute-filter-team-ids'
 import type {
@@ -45,7 +45,7 @@ export function clearLinearIssueAttributeFacet(
 }
 
 /** A removable filter pill; `partial` marks a facet the transport id cap trimmed (#16879). */
-export type LinearIssueFilterPill = {
+type LinearIssueFilterPill = {
   key: LinearIssueFilterSectionKey
   label: string
   value: string
