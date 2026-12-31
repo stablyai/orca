@@ -232,9 +232,14 @@ function queuedCardRecovery(
     return undefined
   }
   const fingerprint = agentSessionSendBodyFingerprint(args.sessionId, body)
+  let restored = false
   return {
     fingerprint,
     restore: () => {
+      if (restored) {
+        return
+      }
+      restored = true
       returnMessageToComposer(
         scope,
         `queue-undo-${args.messageId}`,
