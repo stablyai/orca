@@ -1,10 +1,15 @@
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
-import type { OrchestrationWorkerReadFallbackReason } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
-import { resolveSessionFilePath } from '../../../../native-chat/session-file-resolver'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
+import type { OrchestrationWorkerReadFallbackReason } from '#shared/orchestration/workers/orchestration-worker-output'
+import { findCodexArchivedRollout } from '../../../../codex/history/rollouts/codex-store-rollout'
+import {
+  hostCodexSessionsDirs,
+  resolveSessionFilePath
+} from '../../../../native-chat/session-file-resolver'
+import { needsWslHostResolution } from '../../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import {
   nativeChatLineDecoderForAgent,
   type NativeChatLineDecoder
@@ -83,6 +88,7 @@ export async function readWorkerTranscript(args: {
   if (!decode) {
     return { ok: false, reason: 'provider_unsupported', warnings: [] }
   }
+  const mayBeArchived = transcriptAgent === 'codex' && !readsWslTranscript(args)
   let filePath: string | null
   try {
     filePath = await resolveSessionFilePath(args.agent, args.sessionId, {
@@ -90,6 +96,9 @@ export async function readWorkerTranscript(args: {
       wslDistro: args.wslDistro,
       includeCompressedCodex: true
     })
+    if (!filePath && mayBeArchived) {
+      filePath = await findArchivedCodexTranscript(args.sessionId)
+    }
   } catch {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
@@ -97,12 +106,37 @@ export async function readWorkerTranscript(args: {
     return { ok: false, reason: 'transcript_missing', warnings: [] }
   }
   const limit = clampWorkerTranscriptLimit(args.limit)
-  const resolvedPath = filePath
-  const read = () => readResolvedWorkerTranscript(resolvedPath, decode, limit, args)
-  // A first read of an unchanged file serves its settled page; any other read scans.
-  return args.offset === undefined && args.expectedSourceFingerprint === undefined
-    ? readInitialWorkerTranscriptReusing(resolvedPath, [limit, decode], read)
-    : read()
+  const readFrom = (path: string): Promise<WorkerTranscriptReadResult> => {
+    const read = () => readResolvedWorkerTranscript(path, decode, limit, args)
+    // A first read of an unchanged file serves its settled page; any other read scans.
+    return args.offset === undefined && args.expectedSourceFingerprint === undefined
+      ? readInitialWorkerTranscriptReusing(path, [limit, decode], read)
+      : read()
+  }
+  const result = await readFrom(filePath)
+  if (result.ok || result.reason === 'source_changed' || !mayBeArchived) {
+    return result
+  }
+  // Archiving can move the file between finding it and opening it.
+  const moved = await findArchivedCodexTranscript(args.sessionId).catch(() => null)
+  return moved && moved !== filePath ? readFrom(moved) : result
+}
+
+function readsWslTranscript(args: { transcriptPath?: string; wslDistro?: string }): boolean {
+  return Boolean(
+    args.wslDistro?.trim() || (args.transcriptPath && needsWslHostResolution(args.transcriptPath))
+  )
+}
+
+/** Orca archives a finished worker's thread, and a reference may hold only the thread's id. */
+async function findArchivedCodexTranscript(threadId: string): Promise<string | null> {
+  for (const sessionsDir of hostCodexSessionsDirs()) {
+    const archived = await findCodexArchivedRollout(sessionsDir, threadId)
+    if (archived) {
+      return archived
+    }
+  }
+  return null
 }
 
 function serializedTranscriptBytes(messages: readonly NativeChatMessage[]): number {

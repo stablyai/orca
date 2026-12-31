@@ -6,7 +6,7 @@ import {
 import { toError } from '#shared/errors/to-error'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
-import { HostedWorker } from '../utility-worker-host/hosted-worker'
+import { HostedWorker, isResourceStartFailure } from '../utility-worker-host/hosted-worker'
 import type {
   UtilityWorkerPort,
   UtilityWorkerPortEvent
@@ -43,11 +43,7 @@ export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'cal
         HEAVY_WORKER_HOST_NAME,
         {
           startFailed(error) {
-            report(
-              error?.code === 'ERR_WORKER_OUT_OF_MEMORY' || error?.code === 'ERR_WORKER_INIT_FAILED'
-                ? 'oom'
-                : 'start-failed'
-            )
+            report(isResourceStartFailure(error?.code) ? error.code : 'start-failed')
             worker.fail(error ?? new Error(`${HEAVY_WORKER_HOST_NAME} stopped`), 1)
           },
           portLost() {
@@ -61,7 +57,9 @@ export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'cal
             jobs.delete(id)
             report('exit')
           },
-          terminating() {},
+          terminating() {
+            void call({ op: 'terminating', id, unanswered: worker.unanswered }).catch(() => {})
+          },
           ack() {}
         }
       )

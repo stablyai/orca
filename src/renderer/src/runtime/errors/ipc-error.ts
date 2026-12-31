@@ -1,4 +1,4 @@
-import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
@@ -7,10 +7,10 @@ import {
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
-} from '../../../../shared/agent-launch/choices/opencode-model-refusals'
+} from '#shared/agent-launch/choices/opencode-model-refusals'
 import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalText } from './wsl-bridge-offline-refusal-text'
-import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
 const IPC_INVOKE_PREFIX =

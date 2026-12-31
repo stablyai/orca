@@ -1,11 +1,11 @@
 import { CircleDashed, ExternalLink, LoaderCircle } from 'lucide-react'
 import { TabsContent } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { PipelineJobRow } from './gitlab-item-dialog-parts'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
-import { gitLabPipelineToPRCheck } from '../../../../shared/source-control/checks/gitlab/gitlab-pipeline-checks'
+import { gitLabPipelineToPRCheck } from '#shared/source-control/checks/gitlab/gitlab-pipeline-checks'
 import { getCheckStatusLabel } from '@/components/github/pr-check-presentation'
 import {
   CHECK_COLOR,

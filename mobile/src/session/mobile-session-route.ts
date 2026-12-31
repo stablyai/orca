@@ -1,12 +1,15 @@
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   HOST_SESSION_ROUTE,
   ITEM_ONLY_PARAM,
-  STANDALONE_SESSION_PARAM,
   type HostStackRouteTarget
 } from '../navigation/host-stack-navigation'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
-import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
+import {
+  nextPaneIntent,
+  SESSION_PANE_INTENT_PARAM,
+  STANDALONE_SESSION_PARAM
+} from './session-pane-intent'
 
 export type MobileSessionRouteParams = {
   hostId: string

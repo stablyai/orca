@@ -11,7 +11,7 @@ import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MobileSessionSnapshotsByWorktree } from '../../session-tabs/publication/mobile-session-snapshots-by-worktree'
 
-export type ActiveTerminalLookupHost = {
+type ActiveTerminalLookupHost = {
   readonly snapshots: MobileSessionSnapshotsByWorktree
   getProjectionHost(): RuntimeMobileSessionProjectionHost
   readHostSession(): Parameters<typeof terminalSearchScopes>[1]

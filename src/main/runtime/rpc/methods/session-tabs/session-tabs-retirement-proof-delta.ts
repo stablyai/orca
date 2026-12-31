@@ -16,7 +16,7 @@ type ProofCarrier = {
   closedTerminalSurfaces?: RuntimeMobileSessionClosedTerminalSurface[]
 }
 
-export type SessionTabsRetirementProofDelta = <TFrame extends ProofCarrier>(frame: TFrame) => TFrame
+type SessionTabsRetirementProofDelta = <TFrame extends ProofCarrier>(frame: TFrame) => TFrame
 
 /** One list's entries not sent yet: [] means nothing new, while an omitted list clears client state. */
 function createUnsentEntries<Entry>(keyOf: (entry: Entry) => string) {

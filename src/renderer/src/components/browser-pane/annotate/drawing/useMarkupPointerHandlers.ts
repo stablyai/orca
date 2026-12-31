@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import type React from 'react'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { MarkupDrawingSize } from '../capture/useMarkupMode'
 import type { PendingText } from './useMarkupKeyboardShortcuts'
 import type { MarkupPoint, MarkupTool } from './markup-drawing-model'
@@ -25,7 +25,7 @@ export function markupPointFromEvent(
   }
 }
 
-export type MarkupPointerParams = {
+type MarkupPointerParams = {
   capture: MarkupDrawingSize
   scaleX: number
   scaleY: number

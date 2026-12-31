@@ -7,7 +7,7 @@ import { collectHeadlessOscLinkRanges } from '../headless-osc-link-ranges'
 import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
-} from '../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
+} from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
 
 type TerminalHarness = { terminal: Terminal; addon: SerializeAddon }
 
