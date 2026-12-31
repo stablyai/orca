@@ -49,9 +49,15 @@ export function useTeamsName(
     let gone = false
     void askOfTeams(hostId, () => botTeamsCalls(hostId).name({ botId, companyId })).then(
       (result) => {
-        if (!gone && result.ok) {
+        if (gone) {
+          return
+        }
+        if (result.ok) {
           const { current, filesNeedUpdate = false } = result.value
           setAnswer({ of, shown: noteName(key, current), filesNeedUpdate })
+        } else {
+          // It may have been uploaded since, so nobody is asked for it again on an old answer.
+          setAnswer((last) => last && { ...last, filesNeedUpdate: false })
         }
       }
     )

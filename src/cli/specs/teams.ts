@@ -33,7 +33,7 @@ export const TEAMS_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         AS_BOT,
         `${CHANNEL}. The ref of a post reads its thread. Direct messages and group chats can't be read back.`,
         '--limit is 1 to 100 (default 20). When older messages remain, the output ends with the --before ref that reads them.',
-        'Only pictures and files of the message that woke you can be saved: it comes with the whole command. Teams gives bots files only in direct messages, and Orca can open one for an hour. --out names the file; else it goes under its own name here (numbered when taken). Open the path it prints.'
+        'Pictures and files are saved with the command shown beside them, as it stands. Teams gives bots files only in direct messages, and Orca can open one for an hour. --out names the file; else it goes under its own name here (numbered when taken). Open the path it prints.'
       ]
     },
     post: {
