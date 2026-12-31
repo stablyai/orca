@@ -187,6 +187,7 @@ export function createWebUiApi(): WebUiApi {
     readClipboardImageThumbnail: () => readClipboardImageThumbnail().catch(() => null),
     clipboardWriteRevision: webClipboardWriteRevision,
     writeClipboardText: writeWebClipboardText,
+    writeClipboardChatMessage: writeWebClipboardText,
     writeTerminalClipboardText: writeWebClipboardText,
     writeSecretClipboardText: writeWebSecretClipboardText,
     writeSelectionClipboardText: () =>

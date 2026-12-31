@@ -379,7 +379,7 @@ export function NativeChatMessageList({
     onLeaveEnd: readerLeavesEnd,
     onScrollGesture: transcriptScroll.forwardedGesture
   })
-  useNativeChatMessageListHandle(ref, {
+  useNativeChatMessageListHandle(ref, structuredAttachments ? runtimeContext : null, {
     readerAtEnd,
     navigation,
     scrollToBottom,

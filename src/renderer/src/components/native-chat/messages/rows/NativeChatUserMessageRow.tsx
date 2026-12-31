@@ -38,19 +38,23 @@ import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-c
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { withoutSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { localChatMessageAttachments } from '../actions/native-chat-message-clipboard'
+import type { ClipboardChatMessage } from '#shared/clipboard/clipboard-paste-content'
 
 const USER_META_REVEAL =
   'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
 
-/** Copy, time and rewind reveal on hover; a send still in flight keeps no rewind. Image-only prompts offer no text copy. */
+/** Copy, time and rewind reveal on hover; a send still in flight keeps no rewind. */
 function UserMessageMeta({
   markdown,
+  attachments,
   messageId,
   timestamp,
   replyable,
   rewind
 }: {
   markdown: string
+  attachments?: ClipboardChatMessage
   messageId: string
   timestamp: number | null
   /** Delivered, so its id is the message's own: a sending or not-sent row's id goes away. */
@@ -63,7 +67,9 @@ function UserMessageMeta({
       data-native-chat-find-skip
       className={cn('mt-0.5 flex h-6 select-none items-center gap-1', USER_META_REVEAL)}
     >
-      {markdown ? <NativeChatCopyButton text={markdown} /> : null}
+      {markdown || attachments ? (
+        <NativeChatCopyButton text={markdown} attachments={attachments} />
+      ) : null}
       {markdown && replyable ? (
         <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
       ) : null}
@@ -172,15 +178,20 @@ export function NativeChatUserMessageRow({
   const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(original)
   const shownMarkdown = replyQuote?.rest ?? original
   const rewindAction = rewind && !sending ? { itemId: message.id, surface: rewind } : undefined
+  const attachments = localChatMessageAttachments(
+    message,
+    markdown,
+    structuredAttachments ? runtimeContext : null
+  )
   const showsMeta =
     !from &&
     !(sending && deliveryNotice?.text !== undefined) &&
-    (Boolean(markdown) || message.timestamp !== null || rewindAction !== undefined)
+    (Boolean(markdown || attachments) || message.timestamp !== null || rewindAction !== undefined)
   return (
     <div
       ref={rowRef}
       // Read by the context menu: only rows showing the hover copy or rewind offer them there.
-      data-native-chat-message-id={markdown ? message.id : undefined}
+      data-native-chat-message-id={markdown || attachments ? message.id : undefined}
       data-native-chat-message-author={from ? undefined : 'user'}
       // Read by the context menu, so it offers Reply only where the row's own Reply shows.
       data-native-chat-reply-unavailable={from || replyable ? undefined : ''}
@@ -280,6 +291,7 @@ export function NativeChatUserMessageRow({
       {showsMeta ? (
         <UserMessageMeta
           markdown={markdown}
+          attachments={attachments}
           messageId={message.id}
           timestamp={message.timestamp}
           replyable={replyable}

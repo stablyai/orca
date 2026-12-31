@@ -6,6 +6,9 @@ export function nativeClipboardFormat(format: string): string {
 
 type ClipboardItems = Awaited<ReturnType<typeof clipboard.read>>
 
+/** Larger formats read as empty unless the caller passes its own byte-length check. */
+export const CLIPBOARD_FORMAT_READ_MAX_BYTES = 256 * 1024
+
 async function readItemsBuffer(
   items: ClipboardItems,
   format: string,
@@ -22,7 +25,7 @@ async function readItemsBuffer(
     }
     if (assertByteLength) {
       assertByteLength(blob.size)
-    } else if (blob.size > 256 * 1024) {
+    } else if (blob.size > CLIPBOARD_FORMAT_READ_MAX_BYTES) {
       return Buffer.alloc(0)
     }
     return Buffer.from(await blob.arrayBuffer())

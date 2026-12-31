@@ -3,6 +3,12 @@
 
 #include <stddef.h>
 
-int publish_x11_clipboard(const unsigned char *text, size_t length);
+struct clipboard_format {
+    const char *mime;
+    unsigned char *bytes;
+    size_t length;
+};
+
+int publish_x11_clipboard(const struct clipboard_format *formats, unsigned int count);
 
 #endif

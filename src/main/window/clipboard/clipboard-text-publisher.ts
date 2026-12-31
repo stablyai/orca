@@ -52,7 +52,31 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     )
     return next
   }
-  function publish<T>(retainedBytes: number, operation: () => T | Promise<T>): Promise<T> {
+  async function writeWaylandClipboard(input: string, args?: string[]): Promise<void> {
+    const program = await deps.helperPath()
+    const clearFirst = await deps.clearCacheFirst()
+    if (clearFirst) {
+      deps.clearCache()
+    }
+    const result = await deps.run({
+      program,
+      input,
+      args,
+      timeoutMs: 2000,
+      stdio: ['pipe', 'ignore', 'ignore']
+    })
+    if (result.code !== 0 || result.timedOut) {
+      throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
+    }
+    // Discard any rejected Chromium source after the helper has established the actual owner.
+    if (!clearFirst) {
+      deps.clearCache()
+    }
+  }
+  function publish<T>(
+    retainedBytes: number,
+    operation: (writeWayland?: typeof writeWaylandClipboard) => T | Promise<T>
+  ): Promise<T> {
     if (
       operationCount >= MAX_PENDING_CLIPBOARD_WRITES ||
       retainedBytes > MAX_PENDING_CLIPBOARD_OPERATION_BYTES - operationBytes
@@ -63,7 +87,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     operationBytes += retainedBytes
     return enqueue(async () => {
       try {
-        return await operation()
+        return await operation(deps.isWayland() ? writeWaylandClipboard : undefined)
       } finally {
         operationCount -= 1
         operationBytes -= retainedBytes
@@ -104,24 +128,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
           await afterWrite?.()
           return
         }
-        const program = await deps.helperPath()
-        const clearFirst = await deps.clearCacheFirst()
-        if (clearFirst) {
-          deps.clearCache()
-        }
-        const result = await deps.run({
-          program,
-          input: safeText,
-          timeoutMs: 2000,
-          stdio: ['pipe', 'ignore', 'ignore']
-        })
-        if (result.code !== 0 || result.timedOut) {
-          throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
-        }
-        // Discard any rejected Chromium source after the helper has established the actual owner.
-        if (!clearFirst) {
-          deps.clearCache()
-        }
+        await writeWaylandClipboard(safeText)
         await afterWrite?.()
       } finally {
         count -= 1

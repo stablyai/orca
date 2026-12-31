@@ -328,20 +328,22 @@ export async function registerCoreHandlers({
     })
     registerLazyNativeChatHandlers(ipcMain)
     registerLazyNativeChatFrameCaptureHandler()
+    const loadLocalChatAttachmentStore = async () => {
+      const [
+        { ensureStructuredAgentSessionHostUnlessRefused },
+        { getAgentSessionAttachmentStore }
+      ] = await Promise.all([
+        import('../../runtime/agent-session/installation/structured-agent-session-host-refusal'),
+        import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
+      ])
+      await ensureStructuredAgentSessionHostUnlessRefused(() =>
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+      )
+      return getAgentSessionAttachmentStore()
+    }
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
-      localChatAttachmentStore: async () => {
-        const [
-          { ensureStructuredAgentSessionHostUnlessRefused },
-          { getAgentSessionAttachmentStore }
-        ] = await Promise.all([
-          import('../../runtime/agent-session/installation/structured-agent-session-host-refusal'),
-          import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
-        ])
-        await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
-        )
-        return getAgentSessionAttachmentStore()
-      }
+      localChatAttachmentStore: loadLocalChatAttachmentStore,
+      localChatAttachmentCopyStore: loadLocalChatAttachmentStore
     })
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
