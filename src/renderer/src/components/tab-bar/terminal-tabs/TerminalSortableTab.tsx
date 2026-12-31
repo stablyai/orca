@@ -28,7 +28,7 @@ export default function TerminalSortableTab(props: TerminalSortableTabProps): Re
   const icon = custom.icon ? (
     <AgentIcon agent={custom.agent} label={label} icon={custom.icon} size={12} />
   ) : (
-    <AgentLetterIcon letter={label.charAt(0).toUpperCase()} size={12} />
+    <AgentLetterIcon letter={(Array.from(label)[0] ?? '?').toUpperCase()} size={12} />
   )
   return <SortableTab {...props} agent={agent} identityIcon={icon} />
 }
