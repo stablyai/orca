@@ -10446,7 +10446,6 @@
           "workspacesFailed": "無法移除此主機的 {{count}} 個工作區。主機已保留，你可以重試。",
           "advanced": "進階",
           "alsoForgetLocalHint": "僅從 Orca 中清除。遠端檔案、工作樹和分支不受影響。",
-          "wslHostEndsTerminalsUnlessShared": "從 Orca 移除 {{value0}}。除非此電腦上開啟的另一個 Orca 正在使用它，否則也會結束其開啟的終端機，並停止該發行版中的 Orca 伺服器。發行版中的檔案不受影響。",
           "hostKeepsWorkspaces_other": "從這部電腦移除 {{host}} 及其憑證。其 {{count}} 個工作區會保留在 Orca 中，遠端檔案不會受到影響。",
           "alsoRemoveWorkspaces_other": "同時從 Orca 移除這 {{count}} 個工作區",
           "hostKeepsWorkspaces_one": "從這部電腦移除 {{host}} 及其憑證。其 {{count}} 個工作區會保留在 Orca 中，遠端檔案不會受到影響。",

@@ -220,8 +220,8 @@ function HostRemoveDialogBody({
   const description =
     target.kind === 'wsl'
       ? t(
-          'auto.components.sidebar.HostRemoveDialog.wslHostEndsTerminalsUnlessShared',
-          'Removes {{value0}} from Orca. Unless another Orca that’s open on this computer is using it, this also ends its open terminals and stops Orca’s server in that distro. Files in the distro are untouched.',
+          'auto.components.sidebar.HostRemoveDialog.wslHostEndsTerminalsAndChats',
+          'Removes {{value0}} from Orca. Unless another Orca that’s open on this computer is using it, this also ends its open terminals and running chats and stops Orca’s server in that distro. If a chat has to be closed first, Orca ends nothing and tells you. Files and chat history stay in the distro; add it again to see its chats.',
           { value0: label }
         )
       : target.kind === 'runtime'

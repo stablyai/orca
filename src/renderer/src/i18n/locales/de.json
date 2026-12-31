@@ -10447,7 +10447,6 @@
           "workspacesFailed": "Anzahl der Arbeitsbereiche dieses Hosts, die nicht entfernt werden konnten: {{count}}. Der Host wurde für einen erneuten Versuch beibehalten.",
           "advanced": "Erweitert",
           "alsoForgetLocalHint": "Entfernt sie nur aus Orca. Dateien, Worktrees und Branches auf dem Host bleiben unberührt.",
-          "wslHostEndsTerminalsUnlessShared": "Entfernt {{value0}} aus Orca. Sofern kein anderes auf diesem Computer geöffnetes Orca es verwendet, werden außerdem die offenen Terminals beendet und der Orca-Server in dieser Distribution gestoppt. Dateien in der Distribution bleiben unverändert.",
           "hostKeepsWorkspaces_one": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. {{count}} zugehöriger Arbeitsbereich bleibt in Orca — die Dateien auf dem Host bleiben unberührt.",
           "hostKeepsWorkspaces_other": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. Die zugehörigen {{count}} Arbeitsbereiche bleiben in Orca — die Dateien auf dem Host bleiben unberührt.",
           "alsoRemoveWorkspaces_one": "Diesen Arbeitsbereich auch aus Orca entfernen",
