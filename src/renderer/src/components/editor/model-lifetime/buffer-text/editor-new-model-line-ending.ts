@@ -18,9 +18,9 @@ import {
   isProgrammaticContentSyncInFlight
 } from './monaco-programmatic-sync'
 
-/** Why: the editor's built-in [shellscript] default is LF and outranks the global choice. */
-export function keepsEditorDefaultLineEnding(language: string): boolean {
-  return language === 'shellscript'
+/** Why: a shell cannot run a CRLF script, so shell files take LF over the global choice. */
+export function resolveLanguageLineEnding(language: string): EditorLineEnding | null {
+  return language === 'shell' ? '\n' : null
 }
 
 /** The ending one-line models of this open file's host take, before any per-language exception. */
@@ -136,14 +136,13 @@ export function useNewModelLineEnding(
   const activeModel = model && model.uri.toString() === modelUri ? model : null
   const selectLineEnding = useCallback(
     (state: AppState, statuses: RuntimeStatuses): EditorLineEnding | null => {
-      if (
-        !activeModel ||
-        isExistingFileModel(activeModel) ||
-        keepsEditorDefaultLineEnding(language)
-      ) {
+      if (!activeModel || isExistingFileModel(activeModel)) {
         return null
       }
-      return resolveOpenFileNewModelLineEnding(state, statuses, fileId)
+      return (
+        resolveLanguageLineEnding(language) ??
+        resolveOpenFileNewModelLineEnding(state, statuses, fileId)
+      )
     },
     [activeModel, fileId, language]
   )
