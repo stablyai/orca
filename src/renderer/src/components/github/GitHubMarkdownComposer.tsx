@@ -34,7 +34,7 @@ import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBu
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
 import { createGitHubComposerExtensions } from '@/components/github/github-composer-extensions'
-import { useGitHubMarkdownPaste } from '@/components/github/github-composer-markdown-paste'
+import { useRichMarkdownSourcePaste } from '@/components/editor/rich-markdown/clipboard/rich-markdown-source-paste'
 import {
   GitHubMarkdownComposerTabbar,
   type ComposerTab
@@ -184,7 +184,7 @@ function GitHubRichMarkdownComposer({
 
   // Encode initial markdown once; subsequent external value sync runs in the effect below.
   const [initialContent] = useState(() => encodeLoadedMarkdownForRichEditor(toLf(value), codec))
-  const markdownPaste = useGitHubMarkdownPaste(codec, editorRef)
+  const markdownPaste = useRichMarkdownSourcePaste(codec, editorRef)
   const editorProps = useMemo(
     () => ({
       handleDOMEvents: {
