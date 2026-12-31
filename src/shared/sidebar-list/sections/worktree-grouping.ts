@@ -4,6 +4,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { getWorktreePathBasenameFromId } from '../../worktree/id'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
+import { fromWindowsWslNameChars, isWslUncPath } from '../../file-access/wsl-paths'
 import {
   getWorkspaceStatus,
   getWorkspaceStatusGroupKey
@@ -92,10 +93,13 @@ export function buildOrderedGroups(args: {
     return buildProjectSections({
       items: naturalWorktrees,
       repoIdOf: (worktree) => worktree.repoId,
-      orphanLabelOf: (worktree) =>
-        getWorktreePathBasenameFromId(worktree.id) ||
-        getRuntimePathBasename(worktree.path.trim()).trim() ||
-        'Unknown',
+      orphanLabelOf: (worktree) => {
+        const label =
+          getWorktreePathBasenameFromId(worktree.id) ||
+          getRuntimePathBasename(worktree.path.trim()).trim() ||
+          'Unknown'
+        return isWslUncPath(worktree.path) ? fromWindowsWslNameChars(label) : label
+      },
       displayRepoIdOf: (worktree) =>
         (displayRootByIdentity?.get(getWorktreeHostIdentity(worktree)) ?? worktree).repoId,
       repoMap: withPlaceholderRegistrations(repoMap, placeholderRepos),
