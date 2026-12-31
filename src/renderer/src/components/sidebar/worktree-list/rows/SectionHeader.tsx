@@ -67,7 +67,8 @@ export function renderWorktreeSectionHeaderRow(
     headerDrag: ctx.headerDrag,
     isRepoHeader,
     projectGroupId,
-    windowsAcceptDrops: Boolean(window.api?.ownership?.dropTarget)
+    windowsAcceptDrops: Boolean(window.api?.ownership?.dropTarget),
+    getRowStart: ctx.getRowStart
   })
   // Why: rename/delete must route to the host that owns this row, not to whichever host has focus.
   const projectGroupHostId =

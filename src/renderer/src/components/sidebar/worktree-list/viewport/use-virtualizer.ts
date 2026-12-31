@@ -237,6 +237,9 @@ export function useWorktreeListVirtualizer(args: {
 
   return {
     virtualizer,
+    /** The index past the last row gives the end of the list. */
+    getRowStart: (index: number): number =>
+      virtualizer.measurementsCache[index]?.start ?? virtualizer.getTotalSize(),
     smoothScrollRevision,
     programmaticScrollMarks: args.programmaticScrollMarks,
     rowIndexByKey: args.projection.rowIndexByKey,

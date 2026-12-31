@@ -2,24 +2,8 @@ import {
   getRootProjectHeaderKey,
   getRootProjectHeaderOccurrenceKey
 } from '../drag/root-project-header-drop'
-import { estimateRenderRowSize } from './virtual-rows'
 import type { RenderRow } from '../listing/render-row'
 import { getHeaderDragRepo } from '#shared/sidebar-list/row-types'
-
-function getEstimatedRenderRowStarts(
-  rows: readonly RenderRow[],
-  firstHeaderIndex: number,
-  compactCards: boolean
-): number[] {
-  const starts: number[] = []
-  let offset = 0
-  for (let index = 0; index < rows.length; index++) {
-    starts[index] = offset
-    offset += estimateRenderRowSize(rows, index, firstHeaderIndex, null, compactCards)
-  }
-  starts[rows.length] = offset
-  return starts
-}
 
 function findNextHeaderRenderRowIndex(rows: readonly RenderRow[], startIndex: number): number {
   for (let index = startIndex; index < rows.length; index++) {
@@ -31,38 +15,29 @@ function findNextHeaderRenderRowIndex(rows: readonly RenderRow[], startIndex: nu
   return rows.length
 }
 
-export function getRepoHeaderSectionEndByRepoId(args: {
+// Sections end at a row index, not an offset: only the virtualizer knows where rows really start.
+// `rows.length` stands for the end of the list.
+export function getRepoHeaderSectionEndRowByRepoId(
   rows: readonly RenderRow[]
-  firstHeaderIndex: number
-  compactCards: boolean
-}): Map<string, number> {
-  const rowStarts = getEstimatedRenderRowStarts(args.rows, args.firstHeaderIndex, args.compactCards)
-  const sectionEndByRepoId = new Map<string, number>()
-  for (let index = 0; index < args.rows.length; index++) {
-    const row = args.rows[index]
+): Map<string, number> {
+  const endRowByRepoId = new Map<string, number>()
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]
     const repoId = row?.type === 'header' ? getHeaderDragRepo(row)?.id : undefined
-    if (!repoId) {
-      continue
+    if (repoId) {
+      endRowByRepoId.set(repoId, findNextHeaderRenderRowIndex(rows, index + 1))
     }
-    const endIndex = findNextHeaderRenderRowIndex(args.rows, index + 1)
-    sectionEndByRepoId.set(
-      repoId,
-      rowStarts[endIndex >= 0 ? endIndex : args.rows.length] ?? rowStarts[args.rows.length] ?? 0
-    )
   }
-  return sectionEndByRepoId
+  return endRowByRepoId
 }
 
-export function getProjectGroupHeaderSectionEndByGroupId(args: {
+export function getProjectGroupHeaderSectionEndRowByGroupId(
   rows: readonly RenderRow[]
-  firstHeaderIndex: number
-  compactCards: boolean
-}): Map<string, number> {
-  const rowStarts = getEstimatedRenderRowStarts(args.rows, args.firstHeaderIndex, args.compactCards)
-  const sectionEndByGroupId = new Map<string, number>()
+): Map<string, number> {
+  const endRowByGroupId = new Map<string, number>()
   const pendingGroups: { groupId: string; depth: number }[] = []
-  for (let index = 0; index < args.rows.length; index++) {
-    const row = args.rows[index]
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]
     if (row.type !== 'header' && row.type !== 'host-header') {
       continue
     }
@@ -76,23 +51,20 @@ export function getProjectGroupHeaderSectionEndByGroupId(args: {
         break
       }
       pendingGroups.pop()
-      sectionEndByGroupId.set(pending.groupId, rowStarts[index])
+      endRowByGroupId.set(pending.groupId, index)
     }
     if (row.type === 'header' && !row.repo && !row.repeated && row.projectGroup?.id) {
       const groupId = row.projectGroup.id
-      sectionEndByGroupId.set(groupId, rowStarts[args.rows.length])
+      endRowByGroupId.set(groupId, rows.length)
       pendingGroups.push({ groupId, depth: row.projectGroupDepth ?? 0 })
     }
   }
-  return sectionEndByGroupId
+  return endRowByGroupId
 }
 
-export function getRootProjectHeaderSectionEndByKey(
-  rows: readonly RenderRow[],
-  firstHeaderIndex: number,
-  compactCards: boolean
+export function getRootProjectHeaderSectionEndRowByKey(
+  rows: readonly RenderRow[]
 ): Map<string, number> {
-  const rowStarts = getEstimatedRenderRowStarts(rows, firstHeaderIndex, compactCards)
   const ends = new Map<string, number>()
   let pendingKey: string | undefined
   for (const [index, row] of rows.entries()) {
@@ -101,7 +73,7 @@ export function getRootProjectHeaderSectionEndByKey(
       key || row.type === 'host-header' || (row.type === 'header' && !row.repo && !row.projectGroup)
     if (closesSection) {
       if (pendingKey) {
-        ends.set(pendingKey, rowStarts[index])
+        ends.set(pendingKey, index)
       }
       pendingKey =
         key && row.type === 'header'
@@ -110,7 +82,7 @@ export function getRootProjectHeaderSectionEndByKey(
     }
   }
   if (pendingKey) {
-    ends.set(pendingKey, rowStarts[rows.length])
+    ends.set(pendingKey, rows.length)
   }
   return ends
 }

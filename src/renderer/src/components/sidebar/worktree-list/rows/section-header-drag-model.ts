@@ -22,7 +22,8 @@ export function sectionHeaderDragModel({
   headerDrag,
   isRepoHeader,
   projectGroupId,
-  windowsAcceptDrops
+  windowsAcceptDrops,
+  getRowStart
 }: {
   row: GroupHeaderRow
   headerDrag: WorktreeSidebarHeaderDrag
@@ -30,7 +31,11 @@ export function sectionHeaderDragModel({
   projectGroupId: string | undefined
   /** Another window can take the header, so even a lone one drags. */
   windowsAcceptDrops: boolean
+  /** Where a row starts in the list; absent when section ends are measured from the DOM instead. */
+  getRowStart?: (index: number) => number
 }): SectionHeaderDragModel {
+  const sectionEnd = (endRow: number | undefined): number | undefined =>
+    endRow === undefined ? undefined : getRowStart?.(endRow)
   const usesRootProjectDrag = Boolean(
     headerDrag.rootProjectHeaderKeys && (row.projectGroupDepth ?? 0) === 0
   )
@@ -87,13 +92,13 @@ export function sectionHeaderDragModel({
       'data-root-project-header-key': rootKey,
       'data-root-project-header-host': rootKey ? (row.hostId ?? '') : undefined,
       'data-root-project-header-section-end': rootOccurrenceKey
-        ? headerDrag.rootProjectHeaderSectionEndByKey.get(rootOccurrenceKey)
+        ? sectionEnd(headerDrag.rootProjectHeaderSectionEndRowByKey.get(rootOccurrenceKey))
         : undefined,
       'data-repo-header-id': repo?.id,
       'data-repo-header-index': repo && headerDrag.repoHeaderIndexByRepoId.get(repo.id),
       'data-repo-header-bucket': repoBucket,
       'data-repo-header-section-end': repo?.id
-        ? headerDrag.repoHeaderSectionEndByRepoId.get(repo.id)
+        ? sectionEnd(headerDrag.repoHeaderSectionEndRowByRepoId.get(repo.id))
         : undefined,
       'data-project-group-header-id': groupId,
       'data-project-group-header-index':
@@ -102,7 +107,7 @@ export function sectionHeaderDragModel({
           : headerDrag.projectGroupHeaderIndexByGroupId.get(groupId),
       'data-project-group-header-bucket': groupBucket,
       'data-project-group-header-section-end': groupId
-        ? headerDrag.projectGroupHeaderSectionEndByGroupId.get(groupId)
+        ? sectionEnd(headerDrag.projectGroupHeaderSectionEndRowByGroupId.get(groupId))
         : undefined,
       // Padding remains a drag handle; only the title shows grab so action buttons never inherit it.
       ...handleAttributes

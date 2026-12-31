@@ -20,6 +20,7 @@ export type SectionHeaderRowContext = {
   dragOverStatus: WorkspaceStatus | null
   pinDragOver: boolean
   headerDrag: WorktreeSidebarHeaderDrag
+  getRowStart: (index: number) => number
   getCachedFolderWorkspacePathStatus: (request: {
     scope: 'project-group'
     projectGroupId: string
