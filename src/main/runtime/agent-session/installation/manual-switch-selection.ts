@@ -119,6 +119,7 @@ type Row = {
 type Inspect = (starting?: boolean) => Promise<Row | undefined>
 export type Batch = {
   pressed?: string
+  unavailable?: number
   rows: Map<string, Inspect>
   /** The turns the question said it would interrupt, by session. */
   asked?: ReadonlyMap<string, string>

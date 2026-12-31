@@ -200,6 +200,19 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     const listed = counted ? undefined : keyFor(id)
     if (counted || listed) {
       rows.set(id, (starting) => inspect(id, starting, listed || undefined))
+    } else if (provider === 'claude' && !batch.pressed) {
+      const record = store.getRecord(id)
+      if (
+        record?.provider === provider &&
+        record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+        record.location.wslDistro === null &&
+        isOwnerFiled(record.location.workspaceId) &&
+        !host.deps.ephemeralSession?.(id) &&
+        (record.launchedAccount || record.providerHandleChain.length) &&
+        chatAccountId(record) !== accountId
+      ) {
+        batch.unavailable = (batch.unavailable ?? 0) + 1
+      }
     }
   }
   if (rows.size) {
