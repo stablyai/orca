@@ -3,7 +3,7 @@ import type {
   SessionOptionDescriptor,
   SessionOptionsSurface,
   SessionOptionValue
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 
 export function useMobileStructuredOptionSurface(args: {
   admits: NonNullable<SessionOptionsSurface['admits']>

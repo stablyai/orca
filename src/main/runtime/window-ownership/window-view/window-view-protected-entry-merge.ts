@@ -5,7 +5,7 @@ import type { PersistedOpenFile } from '#shared/workspace-session/workspace-sess
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Merge a terminal layout snapshot so an unhydrated window cannot drop stored scrollback leaves or pane focus. */
-export function mergeProtectedTerminalLayout(
+function mergeProtectedTerminalLayout(
   stored: TerminalLayoutSnapshot,
   incoming: TerminalLayoutSnapshot
 ): TerminalLayoutSnapshot {
@@ -44,7 +44,7 @@ export function mergeProtectedTerminalLayout(
 }
 
 /** Preserve stored items omitted by an unhydrated window for id-keyed arrays (browser pages, tabs, groups). */
-export function mergeProtectedByIdArray<T extends { readonly id: string }>(
+function mergeProtectedByIdArray<T extends { readonly id: string }>(
   stored: readonly T[],
   incoming: readonly T[]
 ): T[] {
@@ -56,7 +56,7 @@ export function mergeProtectedByIdArray<T extends { readonly id: string }>(
   return preserved.length === 0 ? [...incoming] : [...incoming, ...preserved]
 }
 
-export function mergeProtectedTabGroups(
+function mergeProtectedTabGroups(
   stored: readonly TabGroup[],
   incoming: readonly TabGroup[]
 ): TabGroup[] {
@@ -94,7 +94,7 @@ export function keepStoredUnsavedText<
   return Object.keys(kept).length > 0 ? { ...sent, ...kept } : sent
 }
 
-export function mergeProtectedOpenFiles(
+function mergeProtectedOpenFiles(
   stored: readonly PersistedOpenFile[],
   incoming: readonly PersistedOpenFile[]
 ): PersistedOpenFile[] {

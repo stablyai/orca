@@ -42,6 +42,8 @@ function isValidCustomCliIconUrl(value: string): boolean {
   }
 }
 
+/** Names the custom CLI agent a pane was opened for. */
+export const CUSTOM_CLI_AGENT_ID_ENV = 'ORCA_CUSTOM_CLI_AGENT_ID'
 export const MAX_CUSTOM_CLI_AGENTS = 32
 const MAX_CUSTOM_CLI_ARGS = 64
 const MAX_CUSTOM_CLI_ENV = 64
@@ -207,7 +209,7 @@ type CustomCliStartupPlan = {
   agent: string
   launchCommand: string
   expectedProcess: string
-  env?: Record<string, string>
+  env: Record<string, string>
   launchConfig: SleepingAgentLaunchConfig
   pasteDraftAfterLaunch: string | null
   submitPastedPrompt: boolean
@@ -269,12 +271,12 @@ export function buildCustomCliStartupPlan(
   const effectiveEnv: Record<string, string> = {
     ...config.env,
     // The host that starts the terminal reads this agent's settings by it.
-    ORCA_CUSTOM_CLI_AGENT_ID: config.id
+    [CUSTOM_CLI_AGENT_ID_ENV]: config.id
   }
   const launchConfig = buildSleepingAgentLaunchConfig({
     agentCommand: config.command,
     agentArgs: quotedArgs.join(' '),
-    agentEnv: config.env ?? {}
+    agentEnv: effectiveEnv
   })
 
   return {

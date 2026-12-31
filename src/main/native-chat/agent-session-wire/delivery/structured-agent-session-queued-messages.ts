@@ -31,7 +31,7 @@ import {
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
-export type QueuedMessageDrainDeps = {
+type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   chatPaused?: (sessionId: string) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null

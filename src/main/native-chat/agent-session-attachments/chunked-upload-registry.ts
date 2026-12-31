@@ -11,7 +11,7 @@ type RegistryEntry<T> = {
   replacement?: { resume: () => void; cancel: (reason: Error) => void }
 }
 
-export type ChunkedUploadRegistryOptions<T> = {
+type ChunkedUploadRegistryOptions<T> = {
   maxConcurrent: number
   /** Idle expiry, restarted whenever an entry's I/O settles. */
   ttlMs: number

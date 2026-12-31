@@ -28,7 +28,7 @@ import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 
-export type PeerMailRuntime = {
+type PeerMailRuntime = {
   parts: {
     bots: Pick<RuntimeBotsPart, 'records'>
     records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'>
@@ -67,7 +67,8 @@ export function peerMailSenderLabel(runtime: PeerMailRuntime, sender: string): s
 export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerMailSender {
   const named = runtime.parts.mail.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
-  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
+  const bot =
+    sessionId && !named.botWorker ? botOfSession(runtime.parts.bots.records, sessionId) : null
   const hostId = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId
   return {
     name: named.name,

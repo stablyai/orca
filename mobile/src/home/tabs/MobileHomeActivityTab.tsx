@@ -2,7 +2,7 @@ import { Bell, CheckCheck, Ellipsis, Trash2 } from 'lucide-react-native'
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Animated, StyleSheet, View, type HostInstance } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
-import { botItemPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
+import { botItemPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import {
   activityEntryNeedsYou,
   activityEntryUnread,
@@ -22,18 +22,20 @@ import {
   ACTIVITY_UNREAD_TOGGLE_HEIGHT,
   MobileActivityUnreadToggle
 } from '../../activity/MobileActivityUnreadToggle'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { ListMoves } from '../../components/motion/ListMoves'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
+import { useBottomBarSpace } from '../../components/nav-bar/above-tab-bar'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing } from '../../theme/mobile-theme'
@@ -207,15 +209,17 @@ export function MobileHomeActivityTab(props: {
   const hostById = useMemo(() => new Map(hosts.map((host) => [host.id, host])), [hosts])
   const renderItem = useCallback(
     ({ item }: { item: ActivityEntry }) => (
-      <MobileActivityRow
-        entry={item}
-        project={item.kind === 'agent' && !item.row.entry.bot ? projectOf(item.row) : null}
-        host={item.kind === 'agent' ? (hostById.get(item.row.hostId) ?? null) : null}
-        nameDesktop={nameDesktop}
-        handlers={agentHandlers}
-        onOpenBot={openBotEntry}
-        onClearItem={clearItem}
-      />
+      <RowBoundary of={[item]}>
+        <MobileActivityRow
+          entry={item}
+          project={item.kind === 'agent' && !item.row.entry.bot ? projectOf(item.row) : null}
+          host={item.kind === 'agent' ? (hostById.get(item.row.hostId) ?? null) : null}
+          nameDesktop={nameDesktop}
+          handlers={agentHandlers}
+          onOpenBot={openBotEntry}
+          onClearItem={clearItem}
+        />
+      </RowBoundary>
     ),
     [agentHandlers, clearItem, hostById, nameDesktop, openBotEntry, projectOf]
   )
@@ -269,6 +273,7 @@ export function MobileHomeActivityTab(props: {
     )
   }
 
+  const barSpace = useBottomBarSpace()
   const allComputers = t('agents.filterSheet.allComputers', 'All computers')
   const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
   const label = hostFilter === null ? allComputers : filteredTitle
@@ -333,7 +338,7 @@ export function MobileHomeActivityTab(props: {
             />
           }
           contentContainerStyle={[
-            styles.content,
+            { paddingBottom: barSpace + ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg * 2 },
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
         />
@@ -348,7 +353,10 @@ export function MobileHomeActivityTab(props: {
         groups={menuGroups}
         onClose={() => setMenuOpen(false)}
       />
-      <TransientToast message={message} bottomInset={ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg} />
+      <TransientToast
+        message={message}
+        bottomInset={barSpace + ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg}
+      />
       {picker}
     </>
   )
@@ -366,11 +374,11 @@ function ActivityEmpty(props: { title: string; message?: string }) {
 const stylesSheet = themedStyleSheet((colors) => ({
   list: { flex: 1 },
   // The last row scrolls clear of the floating toggle.
-  content: { paddingBottom: ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg * 2 },
   inset: { paddingHorizontal: spacing.lg },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: ACTIVITY_ROW_TEXT_INSET
+    marginLeft: ACTIVITY_ROW_TEXT_INSET,
+    marginRight: spacing.lg
   }
 }))

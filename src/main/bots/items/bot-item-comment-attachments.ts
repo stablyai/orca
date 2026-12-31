@@ -31,7 +31,7 @@ const COMMENT_IMAGE_LABELS = {
   notStored: 'commentImageNotStored'
 } as const
 
-export type BotItemCommentAttachmentDeps = {
+type BotItemCommentAttachmentDeps = {
   store: BotAttachmentStore | null
   /** This host's own window commented: an image it dropped from disk is copied into the store, as
    *  the store holds every comment image. A paired client names store paths only. */

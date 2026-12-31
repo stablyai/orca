@@ -65,7 +65,7 @@ export function claudeBackgroundTaskToolUseId(
   return taskAliasId(message.tool_use_id) ?? taskAliasId(patch?.tool_use_id)
 }
 
-export function claudeBackgroundTaskNotificationChange(
+function claudeBackgroundTaskNotificationChange(
   message: Record<string, unknown>
 ): ClaudeBackgroundTaskChange {
   return {

@@ -1,4 +1,4 @@
-import { branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
+import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text } from 'react-native'
@@ -17,6 +17,7 @@ import {
   SectionHeader,
   ListRow
 } from '../../components/list/ListGroup'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
@@ -70,7 +71,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
   const failed = failure ? describeLoadError(failure.text, t) : null
   return (
     <BottomDrawer
-      visible={taskUiReady && target != null}
+      visible={target != null}
       onClose={closeDrawer}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
     >
@@ -80,9 +81,14 @@ export function renderMobileTasksWorkspaceCreateDrawer(
             <SheetHeader
               title={t('tasks.workspaceCreateDrawer.createWorkspace', 'Create workspace')}
               subtitle={target.item.title}
-              leading={{ label: t('common.cancel', 'Cancel'), onPress: closeDrawer }}
+              leading={{
+                label: t('common.cancel', 'Cancel'),
+                symbol: 'close',
+                onPress: closeDrawer
+              }}
             />
           </View>
+          <RouteOfflineBanner />
 
           <ListGroup separatorInset={LIST_LEADING_INSET}>
             <ListRow
@@ -134,7 +140,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
           <MobileWorkspaceNameInput
             value={form.name}
             onChangeText={handleWorkspaceNameDraftChange}
-            shouldAutoFocus={taskUiReady && target !== null}
+            shouldAutoFocus={target !== null}
           />
 
           {workspaceCreateTargetRepo?.kind !== 'folder' ? (
@@ -201,6 +207,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
               }
               busy={creating}
               disabled={
+                !taskUiReady ||
                 !workspaceCreateTargetRepo ||
                 workspaceCreateRequiresSshConnection ||
                 workspaceAgentDetectionPending
@@ -231,14 +238,13 @@ export function renderMobileTasksWorkspaceCreateRepoPicker(model: WorkspaceCreat
     changeWorkspaceRepo,
     form,
     t,
-    taskUiReady,
     updateForm,
     workspaceCreateTargetRepo,
     workspaceRepoOptions
   } = model
   return (
     <PickerModal
-      visible={taskUiReady && form.target != null && form.showRepoPicker}
+      visible={form.target != null && form.showRepoPicker}
       title={t('tasks.workspaceCreateDrawer.repository', 'Repository')}
       options={workspaceRepoOptions}
       selected={workspaceCreateTargetRepo?.id ?? ''}
@@ -250,10 +256,10 @@ export function renderMobileTasksWorkspaceCreateRepoPicker(model: WorkspaceCreat
 }
 
 export function renderMobileTasksWorkspaceAgentPicker(model: WorkspaceCreationSheetsModel) {
-  const { form, resolvedWorkspaceAgent, t, taskUiReady, updateForm, workspaceAgentOptions } = model
+  const { form, resolvedWorkspaceAgent, t, updateForm, workspaceAgentOptions } = model
   return (
     <PickerModal
-      visible={taskUiReady && form.target != null && form.showAgentPicker}
+      visible={form.target != null && form.showAgentPicker}
       title={t('tasks.workspaceCreateDrawer.agent', 'Agent')}
       options={workspaceAgentOptions}
       selected={resolvedWorkspaceAgent}
