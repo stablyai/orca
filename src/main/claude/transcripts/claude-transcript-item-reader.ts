@@ -169,6 +169,26 @@ export type ClaudeTranscriptItemReader = Awaited<
   ReturnType<typeof createClaudeTranscriptItemReader>
 >
 
+export type ClaudeTranscriptRowKeys = ReadonlyMap<Record<string, unknown>, readonly string[]>
+
+/** Each row's item keys, read in slices: decoding a stretch of inline images at once stalls main. */
+export async function readClaudeTranscriptRowKeys(
+  rows: readonly Record<string, unknown>[],
+  providerSessionId: string,
+  yieldTurn: () => Promise<void>
+): Promise<ClaudeTranscriptRowKeys> {
+  const keys = new Map<Record<string, unknown>, readonly string[]>()
+  let sliceStartedAt = performance.now()
+  for (const row of rows) {
+    if (performance.now() - sliceStartedAt >= 4) {
+      await yieldTurn()
+      sliceStartedAt = performance.now()
+    }
+    keys.set(row, claudeTranscriptItemKeys(row, providerSessionId))
+  }
+  return keys
+}
+
 /** Source matches must be read before the synchronous transcript translator chooses its scope. */
 export function claudeTranscriptItemKeys(
   row: Record<string, unknown>,

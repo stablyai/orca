@@ -15,9 +15,9 @@ import {
 } from './claude-transcript-newest-window'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
-  claudeTranscriptItemKeys,
   claudeTranscriptPromptUuids,
-  createClaudeTranscriptItemReader
+  createClaudeTranscriptItemReader,
+  readClaudeTranscriptRowKeys
 } from './claude-transcript-item-reader'
 
 const DEFAULT_CLAUDE_CATCH_UP_TIMEOUT_MS = 30_000
@@ -214,9 +214,15 @@ export async function catchUpClaudeTranscript(input: {
     if (tail && input.validateTail && !input.validateTail(tail)) {
       return null
     }
-    const window = tail?.partial
-      ? newestClaudeTranscriptWindow(tail.rows, input.providerSessionId)
-      : null
+    const rowKeys = await readClaudeTranscriptRowKeys(
+      tail?.rows ?? [],
+      input.providerSessionId,
+      async () => {
+        await yieldTurn()
+        check()
+      }
+    )
+    const window = tail?.partial ? newestClaudeTranscriptWindow(tail.rows, rowKeys) : null
     if (window?.length === 0) {
       settleHere()
       warn('leaf-not-in-tail')
@@ -229,7 +235,7 @@ export async function catchUpClaudeTranscript(input: {
         input.sessionId,
         (rows ?? []).flatMap(claudeTranscriptPromptUuids),
         [
-          ...(rows ?? []).flatMap((row) => claudeTranscriptItemKeys(row, input.providerSessionId)),
+          ...(rows ?? []).flatMap((row) => rowKeys.get(row) ?? []),
           ...(input.runningTurn ? [input.runningTurn.itemId] : [])
         ],
         input.runningTurn?.itemId,
@@ -259,9 +265,7 @@ export async function catchUpClaudeTranscript(input: {
           }
         }
         if (rows) {
-          const landing = isWindow
-            ? claudeTranscriptWindowFromHeldTurn(rows, items, input.providerSessionId)
-            : rows
+          const landing = isWindow ? claudeTranscriptWindowFromHeldTurn(rows, items, rowKeys) : rows
           for (const row of landing) {
             await restore(row)
             await yieldTurn()
@@ -303,7 +307,7 @@ export async function catchUpClaudeTranscript(input: {
       if (!input.newestWindow || !tail || window || !isOverCaps(error)) {
         throw error
       }
-      return await stage(newestClaudeTranscriptWindow(tail.rows, input.providerSessionId), true)
+      return await stage(newestClaudeTranscriptWindow(tail.rows, rowKeys), true)
     }
   }
 }

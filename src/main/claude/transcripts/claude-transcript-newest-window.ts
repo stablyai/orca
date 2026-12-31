@@ -1,8 +1,8 @@
 import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import {
-  claudeTranscriptItemKeys,
   claudeTranscriptPromptUuids,
-  type ClaudeTranscriptItemReader
+  type ClaudeTranscriptItemReader,
+  type ClaudeTranscriptRowKeys
 } from './claude-transcript-item-reader'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { isClaudeDeliveredTurnStart } from './claude-delivered-message'
@@ -22,13 +22,13 @@ const CLAUDE_TRANSCRIPT_WINDOW_MAX_KEYS = HISTORY_CATCH_UP_MAX_OPERATIONS / 2
 /** The newest whole turns of a main chain (oldest first) that one catch-up can import. */
 export function newestClaudeTranscriptWindow(
   rows: readonly Record<string, unknown>[],
-  providerSessionId: string
+  rowKeys: ClaudeTranscriptRowKeys
 ): Record<string, unknown>[] {
   const keys = new Set<string>()
   let start = rows.length
   while (start > 0) {
     const held = keys.size
-    for (const key of claudeTranscriptItemKeys(rows[start - 1], providerSessionId)) {
+    for (const key of rowKeys.get(rows[start - 1]) ?? []) {
       keys.add(key)
     }
     // The newest row with items stays even alone past the cap, so none is skipped unseen.
@@ -46,11 +46,11 @@ export function newestClaudeTranscriptWindow(
 export function claudeTranscriptWindowFromHeldTurn(
   rows: readonly Record<string, unknown>[],
   items: Pick<ClaudeTranscriptItemReader, 'saved' | 'localPrompt'>,
-  providerSessionId: string
+  rowKeys: ClaudeTranscriptRowKeys
 ): readonly Record<string, unknown>[] {
   const held = rows.findLastIndex(
     (row) =>
-      claudeTranscriptItemKeys(row, providerSessionId).some((key) => items.saved(key)) ||
+      rowKeys.get(row)?.some((key) => items.saved(key)) ||
       claudeTranscriptPromptUuids(row).some((uuid) => items.localPrompt(uuid))
   )
   const start = turnStart(rows, held)
