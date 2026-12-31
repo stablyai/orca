@@ -6833,7 +6833,7 @@
     "branchChoice": {
       "automaticName": "Otomatik ad",
       "existing": "Mevcut branch",
-      "existingHint": "Yeni commitler bu branch'e eklenir.",
+      "existingHint": "Yeni commit'ler bu branch'e eklenir.",
       "newHint": "Yeni bir yerel branch oluştur",
       "newName": "Yeni branch adı",
       "title": "Bu worktree için branch"
