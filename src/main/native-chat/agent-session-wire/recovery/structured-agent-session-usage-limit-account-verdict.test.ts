@@ -96,7 +96,7 @@ it('keeps a stop on several windows held after a redemption', async () => {
         })
       }
     },
-    { ...deadlineOnly, chain: 0 },
+    deadlineOnly,
     now
   )
   const severalWindows = usageLimitFromBlockers([

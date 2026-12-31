@@ -112,6 +112,14 @@ const demandWins = (r: ProviderRateLimits, d?: Demand) => {
     ? (r.buckets ?? []).filter((b) => agyHit(b, d.scope))
     : [r.session, r.weekly, r.monthly, fw]
 }
+export function antigravityGroupRecovered(r: ProviderRateLimits, d: Demand, maxUsed: number) {
+  const scopes =
+    d.scope === 'gemini' || d.scope === '3p' ? ([d.scope] as const) : (['gemini', '3p'] as const)
+  return scopes.every((scope) => {
+    const windows = demandWins(r, { ...d, scope })
+    return windows.length > 0 && windows.every((w) => w && w.usedPercent <= maxUsed)
+  })
+}
 // Preserve windowless replies, but don't let expiry alone turn a reading into a release.
 export const hasOnlyElapsedDemandWindows = (
   raw: ProviderRateLimits,

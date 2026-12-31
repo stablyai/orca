@@ -1,3 +1,4 @@
+import { canonicalCooldownPayerId } from '#shared/agent-accounts/account-cooldown-codec'
 import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   isSignedOutReSignInMove,
@@ -60,6 +61,22 @@ type AttributionHost = Pick<
   'launchAccountHome' | 'usageLimitAutoContinue' | 'adapter'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
+function savedAccountScope(
+  hit: string | undefined,
+  selected: string | undefined,
+  cut: Pick<HostUsageLimitCut, 'resetsAt'> & SwitchReset,
+  read: NonNullable<AttributionHost['usageLimitAutoContinue']>['savedAntigravityUsage']
+): UsageLimitAccountScope | undefined {
+  if (!hit || hit !== selected || cut.resetsAt === undefined || cut.resetFromSwitch || !read) {
+    return
+  }
+  const id = canonicalCooldownPayerId('antigravity', hit)
+  return {
+    scope: hit,
+    earlyReading: (cut, now) => (cut.chain === 0 && now < cut.resetsAt ? read(id) : undefined)
+  }
+}
+
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
@@ -94,7 +111,7 @@ export class UsageLimitAccountHolds {
   async attribute(
     id: string,
     host: AttributionHost,
-    limited: HostUsageLimitCut & SwitchReset,
+    limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
     now = Date.now()
   ): Promise<boolean | undefined> {
     let childWorkActive = false
@@ -148,11 +165,9 @@ export class UsageLimitAccountHolds {
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
         selected = auto?.launchAccountId?.(record)
         const hold = record.provider === 'antigravity' ? adapter?.targetHold : undefined
-        savedMove =
-          movedTo ||
-          (hitAccount === selected && (limited.chain !== 0 || limited.resetsAt === undefined))
-            ? null
-            : this.savedAccounts.move(record.provider, hitAccount, selected, now, group, hold)
+        savedMove = movedTo
+          ? null
+          : this.savedAccounts.move(record.provider, hitAccount, selected, now, group, hold)
         const payer = hit.route === 'system' ? null : hitAccountId
         const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null
@@ -174,6 +189,9 @@ export class UsageLimitAccountHolds {
           const reading = this.readings.get(key) ?? auto.accountUsage(record.provider, home)
           this.readings.set(key, reading)
           scope = await reading
+        }
+        if (record.provider === 'antigravity' && !movedTo && quota && attributable) {
+          scope = savedAccountScope(hitAccountId, selected, limited, auto?.savedAntigravityUsage)
         }
       }
     } catch {
@@ -268,25 +286,18 @@ export class UsageLimitAccountHolds {
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
   verdict(id: string, limited: UsageLimitHoldCut, now: number): UsageLimitAccountVerdict {
-    const known = this.movedSince.get(id)
-    const move = known?.earlyTry && limited.chain !== 0 ? undefined : known
-    const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(move, limited, now)
+    const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
+      this.movedSince.get(id),
+      limited,
+      now
+    )
     let [scope, hold] = [this.scopes.get(id), this.holds.get(id)]
     const provider = this.providers.get(id)
     const after = provider && this.auto?.automaticSwitchAdapters?.get(provider)?.after()
     const relaunchedCut = this.relaunched.at(id, switchFreeIdentity(limited)) !== undefined
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     if (!hold && !scope) {
-      const verdict = untrackedAccountVerdict(
-        cut.resetsAt,
-        blocked === null,
-        awaitingRoom,
-        outOfQuota
-      )
-      if (provider === 'antigravity' && movedCut && move?.renewed && now < limited.resetsAt) {
-        verdict.early = 'unnamed'
-      }
-      return verdict
+      return untrackedAccountVerdict(cut.resetsAt, blocked === null, awaitingRoom, outOfQuota)
     }
     if (
       hold?.cut !== identity(cut) ||

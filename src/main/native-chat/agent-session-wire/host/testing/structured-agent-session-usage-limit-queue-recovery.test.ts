@@ -617,20 +617,22 @@ it.each(['off', 'cancelled', 'enabled'])(
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
         launchAccountId: () => 'a',
-        automaticSwitchAdapters: new Map([
-          [
-            'antigravity',
-            {
-              provider: 'antigravity',
-              label: 'Antigravity',
-              after: () => Infinity,
-              idle: () => true,
-              stateKey: () => '',
-              switch: async () => undefined,
-              targetHold: () => (clock === NOW ? resetsAt : undefined)
-            }
-          ]
-        ])
+        savedAntigravityUsage: () => ({
+          provider: 'antigravity',
+          status: 'ok',
+          error: null,
+          updatedAt: NOW + 60_000,
+          session: null,
+          weekly: null,
+          buckets: ['gemini', '3p'].map((group) => ({
+            id: `${group}-weekly`,
+            name: group,
+            usedPercent: 50,
+            resetsAt,
+            windowMinutes: 10080,
+            resetDescription: null
+          }))
+        })
       }
     })
     onTestFinished(() => current.dispose())

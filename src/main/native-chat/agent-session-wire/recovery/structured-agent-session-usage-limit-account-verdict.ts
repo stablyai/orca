@@ -134,6 +134,20 @@ function staleRefusalAt(
     : undefined
 }
 
+function recoveredGroup(
+  reading: ProviderRateLimits | null | undefined,
+  demand: demandEval.AccountQuotaDemand | undefined,
+  unnamedTry: boolean
+) {
+  return (
+    reading?.provider === 'antigravity' &&
+    unnamedTry &&
+    reading.error === null &&
+    demand &&
+    demandEval.antigravityGroupRecovered(reading, demand, RECOVERED_MAX_USED_PERCENT)
+  )
+}
+
 export function accountHoldVerdict({
   cut,
   movedCut,
@@ -170,7 +184,7 @@ export function accountHoldVerdict({
   }
   hold.demand = dk ?? hold.demand
   const account = scope?.account
-  const reading = account?.read()
+  const reading = account?.read() ?? scope?.earlyReading?.(cut, now)
   const currentReading = reading ? withoutResetWindows(reading, now) : reading
   const fresh = (since: number) =>
     reading?.status === 'ok' &&
@@ -246,6 +260,7 @@ export function accountHoldVerdict({
     currentReading && stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
   )
   const namedRoom = Boolean(window && recovered)
+  const agyRecovered = recoveredGroup(currentReading, demand, unnamedTry)
   // A plan upgrade frees the same account's window while its reset stays the same.
   const sameAccountRoom =
     !movedCut &&
@@ -253,7 +268,8 @@ export function accountHoldVerdict({
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    (recovered ||
+    (agyRecovered ||
+      recovered ||
       likelyWindowRecovered(cut, reading, currentReading, unnamedTry) ||
       deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
@@ -263,7 +279,7 @@ export function accountHoldVerdict({
     currentReading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
     now - currentReading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
-    demandEval.demandReadingShowsRoom(currentReading, demand, now)
+    (agyRecovered || demandEval.demandReadingShowsRoom(currentReading, demand, now))
       ? currentReading.updatedAt
       : roomAt(account?.key, reading, demand)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.

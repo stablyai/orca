@@ -7,6 +7,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 
 export type UsageLimitAccountSwitching = {
+  savedAntigravityUsage?: (id: string) => ProviderRateLimits | undefined | null
   manualSwitchAt?: (provider: string) => number
   /** Whether stopped chats may follow the host onto the saved account it is on now. */
   followsPickedAccount?: (provider: string) => boolean
@@ -26,6 +27,10 @@ export type UsageLimitAccountUsage = {
 
 export type UsageLimitAccountScope = {
   scope: string
+  earlyReading?: (
+    cut: { chain?: number; resetsAt: number },
+    now: number
+  ) => ProviderRateLimits | undefined | null
   nonSubscription?: boolean
   account?: UsageLimitAccountUsage
   bootstrap?: (notWithinMs?: number) => boolean
