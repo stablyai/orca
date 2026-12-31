@@ -55,17 +55,12 @@ export function daemonReattachSnapshotFields(
 
 export function daemonAttachScreen(
   id: string,
-  { isNew, snapshot, agentSessionEnsure }: CreateOrAttachResult,
+  { isNew, snapshot, agentSessionEnsure: claim }: CreateOrAttachResult,
   connection: number | undefined,
   claimRequested: boolean
 ): PtyAttachScreen | undefined {
-  if (isNew || !snapshot) {
-    return
-  }
-  if (
-    (claimRequested || agentSessionEnsure) &&
-    (!isAgentSessionClaimedSpawnResult(agentSessionEnsure) || agentSessionEnsure.owner.ptyId !== id)
-  ) {
+  const claimedHere = isAgentSessionClaimedSpawnResult(claim) && claim.owner.ptyId === id
+  if (isNew || !snapshot || ((claimRequested || claim) && !claimedHere)) {
     return
   }
   return {

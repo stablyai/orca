@@ -2,10 +2,10 @@ import { mayBeCappedPartialEscapeTail } from '#shared/terminal/protocol/escape/t
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
 import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
-import {
-  resumeParserTail,
-  type TerminalSnapshot,
-  type TerminalVisibleProjectionSnapshot
+import { resumeParserTail } from '../protocol/terminal-snapshot'
+import type {
+  TerminalSnapshot,
+  TerminalVisibleProjectionSnapshot
 } from '../protocol/terminal-snapshot'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 

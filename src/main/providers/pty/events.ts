@@ -26,7 +26,7 @@ export type PtyAttachScreen = Pick<
 > & { connection?: number }
 
 export type PtyBackgroundStreamEvent =
-  | { kind: 'attachScreen'; id: string; screen: PtyAttachScreen | null }
+  | { kind: 'attachScreen'; id: string; screen: PtyAttachScreen }
   | {
       id: string
       kind: 'backgroundMarker'

@@ -219,7 +219,7 @@ describe.skipIf(process.platform === 'win32')(
       bindAdapterOutput(chunks)
       adapter.onBackgroundStreamEvent((event) => {
         if (event.kind === 'attachScreen') {
-          runtime.parts.screens.headlessSeeds.noteAttachScreen(event.id, event.screen)
+          runtime.parts.screens.headlessRetention.attachScreens.set(event.id, event.screen)
         }
       })
       const client = adapter.getProviderProcessClient()!
@@ -247,7 +247,9 @@ describe.skipIf(process.platform === 'win32')(
         if (args[0] === 'createOrAttach' && beforeReply) {
           beforeReply = false
           duringOverlay = true
-          await print(before)
+          if (before) {
+            await print(before)
+          }
           if (reject) {
             throw new Error('attach refused')
           }
@@ -296,73 +298,23 @@ describe.skipIf(process.platform === 'win32')(
       }
     )
 
-    it.each([false, true])(
-      'keeps the attach frame with its parser tail (delayed output %s)',
-      async (delayed) => {
-        await restartDuringOutput(false, ['Keep draft\r\n\x1b[2', 'K\r', '\x1b[H\x1b[6n'])
-        const replies: string[] = []
-        vi.spyOn(runtime.parts.views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
-        vi.spyOn(runtime.parts.ptyHost.ptyController!, 'write').mockImplementation((_, data) => {
-          replies.push(data)
-          return true
-        })
-        if (delayed) {
-          heldOutput = []
-        }
-        const result = await attachMain()
-        heldOutput?.forEach(({ release }) => release())
-        const { screens } = runtime.parts
-        const model = screens.headlessTerminals.get(ptyId)!
-        await model.writeChain
-        expect(model.emulator.getVisibleLines()[0].trimEnd()).toBe('Keep draft')
-        expect(replies).toEqual(['\x1b[1;1R'])
-        expect(result.providerSequence).toMatchObject({ value: 15, snapshotValue: 24 })
-        expect(model.outputSequence).toBe(24)
-        expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
-      }
-    )
-
-    it('never trusts released output without its history when an overflowing attach fails', async () => {
-      await restartDuringOutput(true, ['old draft', `${'\x07'.repeat(66_000)}new`, ''])
-      await expect(adapter.attach(ptyId)).rejects.toThrow('attach refused')
-      const { screens } = runtime.parts
-      const model = screens.headlessTerminals.get(ptyId)!
-      await model.writeChain
-      expect(model.emulator.getVisibleLines()[0].trimEnd()).toBe('new')
-      expect(screens.terminalScreens.wholeModel(ptyId)).toBeNull()
-      expect(screens.trustedScreens.read(ptyId)).toBeNull()
-      expect(screens.prefersProviderSnapshot(ptyId)).toBe(true)
-      screens.headlessTerminalRecovery.replaceFromRendererSnapshot(ptyId, {
-        data: 'old draftnew',
-        cols: 80,
-        rows: 24
+    it('resumes a split escape when output starts during the history overlay', async () => {
+      await restartDuringOutput(false, ['Keep draft\r\n\x1b[2', '', 'K\r\x1b[H\x1b[6n'])
+      const replies: string[] = []
+      vi.spyOn(runtime.parts.views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
+      vi.spyOn(runtime.parts.ptyHost.ptyController!, 'write').mockImplementation((_, data) => {
+        replies.push(data)
+        return true
       })
-      await screens.headlessTerminals.get(ptyId)!.writeChain
-      expect(screens.trustedScreens.read(ptyId)?.lines[0].trimEnd()).toBe('old draftnew')
-    })
-
-    it('does not hold mail for a partial screen without a pending attach', async () => {
-      const { ingestion, screens } = runtime.parts
-      ingestion.onPtyData(ptyId, 'suffix', 1)
-      screens.synchronizePtyOutputSequenceFromProvider(ptyId, { generation: 'continued', value: 8 })
-      await screens.headlessTerminals.get(ptyId)!.writeChain
-      expect(screens.prefersProviderSnapshot(ptyId)).toBe(true)
-      expect(screens.isHydrating(ptyId)).toBe(false)
-    })
-
-    it('waits for output covered by the attach answer before trusting the screen', async () => {
-      await restartDuringOutput(false, ['prompt ', 'new ', 'draft'])
-      heldOutput = []
       const result = await attachMain()
-      expect(result.providerSequence).toMatchObject({ value: 7, snapshotValue: 16 })
       const { screens } = runtime.parts
       const model = screens.headlessTerminals.get(ptyId)!
       await model.writeChain
-      expect(screens.terminalScreens.wholeModel(ptyId)).toBeNull()
-      expect(screens.trustedScreens.read(ptyId)).toBeNull()
-      heldOutput.forEach(({ release }) => release())
-      await model.writeChain
-      expect(screens.trustedScreens.read(ptyId)?.lines[0].trimEnd()).toBe('prompt new draft')
+      expect(model.emulator.getVisibleLines()[0].trimEnd()).toBe('Keep draft')
+      expect(replies).toEqual(['\x1b[1;1R'])
+      expect(result.providerSequence).toMatchObject({ value: 15, snapshotValue: 24 })
+      expect(model.outputSequence).toBe(24)
+      expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
     })
 
     it('delivers output once even when the attach rejects', async () => {

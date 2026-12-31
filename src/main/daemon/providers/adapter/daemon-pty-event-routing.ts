@@ -62,11 +62,11 @@ export class DaemonPtyEventRouting {
     this.held.forEach((queue, id) => this.release(id, queue.events))
   }
 
-  private release(id: string, events: DaemonEvent[], screen?: PtyAttachScreen | null): void {
+  private release(id: string, events: DaemonEvent[], screen?: PtyAttachScreen): void {
     this.held.delete(id)
-    for (const event of screen === undefined ? events : [screen, ...events]) {
+    for (const event of screen ? [screen, ...events] : events) {
       try {
-        if (event && 'event' in event) {
+        if ('event' in event) {
           this.dispatch(event)
         } else {
           this.parts.events.emitBackgroundStreamEvent({ kind: 'attachScreen', id, screen: event })
@@ -92,7 +92,7 @@ export class DaemonPtyEventRouting {
         queue.events.push(event)
         return
       }
-      this.release(event.sessionId, queue.events, event.event === 'exit' ? undefined : null)
+      this.release(event.sessionId, queue.events)
     }
     this.dispatch(event)
   }

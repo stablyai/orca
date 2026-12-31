@@ -268,7 +268,7 @@ export async function completePaneAdoption(
       materialized: true as const
     }
   } finally {
-    runtime?.parts.screens.headlessSeeds.attachScreens.delete(owner.ptyId)
+    runtime?.parts.screens.headlessRetention.attachScreens.delete(owner.ptyId)
     runtime?.parts.registry.cancelPendingPtyRegistration(owner.ptyId, incarnationId, claim)
   }
 }

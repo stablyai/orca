@@ -90,7 +90,7 @@ it('drops an unused screen before the next process prints ahead of its reply', a
     ptyHost.setPtyController({
       ...ptyHost.ptyController!,
       attach: async (id) => {
-        screens.headlessSeeds.noteAttachScreen(id, {
+        screens.headlessRetention.attachScreens.set(id, {
           data: 'old draft',
           cols: 80,
           rows: 24,
@@ -135,7 +135,7 @@ it('keeps mail out of an unsent draft when the first output after restart announ
       ...ptyHost.ptyController!,
       attach: async (id) => {
         await new Promise((resolve) => setTimeout(resolve, 100))
-        screens.headlessSeeds.noteAttachScreen(id, { data, ...size, connection: 1 })
+        screens.headlessRetention.attachScreens.set(id, { data, ...size, connection: 1 })
         ingestion.onPtyData(id, '\x1b7\x1b[19;1HFinished\x1b8\x1b]0;✳ Claude Code\x07', 1)
         await new Promise((resolve) => setTimeout(resolve, 100))
         screens.synchronizePtyOutputSequenceFromProvider(

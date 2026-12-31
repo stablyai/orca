@@ -19,33 +19,11 @@ type HeadlessTerminalSeedsHost = {
 
 /** Fills a new headless model with the history a daemon or a mounted renderer still holds. */
 export class HeadlessTerminalSeeds {
-  readonly attachScreens = new Map<string, PtyAttachScreen>()
-
   constructor(
     private readonly host: HeadlessTerminalSeedsHost,
     private readonly models: HeadlessTerminalModels,
     private readonly retention: HeadlessTerminalRetention
   ) {}
-
-  noteAttachScreen(ptyId: string, screen: PtyAttachScreen | null): void {
-    if (this.models.live.has(ptyId)) {
-      return
-    }
-    if (screen) {
-      this.attachScreens.set(ptyId, screen)
-    } else {
-      this.host.providerPreferred.add(ptyId)
-    }
-  }
-
-  // A later history overlay can include the very bytes we are about to write.
-  startFromAttachScreen(ptyId: string): void {
-    const screen = this.attachScreens.get(ptyId)
-    if (screen) {
-      this.attachScreens.delete(ptyId)
-      this.seed(ptyId, screen)
-    }
-  }
 
   // Create emulator state synchronously and chain renderer hydration first so concurrent live bytes cannot be overwritten by a late seed.
   hydrateFromRenderer(ptyId: string): Promise<boolean> | null {
@@ -146,6 +124,7 @@ export class HeadlessTerminalSeeds {
     size?: { cols: number; rows: number },
     metadata: HeadlessSeedMetadata = {}
   ): void {
+    this.retention.attachScreens.delete(ptyId)
     if (!input) {
       return
     }
@@ -165,7 +144,7 @@ export class HeadlessTerminalSeeds {
     const seededSequence = this.host.getOutputSequence(ptyId)
     if (attached) {
       metadata = attached
-      state.attachment = { connection: attached.connection }
+      state.attachedConnection = attached.connection
       this.host.hydration.set(ptyId, 'pending')
     }
     this.models.live.set(ptyId, state)

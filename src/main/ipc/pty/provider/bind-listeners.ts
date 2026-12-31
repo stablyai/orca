@@ -60,7 +60,10 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         return
       }
       if (payload.kind === 'attachScreen') {
-        session.runtime?.parts.screens.headlessSeeds.noteAttachScreen(payload.id, payload.screen)
+        const screens = session.runtime?.parts.screens
+        if (screens && !screens.headlessTerminals.has(payload.id)) {
+          screens.headlessRetention.attachScreens.set(payload.id, payload.screen)
+        }
         return
       }
       if (payload.kind === 'dataGap') {

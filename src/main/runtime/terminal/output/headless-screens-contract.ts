@@ -28,7 +28,7 @@ import type { TrustedTerminalScreens } from './trusted-terminal-screens'
 
 /** Main's own model of every terminal screen. */
 export type HeadlessScreens = {
-  readonly headlessSeeds: HeadlessTerminalSeeds
+  seedHeadlessTerminal(...args: Parameters<HeadlessTerminalSeeds['seed']>): void
   readonly headlessTerminals: ReadonlyMap<string, RuntimeHeadlessTerminal>
   readonly providerBuffers: ProviderTerminalBuffers
   readonly terminalScreens: TerminalScreens

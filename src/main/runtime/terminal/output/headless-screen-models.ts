@@ -15,7 +15,6 @@ export type HeadlessScreenState = {
   /** PTYs whose model holds only part of the terminal, so the provider's own copy counts. */
   readonly providerPreferred: Set<string>
   prefersProvider(ptyId: string): boolean
-  isHydrating(ptyId: string): boolean
   /** One hydration per PTY: `pending` queues live writes behind it, `done` includes skipped ones. */
   readonly hydration: Map<string, 'pending' | 'done'>
 }
@@ -46,7 +45,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     {
       getModel: (ptyId) => state.live.get(ptyId),
       prefersProvider: state.prefersProvider,
-      isHydrating: state.isHydrating,
+      isHydrating: (ptyId) => state.hydration.get(ptyId) === 'pending',
       getTrackedMode: (ptyId) => output.modeTrackerOf(ptyId),
       getLifecycleGeneration,
       isCurrentGeneration,

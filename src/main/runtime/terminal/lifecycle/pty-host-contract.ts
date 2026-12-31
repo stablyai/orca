@@ -97,11 +97,7 @@ export type PtyHostDeps = {
   sessions: Late<SavedSessions, 'sessionPtyOwnership'>
   screens: Late<
     HeadlessScreens,
-    | 'headlessSeeds'
-    | 'headlessReplacement'
-    | 'headlessRetention'
-    | 'headlessTerminals'
-    | 'prefersProviderSnapshot'
+    'headlessReplacement' | 'headlessRetention' | 'headlessTerminals' | 'prefersProviderSnapshot'
   >
   agents: Late<PaneAgents, 'ptyForegroundAgent' | 'readLaunchedAgentForeground'>
   tabs: Late<SessionTabLists, 'getMobileTerminalPaneKey' | 'mobileSessionTabsByWorktree'>

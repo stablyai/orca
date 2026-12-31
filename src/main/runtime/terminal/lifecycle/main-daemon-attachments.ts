@@ -4,7 +4,6 @@ type MainDaemonAttachmentDependencies = {
   /** Main already holds this session's screen, so an attach began before this run's tracking. */
   hasMainTerminalState: (ptyId: string) => boolean
   forgetAttachScreen(ptyId: string): void
-  forgetConnection(ptyId: string): void
   attachProvider: (ptyId: string) => Promise<boolean> | null
 }
 
@@ -53,7 +52,6 @@ export class MainDaemonAttachments {
     this.endpointLosses.set(ptyId, (this.endpointLosses.get(ptyId) ?? 0) + 1)
     this.attached.delete(ptyId)
     this.deps.forgetAttachScreen(ptyId)
-    this.deps.forgetConnection(ptyId)
     this.ensure(ptyId)
     // A loss during an adoption attach makes that attach the pending re-attach.
     this.stampReattachStart(ptyId)
