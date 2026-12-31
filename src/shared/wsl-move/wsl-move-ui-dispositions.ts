@@ -92,6 +92,7 @@ export const UI_STATE_DISPOSITIONS = {
 const UI_STATE_GLOBAL_FIELDS = [
   'activeView',
   'sidebarWidth',
+  'sidebarWidthLocked',
   'sidebarOpen',
   'rightSidebarOpen',
   'rightSidebarTab',

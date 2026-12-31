@@ -72,6 +72,7 @@ function Sidebar({
   const rowsMounted = useAppStoreKey('sidebarOpen')
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
+  const sidebarWidthLocked = useAppStoreKey('sidebarWidthLocked')
   const { setAgentDashboardDrawerOpen } = appStoreActions
   const settings = useAppStoreKey('settings')
   const projectScoped = isProjectWindow()
@@ -376,7 +377,7 @@ function Sidebar({
           ) : null}
         </div>
 
-        {sidebarOpen && (
+        {sidebarOpen && !sidebarWidthLocked && (
           <SidebarResizeSeam drawerCoversSeam={drawerCoversSeam} onResizeStart={onResizeStart} />
         )}
       </div>

@@ -15,6 +15,7 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -267,6 +268,8 @@ export function WorkspaceOptionsMenuItems({
   workspaceFilterCount: number
 }): JSX.Element {
   const t = useTranslate()
+  const sidebarWidthLocked = useAppStore((s) => s.sidebarWidthLocked)
+  const setSidebarWidthLocked = useAppStore((s) => s.setSidebarWidthLocked)
   const repoCount = useUserManagedRepos().length
   const groupBy = useAppStoreKey('groupBy')
   const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
@@ -419,6 +422,13 @@ export function WorkspaceOptionsMenuItems({
         </DropdownMenuSub>
       ) : null}
       {pickers ? optionItems({ ...pickers, options: pickers.options.toReversed() }) : null}
+      <DropdownMenuSeparator />
+      <DropdownMenuCheckboxItem
+        checked={sidebarWidthLocked}
+        onCheckedChange={(locked) => setSidebarWidthLocked(locked === true)}
+      >
+        {t('sidebar.lockWidth', 'Lock sidebar width')}
+      </DropdownMenuCheckboxItem>
     </>
   )
 }

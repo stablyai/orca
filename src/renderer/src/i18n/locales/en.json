@@ -457,6 +457,7 @@
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
     },
+    "lockWidth": "Lock sidebar width",
     "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
     "unified": {
       "show": "Show",
