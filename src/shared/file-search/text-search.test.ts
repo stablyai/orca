@@ -42,6 +42,30 @@ describe('ingestRgJsonLine', () => {
     expect(acc.totalMatches).toBe(2)
     expect(Array.from(acc.fileMap.values())[0].matchCount).toBe(2)
   })
+
+  it('skips a line without a submatch unless it is blank or unterminated', () => {
+    // rg sends [] for `// setup` when searching (?<!\s)//, for blank lines that match ^(?!foo),
+    // and for a last line without a newline that matches (?<!;)$.
+    const acc = createAccumulator()
+    ingestRgJsonLine(makeMatch('/root/a.ts', 2, [], '// setup'), '/root', acc, 100)
+    ingestRgJsonLine(
+      makeMatch('/root/a.ts', 3, [{ start: 6, end: 8 }], 'run();// TODO'),
+      '/root',
+      acc,
+      100
+    )
+    ingestRgJsonLine(makeMatch('/root/a.ts', 4, [], ''), '/root', acc, 100)
+    ingestRgJsonLine(makeMatch('/root/a.ts', 5, [], '\r'), '/root', acc, 100)
+    ingestRgJsonLine(
+      makeMatch('/root/a.ts', 6, [], 'end').replace('end\\n', 'end'),
+      '/root',
+      acc,
+      100
+    )
+    expect(Array.from(acc.fileMap.values())[0].matches.map(({ line }) => line)).toEqual([
+      3, 4, 5, 6
+    ])
+  })
 })
 
 describe('ingestGitGrepLine', () => {

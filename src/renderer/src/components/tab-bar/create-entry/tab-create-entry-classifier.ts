@@ -175,6 +175,26 @@ function findFilesAtTarget(
   }
 }
 
+/** The files at a line of a listed file, as in `Makefile:30`; null for any other text. */
+function findListedFileLine(
+  query: string,
+  fileList: RuntimeFileListState,
+  limit: number
+): ReturnType<typeof findFilesAtTarget> | null {
+  if (fileList.loading || fileList.loadError) {
+    return null
+  }
+  // Why: this runs on each keystroke, so text that holds no line never scans the file list.
+  if (parseQuickOpenQueryTarget(query).line === undefined) {
+    return null
+  }
+  const found = findFilesAtTarget(query, fileList.files, limit)
+  const namesListedFile =
+    found.target.line !== undefined &&
+    found.existingFiles.some((file) => isFileNamedBy(found.target.pathQuery, file))
+  return namesListedFile ? found : null
+}
+
 export function classifyTabEntryQuery(
   query: string,
   fileList: RuntimeFileListState,
@@ -256,7 +276,13 @@ export function getTabEntryOptions(
   }
 
   const explicitUrl = classifyExplicitUrl(trimmed, t)
-  if (explicitUrl) {
+  // Why: a name such as `Makefile` or `main.c` reads as a URL scheme before a colon, which is
+  // refused; `make` and compilers print exactly that for a file in their own folder.
+  const listedFileLine =
+    explicitUrl?.kind === 'blocked'
+      ? findListedFileLine(trimmed, fileList, Math.max(clampActionLimit(limit), 1))
+      : null
+  if (explicitUrl && !listedFileLine) {
     return explicitUrl.kind === 'blocked'
       ? [blockedOption('invalid-url', explicitUrl.message)]
       : toOptions([explicitUrl], limit)
@@ -303,11 +329,8 @@ export function getTabEntryOptions(
   }
 
   const actionLimit = clampActionLimit(limit)
-  const { target, existingFiles } = findFilesAtTarget(
-    trimmed,
-    fileList.files,
-    Math.max(actionLimit, 1)
-  )
+  const { target, existingFiles } =
+    listedFileLine ?? findFilesAtTarget(trimmed, fileList.files, Math.max(actionLimit, 1))
   const namesLine = target.line !== undefined
   const exactExistingFiles = existingFiles.filter(isExactFileMatch)
 
