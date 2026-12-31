@@ -3,6 +3,7 @@ import { forgetFrameDrag, sendFrameDragInput } from './cross-site-frame-html-dra
 import { endWithFrameSession } from './cross-site-frame-session-end'
 import { frameIdOfSession, type GuestSessionCdpSender } from './guest-frame-input-sessions'
 import type { FrameMapping } from './cross-site-frame-geometry'
+import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { capturingRoute, sendCapturingInput } from './pressed-pointer-route'
 
 /** Puts a point of the page off the frame, as nothing here tells where the frame is. */
@@ -33,15 +34,21 @@ export async function sendFrameSessionMouseInput(
     return await sendCommand('Input.dispatchMouseEvent', params, sessionId)
   }
   const send = endWithFrameSession(webContents, sendCommand)
-  const deliver = (): Promise<unknown> => send('Input.dispatchMouseEvent', params, sessionId)
+  // Drag steps await the frame, and remote admission can end meanwhile.
+  const sendInput: GuestSessionCdpSender = (method, inputParams, inputSessionId) => {
+    assertRemoteCliPageAccess(webContents.id)
+    return send(method, inputParams, inputSessionId)
+  }
+  const deliver = (): Promise<unknown> => sendInput('Input.dispatchMouseEvent', params, sessionId)
   if (held) {
     const { pressedFrameId: frameId } = held
     return await sendCapturingInput(webContents, held, held, params, async () => {
-      if (!frameId || typeof x !== 'number' || typeof y !== 'number') {
+      // A press goes out in this task, before anything that waits on the page.
+      if (type === 'mousePressed' || !frameId || typeof x !== 'number' || typeof y !== 'number') {
         return await deliver()
       }
       const at = { frameId, sessionId, x, y }
-      const senders = { send, sendInput: send }
+      const senders = { send, sendInput }
       const isDrag = await sendFrameDragInput(webContents, senders, at, params, async () => at)
       return isDrag ? {} : await deliver()
     })
