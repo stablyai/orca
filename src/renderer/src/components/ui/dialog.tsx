@@ -159,7 +159,7 @@ function DialogContent({
   phoneSheet = false,
   busy = false,
   initialFocus,
-  ignoreDoubleClicks = initialFocus !== undefined,
+  ignoreDoubleClicks,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> &
   VariantProps<typeof dialogContentVariants> & {
@@ -183,6 +183,7 @@ function DialogContent({
      *  Destructive answers always ignore it. */
     ignoreDoubleClicks?: boolean
   }) {
+  const guardEveryAnswer = ignoreDoubleClicks ?? initialFocus !== undefined
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
   const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
@@ -229,11 +230,11 @@ function DialogContent({
         ref={contentRef}
         onMouseDownCapture={(event) => {
           props.onMouseDownCapture?.(event)
-          ignoreRepeatedClick(event, ignoreDoubleClicks)
+          ignoreRepeatedClick(event, guardEveryAnswer)
         }}
         onClickCapture={(event) => {
           props.onClickCapture?.(event)
-          ignoreRepeatedClick(event, ignoreDoubleClicks)
+          ignoreRepeatedClick(event, guardEveryAnswer)
         }}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
