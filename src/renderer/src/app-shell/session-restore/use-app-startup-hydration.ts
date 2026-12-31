@@ -11,7 +11,7 @@ import {
   hydrateStartupSessionStores,
   loadWorkspaceLayoutStreams
 } from '../startup/startup-session-stores'
-import { loadTerminalWorkbench } from '../startup/terminal-workbench-loader'
+import { loadTerminalWorkbench } from '../../components/terminal/workbench/terminal-workbench-loader'
 import { useStartupActions } from './use-app-startup-actions'
 import { waitForNativeChatDraftsAtStartup } from '../../components/native-chat/drafts/native-chat-draft-startup'
 import { createStartupWorktreeBatch } from '../../store/slices/worktrees/listing/worktree-refresh-pool'
