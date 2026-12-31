@@ -50,6 +50,7 @@ function daemonFixture() {
       ) => Promise<void>
     }
   ) => {
+    const stdin = new PassThrough()
     const stdout = new PassThrough()
     let exitHandler:
       | ((exit: { code: number | null; signal: NodeJS.Signals | null }) => void)
@@ -59,7 +60,7 @@ function daemonFixture() {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the agent process is stubbed.
     const managed = {
-      child: { stdin: new PassThrough(), stdout },
+      child: { stdin, stdout },
       onExit: (cb: (exit: { code: number | null; signal: NodeJS.Signals | null }) => void) => {
         exitHandler = cb
       },
@@ -78,7 +79,7 @@ function daemonFixture() {
       onDetached: () => {}
     })
     server['relays']['relays'].set(relayId, relay)
-    return { relay, stdout, emitExit }
+    return { relay, stdin, stdout, emitExit }
   }
   const control = () => {
     const socket = server['connections'].get(client.clientId)?.controlSocket
@@ -179,6 +180,35 @@ it.skipIf(process.platform === 'win32').each([
     await vi.waitFor(() => expect(received.at(-1)).toBe(17))
     expect(stdout.isPaused()).toBe(false)
   })
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps an agent’s input working through a stall longer than any seen, and writes the message once',
+  () =>
+    withDaemon(async ({ client, addRelay, control }) => {
+      const { stdin } = addRelay('typed-to')
+      const child = new RelayedProviderChild({
+        channel: new ProviderRelayChannel(client),
+        relayId: 'typed-to',
+        pid: 42,
+        policy: () => ({ idleStopMs: null, markers: [] })
+      })
+      await child.start(0)
+      const broke = vi.fn()
+      child.stdin.on('error', broke)
+      const socket = control()
+      socket.pause()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      child.stdin.write('during the stall\n')
+      await vi.advanceTimersByTimeAsync(60_000)
+      socket.resume()
+      vi.useRealTimers()
+      child.stdin.write('after the stall\n')
+      let text = ''
+      stdin.on('data', (chunk: Buffer) => (text += chunk.toString()))
+      await vi.waitFor(() => expect(text).toBe('during the stall\nafter the stall\n'))
+      expect(broke).not.toHaveBeenCalled()
+    })
 )
 
 it.skipIf(process.platform === 'win32').each(['unbind', 'detach', 'disconnect', 'socket close'])(
