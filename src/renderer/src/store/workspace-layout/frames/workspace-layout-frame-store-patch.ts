@@ -5,6 +5,7 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import { BROWSER_TAB_LAYOUT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
@@ -121,7 +122,24 @@ export function buildLayoutFrameStorePatch(
 
   // Tab buckets name their changed tabs too, as the window's own tab writes do.
   keyedThrough('unifiedTabsByWorktree', tabBucketDraft(state.unifiedTabsByWorktree), (key) =>
-    mergeById(state.unifiedTabsByWorktree[key], built.unifiedTabsByWorktree[key])
+    mergeById(
+      state.unifiedTabsByWorktree[key],
+      built.unifiedTabsByWorktree[key],
+      (existing, next) => {
+        const merged =
+          existing &&
+          existing.contentType === 'agent-session' &&
+          next.contentType === 'agent-session' &&
+          existing.entityId === next.entityId &&
+          (existing.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
+          (next.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
+          existing.agentSessionAgent !== undefined &&
+          existing.agentSessionAgent !== next.agentSessionAgent
+            ? { ...next, agentSessionAgent: existing.agentSessionAgent }
+            : next
+        return existing && sameJson(existing, merged) ? existing : merged
+      }
+    )
   )
   keyed('groupsByWorktree', (key) =>
     mergeById(state.groupsByWorktree[key], built.groupsByWorktree[key])
@@ -232,7 +250,12 @@ export function buildLayoutFrameStorePatch(
         builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
         const builtFile = builtFileById.get(file.id)
         if (builtFile !== undefined && builtFile.isUntitled !== true) {
-          keptFiles.push({ ...file, isUntitled: undefined, deleteUntouchedOnClose: undefined })
+          keptFiles.push({
+            ...file,
+            isUntitled: undefined,
+            deleteUntouchedOnClose: undefined,
+            newlyCreatedUntitled: undefined
+          })
           continue
         }
       }

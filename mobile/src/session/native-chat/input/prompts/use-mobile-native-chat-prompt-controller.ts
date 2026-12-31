@@ -138,6 +138,7 @@ export function useMobileNativeChatPromptController({
   const promptCards = useMobileNativeChatPromptCards({
     terminal: {
       permission: legacyNativeChatPermission,
+      interactivePrompt: status?.interactivePrompt,
       waitStartedAt: nativeChatPromptStartedAt,
       scopeKey,
       sessionKey: streamIdentity,

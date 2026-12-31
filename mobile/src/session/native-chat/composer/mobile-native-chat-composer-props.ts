@@ -53,6 +53,8 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   isAttaching?: boolean
   disabled?: boolean
   readOnly?: boolean
+  /** The field keeps its words but takes none; the agent picker still works. */
+  fieldLocked?: boolean
   /** The desktop is out: typing and Send (which queues) still work; attaching and dictation can't. */
   offline?: boolean
   /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */
