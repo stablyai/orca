@@ -8,9 +8,10 @@ import type { TranscriptReadState } from './antigravity-transcript-turn-overlay'
 
 const ANCHOR_BYTES = 4096
 const READ_CHUNK_BYTES = 64 * 1024
-const MAX_CACHED_CHECKPOINTS = 128
-const MAX_CHECKPOINT_CACHE_BYTES = 64 * 1024 * 1024
-const MAX_SINGLE_CHECKPOINT_BYTES = 32 * 1024 * 1024
+const MAX_CACHED_CHECKPOINTS = 32
+const MAX_CHECKPOINT_CACHE_BYTES = 16 * 1024 * 1024
+const MAX_SINGLE_CHECKPOINT_BYTES = 8 * 1024 * 1024
+const CHECKPOINT_IDLE_TTL_MS = 3 * 60_000
 
 /** Decoded state of a monolithic transcript up to `offset`, the byte after its last newline. */
 type TranscriptCheckpoint = {
@@ -30,24 +31,70 @@ export type TranscriptHandleGuard = {
   close: () => Promise<void>
 }
 
-const checkpoints = new BoundedMap<string, TranscriptCheckpoint>({
+type CachedTranscriptCheckpoint = {
+  checkpoint: TranscriptCheckpoint
+  storedAt: number
+}
+
+const checkpoints = new BoundedMap<string, CachedTranscriptCheckpoint>({
   maxEntries: MAX_CACHED_CHECKPOINTS,
   maxBytes: MAX_CHECKPOINT_CACHE_BYTES,
   maxEntryBytes: MAX_SINGLE_CHECKPOINT_BYTES,
-  sizeOf: (c, key) => c.state.heapBytes + c.head.byteLength + c.tail.byteLength + 2 * key.length
+  sizeOf: ({ checkpoint: c }, key) =>
+    c.state.heapBytes + c.head.byteLength + c.tail.byteLength + 2 * key.length
 })
+let checkpointIdleSweepTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearCheckpointIdleSweepTimer(): void {
+  if (checkpointIdleSweepTimer !== null) {
+    clearTimeout(checkpointIdleSweepTimer)
+    checkpointIdleSweepTimer = null
+  }
+}
+
+function sweepIdleCheckpoints(): void {
+  checkpointIdleSweepTimer = null
+  const now = Date.now()
+  let nextDelayMs: number | undefined
+  for (const [filePath, entry] of checkpoints.entries()) {
+    const ageMs = now - entry.storedAt
+    if (ageMs >= CHECKPOINT_IDLE_TTL_MS) {
+      checkpoints.delete(filePath)
+    } else {
+      nextDelayMs = Math.max(1_000, CHECKPOINT_IDLE_TTL_MS - ageMs)
+      break
+    }
+  }
+  if (nextDelayMs !== undefined) {
+    checkpointIdleSweepTimer = setTimeout(sweepIdleCheckpoints, nextDelayMs)
+    checkpointIdleSweepTimer.unref?.()
+  }
+}
+
+function scheduleCheckpointIdleSweep(): void {
+  if (checkpointIdleSweepTimer !== null || checkpoints.size === 0) {
+    return
+  }
+  checkpointIdleSweepTimer = setTimeout(sweepIdleCheckpoints, CHECKPOINT_IDLE_TTL_MS)
+  checkpointIdleSweepTimer.unref?.()
+}
 
 export function takeTranscriptCheckpoint(filePath: string): TranscriptCheckpoint | undefined {
-  const checkpoint = checkpoints.get(filePath)
+  const entry = checkpoints.get(filePath)
   checkpoints.delete(filePath)
-  return checkpoint
+  if (checkpoints.size === 0) {
+    clearCheckpointIdleSweepTimer()
+  }
+  return entry?.checkpoint
 }
 
 export function storeTranscriptCheckpoint(
   filePath: string,
   checkpoint: TranscriptCheckpoint
 ): void {
-  checkpoints.set(filePath, checkpoint)
+  if (checkpoints.set(filePath, { checkpoint, storedAt: Date.now() })) {
+    scheduleCheckpointIdleSweep()
+  }
 }
 
 /** Restores an untouched checkpoint after a transient failure without clobbering a newer entry. */
@@ -56,7 +103,7 @@ export function restoreTranscriptCheckpoint(
   checkpoint: TranscriptCheckpoint
 ): void {
   if (!checkpoints.has(filePath)) {
-    checkpoints.set(filePath, checkpoint)
+    storeTranscriptCheckpoint(filePath, checkpoint)
   }
 }
 

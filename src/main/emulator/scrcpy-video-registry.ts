@@ -5,7 +5,9 @@ import type { ScrcpyControlTarget } from './android/scrcpy-stream-session'
 // holds the session's control channel so input reaches the server that produces the video.
 
 // A replay needs every delta. A 10 s GOP at 8 Mbps is about 10 MB; this only bounds an encoder that stops sending keyframes.
-const MAX_GOP_BYTES = 64 * 1024 * 1024
+const MAX_GOP_BYTES = 16 * 1024 * 1024
+// Drop buffered GOP frames once no pane is watching so hidden emulator sessions do not hold video buffers indefinitely.
+const UNWATCHED_GOP_IDLE_MS = 60_000
 
 export type ScrcpyVideoFrameMessage = {
   config: boolean
@@ -29,6 +31,8 @@ type RegistryEntry = {
   gopBytes: number
   /** The GOP outgrew its bound, so no later viewer can decode this stream until its next keyframe. */
   gopLost: boolean
+  unwatchedIdle: boolean
+  unwatchedTimer?: ReturnType<typeof setTimeout>
   subscribers: Set<ScrcpyVideoSubscriber>
   close: () => void
   control?: ScrcpyControlTarget
@@ -37,14 +41,43 @@ type RegistryEntry = {
 class ScrcpyVideoRegistry {
   private readonly entries = new Map<string, RegistryEntry>()
 
+  private clearUnwatchedTimer(entry: RegistryEntry): void {
+    if (entry.unwatchedTimer !== undefined) {
+      clearTimeout(entry.unwatchedTimer)
+      entry.unwatchedTimer = undefined
+    }
+  }
+
+  private armUnwatchedGopDrop(deviceId: string, entry: RegistryEntry): void {
+    this.clearUnwatchedTimer(entry)
+    entry.unwatchedTimer = setTimeout(() => {
+      entry.unwatchedTimer = undefined
+      if (this.entries.get(deviceId) !== entry || entry.subscribers.size > 0) {
+        return
+      }
+      entry.gop = []
+      entry.gopBytes = 0
+      entry.gopLost = true
+      entry.unwatchedIdle = true
+    }, UNWATCHED_GOP_IDLE_MS)
+    entry.unwatchedTimer.unref?.()
+  }
+
   register(deviceId: string, close: () => void): void {
-    this.entries.set(deviceId, {
+    const previous = this.entries.get(deviceId)
+    if (previous) {
+      this.clearUnwatchedTimer(previous)
+    }
+    const entry: RegistryEntry = {
       subscribers: new Set(),
       gop: [],
       gopBytes: 0,
       gopLost: false,
+      unwatchedIdle: false,
       close
-    })
+    }
+    this.entries.set(deviceId, entry)
+    this.armUnwatchedGopDrop(deviceId, entry)
   }
 
   attachControl(deviceId: string, control: ScrcpyControlTarget): void {
@@ -76,6 +109,8 @@ class ScrcpyVideoRegistry {
     }
     if (frame.config) {
       entry.config = frame
+    } else if (entry.unwatchedIdle && entry.subscribers.size === 0) {
+      return
     } else if (frame.keyFrame) {
       entry.gop = [frame]
       entry.gopBytes = frame.bytes.byteLength
@@ -86,6 +121,7 @@ class ScrcpyVideoRegistry {
       entry.gopBytes += frame.bytes.byteLength
       if (entry.gopBytes > MAX_GOP_BYTES) {
         entry.gop = []
+        entry.gopBytes = 0
         entry.gopLost = true
       }
     }
@@ -104,6 +140,8 @@ class ScrcpyVideoRegistry {
       subscriber({ type: 'end' })
       return () => {}
     }
+    this.clearUnwatchedTimer(entry)
+    entry.unwatchedIdle = false
     if (entry.meta) {
       subscriber({ type: 'meta', meta: entry.meta })
     }
@@ -114,7 +152,12 @@ class ScrcpyVideoRegistry {
       subscriber({ type: 'frame', frame })
     }
     entry.subscribers.add(subscriber)
-    return () => entry.subscribers.delete(subscriber)
+    return () => {
+      entry.subscribers.delete(subscriber)
+      if (entry.subscribers.size === 0 && this.entries.get(deviceId) === entry) {
+        this.armUnwatchedGopDrop(deviceId, entry)
+      }
+    }
   }
 
   stop(deviceId: string): void {
@@ -122,6 +165,7 @@ class ScrcpyVideoRegistry {
     if (!entry) {
       return
     }
+    this.clearUnwatchedTimer(entry)
     this.entries.delete(deviceId)
     entry.close()
     for (const subscriber of entry.subscribers) {
