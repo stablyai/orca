@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   OutboundWebhookError,
   type OutboundAgentEvent,
@@ -17,6 +18,7 @@ import {
 } from './outbound-webhook-auth'
 import {
   OutboundWebhookDeliveryEngine,
+  raceWithTimeout,
   type DeliveryDeviceAuthOutcome,
   type WebhookPostFn
 } from './outbound-webhook-delivery'
@@ -55,19 +57,6 @@ export type OutboundWebhookServiceOptions = {
   attemptTimeoutMs?: number
 }
 
-function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | 'timeout'> {
-  if (timeoutMs <= 0) {
-    return Promise.resolve('timeout')
-  }
-  return new Promise<T | 'timeout'>((resolve, reject) => {
-    const timer = setTimeout(() => resolve('timeout'), timeoutMs)
-    promise.then(
-      (v) => (clearTimeout(timer), resolve(v)),
-      (e) => (clearTimeout(timer), reject(e))
-    )
-  })
-}
-
 export class OutboundWebhookService {
   private readonly store: OutboundWebhookStore
   private readonly auth = new OutboundWebhookAuthGate()
@@ -80,7 +69,7 @@ export class OutboundWebhookService {
   private readonly attemptTimeoutMs: number
   private readonly shutdownAbort = new AbortController()
   private mutationQueue: Promise<void> = Promise.resolve()
-  private loadPromise: Promise<void> | null = null
+  private loadStructurePromise: Promise<void> | null = null
   private disposed = false
 
   private readonly onAuthRevoked = (generation: number): void => {
@@ -143,9 +132,9 @@ export class OutboundWebhookService {
       now: this.now,
       isDisposed: () => this.disposed,
       isFenced: (id) => this.auth.isFenced(id),
-      hasActiveLoad: () => this.loadPromise !== null,
-      triggerLoad: () => this.start(),
-      withMutationLock: (run) => this.withMutationLock(run)
+      hasActiveLoad: () => this.loadStructurePromise !== null,
+      triggerLoad: () => this.ensureStructureLoaded(),
+      unsealSubscription: (id) => this.unsealRecordIfNeeded(id)
     })
   }
 
@@ -162,34 +151,16 @@ export class OutboundWebhookService {
     this.router.dispatchEvent(event)
   }
 
-  start(): Promise<void> {
-    if (this.loadPromise) {
-      return this.loadPromise
+  /** Loads store structure under lock (~1ms), then unseals enabled non-revoked records lock-free. */
+  async start(): Promise<void> {
+    await this.ensureStructureLoaded()
+    if (this.disposed || this.store.getLoadFailureCode() !== null) {
+      return
     }
-    const run = this.withMutationLock(async () => {
-      const loaded = await this.store.load()
-      if (this.store.getLoadFailureCode() !== null) {
-        this.router.clearStartupPendingEvents()
-        return
-      }
-      this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
-      // Flush pre-load buffered events inside the lock before any subsequent registration or edit commits.
-      this.router.flushStartupPendingEvents()
-    })
-      .catch((error) => {
-        this.router.clearStartupPendingEvents()
-        console.warn('[outbound-webhooks] Startup load failed:', error)
-      })
-      .finally(() => {
-        if (
-          (this.store.getLoadFailureCode() !== null || !this.store.isLoaded()) &&
-          this.loadPromise === run
-        ) {
-          this.loadPromise = null
-        }
-      })
-    this.loadPromise = run
-    return run
+    const enabledIds = [...this.store.getCommittedSnapshot().values()]
+      .filter((record) => record.enabled && !record.revoked && !this.auth.isFenced(record.id))
+      .map((record) => record.id)
+    await Promise.all(enabledIds.map((id) => this.unsealRecordIfNeeded(id)))
   }
 
   /** Synchronously invalidates pending commits and cancels affected deliveries/tests the instant pairing state changes. */
@@ -207,7 +178,7 @@ export class OutboundWebhookService {
     createdByDeviceId: string | null
   ): Promise<{ webhook: OutboundWebhookView; generatedSecret?: string }> {
     this.assertNotDisposed()
-    await this.ensureLoadedForAccess()
+    await this.ensureStructureLoaded()
     if (createdByDeviceId) {
       await this.auth.assertAuthorized(createdByDeviceId, this.onAuthRevoked)
     }
@@ -221,48 +192,47 @@ export class OutboundWebhookService {
       shutdownSignal: this.shutdownAbort.signal,
       assertNotDisposed: () => this.assertNotDisposed(),
       commitPrepared: ({ callerKey, fingerprint, secret, generatedSecret, sealed }) =>
-        this.runLockedMutation(
-          createdByDeviceId,
-          async (authRevision) => {
-            if (input.operationId) {
-              const existing = findCommittedIdempotentRecord(
-                this.store.getCommittedSnapshot(),
-                callerKey,
-                input.operationId,
-                fingerprint
-              )
-              if (existing) {
-                return { webhook: this.toEffectiveView(existing) }
-              }
+        this.runLockedMutation(createdByDeviceId, async (authRevision) => {
+          if (input.operationId) {
+            const existing = findCommittedIdempotentRecord(
+              this.store.getCommittedSnapshot(),
+              callerKey,
+              input.operationId,
+              fingerprint
+            )
+            if (existing) {
+              return { webhook: this.toEffectiveView(existing) }
             }
-            const { record, nextSnapshot } = planRegisteredWebhook({
-              snapshot: this.store.getCommittedSnapshot(),
-              input,
-              createdByDeviceId,
-              fingerprint,
-              secret,
-              sealed,
-              generation: this.store.nextGeneration(),
-              timestamp: this.now()
-            })
-            await this.commit(nextSnapshot, {
-              callerDeviceId: createdByDeviceId,
-              expectedAuthRevision: authRevision,
-              onPublished: () => this.diagnostics.seed(record.id, record.generation)
-            })
-            return {
-              webhook: this.toEffectiveView(record, 'authorized'),
-              ...(generatedSecret ? { generatedSecret } : {})
-            }
-          },
-          null
-        )
+          }
+          const { record, nextSnapshot } = planRegisteredWebhook({
+            snapshot: this.store.getCommittedSnapshot(),
+            id: `owh_${randomUUID().replace(/-/g, '')}`,
+            input,
+            createdByDeviceId,
+            fingerprint,
+            secret,
+            sealed,
+            generation: this.store.nextGeneration(),
+            timestamp: this.now()
+          })
+          await this.commit(nextSnapshot, {
+            callerDeviceId: createdByDeviceId,
+            expectedAuthRevision: authRevision,
+            onPublished: () => this.diagnostics.seed(record.id, record.generation)
+          })
+          return {
+            webhook: this.toEffectiveView(record, 'authorized'),
+            ...(generatedSecret ? { generatedSecret } : {})
+          }
+        })
     })
   }
 
   async list(includeDisabled = true): Promise<OutboundWebhookView[]> {
-    await this.ensureLoadedForAccess()
+    await this.ensureStructureLoaded()
     this.store.assertReadable()
+    const ids = [...this.store.getCommittedSnapshot().keys()]
+    await Promise.all(ids.map((id) => this.unsealRecordIfNeeded(id)))
     return this.auth.buildEffectiveViews({
       records: [...this.store.getCommittedSnapshot().values()],
       readDiagnostics: (record) => this.diagnostics.read(record),
@@ -277,7 +247,8 @@ export class OutboundWebhookService {
     callerDeviceId: string | null
   ): Promise<{ webhook: OutboundWebhookView; generatedSecret?: string }> {
     this.assertNotDisposed()
-    await this.ensureLoadedForAccess(input.id)
+    await this.ensureStructureLoaded()
+    await this.unsealRecordIfNeeded(input.id)
     if (callerDeviceId) {
       await this.auth.assertAuthorized(callerDeviceId, this.onAuthRevoked)
     }
@@ -285,71 +256,61 @@ export class OutboundWebhookService {
       input.secret || input.rotateSecret
         ? await prepareSealedSecretUpdate(this.store, input.secret, input.rotateSecret === true)
         : undefined
-    return await this.runLockedMutation(
-      callerDeviceId,
-      async (authRevision) => {
-        const { updated, deliveryChanged, nextSnapshot } = planUpdatedWebhook({
-          snapshot: this.store.getCommittedSnapshot(),
-          input,
-          isRevokedFence: (id) => this.auth.isFenced(id),
-          nextSecret: secretUpdate?.secret,
-          nextSealedSecret: secretUpdate?.sealed,
-          nextGeneration: () => this.store.nextGeneration(),
-          timestamp: this.now()
-        })
-        await this.commit(nextSnapshot, {
-          callerDeviceId,
-          expectedAuthRevision: authRevision,
-          onPublished: () => {
-            if (deliveryChanged) {
-              this.router.clearPendingForSubscription(updated.id)
-              this.delivery.cancelSubscription(updated.id)
-            }
+    return await this.runLockedMutation(callerDeviceId, async (authRevision) => {
+      const { updated, deliveryChanged, nextSnapshot } = planUpdatedWebhook({
+        snapshot: this.store.getCommittedSnapshot(),
+        input,
+        isRevokedFence: (id) => this.auth.isFenced(id),
+        nextSecret: secretUpdate?.secret,
+        nextSealedSecret: secretUpdate?.sealed,
+        nextGeneration: this.store.nextGeneration(),
+        timestamp: this.now()
+      })
+      await this.commit(nextSnapshot, {
+        callerDeviceId,
+        expectedAuthRevision: authRevision,
+        onPublished: () => {
+          if (deliveryChanged) {
+            this.router.clearPendingForSubscription(updated.id)
+            this.delivery.cancelSubscription(updated.id)
           }
-        })
-        const authStatus: DeliveryDeviceAuthOutcome =
-          updated.createdByDeviceId === null
-            ? 'authorized'
-            : callerDeviceId === updated.createdByDeviceId
-              ? 'authorized'
-              : (await this.auth.readFreshSnapshot()).statusFor(updated.createdByDeviceId)
-        return {
-          webhook: this.toEffectiveView(updated, authStatus),
-          ...(secretUpdate?.generated ? { generatedSecret: secretUpdate.generated } : {})
         }
-      },
-      input.id
-    )
+      })
+      const authStatus: DeliveryDeviceAuthOutcome =
+        updated.createdByDeviceId === null
+          ? 'authorized'
+          : callerDeviceId === updated.createdByDeviceId
+            ? 'authorized'
+            : (await this.auth.readFreshSnapshot()).statusFor(updated.createdByDeviceId)
+      return {
+        webhook: this.toEffectiveView(updated, authStatus),
+        ...(secretUpdate?.generated ? { generatedSecret: secretUpdate.generated } : {})
+      }
+    })
   }
 
   async delete(id: string, callerDeviceId: string | null = null): Promise<boolean> {
     this.assertNotDisposed()
-    if (!this.store.isLoaded() || this.store.getLoadFailureCode() !== null) {
-      await this.start()
-    }
-    return await this.runLockedMutation(
-      callerDeviceId,
-      async (authRevision) => {
-        const snapshot = this.store.getCommittedSnapshot()
-        if (!snapshot.has(id)) {
-          return false
+    await this.ensureStructureLoaded()
+    return await this.runLockedMutation(callerDeviceId, async (authRevision) => {
+      const snapshot = this.store.getCommittedSnapshot()
+      if (!snapshot.has(id)) {
+        return false
+      }
+      const nextSnapshot = new Map(snapshot)
+      nextSnapshot.delete(id)
+      await this.commit(nextSnapshot, {
+        callerDeviceId,
+        expectedAuthRevision: authRevision,
+        onPublished: () => {
+          this.router.clearPendingForSubscription(id)
+          this.delivery.cancelSubscription(id)
+          this.diagnostics.delete(id)
+          this.auth.clearFence(id)
         }
-        const nextSnapshot = new Map(snapshot)
-        nextSnapshot.delete(id)
-        await this.commit(nextSnapshot, {
-          callerDeviceId,
-          expectedAuthRevision: authRevision,
-          onPublished: () => {
-            this.router.clearPendingForSubscription(id)
-            this.delivery.cancelSubscription(id)
-            this.diagnostics.delete(id)
-            this.auth.clearFence(id)
-          }
-        })
-        return true
-      },
-      null
-    )
+      })
+      return true
+    })
   }
 
   async test(id: string, callerDeviceId: string | null = null): Promise<OutboundWebhookTestResult> {
@@ -361,10 +322,14 @@ export class OutboundWebhookService {
       error: 'timeout',
       eventId
     })
-    if (
-      (await raceWithTimeout(this.ensureLoadedForAccess(id), deadlineAt - this.now())) === 'timeout'
-    ) {
-      return timeoutResult(`evt_timeout_${this.now()}`)
+    const prepareTarget = async (): Promise<void> => {
+      await this.ensureStructureLoaded()
+      if (this.store.getLoadFailureCode() === null) {
+        await this.unsealRecordIfNeeded(id)
+      }
+    }
+    if ((await raceWithTimeout(prepareTarget(), deadlineAt - this.now())) === 'timeout') {
+      return timeoutResult(`evt_${randomUUID().replace(/-/g, '')}`)
     }
     this.assertNotDisposed()
     this.store.assertReadable()
@@ -374,7 +339,12 @@ export class OutboundWebhookService {
       this.store.isAclDegraded(),
       (candidateId) => this.auth.isFenced(candidateId)
     )
-    const synthetic = buildSyntheticTestEvent(record, this.options.hostId(), this.now())
+    const synthetic = buildSyntheticTestEvent(
+      record,
+      this.options.hostId(),
+      `evt_${randomUUID().replace(/-/g, '')}`,
+      this.now()
+    )
     const remainingMs = deadlineAt - this.now()
     if (remainingMs <= 0) {
       return timeoutResult(synthetic.eventId)
@@ -395,29 +365,30 @@ export class OutboundWebhookService {
     }
   }
 
-  /** Persistently marks subscriptions revoked ONLY when pairing authoritatively proves device revocation. */
-  async reconcileDeviceAccess(expectedAuthGeneration?: number): Promise<void> {
-    if (this.disposed) {
-      return
-    }
-    this.auth.recordReconcileTarget(expectedAuthGeneration)
-    await this.withMutationLock(async () => {
-      if (this.disposed) {
-        return
-      }
-      await this.ensureLoadedInsideLock(null)
-      if (this.store.getLoadFailureCode() !== null) {
-        return
-      }
-      await this.auth.reconcile({
-        snapshot: this.store.getCommittedSnapshot(),
-        delivery: this.delivery,
-        onStoppedSubscription: this.onStoppedSubscription,
-        nextGeneration: () => this.store.nextGeneration(),
-        timestamp: this.now(),
-        commit: (nextSnapshot, expectedAuthRevision, onPublished) =>
-          this.commit(nextSnapshot, { callerDeviceId: null, expectedAuthRevision, onPublished })
-      })
+  /** Coalesces concurrent device-access reconciliation passes so at most one active loop runs per service. */
+  reconcileDeviceAccess(expectedAuthGeneration?: number): Promise<void> {
+    return this.auth.reconcileCoalesced({
+      expectedAuthGeneration,
+      isDisposed: () => this.disposed,
+      runPass: () =>
+        this.withMutationLock(async () => {
+          if (this.disposed) {
+            return null
+          }
+          await this.ensureStructureLoadedInsideLock()
+          if (this.store.getLoadFailureCode() !== null) {
+            return null
+          }
+          return await this.auth.reconcile({
+            snapshot: this.store.getCommittedSnapshot(),
+            delivery: this.delivery,
+            onStoppedSubscription: this.onStoppedSubscription,
+            nextGeneration: () => this.store.nextGeneration(),
+            timestamp: this.now(),
+            commit: (nextSnapshot, expectedAuthRevision, onPublished) =>
+              this.commit(nextSnapshot, { callerDeviceId: null, expectedAuthRevision, onPublished })
+          })
+        })
     })
   }
 
@@ -427,6 +398,53 @@ export class OutboundWebhookService {
     this.router.dispose()
     this.diagnostics.dispose()
     this.delivery.dispose()
+  }
+
+  private ensureStructureLoaded(): Promise<void> {
+    if (this.store.isLoaded() && this.store.getLoadFailureCode() === null) {
+      return Promise.resolve()
+    }
+    if (this.loadStructurePromise) {
+      return this.loadStructurePromise
+    }
+    const run = this.withMutationLock(async () => {
+      const loaded = await this.store.loadStructure()
+      if (this.store.getLoadFailureCode() !== null) {
+        this.router.clearStartupPendingEvents()
+        return
+      }
+      this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
+      // Flush pre-load buffered events inside the lock before any later registration or edit commits.
+      this.router.flushStartupPendingEvents()
+    })
+      .catch((error) => {
+        this.router.clearStartupPendingEvents()
+        console.warn('[outbound-webhooks] Startup load failed:', error)
+      })
+      .finally(() => {
+        if (this.loadStructurePromise === run) {
+          this.loadStructurePromise = null
+        }
+      })
+    this.loadStructurePromise = run
+    return run
+  }
+
+  private async ensureStructureLoadedInsideLock(): Promise<void> {
+    if (!this.store.isLoaded() || this.store.getLoadFailureCode() !== null) {
+      const loaded = await this.store.loadStructure()
+      if (this.store.getLoadFailureCode() === null) {
+        this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
+      }
+    }
+  }
+
+  private unsealRecordIfNeeded(id: string): Promise<void> {
+    return this.store.unsealRecordIfNeeded(id, () => {
+      if (!this.disposed) {
+        this.router.drainIfDeliverable(id)
+      }
+    })
   }
 
   private async commit(
@@ -455,12 +473,11 @@ export class OutboundWebhookService {
 
   private runLockedMutation<T>(
     callerDeviceId: string | null,
-    work: (authRevision: number) => Promise<T>,
-    unsealTargetId?: string | null
+    work: (authRevision: number) => Promise<T>
   ): Promise<T> {
     return this.withMutationLock(async () => {
       this.assertNotDisposed()
-      await this.ensureLoadedInsideLock(unsealTargetId)
+      await this.ensureStructureLoadedInsideLock()
       this.store.assertWritable()
       const authRevision = callerDeviceId
         ? await this.auth.assertAuthorized(callerDeviceId, this.onAuthRevoked)
@@ -472,25 +489,6 @@ export class OutboundWebhookService {
   private assertNotDisposed(): void {
     if (this.disposed) {
       throw new OutboundWebhookError('service_disposed', 'Outbound webhook service is shut down')
-    }
-  }
-
-  private async ensureLoadedForAccess(targetId?: string): Promise<void> {
-    if (!this.store.isLoaded() || this.store.getLoadFailureCode() !== null) {
-      await this.start()
-    } else if (this.store.hasUnreadableCredentials(targetId)) {
-      await this.withMutationLock(() => this.store.retryUnsealUnreadable(targetId))
-    }
-  }
-
-  private async ensureLoadedInsideLock(targetId?: string | null): Promise<void> {
-    if (!this.store.isLoaded() || this.store.getLoadFailureCode() !== null) {
-      const loaded = await this.store.load()
-      if (this.store.getLoadFailureCode() === null) {
-        this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
-      }
-    } else if (targetId !== null && this.store.hasUnreadableCredentials(targetId)) {
-      await this.store.retryUnsealUnreadable(targetId)
     }
   }
 

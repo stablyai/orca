@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { renameSync } from 'node:fs'
-import { chmod, mkdir, open, rename, rm, type FileHandle } from 'node:fs/promises'
+import { chmod, mkdir, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { retryWindowsRenameWithBackoff } from '../file-write/windows-retry-file-operations'
 import {
@@ -10,7 +10,7 @@ import {
   writeSecureFile,
   type SecureFileDurability
 } from './secure-file'
-import { writeRestrictedWindowsFile } from './secure-path-windows-acl'
+import { restrictWindowsFileAsync, writeRestrictedWindowsFile } from './secure-path-windows-acl'
 
 type SecureWriteAsyncOptions = {
   durable?: SecureFileDurability
@@ -32,6 +32,24 @@ export async function writeSecureFileAsync(
     return writeSecureFile(targetPath, contents, options)
   }
   return writeStagedFile(targetPath, contents, options, renameSync)
+}
+
+/** Verifies (and re-hardens if needed) that an existing file on disk is restricted to the current user without sync fs. */
+export async function verifyExistingSecureFileAsync(targetPath: string): Promise<boolean> {
+  if (process.platform === 'win32') {
+    return restrictWindowsFileAsync(targetPath)
+  }
+  try {
+    const before = await stat(targetPath)
+    if ((before.mode & 0o077) === 0) {
+      return true
+    }
+    await chmod(targetPath, 0o600)
+    const after = await stat(targetPath)
+    return (after.mode & 0o077) === 0
+  } catch {
+    return false
+  }
 }
 
 /** POSIX only. Unconditional publication can also move the rename off the main thread. */

@@ -37,6 +37,19 @@ export type DeliveryAuthCheckResult = {
   statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
 }
 
+export function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | 'timeout'> {
+  if (timeoutMs <= 0) {
+    return Promise.resolve('timeout')
+  }
+  return new Promise<T | 'timeout'>((resolve, reject) => {
+    const timer = setTimeout(() => resolve('timeout'), timeoutMs)
+    promise.then(
+      (v) => (clearTimeout(timer), resolve(v)),
+      (e) => (clearTimeout(timer), reject(e))
+    )
+  })
+}
+
 function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
     return Promise.reject(new Error('aborted'))
@@ -218,7 +231,8 @@ export class OutboundWebhookDeliveryEngine {
       })
     } finally {
       set.delete(entry)
-      if (set.size === 0) {
+      // Remove the map slot ONLY if it still points to this batch set so newer overlapping tests keep their cancellation handle.
+      if (set.size === 0 && this.activeTestsBySubscription.get(args.subscriptionId) === set) {
         this.activeTestsBySubscription.delete(args.subscriptionId)
       }
     }

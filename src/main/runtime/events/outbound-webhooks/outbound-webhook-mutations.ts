@@ -1,4 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
+import {
+  normalizeOutboundWebhookFilters,
+  sameNormalizedWebhookFilters
+} from '#shared/outbound-webhooks/outbound-webhook-filters'
 import {
   OUTBOUND_AGENT_EVENT_SUMMARIES,
   OutboundWebhookError,
@@ -10,11 +14,6 @@ import type {
   OutboundWebhookRegisterInput,
   OutboundWebhookUpdateInput
 } from '#shared/rpc-contract/outbound-webhooks/outbound-webhooks-params'
-import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity,
-  isWorktreeHostIdentity
-} from '#shared/worktree/host-qualified-identity'
 import type { DeliveryDeviceAuthOutcome, DeliveryTarget } from './outbound-webhook-delivery'
 import {
   isWebhookEffectivelyEnabled,
@@ -27,27 +26,20 @@ export function matchesWebhookFilters(
   filters: OutboundWebhookFilters,
   event: OutboundAgentEvent
 ): boolean {
-  if (filters.executionHostId && event.executionHostId !== filters.executionHostId) {
+  const normalized = normalizeOutboundWebhookFilters(filters)
+  if (normalized.executionHostId && event.executionHostId !== normalized.executionHostId) {
     return false
   }
-  if (filters.workspaceId) {
-    if (isWorktreeHostIdentity(filters.workspaceId)) {
-      const filterHost = getExecutionHostIdFromWorktreeHostIdentity(filters.workspaceId)
-      const filterWorkspace = getWorktreeIdFromHostIdentity(filters.workspaceId)
-      if (event.executionHostId !== filterHost || event.workspaceId !== filterWorkspace) {
-        return false
-      }
-    } else if (event.workspaceId !== filters.workspaceId) {
-      return false
-    }
-  }
-  if (filters.sessionId && event.sessionId !== filters.sessionId) {
+  if (normalized.workspaceId && event.workspaceId !== normalized.workspaceId) {
     return false
   }
-  if (filters.dispatchId && event.dispatchId !== filters.dispatchId) {
+  if (normalized.sessionId && event.sessionId !== normalized.sessionId) {
     return false
   }
-  if (filters.agent && event.agent !== filters.agent) {
+  if (normalized.dispatchId && event.dispatchId !== normalized.dispatchId) {
+    return false
+  }
+  if (normalized.agent && event.agent !== normalized.agent) {
     return false
   }
   return true
@@ -56,16 +48,7 @@ export function matchesWebhookFilters(
 export function canonicalWebhookFilters(
   filters: OutboundWebhookFilters | undefined
 ): OutboundWebhookFilters {
-  if (!filters) {
-    return {}
-  }
-  return {
-    ...(filters.executionHostId ? { executionHostId: filters.executionHostId } : {}),
-    ...(filters.workspaceId ? { workspaceId: filters.workspaceId } : {}),
-    ...(filters.sessionId ? { sessionId: filters.sessionId } : {}),
-    ...(filters.dispatchId ? { dispatchId: filters.dispatchId } : {}),
-    ...(filters.agent ? { agent: filters.agent } : {})
-  }
+  return normalizeOutboundWebhookFilters(filters)
 }
 
 export function computeRegisterFingerprint(
@@ -91,16 +74,6 @@ function sameEventSet(
   return left.length === right.length && left.every((event) => right.includes(event))
 }
 
-function sameFilters(left: OutboundWebhookFilters, right: OutboundWebhookFilters): boolean {
-  return (
-    left.executionHostId === right.executionHostId &&
-    left.workspaceId === right.workspaceId &&
-    left.sessionId === right.sessionId &&
-    left.dispatchId === right.dispatchId &&
-    left.agent === right.agent
-  )
-}
-
 export function findCommittedIdempotentRecord(
   snapshot: ReadonlyMap<string, CommittedWebhookRecord>,
   callerKey: string,
@@ -121,8 +94,10 @@ export function findCommittedIdempotentRecord(
   return null
 }
 
+/** Pure registration state transition; caller provides generated ID and monotonic generation. */
 export function planRegisteredWebhook(args: {
   snapshot: ReadonlyMap<string, CommittedWebhookRecord>
+  id: string
   input: OutboundWebhookRegisterInput
   createdByDeviceId: string | null
   fingerprint: string
@@ -141,7 +116,7 @@ export function planRegisteredWebhook(args: {
     )
   }
   const record: CommittedWebhookRecord = {
-    id: `owh_${randomUUID().replace(/-/g, '')}`,
+    id: args.id,
     name: args.input.name ?? null,
     urlDisplay: args.sealed.urlDisplay,
     url: args.input.url,
@@ -164,13 +139,14 @@ export function planRegisteredWebhook(args: {
   return { record, nextSnapshot }
 }
 
+/** Pure update state transition; caller supplies next monotonic generation when delivery criteria change. */
 export function planUpdatedWebhook(args: {
   snapshot: ReadonlyMap<string, CommittedWebhookRecord>
   input: OutboundWebhookUpdateInput
   isRevokedFence: (id: string) => boolean
   nextSecret?: string
   nextSealedSecret?: StoredField
-  nextGeneration: () => number
+  nextGeneration: number
   timestamp: number
 }): {
   updated: CommittedWebhookRecord
@@ -206,10 +182,10 @@ export function planUpdatedWebhook(args: {
   const nextFilters =
     args.input.filters !== undefined ? canonicalWebhookFilters(args.input.filters) : current.filters
   const nextEnabled = args.input.enabled !== undefined ? args.input.enabled : current.enabled
-  // Compare normalized delivery criteria so no-op re-enables or reordered events preserve active queues.
+  // Compare normalized delivery criteria so equivalent filters, re-enables or reordered events preserve active queues.
   const deliveryChanged =
     !sameEventSet(current.events, nextEvents) ||
-    !sameFilters(current.filters, nextFilters) ||
+    !sameNormalizedWebhookFilters(current.filters, nextFilters) ||
     nextEnabled !== current.enabled ||
     (args.nextSecret !== undefined && args.nextSecret !== current.secret)
   const updated: CommittedWebhookRecord = {
@@ -222,22 +198,24 @@ export function planUpdatedWebhook(args: {
     secret: resolvedSecret,
     rawSecretField: args.nextSealedSecret ?? current.rawSecretField,
     updatedAt: args.timestamp,
-    generation: deliveryChanged ? args.nextGeneration() : current.generation
+    generation: deliveryChanged ? args.nextGeneration : current.generation
   }
   const nextSnapshot = new Map(args.snapshot)
   nextSnapshot.set(updated.id, updated)
   return { updated, deliveryChanged, nextSnapshot }
 }
 
+/** Pure synthetic test envelope builder; caller supplies generated eventId and clock value. */
 export function buildSyntheticTestEvent(
-  record: CommittedWebhookRecord,
+  record: Pick<CommittedWebhookRecord, 'events'>,
   hostId: string,
+  eventId: string,
   timestampMs: number
 ): OutboundAgentEvent {
   const eventType = record.events[0] ?? 'agent.completed'
   return {
     schemaVersion: 1,
-    eventId: `evt_${randomUUID().replace(/-/g, '')}`,
+    eventId,
     timestamp: new Date(timestampMs).toISOString(),
     type: eventType,
     source: 'chat',
@@ -248,10 +226,11 @@ export function buildSyntheticTestEvent(
   }
 }
 
+/** Pure revocation reconciliation transition using caller-supplied base monotonic generation. */
 export function planRevocationReconciliation(args: {
   snapshot: ReadonlyMap<string, CommittedWebhookRecord>
   statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
-  nextGeneration: () => number
+  generationForId: (id: string) => number
   timestamp: number
 }): {
   fencedIds: string[]
@@ -272,7 +251,7 @@ export function planRevocationReconciliation(args: {
         ...record,
         revoked: true,
         updatedAt: args.timestamp,
-        generation: args.nextGeneration()
+        generation: args.generationForId(record.id)
       })
       newlyRevokedIds.push(record.id)
     }
@@ -347,7 +326,7 @@ export function requireTestableRecord(
 ): CommittedWebhookRecord {
   if (isAclDegraded) {
     throw new OutboundWebhookError(
-      'secret_storage_unavailable',
+      'store_paused',
       'Outbound webhook store is paused because file permissions could not be restricted'
     )
   }

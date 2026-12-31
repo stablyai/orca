@@ -71,11 +71,17 @@ export type OutboundWebhookPausedReason =
 export const OUTBOUND_WEBHOOK_ERROR_CODES = [
   'idempotency_conflict',
   'invalid_argument',
+  'invalid_destination',
+  'destination_unreachable',
   'not_found',
   'device_revoked',
   'pairing_unavailable',
   'pairing_changed',
   'secret_storage_unavailable',
+  'store_paused',
+  'store_unreadable',
+  'store_corrupt',
+  'store_invalid_schema',
   'limit_exceeded',
   'service_disposed'
 ] as const

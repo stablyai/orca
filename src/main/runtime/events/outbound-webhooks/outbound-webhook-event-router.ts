@@ -13,12 +13,16 @@ type PinnedRecoveryEvent = {
   rawBody: string
 }
 
-/** Routes lifecycle events to healthy subscriptions immediately and pins recoverable subscriptions at observation time. */
+type SubscriptionRecoveryState = {
+  queue: PinnedRecoveryEvent[]
+  inFlight: Promise<void> | null
+  lastAttemptAt: number
+}
+
+/** Routes lifecycle events per subscription with strict FIFO ordering and isolated per-subscription secret recovery. */
 export class OutboundWebhookEventRouter {
   private readonly startupPendingEvents: OutboundAgentEvent[] = []
-  private readonly pendingRecoveryBySubscription = new Map<string, PinnedRecoveryEvent[]>()
-  private secretRecoveryPromise: Promise<void> | null = null
-  private lastSecretRecoveryAt = Number.NEGATIVE_INFINITY
+  private readonly recoveryBySubscription = new Map<string, SubscriptionRecoveryState>()
   private lastLoadRetryAt = Number.NEGATIVE_INFINITY
 
   constructor(
@@ -30,7 +34,7 @@ export class OutboundWebhookEventRouter {
       isFenced: (id: string) => boolean
       hasActiveLoad: () => boolean
       triggerLoad: () => Promise<void>
-      withMutationLock: <T>(run: () => Promise<T>) => Promise<T>
+      unsealSubscription: (id: string) => Promise<void>
     }
   ) {}
 
@@ -49,15 +53,17 @@ export class OutboundWebhookEventRouter {
       )
     }
     for (const record of this.deps.store.getCommittedSnapshot().values()) {
-      if (isWebhookEffectivelyEnabled(record) && !this.deps.isFenced(record.id)) {
+      if (!record.enabled || record.revoked || this.deps.isFenced(record.id)) {
+        continue
+      }
+      if (isWebhookEffectivelyEnabled(record)) {
+        return true
+      }
+      if (this.canRecoverSubscription(record.id)) {
         return true
       }
     }
-    return (
-      this.deps.store.hasRecoverableEnabledCredentials() &&
-      (this.secretRecoveryPromise !== null ||
-        this.deps.now() - this.lastSecretRecoveryAt >= RECOVERY_COOLDOWN_MS)
-    )
+    return false
   }
 
   dispatchEvent(event: OutboundAgentEvent): void {
@@ -88,7 +94,7 @@ export class OutboundWebhookEventRouter {
     this.dispatchLoadedEvent(event)
   }
 
-  /** Flushes pre-load events inside the initial load lock before any later registration or edit commits. */
+  /** Flushes pre-load events inside the initial structure-load lock before any later registration or edit commits. */
   flushStartupPendingEvents(): void {
     if (this.deps.isDisposed() || this.startupPendingEvents.length === 0) {
       return
@@ -102,13 +108,52 @@ export class OutboundWebhookEventRouter {
     this.startupPendingEvents.length = 0
   }
 
+  /** Synchronously drains any observation-pinned events the instant a subscription becomes deliverable (from any caller). */
+  drainIfDeliverable(id: string): void {
+    if (this.deps.isDisposed() || this.deps.store.isAclDegraded()) {
+      return
+    }
+    const state = this.recoveryBySubscription.get(id)
+    if (!state || state.queue.length === 0) {
+      return
+    }
+    const record = this.deps.store.getCommittedSnapshot().get(id)
+    if (!record || !isWebhookEffectivelyEnabled(record) || this.deps.isFenced(id)) {
+      return
+    }
+    const items = state.queue.splice(0)
+    for (const item of items) {
+      if (record.generation === item.generation) {
+        this.deps.delivery.enqueue(record.id, record.generation, item.eventId, item.rawBody)
+      }
+    }
+    if (!state.inFlight && state.queue.length === 0) {
+      this.recoveryBySubscription.delete(id)
+    }
+  }
+
   clearPendingForSubscription(id: string): void {
-    this.pendingRecoveryBySubscription.delete(id)
+    const state = this.recoveryBySubscription.get(id)
+    if (!state) {
+      return
+    }
+    state.queue.length = 0
+    if (!state.inFlight) {
+      this.recoveryBySubscription.delete(id)
+    }
   }
 
   dispose(): void {
     this.startupPendingEvents.length = 0
-    this.pendingRecoveryBySubscription.clear()
+    this.recoveryBySubscription.clear()
+  }
+
+  private canRecoverSubscription(id: string): boolean {
+    const state = this.recoveryBySubscription.get(id)
+    if (!state) {
+      return true
+    }
+    return state.inFlight !== null || this.deps.now() - state.lastAttemptAt >= RECOVERY_COOLDOWN_MS
   }
 
   private bufferStartupEvent(event: OutboundAgentEvent): void {
@@ -135,68 +180,50 @@ export class OutboundWebhookEventRouter {
     }
     const rawBody = JSON.stringify(event)
     for (const record of deliverable) {
+      // Preserve strict per-subscription FIFO order if an earlier event was pinned during recovery.
+      this.drainIfDeliverable(record.id)
       this.deps.delivery.enqueue(record.id, record.generation, event.eventId, rawBody)
     }
-    if (
-      recoverable.length > 0 &&
-      (this.secretRecoveryPromise !== null ||
-        this.deps.now() - this.lastSecretRecoveryAt >= RECOVERY_COOLDOWN_MS)
-    ) {
-      // Pin matching subscription IDs and generations at observation time so later edits/registrations never receive past events.
-      for (const record of recoverable) {
-        let queue = this.pendingRecoveryBySubscription.get(record.id)
-        if (!queue) {
-          queue = []
-          this.pendingRecoveryBySubscription.set(record.id, queue)
-        }
-        if (queue.length < MAX_PENDING_RECOVERY_PER_SUBSCRIPTION) {
-          queue.push({ generation: record.generation, eventId: event.eventId, rawBody })
-        }
+    for (const record of recoverable) {
+      if (!this.canRecoverSubscription(record.id)) {
+        continue
       }
-      void this.triggerSecretRecovery()
+      let state = this.recoveryBySubscription.get(record.id)
+      if (!state) {
+        state = { queue: [], inFlight: null, lastAttemptAt: Number.NEGATIVE_INFINITY }
+        this.recoveryBySubscription.set(record.id, state)
+      }
+      if (state.queue.length < MAX_PENDING_RECOVERY_PER_SUBSCRIPTION) {
+        state.queue.push({ generation: record.generation, eventId: event.eventId, rawBody })
+      }
+      this.triggerSubscriptionRecovery(record.id, state)
     }
   }
 
-  private triggerSecretRecovery(): Promise<void> {
-    if (this.secretRecoveryPromise) {
-      return this.secretRecoveryPromise
+  private triggerSubscriptionRecovery(id: string, state: SubscriptionRecoveryState): void {
+    if (state.inFlight) {
+      return
     }
-    this.lastSecretRecoveryAt = this.deps.now()
+    state.lastAttemptAt = this.deps.now()
     const run = this.deps
-      .withMutationLock(async () => {
-        await this.deps.store.retryUnsealUnreadable()
-        this.drainPinnedRecoveryEvents()
+      .unsealSubscription(id)
+      .then(() => {
+        this.drainIfDeliverable(id)
+        // Drop unrecovered entries after a failed attempt so stale events do not burst much later.
+        const live = this.deps.store.getCommittedSnapshot().get(id)
+        if (!live || !isWebhookEffectivelyEnabled(live)) {
+          state.queue.length = 0
+        }
       })
       .catch((error) => {
-        this.pendingRecoveryBySubscription.clear()
+        state.queue.length = 0
         console.warn('[outbound-webhooks] Secret recovery check failed:', error)
       })
       .finally(() => {
-        if (this.secretRecoveryPromise === run) {
-          this.secretRecoveryPromise = null
+        if (state.inFlight === run) {
+          state.inFlight = null
         }
       })
-    this.secretRecoveryPromise = run
-    return run
-  }
-
-  private drainPinnedRecoveryEvents(): void {
-    if (this.deps.isDisposed() || this.pendingRecoveryBySubscription.size === 0) {
-      return
-    }
-    const snapshot = this.deps.store.getCommittedSnapshot()
-    const drained = [...this.pendingRecoveryBySubscription.entries()]
-    this.pendingRecoveryBySubscription.clear()
-    for (const [id, items] of drained) {
-      const record = snapshot.get(id)
-      if (!record || !isWebhookEffectivelyEnabled(record) || this.deps.isFenced(id)) {
-        continue
-      }
-      for (const item of items) {
-        if (record.generation === item.generation) {
-          this.deps.delivery.enqueue(record.id, record.generation, item.eventId, item.rawBody)
-        }
-      }
-    }
+    state.inFlight = run
   }
 }

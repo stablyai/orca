@@ -40,6 +40,12 @@ export async function restrictWindowsDirectoryAsync(dirPath: string): Promise<bo
   return 'error' in security ? false : restrictAsync(security, dirPath, true)
 }
 
+/** Restricts one file on the thread pool without sync addon loading; resolves whether the DACL holds. */
+export async function restrictWindowsFileAsync(filePath: string): Promise<boolean> {
+  const security = await loadWindowsSecurityAsync()
+  return 'error' in security ? false : restrictAsync(security, filePath, false)
+}
+
 /** Restricts one file on the thread pool; never rejects, resolves whether the DACL holds. */
 export function restrictWindowsFile(filePath: string): Promise<boolean> {
   const security = securityFor(filePath)

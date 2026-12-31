@@ -87,12 +87,18 @@ export function readHostWebhookDestinationPolicy(): WebhookDestinationPolicy {
 }
 
 export class WebhookDestinationError extends Error {
+  readonly code: 'invalid_destination' | 'destination_unreachable'
+
   constructor(
     readonly reason: string,
     message: string
   ) {
     super(message)
     this.name = 'WebhookDestinationError'
+    this.code =
+      reason === 'dns_failed' || reason === 'timeout'
+        ? 'destination_unreachable'
+        : 'invalid_destination'
   }
 }
 

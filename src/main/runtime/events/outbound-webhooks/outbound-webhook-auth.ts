@@ -29,6 +29,9 @@ export class OutboundWebhookAuthGate {
   private readonly revokedFenceIds = new Set<string>()
   private revision = 0
   private latestReconcileGeneration = 0
+  private lastCompletedReconcileGeneration = -1
+  private reconcilePromise: Promise<void> | null = null
+  private reconcileRerunRequested = false
   private provider: WebhookDeviceAuthProvider = {
     getRevision: () => this.revision,
     peekStatus: () => 'indeterminate',
@@ -59,10 +62,52 @@ export class OutboundWebhookAuthGate {
     this.revokedFenceIds.delete(id)
   }
 
-  recordReconcileTarget(generation?: number): void {
+  /** Coalesces concurrent device-access reconciliation passes so at most one loop runs at a time. */
+  reconcileCoalesced(args: {
+    expectedAuthGeneration?: number
+    isDisposed: () => boolean
+    runPass: () => Promise<number | null>
+  }): Promise<void> {
+    if (args.isDisposed()) {
+      return Promise.resolve()
+    }
+    this.recordReconcileTarget(args.expectedAuthGeneration)
+    if (this.reconcilePromise) {
+      this.reconcileRerunRequested = true
+      return this.reconcilePromise
+    }
+    const run = (async () => {
+      do {
+        this.reconcileRerunRequested = false
+        const gen = await args.runPass()
+        if (gen !== null) {
+          this.lastCompletedReconcileGeneration = Math.max(
+            this.lastCompletedReconcileGeneration,
+            gen
+          )
+        }
+      } while (
+        !args.isDisposed() &&
+        this.reconcileRerunRequested &&
+        this.hasPendingReconcileWork(this.lastCompletedReconcileGeneration)
+      )
+    })().finally(() => {
+      if (this.reconcilePromise === run) {
+        this.reconcilePromise = null
+      }
+    })
+    this.reconcilePromise = run
+    return run
+  }
+
+  private recordReconcileTarget(generation?: number): void {
     if (generation !== undefined) {
       this.latestReconcileGeneration = Math.max(this.latestReconcileGeneration, generation)
     }
+  }
+
+  private hasPendingReconcileWork(completedGeneration: number): boolean {
+    return Math.max(this.latestReconcileGeneration, this.getRevision()) > completedGeneration
   }
 
   /** Synchronously fences revoked subscriptions and cancels affected deliveries/tests on pairing changes. */
@@ -108,15 +153,15 @@ export class OutboundWebhookAuthGate {
       expectedAuthRevision: number,
       onPublished: () => void
     ) => Promise<void>
-  }): Promise<void> {
+  }): Promise<number> {
     const auth = await this.provider.readFreshSnapshot()
     if (auth.generation < this.latestReconcileGeneration) {
-      return
+      return auth.generation
     }
     const { fencedIds, newlyRevokedIds, nextSnapshot } = planRevocationReconciliation({
       snapshot: args.snapshot,
       statusFor: auth.statusFor,
-      nextGeneration: args.nextGeneration,
+      generationForId: () => args.nextGeneration(),
       timestamp: args.timestamp
     })
     for (const id of fencedIds) {
@@ -125,7 +170,7 @@ export class OutboundWebhookAuthGate {
       args.delivery.cancelSubscription(id, 'device_revoked')
     }
     if (!nextSnapshot) {
-      return
+      return auth.generation
     }
     await args
       .commit(nextSnapshot, auth.generation, () =>
@@ -143,6 +188,7 @@ export class OutboundWebhookAuthGate {
           error
         )
       })
+    return auth.generation
   }
 
   async readFreshSnapshot(): Promise<WebhookAuthSnapshotCheck> {

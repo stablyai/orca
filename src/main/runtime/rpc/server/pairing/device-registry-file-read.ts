@@ -17,6 +17,8 @@ import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
 export type DeviceRegistryFileRead = {
   devices: DeviceEntry[]
+  /** Exact raw file text observed during this read (null when absent or unreadable), for single-read CAS saves. */
+  raw?: string | null
   /** An unreadable registry must never be overwritten from this empty device list. */
   unreadable: boolean
   /** Unlisted devices may still exist after a current or previous parse failure. */
@@ -73,9 +75,14 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
   const doubtful = corruptRegistryCopyExists(registryPath)
   try {
     hardenExistingSecureFile(registryPath)
-    return parseRegistryJsonText(readFileSync(registryPath, 'utf-8'), doubtful)
+    const raw = readFileSync(registryPath, 'utf-8')
+    try {
+      return { ...parseRegistryJsonText(raw, doubtful), raw }
+    } catch (error) {
+      return { ...classifyRegistryReadError(error, doubtful), raw }
+    }
   } catch (error) {
-    return classifyRegistryReadError(error, doubtful)
+    return { ...classifyRegistryReadError(error, doubtful), raw: null }
   }
 }
 

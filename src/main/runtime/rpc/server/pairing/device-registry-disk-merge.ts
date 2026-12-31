@@ -12,6 +12,20 @@ import { quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
 import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
+export type DeviceRegistryPublishMeta = {
+  doubtful: boolean
+}
+
+export class DeviceRegistryDiskRefusalError extends Error {
+  constructor(
+    readonly reason: 'unreadable' | 'corrupt',
+    message: string
+  ) {
+    super(message)
+    this.name = 'DeviceRegistryDiskRefusalError'
+  }
+}
+
 // Phones recheck auth on every frame and request; one stat a second bounds a disk revoke's lag.
 const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000
 // Another writer landed between our read and rename: re-read and re-merge, a few times at most.
@@ -195,9 +209,9 @@ export class DeviceRegistryWriter {
       durable?: boolean
       backupCorrupt?: boolean
       onCorruptBackedUp?: () => void
-      onPublished?: (published: DeviceEntry[]) => void
+      onPublished?: (published: DeviceEntry[], meta: DeviceRegistryPublishMeta) => void
     } = {}
-  ): DeviceEntry[] {
+  ): { persisted: DeviceEntry[]; meta: DeviceRegistryPublishMeta } {
     this.recordRemovals(before, next)
     // Stat after our rename can't tell our write from one right after it; re-read once instead.
     this.readStamp = null
@@ -211,10 +225,11 @@ export class DeviceRegistryWriter {
       }
       let unchanged = true
       const shouldPublish = (): boolean =>
-        (unchanged = readRawRegistry(this.registryPath) === prepared.snapshot)
+        (unchanged = readRawRegistryForCas(this.registryPath) === prepared.snapshot)
+      const meta: DeviceRegistryPublishMeta = { doubtful: prepared.doubtful }
       const onPublished = (): void => {
         this.readStamp = null
-        options.onPublished?.(prepared.persisted)
+        options.onPublished?.(prepared.persisted, meta)
       }
       if (options.durable) {
         writeDurableSecureJsonFile(this.registryPath, prepared.persisted, {
@@ -229,7 +244,7 @@ export class DeviceRegistryWriter {
         })
       }
       if (unchanged) {
-        return prepared.persisted
+        return { persisted: prepared.persisted, meta }
       }
       if (lastAttempt) {
         throw new Error(
@@ -248,7 +263,7 @@ export class DeviceRegistryWriter {
       backupCorrupt?: boolean
       onCorruptBackedUp?: () => void
       isValid: () => boolean
-      onPublished: (published: DeviceEntry[]) => void
+      onPublished: (published: DeviceEntry[], meta: DeviceRegistryPublishMeta) => void
     }
   ): Promise<'published' | 'stale'> {
     const state = { backedUpCorrupt: false }
@@ -263,6 +278,7 @@ export class DeviceRegistryWriter {
         continue
       }
       const result: { outcome: 'published' | 'stale' | 'conflict' } = { outcome: 'conflict' }
+      const meta: DeviceRegistryPublishMeta = { doubtful: prepared.doubtful }
       await writeSecureFileAsync(this.registryPath, JSON.stringify(prepared.persisted, null, 2), {
         durable: 'compatible',
         shouldPublish: () => {
@@ -270,7 +286,7 @@ export class DeviceRegistryWriter {
             result.outcome = 'stale'
             return false
           }
-          if (readRawRegistry(this.registryPath) !== prepared.snapshot) {
+          if (readRawRegistryForCas(this.registryPath) !== prepared.snapshot) {
             result.outcome = 'conflict'
             return false
           }
@@ -279,7 +295,7 @@ export class DeviceRegistryWriter {
         onPublished: () => {
           result.outcome = 'published'
           this.readStamp = null
-          options.onPublished(prepared.persisted)
+          options.onPublished(prepared.persisted, meta)
         }
       })
       if (result.outcome === 'published' || result.outcome === 'stale') {
@@ -308,51 +324,57 @@ export class DeviceRegistryWriter {
     options: { backupCorrupt?: boolean; onCorruptBackedUp?: () => void },
     state: { backedUpCorrupt: boolean },
     lastAttempt: boolean
-  ): { kind: 'torn' } | { kind: 'ready'; snapshot: string | null; persisted: DeviceEntry[] } {
-    const snapshot = readRawRegistry(this.registryPath)
+  ):
+    | { kind: 'torn' }
+    | { kind: 'ready'; snapshot: string | null; persisted: DeviceEntry[]; doubtful: boolean } {
     const disk = readDeviceRegistryFile(this.registryPath)
+    const snapshot = disk.raw ?? null
     if (
       disk.corruptFilePending &&
       !lastAttempt &&
-      snapshot !== readRawRegistry(this.registryPath)
+      snapshot !== readRawRegistryForCas(this.registryPath)
     ) {
       // Still being written by someone else; a torn read proves nothing, so wait and re-read.
       return { kind: 'torn' }
     }
+    if (disk.unreadable) {
+      // Never overwrite an unreadable file with stale in-memory rows: another writer may have removed or added devices.
+      throw new DeviceRegistryDiskRefusalError(
+        'unreadable',
+        `Cannot save device registry at ${this.registryPath}: the file on disk is unreadable.`
+      )
+    }
     if (disk.corruptFilePending && !options.backupCorrupt) {
-      // Never overwrite a file that turned corrupt at runtime with stale in-memory rows: another writer
-      // may have removed devices or added new ones before the file became corrupt.
-      throw new Error(
+      throw new DeviceRegistryDiskRefusalError(
+        'corrupt',
         `Cannot save device registry at ${this.registryPath}: file on disk became corrupt; refusing to overwrite until repaired.`
       )
     }
-    if (options.backupCorrupt && !state.backedUpCorrupt) {
-      if (disk.unreadable) {
-        throw new Error(
-          `Cannot back up the corrupt device registry at ${this.registryPath}: the file is unreadable.`
-        )
-      }
-      if (disk.corruptFilePending) {
-        quarantineCorruptRegistry(this.registryPath)
-        state.backedUpCorrupt = true
-        options.onCorruptBackedUp?.()
-      }
+    let doubtful = disk.doubtful
+    if (options.backupCorrupt && !state.backedUpCorrupt && disk.corruptFilePending) {
+      quarantineCorruptRegistry(this.registryPath)
+      state.backedUpCorrupt = true
+      doubtful = true
+      options.onCorruptBackedUp?.()
     }
-    const merged = disk.unreadable
-      ? [...next]
-      : disk.corruptFilePending
-        ? applyPartialDiskMerge(before, next, disk.devices, this.removedIds)
-        : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
-    return { kind: 'ready', snapshot, persisted: merged.map(stripPlaintextTokensForDisk) }
+    const merged = disk.corruptFilePending
+      ? applyPartialDiskMerge(before, next, disk.devices, this.removedIds)
+      : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
+    return {
+      kind: 'ready',
+      snapshot,
+      persisted: merged.map(stripPlaintextTokensForDisk),
+      doubtful
+    }
   }
 }
 
-/** Raw file text for compare-and-swap; null when absent, and a marker no file can equal when unreadable. */
-function readRawRegistry(registryPath: string): string | null {
+/** Raw file text for compare-and-swap; null when absent, and a unique Symbol on read failure so two failures never match. */
+function readRawRegistryForCas(registryPath: string): string | null | symbol {
   try {
     return readFileSync(registryPath, 'utf-8')
   } catch (error) {
-    return isFileMissing(error) ? null : `\u0000unreadable:${String(error)}`
+    return isFileMissing(error) ? null : Symbol('unreadable')
   }
 }
 
