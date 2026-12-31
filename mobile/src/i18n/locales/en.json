@@ -6261,7 +6261,6 @@
       "mergePullRequestTitle": "Merge Pull Request",
       "updateItemTitle": "Update Item"
     },
-    "prFileDiff": {},
     "smartSourceModes": {
       "smart": "Smart",
       "branch": "Branch",
@@ -6461,13 +6460,11 @@
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "title": "Title",
       "description": "Description",
       "noDescription": "No description."
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "All repositories",
       "upstreamSource": "Upstream · {{slug}}",
@@ -8099,6 +8096,40 @@
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
       }
+    },
+    "wish": {
+      "soul": "Soul",
+      "memory": "Memory",
+      "listConflict": "{{file}} conflict: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Make this change?",
+      "askChange": "Change this line?",
+      "askRemember": "Remember this?",
+      "askForget": "Forget this?",
+      "askAdd": "Add this line?",
+      "askRemove": "Remove this line?",
+      "somebody": "Somebody",
+      "approve": "Approve",
+      "decline": "Decline",
+      "wantedBy": "Wanted by {{name}}",
+      "there": "This is already saved.",
+      "close": "Close",
+      "unread": "{{file}} can’t be read now.",
+      "both": "Both, {{bot}} combines them",
+      "lineGone": "This line has changed or was removed since then.",
+      "askGone": "What should happen?",
+      "todayFor": "{{file}} today, approved for {{name}}",
+      "conflict": "{{name}}’s suggestion conflicts with {{other}}’s newer change.",
+      "original": "Original line",
+      "askConflict": "Which one should stay?",
+      "theirs": "{{name}}’s version",
+      "wordsGo": "{{name}}’s “{{words}}” goes away.",
+      "today": "Today’s line",
+      "declines": "{{name}}’s wish is declined.",
+      "working": "{{name}} is working on it",
+      "saving": "Orca can’t tell yet if this was saved",
+      "about": "{{what}}, asked for by {{name}}",
+      "write": "Answer {{name}}"
     },
     "needs": {
       "permission": "Permission needed",

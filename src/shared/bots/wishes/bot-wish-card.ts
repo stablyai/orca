@@ -1,4 +1,5 @@
 // What a wish's card says and which answers it offers, the same on the desktop and the phone.
+import { botMemoryLineFact } from '../../bot-memory-line-fact'
 import type { BotWish, BotWishEdit, BotWishPage } from './bot-wish'
 import { botWishTextChange, type BotWishTextChangeLine } from './bot-wish-text-change'
 
@@ -15,12 +16,12 @@ type BotWishCard = {
   answers: { answer: BotWishAnswer; label: string; detail?: string; recommended: boolean }[]
 }
 
-const fileName = (file: BotWish['file'], t: Translate): string =>
+export const botWishFileName = (file: BotWish['file'], t: Translate): string =>
   file === 'soul' ? t('bots.wish.soul', 'Soul') : t('bots.wish.memory', 'Memory')
 
 /** Its line in a list, which says what it would change. */
 export function botWishListTitle({ file, title, fit }: BotWish, t: Translate): string {
-  const values = { title, file: fileName(file, t) }
+  const values = { title, file: botWishFileName(file, t) }
   return fit === 'changed'
     ? t('bots.wish.listConflict', '{{file}} conflict: {{title}}', values)
     : t('bots.wish.list', '{{file}}: {{title}}', values)
@@ -62,7 +63,7 @@ function questionOf(file: BotWish['file'], edits: readonly BotWishEdit[], t: Tra
 
 export function botWishCard(page: BotWishPage, botName: string, t: Translate): BotWishCard {
   const { file, edits, text, today, why, fit } = page
-  const name = fileName(file, t)
+  const name = botWishFileName(file, t)
   const somebody = t('bots.wish.somebody', 'Somebody')
   const asker = page.askedBy ?? somebody
   const wanted = {
@@ -126,7 +127,7 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
         } as const
       ]
     : []
-  if (!today) {
+  if (!today || !text) {
     return {
       sentence: t('bots.wish.lineGone', 'This line has changed or was removed since then.'),
       texts: [change(wantedBy, wanted.before, wanted.after)],
@@ -135,10 +136,18 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
     }
   }
   const other = today.askedBy ?? somebody
+  // The lines as they stand and as a yes saves them: a memory keeps its own date.
+  const [was, saved] = [text.before.split(/\r?\n/), text.after.split(/\r?\n/)]
+  const at = was.findIndex((line, index) => line !== saved[index])
+  const line = was[at] ?? today.line
+  const original =
+    file === 'memory'
+      ? line.replace(botMemoryLineFact(line).text, () => botMemoryLineFact(wanted.before).text)
+      : wanted.before
   const now = change(
     t('bots.wish.todayFor', '{{file}} today, approved for {{name}}', { file: name, name: other }),
-    wanted.before,
-    today.line
+    original,
+    line
   )
   const [came = '', ...more] = now.lines.flatMap(({ parts }) =>
     parts.flatMap(({ kind, text }) =>
@@ -156,9 +165,9 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
       }
     ),
     texts: [
-      change(t('bots.wish.original', 'Original line'), wanted.before, wanted.before),
+      change(t('bots.wish.original', 'Original line'), original, original),
       now,
-      change(wantedBy, wanted.before, wanted.after)
+      change(wantedBy, original, wanted.after && (saved[at] ?? ''))
     ],
     question: t('bots.wish.askConflict', 'Which one should stay?'),
     answers: [
