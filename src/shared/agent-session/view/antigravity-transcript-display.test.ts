@@ -173,6 +173,7 @@ it('ends an Antigravity reply at NO_REPLY before a cut-off request, and keeps an
     `NO_REPLY means silence.\nuser\n${request}`,
     `Shipped.\nNO_REPLY\nuser\n${request}`,
     `NO_REPLY\n\`\`\`\nuser\n${request}\n\`\`\``,
+    `\`\`\`NO_REPLY\nuser\n${request}\n\`\`\``,
     `NO_REPLY\nuser\n${request}\nmodel\nShipped.`,
     `NO_REPLY\nuser\n${closed}\nShipped.`
   ]) {

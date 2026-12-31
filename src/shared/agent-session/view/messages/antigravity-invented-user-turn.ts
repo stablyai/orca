@@ -98,12 +98,17 @@ function isCutOffRequest(turn: string): boolean {
   )
 }
 
+/** A line of `NO_REPLY` alone. One that opens a code fence starts an answer, not a quiet reply. */
+function isQuietLine(line: string): boolean {
+  return isQuietBotResult(line) && !createMarkdownFenceTracker().consumeRange(line, 0, line.length)
+}
+
 /** The `NO_REPLY` lines a reply opens with, when only a cut-off invented request follows them. */
 function quietMarkerBeforeCutOffRequest(text: string): string | undefined {
   let end = 0
   for (
     let line = nextLine(text, 0);
-    line && line.next !== -1 && isQuietBotResult(line.line);
+    line && line.next !== -1 && isQuietLine(line.line);
     line = nextLine(text, end)
   ) {
     end = line.next
