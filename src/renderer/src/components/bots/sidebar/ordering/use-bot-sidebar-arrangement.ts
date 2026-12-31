@@ -184,7 +184,7 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
           collectAsks(asks, id)
         }
       }
-      const elsewhere = elsewhereByHome[index]!
+      const elsewhere = bot?.paused ? [] : elsewhereByHome[index]!
       const elsewhereStatuses = elsewhere.map((worker) => worker.status)
       workerStates.push(...elsewhereStatuses)
       asks.push(...elsewhere.filter((w) => w.status === 'permission').map((w) => w.paneKey))
@@ -192,7 +192,7 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
         own: ownStatus,
         workers,
         workerStatuses: workerStates,
-        elsewhere: countElsewhere(bot?.paused ? [] : elsewhereStatuses),
+        elsewhere: countElsewhere(elsewhereStatuses),
         asks
       }
     })
