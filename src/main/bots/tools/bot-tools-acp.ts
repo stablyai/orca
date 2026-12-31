@@ -23,11 +23,7 @@ export async function acpLaunchServers(
     dataDirectory: string
     /** `AcpLaunchSpec.absoluteMcpCommands`: the child environment and session folder each stdio
      *  command is resolved from. */
-    absoluteCommandsIn?: {
-      env: Readonly<Record<string, string>>
-      cwd: string
-      keepUnresolved?: boolean
-    }
+    absoluteCommandsIn?: { env: Readonly<Record<string, string>>; cwd: string }
   }
 ): Promise<{ mcpServers: McpServer[]; orcaMcpServerNames: string[]; toolsKey?: string }> {
   const rawOrca = toolsOff ? [] : acpBotMcpServers(tools)
@@ -44,12 +40,11 @@ export async function acpLaunchServers(
   const orcaNames = new Set(rawOrca.map((bot) => bot.name))
   const ownKept = own.filter((one) => !orcaNames.has(one.name))
   const absolute = launchContext?.absoluteCommandsIn
-  const resolutionOptions = absolute?.keepUnresolved ? { keepUnresolved: true } : undefined
   const deliveredOrca = absolute
-    ? await withAbsoluteMcpCommands(orca, absolute.env, absolute.cwd, resolutionOptions)
+    ? await withAbsoluteMcpCommands(orca, absolute.env, absolute.cwd)
     : orca
   const deliveredOwn = absolute
-    ? await withAbsoluteMcpCommands(ownKept, absolute.env, absolute.cwd, resolutionOptions)
+    ? await withAbsoluteMcpCommands(ownKept, absolute.env, absolute.cwd)
     : ownKept
   const mcpServers = [...deliveredOrca, ...deliveredOwn]
   // The names as stored, so a PATH change alone never reads as different tools.

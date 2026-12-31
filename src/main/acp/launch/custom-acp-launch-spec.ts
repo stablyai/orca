@@ -62,8 +62,7 @@ export function buildCustomAcpLaunchSpec(config: CustomAcpAgentConfig): AcpLaunc
       listsOnDemand: true
     },
     keepsEverySession: true,
-    // Strict servers need absolute MCP commands; only ones this host cannot find stay bare.
-    absoluteMcpCommands: 'prefer',
+    absoluteMcpCommands: 'when-refused',
     instructions: deliverCustomAcpInstructions,
     instructionsInWorkspace: true,
     transcriptImport: null,

@@ -52,6 +52,16 @@ export function isAcpSessionBusyError(error: unknown): boolean {
   )
 }
 
+/** The agent rejected a session open because an MCP server's command is not an absolute path. ACP
+ *  has no code for it, so all three words must be in an invalid-params answer. */
+export function isAcpMcpCommandPathRefusal(error: unknown): boolean {
+  if (!(error instanceof AcpAgentError) || error.code !== -32602) {
+    return false
+  }
+  const words = `${error.message}\n${acpErrorDataWords(error.data) ?? ''}`
+  return [/\bmcp\b/iu, /\bcommand\b/iu, /\babsolute\b/iu].every((word) => word.test(words))
+}
+
 /** Only an agent-declared temporary answer permits retrying a saved conversation. */
 export function temporaryAcpProviderAnswer(error: unknown): boolean {
   if (isAcpSessionBusyError(error)) {

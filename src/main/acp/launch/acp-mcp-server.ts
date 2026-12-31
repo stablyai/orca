@@ -43,13 +43,11 @@ export const isStdioMcpServer = (
  *  each command as the PATH its server gets finds it (the server's own env over the child's),
  *  then Orca's known CLI install dirs, with relative PATH entries and a relative command read from
  *  the session folder its servers start in, and `~/` from the child's home. One nothing finds is
- *  left out with a warning, so the chat still starts without that tool; `keepUnresolved` sends it
- *  as written, for an agent whose wrapper may set another PATH. */
+ *  left out with a warning, so the chat still starts without that tool. */
 export async function withAbsoluteMcpCommands(
   servers: readonly McpServer[],
   env: Readonly<Record<string, string>>,
-  cwd: string,
-  options?: { keepUnresolved?: boolean }
+  cwd: string
 ): Promise<McpServer[]> {
   const isPath = (name: string): boolean =>
     process.platform === 'win32' ? name.toLowerCase() === 'path' : name === 'PATH'
@@ -77,9 +75,6 @@ export async function withAbsoluteMcpCommands(
       const pathEnv = ownPath === undefined ? childPathEnv : pathEnvRelativeTo(ownPath, cwd)
       const command = await resolveExecutableCommandAsync(target, { pathEnv, homePath })
       if (!command) {
-        if (options?.keepUnresolved) {
-          return server
-        }
         console.warn(
           `[acp] MCP server "${server.name}" left out: command not found`,
           server.command

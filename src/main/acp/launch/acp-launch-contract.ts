@@ -275,9 +275,10 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string
-  /** `true` resolves stdio MCP commands to absolute paths and omits unfound ones; `'prefer'`
-   *  resolves them too, wrapped agents included, and keeps only unfound commands as written. */
-  absoluteMcpCommands?: true | 'prefer'
+  /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
+   *  Orca sends the path it finds and leaves out a server whose command it can't find;
+   *  `'when-refused'` does so only once the agent refused a command as written. */
+  absoluteMcpCommands?: true | 'when-refused'
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery
