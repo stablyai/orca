@@ -7,19 +7,17 @@ import type { UsageLimitPause } from './external-conversation-reply-fill'
  *  the cut's close. Any other disposition fills them as failed. */
 export function usageLimitReplyPause(
   journal: () => ConnectorReplyCutJournal | null,
-  disposition: (sessionId: string, turnItemId: string) => Promise<string | undefined>,
+  pendingTurn: (sessionId: string, turnItemId: string) => Promise<string | undefined>,
   /** When the scheduler shows its continue is due; none while it shows no time. */
   dueAt: (sessionId: string) => Promise<number | undefined> = async () => undefined
 ): UsageLimitPause {
   return async (turn, rows) => {
     const store = journal()
-    if (
-      (rows.length > 0 && !store) ||
-      (await disposition(turn.sessionId, turn.turnItemId)) !== 'pending'
-    ) {
+    const turnId = await pendingTurn(turn.sessionId, turn.turnItemId)
+    if ((rows.length > 0 && !store) || !turnId) {
       return false
     }
-    const cut: JournalConnectorReplyCut = { turnId: turn.turnItemId, kind: 'usage_limit' }
+    const cut: JournalConnectorReplyCut = { turnId, kind: 'usage_limit' }
     const open = rows.filter((row) => row.claimMessageId === undefined)
     if (open.length > 0 && store) {
       const keys = open.map((row) => ({ account: row.account, deliveryId: row.deliveryId }))
