@@ -47,7 +47,18 @@ function keepRowFocus(list: HTMLElement | null, ids: readonly (string | undefine
         list?.querySelector(each)
       )
       const stop = ':is([data-worktree-title-inline-rename],button,[tabindex="0"])'
-      list?.querySelector<HTMLElement>(`${place} ${stop}`)?.focus({ preventScroll: true })
+      if (place) {
+        list?.querySelector<HTMLElement>(`${place} ${stop}`)?.focus({ preventScroll: true })
+      }
+      // A restored bot may be outside the virtual window.
+      if (focusFellToNothing()) {
+        list
+          ?.closest('[data-bot-sidebar-section]')
+          ?.querySelector<HTMLElement>(
+            '[data-sidebar-section-fold="bots"], [data-bot-sidebar-search-toggle]'
+          )
+          ?.focus({ preventScroll: true })
+      }
     }
   }
   requestAnimationFrame(step)

@@ -227,6 +227,7 @@ export function SidebarBotsSectionContent({
       onNewBotInFolder={creation.openNewInFolder}
     >
       <div
+        data-bot-sidebar-section=""
         data-bot-window-sidebar={windowScoped ? '' : undefined}
         data-bot-window-bot-id={primaryBotId}
         data-bot-window-host-id={windowScoped ? primaryHostId : undefined}
