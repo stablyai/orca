@@ -218,15 +218,16 @@ export function backendBrowserCommands(
       request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages, lifetime)
       throwIfSignalAborted(lifetime)
     }
-    const id = randomUUID()
-    if (watch) {
-      request.viewer = { id }
-      guestDocumentViewers.set(id, watch)
+    if (!watch) {
+      return sendBrowserCommand(control, method, request, lifetime, { idleExempt: longLived })
     }
+    const id = randomUUID()
+    request.viewer = { id }
+    guestDocumentViewers.set(id, watch)
     try {
-      return await sendBrowserCommand(control, method, request, lifetime, { idleExempt: longLived })
+      return await sendBrowserCommand(control, method, request, lifetime, { idleExempt: true })
     } catch (error) {
-      if (watch && lifetime.aborted) {
+      if (lifetime.aborted) {
         return
       }
       throw error
