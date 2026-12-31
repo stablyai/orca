@@ -7,7 +7,7 @@ import {
   initializeSyntheticTitleRuntime,
   restoreSyntheticTitleQuestion
 } from '../startup/main-window/synthetic-title-runtime'
-import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import { resolvePtyHolderWindow } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import {
   configureAiVaultSessionSources,

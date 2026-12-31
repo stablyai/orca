@@ -1,3 +1,4 @@
+import { backendRoleMessages } from '#shared/backend/backend-service-constants'
 import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
 import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { BackendChannelLimits } from '#shared/backend/backend-port-rpc'
@@ -11,6 +12,7 @@ import { backendDocumentRole } from './backend-desktop-capabilities'
 
 export type BackendSupervisorOptions = {
   readPluginShortcuts?: () => BackendBootstrap['pluginShortcuts']
+  readTerminalViewAttributes?: () => BackendBootstrap['terminalViewAttributes']
   readWindowRestore?: () => BackendWindowRestore | undefined
   role?: BackendSupervisorRole
   deferRestart?: () => boolean
@@ -28,7 +30,6 @@ export type BackendSupervisorOptions = {
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
-import { backendRoleMessages } from '#shared/backend/backend-service-constants'
 export { backendRoleMessages }
 
 export function isBackendUnavailable(error: unknown): error is Error {
@@ -42,6 +43,19 @@ export function isBackendUnavailable(error: unknown): error is Error {
     unavailableTimeout,
     'Orca disconnected. Try again after it reconnects.'
   ].includes(error.message)
+}
+
+/** A click may start a stopped WSL distro; its repeat may come after the person has left. */
+export function withoutWslWake(params: unknown): unknown {
+  if (!params || typeof params !== 'object' || !('args' in params) || !Array.isArray(params.args)) {
+    return params
+  }
+  const args = params.args.map((arg: unknown) =>
+    arg && typeof arg === 'object' && 'wakeWslDistro' in arg
+      ? { ...arg, wakeWslDistro: false }
+      : arg
+  )
+  return { ...params, args }
 }
 
 export function createResettableTimer(delayMs: number, onTimeout: () => void, unref = false) {

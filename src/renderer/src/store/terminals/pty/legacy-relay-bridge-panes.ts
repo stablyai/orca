@@ -2,16 +2,17 @@
  * Which panes main's legacy relay bridge serves, known before those panes mount.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15, with src/main/ssh/legacy-relay/.
  */
-import type { LegacyRelayBridgedPane } from '../../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type { LegacyRelayBridgedPane } from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import {
   HOST_TERMINAL_SURFACE_SEPARATOR,
   toHostSessionTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let panes: LegacyRelayBridgedPane[] = []
 const listeners = createListenerSet()
+let portEpoch = 0
 /** Which pane (tab and leaf) holds each bridged PTY; a second pane never drives the same shell. */
 const claims = new Map<string, string>()
 let subscribed = false
@@ -55,6 +56,10 @@ export function legacyRelayBackendEpoch(): number {
   return backendEpoch
 }
 
+export function legacyRelayPortEpoch(): number {
+  return portEpoch
+}
+
 function ensureSubscribed(): void {
   const api = typeof window === 'undefined' ? undefined : window.api?.legacyRelayBridge
   if (subscribed || !api) {
@@ -62,21 +67,13 @@ function ensureSubscribed(): void {
   }
   subscribed = true
   const apply = (next: LegacyRelayBridgedPane[]): void => {
-    const listed = Array.isArray(next) ? next : []
-    panes = closing.size ? listed.filter((pane) => !closing.has(pane.ptyId)) : listed
+    panes = Array.isArray(next) ? next : []
     for (const ptyId of claims.keys()) {
-      if (!panes.some((pane) => pane.ptyId === ptyId)) {
+      if (closing.has(ptyId) || !panes.some((pane) => pane.ptyId === ptyId)) {
         claims.delete(ptyId)
       }
     }
     listeners.notify()
-    if (!backendLost) {
-      for (const id of closing) {
-        if (!pendingCloses.has(id) && !listed.some((pane) => pane.ptyId === id)) {
-          closing.delete(id)
-        }
-      }
-    }
   }
   let generation = 0
   const list = (): Promise<void> => {
@@ -93,6 +90,8 @@ function ensureSubscribed(): void {
   api.onPortReplaced?.(() => {
     if (!backendLost) {
       firstListing = list()
+      portEpoch++
+      listeners.notify()
     }
   })
   api.onPanes((next) => {
@@ -131,7 +130,7 @@ ensureSubscribed()
 
 export function legacyRelayBridgedPane(ptyId: string): LegacyRelayBridgedPane | undefined {
   ensureSubscribed()
-  return panes.find((pane) => pane.ptyId === ptyId)
+  return closing.has(ptyId) ? undefined : panes.find((pane) => pane.ptyId === ptyId)
 }
 
 /** The bridged panes in a runtime tab, and the leaf a `web-terminal-<tab::leaf>` id names. */
@@ -147,7 +146,7 @@ function bridgedPanesInTab(
   // the lease names the relay-era tab and leaf it carried over.
   const [hostTabId, hostLeafId] = toHostSessionTabId(tabId).split(HOST_TERMINAL_SURFACE_SEPARATOR)
   return {
-    inTab: panes.filter((pane) => pane.tabId === hostTabId),
+    inTab: panes.filter((pane) => pane.tabId === hostTabId && !closing.has(pane.ptyId)),
     leaf: hostLeafId ?? leafId ?? null
   }
 }
@@ -186,7 +185,7 @@ export function legacyRelayBridgedPtyIdsForClosingTab(
     leaf === null ? inTab : [bridgedPaneFor(tabId, null)].filter((pane) => pane !== undefined)
   const ids = new Set(named.map((pane) => pane.ptyId))
   for (const ptyId of boundPtyIds) {
-    if (panes.some((pane) => pane.ptyId === ptyId)) {
+    if (!closing.has(ptyId) && panes.some((pane) => pane.ptyId === ptyId)) {
       ids.add(ptyId)
     }
   }
@@ -235,7 +234,13 @@ export function releaseLegacyRelayBridgePaneClaim(
 /** The relay-era tabs holding a pane the bridge serves for this SSH target. */
 export function legacyRelayBridgedTabIds(targetId: string): string[] {
   ensureSubscribed()
-  return [...new Set(panes.filter((pane) => pane.targetId === targetId).map((p) => p.tabId))]
+  return [
+    ...new Set(
+      panes
+        .filter((pane) => pane.targetId === targetId && !closing.has(pane.ptyId))
+        .map((p) => p.tabId)
+    )
+  ]
 }
 
 export const onLegacyRelayBridgedPanesChanged = listeners.subscribe

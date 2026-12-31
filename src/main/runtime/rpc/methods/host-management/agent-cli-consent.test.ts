@@ -8,9 +8,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { createDefaultLocalOrcaProfile } from '../../../../../shared/orca-profiles/orca-profiles'
-import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { initializeActiveTeamProfile } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   closeTestStores,
@@ -25,7 +25,8 @@ import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 
 vi.mock('../../../../orcad/host-runtime/orcad-automations', () => ({
   startOrcadAutomations: vi.fn(),
-  orcadAutomationsKeepHostBusy: () => false
+  orcadHasEnabledAutomation: () => false,
+  isOrcadAutomationRunning: () => false
 }))
 vi.mock('../../../../workspaces/cleanup/workspace-cleanup-runner-startup', () => ({
   startWorkspaceCleanupRunner: vi.fn()

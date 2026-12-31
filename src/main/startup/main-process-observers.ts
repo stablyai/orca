@@ -1,20 +1,20 @@
 import { app, powerMonitor } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
+import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { provideHostUsageAnalytics } from '../usage/host-usage-analytics'
-import { BACKEND_PUBLIC_USAGE_METHOD } from '../../shared/backend/backend-service-contract'
+import { BACKEND_PUBLIC_USAGE_METHOD } from '#shared/backend/backend-service-contract'
 import { AgentAwakeService } from '../power/agent-awake-service'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
-import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { normalizeComputerAwakeMode } from '#shared/app-lifecycle/computer-awake-mode'
 import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import { startPRRefreshEaseMonitor } from '../power/pr-refresh-ease-monitor'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { holdDesktopForBackgroundRun } from '../power/desktop-background-run-hold'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { readDesktopAwayState, warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import {
@@ -22,7 +22,6 @@ import {
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { startAnimationOffloadTelemetry } from '../telemetry/animation-offload-telemetry'
 import { initTelemetry } from '../telemetry/client'
 import { installTelemetryReporters, registerCodexServerTelemetry } from './telemetry-reporters'
 import { getDesktopCoreOwnerStatus } from './desktop-core-owner-store'
@@ -30,7 +29,7 @@ import { initializeMainObservabilityAndHangReporting } from './main-observabilit
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
 import { mainWindow } from '../window/app-window-registry'
-import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import { resolvePtyHolderWindow } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 
 export { registerCodexServerTelemetry }
@@ -130,11 +129,13 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(
     store,
     (start) => runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS),
-    getDesktopCoreOwnerStatus().disabledAfterFailure
-      ? { desktopCoreOwner: 'main_after_backend_failure' }
-      : undefined
+    {
+      ...(getDesktopCoreOwnerStatus().disabledAfterFailure
+        ? { desktopCoreOwner: 'main_after_backend_failure' as const }
+        : {}),
+      ...(state.isServeMode ? { isServeMode: true } : {})
+    }
   )
-  startAnimationOffloadTelemetry(store)
   installTelemetryReporters(store, { profileStateStartup: state.profileStateStartup })
   initializeMainObservabilityAndHangReporting()
 }

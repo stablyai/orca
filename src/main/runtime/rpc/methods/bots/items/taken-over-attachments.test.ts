@@ -3,10 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { agentSessionAttachmentUploadIdOfPath } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { agentSessionAttachmentUploadIdOfPath } from '#shared/agent-session/agent-session-attachments'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { handOverReplacedBotChatRuns } from '../../../../../bots/chats/bot-chat-replacement'
 import { botItemCommentAttachmentBody } from '../../../../../bots/items/bot-item-comment-attachment-body'
@@ -132,6 +132,7 @@ beforeEach(async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these ports are used, over real item, attachment and mail stores.
   runtime = {
     parts: {
+      commands: { automations: { list: () => [] } },
       bots: {
         lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
         botItems: {

@@ -3,7 +3,7 @@ import {
   diagnosticsJson,
   resolveOrcaVersion
 } from '../../../../../connector-cloud/connector-diagnostics'
-import { BOT_TELEGRAM_OFF } from '../../../../../../shared/connector-bot-telegram-contract'
+import { BOT_TELEGRAM_OFF } from '#shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnectToken,
   BotTelegramDisconnect,
@@ -11,13 +11,18 @@ import {
   BotTelegramPairingId,
   BotTelegramPeople,
   BotTelegramStartPairing
-} from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   botShareLocalConnectorAnswer,
   viewedAnswer
 } from '../../../../../bots/team-share/bot-share-connector-views'
-import { botShareScopeOf, holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  holdToSharedAgent,
+  endSignInWithAccess,
+  requireStillFullAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
 import {
@@ -35,7 +40,8 @@ import {
   listTelegramCandidatePeople,
   pollTelegramPairing,
   startTelegramPairing,
-  telegramPairingBotId
+  telegramPairingBotId,
+  type UpdateBotFn
 } from '../../../../../telegram/telegram-setup-service'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
 import {
@@ -45,6 +51,7 @@ import {
 import type { RpcContext } from '../../../core'
 import { defineMethod } from '../../../core'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
@@ -52,8 +59,13 @@ const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 
 const updateBot =
   (ctx: RpcContext) =>
-  (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) =>
-    ctx.runtime.parts.bots.records.update(id, u)
+  async (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) => {
+    // Asked in its turn, as the edit is made: it may have waited.
+    return await ctx.runtime.parts.bots.records.update(id, (saved) => {
+      requireStillFullAccess(ctx)
+      return typeof u === 'function' ? u(saved) : u
+    })
+  }
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.parts.bots.getConnectorCloud() })
 
@@ -75,7 +87,7 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_p, ctx): Promise<RpcResultByMethod['bots.telegram.state']> =>
       viewedAnswer(
@@ -98,12 +110,24 @@ export const BOT_TELEGRAM_METHODS = [
       telegramRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.parts.bots.records.list().find((e) => e.id === botId)
         const account = ctx.runtime.parts.bots.getConnectorCloud()?.knownAccount?.()
-        return bot
-          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
-              account,
-              profilePhotoJpeg
-            })
-          : fail('bot_not_found')
+        if (!bot) {
+          return fail('bot_not_found')
+        }
+        const started = await startTelegramPairing(
+          pairingClient(ctx),
+          bot,
+          replaceTelegramBotId,
+          undefined,
+          { account, profilePhotoJpeg }
+        )
+        if (started.ok) {
+          const { pairingId } = started.value
+          endSignInWithAccess(ctx, {
+            isOpen: () => telegramPairingBotId(pairingId) !== undefined,
+            end: () => cancelTelegramPairing(pairingId)
+          })
+        }
+        return started
       })
   }),
   defineMethod({
@@ -253,7 +277,11 @@ export const BOT_TELEGRAM_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['bots.telegram.disconnect']> =>
       telegramRpc.withHost(ctx, async (host) => {
-        await disconnectTelegramBot(host, updateBot(ctx), botId, telegramBotId)
+        const { records } = ctx.runtime.parts.bots
+        const update: UpdateBotFn = (id, u) => records.update(id, u)
+        await disconnectTelegramBot(host, update, botId, telegramBotId, () =>
+          requireStillFullAccess(ctx)
+        )
         return ok(undefined)
       })
   }),

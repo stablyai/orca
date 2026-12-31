@@ -69,6 +69,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     loadOlder,
     retainHistory,
     trimHistory,
+    keepPageFrom,
     mutate,
     write,
     admit,
@@ -244,7 +245,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     readCurrent: transportEnabled && readCurrent,
     catchUpFailed,
     rewind,
-    conversationCommands: options.conversationCommands,
+    // Clear and compact are, like a rewind, for a Member's own chats.
+    conversationCommands: rewind.memberReason ? undefined : options.conversationCommands,
     accountUsage: options.accountUsage,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
@@ -275,6 +277,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     /** Client minus host clock, for background work that outlives its turn. */
     hostClockOffsetMs,
     subagentRoster: transportState.subagentRoster,
+    askers: transportEnabled ? state.askers : undefined,
     messages,
     status: transportEnabled ? state.status : 'ready',
     /** Last send-return reason; failed reads use readRefusal, never raw read error text. */
@@ -287,6 +290,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     historyWindow: transcript.historyWindow,
     retainHistory,
     trimHistory,
+    keepPageFrom,
     prompts,
     awaitingPromptAuthority: transportState.awaitingPromptAuthority,
     pending: sends.pending,

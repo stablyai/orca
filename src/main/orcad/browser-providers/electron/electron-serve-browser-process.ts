@@ -1,18 +1,19 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { browserRuntimeMethodName } from '../../../runtime/browser/commands/browser-runtime-method-name'
 import { BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
 import { notifyRuntimeBrowserEngineTabsChanged } from '../../../runtime/browser/installation/runtime-browser-engine-tab-events'
-import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { BROWSER_UNAVAILABLE_ERROR_CODE } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { spawnProcess } from '@orca/process-host'
-import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
-import { browserWaitRequestTimeoutMs } from '../../../../shared/browser/automation/browser-wait-timeout'
+import { browserWaitRequestTimeoutMs } from '#shared/browser/automation/browser-wait-timeout'
 import { launchElectronSidecarRuntime } from './electron-sidecar-launch'
 import {
   launchOnElectronSidecarProfile,
@@ -296,8 +297,17 @@ export class ElectronServeBrowserProcess {
     }
     const result = await send()
     // The sidecar's session registry notifies its own process, not desktops paired with orcad.
-    if (method === 'browserProfileSetDefault' && this.metadata === metadata) {
-      host.notifyBrowserDefaultProfileSet?.()
+    if (this.metadata === metadata) {
+      if (method === 'browserProfileSetDefault') {
+        host.notifyBrowserProfilesChanged?.({ defaultProfileSet: true })
+      } else if (
+        method === 'browserProfileDelete' &&
+        isPlainRecord(result) &&
+        result.deleted === true &&
+        typeof original.profileId === 'string'
+      ) {
+        host.notifyBrowserProfilesChanged?.({ deletedProfileId: original.profileId })
+      }
     }
     if (method === 'browserTabList') {
       return reconcileSidecarTabList(host, this.tabs, result, worktreeId, this.canStream(), (p) =>

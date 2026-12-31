@@ -101,7 +101,9 @@ export function mergeDiffCommentMutation(
     }
     // Moving a file changes only the path, so the move and another window's edit both stay.
     const edited = JSON.stringify({ ...before, filePath: after.filePath }) !== JSON.stringify(after)
-    const next = edited ? after : comment
+    // A write that keeps the wording, like a sent mark, must not undo another client's rewording.
+    const rewordedElsewhere = after.body === before.body && comment.body !== before.body
+    const next = edited && !rewordedElsewhere ? after : comment
     const filePath = after.filePath === before.filePath ? comment.filePath : after.filePath
     return [next.filePath === filePath ? next : { ...next, filePath }]
   })

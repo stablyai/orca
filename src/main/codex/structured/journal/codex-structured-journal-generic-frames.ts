@@ -64,6 +64,7 @@ export class CodexJournalGenericFrames {
       | 'coalesceMs'
       | 'acquisitionId'
       | 'account'
+      | 'ownCliVersion'
       | 'localClock'
       | 'now'
       | 'onAuthFailure'
@@ -78,6 +79,7 @@ export class CodexJournalGenericFrames {
     this.failures = new CodexTurnFailures({
       account: deps.account,
       model: deps.model,
+      ownCliVersion: deps.ownCliVersion,
       compactionFailed: deps.compactionFailed,
       localClock: deps.localClock === true,
       activeTurn,
@@ -139,6 +141,10 @@ export class CodexJournalGenericFrames {
 
   private receiptTime(): number {
     return this.receivedAt ?? this.deps.now?.() ?? Date.now()
+  }
+
+  observeOutput(threadId: string, turnId: string | null): void {
+    this.failures.observeOutput(threadId, turnId)
   }
 
   forgetTurnFailure(threadId: string, turnId: string): void {

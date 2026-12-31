@@ -110,7 +110,8 @@ export type BrowserFillResult = { filled: string }
 export type BrowserTypeResult = { typed: boolean }
 export type BrowserSelectResult = { selected: string }
 export type BrowserScrollResult = { scrolled: 'up' | 'down' }
-export type BrowserBackResult = { url: string; title: string }
+/** `moved` is false when history had no page in that direction; older hosts never send it. */
+export type BrowserBackResult = { url: string; title: string; moved?: boolean }
 export type BrowserReloadResult = { url: string; title: string }
 export type BrowserStopResult = { url: string; title: string }
 export type BrowserFindInPageResult = { activeMatchOrdinal: number; matches: number }
@@ -195,6 +196,10 @@ export type BrowserTabInfo = {
   openerBrowserPageId?: string
   /** False for a restored tab whose page has not loaded; a command aimed at it loads it. */
   loaded?: boolean
+  /** An agent opened it since Orca started: the asking one, or another. Unset on the user's tabs. */
+  openedBy?: 'you' | 'agent'
+  /** The browser tab the user last selected in its workspace. */
+  userCurrent?: true
 }
 
 export type BrowserTabListResult = { tabs: BrowserTabInfo[] }

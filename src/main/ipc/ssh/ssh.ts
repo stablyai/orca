@@ -3,11 +3,12 @@ import { ipcMain, type BrowserWindow } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshConnectionStore } from '../../ssh/targets/ssh-connection-store'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
+import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { registerSshBrowseHandler } from './ssh-browse'
 import { submitCredential } from './ssh-passphrase'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { connectionManager } from '../../ssh/application/ssh-application-context'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { SSH_APPLICATION_REQUESTS } from '#shared/backend/backend-ssh-ipc-channels'
 import { startSshApplication } from '../../ssh/application/ssh-application'
 import { setSshDesktopHost } from '../../ssh/application/ssh-desktop-host'
@@ -48,9 +49,8 @@ export async function registerSshHandlers(
 
   const result = await started
   if (runtime) {
-    const { installLocalDesktopBrowserBridge } =
-      await import('../browser/local-desktop-browser-bridge')
-    installLocalDesktopBrowserBridge({
+    const { installDesktopBrowserBridge } = await import('../browser/desktop-browser-bridge-wiring')
+    installDesktopBrowserBridge({
       userDataPath: getAppEnvironment().getPath('userData'),
       runtime,
       getMainWindow: getCurrentMainWindow,
@@ -58,4 +58,8 @@ export async function registerSshHandlers(
     })
   }
   return result
+}
+
+export function getSshConnectionStore(): SshConnectionStore | null {
+  return getSshTargetRegistryStore()
 }

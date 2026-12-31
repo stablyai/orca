@@ -1,21 +1,22 @@
 // Each card keeps its own answer. Answers go as card answers where the host takes them.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useContext, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
 import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
-import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { ConnectorOfferSource } from '#shared/bots/connectors/bot-connector-offer-sources'
-import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { BOTS_DISABLED_CODE } from '#shared/bots-switch'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import {
   answerBotOffer,
   answerBotOfferAgain,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswerUpdate
-} from '../../../../shared/bots/requests/bot-offer-answers'
+} from '#shared/bots/requests/bot-offer-answers'
 import {
   RuntimeConnectionChangedBeforeSendError,
   RuntimeRpcCallError
@@ -30,7 +31,6 @@ import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 const REFUSED_BEFORE_SEND = new Set([
   'invalid_argument',
   'forbidden',
-  'method_not_found',
   BOTS_DISABLED_CODE,
   'runtime_environment_changed'
 ])
@@ -49,7 +49,10 @@ function mayHaveReachedHost(error: unknown): boolean {
   if (error instanceof RuntimeConnectionChangedBeforeSendError || failedBeforeSend.has(error)) {
     return false
   }
-  if (error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code)) {
+  if (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_280) ||
+    (error instanceof RuntimeRpcCallError && REFUSED_BEFORE_SEND.has(error.code))
+  ) {
     return false
   }
   return !('code' in error && typeof error.code === 'string' && NEVER_DISPATCHED.has(error.code))
@@ -78,7 +81,7 @@ export async function callOfferAnswer<Method extends 'bots.offer.answer' | 'goog
   }
 }
 
-export type NativeChatOffer = {
+type NativeChatOffer = {
   dismissed: boolean
   /** What the card's action was taken on, once it was: workspace ids, or import item indices. */
   sent: readonly string[] | null

@@ -1,7 +1,5 @@
 # callRuntimeRpc<Reply>, callRememberedRuntimeWrite<Reply>, callAuthority<Reply> and CLI client.call<Reply> or callOrchestrationMutation<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.
 # Counts may only go DOWN. Prune: pnpm check:ratchets hand-typed-rpc-reply --prune
-1 src/renderer/src/components/native-chat/composer/pickers/use-native-chat-skills.ts # an older host omits the owner of a skill source
 2 src/renderer/src/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client.ts # builds the method name from an action, whose params differ
-1 src/renderer/src/runtime/skills/configuration/runtime-skills-client.ts # an older host omits the owner of a skill source
 1 src/renderer/src/runtime/source-control/git/runtime-git-model-discovery.ts # an older host omits catalogOrigin
 1 src/renderer/src/store/github/pull-requests/pull-request-execution.ts # an older host answers a bare PR

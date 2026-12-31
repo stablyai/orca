@@ -1,4 +1,3 @@
-import type { FanoutEventSource } from '../../runtime/events/event-listener-fanout'
 import { randomUUID } from 'node:crypto'
 import type {
   WorkspaceSleepOutcome,
@@ -47,7 +46,6 @@ export class ProjectMovePauseError extends Error {
  * Main stops; each window drawing a workspace gets its sleep notices, and confirms their persistence.
  */
 export async function pauseWorkspacesForProjectMove(
-  replies: FanoutEventSource,
   windowsOf: ProjectMovePauseWindowsOf,
   workspaces: SleepsWorkspaces,
   worktreeIds: readonly string[]
@@ -58,7 +56,7 @@ export async function pauseWorkspacesForProjectMove(
   }
   const requestId = randomUUID()
   const drawnBy = new Map(ids.map((id) => [id, windowsOf(id)]))
-  const pauses = pausesByWindow(replies, drawnBy, requestId)
+  const pauses = pausesByWindow(drawnBy, requestId)
   let outcomes: WorkspaceSleepOutcome[] = []
   // A window that reloaded, or got a workspace or tab since, never paused or saved it.
   const assertSameWindows = (): void => {
@@ -140,7 +138,6 @@ function inEachWindow<T>(
 }
 
 function pausesByWindow(
-  replies: FanoutEventSource,
   drawnBy: ReadonlyMap<string, readonly ProjectMovePauseWindow[]>,
   requestId: string
 ): WindowPause[] {
@@ -154,7 +151,7 @@ function pausesByWindow(
         ...drawing,
         ids: [],
         ownedIds: new Set<string>(),
-        channel: openProjectMovePauseChannel(replies, drawing, requestId)
+        channel: openProjectMovePauseChannel(drawing, requestId)
       }
       pauses.set(drawing.window, pause)
       pause.ids.push(id)

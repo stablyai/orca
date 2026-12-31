@@ -1,6 +1,6 @@
 export type SidebarActivityCounts = { attention: number; working: number }
 
-export type SidebarActivityMark = 'attention' | 'working'
+type SidebarActivityMark = 'attention' | 'working'
 
 /** Needs You wins over Working when both are present. */
 export function sidebarActivityMark(counts: SidebarActivityCounts): SidebarActivityMark | null {

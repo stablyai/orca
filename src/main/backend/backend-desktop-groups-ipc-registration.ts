@@ -1,7 +1,6 @@
-import { SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
+import { SPEECH_REPLAY_CHANNELS, SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
-import { followMacTerminalHostIdentitySetting } from '../startup/pty-startup/mac-terminal-host-identity-setting'
 import { lstat, readdir } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -11,7 +10,10 @@ import {
 } from '../bun-runtime/bun-aot-runtime-download'
 import { daemonJitInstallPath } from '../bun-runtime/daemon-jit-download'
 import { findReadyDaemonJitRuntime } from '../bun-runtime/daemon-jit-store'
-import { observeInstalledBunAotRuntime } from '#shared/runtime/desktop-bun-aot-runtime'
+import {
+  bunAotGlobals,
+  getInstalledBunAotRuntimePath
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import {
   registerBunAotRuntimeHandlers,
@@ -51,15 +53,22 @@ export function registerBackendSpeech({
   runtime: OrcaRuntimeService
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }): void {
-  registerLazyIpcGroup(registrar, SPEECH_IPC_CHANNELS, async (ipc) => {
-    const [, { registerSpeechHandlers }] = await Promise.all([
-      ensureSpeechServiceFactories(),
-      import('../ipc/speech')
-    ])
-    registerSpeechHandlers(store, runtime.getCommitMessageAgentEnvironmentResolvers(), ipc, () =>
-      callHost({ op: 'speechMicrophone' })
-    )
-  })
+  registerLazyIpcGroup(
+    registrar,
+    [...SPEECH_IPC_CHANNELS, ...SPEECH_REPLAY_CHANNELS],
+    async (ipc) => {
+      const [, { registerSpeechHandlers }] = await Promise.all([
+        ensureSpeechServiceFactories(),
+        import('../ipc/speech')
+      ])
+      registerSpeechHandlers(
+        store,
+        runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+        ipc,
+        () => callHost({ op: 'speechMicrophone' })
+      )
+    }
+  )
 }
 
 export function registerBackendDesktopGroups({
@@ -72,6 +81,7 @@ export function registerBackendDesktopGroups({
   runtime: OrcaRuntimeService
 }): () => void {
   registerFloatingWorkspaceReads(store, registrar)
+  registerBunAotRuntimeHandlers(store, registrar, broadcastToAllWindows)
   registerLazyIpcGroup(registrar, ['memory:getSnapshot'], async (ipc) => {
     const { collectMemorySnapshot } = await import('../memory/collector')
     ipc.handle('memory:getSnapshot', () => collectMemorySnapshot(store))
@@ -79,9 +89,6 @@ export function registerBackendDesktopGroups({
   registerLazyIpcGroup(registrar, ['memory:readPerfNoticeSignals'], async (ipc) => {
     const { readPerfNoticeSignals } = await import('../perf-notices/perf-notice-signals')
     ipc.handle('memory:readPerfNoticeSignals', () => readPerfNoticeSignals(store))
-  })
-  registerBunAotRuntimeHandlers(store, registrar, broadcastToAllWindows, {
-    broadcastInitialStatus: true
   })
   registerLazyIpcGroup(registrar, ['slackHandOff:redeem'], async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../ipc/slack-hand-off')
@@ -136,31 +143,32 @@ async function hasDaemonRuntimeCandidate(): Promise<boolean> {
 }
 
 export function createBackendBunRuntime(publish: (path: string | null, held: boolean) => void) {
-  const macosLoginSessionWatch = process.platform === 'darwin' && process.type === 'utility'
   const ready = Promise.withResolvers<void>()
   void ready.promise.catch(() => {})
   let gate: Promise<void> | undefined
   return {
-    macosLoginSessionWatch,
     beforeDaemonSpawn() {
-      // Even an empty runtime directory needs the saved terminal identity before a Mac launch.
-      if (macosLoginSessionWatch) {
-        return ready.promise
-      }
       gate ??= hasDaemonRuntimeCandidate().then((present) => (present ? ready.promise : undefined))
       return gate
     },
     async prepare(store: Store) {
-      const runtime = prepareBackendBunRuntime(store, publish)
-      ready.resolve(
-        macosLoginSessionWatch
-          ? Promise.all([runtime, followMacTerminalHostIdentitySetting(store)]).then(() => {})
-          : runtime
-      )
+      ready.resolve(prepareBackendBunRuntime(store, publish))
       await ready.promise
       gate = ready.promise
     },
     cancel: () => ready.reject(new Error('Backend startup stopped'))
+  }
+}
+
+function observeInstalledBunAotRuntime(
+  publish: (path: string | null, held: boolean) => void
+): () => void {
+  const changed = (): void =>
+    publish(getInstalledBunAotRuntimePath(), bunAotGlobals.__orcaBunAotHelpersHeld === true)
+  bunAotGlobals.__orcaBunAotRuntimeChanged = changed
+  changed()
+  return () => {
+    delete bunAotGlobals.__orcaBunAotRuntimeChanged
   }
 }
 

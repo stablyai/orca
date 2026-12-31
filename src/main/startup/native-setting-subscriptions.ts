@@ -1,12 +1,10 @@
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
-import { syncAnimationOffloadMarker } from './animation-offload/animation-offload'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
 import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
-import { onRolloutConfigReceived } from '../updater/rollout/rollout-flags'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 
 function syncBrowserExtensionSupport(nativeSettings: NativeSettingsProjection): void {
@@ -44,20 +42,12 @@ export function followHttp1CompatibilityMode(
 
 export function followNativeSettingChanges(
   nativeSettings: NativeSettingsProjection,
-  hangWatchdog: MainThreadHangWatchdogHandle | null,
-  profileId: string
+  hangWatchdog: MainThreadHangWatchdogHandle | null
 ): void {
   onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions, () =>
     syncBrowserExtensionSupport(nativeSettings)
   )
-  const syncAnimationOffload = (): void =>
-    void syncAnimationOffloadMarker(profileId, nativeSettings.getSettings())
-  syncAnimationOffload()
-  onRolloutConfigReceived(syncAnimationOffload)
   nativeSettings.onSettingsChanged((updates, settings) => {
-    if ('experimentalAnimationOffload' in updates) {
-      void syncAnimationOffloadMarker(profileId, settings, { clearPause: true })
-    }
     if ('browserExtensionsEnabled' in updates) {
       syncBrowserExtensionSupport(nativeSettings)
     }

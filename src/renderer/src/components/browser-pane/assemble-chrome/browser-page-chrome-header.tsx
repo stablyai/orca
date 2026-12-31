@@ -1,4 +1,5 @@
 import type { MutableRefObject, RefObject } from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
@@ -73,6 +74,8 @@ export function BrowserPageChromeHeader({
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 }): React.JSX.Element {
+  const { visibleDownloads } = nav
+
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
       <BrowserPageToolbar
@@ -120,12 +123,16 @@ export function BrowserPageChromeHeader({
         compact
         resetKey={browserTab.id}
       >
-        <BrowserPageDownloadList
-          visibleDownloads={nav.visibleDownloads}
-          onOpenDownloadedFile={nav.handleOpenDownloadedFile}
-          onShowDownloadedFile={nav.handleShowDownloadedFile}
-          onDismissDownload={nav.dismissBrowserDownload}
-        />
+        <CollapsePresence value={visibleDownloads.length > 0 ? visibleDownloads : null}>
+          {(downloads) => (
+            <BrowserPageDownloadList
+              visibleDownloads={downloads}
+              onOpenDownloadedFile={nav.handleOpenDownloadedFile}
+              onShowDownloadedFile={nav.handleShowDownloadedFile}
+              onDismissDownload={nav.dismissBrowserDownload}
+            />
+          )}
+        </CollapsePresence>
       </RecoverableRenderErrorBoundary>
       <RecoverableRenderErrorBoundary
         boundaryId="browser.banners"

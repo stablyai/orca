@@ -6,11 +6,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
@@ -151,9 +151,9 @@ describe('closeFinishedBotChat', () => {
           },
           focusLaunchedChatInHostWindow: vi.fn()
         },
-        tabClose: { closeChatTabs: async () => ({ hostList: true }) }
-      },
-      listAutomations: () => automations
+        tabClose: { closeChatTabs: async () => ({ hostList: true }) },
+        commands: { automations: { list: () => automations } }
+      }
     })
     return {
       tabPeople,

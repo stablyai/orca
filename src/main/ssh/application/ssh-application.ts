@@ -12,7 +12,7 @@ import {
 } from '../targets/ssh-target-registry'
 import { initializeSshConnectionGenerationSession } from '../connection/authority/ssh-connection-generation'
 import { setSshHostServedListener } from '../host-server/ssh-host-server-status'
-import { setSshStartupReady } from './ssh-startup-ready'
+import { setSshStartupReady } from '../../ipc/ssh/ssh-startup-ready'
 import { awaitSignInForCredentialHosts } from '../../ipc/ssh/ssh-sign-in-requirement'
 import { holdLaunchReconnectOptOuts } from './ssh-host-user-disconnect'
 import { createSshConnectionCallbacks } from '../../ipc/ssh/ssh-connection-state-callbacks'
@@ -36,7 +36,7 @@ import { installManagedOrcadStartStatus } from '../../runtime/environments/manag
 import { retainUnretainedOrcadMigrationSources } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
 import { reconcileManagedOrcadSshTargets } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source'
 import { installOrcadMigrationScrollbackRetention } from '../../persistence/migrating-orcad-catalog/terminal-history/orcad-migration-scrollback-retention-wiring'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { RegisterSshRequest } from './ssh-application-requests'
 
 /**

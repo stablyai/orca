@@ -100,7 +100,6 @@ export const PairedServerRowsSnapshotSchema = lazyZodSchema(() =>
       z.object({
         hostId: z.string(),
         freshness: z.enum(['live', 'unverifiable']),
-        truncated: z.boolean().optional(),
         /** Null while the desktop does not show the server (a managed one folded into its SSH host). */
         host: PairedServerHostFactsSchema.nullable(),
         rows: z.array(PairedServerWorkspaceRowSchema)
@@ -115,7 +114,7 @@ export type PairedServerWorkspaceRow = z.infer<typeof PairedServerWorkspaceRowSc
 export type PairedServerRowsSnapshot = z.infer<typeof PairedServerRowsSnapshotSchema>
 
 /** A paired server's workspace as the window holds it, in the shape the server's own list reports. */
-export function pairedServerRowOfWorktree(
+function pairedServerRowOfWorktree(
   worktree: Worktree,
   kind: PairedServerWorkspaceRow['kind'],
   repo: Pick<Repo, 'kind'> | undefined,

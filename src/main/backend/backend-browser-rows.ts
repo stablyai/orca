@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { ServerPagePopupPresentation } from '../browser/guest-lifecycle/popups/browser-popup-ownership'
 import type { BrowserRowBridge } from '../runtime/browser/runtime-browser-contract'
@@ -19,7 +20,7 @@ export type BrowserPageRow = BrowserTabLiveRowFields | PopupRow
 export type BrowserRowChanges = {
   presentations?: ServerPagePopupPresentation[]
   profiles?: BrowserClientProfileMetadata[]
-  profilesChanged?: boolean
+  profilesChanged?: BrowserSessionProfileChange
   pages: [string, BrowserPageRow | null][]
   tabs: [string, BrowserTabLiveRowFields | null][]
   worktrees: string[]
@@ -75,7 +76,7 @@ export function attachBackendBrowserRows(
     if (changes.profiles) {
       profiles = changes.profiles
       if (changes.profilesChanged) {
-        runtime.parts.browser.notifyBrowserProfileClients()
+        runtime.parts.browser.notifyBrowserProfileClients(changes.profilesChanged)
       }
     }
     for (const [id, row] of changes.pages) {

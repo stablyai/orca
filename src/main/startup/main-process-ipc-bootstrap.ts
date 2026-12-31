@@ -3,7 +3,7 @@ import { ipcMain, type WebContents } from 'electron'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
-import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import { parseOpenInMainWindowRequest } from '#shared/window-ownership/main-window-view-request'
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -13,8 +13,11 @@ import {
   openAppViewInMainWindow,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
-import { registerAgentSessionPresence } from '../ipc/agent-session-presence'
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import {
+  onStructuredAgentSessionsHeldChanged,
+  structuredAgentSessionsHeld
+} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
 async function restoreTerminals(sender: WebContents, step: TerminalRestoreStep): Promise<void> {
   const lifetime = state.backend?.role === 'runtime' ? abortWhenRendererGone(sender) : null
@@ -55,9 +58,15 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:prepareTerminalStartupRestoration', (event) =>
     restoreTerminals(event.sender, 'prepare')
   )
-  if (!isDesktopCoreOwnerBackend() || state.isServeMode) {
-    registerAgentSessionPresence(ipcMain, sendToAllFullWindows)
-  }
+  // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
+  ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
+  onStructuredAgentSessionsHeldChanged((held) => {
+    sendToAllFullWindows('app:structuredAgentSessionsHeldChanged', held)
+  })
+  // Draft restore checks pastes only once; notify when a later sweep removes them.
+  subscribeAgentSessionUploadRemoval((uploadDir) => {
+    sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
+  })
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (event, options) => {
     return restoreTerminals(
       event.sender,
@@ -100,9 +109,9 @@ export function registerMainProcessIpcHandlers(): void {
     if (accessRequest) {
       return { kind: 'access-request', ...accessRequest }
     }
-    const teamsItsMe = state.deepLinks.consumeTeamsItsMe()
-    if (teamsItsMe) {
-      return { kind: 'teams-its-me', ...teamsItsMe }
+    const accountLink = state.deepLinks.consumeAccountLink()
+    if (accountLink) {
+      return { kind: 'account-link', ...accountLink }
     }
     const botShareId = state.deepLinks.consumeBotShare()
     if (botShareId) {

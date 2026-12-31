@@ -143,6 +143,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
     }))
     const runtimeStub = {
       parts: {
+        events: { clientEvents: { on: () => () => {} } },
         bots: {},
         host: { readStoreInstallationId: async () => undefined },
         orchestration: { getExistingOrchestrationDb: () => null },
@@ -296,6 +297,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       })
       const runtimeStub = {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
           bots: {},
           host: { readStoreInstallationId: async () => undefined },
           orchestration: { getExistingOrchestrationDb: () => null },

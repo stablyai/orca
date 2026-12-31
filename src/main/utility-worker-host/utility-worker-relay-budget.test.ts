@@ -1,6 +1,10 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { UtilityWorkerHostCrashLoop } from './utility-worker-host-crash-loop'
 import { serialize } from 'node:v8'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
-import { spawnHeavyWorker } from './heavy-worker-spawn'
+import { heavyWorkersPauseMessage, spawnHeavyWorker } from './heavy-worker-spawn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
@@ -196,6 +200,73 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
   })
 })
 
+it('observes a window retry between rows of the same paused scan', async () => {
+  const main = new UtilityWorkerHostCrashLoop('test', {
+    crashes: 1,
+    windowMs: 1000,
+    message: 'paused',
+    onPause() {},
+    onResume() {}
+  })
+  installBackendHeavyWorkerHost({ call: async () => main.pauseMessage })
+  main.record()
+  const worker = spawnHeavyWorker('scan.js', { name: 'orca-workspace-space-scan' })
+  worker.on('error', () => {})
+  await new Promise((resolve) => worker.once('exit', resolve))
+  expect(await heavyWorkersPauseMessage()).toBe('paused')
+  main.retry()
+  expect(await heavyWorkersPauseMessage()).toBeNull()
+})
+
+it('removes a failed transcript write when the backend disappears after worker exit', async () => {
+  const destinationDirectory = mkdtempSync(join(tmpdir(), 'transcript-'))
+  const temporaryPath = join(destinationDirectory, 'conversation.jsonl.1.2.abc.tmp')
+  const filename = join(destinationDirectory, 'fail.cjs')
+  const parent = new electronMock.FakePort()
+  const port = new electronMock.FakePort()
+  const backend = new electronMock.FakePort()
+  port.peer = backend
+  backend.peer = port
+  vi.stubGlobal('process', Object.create(process, { parentPort: { value: parent } }))
+  vi.doMock('../crash-reporting/fatal-signal-listener-guard', () => ({
+    installFatalSignalListenerGuard() {}
+  }))
+  try {
+    writeFileSync(
+      filename,
+      `require('node:fs').writeFileSync(require('node:worker_threads').workerData.temporaryPath, 'partial')
+throw new Error('interrupted')`
+    )
+    await import('./utility-worker-host-entry')
+    parent.emit('message', {
+      data: {
+        type: 'spawn',
+        backendOwned: true,
+        id: 1,
+        filename,
+        name: 'orca-claude-rewind-transcript',
+        workerData: { destinationDirectory, temporaryPath }
+      },
+      ports: [port]
+    })
+    const exited = new Promise<number>((resolve) =>
+      backend.on('message', ({ data }) => {
+        if (data.type === 'exit') {
+          resolve(data.code)
+        }
+      })
+    )
+    backend.postMessage({ type: 'start' })
+    expect(await exited).toBe(1)
+    backend.close()
+    await vi.waitFor(() => expect(existsSync(temporaryPath)).toBe(false))
+  } finally {
+    vi.unstubAllGlobals()
+    vi.doUnmock('../crash-reporting/fatal-signal-listener-guard')
+    rmSync(destinationDirectory, { recursive: true, force: true })
+  }
+})
+
 it('keeps a completed transcript when the port and its deadline are both waiting', () => {
   vi.useFakeTimers()
   try {
@@ -238,9 +309,16 @@ describe('UtilityWorkerHost replacement', () => {
       const replies: unknown[] = []
       healthy.on('message', (message) => replies.push(message))
 
+      const remote = host.spawnRemote(
+        { filename: 'scan.js', name: 'orca-workspace-space-scan' },
+        () => {},
+        () => {
+          throw new Error('interrupted a healthy scan')
+        }
+      )
       const failures: unknown[] = []
       spawn().on('error', (error) => failures.push(error))
-      answer(1, {
+      answer(2, {
         type: 'error',
         error: { name: 'Error', message: 'EINVAL', code: 'ERR_WORKER_INIT_FAILED' }
       })
@@ -263,6 +341,9 @@ describe('UtilityWorkerHost replacement', () => {
       expect(replies).toEqual(['still here'])
       expect(children[0]!.killed).toBe(false)
       const healthyExit = healthy.terminate()
+      vi.advanceTimersByTime(2_000)
+      expect(children[0]!.killed).toBe(false)
+      remote('exit')
       vi.advanceTimersByTime(2_000)
       expect(children[0]!.killed).toBe(true)
       await healthyExit

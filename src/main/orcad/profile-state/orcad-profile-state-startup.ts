@@ -3,6 +3,7 @@ import { createProfileStateStoreForStartup } from '../../persistence/profile-sta
 import type { ProfileStateStoreFactoryResult } from '../../persistence/profile-state/startup/profile-state-store-factory'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
 import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
+import { recordSharingAtLaunch } from '../../telemetry/consent'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { initSshHostKeyStoreFile } from '../../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orcad-held-fence-tokens'
@@ -52,17 +53,9 @@ type OrcadProfileStateStartup = {
 export async function createOrcadProfileStateStartup(
   userDataPath: string,
   {
-    onPersistenceFailure,
     onPersistenceSaveDelayChanged,
-    initializeHomeWorkspace = false,
     desktopProfile = false
-  }: Pick<
-    BackendCoreHost,
-    | 'onPersistenceFailure'
-    | 'onPersistenceSaveDelayChanged'
-    | 'initializeHomeWorkspace'
-    | 'desktopProfile'
-  > = {}
+  }: Pick<BackendCoreHost, 'onPersistenceSaveDelayChanged' | 'desktopProfile'> = {}
 ): Promise<OrcadProfileStateStartup> {
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
@@ -90,10 +83,9 @@ export async function createOrcadProfileStateStartup(
     profileId: profile.profile.id,
     runtime: 'orcad',
     storageAuthority: 'runtime',
-    initializeHomeWorkspace,
     leaveUsageSharingUnset: !desktopProfile,
+    serverProfile: !desktopProfile,
     writerIdleStopMs: orcadProfileWriterIdleStopMs(),
-    onPersistenceFailure,
     ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
   const authority = {
@@ -104,6 +96,10 @@ export async function createOrcadProfileStateStartup(
     migrated: result.migrated
   }
   try {
+    // A paired client can change the desktop's pending sidebar choices while sharing is off.
+    if (!desktopProfile && result.store.getSettings().telemetry?.sidebarChoices) {
+      recordSharingAtLaunch(result.store)
+    }
     // Before any scan, sweep or restore reads a project's drive: only a known WSL letter is gated.
     await classifyProjectDrives(result.store)
     await wsl?.afterDrives(result.store)

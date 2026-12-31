@@ -11,7 +11,6 @@ import {
   CONNECTOR_CONNECT_SOURCES,
   CONNECTOR_PATHS
 } from '#shared/connectors/connector-cloud-contract'
-import { CONNECTOR_LINK_SOURCES } from '#shared/connectors/connector-links-contract'
 import { availableChatAppCommands, refSourceOf } from '#shared/connectors/chat-app-registry'
 import { stampBotLinkOwners } from '#shared/bot-link-owners'
 import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
@@ -23,7 +22,7 @@ import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-t
 import { ConnectorCloud } from './connector-cloud'
 import { connectorHello, connectorHelloSaid } from './connector-hello'
 import { connectorBots } from './connector-places'
-import { base, SERVER_NOW } from './connector-poll-client.test-fixture'
+import { base, SERVER_NOW } from './polling/connector-poll-client.test-fixture'
 import { DeepLinkState } from '../startup/deep-link-state'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { FakeConnectorCloud } from './fake-connector-cloud.test-fixture'
@@ -131,10 +130,9 @@ describe('Teams on this computer', () => {
     expect(teamsRequests()).toBe(0)
     expect(JSON.stringify(fake.hellos)).not.toMatch(/"teams"/i)
     expect(JSON.stringify(bot)).toBe(before)
-    // What setup menus, linked accounts, agent commands and the agent list are made from.
+    // What setup menus, agent commands and the agent list are made from.
     const offered = [
       ...CONNECTOR_CONNECT_SOURCES,
-      ...CONNECTOR_LINK_SOURCES,
       ...availableChatAppCommands().map(({ source }) => source),
       ...botLinkedPlaces(bot)
     ]
@@ -150,6 +148,9 @@ describe('Teams on this computer', () => {
     }
     expect(said(new Set(['slack.teams']))).not.toContain('teams')
     expect(said(new Set(['teams']))).toContain(`"source":"teams","workspaceId":"${ACME}"`)
+    // The cloud then names the command that saves a picture. Said only once it listed Teams itself.
+    expect(said(new Set(['teams']))).toContain('"teams.read"')
+    expect(said(null)).not.toContain('"teams.read"')
     // Before the first answer, so a restart never tells the cloud that only the owner may ask.
     expect(said(null)).toContain(`"source":"teams","workspaceId":"${ACME}"`)
   })
@@ -672,7 +673,7 @@ describe('what the screens for Teams ask', () => {
     expect(await answer(256 * 1024 + 4)).toMatchObject({ ok: false })
   })
 
-  it('links who pressed “It’s me”, and makes no assistant', async () => {
+  it('links who pressed “Link Orca account”, and makes no assistant', async () => {
     fake.features = ['teams']
     const start = `${CONNECTOR_PATHS.teams}/connect`
     const authorizeUrl = 'https://sign-in.example/start'

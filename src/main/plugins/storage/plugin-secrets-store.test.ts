@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { PLUGIN_STORAGE_TOTAL_MAX_BYTES } from '#shared/plugins/workers/plugin-host-api-storage-schemas'
 import { getSecretStore, setSecretStore } from '#shared/secure-storage/secret-store'
-import { PLUGIN_STORAGE_TOTAL_MAX_BYTES } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 import { UNSCOPED_PLUGIN_HOST_CALL } from '../workers/host-api/plugin-host-call-scope'
 import { PluginSecretsStore } from './plugin-secrets-store'
 import { PluginKvStore } from './plugin-storage-store'
@@ -102,7 +102,8 @@ describe('PluginKvStore', () => {
       ok: false,
       error: 'storage file exists but could not be read; refusing to overwrite it'
     })
-    await store.delete('token')
+    store.delete('token')
+    expect(() => store.deleteWithPrefix('token')).toThrow('could not be read')
     expect((await readFile(storePath)).equals(original)).toBe(true)
   })
 })

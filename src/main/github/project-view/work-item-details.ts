@@ -3,6 +3,7 @@ import { githubBodyImageUrls } from '../attachments/body-image-urls'
 import { hiddenCommentFields } from '../comments/hidden-comment-fields'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 import { runGraphql } from './project-graphql'
 import {
   readRemainingWorkItemComments,
@@ -11,9 +12,13 @@ import {
   type WorkItemCommentConnection
 } from './work-item-comment-pages'
 import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
+import { detectRepositoryMergeMetadata } from '../client/detect/repository-merge-metadata'
 import { issueStateReasonFieldFromUnknown } from '../client/map/work-item-field-coercion'
 import type { PRComment } from '#shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type {
+  GitHubAssignableUser,
+  GitHubPRMergeMethodSettings
+} from '#shared/github/pull-requests/pull-request-types'
 import { extractGitHubLabelData } from '#shared/github/work-items/label-colors'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { ProjectWorkItemDetailsBySlugResult } from '#shared/github/projects/project-result-types'
@@ -101,11 +106,20 @@ export async function getWorkItemDetailsBySlug(
       error: { type: 'not_found', message: 'Item not found.', reason: 'item_not_found' }
     }
   }
-  const commentsError = await readRemainingWorkItemComments(args, raw.comments, exec)
+  const [commentsError, mergeMetadata] = await Promise.all([
+    readRemainingWorkItemComments(args, raw.comments, exec),
+    args.withMergeMethods && args.type === 'pr' && raw.state === 'OPEN'
+      ? detectRepositoryMergeMetadata(
+          { owner: args.owner, repo: args.repo, host: githubProjectHost(args.host) },
+          raw.baseRefName,
+          exec
+        )
+      : null
+  ])
   if (commentsError) {
     return { ok: false, error: commentsError }
   }
-  const details = await mapWorkItemDetails(raw, args)
+  const details = await mapWorkItemDetails(raw, args, mergeMetadata?.mergeMethodSettings)
   return { ok: true, details }
 }
 
@@ -128,7 +142,8 @@ const PULL_REQUEST_FRAGMENT = `pullRequest(number:$num) {
 
 async function mapWorkItemDetails(
   raw: RawWorkItemContent,
-  args: ProjectWorkItemDetailsBySlugArgs
+  args: ProjectWorkItemDetailsBySlugArgs,
+  mergeMethodSettings: GitHubPRMergeMethodSettings | undefined
 ): Promise<GitHubWorkItemDetails> {
   const labelData = extractGitHubLabelData(raw.labels?.nodes)
   const assignees = (raw.assignees?.nodes ?? [])
@@ -189,7 +204,8 @@ async function mapWorkItemDetails(
       branchName:
         args.type === 'pr' && typeof raw.headRefName === 'string' ? raw.headRefName : undefined,
       baseRefName:
-        args.type === 'pr' && typeof raw.baseRefName === 'string' ? raw.baseRefName : undefined
+        args.type === 'pr' && typeof raw.baseRefName === 'string' ? raw.baseRefName : undefined,
+      ...(mergeMethodSettings ? { mergeMethodSettings } : {})
     },
     body: typeof raw.body === 'string' ? raw.body : '',
     bodyImageUrls: await githubBodyImageUrls(raw.body, raw.bodyHTML),

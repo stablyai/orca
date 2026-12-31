@@ -4,18 +4,15 @@ import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
-import type {
-  BackendPortRpc,
-  BackendPortRpcCallOptions
-} from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc, BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   BACKEND_STALL_REPORT,
   type AutomationUsageClient,
   type BackendConnectionState,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-managed-event-window'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
@@ -29,6 +26,7 @@ import {
   backendRoleMessages,
   createConnectionStateTracker,
   isBackendUnavailable,
+  withoutWslWake,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import { onAppWindowsChanged } from '../window/app-window-registry'
@@ -64,7 +62,7 @@ export class BackendSupervisor {
   private readonly idleRetired = new WeakSet<UtilityProcess>()
   private readonly opened = new Map<string, Promise<string>>()
   readonly rendererSenders = new DesktopRuntimeSenderLifecycle(
-    { cleanupSubscriptionsForConnection: () => {} },
+    { cleanupForConnection: () => {} },
     (connectionId, senderId) => {
       if (this.opened.delete(connectionId)) {
         const control = this.control
@@ -232,6 +230,7 @@ export class BackendSupervisor {
             signal.addEventListener('abort', abort, { once: true })
           })
         }
+        params = withoutWslWake(params)
       }
     }
   }

@@ -25,8 +25,11 @@ export type BackendWindowRelayBroadcastChannel =
   | (typeof BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS)[number]
   | (typeof EXTRA_BROADCASTS)[number]
 export type BackendWindowRelayWindowSendChannel = (typeof ALL_WINDOW_SENDS)[number]
+/** Notifier channels compile only if listed; later-stage browser names compile for normal mode and are refused in backend mode. */
 export type RuntimeNotifierBroadcastChannel = BackendWindowRelayBroadcastChannel
-export type RuntimeNotifierWindowChannel = BackendWindowRelayWindowSendChannel
+export type RuntimeNotifierWindowChannel =
+  | BackendWindowRelayWindowSendChannel
+  | 'runtime:clientHostedBrowserRowsChanged'
 
 type Info =
   | {

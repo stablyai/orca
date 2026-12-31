@@ -1,14 +1,14 @@
-import type { BotGroupTranscript } from '../../src/shared/bots/groups/bot-group-transcript'
-import type { AgentSessionSubscribeEvent } from '../../src/shared/agent-session/agent-session-wire'
-import { AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY } from '../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { BotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
-} from '../../src/shared/bot-runtime-capabilities'
+} from '#shared/bot-runtime-capabilities'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
-} from '../../src/shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/protocol/protocol-version'
 import type { RpcRequest, RpcResponse } from './mock-server-rpc-handlers'
 
 const SESSION_ID = 'chat-atlas'
@@ -16,7 +16,8 @@ const CREATED_AT = Date.now()
 
 const BOT = {
   id: 'bot-atlas',
-  name: 'Atlas',
+  // Longer than a phone's line, so the page check sees the name give way to its status.
+  name: 'Example release, changelog and package publishing helper',
   folder: 'atlas',
   folderWorkspaceId: 'atlas',
   avatar: null,

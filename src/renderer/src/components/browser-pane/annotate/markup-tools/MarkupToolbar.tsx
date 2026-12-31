@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -69,6 +69,13 @@ export function markupToolItems(t: Translate = translate): ToolItem[] {
       label: t('auto.components.browser-pane.markup.tool.eraser', 'Eraser')
     }
   ]
+}
+
+// Restoring the trigger after a fast placement would blur and discard the new text field.
+export function keepMarkupTextFocus(event: Event): void {
+  if (document.activeElement?.matches('[data-orca-markup-overlay] input')) {
+    event.preventDefault()
+  }
 }
 
 export type MarkupToolbarProps = {
@@ -215,11 +222,12 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
             side="top"
             align="start"
             className="w-auto"
+            onCloseAutoFocus={keepMarkupTextFocus}
             data-browser-annotate-page={ownerPageId}
           >
             <div className="flex items-center gap-1 p-2">
               {MARKUP_FONT_SIZES.map((size) => (
-                <button
+                <PopoverClose
                   key={size}
                   type="button"
                   aria-label={t(
@@ -234,7 +242,7 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
                   )}
                 >
                   {size}
-                </button>
+                </PopoverClose>
               ))}
             </div>
           </PopoverContent>

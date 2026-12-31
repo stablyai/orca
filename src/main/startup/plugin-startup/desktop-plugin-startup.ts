@@ -9,6 +9,8 @@ import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-acti
 import { setPluginFrameGuestLogSink } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
+import { createDesktopPluginWslHosts } from '../../plugins/runtime/plugin-desktop-wsl-hosts'
+import { setPluginWslHosts } from '../../plugins/workers/host-api/plugin-wsl-hosts'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import { mainWindow } from '../../window/app-window-registry'
 import { mainProcessState } from '../main-process-state'
@@ -50,8 +52,12 @@ export const pluginStartupHost: PluginStartupHost = {
       setPluginFrameGuestLogSink(null)
       setPluginHostRendererRequest(null)
       setPluginViewForRpc(null)
+      setPluginWslHosts(null)
     })
     bindPluginDesktopViews(mainProcessState.isServeMode, plugins, mainWindow, runtime)
+    setPluginWslHosts(
+      mainProcessState.isServeMode ? null : createDesktopPluginWslHosts(app.getPath('userData'))
+    )
   },
   bindHostNotices: bindDesktopPluginNotices
 }

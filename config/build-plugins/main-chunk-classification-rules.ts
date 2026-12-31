@@ -54,13 +54,13 @@ export const TERMINAL_EMULATION_ROOT_SUFFIXES = [
 // Desktop IPC and commands that statically use the hub, outside the browser directory.
 export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/browser-passwords/',
-  '/src/main/backend-desktop/backend-hosted-browser.ts',
-  '/src/main/backend-desktop/backend-hosted-ssh-route.ts',
   '/src/main/runtime/browser/',
   '/src/main/ipc/browser/',
   '/src/main/ipc/runtime-environments/browser-hosting/',
   '/src/main/runtime/environments/browser-hosting/',
-  '/src/main/ipc/doc-preview-grant-ipc.ts'
+  '/src/main/ipc/doc-preview-grant-ipc.ts',
+  // Only document preview uses the image loader in the desktop process.
+  '/src/shared/native-chat/visuals/native-chat-visual-image-loading.ts'
 ] as const
 
 export const WSL_STARTUP_ROOT_SUFFIXES = [
@@ -147,7 +147,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Plugin guests and filesystem downloads share these helpers with the on-demand browser.
   '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
   '/src/main/window/editing/editable-context-menu.ts',
-  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
+  '/src/main/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',
   '/src/main/linear/accounts/linear-account-client.ts',
@@ -195,6 +195,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/bots/chats/bot-chat-status-line.ts',
   // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
   '/src/shared/markdown/markdown-glob-stars.ts',
+  // Gmail drafts and paired-server replies share this. PR refresh must not pull in the orchestration database through it.
+  '/src/shared/remote-runtime/paired-request-budget.ts',
   // PR file contents and the plugin catalog share this; PR files must not load plugin startup through it.
   '/src/main/git/objects/git-blob-sha1.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside

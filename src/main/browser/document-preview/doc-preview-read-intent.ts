@@ -1,9 +1,13 @@
 import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
+import type { ServerPairing } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { DocPreviewGrant } from './doc-preview-grant-registry'
 
 /** `wake` for the preview's open; `background` after, so no later read can boot the host. */
-export type DocPreviewReadIntent = ({ wake: true } | { background: true }) & { revision?: number }
+export type DocPreviewReadIntent = ({ wake: true } | { background: true }) & {
+  pairing?: ServerPairing
+  signal?: AbortSignal
+}
 
 /**
  * The intent of one preview read. On a relayed WSL host only the entry load of a grant a person
@@ -16,32 +20,26 @@ export type DocPreviewReadIntent = ({ wake: true } | { background: true }) & { r
  */
 export function takeDocPreviewReadIntent(
   grant: DocPreviewGrant,
-  relativePath: string
+  relativePath: string,
+  signal: AbortSignal
 ): DocPreviewReadIntent {
+  const request = desktopServerCalls ? { signal, pairing: previewPairing(signal) } : {}
   if (!parseRelayedWslHostEnvironmentId(grant.owner.environmentId)) {
-    return { wake: true }
+    return { ...request, wake: true }
   }
   if (grant.openWakePending && relativePath === grant.entryRelativePath) {
     grant.openWakePending = false
-    return { wake: true }
+    return { ...request, wake: true }
   }
-  return { background: true }
+  return { ...request, background: true }
 }
 
-// All ranges and visual images of one request use its pairing. A reload resolves it afresh.
-const revisions = new WeakMap<AbortSignal, Promise<number>>()
-
-export function previewPairingRevision(
-  grant: DocPreviewGrant,
-  signal: AbortSignal
-): Promise<number> | undefined {
-  if (!desktopServerCalls) {
-    return undefined
+const pairings = new WeakMap<AbortSignal, ServerPairing>()
+function previewPairing(signal: AbortSignal): ServerPairing {
+  let pairing = pairings.get(signal)
+  if (!pairing) {
+    pairing = {}
+    pairings.set(signal, pairing)
   }
-  let revision = revisions.get(signal)
-  if (!revision) {
-    revision = desktopServerCalls.revision(grant.owner.environmentId, signal)
-    revisions.set(signal, revision)
-  }
-  return revision
+  return pairing
 }

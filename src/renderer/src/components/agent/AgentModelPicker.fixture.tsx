@@ -16,9 +16,10 @@ const LEVELS = [
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
   { value: 'xhigh', label: 'Extra high' },
-  { value: 'max', label: 'Max' },
-  { value: 'ultracode', label: 'Ultracode' }
+  { value: 'max', label: 'Max' }
 ]
+// The host lists it apart from the levels, for chats only.
+const ULTRACODE = [{ value: 'ultracode', label: 'Ultracode' }]
 
 function models(
   rows: readonly (readonly [string, string])[],
@@ -49,8 +50,10 @@ function entry(
     label,
     rows: [
       surfaces.includes('chat')
-        ? { kind: 'chat', agent }
-        : { kind: noChat ? 'cli' : 'terminal', agent },
+        ? ({ kind: 'chat', agent } as const)
+        : noChat
+          ? ({ kind: 'cli', agent } as const)
+          : ({ kind: 'terminal', agent } as const),
       ...(noChat ? [{ kind: 'chat-unavailable' as const, agent, reason: noChat }] : [])
     ],
     surfaces,
@@ -70,10 +73,12 @@ const CLAUDE = models(
     ['claude-fable-5-2', 'Fable 5.2'],
     ['claude-sonnet-5-6', 'Sonnet 5.6'],
     ['claude-haiku-5-5', 'Haiku 5.5'],
-    ['claude-opus-5-5', 'Opus 5.5']
+    ['claude-opus-5-5', 'Opus 5.5'],
+    ['claude-sonnet-5-5', 'Sonnet 5.5'],
+    ['claude-fable-5-1', 'Fable 5.1']
   ],
   LEVELS,
-  { supportsFastMode: true }
+  { supportsFastMode: true, chatEfforts: ULTRACODE, ultracodeAtAnyLevel: true }
 )
 const CODEX = models(
   [
@@ -152,6 +157,12 @@ const PROVIDERS: AgentPickerEntry[] = [
   withUnavailable(entry('pi', 'Pi', []), 'notSignedIn')
 ]
 
+const FIRST_RUN = everyday().map((row): AgentPickerEntry => ({
+  ...row,
+  catalog: { origin: 'unknown', listingInProgress: true },
+  catalogRead: 'pending'
+}))
+
 const noop = (): void => {}
 
 function Picker({
@@ -177,6 +188,7 @@ function Picker({
       label: name,
       icon: <Bot className="size-4" />,
       searchDetail: 'Bot',
+      bot: { runsOn: index % 2 ? 'GPT-6.1-Sol' : 'Opus 5.6' },
       leading: index < 2,
       searchOnly: index >= 2 && pick.bot !== name,
       checked: pick.bot === name,
@@ -198,8 +210,7 @@ function Picker({
             refresh: async () => []
           }
         }}
-        inline="chip"
-        variant="switcher"
+        chip
         entries={entries}
         agent={pick.agent}
         value={pick.draft}
@@ -243,45 +254,118 @@ export const noMatch = defineFixture({
   render: () => <Picker />,
   interact: () => open('zzzz')
 })
-export const inTerminal = defineFixture({
-  width: 960,
-  render: () => <Picker surface="terminal" />,
-  interact: () => open()
-})
 export const terminalOnly = defineFixture({
   width: 960,
   render: () => <Picker agent="antigravity" />,
-  interact: () => open()
+  interact: () => openOn('Gemini 3.5 Flash')
 })
 const OVER_SSH = { surfaces: ['terminal' as const], noChat: 'ssh' as const }
 export const chatRefused = defineFixture({
   width: 960,
   render: () => <Picker claude={OVER_SSH} />,
-  interact: () => open()
+  interact: () => openOn('Fable 5.2')
 })
 export const chatOnly = defineFixture({
   width: 960,
   render: () => <Picker agent="codex" />,
-  interact: () => open()
+  interact: () => openOn('GPT-6.1-Terra')
 })
 export const noEffort = defineFixture({
   width: 960,
   render: () => <Picker agent="opencode" />,
   interact: () => open()
 })
-async function hover(label: string): Promise<void> {
+async function clickRow(label: string): Promise<void> {
+  const row = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((item) =>
+    item.textContent?.startsWith(label)
+  )
+  row?.click()
+  await settle()
+}
+async function openOn(label: string): Promise<void> {
+  await open()
   const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
     item.textContent?.startsWith(label)
   )
-  row?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+  if (!row) {
+    throw new Error(`Missing model picker row: ${label}`)
+  }
+  row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
   await settle()
+}
+async function hoverRow(label: string, within?: string): Promise<void> {
+  // Entering an icon mounts its tooltip around it, so the move that opens it finds it again.
+  for (const [type, wait] of [
+    ['pointerover', 50],
+    ['pointermove', 900]
+  ] as const) {
+    const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
+      item.textContent?.startsWith(label)
+    )
+    const at = within ? row?.querySelector(within) : row
+    at?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse' }))
+    await settle(wait)
+  }
 }
 export const hovered = defineFixture({
   width: 960,
   render: () => <Picker />,
   interact: async () => {
     await open()
-    await hover('GPT-6.1-Terra')
+    await hoverRow('Sonnet 5.6')
+  }
+})
+export const inTerminal = defineFixture({
+  width: 960,
+  render: () => <Picker surface="terminal" />,
+  interact: () => openOn('Fable 5.2')
+})
+export const inChat = defineFixture({
+  width: 960,
+  render: () => <Picker surface="terminal" />,
+  interact: async () => {
+    await openOn('Fable 5.2')
+    const chat = document.querySelector<HTMLButtonElement>(
+      '[data-agent-model-setup] [data-surface="chat"]'
+    )
+    if (!chat || chat.disabled) {
+      throw new Error('Chat is unavailable in the model picker fixture')
+    }
+    chat.click()
+    await settle()
+  }
+})
+export const agentName = defineFixture({
+  width: 960,
+  render: () => <Picker listed={PROVIDERS} />,
+  interact: async () => {
+    await open('pixtral')
+    await hoverRow('Pixtral', '[role=img]')
+  }
+})
+export const moreModels = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    document.querySelector<HTMLElement>('[data-jump="more:claude"]')?.click()
+    await settle()
+  }
+})
+export const picked = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    await clickRow('Sonnet 5.6')
+  }
+})
+export const firstRun = defineFixture({
+  width: 960,
+  render: () => <Picker listed={FIRST_RUN} />,
+  interact: async () => {
+    await open()
+    await settle(500)
   }
 })
 
@@ -306,24 +390,4 @@ export const ultracode = defineFixture({
     document.querySelector<HTMLElement>('[data-agent-model-setup] [role=switch]')?.click()
     await settle()
   }
-})
-export const searchSignedOut = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('pi')
-})
-export const searchNotInstalled = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('copilot')
-})
-export const searchSameName = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('kimi')
-})
-export const terminalOwnModel = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} agent="opencode2" surface="terminal" />,
-  interact: () => open()
 })

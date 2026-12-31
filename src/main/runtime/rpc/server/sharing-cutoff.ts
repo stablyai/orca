@@ -5,9 +5,10 @@ import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-reque
 import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { ClientSockets } from './client-sockets'
 
-/** Closes a teammate's sockets as soon as what let them in ends: their share, sharing, or lanes. */
+/** Closes a teammate's sockets as soon as what let them in ends: their share, its role, sharing, or lanes. */
 export class SharingCutoff {
   private stopFollowingSharing: (() => void) | null = null
+  private stopFollowingRoles: (() => void) | null = null
   private stopFollowingLanes: (() => void) | null = null
 
   constructor(
@@ -28,7 +29,16 @@ export class SharingCutoff {
     runtime.parts.bots.onBotsWritten(() => {
       const bots = runtime.parts.bots.records.list()
       sockets.close((socket) => peerViewEnded(socket.device, bots))
+      runtime.parts.bots.records.shareRoles.endSignIns()
     })
+    // A role that gives more or less: their devices, phones too, connect again and read it afresh.
+    this.stopFollowingRoles = runtime.parts.bots.records.shareRoles.onAccessChanged((people) =>
+      sockets.close(({ device: { botShare } }) =>
+        people.some(
+          (person) => person.botId === botShare?.botId && person.accountId === botShare.accountId
+        )
+      )
+    )
     // Sharing off: every teammate's socket closes at once; their devices stay stored for when it's back.
     this.stopFollowingSharing = onTeamSharingSwitched((on) => {
       if (on) {
@@ -46,6 +56,7 @@ export class SharingCutoff {
 
   stopFollowing(): void {
     this.stopFollowingSharing?.()
+    this.stopFollowingRoles?.()
     this.stopFollowingLanes?.()
   }
 }

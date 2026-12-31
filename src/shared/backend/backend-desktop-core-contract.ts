@@ -1,15 +1,15 @@
 import { CONNECTOR_SOURCES } from '../connectors/external-conversation-link'
-import { APPEARANCE_MENU_KEYS } from '../settings/appearance-menu'
 import { z } from 'zod'
 import { BackendPluginShortcutsSchema } from './backend-service-contract'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
+import { APPEARANCE_MENU_KEYS } from '../settings/appearance-menu'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
 import { PATH_EXISTENCE_BATCH_MAX } from '../file-access/path-existence-batch'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import type { SshTarget } from '../remote-runtime/ssh/ssh-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
+const MAX_BACKEND_DESKTOP_CORE_ATTACHMENT_BYTES = Math.max(
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_TEXT_READ_MAX_BYTES
 )
@@ -97,20 +97,28 @@ export const BotLinkResultSchema = lazyZodSchema(() =>
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
     z.object({
-      call: z.literal('toggleAppearance'),
-      args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
-    }),
-    z.object({
-      call: z.literal('setPluginShortcuts'),
-      args: BackendPluginShortcutsSchema
-    }),
-    z.object({
       call: z.literal('prestageBunAotRuntime'),
       args: z.object({ version: z.string().min(1) })
     }),
     z.object({
       call: z.literal('trustFloatingDirectory'),
       args: z.object({ path: z.string().min(1) })
+    }),
+    z.object({
+      call: z.literal('toggleAppearance'),
+      args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
+    }),
+    z.object({
+      call: z.literal('verifyLocalEditorSave'),
+      args: z.object({
+        path: z.string().min(1),
+        userFile: z.boolean(),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/)
+      })
+    }),
+    z.object({
+      call: z.literal('setPluginShortcuts'),
+      args: BackendPluginShortcutsSchema
     }),
     z.object({
       call: z.literal('authorizeLocalPath'),
@@ -127,18 +135,18 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       call: z.literal('saveNativeUiState'),
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
-    z.object({ call: z.literal('flushDiagnostics') }),
     z.object({
       call: z.literal('prepareRestart'),
       reason: z.literal('windows-administrator').optional()
     }),
     z.object({ call: z.literal('getUpdateBlockers') }),
+    z.object({ call: z.literal('settleCloudSessions') }),
+    z.object({ call: z.literal('flushDiagnostics'), cutoffMs: z.number().int().nonnegative() }),
     z.object({
       call: z.literal('restoreTerminals'),
       args: z.object({ step: z.enum(terminalRestoreSteps) })
     }),
     z.object({ call: z.literal('recordSystemSessionEnd') }),
-    z.object({ call: z.literal('settleCloudSessions') }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })
@@ -155,6 +163,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       })
     }),
     z.object({ call: z.literal('listLocalSshTargetIds') }),
+    z.object({ call: z.literal('watchSavedBrowserTabs'), watching: z.boolean() }),
     z.object({
       call: z.literal('openBotDeepLink'),
       args: z.object({
@@ -165,7 +174,6 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
         botItem: z.number().int().positive().optional()
       })
     }),
-    z.object({ call: z.literal('watchSavedBrowserTabs'), watching: z.boolean() }),
     z.object({ call: z.literal('getBrowserStartupState') }),
     z.object({ call: z.literal('canStopAllSessions') }),
     z.object({ call: z.literal('confirmNoDaemonSessionsRemain') })
@@ -177,6 +185,7 @@ export const UpdateBlockersSchema = lazyZodSchema(() =>
   z.object({
     runningWork: z.boolean(),
     workingAgents: z.boolean(),
+    chatMove: z.boolean(),
     wslMove: z.enum(['move', 'undo']).nullable()
   })
 )

@@ -13,7 +13,6 @@ import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { wslMoveMainPorts } from './wsl-move-main-ports'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 
 const mocks = vi.hoisted(() => ({ userDataPath: '', isConnected: false, call: vi.fn() }))
@@ -65,8 +64,7 @@ it.each([true, false])(
             }
           }
         }
-      } as unknown as OrcaRuntimeService,
-      wslMoveMainPorts()
+      } as unknown as OrcaRuntimeService
     )
     const worktrees = [{ id: 'app::/mnt/z/trees/wt', path: '/mnt/z/trees/wt', prunable: true }]
     noteWslHostWorktreeListing(
@@ -123,8 +121,7 @@ it('asks the host to keep a name someone chose there since it listed the workspa
           }
         }
       }
-    } as unknown as OrcaRuntimeService,
-    wslMoveMainPorts()
+    } as unknown as OrcaRuntimeService
   )
   const id = 'app::/mnt/z/trees/wt'
   noteWslHostWorktreeListing(
@@ -184,8 +181,7 @@ it.each([
           }
         }
       }
-    } as unknown as OrcaRuntimeService,
-    wslMoveMainPorts()
+    } as unknown as OrcaRuntimeService
   )
   noteWslHostWorktreeListing(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kind is read.

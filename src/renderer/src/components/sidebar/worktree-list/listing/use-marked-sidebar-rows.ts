@@ -29,7 +29,6 @@ export function useMarkedSidebarRows(
   }
 ): {
   readonly markedSectionRows: HostSectionRow[]
-  readonly canCollapseProjects: boolean
   readonly projectCollapseKeys: string[]
 } {
   const {
@@ -89,9 +88,5 @@ export function useMarkedSidebarRows(
         : getRenderedProjectCollapseKeys(markedSectionRows),
     [groupBy, markedSectionRows, projectWindowScope]
   )
-  return {
-    markedSectionRows,
-    projectCollapseKeys,
-    canCollapseProjects: !projectWindowScope && groupBy === 'repo'
-  }
+  return { markedSectionRows, projectCollapseKeys }
 }

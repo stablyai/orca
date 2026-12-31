@@ -222,10 +222,13 @@ export const BROWSER_SCREENCAST_METHODS = [
         return {
           unsubscribed:
             connectionId !== undefined &&
-            runtime.cleanupSubscriptionIfOwnedByConnection(params.subscriptionId, connectionId)
+            runtime.parts.events.subscriptions.cleanupIfOwnedByConnection(
+              params.subscriptionId,
+              connectionId
+            )
         }
       }
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   }),

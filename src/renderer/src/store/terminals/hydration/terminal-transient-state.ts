@@ -1,5 +1,5 @@
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
 
 export function clearTransientTerminalState(tab: TerminalTab, index: number): TerminalTab {
   return {

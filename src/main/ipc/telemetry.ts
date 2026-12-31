@@ -1,6 +1,8 @@
 // Treat renderer payloads as untrusted; track validates event schemas, while consent handlers narrow inputs, cap writes and derive provenance.
 
 import type { IpcMainInvokeEvent } from 'electron'
+import { loginSaves } from '../telemetry/claude-login-save'
+import { unifiedSidebarMode } from '../telemetry/unified-sidebar-mode'
 import { consumeConsentMutationToken } from '../telemetry/burst-cap'
 import type { BrowserExtensionsBannerAssignmentReply } from '#shared/browser/extensions/browser-extensions-banner'
 import { hasTrackedAgentDashboardActiveToday } from '../telemetry/agent-dashboard-active-days'
@@ -23,9 +25,10 @@ let storeRef: Store | null = null
 let bannerInitializedStore: Store | null = null
 
 const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
-  'app_cpu_usage',
-  'gpu_process_crashed',
+  'sidebar_choice_snapshot',
   'agent_dashboard_enabled',
+  'unified_sidebar_changed',
+  'new_agent_loader_changed',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',
   'browser_extension_installed',
@@ -37,6 +40,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'codex_history_copies_cleanup',
   'codex_legacy_history_import',
   'legacy_journal_retirement',
+  'chat_move_result',
   'chat_history_cleanup_run',
   'deleted_chats_discard',
   'bot_agent_switch',
@@ -57,7 +61,9 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'meaningful_activity_day',
   'native_chat_prompt_submitted',
   'native_chat_switch_outcome',
+  'opencode_account_removed_continued',
   'claude_added_model_refused',
+  'managed_agent_update',
   'plugin_installed',
   'ssh_remote_runtime_resolved',
   'ssh_host_server_decided',
@@ -67,24 +73,32 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'remote_outcomes_daily',
   'orchestration_outcomes_daily',
   'automation_runs_daily',
+  'usage_daily',
   'agent_share_failed',
   'ssh_host_server_legacy_relay_bridge',
   'wsl_move',
   'wsl_move_orchestrator',
   'wsl_move_host_health',
   'wsl_hook_install',
+  'wsl_account_delivery',
   'wsl_usage_snapshot',
   'automatic_account_switch_attempt',
   'automatic_account_switch_continued',
+  'automation_limit_run_ended',
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
+  'automatic_account_switch_provider_changed',
   'native_chat_early_continue',
+  'claude_login_save_on_close',
   'account_sign_in_result',
+  'antigravity_unreadable_usage_result',
   'codex_restart_result',
+  'codex_account_restore',
   'windows_claude_hook_helper_checked',
   'agent_hook_ran_long',
   'agent_started',
   'terminal_agent_wake_outcome',
+  'terminal_account_refused',
   'agent_hook_setup_ended',
   'agent_hook_first_heard',
   'agent_hook_setting_changed',
@@ -128,8 +142,10 @@ export function registerTelemetryHandlers(
     hasInstalledBrowserExtensions,
     loadHasInstalledBrowserExtensions
   } = options
+  loginSaves.track = (result) => track('claude_login_save_on_close', result)
   storeRef = store
   bannerInitializedStore = null
+  const viewedThreads = new WeakSet<Electron.WebContents>()
 
   registrar.handle('telemetry:countOpen', (event, payload: unknown): void => {
     if (isTrustedRenderer && !isTrustedRenderer(event.sender)) {
@@ -171,12 +187,24 @@ export function registerTelemetryHandlers(
     if (MAIN_OWNED_TELEMETRY_EVENTS.has(eventName)) {
       return false
     }
+    const threadsViewed = eventName === 'unified_sidebar_threads_viewed'
     if (
-      eventName === 'agent_dashboard_active' &&
+      (eventName === 'agent_dashboard_active' || threadsViewed) &&
       isSenderWindowVisible &&
       !isSenderWindowVisible(event.sender)
     ) {
       return false
+    }
+    if (threadsViewed) {
+      if (
+        (isTrustedRenderer && !isTrustedRenderer(event.sender)) ||
+        unifiedSidebarMode(store.getSettings()) !== 'threads'
+      ) {
+        return false
+      }
+      if (viewedThreads.has(event.sender)) {
+        return true
+      }
     }
     // Inject cohort only where declared; strict event schemas reject extra fields.
     const baseProps = (props ?? {}) as Record<string, unknown>
@@ -186,9 +214,13 @@ export function registerTelemetryHandlers(
     const finalProps = isOnboardingEvent(eventName)
       ? { ...withRepoCohort, ...getOnboardingCohortAtEmit() }
       : withRepoCohort
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: track validates this IPC payload against its event schema before capture.
+    const recorded = track(eventName, finalProps as EventProps<EventName>)
+    if (threadsViewed && recorded) {
+      viewedThreads.add(event.sender)
+    }
     return (
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: track validates this IPC payload against its event schema before capture.
-      track(eventName, finalProps as EventProps<EventName>) ||
+      recorded ||
       (eventName === 'agent_dashboard_active' && hasTrackedAgentDashboardActiveToday(finalProps))
     )
   })

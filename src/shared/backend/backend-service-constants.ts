@@ -1,17 +1,24 @@
-import type { BackendWindowRestore } from './backend-window-host-contract'
+import type { TerminalViewAttributes } from '../terminal/protocol/queries/terminal-view-attributes'
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
+import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
+export const BACKEND_MAIN_WINDOW_LOADED = 'runtime-window-loaded'
 import {
   DEFAULT_CHANNEL_BUCKET,
   defaultBackendRpcChannel,
   type BackendChannelLimits
 } from './backend-port-rpc-limits'
 
+export const BACKEND_BROWSER_ROWS = 'runtime-browser-rows'
+export const BACKEND_PROFILE_OWNER = 'runtime-profile-owner'
 export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
 export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
 export const BACKEND_STALL_REPORT = 'backend:stallReport'
+export const BACKEND_AWAY_CHANGED = 'backend:awayChanged'
+export const BACKEND_AWAY_READ = 'backend:awayRead'
+export const BACKEND_AWAY_RETRY = 'backend:awayRetry'
 export const BACKEND_UTILITY_PROCESS_NAME = 'Orca backend'
 export const BACKEND_PUBLIC_USAGE_METHOD = 'usage.public'
 
@@ -99,18 +106,18 @@ export type BackendBootstrap = {
   isPackaged: boolean
   desktopPid?: number
   systemPrefersDark?: boolean
+  terminalViewAttributes?: TerminalViewAttributes
   windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
-  windowRestore?: BackendWindowRestore
   pluginShortcuts?: { overrides: Record<string, string[] | undefined>; floating?: boolean }
   orcaRootTrace?: OrcaRootTrace
+  windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
-  browserHostClientId?: string
+  restartElevatedTerminals?: boolean
+  sshHolds?: unknown
   backendRestarted?: boolean
   /** When the first runtime reached ready this launch, in milliseconds since the epoch. */
   coreReadyAt?: number
-  restartElevatedTerminals?: boolean
-  sshHolds?: unknown
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
@@ -145,19 +152,30 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
     'runtime-browser-stream': 16,
+    // A viewer can hold a document watch and a pick at once.
+    'runtime-browser-grab': 32,
     'runtime-browser-viewer': 128,
+    [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
     'runtime-call': 256,
     'runtime-subscribe': 256,
     'runtime-stream': 256,
     'runtime-cleanup': 64,
+    [BACKEND_MAIN_WINDOW_LOADED]: 1,
     'runtime-terminal': 256,
     'runtime-ipc': 256,
     'runtime-control': 256,
+    // One grant and one revocation must fit even while ordinary control traffic is saturated.
+    [BACKEND_PROFILE_OWNER]: 2,
     secrets: 64
   },
   maxWaiting: 4_096,
-  neverWait: ['runtime-subscribe', 'runtime-browser-stream', 'runtime-browser-viewer']
+  neverWait: [
+    'runtime-subscribe',
+    'runtime-browser-stream',
+    'runtime-browser-grab',
+    'runtime-browser-viewer'
+  ]
 }
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {

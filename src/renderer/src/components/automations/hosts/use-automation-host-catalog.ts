@@ -49,6 +49,7 @@ import {
 import { useAutomationDesktopSshRegistrations } from './use-automation-desktop-ssh-registrations'
 import { useAutomationHostCatalogSourceState } from './use-automation-host-catalog-source-state'
 import { appStoreActions } from '@/store/actions'
+import { connectRuntimeEnvironmentSshTarget } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 
 /** Keep query and display catalogs separate: apply mirrored membership to the controller, then fold query health into display without cancelling work on every cache commit. */
 
@@ -71,7 +72,7 @@ export type AutomationHostCatalogView = {
   notifyAuthorityChange: (event: AutomationAuthorityChangeEvent) => void
 }
 
-export type AutomationHostCatalogOptions = {
+type AutomationHostCatalogOptions = {
   /** Stable keys a stored automation or persisted filter still points at. */
   referencedStableKeys?: Iterable<string>
   /** Authorities whose most recent unscoped list attempt failed. */
@@ -242,6 +243,9 @@ export function useAutomationHostCatalog(
       },
       connectRuntimeEnvironment: (environmentId) => {
         void window.api.runtimeEnvironments.connect({ selector: environmentId })
+      },
+      connectRuntimeSshTarget: (environmentId, targetId) => {
+        void connectRuntimeEnvironmentSshTarget(environmentId, targetId).catch(() => {})
       },
       openSettings: (target) => {
         openSettingsTarget(target)

@@ -1,5 +1,5 @@
-import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
@@ -19,7 +19,7 @@ import type {
   RendererReply,
   RendererRequest
 } from '../runtime/construction/runtime-desktop-surface'
-import { createStarNagWindows } from './backend-star-nag-windows'
+import type { StarNagWindows } from '../star-nag/service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import { requestRendererReply } from '../window/renderer-relays/renderer-reply-request'
@@ -45,7 +45,7 @@ type WindowEntry = {
   readonly notifications: ReturnType<typeof createRuntimeRendererNotificationSender>
 }
 
-export function createWindowDirectory(
+function createWindowDirectory(
   runtime: OrcaRuntimeService,
   coreIpcHost: BackendCoreIpcHost,
   dispatchSend: (
@@ -64,28 +64,13 @@ export function createWindowDirectory(
 
   const live = (e: WindowEntry | undefined): WindowEntry | null => (e && !e.destroyed ? e : null)
   const liveEntries = () => [...byKey.values()].filter((e) => !e.destroyed && !e.row.crashed)
-  const loaded = Promise.withResolvers<void>()
-  const markNavigation = (id: number, loading: boolean, cancelled = false): void => {
-    const entry = byId.get(id)
-    if (!entry) {
-      return
-    }
-    const { rendererId } = entry.row
-    entry.row = { ...entry.row, loading }
-    if (loading) {
-      const details = { isMainFrame: true, isSameDocument: false }
-      coreIpcHost.windowSenders.emit(rendererId, 'did-start-navigation', details, '', false, true)
-      entry.notifications.onMainFrameReloadStarted()
-      return
-    }
-    if (!cancelled) {
-      entry.row.firstLoad = false
-      coreIpcHost.windowSenders.emit(entry.row.rendererId, 'did-finish-load')
-      if (entry.row.kind === 'main') {
-        loaded.resolve()
-      }
-    }
-    entry.notifications[cancelled ? 'onMainFrameReloadCancelled' : 'onMainFrameLoadFinished']()
+  const markReload = (id: number): void => {
+    byId.get(id)?.notifications.onMainFrameReloadStarted()
+  }
+  const markLoaded = (id: number, cancelled: boolean): void => {
+    byId
+      .get(id)
+      ?.notifications[cancelled ? 'onMainFrameReloadCancelled' : 'onMainFrameLoadFinished']()
   }
   const markCrashed = (e: WindowEntry): void => {
     e.row = e.row.crashed ? e.row : { ...e.row, crashed: true }
@@ -104,11 +89,8 @@ export function createWindowDirectory(
     }
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
-    if (row.kind === 'main' && !row.crashed && !row.loading && !row.firstLoad) {
-      loaded.resolve()
-    }
     const existing = byKey.get(row.windowKey)
-    if (row.focused && (!existing?.row.focused || existing.row.focusRank !== row.focusRank)) {
+    if (row.focused && !existing?.row.focused) {
       onSpeechWindowFocus()
     }
     if (
@@ -137,10 +119,10 @@ export function createWindowDirectory(
       }
       if (!previous.crashed && row.crashed) {
         markCrashed(existing)
-      } else if (row.loading && !previous.loading && !row.crashed) {
-        markNavigation(row.windowId, true)
-      } else if (!row.crashed && !row.loading && (previous.loading || previous.crashed)) {
-        markNavigation(row.windowId, false)
+      } else if (row.loading && !row.crashed) {
+        markReload(row.windowId)
+      } else if (!row.crashed) {
+        markLoaded(row.windowId, false)
       }
       return
     }
@@ -153,15 +135,11 @@ export function createWindowDirectory(
     }
     const emitter = new EventEmitter().setMaxListeners(0)
     const state = { row, destroyed: false }
-    const lifecycle = {
-      isCrashed: () => state.row.crashed,
-      isLoadingMainFrame: () => state.row.loading || !!state.row.firstLoad
-    }
     const win: RuntimeNotifierWindow = {
       get webContents() {
         return state.destroyed || state.row.crashed
           ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId)
-          : coreIpcHost.windowSenders.get(state.row.rendererId, lifecycle)
+          : coreIpcHost.windowSenders.get(state.row.rendererId)
       },
       isDestroyed: () => state.destroyed,
       isFocused: () => !state.destroyed && state.row.focused,
@@ -192,12 +170,11 @@ export function createWindowDirectory(
     if (row.crashed) {
       markCrashed(created)
     } else if (row.loading) {
-      markNavigation(row.windowId, true)
+      markReload(row.windowId)
     }
   }
 
   return {
-    loaded: loaded.promise,
     byKey,
     byId,
     entryOf,
@@ -226,9 +203,9 @@ export function createWindowDirectory(
     },
     onLifecycle(ev: BackendWindowGraphLifecycleEvent): void {
       if (ev.op === 'reloadStarted') {
-        markNavigation(ev.windowId, true)
+        markReload(ev.windowId)
       } else if (ev.op === 'reloadCancelled' || ev.op === 'loadFinished') {
-        markNavigation(ev.windowId, false, ev.op === 'reloadCancelled')
+        markLoaded(ev.windowId, ev.op === 'reloadCancelled')
         if (ev.op === 'loadFinished' && ev.isMain && !disposed) {
           runtime.parts.resume.resendSleepingMailWorktrees()
         }
@@ -332,10 +309,10 @@ export function installBackendWindowRelays(deps: {
       }
       deps.syncLimitsWindows?.(dir.byKey.get(MAIN_WINDOW_KEY)?.window ?? null, dir.byKey.size > 0)
       syncSleepingMail()
-      resumeSyntheticTitleSpinnerTimer()
       if (!awaitingRestore) {
         reminder.sync()
       }
+      resumeSyntheticTitleSpinnerTimer()
     }
   }
 
@@ -439,7 +416,6 @@ export function installBackendWindowRelays(deps: {
   registrar.on('window:visibility', onVisibility)
 
   return {
-    moveWindows: { loaded: dir.loaded, all: dir.liveEntries, byKey: windowsPort.windowByKey },
     starNagWindows: reminder.windows,
     afterFirstWindow: reminder.afterFirstWindow,
     ensureRow: dir.ensureRow,
@@ -464,6 +440,61 @@ export function installBackendWindowRelays(deps: {
         dir.dispose()
         deps.syncLimitsWindows?.(null, false)
       }
+    }
+  }
+}
+
+function createStarNagWindows(
+  dir: ReturnType<typeof createWindowDirectory>,
+  windowsPort: RuntimeNotifierWindowsPort
+) {
+  let startReminder: (() => void) | undefined
+  let refreshRecorder: (() => void) | undefined
+  const primary = () => {
+    const entry = dir.byKey.get(MAIN_WINDOW_KEY)
+    return entry && !entry.row.crashed ? entry : undefined
+  }
+  const recorder = () =>
+    primary() ? undefined : dir.liveEntries().find((e) => e.row.kind !== 'main')
+  const starNagWindows: StarNagWindows = {
+    primaryId: () => primary()?.row.rendererId,
+    show: (mode) => {
+      const target = primary()
+      return !!target && dir.sendToWindow(target.window, 'star-nag:show', { mode })
+    },
+    hide: () => windowsPort.sendToAllFull('star-nag:hide'),
+    recorderId: () => recorder()?.row.rendererId,
+    watchRecorder: (stop) => {
+      let current = recorder()
+      refreshRecorder = () => {
+        const next = recorder()
+        if (current !== next) {
+          current?.notifications.send('star-nag:recorderChanged', false)
+          current = next
+          next?.notifications.send('star-nag:recorderChanged', true)
+        }
+        if (!next && ![...dir.byKey.values()].some((entry) => entry.row.kind !== 'main')) {
+          stop()
+        }
+      }
+      return () => {
+        refreshRecorder = undefined
+        current?.notifications.send('star-nag:recorderChanged', false)
+      }
+    }
+  }
+
+  return {
+    windows: starNagWindows,
+    afterFirstWindow(start: () => void) {
+      startReminder = start
+    },
+    sync() {
+      if (dir.byKey.size > 0 && startReminder) {
+        startReminder()
+        startReminder = undefined
+      }
+      refreshRecorder?.()
     }
   }
 }

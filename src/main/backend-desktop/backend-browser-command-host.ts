@@ -1,6 +1,7 @@
-import { resolveRemoteCliBrowserScopeSelector } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { webContents } from 'electron'
 import { BACKEND_BROWSER_HOST } from '#shared/backend/backend-runtime-contract'
 import { mainWindow, fullAppWindows } from '../window/app-window-registry'
+import { grabModeOwners } from '../browser/element-grab/browser-grab-mode-admission'
 import { browserHostUnavailable } from '../backend/backend-browser-commands'
 import type { BrowserHostQuestion } from '../backend/backend-browser-host'
 import { RuntimeBrowserPageRegistry } from '../runtime/browser/client-pages/runtime-browser-page-registry'
@@ -32,15 +33,13 @@ function ask<K extends BrowserHostQuestion['name']>(
 }
 
 function resolve(name: 'resolveBrowserWorkspace' | 'resolveWorkspaceSelector', selector: string) {
-  const scoped = resolveRemoteCliBrowserScopeSelector(selector)
-  if (scoped) {
-    return scoped
-  }
   const { workspace } = current().snapshot
   if (workspace?.selector !== selector) {
     browserHostUnavailable()
   }
-  return workspace.lookup === name ? Promise.resolve(workspace.value) : ask(name, selector)
+  return workspace.lookup === name && workspace.value
+    ? Promise.resolve(workspace.value)
+    : ask(name, selector)
 }
 
 function availableWindowId() {
@@ -58,6 +57,21 @@ export function ensureDesktopBrowserBridge() {
       throw error
     }
   ))
+}
+
+/** Pages outlive the backend. Every picker it armed goes with it; this app's own windows keep theirs. */
+export async function endBackendBrowserGrabs(): Promise<void> {
+  const [{ cancelBrowserGrabMode }, agent] = await Promise.all([
+    import('../browser/element-grab/browser-grab-mode-sequencer'),
+    ensureDesktopBrowserBridge()
+  ])
+  for (const [pageId, { identity, requestId }] of grabModeOwners) {
+    if (identity === 'runtime') {
+      const guestId = agent.getRegisteredPageWebContentsId(pageId)
+      const guest = guestId === undefined ? null : (webContents.fromId(guestId) ?? null)
+      cancelBrowserGrabMode(pageId, () => guest, requestId, identity)
+    }
+  }
 }
 
 export function loadDesktopBrowserCommands(): Promise<RuntimeBrowserCommands> {

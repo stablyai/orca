@@ -26,7 +26,9 @@ import { settleGoogleSetupRuns } from '../google/google-setup-runs'
 import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
+import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '#shared/plugins/workers/plugin-host-protocol'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
+import { checkpointDailyUsage } from '../telemetry/daily-usage-rollup'
 
 // Allow pack-refs time to terminate and unlink its lock.
 const REF_MAINTENANCE_QUIT_DEADLINE_MS = 2_000
@@ -46,6 +48,13 @@ export type DesktopCoreShutdownNative = {
   installOnQuitRecorded: Promise<void>
 }
 
+/** A Windows update ends all teardown after 4 s, and a worker left running would lock the app's files. */
+function pluginCloseLimitMs(trigger: 'update' | 'quit'): number | undefined {
+  return trigger === 'update' && process.platform === 'win32'
+    ? PLUGIN_WORKER_SHUTDOWN_GRACE_MS
+    : undefined
+}
+
 function stopPluginsAndSessions(
   core: DesktopCore,
   trigger: AgentSessionResumeTrigger
@@ -57,6 +66,8 @@ function stopPluginsAndSessions(
   // Final stats flush closes working sessions synchronously; quit supplies no terminating hook to preserve their duration.
   core.starNag?.stop()
   core.automations?.stop()
+  core.stopDailyUsageTelemetry?.()
+  core.stopDailyUsageTelemetry = null
   core.stopTeamPolicyRefresh?.()
   core.stopTeamPolicyRefresh = null
   core.stopTeamPluginPolicy?.()
@@ -87,7 +98,8 @@ function stopPluginsAndSessions(
     core.pluginUpdateReviewNotices = null
     const existingPluginService = core.pluginService
     core.pluginService = null
-    pluginHostShutdown = existingPluginService?.dispose() ?? Promise.resolve()
+    pluginHostShutdown =
+      existingPluginService?.dispose(pluginCloseLimitMs(trigger)) ?? Promise.resolve()
   }
   const codexBackfillRecoveryShutdown = Promise.all([
     import('../codex/history/rollouts/codex-session-ledger-cache').then(
@@ -186,6 +198,7 @@ export function beginDesktopCoreShutdown(
       if (!finalStore) {
         return
       }
+      checkpointDailyUsage(finalStore, { force: true })
       try {
         await finalStore.flushFinalOrThrowAsync()
         await finalStore.freezeWritesAsync()
@@ -241,7 +254,7 @@ export function beginDesktopCoreShutdown(
   const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
   const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
   const notificationDismissalClose = sessionsStopped.then(() =>
-    runtime?.closeNotificationDismissals()
+    runtime?.parts.events.mobileNotifications.closeDismissals()
   )
   // Normal quits preserve the detached daemon for warm reattach.
   // Chat agents handed to the daemon need their detach to arrive before the client goes.

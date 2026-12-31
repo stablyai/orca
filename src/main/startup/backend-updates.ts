@@ -1,4 +1,3 @@
-import { setBunAotRuntimePrestageHandler } from '../bun-runtime/bun-aot-runtime-lifecycle'
 import type { BrowserWindow } from 'electron'
 import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { backendRoleMessages } from '../backend-desktop/backend-supervisor-state'
@@ -22,13 +21,18 @@ export function scheduleBackendUpdates(
 ): void {
   const { backend, nativeSettings, nativeUiWrites, backendCheckpoints, snapshotReady } = options
   const core = createBackendDesktopCoreCalls(backend)
-  setBunAotRuntimePrestageHandler((version) => core.prestageBunAotRuntime(version).catch(() => {}))
   scheduleMainWindowAutoUpdaterSetup(window, nativeSettings, {
     whenReady: Promise.all([snapshotReady, whenBackendTeamCapabilitiesReady()]).then(() => {}),
     hasWorkingAgents: () =>
       core.getUpdateBlockers().then(
         (facts) => facts.workingAgents,
         () => true
+      ),
+    // A lost backend moves nothing; the install itself then reports the lost connection.
+    isBackendMovingChat: () =>
+      core.getUpdateBlockers().then(
+        (facts) => facts.chatMove,
+        () => false
       ),
     onBeforeUpdateQuitFailure: 'abort',
     createBackendCheck: () => {

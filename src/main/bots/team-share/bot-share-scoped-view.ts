@@ -10,15 +10,21 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { botShareListedBots } from './bot-share-access'
+import type { BotShareRoles } from './bot-share-roles'
+import { actingShareScopeOf } from './teammate-view-caller'
+import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import { readBotShareActivity } from './bot-share-activity'
+import { teammateAutomationList } from './teammate-automations'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
 import type { ConnectorTelegramState } from '#shared/connector-bot-telegram-contract'
+import type { ConnectorPluginState } from '#shared/connector-bot-plugin-contract'
 import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
@@ -34,6 +40,7 @@ import {
   botShareGoogleStatus,
   botShareLarkState,
   botShareLinearState,
+  botSharePluginState,
   botShareTeamsState,
   botShareTelegramState,
   botShareToolProblems,
@@ -43,7 +50,7 @@ import {
 
 type EveryScopedMethod<T extends Record<BotShareScopedMethod, unknown>> = T
 
-export type BotShareScopedView = EveryScopedMethod<{
+type BotShareScopedView = EveryScopedMethod<{
   'bots.list': (bots: readonly Bot[]) => Bot[]
   'bots.roster': () => BotRosterEntry[]
   /** The shared agent's chats and work, as its reader's (their own, or the owner's on a view of his). */
@@ -71,11 +78,14 @@ export type BotShareScopedView = EveryScopedMethod<{
   /** This computer's Telegram and Feishu/Lark links, kept to the shared agent's. */
   'bots.telegram.state': (state: ConnectorTelegramState) => ConnectorTelegramState
   'bots.lark.state': (state: ConnectorLarkState) => ConnectorLarkState
+  'bots.plugin.state': (state: ConnectorPluginState) => ConnectorPluginState
   /** Whether the owner's cloud takes a teammate's Teams setup. */
   'bots.teams.offered': (features: ReadonlySet<string>) => TeamsOffered
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
-  /** By bot: the teammate's own Activity, built from their chats alone. */
+  /** The automations they made on the shared agent. */
+  'automation.list': (listed: AutomationListResult) => AutomationListResult
+  /** By bot: the teammate's own Activity, built from their chats and automations alone. */
   'bots.activity': () => Promise<BotActivityRead>
   /** By bot: the shared bot's Slack and Composio, read as their allowlisted views. */
   'bots.slack.state': (state: ConnectorBotSlackStateResponse) => ConnectorBotSlackStateResponse
@@ -96,6 +106,20 @@ export function hostOwnerName(): string | null {
   return account?.state === 'signed-in' ? botAccountDisplayName(account) : null
 }
 
+/** The viewer's own role, theirs on a view of someone else's workspace too, and whom a Member asks. */
+function botShareViewerRole(
+  shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames'>,
+  scope: BotShareCallerScope,
+  ownerName: string | null
+): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> {
+  const viewer = actingShareScopeOf(scope)
+  const role = viewer ? shareRoles.roleOf(viewer) : undefined
+  return {
+    ...(role ? { role } : {}),
+    ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {})
+  }
+}
+
 /** The teammate's view, or null for any other caller (who sees the handler's full answer). */
 export function botShareScopedView(
   context: Pick<RpcContext, 'callerScope' | 'runtime'>
@@ -108,7 +132,15 @@ export function botShareScopedView(
   const sharedBot = (): Bot | undefined =>
     runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
   return {
-    'bots.list': (bots) => botShareListedBots(bots, scope, hostOwnerName()),
+    'bots.list': (bots) => {
+      const ownerName = hostOwnerName()
+      return botShareListedBots(
+        bots,
+        scope,
+        ownerName,
+        botShareViewerRole(runtime.parts.bots.records.shareRoles, scope, ownerName)
+      )
+    },
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.
     'bots.roster': () =>
       botShareListedBots(runtime.parts.bots.records.list(), scope).map((bot) => ({
@@ -132,10 +164,12 @@ export function botShareScopedView(
     'bots.github.state': (state) => botShareGitHubState(state, sharedBot()),
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
-    'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
+    'bots.lark.state': (state) => botShareLarkState(state, scope.botId, scope.member !== true),
+    'bots.plugin.state': (state) => botSharePluginState(state, scope.botId, scope.member !== true),
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
+    'automation.list': (listed) => teammateAutomationList(scope, listed),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
     'bots.teams.state': (state) =>

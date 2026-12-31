@@ -1,10 +1,11 @@
-import { toggleAppearanceSetting } from '../persistence/applying-settings/toggle-appearance-setting'
 import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import { stopQuitService } from '../startup/quit/quit-service-stop'
+import { chatMoveInstallHeld } from '../updater/lifecycle/chat-move-install-hold'
+import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
+import { toggleAppearanceSetting } from '../persistence/applying-settings/toggle-appearance-setting'
+import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import { watchSavedBrowserTabs } from './backend-saved-browser-tabs'
 import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
-import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
-import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
   BackendDesktopCoreCallSchema,
   GetSshTargetResultSchema,
@@ -17,10 +18,11 @@ import {
   type UpdateBlockers,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
-import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
@@ -36,19 +38,35 @@ type BackendDesktopCoreResult =
   | StoreLocalChatAttachmentResult
   | PermitShellNetworkPathsResult
   | GetSshTargetResult
-  | ListLocalSshTargetIdsResult
   | ApproveUncHostResult
+  | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
-  | boolean
   | UpdateBlockers
+  | BotDeepLinkOutcome
+  | boolean
   | Record<string, unknown>
   | null
+
+async function readUpdateBlockers(runtime: OrcaRuntimeService): Promise<UpdateBlockers> {
+  const [{ hasAutomaticInstallBlockingWork }, { hasWorkingUpdateAgents }, moves] =
+    await Promise.all([
+      import('../updater/lifecycle/automatic-install-blocking-work'),
+      import('../updater/lifecycle/update-agent-activity'),
+      import('../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves')
+    ])
+  return {
+    runningWork: hasAutomaticInstallBlockingWork(),
+    chatMove: chatMoveInstallHeld(),
+    workingAgents: hasWorkingUpdateAgents(runtime.parts.host?.getAgentStatusSnapshotFn?.() ?? []),
+    wslMove: moves.isAnyWslMoveRunning() ? 'move' : moves.isWslMoveUndoRunning() ? 'undo' : null
+  }
+}
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
   const { registrar, store, runtime, services } = deps
+  let stopWatching: ReturnType<typeof watchSavedBrowserTabs>['stop'] | undefined
   const disposeGroups = registerBackendDesktopGroups(deps)
-  let stopWatching: (() => void) | undefined
   let disposed = false
 
   registrar.handle(
@@ -61,6 +79,18 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       if (req.call === 'toggleAppearance') {
         toggleAppearanceSetting(store, req.args.key)
         return true
+      }
+      if (req.call === 'verifyLocalEditorSave') {
+        const { resolveLocalFileRequestPath } =
+          await import('../filesystem/access/local-file-access-resolution')
+        const { localFileHasSavedBytes } =
+          await import('../filesystem/local-file-io/local-disk-bytes-replace')
+        const { guardWslUncPathAccess } = await import('../wsl/filesystem/wsl-unc-access-gate')
+        return guardWslUncPathAccess(req.args.path, async () => {
+          const access = req.args.userFile ? { kind: 'user-file' } : undefined
+          const path = await resolveLocalFileRequestPath(req.args.path, access, store)
+          return localFileHasSavedBytes(path, req.args.sha256)
+        })
       }
       if (req.call === 'setPluginShortcuts') {
         const plugins = services?.plugins
@@ -99,6 +129,9 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         }
         return true
       }
+      if (req.call === 'getUpdateBlockers') {
+        return readUpdateBlockers(runtime)
+      }
       if (req.call === 'openBotDeepLink') {
         const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
         return openBotDeepLink(store, req.args, runtime)
@@ -109,32 +142,13 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         await restoreTerminalsForWindow(runtime, req.args.step)
         return true
       }
-      if (req.call === 'flushDiagnostics') {
-        const { flushCoreDiagnostics } = await import('../observability/index')
-        return flushCoreDiagnostics()
-      }
-      if (req.call === 'getUpdateBlockers') {
-        const [{ hasAutomaticInstallBlockingWork }, { hasWorkingUpdateAgents }, moves] =
-          await Promise.all([
-            import('../updater/lifecycle/automatic-install-blocking-work'),
-            import('../updater/lifecycle/update-agent-activity'),
-            import('../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves')
-          ])
-        return {
-          runningWork: hasAutomaticInstallBlockingWork(),
-          workingAgents: hasWorkingUpdateAgents(
-            runtime.parts.host.getAgentStatusSnapshotFn?.() ?? []
-          ),
-          wslMove: moves.isAnyWslMoveRunning()
-            ? 'move'
-            : moves.isWslMoveUndoRunning()
-              ? 'undo'
-              : null
-        }
-      }
       if (req.call === 'recordSystemSessionEnd') {
         await recordAgentSessionRuntimeEndAsync('quit')
         return true
+      }
+      if (req.call === 'flushDiagnostics') {
+        const { flushCoreDiagnostics } = await import('../observability/index')
+        return flushCoreDiagnostics(req.cutoffMs)
       }
       if (req.call === 'settleCloudSessions') {
         const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
@@ -194,11 +208,16 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         return store.getSshTargets().map((target) => target.id)
       }
       if (req.call === 'watchSavedBrowserTabs') {
-        stopWatching?.()
-        stopWatching =
-          !req.watching || !deps.notifyHost
-            ? undefined
-            : watchSavedBrowserTabs(store, deps.notifyHost)
+        const missed = stopWatching?.()
+        stopWatching = undefined
+        if (req.watching) {
+          if (!deps.notifyHost) {
+            throw new Error('Saved browser tab delivery is unavailable.')
+          }
+          const watch = watchSavedBrowserTabs(store, deps.notifyHost, missed)
+          stopWatching = watch.stop
+          await watch.ready
+        }
         return true
       }
       if (req.call === 'getBrowserStartupState') {

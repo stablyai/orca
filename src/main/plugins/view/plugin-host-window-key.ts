@@ -1,8 +1,8 @@
-import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { posix, win32 } from 'node:path'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { PluginViewRequestBody } from '../../../shared/plugins/view/plugin-view-protocol'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { PluginViewRequestBody } from '#shared/plugins/view/plugin-view-protocol'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 export function pluginHostWindowKey(

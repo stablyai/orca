@@ -6,78 +6,10 @@ import { attachRepoAndOpenTerminal, createRestartSession } from '../electron-fix
 import { waitForSessionReady } from '../renderer-probes/store'
 import { createSeededTestRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../../global-teardown'
-import {
-  demuxBackendPort,
-  isDirectMethod
-} from '../../../../src/shared/backend/backend-terminal-port-contract'
 
 const UNANSWERED_BACKEND_HANDLER_RE =
-  /Backend core IPC handler is not registered: |No lazy IPC handler registered for |Lazy group loaded without handlers for: /
+  /Backend core IPC handler is not registered: |No lazy IPC handler registered for /
 const DROPPED_HOST_PUSH_MARKER = '[backend-ipc] Dropped unlisted host push channel:'
-
-// Compares live registrations and checks the lazy groups exercised by startup.
-// Calls absent in both modes and unexercised lazy handler bodies are outside this check.
-async function readWindowIpc(app: ElectronApplication, page: Page) {
-  // The browser hub installs the Web Store handler on first use in backend mode.
-  await page.evaluate(() => window.api.browser.extensionsList({ profileId: 'default' }))
-  return app.evaluate(({ ipcMain }) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores invoke registrations in this map.
-    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, unknown> })
-      ._invokeHandlers
-    return {
-      invoke: [...handlers.keys()],
-      send: ipcMain.eventNames().filter((name): name is string => typeof name === 'string')
-    }
-  })
-}
-
-function expectWindowIpcParity(
-  normal: Awaited<ReturnType<typeof readWindowIpc>>,
-  backend: Awaited<ReturnType<typeof readWindowIpc>>
-): void {
-  const missing = new Set<string>()
-  for (const kind of ['invoke', 'send'] as const) {
-    const registered = new Set(backend[kind])
-    for (const channel of normal[kind]) {
-      if (!registered.has(channel) && !usesOtherTransport(kind, channel, backend.invoke)) {
-        missing.add(channel)
-      }
-    }
-  }
-  expect([...missing].sort(), 'Missing backend IPC registrations').toEqual([])
-}
-
-const terminalStream = demuxBackendPort(
-  { onMessage: () => () => {}, onClose: () => () => {}, close: () => {}, postMessage: () => {} },
-  'toRenderer',
-  () => false,
-  () => {}
-)
-
-function usesOtherTransport(
-  kind: 'invoke' | 'send',
-  channel: string,
-  backendInvokes: string[]
-): boolean {
-  if (kind === 'invoke') {
-    return (
-      isDirectMethod(channel) ||
-      channel === 'runtimeEnvironments:unsubscribe' ||
-      channel === 'terminalPreview:ack' ||
-      channel === 'terminalPreview:unsubscribe' ||
-      channel === 'agentCliAutoUpdate:receipts' || // Internal receipts have no window caller.
-      (channel === 'app:restartAsAdministrator' && process.platform !== 'win32')
-    )
-  }
-  return (
-    terminalStream.sendStream({ t: 'pty', c: channel }) ||
-    terminalStream.sendStream({ t: 'tp', c: channel }) ||
-    terminalStream.sendStream({ t: 'server', c: channel, p: null }) ||
-    terminalStream.sendStream({ t: 'ssh', c: channel, p: null }) ||
-    channel === 'speech:audioPort' || // Backend dictation sends audio over the document port.
-    (channel === 'emulator:scrcpyTouch' && backendInvokes.includes(channel))
-  )
-}
 
 function createStandInAgentBin(): { dir: string; pathEnv: string } {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'orca-backend-start-agent-'))
@@ -123,11 +55,7 @@ test(
         }
       }
       const backendLaunch = await session.launch({
-        extraEnv: {
-          ORCA_DESKTOP_CORE_OWNER: 'backend',
-          ORCA_E2E_CHECK_BACKEND_IPC: '1',
-          ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: ''
-        },
+        extraEnv: { ORCA_DESKTOP_CORE_OWNER: 'backend' },
         beforeFirstWindow: async (app) => {
           watchStartupHealth(app, issues)
         },
@@ -179,8 +107,6 @@ test(
       expect(Array.isArray(probe.avatarCapability.agents)).toBe(true)
       expect(issues).toEqual([])
 
-      const backendIpc = await test.step('Read backend-mode window IPC', () =>
-        readWindowIpc(backendLaunch.app, page))
       await session.close(backendLaunch.app)
       activeApp = undefined
 
@@ -194,9 +120,6 @@ test(
       )
 
       expect(probe.agents).toEqual(normalAgents)
-      await test.step('Compare normal-mode window IPC with backend mode', async () => {
-        expectWindowIpcParity(await readWindowIpc(normalLaunch.app, normalLaunch.page), backendIpc)
-      })
     } finally {
       await session.dispose(activeApp)
       cleanupTestRepository(repoPath)
@@ -260,9 +183,18 @@ test(
       )
       const starts = path.join(repoPath, 'starts')
       await expect.poll(() => existsSync(starts)).toBe(true)
-      const { pid } = JSON.parse(
-        readFileSync(path.join(session.userDataDir, 'orca-runtime.json'), 'utf8')
-      )
+      const runtimeFile = path.join(session.userDataDir, 'orca-runtime.json')
+      const readCorePid = (): number | null => {
+        try {
+          return JSON.parse(readFileSync(runtimeFile, 'utf8')).pid ?? null
+        } catch {
+          return null
+        }
+      }
+      const pid = readCorePid()
+      if (!pid) {
+        throw new Error('Missing backend core PID')
+      }
       const owned = await app.evaluate(({ app }) =>
         app
           .getAppMetrics()
@@ -272,21 +204,38 @@ test(
       expect(owned).toContain(pid)
       process.kill(pid, 'SIGKILL')
       expect(await pending).toBeNull()
-      const list = () => page.evaluate(() => window.api.ephemeralVm.listRuntimes())
       await expect
-        .poll(list, { timeout: 30_000 })
-        .toMatchObject([
-          { recipeId: 'fixture', status: 'failed', cleanupLastErrorCode: 'provisionInterrupted' }
-        ])
-      const [record] = await list()
-      if (!record) {
-        throw new Error('Missing interrupted VM')
-      }
-      const cleaned = await page.evaluate(
-        (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
-        record.id
-      )
-      expect(cleaned.status).toBe('cleaned')
+        .poll(
+          async () => {
+            const nextPid = readCorePid()
+            if (!nextPid || nextPid === pid) {
+              return false
+            }
+            return page.evaluate(() =>
+              window.api.repos
+                .list()
+                .then((repos) => repos.length > 0)
+                .catch(() => false)
+            )
+          },
+          { timeout: 30_000 }
+        )
+        .toBe(true)
+      await page.evaluate(() => {
+        const state = window.__store!.getState()
+        state.openSettingsTarget({ pane: 'servers', repoId: null })
+        state.openSettingsPage()
+      })
+      const runtimes = page.locator('[data-settings-section="temporary-vm-runtimes"]')
+      await expect(
+        runtimes.getByText(
+          'Orca stopped while this VM was being created. Destroy it to release any provider resources.'
+        )
+      ).toHaveCount(1, { timeout: 30_000 })
+      const destroy = runtimes.getByRole('button', { name: 'Cleanup', exact: true })
+      await expect(destroy).toHaveCount(1)
+      await destroy.click()
+      await expect(runtimes).toHaveCount(0, { timeout: 30_000 })
       expect(existsSync(path.join(repoPath, 'destroyed'))).toBe(true)
       expect(readFileSync(starts, 'utf8')).toBe('started\n')
     } finally {

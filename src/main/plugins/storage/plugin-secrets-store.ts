@@ -1,5 +1,5 @@
-import { isPlainRecord } from '#shared/validation/plain-record'
 import { join } from 'node:path'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { getSecretStore, type SecretStore } from '#shared/secure-storage/secret-store'
 import { inCredentialFileOrder } from '../../credentials/credential-file-io'
 import {
@@ -7,7 +7,6 @@ import {
   sealElectronSyncSecret,
   unsealElectronSyncSecret
 } from '../../credentials/electron-sync-secret-sealing'
-
 import {
   PLUGIN_STORAGE_KEY_LIMIT,
   PLUGIN_STORAGE_TOTAL_MAX_BYTES
@@ -39,13 +38,14 @@ function isNewerSecretsFile(parsed: unknown): boolean {
   return isPlainRecord(parsed) && typeof parsed.version === 'number' && parsed.version > 1
 }
 
+/** At-rest protection plugin secrets get; backs the `secrets.protection` host method. */
 export function pluginSecretsProtection(store = getSecretStore()): 'os-keyring' | 'unavailable' {
   return store.describeSealing?.().kind === 'os-keychain' ? 'os-keyring' : 'unavailable'
 }
 
 export class PluginSecretsStore {
-  private readonly filePath: string
   private readonly file: PluginStoreFile<PersistedSecretsFile>
+  private readonly filePath: string
 
   constructor(
     pluginsDataDir: string,

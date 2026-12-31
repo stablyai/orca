@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getAppEnvironment, type DesktopMetrics } from '#shared/app-lifecycle/app-environment'
 import { BrowserWindow, type WebContents } from 'electron'
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 
@@ -18,7 +18,7 @@ export function admitResourceView(sender: WebContents, admission: unknown): Brow
   return window
 }
 
-export function readDesktopMetrics() {
+export function readDesktopMetrics(): DesktopMetrics {
   const env = getAppEnvironment()
   return {
     mainPid: process.pid,

@@ -81,7 +81,7 @@ function findOrg(status: OrcaAccountServerStatus, wanted: string): string {
   return match.orgId
 }
 
-export async function runAuthLogin(
+async function runAuthLogin(
   ctx: HandlerContext,
   interrupts: AuthInterruptSource = processInterrupts
 ): Promise<void> {

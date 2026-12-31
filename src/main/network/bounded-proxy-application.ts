@@ -43,7 +43,7 @@ export function createSavedProxyApplication(
 
   async function wait(signal: AbortSignal, timeoutMs?: number): Promise<void> {
     const deadline = timeoutMs === undefined ? undefined : performance.now() + timeoutMs
-    const first = current === retry ? undefined : current
+    let first = current === retry ? undefined : current
     while (true) {
       const observed = current
       const ready = await sharedPromiseSettlementWaiters(observed).wait({
@@ -54,6 +54,8 @@ export function createSavedProxyApplication(
       })
       signal.throwIfAborted()
       if (current !== observed) {
+        // A setting edited meanwhile gets its own retry.
+        first = current === retry ? undefined : current
         continue
       }
       if (ready) {

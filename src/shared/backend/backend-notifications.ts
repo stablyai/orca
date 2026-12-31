@@ -15,13 +15,14 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { parseWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import type { WorkspaceIdentity } from '../window-ownership/window-claims'
 
-export const NOTIFICATION_FACTS = 'desktop:notificationFacts'
+export { NOTIFICATION_FACTS } from './backend-control-lane-channels'
 export const NOTIFICATION_PHONE = 'desktop:notificationPhone'
 
 export const NotificationFactsSchema = lazyZodSchema(() =>
   z.object({
     owner: z.boolean(),
     bot: z.boolean(),
+    phoneSnoozed: z.boolean(),
     slack: z.boolean(),
     workspace: z
       .custom<WorkspaceIdentity>(
@@ -36,7 +37,7 @@ export const DesktopNoticeSchema = lazyZodSchema(() =>
   z.object({
     op: z.literal('desktopNotice'),
     notice: z.object({
-      id: z.string(),
+      id: z.string().optional(),
       title: z.string(),
       body: z.string(),
       sound: z

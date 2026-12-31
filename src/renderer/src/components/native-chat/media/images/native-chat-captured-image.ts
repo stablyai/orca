@@ -22,7 +22,7 @@ export function nativeChatCapturedImageIndex(images: readonly ImageRef[], block:
 /** Where the image open in a message's viewer is now, so its viewer follows it when the message's
  *  images reorder: the same block, or the image with its source at its last place, or the one image
  *  with its source. -1 once it is gone or can't be told apart. */
-export function nativeChatFollowedImageIndex(
+function nativeChatFollowedImageIndex(
   images: readonly ImageRef[],
   block: ImageRef,
   lastIndex: number

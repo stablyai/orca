@@ -8,12 +8,12 @@ import {
 import { toParsedTerminalFileLink } from './terminal-file-link-detection-ranges'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
-export type TerminalOscLinkTarget =
+type TerminalOscLinkTarget =
   | { kind: 'url'; url: string }
   | { kind: 'file-url'; target: TerminalFileUrlTarget }
   | { kind: 'path'; link: ParsedTerminalFileLink }
 
-export type TerminalOscLinkTargetOptions = {
+type TerminalOscLinkTargetOptions = {
   /** URL parsing reads a drive letter as a scheme, so Windows hosts try the path reading first. */
   windowsPathsFirst: boolean
   allowUncHost: boolean

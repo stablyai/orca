@@ -1,4 +1,4 @@
-import { bindPluginSnapshot } from '../plugins/plugin-snapshot-sender'
+import { bindPluginSnapshot } from './backend-plugin-snapshot-sender'
 import { networkInterfaces } from 'node:os'
 import { dirname } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -42,13 +42,14 @@ async function loadHost(
       import('../network/main-session-fetch')
     ])
   const { createPluginWindowActions } = await import('./backend-plugin-window-actions')
-  const actions = await createPluginWindowActions(core.desktop.call, store)
   const app = getAppEnvironment()
+  const userDataPath = app.getPath('userData')
+  const actions = await createPluginWindowActions(core.desktop.call, store, userDataPath)
   const appPath = app.getAppPath()
   const isPackaged = app.isPackaged()
   return {
     pluginStartupHost: {
-      userDataPath: app.getPath('userData'),
+      userDataPath,
       appPath,
       isPackaged,
       hostVersion: pluginHostVersion(app.getVersion()),
@@ -148,7 +149,12 @@ export async function startBackendPlugins(
   return core
 }
 
-const profileWrites = new Set(['plugins:consent', 'plugins:setEnabled', 'plugins:remove'])
+const profileWrites = new Set([
+  'plugins:consent',
+  'plugins:setEnabled',
+  'plugins:remove',
+  'plugins:installMarketplacePlugin'
+])
 
 export function registerBackendPluginHandlers(
   core: BackendPlugins,
