@@ -82,6 +82,18 @@ describe('nightly memory tidy-up that names lines by their number', () => {
     )
   })
 
+  it.each(['[L2-L3]', '[L2, L3]', '[L2 to L3]', '`[L2]`', '**[L2]**', 'L2-L3', 'L2, L3'])(
+    'refuses %j instead of keeping it as a fact',
+    (line) => {
+      const others = range(0, 12).map(fact)
+      const memory = `# Memory\n${facts.join('\n')}\n${others.join('\n')}\n`
+      const index = `${line}\n${others.join('\n')}\n`
+      expect(checkTidyUpDraft(memory, { index, topics: new Map(), replaced: [] })).toEqual({
+        refused: TIDY_UP_FAILURES.noDraft
+      })
+    }
+  )
+
   it('reads a line MEMORY.md has as itself, also when it starts like a number', () => {
     const memory = `- [L2] is the pump label\n${facts[1]}\n\`\`\`\n[L1] log entry\n\`\`\`\n`
     const checked = checkTidyUpDraft(memory, { index: memory, topics: new Map(), replaced: [] })

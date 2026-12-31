@@ -2,8 +2,8 @@
 // long line is never typed out again. Each number is one line, used once; anything else is refused.
 import { parseBotMemoryFacts } from '#shared/bot-memory-lines'
 
-// Models leave the brackets off now and then.
-const NAMED_LINE = /^\s*(?:(?:[-*]\s+)?\[L(\d+)\]|L(\d+)\b)(.*)/
+// Models leave the brackets off now and then, or put marks or several numbers in one line.
+const NAMED_LINE = /^(?:[^\p{L}[]*\[L(\d+)\b\]?|\s*L(\d+)\b)(.*)/u
 
 /** MEMORY.md with `[L<line>] ` before each fact; headings and code blocks have no number. */
 export function numberedMemory(memory: string): string {
