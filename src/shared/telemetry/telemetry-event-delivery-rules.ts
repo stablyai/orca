@@ -45,7 +45,8 @@ export function isValidEventDeliveryRule(value: unknown): value is EventDelivery
 
 // Existing keys on main are grandfathered; every newly added eventSchemas key must declare a rule here.
 export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliveryRule>>> = {
-  agy_account_result: { mode: 'single', maxPerDay: 1 }
+  agy_account_result: { mode: 'single', maxPerDay: 1 },
+  agy_login_way: { mode: 'single', maxPerDay: 3 }
 }
 
 export function getEventDeliveryRule(
