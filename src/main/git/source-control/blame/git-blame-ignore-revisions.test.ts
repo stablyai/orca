@@ -158,15 +158,32 @@ it('keeps concurrent blame reads at the same HEAD separate when worktrees map au
   })
 })
 
-it('reuses blame by commit, still ignoring revisions, where the host cannot see the config (WSL)', async () => {
+it('isolates cached and concurrent blame by worktree when config is unverified (WSL)', async () => {
   vi.spyOn(stampedGitConfig, 'readStampedGitConfig').mockResolvedValue(null)
-  await writeFile(join(repo, 'ignore-revisions'), `${firstFormat}\n${secondFormat}\n`)
-  await git(repo, ['config', 'blame.ignoreRevsFile', 'ignore-revisions'])
-  const blame = await getBlame(repo, 'code.js')
-  expect(blame).toMatchObject({ kind: 'ready', commits: [{ author: 'Original' }] })
+  const configured = join(root, 'configured')
+  const other = join(root, 'other')
+  await git(repo, ['worktree', 'add', '--detach', '-q', configured, 'HEAD'])
+  await git(repo, ['worktree', 'add', '--detach', '-q', other, 'HEAD'])
+  await git(repo, ['config', 'extensions.worktreeConfig', 'true'])
+  await writeFile(join(configured, 'ignore-revisions'), `${firstFormat}\n${secondFormat}\n`)
+  await git(configured, ['config', '--worktree', 'blame.ignoreRevsFile', 'ignore-revisions'])
+
+  const original = { kind: 'ready', commits: [{ author: 'Original' }] }
+  const formatted = { kind: 'ready', commits: [{ author: 'Formatter Two' }] }
+  const blame = await getBlame(configured, 'code.js')
+  expect(blame).toMatchObject(original)
+  const otherBlame = await getBlame(other, 'code.js')
+  expect.soft(otherBlame).toMatchObject(formatted)
   if (blame.kind !== 'ready') {
     throw new Error('Expected a committed blame baseline')
   }
-  expect(await getBlame(repo, 'code.js', {}, blame.headOid)).toEqual({ kind: 'unchanged' })
-  expect(await getBlame(repo, 'code.js')).toBe(blame)
+  expect(await getBlame(configured, 'code.js', {}, blame.headOid)).toEqual({ kind: 'unchanged' })
+  expect(await getBlame(configured, 'code.js')).toBe(blame)
+  expect(await getBlame(other, 'code.js')).toBe(otherBlame)
+
+  const concurrent = await Promise.all([
+    getBlame(configured, 'src/code.js'),
+    getBlame(other, 'src/code.js')
+  ])
+  expect(concurrent).toMatchObject([original, formatted])
 })

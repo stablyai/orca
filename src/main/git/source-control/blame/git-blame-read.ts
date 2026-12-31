@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
-import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
-import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
+import type { GitBlameResult } from '#shared/git/blame/git-blame-types'
+import { parseGitBlameIncremental } from '#shared/git/blame/git-blame-incremental-parser'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
 import {
   type GitRuntimeOptions,
   gitReadOptionsForWorktree
@@ -12,13 +12,13 @@ import { peekWslGitReadEnvironment } from '../../command-runner/host-routing/wsl
 import { usesHostGitForWslLinkedWorktree } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { GitBlameResultCache } from './git-blame-result-cache'
 import { readBlameIgnoreRevisionsIdentity } from './git-blame-ignore-revisions'
 import { readTrackedLetterCase } from '../tracked-letter-case'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { exitedWithCode1 } from '#shared/git/branches/git-optional-stdout'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -190,7 +190,11 @@ export async function getBlame(
   }
   const fileName = basename(filePath)
   const repoPath = `${head.prefix}${fileName}`
-  const key = `${head.commonDir}\0${baseline}\0${repoPath}`
+  const worktreeScope =
+    ignoreIdentity === null || mailmap === null
+      ? `\0${JSON.stringify([inputOptions.wslDistro, repoRoot ?? worktreePath])}`
+      : ''
+  const key = `${head.commonDir}\0${baseline}\0${repoPath}${worktreeScope}`
   const cached = blameCache.get(key)
   if (cached) {
     return cached
