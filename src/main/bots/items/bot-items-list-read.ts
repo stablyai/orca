@@ -7,6 +7,7 @@ import {
   parseWorkspaceReferenceUrl
 } from '#shared/workspace-attachments/workspace-reference-identity'
 import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-usage-limit-why'
+import { WAITS_FOR_OPEN_ITEM_SQL } from './bot-item-waits-for-item'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
@@ -74,7 +75,8 @@ export function readStopFacts(
            EXISTS (SELECT 1 FROM bot_pr_watches
              WHERE item_uid = items.uid AND paused_reason IS NULL)
            OR EXISTS (SELECT 1 FROM item_events WHERE id = items.wait_event
-             AND json_extract(actor, '$.why') = '${BOT_ITEM_USAGE_LIMIT_WAIT}') AS orca_wakes
+             AND json_extract(actor, '$.why') = '${BOT_ITEM_USAGE_LIMIT_WAIT}')
+           OR ${WAITS_FOR_OPEN_ITEM_SQL} AS orca_wakes
          FROM json_each(?) AS named CROSS JOIN items ON items.uid = named.value`
       )
       .all(JSON.stringify(uids))

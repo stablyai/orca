@@ -170,6 +170,7 @@ export class BotItemsHost {
   async forgetBot(botId: string): Promise<void> {
     await this.existingStore(false)
       .then((store) => store?.forgetBot(botId))
+      .then(() => this.sendOwedMail())
       .catch(warn)
     this.listRevisions.delete(botId)
     this.eachCardDrain((drain) => drain.nudge())

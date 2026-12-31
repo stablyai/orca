@@ -32,6 +32,41 @@ describe('Waiting items', () => {
     ).uid
   }
 
+  it('ends a wait for another item once it closes, telling only a chat that did not close it', () => {
+    const store = open()
+    const waitFor = (uid: string, on: string) => {
+      store.set(uid, { status: 'waiting', note: 'the other one' }, BOT)
+      store.link(uid, [{ kind: 'item', ref: String(store.get(on)?.number) }], BOT)
+    }
+    const stands = (uid: string) =>
+      store.list({ botId: 'bot', statuses: ['waiting'], withStops: true, limit: 9 }).stops?.[uid]
+        ?.orcaWakes
+    const owed = () => {
+      const events = store.owedMail(0).mails.flatMap(({ changes }) => changes)
+      store.markMailSent(events.map(({ event }) => event.id))
+      return events.map(({ event, item }) => [item.number, event.data.text])
+    }
+    const [first, second, related] = [addWorking(store), addWorking(store), addWorking(store)]
+    waitFor(second, first)
+    store.link(related, [{ kind: 'item', ref: '1' }], BOT)
+    expect(stands(second)).toBe(true)
+
+    const closed = store.close(first, 'done', undefined, BOT)
+    expect(closed.advice?.tip).toBe('Item 2 "Ship it" was waiting for this.')
+    expect(owed()).toEqual([])
+    expect(stands(second)).toBe(false)
+
+    store.set(first, { status: 'working' }, BOT)
+    expect(stands(second)).toBe(true)
+    store.ownerStatus({ uids: [first], to: 'done' }, OWNER)
+    expect(owed()).toEqual([[2, 'Item 1 "Ship it" is Done.']])
+
+    // Two that wait for each other stand on nothing.
+    store.set(first, { status: 'working' }, BOT)
+    waitFor(first, second)
+    expect([stands(first), stands(second)]).toEqual([false, false])
+  })
+
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {
     const db = new SyncDatabase(':memory:')
     for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 3).entries()) {

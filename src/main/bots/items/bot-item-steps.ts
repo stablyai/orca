@@ -6,7 +6,14 @@ import {
   type BotItemActor,
   type BotItemStatus
 } from '../../../shared/bots/items/bot-items'
-import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
+import {
+  assertBotItemLinkRoom,
+  linkWords,
+  mailsItemChat,
+  type BotItemLinkInput,
+  type BotItemWriteOutcome
+} from './bot-items-input'
+import { BOT_ITEM_WAITED_FOR_CLOSED_WHY } from './bot-item-waits-for-item'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemTransactions } from './bot-item-transactions'
@@ -14,13 +21,13 @@ import type { BotItemTransactions } from './bot-item-transactions'
 export class BotItemSteps {
   constructor(
     private readonly db: SyncDatabase,
-    private readonly tables: Pick<BotItemsTables, 'links'>,
+    private readonly tables: Pick<BotItemsTables, 'get' | 'links'>,
     private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'waitingAsk'>
   ) {}
 
   /** Status, keeping the Needs you question only while it is Needs you and the close note only while
    *  it is closed; any move ends a wait, which `moveToWait` names again for Waiting. A new question or a
-   *  close brings a snoozed item back now. */
+   *  close brings a snoozed item back now. A close ends the waits for it and says which. */
   writeStatus(
     uid: string,
     status: BotItemStatus,
@@ -28,7 +35,7 @@ export class BotItemSteps {
     actor: BotItemActor,
     now: number,
     closeNote: string | null = null
-  ): void {
+  ): BotItemWriteOutcome['advice'] {
     const closed = !isOpenBotItemStatus(status)
     if (closed || status === 'needs_you') {
       this.endSnooze(uid, actor, now)
@@ -45,6 +52,39 @@ export class BotItemSteps {
         closed ? now : null,
         uid
       )
+    return closed ? this.endWaitsFor(uid, actor, now) : undefined
+  }
+
+  /** Says on each item Waiting for this one that it closed, mailing its chat unless that chat closed
+   *  it: that one is told in the write's answer. */
+  endWaitsFor(uid: string, actor: BotItemActor, now: number): BotItemWriteOutcome['advice'] {
+    const closed = this.tables.get(uid)
+    if (!closed) {
+      return undefined
+    }
+    const text = `Item ${closed.number} "${closed.title}" is ${closed.status === 'done' ? 'Done' : 'Canceled'}.`
+    const here = this.db
+      .prepare(
+        `SELECT uid FROM items WHERE status = 'waiting'
+           AND uid IN (SELECT item_uid FROM item_links WHERE kind = 'item' AND ref = ?)`
+      )
+      .all(String(closed.number))
+      .flatMap((row) => this.tables.get(String(row.uid)) ?? [])
+      .filter((item) => {
+        const mails = actor.kind === 'orca' || mailsItemChat(item, actor)
+        const by = { kind: 'orca', why: BOT_ITEM_WAITED_FOR_CLOSED_WHY } as const
+        const owed = mails && item.assigneeKind !== 'owner'
+        this.transactions.appendEvent(item.uid, 'commented', by, { text }, owed, now)
+        return !mails
+      })
+    return here.length > 0
+      ? {
+          codes: ['waited_for_closed'],
+          tip: here
+            .map((item) => `Item ${item.number} "${item.title}" was waiting for this.`)
+            .join('\n')
+        }
+      : undefined
   }
 
   /** A move to Waiting and its status event, whose note says what it waits on. */

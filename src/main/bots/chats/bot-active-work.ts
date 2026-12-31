@@ -38,7 +38,7 @@ export type BotActiveWorkSection = {
 
 /** `since`: the event that last put work behind the item (a worker or wait linked) or made it In
  *  progress or Waiting from another status. `orcaWakes`: Orca itself wakes its bot for it, by an
- *  active pull request watch or its own usage-limit wait. */
+ *  active pull request watch, its own usage-limit wait or the open item it waits for. */
 export type BotItemStopFact = { since: number; orcaWakes: boolean }
 
 export type BotIdleItem = Pick<BotItem, 'number' | 'title' | 'chat'> & {

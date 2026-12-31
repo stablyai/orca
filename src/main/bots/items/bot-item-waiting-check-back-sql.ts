@@ -1,6 +1,7 @@
 // Bots DB worker SQL for 3-day note-only Waiting item check-backs.
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-usage-limit-why'
+import { WAITS_FOR_OPEN_ITEM_SQL } from './bot-item-waits-for-item'
 import type { BotItemRecord } from './bot-items-schema'
 import {
   BOT_ITEM_WAITING_CHECK_BACK_MS,
@@ -38,7 +39,8 @@ function eligibleWaitingWhere(
         SELECT 1 FROM bot_pr_watches w
         WHERE w.item_uid = items.uid
           AND w.paused_reason IS NULL
-      )`
+      )
+      AND NOT ${WAITS_FOR_OPEN_ITEM_SQL}`
   const args: string[] = [JSON.stringify(activeBotIds)]
   if (skipUids.length > 0) {
     args.push(JSON.stringify(skipUids))

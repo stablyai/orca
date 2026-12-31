@@ -26,6 +26,7 @@ import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
 import {
   botNamed,
+  assertLinkedItems,
   itemLinkInBotFolder,
   parseItemLink,
   parseWritableItemLink,
@@ -52,6 +53,7 @@ export async function addItem(
       itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
     )
   )
+  await assertLinkedItems(store, typed)
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)

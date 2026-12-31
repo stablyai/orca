@@ -22,6 +22,7 @@ import {
 } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
+import { BOT_ITEM_WAITED_FOR_CLOSED_WHY } from './bot-item-waits-for-item'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
@@ -101,6 +102,10 @@ export function botItemChangeMail(
         ? `Item ${item.number} has waited 3 days on '${inlineUntrusted(note, 400)}' with nothing set to wake you.`
         : `Item ${item.number} has waited 3 days with nothing set to wake you.`
       return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
+    }
+    if (isWaitedForClosed(event)) {
+      const closed = inlineUntrusted(str(event.data.text) ?? '', 400)
+      return `- ${itemName(item)} was waiting for this: ${closed} (event ${botItemEventId(event.id)})`
     }
     const said =
       event.kind === 'commented' ? commentWords(event, imagesBefore, questions.reaskSkipped) : ''
@@ -262,9 +267,11 @@ function changeWords(event: BotItemEventRecord): string | null {
     case 'commented':
       return isWaitingCheckBack(event)
         ? 'checked back'
-        : isAnswer(event)
-          ? `answered your question ${str(event.data.answers)}`
-          : 'commented'
+        : isWaitedForClosed(event)
+          ? 'ended its wait for another item'
+          : isAnswer(event)
+            ? `answered your question ${str(event.data.answers)}`
+            : 'commented'
     case 'status': {
       const note = str(event.data.note)
       const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
@@ -319,6 +326,9 @@ function isWaitingCheckBack(event: BotItemEventRecord): boolean {
     event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY
   )
 }
+
+const isWaitedForClosed = (event: BotItemEventRecord): boolean =>
+  event.actor.kind === 'orca' && event.actor.why === BOT_ITEM_WAITED_FOR_CLOSED_WHY
 
 function str(value: unknown): string | null {
   return typeof value === 'string' ? value : null
