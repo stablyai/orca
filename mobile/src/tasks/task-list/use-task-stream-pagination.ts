@@ -10,7 +10,6 @@ import type { GitLabView } from '../mobile-tasks-view-state-types'
 import { taskStreamKey } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import type { InvalidateTaskStreamsOptions } from './task-stream-cache-sync'
-import { streamFailure } from './task-stream-failures'
 import { loadMoreGitHubTaskStreams } from './task-stream-pagination'
 import type { TaskStream } from './task-streams'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
@@ -201,7 +200,7 @@ export function useTaskStreamPagination(
         if (isRunCurrent()) {
           const message =
             err instanceof Error
-              ? streamFailure('github', err)
+              ? err.message
               : translate(
                   'tasks.listErrors.loadMoreGitHubTasksFailed',
                   'Failed to load more GitHub tasks'

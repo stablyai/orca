@@ -156,7 +156,8 @@ export function LauncherBox({
   const machine = useLauncherFrame()?.machine
   const locked = submit.busy
   // Sending empties the draft before the sheet has closed over it.
-  const words = [model.text, ...model.tags.map(({ key }) => key)].join('\n')
+  const tagWords = model.tags.map(({ key, kind, label }) => [key, kind, label])
+  const words = JSON.stringify([model.text, tagWords])
   const [kept, setKept] = useState({ words, text: model.text, tags: model.tags })
   if (!locked && kept.words !== words) {
     setKept({ words, text: model.text, tags: model.tags })
