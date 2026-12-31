@@ -5,7 +5,10 @@ import { PassThrough } from 'node:stream'
 import { expect, it, vi } from 'vitest'
 import { jsonObject } from '#shared/json-stream/json-value-property'
 import { ProviderRelayChannel } from '../../../provider-relay/provider-relay-channel'
-import { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
+import {
+  RELAYED_CHILD_HANDED_OFF,
+  RelayedProviderChild
+} from '../../../provider-relay/relayed-provider-child'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { DaemonRequestTimeoutError } from '../../protocol/daemon-errors'
@@ -208,6 +211,42 @@ it.skipIf(process.platform === 'win32')(
       stdin.on('data', (chunk: Buffer) => (text += chunk.toString()))
       await vi.waitFor(() => expect(text).toBe('during the stall\nafter the stall\n'))
       expect(broke).not.toHaveBeenCalled()
+    })
+)
+
+it.skipIf(process.platform === 'win32')(
+  'hands an agent over within quit’s deadline while a write is stuck, and the write arrives once',
+  () =>
+    withDaemon(async ({ client, addRelay, control }) => {
+      const { relay, stdin } = addRelay('quit-with')
+      const child = new RelayedProviderChild({
+        channel: new ProviderRelayChannel(client),
+        relayId: 'quit-with',
+        pid: 42,
+        policy: () => ({ idleStopMs: null, markers: [] })
+      })
+      await child.start(0)
+      child.stdin.on('error', () => {})
+      const handedOff = vi.fn()
+      child.on(RELAYED_CHILD_HANDED_OFF, handedOff)
+      const requests = vi.spyOn(client, 'request')
+      const socket = control()
+      socket.pause()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      child.stdin.write('during the stall\n')
+      await vi.advanceTimersByTimeAsync(3_000)
+      const detached = child.detach({ idleStopMs: null, markers: [] })
+      await vi.advanceTimersByTimeAsync(7_000)
+      expect(handedOff).toHaveBeenCalledOnce()
+      await child.close()
+      socket.resume()
+      vi.useRealTimers()
+      await detached
+      let text = ''
+      stdin.on('data', (chunk: Buffer) => (text += chunk.toString()))
+      await vi.waitFor(() => expect(text).toBe('during the stall\n'))
+      expect(requests.mock.calls.map(([type]) => type)).not.toContain('relayClose')
+      expect(relay.info().exit).toBeNull()
     })
 )
 

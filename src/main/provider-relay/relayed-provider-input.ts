@@ -1,11 +1,50 @@
 import { Writable } from 'node:stream'
 import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
+import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
 import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 
 export type RelayState = 'attaching' | 'attached' | 'reattaching' | 'detached' | 'exited'
 
 const FIRST_RETRY_MS = 50
 const MAX_RETRY_MS = 2_000
+
+/** A hand-off waits this long, from when it was sent, for a write the daemon hasn't answered: quit has its own deadline. */
+const HAND_OFF_WRITE_MS = 10_000
+
+/** Ends writes the daemon hasn't answered once a hand-off starts; until then they keep their own limit. */
+export class RelayedHandOffWrites {
+  private started = false
+  private readonly unanswered = new Set<() => void>()
+
+  async send<T>(write: () => Promise<T>): Promise<T> {
+    const sentAt = performance.now()
+    const late = Promise.withResolvers<never>()
+    let timer: NodeJS.Timeout | undefined
+    const limit = (): void => {
+      timer ??= setTimeout(
+        () => late.reject(new DaemonRequestTimeoutError('Relay write unanswered at hand-off')),
+        Math.max(0, HAND_OFF_WRITE_MS - (performance.now() - sentAt))
+      )
+    }
+    this.unanswered.add(limit)
+    if (this.started) {
+      limit()
+    }
+    try {
+      return await Promise.race([write(), late.promise])
+    } finally {
+      clearTimeout(timer)
+      this.unanswered.delete(limit)
+    }
+  }
+
+  start(): void {
+    this.started = true
+    for (const limit of this.unanswered) {
+      limit()
+    }
+  }
+}
 
 /** Refused input is offered again after a wait that doubles, up to 2 s, while the agent isn't reading. */
 class RelayInputBackoff {
