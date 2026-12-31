@@ -1,3 +1,4 @@
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ChildWorkFilter } from '../../observations/structured-agent-session-open-child-work'
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { UsageLimitDeliveryHooks } from '../../recovery/structured-agent-session-host-background'
@@ -207,18 +208,17 @@ export class StructuredAgentSessionClientDelivery {
   publishStatusAndSettlement = (sessionId: string): void => {
     this.publications?.publish(sessionId, 'operational')
     this.statusFeed.publish(sessionId)
-    this.publishSendSettlement(sessionId)
-    if (this.sessions.has(sessionId)) {
+    const journal = this.sessions.get(sessionId)?.journal
+    if (journal) {
+      this.sendSettlement.publish(sessionId, this.settlementReading(sessionId, journal))
       this.queue.onJournalActivity(sessionId, false)
     }
   }
 
-  publishSendSettlement = (sessionId: string): void => {
-    const journal = this.sessions.get(sessionId)?.journal
-    if (journal) {
-      this.sendSettlement.publish(sessionId, this.settlementReading(sessionId, journal))
-    }
-  }
+  handoverBegan = (sessionId: string, send: AgentJournalSubmission): void =>
+    this.sendSettlement.handoverBegan(sessionId, send, () =>
+      this.settlementReading(sessionId, this.requireJournal(sessionId))
+    )
 
   /** Publish generation-end evidence even without cleanup rows; wake queue without renewing idle time.
    * restate rebaselines readers after fence movement. */

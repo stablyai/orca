@@ -425,7 +425,7 @@ export async function beginStructuredAgentSessionInputHandover(
       acquireAborts: deps.acquireAborts,
       deliveryOrder: deps.deliveryOrder,
       workChanged: () => deps.workChanged?.(sessionId),
-      handoverBegan: () => deps.handoverBegan?.(sessionId),
+      handoverBegan: () => deps.handoverBegan?.(sessionId, next),
       quitting: isDisposed,
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),

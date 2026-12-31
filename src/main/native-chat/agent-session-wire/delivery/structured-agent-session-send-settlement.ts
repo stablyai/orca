@@ -7,6 +7,7 @@ import type {
 } from '../../agent-session-journal/store/journal-sql-store'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionSendResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 
@@ -88,7 +89,7 @@ async function settledSend(
         : isQueuedAgentJournalSubmission(submission) &&
           !(
             until === 'handed-over-or-behind-command' &&
-            (journal.handingOver?.(clientMessageId) || (await runningCommand(journal)))
+            (journal.handingOver?.(submission.clientMessageId) || (await runningCommand(journal)))
           )
   return waiting
     ? 'pending'
@@ -177,6 +178,23 @@ export class StructuredAgentSessionSendSettlement {
     }
     for (const waiter of waiters) {
       void this.settle(sessionId, waiter, journal)
+    }
+  }
+
+  /** Wakes only the waits that this send's hand-over answers; a wait can name its queued card. */
+  handoverBegan(
+    sessionId: string,
+    send: Pick<AgentJournalSubmission, 'clientMessageId' | 'queuedMessageId'>,
+    journal: () => SendSettlementJournal
+  ): void {
+    for (const waiter of this.waiters.get(sessionId) ?? []) {
+      if (
+        waiter.until === 'handed-over-or-behind-command' &&
+        (waiter.clientMessageId === send.clientMessageId ||
+          waiter.clientMessageId === send.queuedMessageId)
+      ) {
+        void this.settle(sessionId, waiter, journal())
+      }
     }
   }
 
