@@ -19,7 +19,7 @@ import {
 } from './local-pty-shell-ready-startup-command'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 
-export type LocalPtyShellReadinessSession = {
+type LocalPtyShellReadinessSession = {
   shellReadyPromise: Promise<ShellReadySignal>
   acceptData(rawData: string): void
   /** The startup command will be typed, unless `cleanup` runs first. */
