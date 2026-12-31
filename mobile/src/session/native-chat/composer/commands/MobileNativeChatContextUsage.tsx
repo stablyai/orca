@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import {
   contextUsageRingReadout,
+  contextUsageRowGroup,
   formatContextTokenCount,
   keyContextUsageRows,
   type NativeChatContextUsageSummary
@@ -191,7 +192,9 @@ export function MobileNativeChatContextSection({
     percent: String(Math.round(filled))
   })
   const rows = keyContextUsageRows(usage.rows)
-  const deferred = rows.filter(({ row }) => row.deferred)
+  const inGroup = (group: ReturnType<typeof contextUsageRowGroup>): typeof rows =>
+    rows.filter(({ row }) => contextUsageRowGroup(row) === group)
+  const deferred = inGroup('deferred')
   return (
     <>
       <ListGroup>
@@ -235,7 +238,9 @@ export function MobileNativeChatContextSection({
           }
         />
       </ListGroup>
-      <ContextUsageRows rows={rows.filter(({ row }) => !row.deferred)} />
+      <ContextUsageRows rows={inGroup('used')} />
+      {/* Not part of the used share above, so apart from the rows that are. */}
+      <ContextUsageRows rows={[...inGroup('reserved'), ...inGroup('free')]} />
       <ContextUsageRows rows={deferred} />
       {deferred.length > 0 ? (
         <Text style={styles.caption}>
