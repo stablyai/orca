@@ -20,7 +20,10 @@ import type { Worktree } from '#shared/worktree/types'
 import { tabFromWorktreeAttributedStatusEntry } from '@/store/slices/agent-status/projection/worktree-agent-row-fallback-tab'
 import { agentEntrySessionStartedAt as effectiveWorktreeAgentRowStartedAt } from '#shared/agent-session/lifecycle/resume/agent-session-start-time'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
-import { standaloneActivityWorktree } from './activity-standalone-worktree'
+import {
+  activityWorktreeByBareId,
+  standaloneActivityWorktree
+} from './activity-standalone-worktree'
 import type { Translate } from '@/i18n/use-translate'
 
 export type ActivityTabContext = { worktreeId: string; tab: TerminalTab }
@@ -225,7 +228,11 @@ export function resolveActivityEventOwner(
     return cached
   }
   const resolvedWorktree = args.resolveWorktree?.(context.worktreeId, executionHostId)
-  const mappedWorktree = args.worktreeMap.get(context.worktreeId)
+  const mappedWorktree = activityWorktreeByBareId(
+    args.worktreeMap.get(context.worktreeId),
+    executionHostId,
+    args.repos
+  )
   const worktree =
     resolvedWorktree ??
     mappedWorktree ??

@@ -2,6 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { useAppStore } from '@/store'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   advanceRuntimeEnvironmentConnectionGeneration,
   getRuntimeEnvironmentConnectionGeneration
@@ -117,4 +119,39 @@ it('lights the dot and the badge only for chats of a deleted checkout that the l
   expect(check.revision(state)).not.toBe(scanned)
   // The question and both outcomes.
   expect(shown(START + 2)).toEqual({ listed: 3, dot: true, unread: 3 })
+})
+
+it("never opens a local agent's row on another host's copy of the worktree", () => {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  const id = `${TEST_REPO.id}::/repo1/twin`
+  const copy = makeWorktree({ id, repoId: TEST_REPO.id, hostId: 'ssh:box' })
+  const local = { ...TEST_REPO }
+  const remote = { ...TEST_REPO, connectionId: 'box' }
+  useAppStore.setState({
+    repos: [local, remote],
+    worktreesByRepo: { [TEST_REPO.id]: [copy] },
+    tabsByWorktree: { [id]: [makeTab({ id: 'tab', worktreeId: id })] }
+  })
+  useAppStore
+    .getState()
+    .setAgentStatus(
+      'tab:11111111-1111-4111-8111-111111111111',
+      { state: 'done', prompt: 'task', agentType: 'codex' },
+      'Codex',
+      { updatedAt: START, stateStartedAt: START },
+      { worktreeId: id, connectionId: null }
+    )
+  const rowHost = () =>
+    buildActivityEvents(
+      activityEventsArgsFromStoreData(
+        selectAllAgentPaneThreadStoreData(useAppStore.getState()),
+        new Map(),
+        START
+      )
+    ).events[0]?.worktree.hostId
+
+  expect(rowHost()).toBe('local')
+  // With no local copy of the repo, a null connection is no proof the row is local.
+  useAppStore.setState({ repos: [remote] })
+  expect(rowHost()).toBe('ssh:box')
 })

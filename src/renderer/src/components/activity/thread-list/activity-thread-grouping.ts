@@ -23,6 +23,11 @@ import {
 import { AGENT_LIST_STATUS_RANK } from '#shared/agent-status/presentation/agent-list-status'
 import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 function activityStatusRank(thread: AgentPaneThread): number {
   return AGENT_LIST_STATUS_RANK[activityThreadStatusId(thread)]
@@ -50,7 +55,12 @@ export function getActivityThreadGroup(
         }
   }
   if (groupBy === 'worktree') {
-    return { key: `worktree:${thread.worktree.id}`, label: thread.worktree.displayName }
+    const { id, displayName } = thread.worktree
+    const hostId = getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
+    // Why: hosts can share an id (STA-4343); local keeps the bare key so saved folds hold.
+    const identity =
+      hostId === LOCAL_EXECUTION_HOST_ID ? id : composeWorktreeHostIdentity(hostId, id)
+    return { key: `worktree:${identity}`, label: displayName }
   }
   return { key: `agent:${thread.agentType}`, label: formatAgentTypeLabel(thread.agentType) }
 }

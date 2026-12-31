@@ -28,6 +28,7 @@ import {
   activityTabHostsOf,
   resolveActivityExecutionHostId
 } from '@/lib/workspace/activity/activity-tab-hosts'
+import { activityWorktreeByBareId } from '../events/activity-standalone-worktree'
 
 type WorkspaceRef = Pick<Worktree, 'id' | 'hostId'>
 
@@ -86,10 +87,11 @@ export function isBotAgentRow(
     tab &&
     resolveActivityExecutionHostId(tab.id, entry, tab.ptyId, tabs && activityTabHostsOf(tabs))
   const workspace = state.getKnownWorktreeById(worktreeId, hostId) ??
-    getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId) ?? {
-      id: worktreeId,
-      hostId
-    }
+    activityWorktreeByBareId(
+      getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId),
+      hostId,
+      state.repos
+    ) ?? { id: worktreeId, hostId }
   return isBotWorkspace(state, bots, workspace)
 }
 
