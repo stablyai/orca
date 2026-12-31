@@ -286,8 +286,7 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   // Scroll events target the element that scrolled; capture catches inner scroll containers too, which
   // window.scrollX cannot see. The flag lets the viewer dismiss a careted toast on any scroll.
   state.onScroll = () => {
-    if (!state.emitViewportEnabled) return;
-    state.scrolled = true;
+    if (state.emitViewportEnabled) state.scrolled = true;
     state.requestUpdate();
   };
 
