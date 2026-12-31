@@ -20,6 +20,7 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
   cancelsCut,
+  cutPredatesModelSwitch,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
 import {
@@ -235,6 +236,7 @@ function isMovableCut(
     cut.signedOut === undefined &&
     cut.switchOnly !== true &&
     cut.explicitPick !== true &&
+    !cutPredatesModelSwitch(record, cut) &&
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
     host.ephemeralSession?.(record.sessionId) !== true &&
     record.location.executionHostId === host.store.hostId &&
