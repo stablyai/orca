@@ -59,14 +59,9 @@ describe('normalizeCompatibleLifecycleEvent Notification prompt preservation', (
     const state = createHookListenerState()
     const paneKey = 'pane-qoder-next'
 
-    normalizeCompatibleLifecycleEvent(
-      'qoder',
-      state,
-      'UserPromptSubmit',
-      'first task',
-      paneKey,
-      { prompt: 'first task' }
-    )
+    normalizeCompatibleLifecycleEvent('qoder', state, 'UserPromptSubmit', 'first task', paneKey, {
+      prompt: 'first task'
+    })
     normalizeCompatibleLifecycleEvent(
       'qoder',
       state,
