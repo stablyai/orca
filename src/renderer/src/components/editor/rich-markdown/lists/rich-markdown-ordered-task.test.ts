@@ -199,11 +199,18 @@ describe('numbered checklists', () => {
         'para'
       )
     ).toBe('1. [x] aa\n2. [ ] bb\n3. para')
+    // The stock toggle also converts nested checklists that the selection does not reach.
     expect(
-      runAt('1. [x] aa\n2. [ ] bb\n', 'aa', (editor) =>
-        editor.chain().selectAll().toggleBulletList().run()
+      runAt('- [x] aa\n  1. [x] bb\n  2. [ ] cc\n- [ ] dd\n', 'aa', (editor) =>
+        editor.commands.toggleBulletList()
       )
-    ).toBe('- \\[x\\] aa\n- \\[ \\] bb')
+    ).toBe('- aa\n  - \\[x\\] bb\n  - \\[ \\] cc\n- dd')
+    const toggleAll = (editor: Editor): boolean =>
+      editor.chain().selectAll().toggleBulletList().run()
+    expect(runAt('1. [x] aa\n2. [ ] bb\n', 'aa', toggleAll)).toBe('- [x] aa\n- [ ] bb')
+    expect(runAt('1. [x] aa\n   - [x] bb\n   - [ ] cc\n2. [ ] dd\n', 'aa', toggleAll)).toBe(
+      '- [x] aa\n  - [x] bb\n  - [ ] cc\n- [ ] dd'
+    )
   })
 
   it('leaves a numbered checklist alone when text or bullets next to it become a checklist', () => {

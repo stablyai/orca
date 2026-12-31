@@ -5,7 +5,7 @@ import {
   type MarkdownToken
 } from '@tiptap/core'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import type { Transaction } from '@tiptap/pm/state'
+import { AllSelection, type Transaction } from '@tiptap/pm/state'
 
 export type OrderedTaskListAttrs = {
   ordered: boolean
@@ -107,8 +107,8 @@ export function keepNumberedTaskMarkers(
   convert: () => boolean
 ): boolean {
   const markers = new Map<ProseMirrorNode, string>()
-  const { from, to } = tr.selection
-  tr.doc.nodesBetween(from, to, (node, _pos, parent) => {
+  // The toggle converts whole lists, so it also reaches tasks outside the selection.
+  tr.doc.descendants((node, _pos, parent) => {
     const text = node.firstChild
     if (
       node.type.name !== 'taskItem' ||
@@ -278,9 +278,15 @@ export function setTaskListNumbering(
   { state, tr, dispatch }: CommandProps,
   ordered: 'toggle' | false
 ): boolean {
-  const list = findParentNode((node) => LIST_NODE_NAMES.has(node.type.name))(state.selection)
+  const { doc, selection } = state
+  // Select All starts outside the list, so a checklist that is the whole document counts as selected.
+  const wholeList =
+    selection instanceof AllSelection && doc.childCount === 1 && doc.firstChild
+      ? { node: doc.firstChild, pos: 0 }
+      : undefined
+  const list = wholeList ?? findParentNode((node) => LIST_NODE_NAMES.has(node.type.name))(selection)
   // Text selected past the checklist needs the stock toggle, which converts every selected block.
-  const isPastList = state.selection.$from.blockRange(state.selection.$to)?.depth === 0
+  const isPastList = !wholeList && selection.$from.blockRange(selection.$to)?.depth === 0
   if (!list || list.node.type.name !== 'taskList' || isPastList) {
     return false
   }
