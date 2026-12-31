@@ -19,6 +19,7 @@ import {
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
   SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { assertSafeAgentStartupCwd } from '../../../providers/working-directory/default-cwd'
 import { resolveStepCodeCommand } from '../../../preflight/step-code-executable'
 import { OrchestrationError } from '../../../runtime/orchestration/orchestration-error'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
@@ -351,6 +352,9 @@ async function verifyStepLaunch(
       'agent_unconfigured',
       'Could not verify Step Code. Check PATH or set its path in Settings → Agents. Smallstep also uses the step command.'
     )
+  }
+  if (options.cwd) {
+    assertSafeAgentStartupCwd(options.cwd, 'step', { allowExplicitWindowsDriveRoot: true })
   }
   if (sequenced && options.env) {
     options.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = verified

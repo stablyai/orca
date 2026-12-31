@@ -22,7 +22,6 @@ function agentOptionTokens(
 ): readonly string[] | null {
   // Why: the launch command carries the override, agentArgs and session args, so an override
   // that already ends options (`cursor-agent --`) gets no second `--`.
-  const executables = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
   // A renamed Step Code binary can follow a setup command with its own `--`.
   const step = agent === 'step' ? unwrapAgentCommandSlice(launchCommand, shell) : null
   const launch = tokenizeStartupCommand(
@@ -30,14 +29,15 @@ function agentOptionTokens(
     shell
   )
   if (launch.ok) {
+    if (step) {
+      return launch.tokens.slice(startupProgramTokenIndex(launch.tokens, shell) + 1)
+    }
+    const executables = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
     const index = findAgentExecutableIndex(launch.tokens, shell, (token) =>
       isAgentExecutableToken(token, executables)
     )
     if (index !== -1) {
       return launch.tokens.slice(index + 1)
-    }
-    if (step) {
-      return launch.tokens.slice(startupProgramTokenIndex(launch.tokens, shell) + 1)
     }
   }
   if (agent === 'claude') {
