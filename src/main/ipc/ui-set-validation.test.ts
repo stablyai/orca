@@ -566,13 +566,19 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     await closeTestStores()
     expect(createStore().getUI().sidebarWidth).toBe(360)
 
-    await closeTestStores()
-    seedProfileUi({ workspaceStatuses: [{ id: 's1', label: ' ', color: 'rose', icon: 'flag' }] })
-    const repairedStatus = loadAuthority()
-    await createStore().flushPendingOrThrowAsync()
-    expect([repairedStatus.rt.load.needsSave, loadAuthority().rt.load.needsSave]).toEqual([
-      true,
-      false
-    ])
+    for (const [label, expected] of [
+      [' ', 'Status 1'],
+      [`${'a'.repeat(31)} b`, 'a'.repeat(31)]
+    ]) {
+      await closeTestStores()
+      seedProfileUi({ workspaceStatuses: [{ id: 's1', label, color: 'rose', icon: 'flag' }] })
+      const repairedStatus = loadAuthority()
+      await createStore().flushPendingOrThrowAsync()
+      expect([
+        repairedStatus.rt.load.needsSave,
+        repairedStatus.loaded.ui.workspaceStatuses?.[0]?.label,
+        loadAuthority().rt.load.needsSave
+      ]).toEqual([true, expected, false])
+    }
   })
 })
