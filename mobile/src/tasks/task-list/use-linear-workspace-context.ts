@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { reconcileTeamSelection } from '../item-detail/mobile-tasks-reviewer-linear'
 import {
   resolveLinearStatusWorkspaceId,
-  syncTaskHydrationLinearAccount
+  syncTaskHydrationLinear
 } from '../screen-state/task-queries'
 import { linearAccountStatusRead, linearWorkspaceTeamListRead } from './mobile-task-list-operations'
 import type { ProviderLoadActionsInput } from './use-mobile-tasks-provider-load-actions'
@@ -96,7 +96,7 @@ export function useLinearWorkspaceContext({
         setLinearTeams([])
         setSelectedLinearTeamIds(new Set())
         setSelectedLinearWorkspaceId(null)
-        syncTaskHydrationLinearAccount(queryClient, hostId, {
+        syncTaskHydrationLinear(queryClient, hostId, {
           linearWorkspaceId: null,
           linearNeedsReconnect: false
         })
@@ -106,7 +106,7 @@ export function useLinearWorkspaceContext({
       const workspaceId = resolveLinearStatusWorkspaceId(status)
       setLinearWorkspaces(workspaces)
       setSelectedLinearWorkspaceId(workspaceId)
-      syncTaskHydrationLinearAccount(queryClient, hostId, {
+      syncTaskHydrationLinear(queryClient, hostId, {
         linearWorkspaceId: workspaceId,
         linearNeedsReconnect: needsReconnect
       })

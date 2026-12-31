@@ -196,9 +196,14 @@ export function useMobileTasksRouteAndItemState() {
   const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
   // An item's failure is kept under its name; without an item the text is the list's own.
   const setError = useCallback(
-    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+    (
+      update: SetStateAction<string>,
+      item?: ActionableTaskItem,
+      action?: SideAction,
+      wanted?: string
+    ) => {
       if (item) {
-        failItem(item, typeof update === 'function' ? update('') : update, action)
+        failItem(item, typeof update === 'function' ? update('') : update, action, wanted)
       } else {
         setListError(update)
       }

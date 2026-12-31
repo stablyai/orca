@@ -1,4 +1,4 @@
-import { hashKey, type QueryClient } from '@tanstack/react-query'
+import { hashKey, replaceEqualDeep, type QueryClient } from '@tanstack/react-query'
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { askableRead } from '../../query/askable-reads'
 import { defineHostQuery, prefetchHostQuery, readHostQueryLive } from '../../query/host-query'
@@ -60,6 +60,8 @@ export type TaskHydration = {
   linearWorkspaceId?: string | null
   /** Still connected, but the saved login is refused or unreadable. */
   linearNeedsReconnect?: boolean
+  /** The teams its Linear lists were read for, which name those lists before the teams are read again. */
+  linearTeamIds?: string[]
 }
 
 export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration>({
@@ -94,6 +96,10 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
       linearNeedsReconnect: linearConnected && Boolean(linear.value?.credentialError)
     }
   },
+  keepCached: (read, kept) =>
+    kept?.linearTeamIds && kept.linearWorkspaceId === read.linearWorkspaceId
+      ? { ...read, linearTeamIds: kept.linearTeamIds }
+      : read,
   gcTime: 10 * 60_000,
   retry: false
 })
@@ -181,20 +187,19 @@ export function patchTaskHydration(
   )
 }
 
-/** Keeps the cached hydration's Linear account in sync with live status reads without bumping write guards. */
-export function syncTaskHydrationLinearAccount(
+/** Keeps the cached hydration's Linear account and its teams in sync with live reads without bumping write guards. */
+export function syncTaskHydrationLinear(
   queryClient: QueryClient,
   hostId: string,
-  account: { linearWorkspaceId: string | null; linearNeedsReconnect: boolean }
+  linear: Pick<TaskHydration, 'linearWorkspaceId' | 'linearTeamIds' | 'linearNeedsReconnect'>
 ): void {
   queryClient.setQueryData<TaskHydration>(
     hostQueryKey(hostId, taskHydrationQuery.family, TASKS_TARGET, NO_INPUT),
-    (kept) =>
-      kept &&
-      (kept.linearWorkspaceId !== account.linearWorkspaceId ||
-        kept.linearNeedsReconnect !== account.linearNeedsReconnect)
-        ? { ...kept, ...account }
-        : kept
+    (kept) => {
+      const sameTeams = linear.linearWorkspaceId === kept?.linearWorkspaceId
+      const linearTeamIds = linear.linearTeamIds ?? (sameTeams ? kept?.linearTeamIds : undefined)
+      return kept && replaceEqualDeep(kept, { ...kept, ...linear, linearTeamIds })
+    }
   )
 }
 

@@ -6155,7 +6155,7 @@
     "filterPickers": {
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
-      "statesFailed": "无法加载状态，请重新打开后重试",
+      "statesFailed": "无法加载状态。",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",
