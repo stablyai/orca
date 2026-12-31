@@ -18,6 +18,7 @@ import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/u
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
+import { needsKeychainPermission } from '../../../status-bar/usage/usage-roster-row-state'
 import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -229,6 +230,21 @@ export function RemoteCliUsageAccountsSection({
                 { server: hostLabel }
               )}
             </p>
+          ) : usage && needsKeychainPermission(usage) ? (
+            <>
+              <p className="text-xs font-medium">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeeded',
+                  'Click Refresh usage to read your Cursor usage'
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeededHelp',
+                  "macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
+                )}
+              </p>
+            </>
           ) : (
             <>
               <p className="text-xs font-medium">{signedOut.title}</p>

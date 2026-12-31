@@ -27,7 +27,7 @@ import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 const KEYCHAIN_SERVICE = 'cursor-access-token'
 const KEYCHAIN_ACCOUNT = 'cursor-user'
 const KEYCHAIN_PERMISSION_NEEDED =
-  "Refresh Cursor usage in Orca on this Mac to let it read Cursor's Keychain entry"
+  "Refresh Cursor usage to let Orca read Cursor's Keychain entry on the Mac"
 
 export type CursorIdentity = {
   email: string | null
