@@ -17,6 +17,7 @@ import {
 import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   withEndedPooledRunPart,
+  withoutRelayedRunRuntime,
   withRelayedRunRootExited
 } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '#shared/agent-session/lifecycle/records/agent-session-last-turn'
@@ -129,6 +130,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | { kind: 'gone-run-settled'; fence: number }
   | AccountMoveCommand
   | AgentSessionProviderSwitchCommand
 
@@ -285,6 +287,14 @@ export function applyAgentSessionRecordCommand(
       break
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)
+      break
+    case 'gone-run-settled':
+      // Death evidence already ends recovery; a live owner is a later run's.
+      next =
+        record.lease.deathEvidence === null &&
+        (record.lease.ownerProcess === null || record.lease.handoffStage === 'recovering')
+          ? withoutRelayedRunRuntime(record, command.fence)
+          : record
       break
     case 'commit-provider-switch':
       next = applyAgentSessionProviderSwitchCommand(record, command)

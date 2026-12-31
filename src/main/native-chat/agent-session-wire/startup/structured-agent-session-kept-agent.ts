@@ -8,7 +8,6 @@ import {
 import {
   hasAttachedProviderRelay,
   providerRelayRunLiveness,
-  providerRelayRunUnknown,
   withProviderRelayRebind
 } from '../../../provider-relay/app-provider-relays'
 import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
@@ -96,9 +95,6 @@ async function rebind(
     ? null
     : await withProviderRelayRebind(sessionId, async () => {
         await open(sessionId)
-        if (!keptProviderRelay(sessionId) && providerRelayRunUnknown(sessionId)) {
-          return null
-        }
         return start(context, sessionId)
       })
   if (hasAttachedProviderRelay(sessionId)) {
@@ -130,12 +126,6 @@ async function rebind(
   const session = context.sessions.get(sessionId)
   if (session && !session.child) {
     await context.serialize(sessionId, async () => {
-      // Already proven gone above so eviction records pid-absent without signalling; stays inside
-      // serialize so onDeathEvidence cannot settle the turn ahead of catchUpGoneRun.
-      if (!session.child) {
-        await context.reconcileLeases(sessionId)
-        await context.runtimeState.resolveRecovery(sessionId)
-      }
       const pending = await settleGoneStructuredAgentSessionGeneration(
         context.deps,
         sessionId,

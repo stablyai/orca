@@ -163,6 +163,19 @@ export function withRelayedRunOutcomeLost<R extends { lastRunPlacement?: unknown
     : record
 }
 
+/** Forget which runtime held a relayed run once it is settled, so later launches don't recover it again. */
+export function withoutRelayedRunRuntime<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  fence: number
+): R {
+  const placement = agentSessionRunPlacement(record)
+  if (placement?.kind !== 'relayed' || placement.fence !== fence || !placement.agent.runtime) {
+    return record
+  }
+  const { runtime: _runtime, ...agent } = placement.agent
+  return { ...record, lastRunPlacement: { ...placement, agent } }
+}
+
 /** Whether Orca already observed or proved this non-pooled relayed run's agent root exited. */
 export function relayedPlacementRootExited(
   record: {

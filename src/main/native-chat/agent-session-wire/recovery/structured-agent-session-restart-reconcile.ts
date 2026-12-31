@@ -137,12 +137,7 @@ function hasUnreconciledLease(store: AgentSessionRecordStore, sessionId?: string
 export function createStartupRecovery(
   deps: { store: Pick<AgentSessionRecordStore, 'getRecord'>; logger: StructuredAgentSessionLogger },
   reconcileLeases: (sessionId?: string) => Promise<AgentSessionWireRefusal | null>,
-  runtime: {
-    resolveRecovery: (
-      sessionId: string,
-      options: { holdForTerminalHost: boolean }
-    ) => Promise<unknown>
-  }
+  runtime: { resolveRecovery: (sessionId: string) => Promise<unknown> }
 ): {
   reconcileRestartLeases: () => Promise<void>
   recover: (ids: readonly string[]) => Promise<void>
@@ -167,7 +162,7 @@ export function createStartupRecovery(
           return
         }
         try {
-          await runtime.resolveRecovery(id, { holdForTerminalHost: true })
+          await runtime.resolveRecovery(id)
         } catch (error) {
           settled = false
           failures.report(error)

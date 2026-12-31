@@ -1,9 +1,21 @@
 import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionOperationKey } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import type { AgentSessionRecordCommand } from '../../../../runtime/agent-session/records/agent-session-record-command'
+import type { AgentSessionStoreState } from '../../../../runtime/agent-session/records/agent-session-store-state'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { recordingStructuredAgentSessionLogger } from './structured-agent-session-logger.test-fixture'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { turnVerdictFromDeathEvidence } from '../../termination/structured-agent-session-stale-turn-verdict'
 import {
@@ -534,119 +546,141 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'keeps the replaced runtime across restarts while a terminal daemon is silent or fails reattach, never blocking a requested start',
-  async () => {
-    const { pid: liveDaemonPid, agent: liveDaemon } = liveAgent()
-    try {
-      const startedAtMs = await readProcessStartTimeMs(liveDaemonPid)
-      expect(startedAtMs).not.toBeNull()
-      const daemonInfo = { pid: liveDaemonPid, startedAtMs: startedAtMs! }
-      let listing: ProviderRelayInfo[] | 'busy' = 'busy'
-      const relays = await fresh([daemon('daemon-start-alive', () => listing)])
-      const { createStructuredAgentSessionOwnerProbe } =
-        await import('../../../../runtime/agent-session/ownership/structured-agent-session-owner-probe')
-      const { resolveStructuredSessionRecovery } =
-        await import('../../recovery/structured-agent-session-recovery-resolution')
-      const { releaseUnprovenAgentSessionOwner } =
-        await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
-      const { agentSessionReplacedRuntimes } =
-        await import('../../../../runtime/agent-session/ownership/agent-session-replaced-runtime')
-      const { attributeAgentSessionRuntimeRecord } =
-        await import('../../../../runtime/agent-session/records/agent-session-runtime-attribution')
+  'a run released while its daemon is silent keeps its runtime for the next launch until it settles as gone',
+  async ({ onTestFinished }) => {
+    const { pid: daemonPid, agent: liveDaemon } = liveAgent()
+    onTestFinished(() => void liveDaemon.kill('SIGKILL'))
+    const root = await mkdtemp(join(tmpdir(), 'orca-gone-run-'))
+    onTestFinished(async () => {
+      await closeTestAgentSessionDatabase(root)
+      await rm(root, { recursive: true, force: true })
+    })
+    const startedAtMs = (await readProcessStartTimeMs(daemonPid)) ?? 1
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    await fresh([daemon('daemon-start-alive', () => listing)])
+    const { createStructuredAgentSessionOwnerProbe } =
+      await import('../../../../runtime/agent-session/ownership/structured-agent-session-owner-probe')
+    const { resolveStructuredSessionRecovery } =
+      await import('../../recovery/structured-agent-session-recovery-resolution')
+    const { reserveAgentSessionOwner } =
+      await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
+    const { agentSessionReplacedRuntimes } =
+      await import('../../../../runtime/agent-session/ownership/agent-session-replaced-runtime')
+    const { attributeAgentSessionRuntimeRecord } =
+      await import('../../../../runtime/agent-session/records/agent-session-runtime-attribution')
+    const { applyAgentSessionRecordCommand } =
+      await import('../../../../runtime/agent-session/records/agent-session-record-command')
+    const { settleFailedAgentSessionAcquisition } =
+      await import('../../../../runtime/agent-session/ownership/agent-session-acquisition-failure-settlement')
+    const { openStructuredAgentSessionConversationJournal } =
+      await import('../structured-agent-session-conversation-open')
+    const { currentPlacementKey } =
+      await import('../../../../provider-relay/provider-relay-placed-records')
 
-      const live = attributeAgentSessionRuntimeRecord(
-        undefined,
-        await liveRelayedRecord(daemonInfo, { relayId: 'r-silent' }),
-        undefined,
-        'runtime-1'
-      )
-      expect(live.lastRunPlacement?.kind).toBe('relayed')
-      if (live.lastRunPlacement?.kind !== 'relayed') {
-        throw new Error('expected relayed placement')
-      }
-      expect(live.lastRunPlacement.agent.runtime).toBe('runtime-1')
-      let current: AgentSessionRecord = {
-        ...live,
-        lease: { ...live.lease, handoffStage: 'recovering' }
-      }
-      const updateRecord = vi.fn(async (_id: string, cmd: { kind: string }) => {
-        if (cmd.kind === 'release-unproven') {
-          current = releaseUnprovenAgentSessionOwner({
-            record: current,
-            expectedFence: current.lease.runtimeFence,
-            now: 10
-          })
-        }
-        return current
-      })
-      const evictProvenDeadOwner = vi.fn(async () => current)
-      const stopOwnerProcess = vi.fn()
-      const store = {
-        hostId: 'local',
-        getRecord: () => current,
-        updateRecord,
-        evictProvenDeadOwner
-      }
-      const recovery = {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only hostId and these three methods
-        store: store as never,
-        probeRecord: createStructuredAgentSessionOwnerProbe('local'),
-        now: () => 10,
-        stopOwnerProcess
-      }
-
-      // While daemon is silent ('unknown'), recovery stays unresolved and keeps ownerProcess intact.
-      expect(
-        await resolveStructuredSessionRecovery({ ...recovery, holdForTerminalHost: true }, SESSION)
-      ).toBe('unresolved')
-      expect(updateRecord).not.toHaveBeenCalled()
-      expect(stopOwnerProcess).not.toHaveBeenCalled()
-      expect(current.lease.ownerProcess?.runtime).toBe('runtime-1')
-      expect(current.lease.runtimeFence).toBe(3)
-
-      // A send meanwhile starts at once: its own gate asks the daemon, so nothing refuses it earlier.
-      const held = current
-      expect(await resolveStructuredSessionRecovery(recovery, SESSION)).toBe('resolved')
-      expect(stopOwnerProcess).not.toHaveBeenCalled()
-      expect(current.lease.claimStatus).toBe('released')
-      current = held
-
-      // Once daemon lists the relay ('kept'), recovery releases unproven without signalling the PID.
-      listing = [relay('r-silent')]
-      expect(await resolveStructuredSessionRecovery(recovery, SESSION)).toBe('resolved')
-      expect(stopOwnerProcess).not.toHaveBeenCalled()
-      expect(current.lease.ownerProcess).toBeNull()
-
-      // Even if that reattach failed (released or killed while reserved, with no deathEvidence)
-      // before a second restart, the next server still recovers runtime-1 from the relayed placement.
-      for (const claimStatus of ['released', 'reserved'] as const) {
-        const record: AgentSessionRecord = {
-          ...current,
-          lease: { ...current.lease, claimStatus, deathEvidence: null }
-        }
-        const replaced = agentSessionReplacedRuntimes(
-          {
-            records: new Map([[SESSION, record]]),
-            operations: new Map(),
-            retiredClaimKeys: [],
-            unreadableRecords: new Map(),
-            sessionTabs: null
-          },
-          { hostId: 'local', incarnation: 'runtime-3' }
-        )
-        expect(replaced.get(SESSION)?.runtime).toBe('runtime-1')
-      }
-
-      // Once the daemon reports the relay gone, local PID probing evicts the dead owner cleanly.
-      current = { ...live, lease: { ...live.lease, handoffStage: 'recovering' } }
-      listing = [relay('r-silent', { code: 0, signal: null })]
-      expect(await relays.providerRelayRunLiveness(live, { fresh: true })).toBe('gone')
-      expect(await resolveStructuredSessionRecovery(recovery, SESSION)).toBe('resolved')
-      expect(evictProvenDeadOwner).toHaveBeenCalledTimes(1)
-    } finally {
-      if (!liveDaemon.killed) {
-        liveDaemon.kill('SIGKILL')
+    // A pooled run never records its root exit, so only its settlement can end its recovery.
+    const live = attributeAgentSessionRuntimeRecord(
+      undefined,
+      await liveRelayedRecord(
+        { pid: daemonPid, startedAtMs },
+        { agentPid: daemonPid, workload: 'lease-1' }
+      ),
+      undefined,
+      'runtime-1'
+    )
+    const state: AgentSessionStoreState = {
+      records: new Map([
+        [SESSION, { ...live, lease: { ...live.lease, handoffStage: 'recovering' } }]
+      ]),
+      operations: new Map(),
+      retiredClaimKeys: [],
+      unreadableRecords: new Map(),
+      sessionTabs: null
+    }
+    const current = () => state.records.get(SESSION)!
+    const nextLaunchRuntime = () =>
+      agentSessionReplacedRuntimes(state, { hostId: 'local', incarnation: 'runtime-3' }).get(
+        SESSION
+      )?.runtime
+    const store = {
+      hostId: 'local',
+      getRecord: current,
+      getConversation: () => agentSessionConversationView(current()),
+      replacedRuntime: () => undefined,
+      usageLimitContinueCancelReceipt: () => undefined,
+      updateRecord: async (id: string, command: AgentSessionRecordCommand) => {
+        const applied = applyAgentSessionRecordCommand(current(), command)
+        state.records.set(id, applied.record)
+        return applied.result
       }
     }
+
+    const stopOwnerProcess = vi.fn()
+    const recovery = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only hostId, getRecord and updateRecord here
+      store: store as never,
+      probeRecord: createStructuredAgentSessionOwnerProbe('local'),
+      now: () => 10,
+      stopOwnerProcess
+    }
+    expect(await resolveStructuredSessionRecovery(recovery, SESSION)).toBe('resolved')
+    expect(stopOwnerProcess).not.toHaveBeenCalled()
+    expect(current().lease).toMatchObject({ claimStatus: 'released', ownerProcess: null })
+    expect(nextLaunchRuntime()).toBe('runtime-1')
+
+    // A start the silent daemon refuses proves no exit either.
+    const { record: reserved } = reserveAgentSessionOwner({
+      record: current(),
+      expectedFence: 4,
+      probe: { outcome: 'reservation-unused' },
+      reservation: {
+        spawnToken: 'refused-start',
+        handoffOperationId: 'start-1',
+        claimKeyId: 'k2',
+        now: 11,
+        leaseTtlMs: 10
+      }
+    })
+    state.records.set(SESSION, reserved)
+    expect(nextLaunchRuntime()).toBe('runtime-1')
+    state.operations.set(agentSessionOperationKey('caller', 'start-1'), {
+      callerKey: 'caller',
+      operationId: 'start-1',
+      fingerprint: 'fp',
+      operationTimestamp: 11,
+      recordedAt: 11,
+      expiresAt: 100,
+      outcome: { status: 'pending' }
+    })
+    settleFailedAgentSessionAcquisition(state, {
+      sessionId: SESSION,
+      fence: 5,
+      spawnToken: 'refused-start',
+      callerKey: 'caller',
+      operationId: 'start-1',
+      outcome: { status: 'failed', code: 'agent_session_operation_invalid' },
+      exitProof: 'unproven',
+      now: 12
+    })
+    expect(nextLaunchRuntime()).toBe('runtime-1')
+
+    const journalDatabase = await openTestAgentSessionDatabase(root)
+    const { logger, entries } = recordingStructuredAgentSessionLogger()
+    const open = async () => {
+      const { session } = await openStructuredAgentSessionConversationJournal(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open reads only these store members
+        { journalDatabase, logger, store: store as never },
+        store.getConversation()
+      )
+      await session.journal.close()
+    }
+    await open()
+    expect(nextLaunchRuntime()).toBe('runtime-1')
+    listing = [relay('r-evicted', { code: 0, signal: null })]
+    const run = currentPlacementKey(current())
+    await open()
+    expect(entries).toEqual([])
+    expect(nextLaunchRuntime()).toBeUndefined()
+    // Repairs still pending for the settled run match it by this key.
+    expect(currentPlacementKey(current())).toBe(run)
   }
 )

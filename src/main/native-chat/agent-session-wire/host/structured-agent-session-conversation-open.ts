@@ -5,6 +5,7 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // other unhanded sends are rejected (journal-unsent-send-hold.ts / queued-message-pause.ts).
 // Settlement needs no lease and starts no provider child.
 
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
@@ -315,6 +316,7 @@ async function settleGoneGeneration(
     const cap = fg && transient && !repaired && prove ? running?.item : undefined
     const rep = deps.store?.replacedRuntime(record.sessionId)
     const p = await pendingRepair.settleStaleAndCapturePendingRepair(record, journal, rep, cap)
+    await endGoneRunRecovery(deps, record)
     return p ? { pendingGoneRunRepair: p } : {}
   } catch (error) {
     assertCurrent?.()
@@ -324,5 +326,22 @@ async function settleGoneGeneration(
     const fields = { scope: 'open-dead-generation', sessionId: record.sessionId, error }
     deps.logger.warn("settling a gone agent's work on open failed", fields)
     return { incomplete: true }
+  }
+}
+
+async function endGoneRunRecovery(
+  deps: Parameters<typeof settleGoneGeneration>[0],
+  record: AgentSessionConversationView
+): Promise<void> {
+  const run = agentSessionRunPlacement(record)
+  if (run?.kind !== 'relayed' || !run.agent.runtime || record.ownerObservation.deathEvidence) {
+    return
+  }
+  const { sessionId } = record
+  try {
+    await deps.store?.updateRecord?.(sessionId, { kind: 'gone-run-settled', fence: run.fence })
+  } catch (error) {
+    const fields = { scope: 'open-gone-run-settled', sessionId, error }
+    deps.logger.warn("recording a gone agent's settled run failed", fields)
   }
 }

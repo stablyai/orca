@@ -21,8 +21,6 @@ type StructuredSessionRecoveryResolutionDeps = {
   stopOwnerProcess?: (pid: number, signal: StructuredSessionRecoveryStopSignal) => void
   delay?: (ms: number) => Promise<void>
   platform?: NodeJS.Platform
-  /** Startup keeps the owner while its terminal host can't answer; a requested start asks that host itself. */
-  holdForTerminalHost?: boolean
 }
 
 const STOP_PROBE_INTERVAL_MS = 250
@@ -49,15 +47,8 @@ export async function resolveStructuredSessionRecovery(
   }
   let probe = await deps.probeRecord(record)
   const owner = record.lease.ownerProcess
-  if (
-    owner &&
-    !isProvenDeadProbe(probe) &&
-    (record.lease.claimStatus === 'conflicted' ||
-      (deps.holdForTerminalHost === true &&
-        probe.outcome === 'indeterminate' &&
-        probe.awaitingTerminalHost === true))
-  ) {
-    // Terminal transport or an unreachable terminal host may still hold this owner; wait for a verdict or proven exit.
+  if (owner && record.lease.claimStatus === 'conflicted' && !isProvenDeadProbe(probe)) {
+    // Terminal transport survives runtime restart; require proven exit.
     return 'unresolved'
   }
   if (owner && isProvenAliveProbe(probe)) {

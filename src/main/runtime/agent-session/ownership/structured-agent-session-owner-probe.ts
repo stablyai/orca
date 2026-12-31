@@ -24,16 +24,13 @@ async function keptRunningProbe(
   if (verdict === 'gone') {
     return null
   }
-  return verdict === 'kept'
-    ? {
-        outcome: 'indeterminate',
-        reason: 'owner kept running under the terminal host'
-      }
-    : {
-        outcome: 'indeterminate',
-        reason: "the terminal host holding this run can't say yet whether it still runs",
-        awaitingTerminalHost: true
-      }
+  return {
+    outcome: 'indeterminate',
+    reason:
+      verdict === 'kept'
+        ? 'owner kept running under the terminal host'
+        : "the terminal host holding this run can't say yet whether it still runs"
+  }
 }
 
 /** Probe previous owners with PID-reuse-safe evidence; unresolved ownership remains indeterminate. */
