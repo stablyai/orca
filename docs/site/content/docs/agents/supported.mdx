@@ -14,6 +14,10 @@ Orca works with **any CLI agent** — the agent combobox just launches a process
   unless you intentionally trust the agent and the task.
 </Callout>
 
+## Add custom agents
+
+In **Settings → Agents**, choose **Add agent** to browse the Official ACP Registry or add a custom agent. Choose **Chat UI (ACP)** for a stdio ACP server, or **Terminal (CLI)** for a terminal agent or alternate profile. Custom CLI agents can report status through optional hooks. See [Chat UI](/docs/agents/native-chat) for working in a chat.
+
 ## Permissions default
 
 For new launches, Orca pre-fills each supported CLI's permission-bypass flag — `--dangerously-skip-permissions` for Claude, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--yolo` for Gemini / Cursor / Crush / Kimi / Muse / Rovo Dev / Hermes / GitHub Copilot / Command Code, `--mode yolo` for ZCode, plus the equivalent flag for every other agent that exposes one. These flags allow an agent to act without confirming every shell command; review the trust boundary before using them.
