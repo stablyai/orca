@@ -144,9 +144,8 @@ export type ConnectorMessage = {
   later?: ConnectorLaterText[]
   /** Admitted through the account's reply outbox, with the later deliveries it carries. */
   reply?: Pick<AgentJournalConnectorDelivery, 'account' | 'bindingId' | 'carried' | 'directedSlack'>
-  /** Resume on a failed turn's status: delivered only while the chat it reaches still awaits it.
-   *  turnId: the start its conversation was told of the turn it was offered for. */
-  resume?: { turnId: number }
+  /** Resume on a failed turn's status: delivered only while the chat it reaches still awaits it. */
+  resume?: true
   /** A choice button pressed on a bot's Slack reply (its postId and 0-based choice index). */
   choice?: ConnectorChoiceRef
   /** Inline images already saved in this host's attachment store for the turn to see. */

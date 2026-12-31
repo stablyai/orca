@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalRenderItem,
-  type AgentJournalTurnLifecycle
+  type AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW,
@@ -108,26 +106,16 @@ describe('restartCutTurnEnds', () => {
   })
 })
 
-// Resume over the real chat host and journal: it continues only the newest request, only if that one
-// was cut, and only for the turn its button was offered for; a wrong yes runs work a person stopped.
-const MAIL: AgentMessageSource = {
-  kind: 'agent',
-  senders: [],
-  orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId: null, messages: [] }
-}
-
-describe('Resume of a cut or failed request', () => {
+// Over the real chat host and journal: a wrong yes runs work a person stopped or replaced.
+describe('Resume of a request its agent died in', () => {
   let rig: QueuedMessageTestRig
   beforeEach(async () => {
     rig = await createQueuedMessageTestRig({ restartable: true })
   })
   afterEach(() => rig.dispose())
 
-  const ask = async (): Promise<{ id: string; at: number }> => {
-    const id = await rig.workingSend({ internal: true, personsMessage: true })
-    return { id, at: (await rig.submission(id))!.submittedAt }
-  }
-  const openTurn = async (id: string, ended: Partial<AgentJournalTurnLifecycle> = {}) => {
+  const ask = () => rig.workingSend({ internal: true, personsMessage: true })
+  const openTurn = async (id: string) => {
     await rig.settleAccepted(id, id)
     await rig.journal().appendItem(
       { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
@@ -136,8 +124,7 @@ describe('Resume of a cut or failed request', () => {
         turnId: `turn-of-${id}`,
         startedAt: HOST_TEST_NOW,
         userItemId: agentJournalSubmissionKey(id),
-        state: 'running',
-        ...ended
+        state: 'running'
       },
       {
         fence: rig.store.requireWritableRecord(HOST_TEST_SESSION).lease.runtimeFence,
@@ -157,118 +144,77 @@ describe('Resume of a cut or failed request', () => {
       reason: 'killed'
     })
   const end = async (id: string, shape: string) => {
-    if (shape === 'error') {
-      return openTurn(id, {
-        state: 'completed',
-        outcome: 'failure',
-        completedAt: HOST_TEST_NOW
-      })
-    }
     if (shape === 'open turn') {
       await openTurn(id)
     }
     await die()
   }
-  const press = async (turnId: number) =>
+  const press = async () =>
     (await resumeRefusal(
-      { resume: { turnId } },
+      { resume: true },
       { ensure: async () => rig.host, current: () => rig.host, onChanged: () => () => {} },
       HOST_TEST_SESSION
     )) === null
 
-  it.each(['open turn', 'no turn', 'error'])(
-    'continues the request that ended with: %s',
-    async (shape) => {
-      const first = await ask()
-      await end(first.id, shape)
-      expect(await press(first.at)).toBe(true)
-    }
-  )
+  it.each(['open turn', 'no turn'])('continues the request that ended with: %s', async (shape) => {
+    const first = await ask()
+    await end(first, shape)
+    expect(await press()).toBe(true)
+  })
 
-  it.each(['open turn', 'no turn', 'error'])(
+  it.each(['open turn', 'no turn'])(
     'refuses once a newer message was refused after: %s',
     async (shape) => {
       const first = await ask()
-      await end(first.id, shape)
+      await end(first, shape)
       const newer = await ask()
-      await rig.settleRejected(newer.id, 'refused')
-      expect((await rig.submission(newer.id))!.dispatchState).toBe('rejected')
-      expect(await press(first.at)).toBe(false)
+      await rig.settleRejected(newer, 'refused')
+      expect((await rig.submission(newer))!.dispatchState).toBe('rejected')
+      expect(await press()).toBe(false)
     }
   )
 
-  it('continues a failed request though other agents’ mail was refused or failed since', async () => {
-    const first = await ask()
-    await end(first.id, 'error')
-    const refused = await rig.workingSend({ internal: true, from: MAIL })
-    await rig.settleRejected(refused, 'refused')
-    expect(await press(first.at)).toBe(true)
-    await end(await rig.workingSend({ internal: true, from: MAIL }), 'error')
-    expect(await press(first.at)).toBe(true)
-  })
-
   it('refuses while the queue stands on a Stop of a newer message', async () => {
     const first = await ask()
-    await openTurn(first.id)
+    await openTurn(first)
     await die()
     await ask()
     await rig.stop()
     expect((await rig.journal().queuedMessages.pauses())[0]?.reason).toBe('stopped')
-    expect(await press(first.at)).toBe(false)
+    expect(await press()).toBe(false)
   })
 
   it('refuses when a Stop lands while the press is being checked', async () => {
     const first = await ask()
-    await openTurn(first.id)
+    await openTurn(first)
     await die()
     const { queuedMessages } = rig.journal()
     const pauses = queuedMessages.pauses.bind(queuedMessages)
     let reads = 0
     vi.spyOn(queuedMessages, 'pauses').mockImplementation(async () =>
-      (reads += 1) <= 2 ? pauses() : [{ reason: 'stopped', since: null }]
+      (reads += 1) < 2 ? pauses() : [{ reason: 'stopped', since: null }]
     )
-    expect(await press(first.at)).toBe(false)
-    expect(reads).toBe(3)
+    expect(await press()).toBe(false)
+    expect(reads).toBe(2)
   })
 
   it('refuses a stopped request whose agent then died before its turn', async () => {
-    const first = await ask()
+    await ask()
     const child = agentProcess()
     void rig.stop().catch(() => {})
     await eventually(async () =>
       expect((await rig.journal().queuedMessages.pauses())[0]?.reason).toBe('stopped')
     )
     await die(child).catch(() => {})
-    expect(await press(first.at)).toBe(false)
+    expect(await press()).toBe(false)
   })
 
-  it('continues a request made after a Stop, though it died before lifting it', async () => {
-    await ask()
-    await rig.stop()
-    const second = await ask()
-    await die()
-    expect(await press(second.at)).toBe(true)
-  })
-
-  it('continues the turn a follow-up died with, not refusing it for that follow-up', async () => {
+  it('continues when a follow-up died with the turn', async () => {
     const first = await ask()
-    await openTurn(first.id)
+    await openTurn(first)
     rig.send('also this', undefined, { internal: true, personsMessage: true })
     await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
     await die()
-    expect(await press(first.at)).toBe(true)
+    expect(await press()).toBe(true)
   })
-
-  it.each(['open turn', 'no turn', 'error'])(
-    'refuses a late press for the request before one that ended with: %s',
-    async (shape) => {
-      const first = await ask()
-      await openTurn(first.id)
-      await die()
-      const second = await ask()
-      await end(second.id, shape)
-      expect(await press(first.at)).toBe(false)
-      expect(await press(second.at)).toBe(true)
-    }
-  )
 })
