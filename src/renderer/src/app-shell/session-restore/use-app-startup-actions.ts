@@ -1,5 +1,5 @@
 import { appStoreActions } from '@/store/actions'
-import type { StartupActions } from './startup-actions-selector'
+import type { StartupActions } from '../startup/startup-actions-selector'
 
 const STARTUP_ACTIONS: StartupActions = {
   fetchReposForAllHosts: appStoreActions.fetchReposForAllHosts,
