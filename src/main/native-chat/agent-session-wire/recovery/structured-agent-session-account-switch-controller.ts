@@ -138,7 +138,7 @@ export function createAccountSwitchController(
       return current === true &&
         record.provider === 'antigravity' &&
         context.deps.adapter?.usageLimitWork?.(id)?.schedule
-        ? 'defer'
+        ? verdicts.deferSchedule(id, cut)
         : current
     }
     const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
