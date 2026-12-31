@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -190,6 +190,25 @@ describe('host account pick provenance', () => {
       wsl: {}
     })
     warn.mockRestore()
+  })
+
+  it('keeps the working Codex login when staged credentials have no identity', async () => {
+    const [home, account] = seedCodex('a')
+    const path = join(home, 'auth.json')
+    const original = readFileSync(path)
+    writeDataFile({ schemaVersion: 1, settings: { codexManagedAccounts: [account] } })
+    const { service } = makeCodex(createStore())
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: substitute only the external login.
+    const cli = service as unknown as { runCodexLogin: (home: string) => Promise<void> }
+    vi.spyOn(cli, 'runCodexLogin').mockImplementation(async (staging) => {
+      writeFileSync(join(staging, 'auth.json'), '{}')
+    })
+    await expect(service.reauthenticateAccount('a')).rejects.toThrow(
+      'could not resolve the account email'
+    )
+    const actual = readFileSync(path)
+    expect(actual.length).toBe(original.length)
+    expect(actual.equals(original)).toBe(true)
   })
 
   it('reauthenticate sets person only when activating empty host, else preserves prior hostPick', async () => {
