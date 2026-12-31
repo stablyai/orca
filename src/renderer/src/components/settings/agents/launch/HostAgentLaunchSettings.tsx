@@ -17,6 +17,7 @@ import {
   hostSupportsLaunchChoices,
   hostSupportsNativeChatPermissions,
   hostSupportsOwnChatPermissions,
+  hostSupportsScopedPermissions,
   type AgentLaunchSettingsOwner
 } from '../../../../runtime/agent-launch-settings/agent-launch-settings-transport'
 import { Button } from '../../../ui/button'
@@ -35,6 +36,7 @@ type ReadState =
       choicesSupported: boolean
       nativeChatPermissionsSupported: boolean
       chatOwnSupported: boolean
+      scopedPermissionsSupported: boolean
     }
 
 export function HostAgentLaunchSettings({
@@ -78,13 +80,15 @@ export function HostAgentLaunchSettings({
         autoSupported,
         nativeChatPermissionsSupported,
         chatOwnSupported,
-        choicesSupported
+        choicesSupported,
+        scopedPermissionsSupported
       ] = await Promise.all([
         readHostAgentLaunchSettings(owner, controller.signal),
         hostSupportsAutoPermissions(owner),
         hostSupportsNativeChatPermissions(owner),
         hostSupportsOwnChatPermissions(owner),
-        hostSupportsLaunchChoices(owner)
+        hostSupportsLaunchChoices(owner),
+        hostSupportsScopedPermissions(owner)
       ])
       if (!controller.signal.aborted) {
         setRead(
@@ -95,7 +99,8 @@ export function HostAgentLaunchSettings({
                 autoSupported,
                 choicesSupported,
                 nativeChatPermissionsSupported,
-                chatOwnSupported
+                chatOwnSupported,
+                scopedPermissionsSupported
               }
             : { kind: 'unsupported' }
         )
@@ -197,6 +202,7 @@ export function HostAgentLaunchSettings({
           choicesSupported={read.choicesSupported}
           nativeChatPermissionsSupported={read.nativeChatPermissionsSupported}
           chatOwnSupported={read.chatOwnSupported}
+          scopedPermissionsSupported={read.scopedPermissionsSupported}
           catalogSlots={catalogSlots}
           refreshSettings={() => void refresh()}
         />

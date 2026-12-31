@@ -1,3 +1,4 @@
+import type { AgentPermissionScopeOrigin } from '../../agent-launch/permissions/agent-permission-scopes'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type {
   AgentCliChannelLag,
@@ -56,6 +57,8 @@ export type SessionOptionDescriptor = {
         reportedValue?: string
         /** The agent whose own settings an Own permission choice follows; presentation only. */
         settingsAgent?: string
+        /** Present when the permission mode was inherited from a host project or folder override. */
+        permissionOrigin?: AgentPermissionScopeOrigin
       }
     /** Switches require values or unset renders false against the catalog default; confirmation remains valueSource’s responsibility. */
     | {

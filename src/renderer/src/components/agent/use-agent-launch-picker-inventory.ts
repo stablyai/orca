@@ -64,12 +64,17 @@ import {
 } from './agent-launch-picker-acquisition'
 import {
   agentPickerChoiceSeeds,
+  resolveAgentPickerPermissionScope,
   type AgentPickerDefaultSettings
 } from '#shared/agent-launch/picker/agent-launch-picker-defaults'
 import {
   agentPickerEntriesFromRows,
   type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
+
+function pickerLaunchCwd(context: { launchCwd?: string | null } | undefined): string | undefined {
+  return context?.launchCwd?.trim() || undefined
+}
 
 export { useAgentPickerInventoryEntries, type AgentPickerInventorySource }
 export function useAgentLaunchPickerInventory(
@@ -160,17 +165,20 @@ function usePickerScope(
   const hostId = parseExecutionHostId(executionHostId)?.id
   const worktrees = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
-  const concreteWorkspace = useMemo(
+  const matchedWorkspace = useMemo(
     () =>
-      Boolean(
-        workspaceId &&
-        hostId &&
-        selectWorkspaceByHostTarget(
-          { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
-          hostWorktreeTarget({ id: workspaceId, hostId })
-        )
-      ),
+      workspaceId && hostId
+        ? selectWorkspaceByHostTarget(
+            { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
+            hostWorktreeTarget({ id: workspaceId, hostId })
+          )
+        : undefined,
     [workspaceId, hostId, worktrees, folders]
+  )
+  const concreteWorkspace = Boolean(matchedWorkspace)
+  const permissionScope = useMemo(
+    () => resolveAgentPickerPermissionScope(repo, matchedWorkspace, context?.launchCwd),
+    [repo, matchedWorkspace, context?.launchCwd]
   )
   const hostCapabilities =
     target?.kind === 'local'
@@ -232,6 +240,7 @@ function usePickerScope(
           ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
           worktreeId,
           selector,
+          permissionScope,
           executionHostId,
           model.state === 'settled' ? model.rows : [],
           model.state === 'settled' ? model.detection.detectedIds : [],
@@ -241,6 +250,8 @@ function usePickerScope(
             agentLaunchChoices: settings.agentLaunchChoices,
             agentPermissionDefault: settings.agentPermissionDefault,
             agentPermissionOverrides: settings.agentPermissionOverrides,
+            agentPermissionProjects: settings.agentPermissionProjects,
+            agentPermissionFolders: settings.agentPermissionFolders,
             claudeAccount: selectedClaudeAccount(settings),
             chat:
               seedSource === 'chat' &&
@@ -260,7 +271,8 @@ function usePickerScope(
       registeredAgents,
       coherentCatalog,
       canDiscoverEfforts,
-      observesHostCatalog
+      observesHostCatalog,
+      permissionScope
     ]
   )
   useLayoutEffect(() => {
@@ -274,7 +286,7 @@ function usePickerScope(
       ? agentPickerEntriesFromRows(
           model.rows,
           model.detection.detectedIds ?? [],
-          (agent) => agentPickerChoiceSeeds(agent, defaults, seedSource),
+          (agent) => agentPickerChoiceSeeds(agent, defaults, seedSource, permissionScope),
           getAgentLabel,
           model.defaultTuiAgent
         ).map((entry) => ({
@@ -380,7 +392,8 @@ function usePickerScope(
               },
         ...reads,
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
-        support: (entry) => readAgentPickerLaunchSupport(target, selector, entry.agent)
+        support: (entry) =>
+          readAgentPickerLaunchSupport(target, selector, entry.agent, pickerLaunchCwd(context))
       },
       { selected: () => selectedRef.current, publish: source.publish }
     )

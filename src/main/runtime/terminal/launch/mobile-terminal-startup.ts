@@ -18,6 +18,10 @@ import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/t
 import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import {
+  applyScopedAgentPermissionSettingsOnHost,
+  resolveHostStartupPermissionCwdAsync
+} from '../../../agent-launch/resolve-scoped-agent-permission'
+import {
   resolveWslHostAgentLaunchInputs,
   resolveWslHostAgentResumeInputs
 } from './wsl-host-agent-terminal-launch'
@@ -30,6 +34,7 @@ import type { SessionOptionValue } from '../../../../shared/native-chat/input/na
 
 export type MobileTerminalCommandOptions = {
   command?: string
+  cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
@@ -176,16 +181,34 @@ export class RuntimeMobileTerminalCommands {
       throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
     }
     const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, opts.agent)
+    const isRemote = Boolean(workspace.connectionId)
+    const permissionCwd = await resolveHostStartupPermissionCwdAsync(
+      workspace.path,
+      opts.cwd,
+      isRemote
+    )
+    const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
+      opts.agent,
+      settings,
+      {
+        projectId: workspace.repo?.id,
+        projectRootPath: workspace.repo?.path,
+        projectName: workspace.repo?.displayName,
+        cwd: permissionCwd,
+        platform: launchRuntime.platform
+      },
+      { isRemoteFs: isRemote }
+    )
     const startupPlan = buildAgentStartupPlan({
       ...resolveWslHostAgentLaunchInputs(
         resolveAgentStartupPlanInputs({
           agent: opts.agent,
-          settings,
+          settings: scopedSettings,
           // Quote for the execution host, even when the mobile client runs another OS.
           platform: launchRuntime.platform,
           shell: agentLaunchQuotingShell(launchRuntime),
           // SSH uses relay-shim orca, never the local Linux orca-ide rename.
-          isRemote: Boolean(workspace.connectionId)
+          isRemote
         })
       ),
       prompt: opts.agentPrompt ?? '',

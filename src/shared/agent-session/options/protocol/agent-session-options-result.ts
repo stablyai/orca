@@ -1,3 +1,4 @@
+import type { AgentPermissionScopeOrigin } from '../../../agent-launch/permissions/agent-permission-scopes'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import type { AgentJournalThreadGoal } from '../../journal/agent-session-journal-types'
 import type { AgentSessionConversationCommand } from '../../conversation-context/agent-session-conversation-command'
@@ -79,6 +80,8 @@ export type AgentSessionOptionsResult = {
     interactionMode?: 'default' | 'plan'
     /** The permission mode a start runs now; absent from a host or agent with no picker. */
     permissionMode?: string
+    /** Present when `permissionMode` was inherited from a host project or folder override. */
+    permissionModeOrigin?: AgentPermissionScopeOrigin
     /** Current startup report or accepted fresh-turn policy: null means reported but not a named Orca mode. */
     reportedPermissionMode?: string | null
     /** Provider-reported effective routing, distinct from the next-turn preference. */

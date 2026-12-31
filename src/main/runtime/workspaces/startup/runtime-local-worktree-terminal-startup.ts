@@ -71,6 +71,8 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   startupFollowup?: WorktreeStartupFollowup
   /** What a host-built startup was quoted for, or the repair error it fails with. */
   startupLaunchRuntime?: AgentLaunchRuntime | Error
+  startupAppliedAgentArgs?: string | null
+  startupAppliedExtraAgentArgs?: string
   createdWithAgent?: TuiAgent
   promisedAgentChat?: boolean
   draftPaste?: WorktreeStartupDraftPaste
@@ -127,6 +129,12 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         ...(sequencedStartup.launchConfig ? { launchConfig: sequencedStartup.launchConfig } : {}),
         ...(sequencedStartup.sessionOptions
           ? { appliedSessionOptions: sequencedStartup.sessionOptions }
+          : {}),
+        ...(args.startupAppliedAgentArgs !== undefined
+          ? { agentArgs: args.startupAppliedAgentArgs }
+          : {}),
+        ...(args.startupAppliedExtraAgentArgs !== undefined
+          ? { extraAgentArgs: args.startupAppliedExtraAgentArgs }
           : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error

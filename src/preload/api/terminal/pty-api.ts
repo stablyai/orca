@@ -94,6 +94,8 @@ export type PtyApi = PtyPaneAttachApi &
       agentLaunch?: AgentPaneLaunchRequest
       // The options `command` applies; older mains ignore it.
       launchSessionOptions?: Record<string, SessionOptionValue>
+      // Per-launch authored CLI arguments override; older mains ignore it.
+      authoredAgentArgs?: string | null
       // Main emits agent_started only after a successful spawn.
       telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
     }) => Promise<

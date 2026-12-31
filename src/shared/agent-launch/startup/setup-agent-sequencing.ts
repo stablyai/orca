@@ -1,5 +1,8 @@
 import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argument-quoting'
-import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
+import {
+  decodePowerShellCommand,
+  encodePowerShellCommand
+} from '../../shell/launch/powershell-command-encoding'
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../shell/launch/agents/claude-shell-function'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -16,6 +19,7 @@ import {
 import { createNonSecureContextUuid } from '../../identifiers/non-secure-context-uuid'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
 import { setupCompletionMarkerPrefix } from './setup-completion-marker'
+import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 import { escapeWindowsPowerShellPrompt } from './windows-powershell-prompt-quotes'
 
 export const SETUP_AGENT_WAIT_TIMEOUT_SECONDS = 2 * 60 * 60
@@ -26,6 +30,10 @@ export const SETUP_WAIT_TIMEOUT_MESSAGE = 'Timed out waiting for setup before st
 export const SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV = 'ORCA_SEQUENCED_STARTUP_COMMAND'
 export const SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV = 'ORCA_SEQUENCED_STARTUP_SCRIPT'
 export const SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV = 'ORCA_SEQUENCED_SETUP_SCRIPT'
+
+const POSIX_SETUP_AGENT_GATE_COMMAND = `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`
+const WINDOWS_ENCODED_GATE_RE =
+  /^powershell\.exe -NoProfile -NonInteractive -EncodedCommand ([A-Za-z0-9+/]+=*)$/
 
 export type SequencedSetupAgentCommands = {
   setupCommand: string
@@ -110,7 +118,7 @@ export function createSequencedSetupAgentCommands(args: {
         args.completionToken
       )
     },
-    startupCommand: `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`,
+    startupCommand: POSIX_SETUP_AGENT_GATE_COMMAND,
     startupEnv: {
       [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
       [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: startupScript
@@ -265,6 +273,133 @@ function buildWindowsSetupCommand(
   return encodePowerShellInvocation(script)
 }
 
+const WINDOWS_STARTUP_GATE_PREFIX = `${[
+  // User startup may invoke policy-gated .ps1; apply relief in-payload to avoid the flagged command-line switch.
+  // Silence/restore module-autoload progress so stderr stays clean. Stop routes nonterminating autoload errors
+  // to a reporting catch; never rethrow and abort startup over a broken security module.
+  "$orcaProgress = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'",
+  'try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction Stop } ' +
+    'catch { [Console]::Error.WriteLine("Orca: could not relax the execution policy for this " + ' +
+    '"session (" + $_.FullyQualifiedErrorId + "). A startup command that runs a .ps1 " + ' +
+    '"may be blocked.") }',
+  '$ProgressPreference = $orcaProgress'
+].join('; ')}; $marker = `
+
+const WINDOWS_STARTUP_GATE_MID_1 = `; ${[
+  'if ([string]::IsNullOrWhiteSpace($marker)) {',
+  '[Console]::Error.WriteLine("Missing setup marker path.")',
+  'exit 1',
+  '}',
+  '$tmp = $marker + ".tmp"'
+].join('; ')}; $nonce = `
+
+const WINDOWS_STARTUP_GATE_MID_2 = '; $deadline = (Get-Date).AddSeconds('
+
+const WINDOWS_STARTUP_GATE_SUFFIX = `); ${[
+  `[Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_WAIT_MESSAGE)})`,
+  'while ($true) {',
+  'if (Test-Path -LiteralPath $marker) {',
+  '$content = Get-Content -LiteralPath $marker -TotalCount 1',
+  'if ($content -match "^([0-9A-Za-z_-]+):([0-9]+)$" -and $Matches[1] -eq $nonce) {',
+  '$setupStatus = [int]$Matches[2]',
+  'Remove-Item -LiteralPath $marker, $tmp -Force -ErrorAction SilentlyContinue',
+  'if ($setupStatus -ne 0) {',
+  `[Console]::Error.WriteLine("${SETUP_FAILED_MESSAGE_PREFIX}$setupStatus); skipping agent startup. See the Setup terminal for details.")`,
+  'exit $setupStatus',
+  '}',
+  `$startup = $env:${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}`,
+  'if ([string]::IsNullOrWhiteSpace($startup)) {',
+  '[Console]::Error.WriteLine("Missing sequenced startup command.")',
+  'exit 1',
+  '}',
+  `[Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_COMPLETE_MESSAGE)})`,
+  // This powershell.exe lacks the pane bootstrap's agent wrappers, so 5.1 would split prompts at embedded quotes.
+  // Define them after setup, which may install the agent. No FullLanguage guard: setup already needs it.
+  `$wrappers = $env:${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}`,
+  `if ($wrappers) { Invoke-Expression $wrappers; Remove-Item Env:${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV} }`,
+  'Invoke-Expression $startup',
+  'if ($global:LASTEXITCODE -ne $null) { exit $global:LASTEXITCODE }',
+  'if (-not $?) { exit 1 }',
+  'exit 0',
+  '}',
+  '}',
+  'if ((Get-Date) -ge $deadline) {',
+  `[Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_WAIT_TIMEOUT_MESSAGE)})`,
+  'exit 124',
+  '}',
+  'Start-Sleep -Seconds 1',
+  '}'
+].join('; ')}`
+
+function isQuotedPowerShellGateLiteral(value: string): boolean {
+  if (
+    value.length < 2 ||
+    !(
+      (value.startsWith("'") && value.endsWith("'")) ||
+      (value.startsWith('"') && value.endsWith('"'))
+    )
+  ) {
+    return false
+  }
+  const parsed = tokenizeStartupCommand(value, 'powershell')
+  return (
+    parsed.ok &&
+    parsed.tokens.length === 1 &&
+    parsed.spans[0].start === 0 &&
+    parsed.spans[0].end === value.length &&
+    !parsed.spans[0].divergesFromShell &&
+    !parsed.spans[0].shellExpands
+  )
+}
+
+function isGeneratedWindowsSetupGateScript(script: string): boolean {
+  if (
+    !script.startsWith(WINDOWS_STARTUP_GATE_PREFIX) ||
+    !script.endsWith(WINDOWS_STARTUP_GATE_SUFFIX)
+  ) {
+    return false
+  }
+  const body = script.slice(
+    WINDOWS_STARTUP_GATE_PREFIX.length,
+    script.length - WINDOWS_STARTUP_GATE_SUFFIX.length
+  )
+  const mid1Index = body.indexOf(WINDOWS_STARTUP_GATE_MID_1)
+  if (mid1Index <= 0) {
+    return false
+  }
+  const markerLiteral = body.slice(0, mid1Index)
+  const afterMid1 = body.slice(mid1Index + WINDOWS_STARTUP_GATE_MID_1.length)
+  const mid2Index = afterMid1.indexOf(WINDOWS_STARTUP_GATE_MID_2)
+  if (mid2Index <= 0) {
+    return false
+  }
+  const nonceLiteral = afterMid1.slice(0, mid2Index)
+  const timeoutText = afterMid1.slice(mid2Index + WINDOWS_STARTUP_GATE_MID_2.length)
+  return (
+    /^\d+$/.test(timeoutText) &&
+    isQuotedPowerShellGateLiteral(markerLiteral) &&
+    isQuotedPowerShellGateLiteral(nonceLiteral)
+  )
+}
+
+/**
+ * Returns the shell dialect (`'posix'` or `'powershell'`) that executes `ORCA_SEQUENCED_STARTUP_COMMAND`
+ * only when `command` strictly matches one of the outer setup gates generated by
+ * `createSequencedSetupAgentCommands`. Returns `null` for every other command.
+ */
+export function detectSequencedSetupAgentGateShell(command: string): 'posix' | 'powershell' | null {
+  const trimmed = command.trim()
+  if (trimmed === POSIX_SETUP_AGENT_GATE_COMMAND) {
+    return 'posix'
+  }
+  const encodedMatch = WINDOWS_ENCODED_GATE_RE.exec(trimmed)
+  if (!encodedMatch) {
+    return null
+  }
+  const decoded = decodePowerShellCommand(encodedMatch[1])
+  return decoded !== null && isGeneratedWindowsSetupGateScript(decoded) ? 'powershell' : null
+}
+
 function buildWindowsStartupCommand(
   markerPath: string,
   nonce: string,
@@ -273,60 +408,14 @@ function buildWindowsStartupCommand(
   const timeout = Math.max(1, Math.floor(waitTimeoutSeconds))
   // Use PowerShell for safe bounded marker polling; native Windows runners still launch through cmd.
   // Indentation is trimmed below: the encoded gate must fit the pane's 6000-char startup command budget.
-  const script = [
-    // User startup may invoke policy-gated .ps1; apply relief in-payload to avoid the flagged command-line switch.
-    // Silence/restore module-autoload progress so stderr stays clean. Stop routes nonterminating autoload errors
-    // to a reporting catch; never rethrow and abort startup over a broken security module.
-    "$orcaProgress = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'",
-    'try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction Stop } ' +
-      'catch { [Console]::Error.WriteLine("Orca: could not relax the execution policy for this " + ' +
-      '"session (" + $_.FullyQualifiedErrorId + "). A startup command that runs a .ps1 " + ' +
-      '"may be blocked.") }',
-    '$ProgressPreference = $orcaProgress',
-    `$marker = ${quotePowerShellLiteral(markerPath)}`,
-    'if ([string]::IsNullOrWhiteSpace($marker)) {',
-    '  [Console]::Error.WriteLine("Missing setup marker path.")',
-    '  exit 1',
-    '}',
-    '$tmp = $marker + ".tmp"',
-    `$nonce = ${quotePowerShellLiteral(nonce)}`,
-    `$deadline = (Get-Date).AddSeconds(${timeout})`,
-    `[Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_WAIT_MESSAGE)})`,
-    'while ($true) {',
-    '  if (Test-Path -LiteralPath $marker) {',
-    '    $content = Get-Content -LiteralPath $marker -TotalCount 1',
-    '    if ($content -match "^([0-9A-Za-z_-]+):([0-9]+)$" -and $Matches[1] -eq $nonce) {',
-    '      $setupStatus = [int]$Matches[2]',
-    '      Remove-Item -LiteralPath $marker, $tmp -Force -ErrorAction SilentlyContinue',
-    '      if ($setupStatus -ne 0) {',
-    `        [Console]::Error.WriteLine("${SETUP_FAILED_MESSAGE_PREFIX}$setupStatus); skipping agent startup. See the Setup terminal for details.")`,
-    '        exit $setupStatus',
-    '      }',
-    `      $startup = $env:${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}`,
-    '      if ([string]::IsNullOrWhiteSpace($startup)) {',
-    '        [Console]::Error.WriteLine("Missing sequenced startup command.")',
-    '        exit 1',
-    '      }',
-    `      [Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_COMPLETE_MESSAGE)})`,
-    // This powershell.exe lacks the pane bootstrap's agent wrappers, so 5.1 would split prompts at embedded quotes.
-    // Define them after setup, which may install the agent. No FullLanguage guard: setup already needs it.
-    `      $wrappers = $env:${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}`,
-    `      if ($wrappers) { Invoke-Expression $wrappers; Remove-Item Env:${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV} }`,
-    '      Invoke-Expression $startup',
-    '      if ($global:LASTEXITCODE -ne $null) { exit $global:LASTEXITCODE }',
-    '      if (-not $?) { exit 1 }',
-    '      exit 0',
-    '    }',
-    '  }',
-    '  if ((Get-Date) -ge $deadline) {',
-    `    [Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_WAIT_TIMEOUT_MESSAGE)})`,
-    '    exit 124',
-    '  }',
-    '  Start-Sleep -Seconds 1',
-    '}'
-  ]
-    .map((line) => line.trimStart())
-    .join('; ')
+  const script =
+    WINDOWS_STARTUP_GATE_PREFIX +
+    quotePowerShellLiteral(markerPath) +
+    WINDOWS_STARTUP_GATE_MID_1 +
+    quotePowerShellLiteral(nonce) +
+    WINDOWS_STARTUP_GATE_MID_2 +
+    String(timeout) +
+    WINDOWS_STARTUP_GATE_SUFFIX
 
   return encodePowerShellInvocation(script)
 }

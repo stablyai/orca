@@ -47,6 +47,12 @@ export class WorktreeStartupPlans {
       startupAgentArgs?: string | null
       startupSessionOptions?: Parameters<typeof buildWorktreeStartupForDraft>[0]['sessionOptions']
       startupLaunchPreferences?: AgentLaunchPreferences
+      /** Actual startup directory once known, so folder rules never leak from `repo.path`. */
+      worktreePath?: string
+      /** Optional requested terminal subfolder (relative to `worktreePath` or absolute). */
+      startupCwd?: string
+      /** Skip OpenCode model preflight on throwaway pre-creation validation passes. */
+      skipOpenCodeModelPreflight?: boolean
     }
   ): ReturnType<typeof buildWorktreeStartupForDraft> {
     const store = this.host.getStore()
@@ -55,6 +61,9 @@ export class WorktreeStartupPlans {
     }
     return buildWorktreeStartupForDraft({
       repo,
+      ...(inputs?.worktreePath ? { worktreePath: inputs.worktreePath } : {}),
+      ...(inputs?.startupCwd ? { startupCwd: inputs.startupCwd } : {}),
+      ...(inputs?.skipOpenCodeModelPreflight ? { skipOpenCodeModelPreflight: true } : {}),
       draft,
       originalAgent: inputs?.createdWithAgent ?? requestedAgent,
       agentArgs: inputs?.startupAgentArgs,
@@ -82,15 +91,31 @@ export class WorktreeStartupPlans {
       forceLine?: true
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */
       launchScope?: TerminalWorkspaceLaunchScope
+      /** Actual startup directory once known, so folder rules never leak from `repo.path`. */
+      worktreePath?: string
+      /** Optional requested terminal subfolder (relative to `worktreePath` or absolute). */
+      startupCwd?: string
+      /** Skip OpenCode model preflight on throwaway pre-creation validation passes. */
+      skipOpenCodeModelPreflight?: boolean
     }
   ): ReturnType<typeof buildWorktreeStartupForAgent> {
     const store = this.host.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const { launchScope, ...startupInputs } = launchInputs ?? {}
+    const {
+      launchScope,
+      worktreePath: explicitWorktreePath,
+      startupCwd,
+      skipOpenCodeModelPreflight,
+      ...startupInputs
+    } = launchInputs ?? {}
+    const worktreePath = explicitWorktreePath ?? launchScope?.path
     return buildWorktreeStartupForAgent({
       repo,
+      ...(worktreePath ? { worktreePath } : {}),
+      ...(startupCwd ? { startupCwd } : {}),
+      ...(skipOpenCodeModelPreflight ? { skipOpenCodeModelPreflight: true } : {}),
       agent,
       ...(prompt !== undefined ? { prompt } : {}),
       ...(launchPreferences ? { launchPreferences } : {}),

@@ -42,11 +42,14 @@ type MobileTerminalCreateRunsHost = {
 
 type MobileTerminalCreateRunsParts = {
   commands: RuntimeMobileTerminalCommands
-  chatForks: MobileChatForkCreation
+  chatForks: Pick<MobileChatForkCreation, 'create'>
   ownedTerminals: Pick<OwnedMobileTerminals, 'create'>
-  surfaces: MobileTerminalSurfaces
-  rescue: RendererTerminalRescue
-  tabMoves: MainLayoutTabMoves
+  surfaces: Pick<MobileTerminalSurfaces, 'publishPending' | 'waitFor' | 'find'>
+  rescue: Pick<
+    RendererTerminalRescue,
+    'deliverPendingStartupCommand' | 'findRegisteredPty' | 'hasLiveShell'
+  >
+  tabMoves: Pick<MainLayoutTabMoves, 'tabOfRow'>
   /** Creates the window has yet to show, by workspace and tab: their terminals are published from main. */
   pendingCreates: Map<string, PendingMobileTerminalCreate>
 }
@@ -99,7 +102,7 @@ export class MobileTerminalCreateRuns {
       afterTabId !== undefined
     )
     const startupCommand = applyRemoteViewerLaunchEnv(
-      await this.parts.commands.resolveLaunch(workspace, opts),
+      await this.parts.commands.resolveLaunch(workspace, { ...opts, cwd }),
       opts.terminalImageViewerSupported
     )
     this.host.assertStableReadyGraph(graphEpoch)

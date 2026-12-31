@@ -1,5 +1,6 @@
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
+import type { AgentPermissionScopeTarget } from '#shared/agent-launch/permissions/agent-permission-scopes'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import {
@@ -149,6 +150,8 @@ async function buildTerminalStartupPlan(
           : (preferences?.agentLaunchChoices ?? settings.agentLaunchChoices)
       }
     : settings
+  const folderCwd = projectGroup.parentPath?.trim()
+  const permissionScope: AgentPermissionScopeTarget | null = folderCwd ? { cwd: folderCwd } : null
   if (linkedWorkItem) {
     return buildFolderWorkspaceLinkedStartupPlan({
       agent: quickAgent,
@@ -159,6 +162,7 @@ async function buildTerminalStartupPlan(
       agentArgs,
       sessionOptions,
       agentEnv,
+      permissionScope,
       ...target
     })
   }
@@ -168,6 +172,7 @@ async function buildTerminalStartupPlan(
       settings: effectiveSettings ?? { agentCmdOverrides },
       agentArgs: settings ? agentArgs : (agentArgs ?? null),
       sessionOptions,
+      permissionScope,
       ...target
     }),
     ...(agentEnv ? { agentEnv } : {}),

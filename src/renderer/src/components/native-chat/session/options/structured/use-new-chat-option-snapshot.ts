@@ -13,6 +13,13 @@ import {
   type StructuredAgentSessionOptionState
 } from '#shared/agent-session/options/structured-agent-session-options'
 import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { resolveNewChatPermissionForSettings } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type {
+  AgentPermissionScopeOrigin,
+  AgentPermissionScopeTarget
+} from '#shared/agent-launch/permissions/agent-permission-scopes'
+import { useAppStore } from '@/store/index'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import { joinHostModelListingWait } from '#shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
@@ -32,15 +39,70 @@ import type { AgentSessionUnavailable } from '#shared/agent-session/failures/age
 
 type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
 
-function createLaunchSeedSelector(agent: TuiAgent | null) {
+function resolveLocalScope(
+  worktreeId: string | undefined,
+  repoId: string | undefined,
+  cwd: string | undefined
+): AgentPermissionScopeTarget | null {
+  const state = useAppStore.getState()
+  if (worktreeId) {
+    const folderId = folderIdOfSelector(worktreeId)
+    if (folderId) {
+      const folder = state.folderWorkspaces.find((entry) => entry.id === folderId)
+      return folder ? { cwd: cwd ?? folder.folderPath } : cwd ? { cwd } : null
+    }
+    for (const [candidateRepoId, worktrees] of Object.entries(state.worktreesByRepo)) {
+      const worktree = worktrees.find((entry) => entry.id === worktreeId)
+      if (worktree) {
+        const repo = state.repos.find((entry) => entry.id === (worktree.repoId || candidateRepoId))
+        return {
+          projectId: repo?.id ?? candidateRepoId,
+          projectRootPath: repo?.path,
+          projectName: repo?.displayName,
+          cwd: cwd ?? worktree.path
+        }
+      }
+    }
+  }
+  if (repoId) {
+    const repo = state.repos.find((entry) => entry.id === repoId)
+    return {
+      projectId: repoId,
+      projectRootPath: repo?.path,
+      projectName: repo?.displayName,
+      cwd: cwd ?? repo?.path
+    }
+  }
+  if (cwd) {
+    const repo = state.repos.find((entry) => entry.path === cwd)
+    return {
+      projectId: repo?.id,
+      projectRootPath: repo?.path,
+      projectName: repo?.displayName,
+      cwd
+    }
+  }
+  return null
+}
+
+function createLaunchSeedSelector(
+  agent: TuiAgent | null,
+  permissionScope: AgentPermissionScopeTarget | null
+) {
   let previous: LaunchSeedSettings
   let seed: ReturnType<typeof structuredLaunchSeedOptions>
+  let permissionOrigin: AgentPermissionScopeOrigin | undefined
   return (settings: LaunchSeedSettings) => {
     if (settings !== previous) {
-      seed = agent ? structuredLaunchSeedOptions(settings, agent, 'chat') : undefined
+      seed = agent
+        ? structuredLaunchSeedOptions(settings, agent, 'chat', permissionScope)
+        : undefined
+      permissionOrigin = agent
+        ? resolveNewChatPermissionForSettings(agent, settings, null, permissionScope)?.scopeOrigin
+        : undefined
       previous = settings
     }
-    return seed
+    return { seed, permissionOrigin }
   }
 }
 
@@ -64,7 +126,10 @@ export function useNewChatOptionSnapshot({
   picks,
   executionHostId,
   worktreeId,
+  repoId,
+  cwd,
   hostSeed,
+  hostPermissionOrigin,
   locked = false
 }: {
   /** Names the chat to be, so another one starts its own read. */
@@ -74,8 +139,11 @@ export function useNewChatOptionSnapshot({
   picks: Readonly<Record<string, string>> | undefined
   executionHostId: string | undefined
   worktreeId: string | undefined
+  repoId?: string | undefined
+  cwd?: string | undefined
   /** What a paired server said the chat starts with; without it, its listing's default stands. */
   hostSeed?: Readonly<Record<string, string>>
+  hostPermissionOrigin?: AgentPermissionScopeOrigin
   locked?: boolean
 }) {
   const target = useMemo(
@@ -94,14 +162,20 @@ export function useNewChatOptionSnapshot({
   } | null>(null)
   const [demand, setDemand] = useState(0)
   // A local chat seeds the saved selection and permission default, as its launch will; a paired host names its own.
-  const selectSeed = useMemo(() => createLaunchSeedSelector(agent), [agent])
-  const localSeed = useAppStoreKeyWhen(
+  const localScope = useMemo(
+    () => (target?.kind === 'local' ? resolveLocalScope(worktreeId, repoId, cwd) : null),
+    [cwd, repoId, target?.kind, worktreeId]
+  )
+  const selectSeed = useMemo(() => createLaunchSeedSelector(agent, localScope), [agent, localScope])
+  const localResolved = useAppStoreKeyWhen(
     target?.kind === 'local' && agent !== null,
     'settings',
     useShallow(selectSeed),
     undefined
   )
-  const launchSeed = localSeed ?? hostSeed
+  const launchSeed = localResolved?.seed ?? hostSeed
+  const permissionOrigin =
+    target?.kind === 'local' ? localResolved?.permissionOrigin : hostPermissionOrigin
   const seedsModel = launchSeed?.model !== undefined
   const seed = useMemo(
     () =>
@@ -239,15 +313,20 @@ export function useNewChatOptionSnapshot({
     )
   }, [agent, currentCatalog, demand, demandedModel, key, seed, shown, target, worktree, worktreeId])
   const state = currentCatalog ?? seed
+  const scopedState = useMemo(
+    () =>
+      state && permissionOrigin ? { ...state, permissionModeOrigin: permissionOrigin } : state,
+    [permissionOrigin, state]
+  )
   const snapshot = useMemo(
     () =>
-      state
-        ? newChatOptionDescriptors(state, launchSeed, picks).map((option) => ({
+      scopedState
+        ? newChatOptionDescriptors(scopedState, launchSeed, picks).map((option) => ({
             ...option,
             settable: option.settable && !locked
           }))
         : [],
-    [locked, launchSeed, picks, state]
+    [locked, launchSeed, picks, scopedState]
   )
   const demandModelCatalog = useCallback(() => setDemand((count) => count + 1), [])
   return {

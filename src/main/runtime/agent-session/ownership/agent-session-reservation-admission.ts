@@ -63,6 +63,8 @@ export type AgentSessionReserveRequest = {
   launchArgs?: AgentSessionLaunchArgs
   /** Initial provider options persisted before the first process is acquired. */
   options?: Readonly<Record<string, string>>
+  /** Set when the seeded permission mode came from a host project or folder override. */
+  permissionModeOrigin?: AgentSessionRecord['permissionModeOrigin']
   /** Saved catalog rows those options are admitted against; transient, never written. */
   models?: AgentSessionAdmissionModels
   /** Reserved tab ids are checked before spawn and claimed only when the tab publishes. */

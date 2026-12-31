@@ -6,6 +6,10 @@ import {
 import { agentPermissionHostPlatform, permissionEnvNameMatches } from './agent-permission-env'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
+  normalizeAgentPermissionFolders,
+  normalizeAgentPermissionProjects
+} from './agent-permission-scopes'
+import {
   agentPermissionEnv,
   hasTypedAgentPermission,
   normalizeAgentPermissionOverrides,
@@ -97,7 +101,8 @@ type AgentPermissionProfile = Required<
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
   >
->
+> &
+  Pick<GlobalSettings, 'agentPermissionProjects' | 'agentPermissionFolders'>
 
 /** Migrate exact Orca permission recipes once, preserving unrelated text on own; absent flags also mean own because those launches passed none. */
 export function migrateAgentPermissionChoice(
@@ -108,9 +113,24 @@ export function migrateAgentPermissionChoice(
   const env = { ...settings.agentDefaultEnv }
   const typed = hasTypedAgentPermission(settings)
   const agentLaunchChoices = normalizeAgentLaunchChoices(settings.agentLaunchChoices)
+  const scopedFields = {
+    ...(settings.agentPermissionProjects !== undefined
+      ? {
+          agentPermissionProjects: normalizeAgentPermissionProjects(
+            settings.agentPermissionProjects
+          )
+        }
+      : {}),
+    ...(settings.agentPermissionFolders !== undefined
+      ? {
+          agentPermissionFolders: normalizeAgentPermissionFolders(settings.agentPermissionFolders)
+        }
+      : {})
+  }
   if (typed && settings.agentLaunchChoices !== undefined) {
     return {
       ...settings,
+      ...scopedFields,
       agentDefaultArgs: args,
       agentDefaultEnv: env,
       agentLaunchChoices,
@@ -169,6 +189,7 @@ export function migrateAgentPermissionChoice(
     agentDefaultArgs: args,
     agentDefaultEnv: env,
     agentLaunchChoices,
+    ...scopedFields,
     agentPermissionDefault: typed
       ? (settings.agentPermissionDefault ?? 'own')
       : agentPermissionDefault,

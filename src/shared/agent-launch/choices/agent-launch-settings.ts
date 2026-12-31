@@ -24,6 +24,15 @@ import {
   hasTypedAgentPermission,
   type AgentPermissionChoice
 } from '../permissions/tui-agent-permission-choice'
+import {
+  applyFolderAgentPermission,
+  applyProjectAgentPermission,
+  normalizeAgentPermissionFolders,
+  normalizeAgentPermissionProjects,
+  removeFolderAgentPermission,
+  removeProjectAgentPermission,
+  type AgentPermissionScopeOverride
+} from '../permissions/agent-permission-scopes'
 import { seedPermissionUpdates, type AgentPermissionSeed } from './agent-launch-permission-seed'
 import { liftAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
 import {
@@ -54,6 +63,8 @@ export type AgentLaunchSettingsSource = Partial<
     | 'agentDefaultEnv'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
+    | 'agentPermissionProjects'
+    | 'agentPermissionFolders'
     | 'nativeChatPermissionMode'
     | 'terminalWindowsShell'
     | 'customCliAgents'
@@ -77,6 +88,8 @@ export type AgentLaunchSettings = {
   agentPermission?: {
     default: AgentPermissionChoice
     overrides: Partial<Record<TuiAgent, AgentPermissionChoice>>
+    projects?: Record<string, AgentPermissionScopeOverride>
+    folders?: Record<string, AgentPermissionScopeOverride>
     userArgs: Partial<Record<TuiAgent, string>>
   }
 }
@@ -102,6 +115,20 @@ export type AgentLaunchSettingsMutation =
     }
   /** Hosts with the seed capability: applies only while no permission was ever chosen there. */
   | ({ type: 'seed-permission' } & AgentPermissionSeed)
+  | {
+      type: 'project-permission'
+      projectId: string
+      choice: AgentPermissionChoice | 'inherit'
+      agent?: TuiAgent
+    }
+  | { type: 'project-permission-remove'; projectId: string }
+  | {
+      type: 'folder-permission'
+      folderPath: string
+      choice: AgentPermissionChoice | 'inherit'
+      agent?: TuiAgent
+    }
+  | { type: 'folder-permission-remove'; folderPath: string }
   | { type: 'command'; agent: TuiAgent; value: string }
   /** The whole terminal text, flag included, as older clients see it. */
   | { type: 'arguments'; agent: TuiAgent; value: string }
@@ -162,6 +189,8 @@ export function projectAgentLaunchSettings(
           agentPermission: {
             default: settings.agentPermissionDefault ?? 'own',
             overrides: { ...settings.agentPermissionOverrides },
+            projects: normalizeAgentPermissionProjects(settings.agentPermissionProjects),
+            folders: normalizeAgentPermissionFolders(settings.agentPermissionFolders),
             userArgs: Object.fromEntries(
               Object.keys(composed.agentDefaultArgs)
                 .filter(isTuiAgent)
@@ -242,6 +271,36 @@ export function agentLaunchSettingsMutationUpdates(
     }
     case 'seed-permission':
       return seedPermissionUpdates(settings, mutation)
+    case 'project-permission':
+      if (!hasTypedAgentPermission(settings)) {
+        throw new Error('This host stores permissions in launch arguments')
+      }
+      return applyProjectAgentPermission(
+        settings,
+        mutation.projectId,
+        mutation.choice,
+        mutation.agent
+      )
+    case 'project-permission-remove':
+      if (!hasTypedAgentPermission(settings)) {
+        throw new Error('This host stores permissions in launch arguments')
+      }
+      return removeProjectAgentPermission(settings, mutation.projectId)
+    case 'folder-permission':
+      if (!hasTypedAgentPermission(settings)) {
+        throw new Error('This host stores permissions in launch arguments')
+      }
+      return applyFolderAgentPermission(
+        settings,
+        mutation.folderPath,
+        mutation.choice,
+        mutation.agent
+      )
+    case 'folder-permission-remove':
+      if (!hasTypedAgentPermission(settings)) {
+        throw new Error('This host stores permissions in launch arguments')
+      }
+      return removeFolderAgentPermission(settings, mutation.folderPath)
     case 'command': {
       const commands = { ...settings.agentCmdOverrides }
       if (mutation.value.trim()) {

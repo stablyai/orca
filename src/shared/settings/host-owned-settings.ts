@@ -29,6 +29,10 @@ import {
 } from '../terminal-themes/terminal-theme-defaults'
 import { customAcpAgentsSchema } from '../acp/custom-acp-agents'
 import { customCliAgentsSchema } from '../agent-launch/custom-cli-agents'
+import {
+  AgentPermissionFoldersSchema,
+  AgentPermissionProjectsSchema
+} from '../agent-launch/permissions/agent-permission-scope-schemas'
 
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
@@ -221,7 +225,9 @@ const HOST_OWNED_SETTINGS = {
   experimentalShallowCloneRepack: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),
   customAcpAgents: hostSetting(() => customAcpAgentsSchema, []),
-  customCliAgents: hostSetting(() => customCliAgentsSchema, [])
+  customCliAgents: hostSetting(() => customCliAgentsSchema, []),
+  agentPermissionProjects: hostSetting(() => AgentPermissionProjectsSchema, {}),
+  agentPermissionFolders: hostSetting(() => AgentPermissionFoldersSchema, {})
 } satisfies {
   [K in keyof GlobalSettings]?: HostSetting<z.ZodType<Exclude<GlobalSettings[K], undefined>>>
 }
@@ -278,8 +284,25 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'orchestrationCoordinatorApprovalsEnabled',
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
-  'customCliAgents'
+  'customCliAgents',
+  // Controls per-project and per-folder agent permissions, so only a person at a paired desktop app may change them.
+  'agentPermissionProjects',
+  'agentPermissionFolders'
 ]
+
+const PAIRED_DESKTOP_ONLY_AGENT_LAUNCH_MUTATION_TYPES = [
+  'project-permission',
+  'project-permission-remove',
+  'folder-permission',
+  'folder-permission-remove'
+] as const
+
+export function isPairedDesktopOnlyAgentLaunchMutationType(type: unknown): boolean {
+  return (
+    typeof type === 'string' &&
+    PAIRED_DESKTOP_ONLY_AGENT_LAUNCH_MUTATION_TYPES.some((value) => value === type)
+  )
+}
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */

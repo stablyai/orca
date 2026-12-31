@@ -15,6 +15,11 @@ import {
   pickTuiAgent
 } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import {
+  applyScopedAgentPermissionSettingsOnHost,
+  resolveHostStartupPermissionCwdAsync
+} from '../../../agent-launch/resolve-scoped-agent-permission'
+import { resolveWslHostAgentLaunchInputsAsync } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import {
@@ -43,7 +48,14 @@ type AttributedWorktreeStartupLaunch = WorktreeStartupLaunch & {
 }
 
 type StartupEnvironment = {
-  repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>
+  repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'> &
+    Partial<Pick<Repo, 'id' | 'displayName'>>
+  /** Created worktree path when known (for per-folder rules matching the worktree path). */
+  worktreePath?: string
+  /** Optional requested terminal subfolder (relative to `worktreePath` or absolute). */
+  startupCwd?: string
+  /** Skip OpenCode model preflight on throwaway pre-creation validation passes. */
+  skipOpenCodeModelPreflight?: boolean
   settings: ReturnType<RuntimeStore['getSettings']>
   /** Resolve the execution host's quoting/spawn fact, or the repair error that refuses startup. */
   getLaunchRuntime: (agent: TuiAgent) => ReturnType<typeof resolveStartupAgentLaunchRuntime>
@@ -102,6 +114,8 @@ export async function buildWorktreeStartupForDraft(
   startup: AttributedWorktreeStartupLaunch
   draftPaste?: WorktreeStartupDraftPaste
   launchRuntime: AgentLaunchRuntime | Error
+  /** Authored per-launch arguments that were actually applied to the planned command. */
+  appliedAgentArgs?: string | null
 } | null> {
   const content = environment.draft.trim()
   if (!content) {
@@ -114,24 +128,53 @@ export async function buildWorktreeStartupForDraft(
   }
 
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
-  const resolvedInputs = resolveAgentStartupPlanInputs({
+  const isRemote = repoIsRemote(repo)
+  const permissionCwd = environment.worktreePath
+    ? await resolveHostStartupPermissionCwdAsync(
+        environment.worktreePath,
+        environment.startupCwd,
+        isRemote
+      )
+    : undefined
+  const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
     agent,
     settings,
+    {
+      projectId: repo.id,
+      projectRootPath: repo.path,
+      projectName: repo.displayName,
+      cwd: permissionCwd,
+      platform
+    },
+    { isRemoteFs: isRemote }
+  )
+  const appliesRequestAgentInputs =
+    agent === (environment.originalAgent ?? environment.requestedAgent)
+  const appliedAgentArgs =
+    appliesRequestAgentInputs && environment.agentArgs !== undefined
+      ? environment.agentArgs
+      : undefined
+  const resolvedInputs = resolveAgentStartupPlanInputs({
+    agent,
+    settings: scopedSettings,
     platform,
     shell,
-    isRemote: repoIsRemote(repo),
-    ...(agent === (environment.originalAgent ?? environment.requestedAgent)
+    isRemote,
+    ...(appliesRequestAgentInputs
       ? {
           ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
           sessionOptions: environment.sessionOptions
         }
       : {})
   })
-  const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
-    cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
-  })
+  const antigravityInputs = await withAntigravityAgentViewOnStart(resolvedInputs)
+  const prepared = environment.skipOpenCodeModelPreflight
+    ? { inputs: await resolveWslHostAgentLaunchInputsAsync(antigravityInputs) }
+    : await prepareWorktreeModelStartupInputs({
+        inputs: antigravityInputs,
+        cwd: repo.path,
+        isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+      })
   const launchArgs = prepared.inputs
   const telemetry = agentStartedTelemetry(agent, environment.launchSource)
   const draftPlan = prepared.launchConfig
@@ -150,7 +193,8 @@ export async function buildWorktreeStartupForDraft(
         ...(draftPlan.sessionOptions ? { sessionOptions: draftPlan.sessionOptions } : {}),
         telemetry
       },
-      launchRuntime
+      launchRuntime,
+      ...(appliedAgentArgs !== undefined ? { appliedAgentArgs } : {})
     }
   }
   const startupPlan = buildAgentStartupPlan({
@@ -175,7 +219,8 @@ export async function buildWorktreeStartupForDraft(
       telemetry
     },
     draftPaste: { agent, content },
-    launchRuntime
+    launchRuntime,
+    ...(appliedAgentArgs !== undefined ? { appliedAgentArgs } : {})
   }
 }
 
@@ -197,18 +242,41 @@ export async function buildWorktreeStartupForAgent(
   startup: AttributedWorktreeStartupLaunch
   followup?: WorktreeStartupFollowup
   launchRuntime: AgentLaunchRuntime | Error
+  /** Authored per-launch arguments that were actually applied to the planned command. */
+  appliedAgentArgs?: string | null
+  appliedExtraAgentArgs?: string
 }> {
   const { agent, repo, settings } = environment
   if (!isTuiAgentEnabled(agent, settings.disabledTuiAgents)) {
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
-  const resolvedInputs = resolveAgentStartupPlanInputs({
+  const isRemote = repoIsRemote(repo)
+  const permissionCwd = environment.worktreePath
+    ? await resolveHostStartupPermissionCwdAsync(
+        environment.worktreePath,
+        environment.startupCwd,
+        isRemote
+      )
+    : undefined
+  const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
     agent,
     settings,
+    {
+      projectId: repo.id,
+      projectRootPath: repo.path,
+      projectName: repo.displayName,
+      cwd: permissionCwd,
+      platform
+    },
+    { isRemoteFs: isRemote }
+  )
+  const resolvedInputs = resolveAgentStartupPlanInputs({
+    agent,
+    settings: scopedSettings,
     platform,
     shell,
-    isRemote: repoIsRemote(repo),
+    isRemote,
     ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
     ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
@@ -216,11 +284,14 @@ export async function buildWorktreeStartupForAgent(
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences),
     listedEfforts: environment.launchPreferences?.listedEfforts
   })
-  const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
-    cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
-  })
+  const antigravityInputs = await withAntigravityAgentViewOnStart(resolvedInputs)
+  const prepared = environment.skipOpenCodeModelPreflight
+    ? { inputs: await resolveWslHostAgentLaunchInputsAsync(antigravityInputs) }
+    : await prepareWorktreeModelStartupInputs({
+        inputs: antigravityInputs,
+        cwd: repo.path,
+        isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+      })
   const planInputs = prepared.inputs
   const prompt = environment.prompt ?? ''
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>
@@ -263,6 +334,8 @@ export async function buildWorktreeStartupForAgent(
       telemetry: agentStartedTelemetry(agent, environment.launchSource)
     },
     launchRuntime,
+    ...(environment.agentArgs !== undefined ? { appliedAgentArgs: environment.agentArgs } : {}),
+    ...(environment.extraAgentArgs ? { appliedExtraAgentArgs: environment.extraAgentArgs } : {}),
     // A carry-reporting caller delivers the uncarried prompt itself and observes the result.
     ...(startupPlan.followupPrompt && !environment.onPromptCarry
       ? {
@@ -293,12 +366,16 @@ export async function resolveWorktreeCreateAgentStartup(
         startup: WorktreeStartupLaunch
         followup?: WorktreeStartupFollowup
         launchRuntime: AgentLaunchRuntime | Error
+        appliedAgentArgs?: string | null
+        appliedExtraAgentArgs?: string
       }>
     | {
         agent: TuiAgent
         startup: WorktreeStartupLaunch
         followup?: WorktreeStartupFollowup
         launchRuntime: AgentLaunchRuntime | Error
+        appliedAgentArgs?: string | null
+        appliedExtraAgentArgs?: string
       }
 ) {
   if (args.startup || !args.startupAgent) {

@@ -35,6 +35,8 @@ describe('portable settings', () => {
       'agentDefaultEnv',
       'agentPermissionDefault',
       'agentPermissionOverrides',
+      'agentPermissionProjects',
+      'agentPermissionFolders',
       'allowedUncHosts',
       'claudeManagedAccounts',
       'codexManagedAccounts',

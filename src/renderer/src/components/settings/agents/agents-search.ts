@@ -243,7 +243,8 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       ['settings.agents.approveForMe', 'approve for me'],
       ['components.native-chat.composer.permissionFullAccess', 'Full access'],
       ['auto.components.settings.agents.search.skip', 'skip'],
-      ['auto.components.settings.agents.search.checks', 'checks']
+      ['auto.components.settings.agents.search.checks', 'checks'],
+      ['settings.agents.folderPermissions.title', 'Folder overrides']
     ])
   },
   {

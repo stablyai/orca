@@ -72,6 +72,8 @@ export type PtySpawnIpcArgs = {
   agentLaunch?: unknown
   // Options `command` applies; read through readLaunchSessionOptions.
   launchSessionOptions?: unknown
+  // Per-launch authored CLI arguments override; validated as string | null before use.
+  authoredAgentArgs?: unknown
   // Main validates renderer telemetry; retain unknown input types at the IPC boundary.
   telemetry?: {
     agent_kind?: unknown

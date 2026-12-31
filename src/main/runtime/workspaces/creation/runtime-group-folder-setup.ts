@@ -145,6 +145,8 @@ export async function prepareGroupFolderCreation(args: {
     startupFollowup: built.effectiveStartupFollowup,
     draftPaste: built.effectiveDraftPaste,
     startupLaunchRuntime: built.startupLaunchRuntime,
+    startupAppliedAgentArgs: built.effectiveAppliedAgentArgs,
+    startupAppliedExtraAgentArgs: built.effectiveAppliedExtraAgentArgs,
     createdWithAgent: built.effectiveCreatedWithAgent,
     promisedAgentChat: input.agentLaunchMode === 'structured',
     ports: args.ports

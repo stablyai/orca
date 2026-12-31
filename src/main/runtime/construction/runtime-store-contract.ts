@@ -179,6 +179,8 @@ export type RuntimeStore = {
     customCliAgents?: GlobalSettings['customCliAgents']
     agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
     agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
+    agentPermissionProjects?: GlobalSettings['agentPermissionProjects']
+    agentPermissionFolders?: GlobalSettings['agentPermissionFolders']
     terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
     // Read by the launch-line carry rule to name the shell a local line is typed into.
     terminalDefaultShell?: GlobalSettings['terminalDefaultShell']

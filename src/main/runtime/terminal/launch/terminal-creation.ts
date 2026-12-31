@@ -154,6 +154,12 @@ export class TerminalCreation {
             ...(launchOpts.appliedSessionOptions
               ? { appliedSessionOptions: launchOpts.appliedSessionOptions }
               : {}),
+            ...(launchOpts.agentArgs !== undefined
+              ? { authoredAgentArgs: launchOpts.agentArgs }
+              : {}),
+            ...(launchOpts.extraAgentArgs !== undefined
+              ? { extraAgentArgs: launchOpts.extraAgentArgs }
+              : {}),
             ...(launchToken ? { launchToken } : {}),
             commandDelivery: 'provider',
             startupCommandDelivery: launchOpts.startupCommandDelivery,

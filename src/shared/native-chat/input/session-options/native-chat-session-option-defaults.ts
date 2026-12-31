@@ -5,6 +5,7 @@ import {
   newChatPermissionModeForSettings,
   type NewChatPermissionSettings
 } from '../../../agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPermissionScopeTarget } from '../../../agent-launch/permissions/agent-permission-scopes'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { GlobalSettings } from '../../../settings/global-settings-types'
 import {
@@ -108,7 +109,8 @@ export function structuredLaunchSeedOptions(
     | null
     | undefined,
   agent: AgentType,
-  source: 'chat' | 'configured' = 'configured'
+  source: 'chat' | 'configured' = 'configured',
+  permissionScope?: AgentPermissionScopeTarget | null
 ): Record<string, string> | undefined {
   const remembered =
     source === 'chat' &&
@@ -135,7 +137,7 @@ export function structuredLaunchSeedOptions(
   const selection = choices
     ? parseStructuredLaunchSeedOptions({ ...choices.options, model: choices.model })
     : undefined
-  const permissionMode = newChatPermissionModeForSettings(agent, settings)
+  const permissionMode = newChatPermissionModeForSettings(agent, settings, null, permissionScope)
   return permissionMode
     ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }
     : selection
@@ -286,20 +288,19 @@ function updateNativeChatSessionOptionDefaults(args: {
   }
 }
 
-/** A different model drops the prior model’s options, keeping the chat’s permission choice. Without
- *  a requested `model` the result only overlays the shown selection. */
+/** A different model drops the prior model’s options, keeping only explicit permission choices
+ *  (never copying lexical seeded permissions that could override the host’s realpath resolution). */
 export function structuredLaunchRequestedOptions(selection: {
   explicit?: Readonly<Record<string, string>>
   held: Readonly<Record<string, string>>
   seed?: Readonly<Record<string, string>>
 }): Readonly<Record<string, string>> | undefined {
-  const { explicit, held, seed } = selection
+  const { explicit, held } = selection
   if (!explicit) {
     return undefined
   }
   const changed = held.model !== undefined && held.model !== explicit.model
-  const permissionMode =
-    explicit[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ?? seed?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
+  const permissionMode = explicit[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
   return {
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {}),
     ...(explicit.interactionMode ? { interactionMode: explicit.interactionMode } : {}),

@@ -84,6 +84,66 @@ export class ManagedWorktreeCreation {
     })
   }
 
+  private createStartupBuilders(
+    repo: Repo,
+    options: {
+      worktreePath?: string
+      startupCwd?: string
+      skipOpenCodeModelPreflight?: boolean
+    }
+  ) {
+    return {
+      agent: (
+        agent: Parameters<WorktreeStartupPlans['forAgent']>[1],
+        prompt: Parameters<WorktreeStartupPlans['forAgent']>[2],
+        preferences: Parameters<WorktreeStartupPlans['forAgent']>[3],
+        inputs: Parameters<WorktreeStartupPlans['forAgent']>[4]
+      ) => this.startupPlans.forAgent(repo, agent, prompt, preferences, { ...inputs, ...options }),
+      draft: (
+        draft: Parameters<WorktreeStartupPlans['forDraft']>[1],
+        requestedAgent: Parameters<WorktreeStartupPlans['forDraft']>[2],
+        launchSource: Parameters<WorktreeStartupPlans['forDraft']>[3],
+        inputs: Parameters<WorktreeStartupPlans['forDraft']>[4]
+      ) =>
+        this.startupPlans.forDraft(repo, draft, requestedAgent, launchSource, {
+          ...inputs,
+          ...options
+        })
+    }
+  }
+
+  private async planInitialStartup(
+    args: RuntimeManagedWorktreeCreateArgs,
+    repo: Repo,
+    createSettings: ReturnType<
+      ReturnType<ManagedWorktreeCreationHost['requireStore']>['getSettings']
+    >
+  ) {
+    const { resolveManagedWorktreeCreateStartup, shouldDeferManagedWorktreeStartupForFolderRules } =
+      await import('../startup/managed-worktree-create-startup')
+    const folderRepo = isFolderRepo(repo)
+    // Defer final planning only when host folder rules exist so single-plan creates skip duplicate preflight.
+    const needsWorktreePathStartup = shouldDeferManagedWorktreeStartupForFolderRules({
+      isFolderRepo: folderRepo,
+      hasPrebuiltStartup: Boolean(args.startup),
+      hasStartupTarget: Boolean(args.startupAgent || args.startupDraft),
+      agentPermissionFolders: createSettings.agentPermissionFolders
+    })
+    const earlyStartupArgs = needsWorktreePathStartup
+      ? { ...args, onStartupPromptCarry: undefined }
+      : args
+    const planned = resolveManagedWorktreeCreateStartup(
+      earlyStartupArgs,
+      createSettings,
+      this.createStartupBuilders(repo, {
+        ...(folderRepo ? { worktreePath: repo.path, startupCwd: args.startupCwd } : {}),
+        ...(needsWorktreePathStartup ? { skipOpenCodeModelPreflight: true } : {})
+      })
+    )
+    const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
+    return { startup, needsWorktreePathStartup }
+  }
+
   private async createInResolvedProject(
     args: RuntimeManagedWorktreeCreateArgs,
     repo: Repo,
@@ -99,7 +159,7 @@ export class ManagedWorktreeCreation {
     assertWslMoveRepoWritable(store, repo)
     const createSettings = store.getSettings()
     const [
-      { resolveManagedWorktreeCreateStartup },
+      { resolveDeferredManagedWorktreeStartup },
       { createdWorkspaceActivationCallbacks },
       { resolveWorktreeCreateRoute }
     ] = await Promise.all([
@@ -107,11 +167,11 @@ export class ManagedWorktreeCreation {
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const planned = resolveManagedWorktreeCreateStartup(args, createSettings, {
-      agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
-      draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
-    })
-    const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
+    const { startup, needsWorktreePathStartup } = await this.planInitialStartup(
+      args,
+      repo,
+      createSettings
+    )
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),
       args.navigation,
@@ -137,6 +197,8 @@ export class ManagedWorktreeCreation {
         startup: startup.effectiveStartup,
         startupFollowup: startup.effectiveStartupFollowup,
         startupLaunchRuntime: startup.startupLaunchRuntime,
+        startupAppliedAgentArgs: startup.effectiveAppliedAgentArgs,
+        startupAppliedExtraAgentArgs: startup.effectiveAppliedExtraAgentArgs,
         createdWithAgent: startup.effectiveCreatedWithAgent,
         promisedAgentChat: args.promisedAgentChat,
         onWorkspaceCreated,
@@ -214,6 +276,15 @@ export class ManagedWorktreeCreation {
     })
     const { worktree, worktreePath, created, addResult, metadataResult } = localCreate
     const { lineage, workspaceLineage } = metadataResult
+    const deferredStartup = needsWorktreePathStartup
+      ? await resolveDeferredManagedWorktreeStartup({
+          args,
+          initialStartup: startup,
+          latestSettings: store.getSettings(),
+          build: this.createStartupBuilders(repo, { worktreePath, startupCwd: args.startupCwd })
+        })
+      : { startup }
+    const finalStartup = deferredStartup.startup
     const repoHostId = getRepoExecutionHostId(repo)
     // Register the fresh row (and any new instanceId) with window ownership before terminals bind or activate.
     await this.host.noteWorkspaceCreated(
@@ -227,10 +298,16 @@ export class ManagedWorktreeCreation {
       settings: createSettings,
       store,
       runtimeTarget: this.host.gitOptions.local(repo),
-      gitBashProbe: startup.gitBashProbe,
-      shouldUseSetupRunner: this.host.canShowSetupTerminal() || Boolean(startup.effectiveStartup),
+      gitBashProbe: finalStartup.gitBashProbe,
+      shouldUseSetupRunner:
+        this.host.canShowSetupTerminal() || Boolean(finalStartup.effectiveStartup),
       warning:
-        [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]
+        [
+          localCreate.staleBaseWarning,
+          localCreate.includeCopyWarning,
+          addResult.upstreamWarning,
+          deferredStartup.warning
+        ]
           .filter(Boolean)
           .join(' ') || undefined
     })
@@ -253,12 +330,14 @@ export class ManagedWorktreeCreation {
       worktree,
       setup,
       defaultTabs,
-      startup: startup.effectiveStartup,
-      startupFollowup: startup.effectiveStartupFollowup,
-      startupLaunchRuntime: startup.startupLaunchRuntime,
-      createdWithAgent: startup.effectiveCreatedWithAgent,
+      startup: finalStartup.effectiveStartup,
+      startupFollowup: finalStartup.effectiveStartupFollowup,
+      startupLaunchRuntime: finalStartup.startupLaunchRuntime,
+      startupAppliedAgentArgs: finalStartup.effectiveAppliedAgentArgs,
+      startupAppliedExtraAgentArgs: finalStartup.effectiveAppliedExtraAgentArgs,
+      createdWithAgent: finalStartup.effectiveCreatedWithAgent,
       promisedAgentChat: args.promisedAgentChat,
-      draftPaste: startup.effectiveDraftPaste,
+      draftPaste: finalStartup.effectiveDraftPaste,
       warning: preparedSetup.warning,
       ports: this.terminals.portsFor(args, activationCallbacks.local, worktree)
     })

@@ -14,6 +14,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'provider'
   | 'accountHome'
   | 'options'
+  | 'permissionModeOrigin'
   | 'launchArgs'
   | 'launchDirectory'
   | 'forkedFrom'
@@ -50,6 +51,9 @@ export function agentSessionRecordIdentityFields(
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),
     ...(permissionMode ? { permissionMode } : {}),
+    ...(permissionMode && identity.permissionModeOrigin
+      ? { permissionModeOrigin: identity.permissionModeOrigin }
+      : {}),
     ...(identity.launchArgs ? { launchArgs: [...identity.launchArgs] } : {}),
     // /clear retains its tab and launch directory.
     ...(identity.launchDirectory ? { launchDirectory: identity.launchDirectory } : {}),

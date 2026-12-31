@@ -11,6 +11,7 @@ import {
   AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY,
   AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
 } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
@@ -142,14 +143,20 @@ export function agentPickerModelCatalogReads(
 export async function readAgentPickerLaunchSupport(
   target: RuntimeClientTarget | null,
   selector: string | undefined,
-  agent: AgentPickerEntry['agent']
+  agent: AgentPickerEntry['agent'],
+  launchCwd?: string | null
 ): Promise<AgentPickerEntry['structured'] | undefined> {
   if (!selector || !target) {
     return undefined
   }
+  const trimmedLaunchCwd = launchCwd?.trim() || undefined
+  const supportsLaunchCwd =
+    trimmedLaunchCwd !== undefined &&
+    (await structuredAgentSessionHostSupports(target, AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY))
   const support = await callStructuredAgentSession(target, 'agentSession.createSupport', {
     worktree: selector,
-    agent
+    agent,
+    ...(supportsLaunchCwd ? { launchCwd: trimmedLaunchCwd } : {})
   })
   if (!support.supported) {
     return undefined

@@ -48,6 +48,7 @@ export async function spawnPtyFromRuntimeController(
         // A plugin's own command may not apply the planned options.
         if (ctx.args.command !== planned) {
           launchSessionOptions = undefined
+          ctx.args = { ...ctx.args, appliedSessionOptions: undefined }
         }
       }
       await prepareRuntimePtySpawn(ctx, codexAccountRestart)

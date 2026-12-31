@@ -2,6 +2,7 @@ import {
   resolveAgentStartupPlanInputs,
   type AgentStartupSettings
 } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
+import type { AgentPermissionScopeTarget } from '#shared/agent-launch/permissions/agent-permission-scopes'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -92,6 +93,7 @@ export function buildFolderWorkspaceLinkedStartupPlan(args: {
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
   sessionOptionsOverrideAgentArgs?: boolean
   agentEnv?: Record<string, string>
+  permissionScope?: AgentPermissionScopeTarget | null
   platform: NodeJS.Platform
   shell?: AgentStartupShell
   isRemote: boolean
@@ -101,6 +103,7 @@ export function buildFolderWorkspaceLinkedStartupPlan(args: {
     settings: args.settings ?? { agentCmdOverrides: args.agentCmdOverrides },
     agentArgs: args.settings ? args.agentArgs : (args.agentArgs ?? null),
     sessionOptions: args.sessionOptions,
+    permissionScope: args.permissionScope,
     platform: args.platform,
     shell: args.shell,
     isRemote: args.isRemote

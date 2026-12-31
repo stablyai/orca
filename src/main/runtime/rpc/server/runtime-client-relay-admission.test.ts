@@ -43,6 +43,14 @@ const methods = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: () => ({ ranHere: true })
+  }),
+  defineMethod({
+    name: 'settings.mutateAgentLaunch',
+    permission: 'settings-write',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: null,
+    handler: () => ({ ranHere: true })
   })
 ]
 const OWN_WSL = 'runtime:wsl-ubuntu'
@@ -213,5 +221,46 @@ describe('bot calls a paired client names a host for', () => {
           ])[0]!
         : parent
     expect(outcomeOf(await call(row, name, host), forward)).toBe(expected)
+  })
+})
+
+describe('browser-only relay refusal for scoped permission mutations', () => {
+  it.each([
+    { type: 'project-permission', projectId: 'proj-1', choice: 'full-access' },
+    { type: 'project-permission-remove', projectId: 'proj-1' },
+    { type: 'folder-permission', folderPath: '/srv/guarded', choice: 'full-access' },
+    { type: 'folder-permission-remove', folderPath: '/srv/guarded' }
+  ] as const)(
+    'refuses relayed browser settings.mutateAgentLaunch $type while still relaying desktop apps',
+    async (params) => {
+      const { registry, forward, call } = desktop()
+      const laptop = registry.addDevice('Laptop', 'runtime')
+      expect(
+        outcomeOf(
+          await call(laptop, 'settings.mutateAgentLaunch', OWN_WSL, true, true, params),
+          forward
+        )
+      ).toBe('refused:forbidden')
+      expect(
+        outcomeOf(
+          await call(laptop, 'settings.mutateAgentLaunch', OWN_WSL, true, false, params),
+          forward
+        )
+      ).toBe('relayed')
+    }
+  )
+
+  it('continues relaying non-scoped settings.mutateAgentLaunch mutations from paired browsers', async () => {
+    const { registry, forward, call } = desktop()
+    const laptop = registry.addDevice('Laptop', 'runtime')
+    expect(
+      outcomeOf(
+        await call(laptop, 'settings.mutateAgentLaunch', OWN_WSL, true, true, {
+          type: 'default',
+          agent: 'codex'
+        }),
+        forward
+      )
+    ).toBe('relayed')
   })
 })

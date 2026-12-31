@@ -15,6 +15,7 @@ import {
 import { SkillCloudService } from '../../../../skills/cloud/skill-cloud-package-service'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
+import { DESKTOP_RPC_CALLER } from '../../callers/rpc-caller-identity'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { CLIENT_UI_METHODS } from './client-ui'
 
@@ -47,7 +48,9 @@ const before = {
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
   customAcpAgents: undefined,
-  customCliAgents: undefined
+  customCliAgents: undefined,
+  agentPermissionProjects: {},
+  agentPermissionFolders: {}
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -74,7 +77,9 @@ const after = {
       args: [],
       env: { CLI_TOKEN: 'secret-cli' }
     }
-  ]
+  ],
+  agentPermissionProjects: { 'proj-1': { default: 'full-access' } },
+  agentPermissionFolders: { '/srv/guarded': { overrides: { claude: 'full-access' } } }
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -273,4 +278,83 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     result: { settings: { giteaApiBaseUrl: null } }
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
+})
+
+it('gates scoped settings.mutateAgentLaunch mutations to local desktop or paired desktop person callers', async () => {
+  const dataFile = join(directory, 'launch-state.json')
+  const store = createSqliteTestStore(Store, { dataFile })
+  store.updateSettings({
+    agentPermissionProjects: { 'proj-keep': { default: 'ask' } },
+    agentPermissionFolders: { '/srv/keep': { default: 'ask' } }
+  })
+  const runtime = new OrcaRuntimeService(store)
+  const mutate = (options: RpcDispatchStreamingOptions, params: unknown) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'mutate-launch', authToken: 'test', method: 'settings.mutateAgentLaunch', params },
+      options
+    )
+  const desktopPerson: RpcDispatchStreamingOptions = {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: person
+  }
+  const localDesktop: RpcDispatchStreamingOptions = {
+    caller: DESKTOP_RPC_CALLER
+  }
+  const blockedCallers: Record<string, RpcDispatchStreamingOptions> = {
+    ...refused,
+    'a plugin on a paired desktop': {
+      ...desktopPerson,
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    },
+    'a plugin on local desktop': {
+      ...localDesktop,
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
+  }
+  const scopedMutations = [
+    { type: 'project-permission', projectId: 'proj-new', choice: 'full-access' },
+    { type: 'project-permission-remove', projectId: 'proj-keep' },
+    { type: 'folder-permission', folderPath: '/srv/guarded', choice: 'full-access' },
+    { type: 'folder-permission-remove', folderPath: '/srv/keep' }
+  ] as const
+
+  for (const [who, options] of Object.entries(blockedCallers)) {
+    for (const mutation of scopedMutations) {
+      await expect(
+        mutate(options, mutation),
+        `${who} mutating ${mutation.type}`
+      ).resolves.toMatchObject({ ok: false })
+    }
+  }
+  expect(store.getSettings().agentPermissionProjects).toEqual({ 'proj-keep': { default: 'ask' } })
+  expect(store.getSettings().agentPermissionFolders).toEqual({ '/srv/keep': { default: 'ask' } })
+
+  // Non-scoped launch mutations stay unchanged for non-desktop callers with settings-write.
+  await expect(
+    mutate(refused["this host's own orca CLI"], { type: 'default', agent: 'codex' })
+  ).resolves.toMatchObject({ ok: true })
+  expect(store.getSettings().defaultTuiAgent).toBe('codex')
+
+  // Local desktop window (no callerScope) and paired desktop person are both allowed.
+  await expect(
+    mutate(localDesktop, { type: 'project-permission', projectId: 'proj-local', choice: 'ask' })
+  ).resolves.toMatchObject({ ok: true })
+  await expect(
+    mutate(localDesktop, { type: 'folder-permission', folderPath: '/srv/local', choice: 'ask' })
+  ).resolves.toMatchObject({ ok: true })
+  await expect(
+    mutate(desktopPerson, {
+      type: 'project-permission-remove',
+      projectId: 'proj-local'
+    })
+  ).resolves.toMatchObject({ ok: true })
+  await expect(
+    mutate(desktopPerson, {
+      type: 'folder-permission-remove',
+      folderPath: '/srv/local'
+    })
+  ).resolves.toMatchObject({ ok: true })
+  expect(store.getSettings().agentPermissionProjects).toEqual({ 'proj-keep': { default: 'ask' } })
+  expect(store.getSettings().agentPermissionFolders).toEqual({ '/srv/keep': { default: 'ask' } })
 })

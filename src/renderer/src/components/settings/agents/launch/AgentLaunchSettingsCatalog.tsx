@@ -30,6 +30,7 @@ import { agentArgsSetPermission } from '../../../../../../shared/agent-launch/pe
 import { liftAgentPermissionArgs } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { toastLiftedAgentPermission } from './agent-permission-lift-toast'
 import { AllAgentsPermissionSetting } from '../permissions/AllAgentsPermissionSetting'
+import { AgentFolderPermissionsSection } from '../permissions/AgentFolderPermissionsSection'
 import type { AgentPermissionChoiceRow } from '../../../agent/launch-settings/agent-permission-choice-row'
 import type { AgentPermissionsSettingProps } from '@/components/settings/agents/permissions/AgentPermissionsSetting'
 import {
@@ -92,6 +93,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported = true,
   nativeChatPermissionsSupported = false,
   chatOwnSupported = false,
+  scopedPermissionsSupported = true,
   catalogSlots,
   local
 }: {
@@ -105,6 +107,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported?: boolean
   nativeChatPermissionsSupported?: boolean
   chatOwnSupported?: boolean
+  scopedPermissionsSupported?: boolean
   catalogSlots?: AgentCatalogSlots
   local?: {
     settings: GlobalSettings
@@ -352,19 +355,28 @@ export function AgentLaunchSettingsCatalog({
         }
         permissions={
           permissionSettings ? (
-            <AllAgentsPermissionSetting
-              chatOwnSupported={chatOwnSupported}
-              choice={permissionSettings.agentPermissionDefault ?? 'own'}
-              withoutAutoChoice={sharedChoice(
-                PERMISSION_CHOICE_AGENTS.filter(
-                  (agent) => !agentPermissionChoices(agent).includes('auto')
-                ).map((agent) => resolveAgentPermission(agent, permissionSettings).choice)
-              )}
-              onChange={(choice) => save({ type: 'permission', choice })}
-              onChangeWithoutAuto={(choice) =>
-                save({ type: 'permission', choice, withoutAuto: true })
-              }
-            />
+            <>
+              <AllAgentsPermissionSetting
+                chatOwnSupported={chatOwnSupported}
+                choice={permissionSettings.agentPermissionDefault ?? 'own'}
+                withoutAutoChoice={sharedChoice(
+                  PERMISSION_CHOICE_AGENTS.filter(
+                    (agent) => !agentPermissionChoices(agent).includes('auto')
+                  ).map((agent) => resolveAgentPermission(agent, permissionSettings).choice)
+                )}
+                onChange={(choice) => save({ type: 'permission', choice })}
+                onChangeWithoutAuto={(choice) =>
+                  save({ type: 'permission', choice, withoutAuto: true })
+                }
+              />
+              {scopedPermissionsSupported ? (
+                <AgentFolderPermissionsSection
+                  folders={typed?.folders ?? {}}
+                  chatOwnSupported={chatOwnSupported}
+                  onMutate={save}
+                />
+              ) : null}
+            </>
           ) : (
             renderPermissions({
               mode: permissions.globalMode,

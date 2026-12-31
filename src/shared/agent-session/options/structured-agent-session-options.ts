@@ -15,6 +15,7 @@ import {
 } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { AgentChatPermissionMode } from '../../agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPermissionScopeOrigin } from '../../agent-launch/permissions/agent-permission-scopes'
 import {
   usesInstalledAgentModelCatalog,
   usesModelSpecificAcpEfforts
@@ -64,6 +65,8 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   defaultsUnsent?: true
   /** The permission mode the host or launch last stated; null shows no picker. */
   permissionMode: string | null
+  /** Present when `permissionMode` was inherited from a host project or folder override. */
+  permissionModeOrigin?: AgentPermissionScopeOrigin
   /** Permission modes advertised by the host for dynamic/custom agents. */
   permissionModes?: readonly AgentChatPermissionMode[] | null
   interactionModeSupported?: boolean
@@ -246,6 +249,7 @@ export function applyStructuredAgentSessionOptions(
         ? result.listedModelIds
         : undefined,
     permissionMode: result.current.permissionMode ?? null,
+    permissionModeOrigin: result.current.permissionModeOrigin,
     reportedPermissionMode: result.current.reportedPermissionMode
   }
 }
@@ -263,7 +267,12 @@ export function commitStructuredAgentSessionOption(
     state = { ...state, reportedEffort: undefined }
   }
   if (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
-    return { ...state, permissionMode: value, reportedPermissionMode: undefined }
+    return {
+      ...state,
+      permissionMode: value,
+      permissionModeOrigin: origin === 'picked' ? undefined : state.permissionModeOrigin,
+      reportedPermissionMode: undefined
+    }
   }
   if (!state.catalog && id !== 'interactionMode') {
     return state

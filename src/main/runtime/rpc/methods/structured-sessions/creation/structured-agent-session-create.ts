@@ -135,7 +135,13 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       throw new AgentSessionRefusalError(refusal)
     }
   }
-  const { agent: _agent, provider: _provider, hostLaunchDirectory, ...resolvedAttach } = resolved
+  const {
+    agent: _agent,
+    provider: _provider,
+    hostLaunchDirectory,
+    permissionModeOrigin: resolvedPermissionOrigin,
+    ...resolvedAttach
+  } = resolved
   // Fingerprint explicit picks, never replay-varying defaults; explicit options replace saved seeds, while permission default stays chat-owned.
   const overlays = atRest
     ? args.optionsMode !== 'replace-model-selection'
@@ -145,12 +151,16 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? { ...resolved.options, ...args.options }
       : { ...seededPermissionMode(resolved.options), ...args.options }
     : resolved.options
+  const explicitPermissionPicked =
+    args.options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] !== undefined
+  const permissionModeOrigin = explicitPermissionPicked ? undefined : resolvedPermissionOrigin
   return {
     host,
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),
     attachParams: {
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
+      ...(permissionModeOrigin ? { permissionModeOrigin } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,
       agent: resolved.agent,

@@ -1,5 +1,18 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  newChatPermissionModeForAgentSettings
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { hasTypedAgentPermission } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
+import type {
+  AgentPermissionScopeOrigin,
+  AgentPermissionScopeTarget
+} from '#shared/agent-launch/permissions/agent-permission-scopes'
+import {
+  resolveHostStartupPermissionCwdAsync,
+  resolveScopedAgentPermissionOnHost
+} from '../../../agent-launch/resolve-scoped-agent-permission'
+import { resolveWorktreeHostRouting } from '../../workspaces/catalog/worktree-launch-host-repo'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -41,7 +54,9 @@ export type StructuredSessionCreatesHost = {
   readonly workspaces: {
     readonly locations: StructuredSessionLocations
     requireStore(): RuntimeStore
-    resolveFileTarget(selector: string): Promise<{ worktree: { path: string } }>
+    resolveFileTarget(selector: string): Promise<{
+      worktree: { id: string; repoId: string; path: string; connectionId?: string | null }
+    }>
     resolveRepo(selector: string): Promise<Repo>
   }
   readonly accounts: {
@@ -95,6 +110,98 @@ export class StructuredSessionCreates {
       agent,
       source
     )
+  }
+
+  private async resolveWorkspacePermissionScope(
+    worktreeSelector: string,
+    overrideCwd?: string
+  ): Promise<{ scope: AgentPermissionScopeTarget; isRemoteFs: boolean } | null> {
+    const store = this.host.workspaces.requireStore()
+    try {
+      const target = await this.host.workspaces.resolveFileTarget(worktreeSelector)
+      const routing = resolveWorktreeHostRouting(store.getRepos(), target.worktree)
+      const repo = routing.kind === 'resolved' ? routing.repo : null
+      const isRemoteFs = Boolean(target.worktree.connectionId)
+      const cwd = await resolveHostStartupPermissionCwdAsync(
+        target.worktree.path,
+        overrideCwd,
+        isRemoteFs
+      )
+      return {
+        scope: {
+          projectId: repo?.id,
+          projectRootPath: repo?.path,
+          projectName: repo?.displayName,
+          cwd,
+          platform: process.platform
+        },
+        isRemoteFs
+      }
+    } catch {
+      if (worktreeSelector.startsWith('path:')) {
+        try {
+          const repo = await this.host.workspaces.resolveRepo(worktreeSelector)
+          const isRemoteFs = Boolean(repo.connectionId)
+          const cwd = await resolveHostStartupPermissionCwdAsync(repo.path, overrideCwd, isRemoteFs)
+          return {
+            scope: {
+              projectId: repo.id,
+              projectRootPath: repo.path,
+              projectName: repo.displayName,
+              cwd,
+              platform: process.platform
+            },
+            isRemoteFs
+          }
+        } catch {
+          return null
+        }
+      }
+      return null
+    }
+  }
+
+  /** Resolves new-chat seed options with host realpath-safe per-project / per-folder permissions. */
+  async launchSeedForWorkspace(
+    worktreeSelector: string,
+    agent: StructuredAgentId,
+    source: 'chat' | 'configured' = 'configured',
+    options?: { resumeFrom?: boolean; overrideCwd?: string }
+  ): Promise<{
+    seedOptions: Record<string, string> | undefined
+    permissionOrigin?: AgentPermissionScopeOrigin
+  }> {
+    const rawSettings = this.host.workspaces.requireStore().getSettings()
+    const settings = options?.resumeFrom
+      ? { ...rawSettings, agentLaunchChoices: undefined }
+      : rawSettings
+    const baseSeed = structuredLaunchSeedOptions(settings, agent, source)
+    if (!hasTypedAgentPermission(settings)) {
+      return { seedOptions: baseSeed }
+    }
+    const targetScope = await this.resolveWorkspacePermissionScope(
+      worktreeSelector,
+      options?.overrideCwd
+    )
+    if (!targetScope) {
+      return { seedOptions: baseSeed }
+    }
+    const resolved = await resolveScopedAgentPermissionOnHost(agent, settings, targetScope.scope, {
+      isRemoteFs: targetScope.isRemoteFs
+    })
+    const scopedChatMode = newChatPermissionModeForAgentSettings(agent, resolved.choice, settings)
+    if (scopedChatMode) {
+      return {
+        seedOptions: { ...baseSeed, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: scopedChatMode },
+        ...(resolved.scopeOrigin ? { permissionOrigin: resolved.scopeOrigin } : {})
+      }
+    }
+    // Never retain a broader global permission seed when scoped resolution produced no supported mode.
+    if (baseSeed && AGENT_CHAT_PERMISSION_MODE_OPTION_ID in baseSeed) {
+      const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: _dropped, ...rest } = baseSeed
+      return { seedOptions: Object.keys(rest).length > 0 ? rest : undefined }
+    }
+    return { seedOptions: baseSeed }
   }
 
   async resolveIntent(
@@ -181,10 +288,11 @@ export class StructuredSessionCreates {
     await this.host.accounts.prepareLaunch(input.agent)
     const settings = this.host.workspaces.requireStore().getSettings()
     const launchEnv = this.host.accounts.launchEnv(input.agent, settings)
-    const options = structuredLaunchSeedOptions(
-      input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings,
+    let { seedOptions: options, permissionOrigin } = await this.launchSeedForWorkspace(
+      input.worktree,
       input.agent,
-      input.seedSource ?? 'configured'
+      input.seedSource ?? 'configured',
+      { resumeFrom: input.resumeFrom !== undefined }
     )
     const location = await this.host.workspaces.locations.resolve(input.worktree)
     const definition = requireRegisteredStructuredAgent(input.agent)
@@ -228,6 +336,17 @@ export class StructuredSessionCreates {
             workspaceCwd
           })
         : null
+    // Re-resolve inherited permissions against the adopted subfolder when resume narrows launch cwd.
+    if (adoption && adoption.folder && adoption.folder !== workspaceCwd) {
+      const adoptedSeed = await this.launchSeedForWorkspace(
+        input.worktree,
+        input.agent,
+        input.seedSource ?? 'configured',
+        { resumeFrom: true, overrideCwd: adoption.folder }
+      )
+      options = adoptedSeed.seedOptions
+      permissionOrigin = adoptedSeed.permissionOrigin
+    }
     return {
       envelope: {
         sessionId: input.envelope.sessionId,
@@ -240,6 +359,7 @@ export class StructuredSessionCreates {
       agent: input.agent,
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
       ...(options ? { options } : {}),
+      ...(permissionOrigin ? { permissionModeOrigin: permissionOrigin } : {}),
       ...(input.resumeFrom && adoption
         ? {
             adopt: structuredAgentSessionAdoptAttach({

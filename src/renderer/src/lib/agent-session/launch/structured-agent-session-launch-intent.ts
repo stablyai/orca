@@ -8,6 +8,8 @@ import type {
 } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { structuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import type { AgentPermissionScopeTarget } from '#shared/agent-launch/permissions/agent-permission-scopes'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { useAppStore } from '@/store/index'
 import {
@@ -51,10 +53,35 @@ export type StructuredAgentSessionLaunchIntent = {
 
 type LaunchSeed = Readonly<Record<string, string>> | undefined
 
+function resolveLocalWorktreePermissionScope(
+  state: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string
+): AgentPermissionScopeTarget | null {
+  const folderId = folderIdOfSelector(worktreeId)
+  if (folderId) {
+    const folder = state.folderWorkspaces.find((entry) => entry.id === folderId)
+    return folder ? { cwd: folder.folderPath } : null
+  }
+  for (const [repoId, worktrees] of Object.entries(state.worktreesByRepo)) {
+    const worktree = worktrees.find((entry) => entry.id === worktreeId)
+    if (worktree) {
+      const repo = state.repos.find((entry) => entry.id === (worktree.repoId || repoId))
+      return {
+        projectId: repo?.id ?? repoId,
+        projectRootPath: repo?.path,
+        projectName: repo?.displayName,
+        cwd: worktree.path
+      }
+    }
+  }
+  return null
+}
+
 /** Seed local saved selection for local chats; paired hosts report their own admitted seed, absent on older servers. */
 function launchSeedOptions(
   state: ReturnType<typeof useAppStore.getState>,
   owner: Pick<StructuredAgentSessionLaunchIntent, 'target'>,
+  worktreeId: string,
   agent: string,
   hostSeedOptions: LaunchSeed,
   resumeFrom?: StructuredAgentSessionResumeSource
@@ -64,7 +91,8 @@ function launchSeedOptions(
       ? structuredLaunchSeedOptions(
           resumeFrom ? { ...state.settings, agentLaunchChoices: undefined } : state.settings,
           agent,
-          resumeFrom ? 'configured' : 'chat'
+          resumeFrom ? 'configured' : 'chat',
+          resolveLocalWorktreePermissionScope(state, worktreeId)
         )
       : resumeFrom
         ? undefined
@@ -146,7 +174,9 @@ function buildStructuredAgentSessionLaunchIntent(
       ...(tabId ? { tabId } : {}),
       randomUuid: createNonSecureContextUuid
     }),
-    ...(forkFrom ? {} : launchSeedOptions(state, owner, agent, hostSeedOptions, resumeFrom))
+    ...(forkFrom
+      ? {}
+      : launchSeedOptions(state, owner, worktreeId, agent, hostSeedOptions, resumeFrom))
   }
 }
 
@@ -242,6 +272,13 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
         ? args.seedOptions
           ? { seedOptions: args.seedOptions }
           : {}
-        : launchSeedOptions(state, { target }, args.agent, args.seedOptions, args.resumeFrom))
+        : launchSeedOptions(
+            state,
+            { target },
+            args.worktreeId,
+            args.agent,
+            args.seedOptions,
+            args.resumeFrom
+          ))
   }
 }
