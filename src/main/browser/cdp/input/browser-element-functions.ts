@@ -74,8 +74,8 @@ export const FOCUS_ELEMENT_FUNCTION = `function () {
   if ((active?.isContentEditable || active?.editContext) && active.contains(this)) return null;
   // Drawn editors take text through a hidden field beside the lines, and some draw on a canvas.
   if (this.closest('.monaco-editor, .CodeMirror, .ace_editor, .xterm')?.contains(active)) return null;
-  if (/^(input|textarea|select|button|canvas)$/.test(this.localName) || this.isContentEditable) return null;
-  return 'it is not a text field or editable element';
+  if (this.localName === 'canvas') return null;
+  return 'it did not take focus';
 }`
 
 // Returns whether an editable element holds focus, so a select-all shortcut would stay inside it.
