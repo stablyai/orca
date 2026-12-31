@@ -59,26 +59,35 @@ describe('returnMessageToComposer', () => {
       { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
     ])
   })
-  it('reports an unjournaled return until the draft save is confirmed', async () => {
-    await hydrateNativeChatComposerDrafts()
-    const setItem = localStorage.setItem.bind(localStorage)
-    const quota = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
-      if (key === JOURNAL_KEY) {
-        throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+  it.each([
+    ['before', false],
+    ['after', true]
+  ] as const)(
+    'reports an unjournaled return %s hydration until the save is confirmed',
+    async (_, hydrated) => {
+      if (hydrated) {
+        await hydrateNativeChatComposerDrafts()
       }
-      setItem(key, value)
-    })
-    try {
-      const scope = 'agent-session:hand-back-quota'
-      expect(
-        returnMessageToComposer(scope, 'msg-4', [{ type: 'text', text: 'Recovered prompt' }])
-      ).toBe(false)
-      expect(readNativeChatComposerDraft(scope).text).toBe('Recovered prompt')
-      expect(isNativeChatComposerDraftUnsaved(scope)).toBe(true)
-      expect(await nativeChatComposerDraftWriteSettled(scope)).toBe(true)
-      expect(isNativeChatComposerDraftUnsaved(scope)).toBe(false)
-    } finally {
-      quota.mockRestore()
+      const setItem = localStorage.setItem.bind(localStorage)
+      const quota = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+        if (key === JOURNAL_KEY) {
+          throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+        }
+        setItem(key, value)
+      })
+      try {
+        const scope = 'agent-session:hand-back-quota'
+        expect(
+          returnMessageToComposer(scope, 'msg-4', [{ type: 'text', text: 'Recovered prompt' }])
+        ).toBe(false)
+        expect(readNativeChatComposerDraft(scope).text).toBe('Recovered prompt')
+        expect(isNativeChatComposerDraftUnsaved(scope)).toBe(true)
+        expect(await nativeChatComposerDraftWriteSettled(scope)).toBe(true)
+        await hydrateNativeChatComposerDrafts()
+        expect(isNativeChatComposerDraftUnsaved(scope)).toBe(false)
+      } finally {
+        quota.mockRestore()
+      }
     }
-  })
+  )
 })

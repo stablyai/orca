@@ -345,6 +345,13 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
     .then(
       () => {
         entry.committed = true
+        if (
+          !hasLocalChange(scopeKey) &&
+          load.appendsBeforeLoad.get(scopeKey)?.every((pending) => pending.committed) &&
+          refusedScopes.delete(scopeKey)
+        ) {
+          notifyScope(scopeKey)
+        }
         launches.confirmLaunchDraftWrite(scopeKey, launchReceipt)
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
         broadcastDraft(scopeKey)
