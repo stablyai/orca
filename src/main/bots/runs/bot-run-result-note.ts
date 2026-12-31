@@ -17,6 +17,7 @@ import {
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { requireStructuredHost, type runtimeBotChats } from '../chats/bot-chat-session'
 import type { Bot } from '#shared/bot-types'
+import { BOT_FAILURE_COPY } from '#shared/bots/core/bot-failure-copy'
 import type { BotRunResult } from './bot-run-results'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
@@ -55,6 +56,7 @@ export const BOT_RUN_RESULT_COPY = {
   unavailable: {
     removed:
       "This run's message was removed from the Chat before it was sent, so no result was sent.",
+    stopped: BOT_FAILURE_COPY.groupTurnInactive,
     edited: "This run's message was edited in the Chat before it was sent, so no result was sent.",
     shared: ANSWERED_TOGETHER_NOTICE,
     unattributed:

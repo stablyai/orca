@@ -31,11 +31,13 @@ import {
 } from '#shared/file-access/cross-platform-path'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import { editorMoveOwnerFromContext } from '@/lib/editor/file-operations/open-editor-move-owner'
 import { documentFolderAccess } from '@/lib/files/access/local-file-access'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { translate } from '@/i18n/i18n'
 import type {
@@ -141,9 +143,14 @@ export async function executeOpenEditorPathMove(args: {
   try {
     // Capture host-close IDs before rekey changes them, but send only after commit.
     const mirrorState = useAppStore.getState()
-    const mirroredAffected = affected.filter(
-      (f) => f.mirroredFromRuntimeSession && followsWorkingFileMove(f)
-    )
+    const mirroredAffected = affected.filter((f) => {
+      if (!f.mirroredFromRuntimeSession || !followsWorkingFileMove(f)) {
+        return false
+      }
+      const envId = runtimeEnvironmentIdUnlessTwin(mirrorState, f.worktreeId)
+      // Why: with a layout route the rename keeps the server's tab id, so a close would hit the renamed tab.
+      return !envId || !isRemoteClientLayoutWorkspace(envId, f.worktreeId)
+    })
 
     let rekeyResult = remapOpenEditorTabsForPathChange({
       fromPath,
@@ -188,7 +195,10 @@ export async function executeOpenEditorPathMove(args: {
 
     // Close old mirrored host tabs after local rekey; close intent prevents snapshots resurrecting the old path.
     for (const file of mirroredAffected) {
-      notifyHostOfMirroredEditorClose(mirrorState, file.worktreeId, file.id)
+      // The pin names a path that is gone; an unsaved draft on the host still refuses.
+      notifyHostOfMirroredEditorClose(mirrorState, file.worktreeId, file.id, undefined, {
+        pinConfirmed: true
+      })
     }
     moved = true
   } finally {

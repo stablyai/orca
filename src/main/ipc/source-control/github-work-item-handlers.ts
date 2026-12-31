@@ -1,11 +1,11 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import { OptionalGhAccountExpectation } from '#shared/rpc-contract/github/github-repo-target-params'
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
-import type { GitHubWorkItemChannel } from '../../../shared/github/github-ipc-channels'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { GitHubPRFile } from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubCreateIssueFields } from '../../../shared/work-items/issue-mutation-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GitHubWorkItemChannel } from '#shared/github/github-ipc-channels'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubCreateIssueFields } from '#shared/work-items/issue-mutation-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { countWorkItems } from '../../github/client/list/count-work-items'
 import { createIssue } from '../../github/issues/issue-create'
 import { getIssue, listIssues } from '../../github/issues/issues'
@@ -108,16 +108,17 @@ export function registerGitHubWorkItemHandlers(
         store,
         repo,
         () =>
-          listWorkItems(
-            repo.path,
-            args.limit,
-            args.query,
-            args.page,
-            repo.issueSourcePreference,
-            getGitHubRepoConnectionId(repo),
-            { noCache: args.noCache, skipExhausted: args.skipExhausted },
-            ...getGitHubLocalGitOptionArgs(store, repo)
-          ),
+          listWorkItems({
+            repoPath: repo.path,
+            limit: args.limit,
+            query: args.query,
+            page: args.page,
+            preference: repo.issueSourcePreference,
+            connectionId: getGitHubRepoConnectionId(repo),
+            noCache: args.noCache,
+            skipExhausted: args.skipExhausted,
+            localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
+          }),
         { wake: args.wakeWslDistro === true }
       )
     },

@@ -2,7 +2,7 @@ import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   isLocalToolchainFailure,
   resolveRepoScanFailure
@@ -14,10 +14,7 @@ import {
   selectRepoStoppedWslHostDistro,
   selectRepoWslHostEnvironmentId
 } from './repo-wsl-hosts-turned-off'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { useWslBridgeOfflineSubject } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
 import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
 

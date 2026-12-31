@@ -1,8 +1,8 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
-import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
-import { requireGitStageWorktreeScopeReceipt } from '../../../../../src/shared/git/paths/git-stage-worktree-scope'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { requireGitStageWorktreeScopeReceipt } from '#shared/git/paths/git-stage-worktree-scope'
 import {
   hostReplyErrorTextOrFallback,
   refusedRpcMessageOrFallback
@@ -21,17 +21,21 @@ import { gitStatusProjectionRead } from '../../git/mobile-git-read-operations'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
-export type MobileHostedReviewStatusReadResult =
+type MobileHostedReviewStatusReadResult =
   | { ok: true; status: MobileGitStatusResult | null }
   | { ok: false; error: string }
 
-export type MobileHostedReviewMutationResult = { ok: true } | { ok: false; error: string }
+type MobileHostedReviewMutationResult = { ok: true } | { ok: false; error: string }
 
 export async function readMobileHostedReviewGitStatus(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string
+  worktreeId: string,
+  wakeWslDistro = false
 ): Promise<MobileHostedReviewStatusReadResult> {
-  const reply = await gitStatusProjectionRead.request(client, { worktree: `id:${worktreeId}` })
+  const reply = await gitStatusProjectionRead.request(client, {
+    worktree: `id:${worktreeId}`,
+    ...(wakeWslDistro && { wakeWslDistro: true })
+  })
   try {
     return { ok: true, status: gitStatusProjectionRead.interpret(reply) }
   } catch (error) {

@@ -7,7 +7,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatScrollEventTarget } from './mobile-native-chat-scroll-gesture'
 import type { MobileNativeChatScrollNode } from './mobile-native-chat-reading-place'
 import {

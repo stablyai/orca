@@ -16,20 +16,20 @@ const REPORTED_FRAMES_PER_SITE = 3
 /** Whole frames only, inside the 4000-char budget a `stack`-suffixed detail gets. */
 const MAX_DRIVER_STACK_CHARS = 3_800
 /** A loop repeats; six samples name every distinct participant worth naming. */
-export const MAX_SAMPLED_WRITES = 6
+const MAX_SAMPLED_WRITES = 6
 /** Keeps `changedKeys` inside the 240-char detail cap without truncating mid-key. */
-export const MAX_REPORTED_CHANGED_KEYS = 12
+const MAX_REPORTED_CHANGED_KEYS = 12
 
 type SampledWrite = { stack?: string }
 
 /** The wrapping `set` function: V8 elides it and every frame above it, so only identity matters. */
-export type ReactCommitCascadeWriteBoundary = (...args: never[]) => unknown
+type ReactCommitCascadeWriteBoundary = (...args: never[]) => unknown
 
 let storeWrites = 0
 let samples: SampledWrite[] = []
 let changedKeys: Set<string> | null = null
 
-export type ReactCommitCascadeWriteSummary = {
+type ReactCommitCascadeWriteSummary = {
   storeWrites: number
   storeWriteSites: number
   driverFrame: string | undefined

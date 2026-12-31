@@ -117,7 +117,7 @@ export async function processHostExportsPresentAsync(packageDir: string): Promis
   return exportPaths !== null && (await allExist(exportPaths))
 }
 
-export type DaemonHostInventoryRootsWithClosure = {
+type DaemonHostInventoryRootsWithClosure = {
   roots: CodeFileSource[]
   daemonChunkPaths: string[]
 }

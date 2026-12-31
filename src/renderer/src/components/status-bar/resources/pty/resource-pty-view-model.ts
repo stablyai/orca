@@ -1,21 +1,21 @@
 import {
   ptySessionIdentity,
   type PtyListedSession
-} from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+} from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import type { Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
 // oxfmt-ignore
 import { readLiveRuntimePaneTitle, readLiveTerminalTabTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { recentStamp } from '../../../../../../shared/sidebar-list/sorting/stamp-order'
+import { recentStamp } from '#shared/sidebar-list/sorting/stamp-order'
 import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt,
@@ -213,7 +213,7 @@ export function buildResourcePtyRows(args: {
 
 const NO_RUNTIME_TITLES = { runtimePaneTitlesByTabId: {} }
 
-export const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
+const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
 
 export function resourcePtyGroupKey(row: ResourcePtyRow): string {
   return row.binding === 'unbound'

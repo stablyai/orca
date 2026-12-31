@@ -1,6 +1,6 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoMainWorktreeId } from '../../../../../shared/worktree/id'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoMainWorktreeId } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 
 /** A host's workspaces can only be forgotten here (this app's main serves no ssh: host); empty hosts need no workspace choice. */
 export type SshHostRemoveResolution = {

@@ -8,7 +8,7 @@ import {
 
 /** Main → renderer round trip for Orca's install/uninstall confirmation (mirrors the passkey picker). */
 
-export const BROWSER_EXTENSION_INSTALL_PROMPT_TIMEOUT_MS = 5 * 60_000
+const BROWSER_EXTENSION_INSTALL_PROMPT_TIMEOUT_MS = 5 * 60_000
 
 /**
  * 'declined' is a renderer answer of accepted:false (the user, or the dialog unmounting at teardown);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   resolveCreateSetupApproval,

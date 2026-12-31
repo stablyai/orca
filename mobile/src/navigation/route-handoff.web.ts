@@ -1,19 +1,24 @@
 import { useCallback, useContext, useMemo } from 'react'
 import { useCanGoBack, useNavigation, useRouter } from 'expo-router'
+import { holdSessionLeave } from '../session/session-leave-guard'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_MAX_ROUTE_PARAM_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import {
+  BRIDGE_BACK_OR_HOME_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT
 } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
 import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
+import { forgetLastPush, repeatsLastPush } from './repeated-push'
 import { stringifyRouteHref, type RouterHref } from './route-href'
 import { useBackClaim } from './use-back-claim.web'
+import { leaveHostRoute } from '../host-route-exit'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
@@ -75,6 +80,10 @@ export function createRefusalReporter(): (reason: RouteHandoffRefusal, target: s
 
 // Require listed patterns and grant coverage because local targets retain the opener’s authority. Missing pairs preserve older shells; a present list lacking this target cannot justify a local hop.
 export function servedHere(client: BridgeRpcClient, target: string): boolean {
+  // An app page shows one screen; even its own path with other params is another entry on the app's stack.
+  if (readPageComputers() !== null) {
+    return false
+  }
   const pathname = pathnameOf(target)
   const session = client.getShellSession()
   const pattern = (session?.pageRoutes ?? []).find((candidate) =>
@@ -195,8 +204,14 @@ export function useRouteHandoff(): RouteHandoff {
     return {
       ...router,
       push: (href, options) => {
-        if (handOff(href) === 'local') {
+        if (repeatsLastPush(stringifyRouteHref(href))) {
+          return
+        }
+        const outcome = handOff(href)
+        if (outcome === 'local') {
           router.push(workspacePeerHref(href, peer), options)
+        } else if (outcome === 'refused') {
+          forgetLastPush()
         }
       },
       // Native handoff uses push; Expo’s existing-screen collapse applies only within this document.
@@ -254,6 +269,23 @@ export function useShellSessionHandoff(): ShellSessionHandoff {
   }, [client, peer])
 }
 
+/** Back out of a host's list, to whatever opened the host. The sidebar shares its page with the
+ *  session beside it, so its Back leaves the whole page. */
+export function useLeaveHostList(embedded: boolean): () => void {
+  const client = usePageBridgeClient()
+  const router = useRouteHandoff()
+  return useCallback(() => {
+    if (!embedded && router.canGoBack()) {
+      router.back()
+      return
+    }
+    const held = client.getShellSession()?.grants.native ?? []
+    if (!held.includes(BRIDGE_BACK_OR_HOME_GRANT) || !client.notifyNavigateBack()) {
+      leaveHostRoute(router)
+    }
+  }, [client, embedded, router])
+}
+
 // With nothing beneath both in the page, the shell leaves the page, as the screen beneath's own Back would.
 export function useBackPastBeneath(): () => void {
   const client = usePageBridgeClient()
@@ -262,7 +294,7 @@ export function useBackPastBeneath(): () => void {
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
-    } else if (!client.notifyNavigateBack()) {
+    } else if (!holdSessionLeave('shell') && !client.notifyNavigateBack()) {
       router.back()
     }
   }, [client, navigation, router])

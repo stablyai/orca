@@ -119,12 +119,19 @@ async function pollQrOnce(
   const { signal } = pending.controller
   let completed = pending.completed
   if (!completed) {
-    const polled = await pollLarkRegistration(pending.session)
+    let polled = await pollLarkRegistration(pending.session)
+    if (polled.status === 'domain_switched' && !signal.aborted) {
+      pending.session = { ...pending.session, region: polled.region, pollRegion: polled.region }
+      const onLark = await pollLarkRegistration(pending.session)
+      polled =
+        onLark.status === 'pending'
+          ? { ...polled, nextIntervalSec: onLark.nextIntervalSec }
+          : onLark
+    }
     if (signal.aborted) {
       return { ok: true, value: { status: 'expired' } }
     }
     if (polled.status === 'domain_switched') {
-      pending.session = { ...pending.session, region: polled.region }
       return { ok: true, value: polled }
     }
     if (polled.status === 'pending') {

@@ -6,12 +6,9 @@ import {
   clearedInto,
   readAgentSessionRecordStore
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
-import {
-  chatPaneKey,
-  chatPaneKeySessionId
-} from '../../../../shared/agent-session/view/chat-pane-address'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
+import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import { readHostBotWorkspacePlace } from '../../../bots/workspaces/bot-workspace-place'
 import {
   loadedBotGroupHomeFolderIds,

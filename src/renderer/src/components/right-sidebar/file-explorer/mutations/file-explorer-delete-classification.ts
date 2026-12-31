@@ -5,6 +5,8 @@ import {
   getFileExplorerOperationRoute,
   getFileExplorerOwnerUnresolvedMessage
 } from '@/lib/files/explorer/file-explorer-operation-owner'
+import { readWslMappedDriveShare } from '@/components/wsl-move/wsl-mapped-drive-share-store'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export function needsRemoteDeleteConfirmation(node: TreeNode): boolean {
@@ -14,6 +16,15 @@ export function needsRemoteDeleteConfirmation(node: TreeNode): boolean {
 
 export function isLocalDeleteNode(node: TreeNode): boolean {
   return (node.operationOwner ?? { kind: 'unresolved' as const }).kind === 'local'
+}
+
+/** A local delete inside a WSL distro, which has no Recycle Bin. */
+export function isWslDeleteNode(node: TreeNode, isWindows: boolean): boolean {
+  return (
+    isWindows &&
+    isLocalDeleteNode(node) &&
+    isWslUncPath(readWslMappedDriveShare(node.path) ?? node.path)
+  )
 }
 
 export function getFileDeleteErrorMessage(error: unknown): string | undefined {
@@ -26,25 +37,50 @@ export function getFileDeleteErrorMessage(error: unknown): string | undefined {
     : message
 }
 
-// Remote deletes bypass Trash and may be unrecoverable.
-export function confirmRemoteDelete(
+function permanentDeleteDescription(node: TreeNode, isWslDelete: boolean): string {
+  if (isWslDelete) {
+    return node.isDirectory
+      ? translate(
+          'fileExplorer.permanentDelete.directory',
+          'This permanently deletes the directory and its contents. This cannot be undone.'
+        )
+      : translate(
+          'fileExplorer.permanentDelete.file',
+          'This permanently deletes the file. This cannot be undone.'
+        )
+  }
+  return node.isDirectory
+    ? translate(
+        'auto.components.right.sidebar.useFileDeletion.7fb9435c86',
+        'This permanently deletes the directory and its contents on the remote host. This cannot be undone.'
+      )
+    : translate(
+        'auto.components.right.sidebar.useFileDeletion.23e98f192f',
+        'This permanently deletes the file on the remote host. This cannot be undone.'
+      )
+}
+
+export function permanentBatchDeleteDescription(hasWslDelete: boolean): string {
+  return hasWslDelete
+    ? translate(
+        'fileExplorer.permanentDelete.items',
+        'This permanently deletes the selected items and any directory contents. This cannot be undone.'
+      )
+    : translate(
+        'auto.components.right.sidebar.useFileDeletion.dd029aa5cd',
+        'This permanently deletes the selected items and any directory contents on the remote host. This cannot be undone.'
+      )
+}
+
+// Remote and WSL deletes bypass Trash and may be unrecoverable.
+export function confirmPermanentDelete(
   confirm: ConfirmationDialogContextValue,
-  node: TreeNode
+  node: TreeNode,
+  isWslDelete: boolean
 ): Promise<boolean> {
   return confirm({
     title: translate('common.delete', 'Delete'),
-    description: [
-      node.name,
-      node.isDirectory
-        ? translate(
-            'auto.components.right.sidebar.useFileDeletion.7fb9435c86',
-            'This permanently deletes the directory and its contents on the remote host. This cannot be undone.'
-          )
-        : translate(
-            'auto.components.right.sidebar.useFileDeletion.23e98f192f',
-            'This permanently deletes the file on the remote host. This cannot be undone.'
-          )
-    ].join('\n'),
+    description: [node.name, permanentDeleteDescription(node, isWslDelete)].join('\n'),
     confirmLabel: translate('auto.components.right.sidebar.useFileDeletion.92276aceb7', 'Delete'),
     confirmVariant: 'destructive'
   })

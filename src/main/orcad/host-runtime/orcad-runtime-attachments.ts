@@ -1,8 +1,8 @@
+import type { OpenAccountBrowser } from '../../orca-profiles/cloud-console/cloud-console-link'
 import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
-import type { OrcadRelay } from '../orcad-relay'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -31,8 +31,9 @@ export async function attachOrcadRuntimeServices(args: {
   store: Store
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  openBrowser?: OpenAccountBrowser
   attachAccounts: () => void
-}): Promise<OrcadRelay> {
+}): ReturnType<typeof installOrcadRelayAndAccount> {
   const { runtime, store, userDataPath, registerCleanup } = args
   // Open existing assignments before attaching the status store can restart a limited worker.
   await loadStoredBotGroups(runtime)
@@ -65,7 +66,7 @@ export async function attachOrcadRuntimeServices(args: {
   installHostPRCache(store, runtime)
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
-  const relay = await installOrcadRelayAndAccount(runtime, registerCleanup)
+  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.openBrowser)
   const { configureSharedCloudServices } = await import('../../backend/shared-runtime-construction')
   configureSharedCloudServices(runtime, {
     userDataPath,
@@ -89,7 +90,7 @@ export async function attachOrcadRuntimeServices(args: {
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
   registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
-  return relay
+  return services
 }
 
 /** Starts session search plus the rule and speech services paired clients read through this host. */
@@ -129,14 +130,16 @@ export async function repairOrcadDuplicatePtyPanes(
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
 }
 
-/** First RPC clients must see a fully published graph. */
+/** A restoring window publishes the first graph only after its terminals reconnect. */
 export async function publishOrcadRuntimeGraph(
   runtime: OrcaRuntimeService,
-  options?: { permanentHeadless?: boolean }
+  options?: { permanentHeadless?: boolean; windowRestoresTerminals?: boolean }
 ): Promise<void> {
-  const { publishHeadlessRuntimeGraph } =
-    await import('../../runtime/session-graph/headless-runtime-graph')
-  publishHeadlessRuntimeGraph(runtime.parts.graph, options)
+  if (!options?.windowRestoresTerminals) {
+    const { publishHeadlessRuntimeGraph } =
+      await import('../../runtime/session-graph/headless-runtime-graph')
+    publishHeadlessRuntimeGraph(runtime.parts.graph, options)
+  }
   // Only the runtime can identify running shells and install deferred migrated history.
   void runtime.parts.hostMoves.orcadMigration
     .installPendingShellHistory()

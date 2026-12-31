@@ -3,10 +3,16 @@ import { createElement, isValidElement, type ComponentProps, type ReactNode } fr
 import { act, cleanup, render } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import {
+  clearComposerFormMemberDrafts,
+  setComposerGitMembers,
+  setComposerMemberBaseBranch
+} from '@/lib/workspace/creation/composer-member-base-branches-draft'
 import { loadQuickStartupPlan } from '@/hooks/composer-state/submission/load-quick-startup-plan'
 import { useAppStore } from '@/store'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubPrStartPoint } from '#shared/worktree/types'
+import type { RepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
@@ -72,6 +78,29 @@ function clickReopen(): void {
 }
 
 const requests = () => Object.values(store().pendingWorktreeCreations).map(({ request }) => request)
+
+const asksForSetup: RepoHookSettings = {
+  mode: 'auto',
+  setupRunPolicy: 'ask',
+  scripts: { setup: 'make', archive: '' }
+}
+
+/** Issue lookups stay open until the returned function fails the last one. */
+function holdIssueLookup(): () => void {
+  let fail = () => {}
+  const known = window.api
+  const workItem = () => new Promise((_, reject) => (fail = () => reject(new Error('timed out'))))
+  const check = async () => ({ hasHooks: false, hooks: null, mayNeedUpdate: false })
+  window.api = new Proxy(known, {
+    get: (api, key) =>
+      key === 'gh'
+        ? { workItem, repoSlug: async () => ({ owner: 'acme', repo: 'shop' }) }
+        : key === 'hooks'
+          ? { check }
+          : Reflect.get(api, key)
+  })
+  return () => fail()
+}
 
 // Fake time doesn't wait for a real import, so load it before the first create.
 beforeAll(async () => {
@@ -225,4 +254,232 @@ it('still tells a generated note from a typed one after Reopen', async () => {
     expect(form.card().note).toBe(typed || 'PR #9 — Change 9')
     form.close()
   }
+})
+
+it('brings back a picked Skip that equalled the default, after the default became Run', async () => {
+  const setPolicy = (setupRunPolicy: 'skip-by-default' | 'run-by-default') =>
+    useAppStore.setState({
+      repos: [{ ...store().repos[0]!, hookSettings: { ...asksForSetup, setupRunPolicy } }]
+    })
+  setPolicy('skip-by-default')
+  const failLookup = holdIssueLookup()
+  let form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('#12'))
+  act(() => form.card().onSetupDecisionChange('skip'))
+  act(() => form.card().onCreate())
+  await pass(2000)
+  form.close()
+  failLookup()
+  await pass(10)
+  setPolicy('run-by-default')
+  act(() => clickReopen())
+  form = openForm()
+  await pass(50)
+  expect(form.card().setupDecision).toBe('skip')
+})
+
+it.each([
+  ['skip', 'skip'],
+  // Its script may have changed since, so the question is open again.
+  ['run', null]
+] as const)(
+  'reopens on the picked branch after a lookup failed late; %s comes back as %s',
+  async (picked, reopened) => {
+    useAppStore.setState({ repos: [{ ...store().repos[0]!, hookSettings: asksForSetup }] })
+    const failLookup = holdIssueLookup()
+    let form = openForm()
+    await pass(50)
+    act(() => form.card().onNameValueChange('#12'))
+    act(() => form.card().onBaseBranchChange!('origin/release'))
+    act(() => form.card().onSetupDecisionChange(picked))
+    act(() => form.card().onCreate())
+    await pass(2000)
+    form.close()
+    failLookup()
+    await pass(10)
+    act(() => clickReopen())
+
+    form = openForm()
+    await pass(50)
+    expect(form.card().setupDecision).toBe(reopened)
+    if (reopened === null) {
+      act(() => form.card().onSetupDecisionChange('skip'))
+    }
+    act(() => form.card().onNameValueChange('patch'))
+    act(() => form.card().onCreate())
+    await pass(100)
+    expect(requests()).toMatchObject([
+      { name: 'patch', baseBranch: 'origin/release', setupDecision: 'skip' }
+    ])
+  }
+)
+
+it.each([
+  ['drops repo picks when a repo has left the project', false, false],
+  ['keeps repo picks', true, false],
+  ['does not bring cleared repo picks back when a repo is added', true, true]
+])('%s', async (_name, stays, clears) => {
+  const project = (...repoIds: string[]) => ({
+    id: 'team',
+    displayName: 'team',
+    badgeColor: '#000',
+    sourceRepoIds: ['shop'],
+    members: repoIds.map((repoId) => ({
+      id: repoId,
+      repoId,
+      displayName: repoId,
+      kind: 'git' as const
+    })),
+    createdAt: 0,
+    updatedAt: 0
+  })
+  const { path } = store().repos[0]!
+  useAppStore.setState({
+    projects: [project('shop', 'docs')],
+    projectHostSetups: [
+      {
+        id: 'shop',
+        projectId: 'team',
+        hostId: 'local',
+        repoId: 'shop',
+        path,
+        displayName: 'shop',
+        setupState: 'ready',
+        setupMethod: 'legacy-repo',
+        createdAt: 0,
+        updatedAt: 0
+      }
+    ]
+  })
+  const failLookup = holdIssueLookup()
+  let form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('#12'))
+  setComposerGitMembers(null, 'team', ['shop'])
+  setComposerMemberBaseBranch(null, 'team', 'shop', 'release')
+  await pass(10)
+  act(() => form.card().onCreate())
+  await pass(2000)
+  form.close()
+  failLookup()
+  await pass(10)
+  if (!stays) {
+    useAppStore.setState({ projects: [project('shop')] })
+  }
+  act(() => clickReopen())
+  form = openForm()
+  await pass(50)
+  if (clears) {
+    act(() => clearComposerFormMemberDrafts(null))
+    act(() => useAppStore.setState({ projects: [project('shop', 'docs', 'site')] }))
+  }
+  act(() => form.card().onNameValueChange('patch'))
+  act(() => form.card().onCreate())
+  await pass(100)
+  // Hidden with a single repo, they would still win over the branch the form shows.
+  expect(requests().map((request) => request.memberBaseBranches)).toEqual([
+    stays && !clears ? { shop: 'release' } : undefined
+  ])
+})
+
+it.each([
+  ['picking a project with the same repo id on another host', false, 'there'],
+  ['a link that switches to it', false, null],
+  ['picking it after the own project was removed', true, 'there'],
+  ['picking one with the same VM recipe after the removal', true, 'other']
+] as const)('drops every restored choice on %s', async (_way, removed, picked) => {
+  const repo = { ...store().repos[0]!, hookSettings: asksForSetup }
+  const other = { ...repo, id: 'other', path: '/work/other' }
+  const box = 'ssh:box' as const
+  const setup = (id: string, hostId: 'local' | typeof box, { id: repoId, path } = repo) => ({
+    id,
+    projectId: `project-${id}`,
+    hostId,
+    repoId,
+    path,
+    displayName: id,
+    setupState: 'ready' as const,
+    setupMethod: 'legacy-repo' as const,
+    createdAt: 0,
+    updatedAt: 0
+  })
+  const project = (id: string) => ({
+    id: `project-${id}`,
+    displayName: id,
+    badgeColor: '#000',
+    sourceRepoIds: [repo.id],
+    createdAt: 0,
+    updatedAt: 0
+  })
+  const failLookup = holdIssueLookup()
+  const known = window.api
+  const listRecipes = async () => ({ status: 'ok', recipes: [{ id: 'vm', name: 'VM' }] })
+  window.api = new Proxy(known, {
+    get: (api, key) => (key === 'ephemeralVm' ? { listRecipes } : Reflect.get(api, key))
+  })
+  useAppStore.setState({
+    settings: { ...store().settings!, experimentalEphemeralVms: true },
+    sshTargetLabels: new Map([['box', 'box']]),
+    repos: [repo, { ...repo, connectionId: 'box' }, other],
+    projects: [project('here'), project('there'), project('other')],
+    projectHostSetups: [setup('here', 'local'), setup('there', box), setup('other', 'local', other)]
+  })
+  store().openModal('new-workspace-composer', {
+    initialRepoId: repo.id,
+    initialWorkspaceTarget: {
+      projectId: 'project-here',
+      hostId: 'local',
+      projectHostSetupId: 'here'
+    }
+  })
+  let form = openForm()
+  await pass(50)
+  act(() => form.card().onNameValueChange('#12'))
+  act(() => form.card().onBaseBranchChange!('origin/release'))
+  act(() => form.card().onEphemeralVmRecipeChange!('vm'))
+  act(() =>
+    form.card().onSparseSelectPreset!({
+      id: 'docs',
+      name: 'docs',
+      repoId: repo.id,
+      directories: ['docs'],
+      createdAt: 0,
+      updatedAt: 0
+    })
+  )
+  act(() => form.card().onSetupDecisionChange('skip'))
+  act(() => form.card().onCreate())
+  await pass(2000)
+  form.close()
+  failLookup()
+  await pass(10)
+  if (removed) {
+    useAppStore.setState(({ repos, projectHostSetups }) => ({
+      repos: repos.slice(1),
+      projectHostSetups: projectHostSetups.slice(1)
+    }))
+  }
+  act(() => clickReopen())
+  form = openForm()
+  await pass(50)
+  expect(form.card().selectedProjectId).toBe(removed ? null : 'project-here')
+  act(() => {
+    if (picked) {
+      form.card().onProjectChange(`project-${picked}`)
+    } else {
+      useAppStore.setState({ workspaceHostScope: box })
+    }
+  })
+  if (!picked) {
+    act(() => form.card().onRepoChange(repo.id))
+  }
+  await pass(50)
+  expect(form.card()).toMatchObject({
+    selectedProjectId: `project-${picked ?? 'there'}`,
+    baseBranch: undefined,
+    sparseSelectedPresetId: null,
+    selectedEphemeralVmRecipeId: null,
+    setupDecision: null
+  })
 })

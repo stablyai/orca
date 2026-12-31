@@ -8,13 +8,9 @@ import { resolveLinuxBrowserRoot } from './linux-browser-root'
 import { isMacPrivacyDenial } from './browser-cookie-macos-privacy-denial'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 
-export type BrowserProfile = {
-  name: string
-  directory: string
-  /** Optional signed-in account (e.g. Chrome email) for distinguishing profiles like "Person 1". */
-  account?: string
-}
+export type BrowserProfile = BrowserImportProfile
 
 export type DetectedBrowser = {
   family: BrowserSessionProfileSource['browserFamily']
@@ -185,7 +181,7 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
   )
 }
 
-export type DiscoveredChromiumProfiles = {
+type DiscoveredChromiumProfiles = {
   profiles: BrowserProfile[]
   preferredDirectories: string[]
   privacyDenied?: true
@@ -210,6 +206,39 @@ function readPreferredProfileDirectories(profileSection: Record<string, unknown>
   return preferred
 }
 
+export function parseChromiumProfileMetadata(localState: unknown): DiscoveredChromiumProfiles {
+  const profileSection =
+    isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null
+  if (!profileSection || !isPlainRecord(profileSection.info_cache)) {
+    return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+  }
+  const profiles: BrowserProfile[] = []
+  for (const [dir, info] of Object.entries(profileSection.info_cache)) {
+    // External profile metadata becomes a filesystem path segment.
+    if (!isSafeBrowserProfileDirectory(dir)) {
+      continue
+    }
+    const meta = isPlainRecord(info) ? info : null
+    const profileName = typeof meta?.name === 'string' && meta.name.trim() ? meta.name.trim() : dir
+    const account =
+      typeof meta?.user_name === 'string' && meta.user_name.trim()
+        ? meta.user_name.trim()
+        : undefined
+    profiles.push(
+      account
+        ? { name: profileName, directory: dir, account }
+        : { name: profileName, directory: dir }
+    )
+  }
+  if (profiles.length === 0) {
+    return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+  }
+  return {
+    profiles,
+    preferredDirectories: readPreferredProfileDirectories(profileSection)
+  }
+}
+
 // Local State maps profile directories to display names and recency hints.
 export async function discoverChromiumProfiles(
   browserRoot: string
@@ -217,38 +246,7 @@ export async function discoverChromiumProfiles(
   try {
     const localStatePath = join(browserRoot, 'Local State')
     const raw = await readFile(localStatePath, 'utf-8')
-    const localState: unknown = JSON.parse(raw)
-    const profileSection =
-      isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null
-    if (!profileSection || !isPlainRecord(profileSection.info_cache)) {
-      return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
-    }
-    const profiles: BrowserProfile[] = []
-    for (const [dir, info] of Object.entries(profileSection.info_cache)) {
-      // External profile metadata becomes a filesystem path segment.
-      if (!isSafeBrowserProfileDirectory(dir)) {
-        continue
-      }
-      const meta = isPlainRecord(info) ? info : null
-      const profileName =
-        typeof meta?.name === 'string' && meta.name.trim() ? meta.name.trim() : dir
-      const account =
-        typeof meta?.user_name === 'string' && meta.user_name.trim()
-          ? meta.user_name.trim()
-          : undefined
-      profiles.push(
-        account
-          ? { name: profileName, directory: dir, account }
-          : { name: profileName, directory: dir }
-      )
-    }
-    if (profiles.length === 0) {
-      return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
-    }
-    return {
-      profiles,
-      preferredDirectories: readPreferredProfileDirectories(profileSection)
-    }
+    return parseChromiumProfileMetadata(JSON.parse(raw))
   } catch (error) {
     return {
       profiles: [{ name: 'Default', directory: 'Default' }],
