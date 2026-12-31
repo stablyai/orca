@@ -1,6 +1,5 @@
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
-import { ABANDONED_HERE } from '../remote-owned/remote-dispatch-records'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
 
@@ -45,8 +44,8 @@ function readChatHandoffs(
 }
 
 // A remote start holds the chat before the server returns a Dispatch. A closed link
-// keeps its history, but no longer holds work here, nor does a start that never left
-// this Orca. Include inherited Runs as well.
+// keeps its history, but no longer holds work here, nor does an attempt settled here (its later
+// stop proof wakes no one) or a start that never left this Orca. Include inherited Runs as well.
 function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boolean {
   return (
     db.db
@@ -60,7 +59,7 @@ function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boo
        SELECT 1 FROM remote_dispatches rd
        JOIN remote_run_links l ON l.conversation_id = rd.conversation_id AND l.state = 'open'
        WHERE (rd.creator_orca_session_id IN chat OR rd.run_id IN owned)
-         AND rd.task_settled_here <> ${ABANDONED_HERE} AND ${REMOTE_DISPATCH_SETTLED_SQL} IS NOT TRUE
+         AND rd.task_settled_here = 0 AND ${REMOTE_DISPATCH_SETTLED_SQL} IS NOT TRUE
        UNION ALL
        SELECT 1 FROM remote_run_links l INDEXED BY idx_remote_run_links_open
        CROSS JOIN remote_placements p ON p.conversation_id = l.conversation_id

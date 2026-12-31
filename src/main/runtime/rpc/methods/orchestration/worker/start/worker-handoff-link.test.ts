@@ -645,7 +645,7 @@ it('holds a cleared chat’s worker-report turn for its root’s remote work and
   cleared = true
   const chat = multiTurnBotSession(CEDAR_CLEARED)
   for (const [i, release] of (
-    ['never-sent', 'abandoned', 'closed-link', 'stale-run'] as const
+    ['never-sent', 'stopped', 'abandoned', 'closed-link', 'stale-run'] as const
   ).entries()) {
     const [handoff] = chat.openHandoffs(`open_${i}`)
     const holdReport = await chat.completeLocalWorker(handoff!)
@@ -661,8 +661,8 @@ it('holds a cleared chat’s worker-report turn for its root’s remote work and
     expect(db.botRequestOutcomes.getBotRequestOutcome(handoff!)).toBeNull()
     if (release === 'never-sent') {
       markRemotePlacementNeverSent(db, remote.taskId, remote.requestKey, remote.sendAttempt)
-    } else if (release === 'abandoned') {
-      settleRemoteAttemptHere(db, remote.dispatchId, 'abandoned')
+    } else if (release === 'stopped' || release === 'abandoned') {
+      settleRemoteAttemptHere(db, remote.dispatchId, release)
     } else if (release === 'closed-link') {
       closeRemoteRunLink(db, link.conversation_id, 're-paired')
     } else {
