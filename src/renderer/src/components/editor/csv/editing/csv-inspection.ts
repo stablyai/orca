@@ -268,20 +268,29 @@ export type CsvInspectionView = {
   restoredSelection?: CsvCellSelection | null
 }
 
-/** The row of a record after another program changed the file; -1 when it is gone or not the only one. */
+function sameCells(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  return !!a && a.length === b?.length && a.every((value, column) => value === b[column])
+}
+
+/** The row of a record after another program changed the file; -1 when that is not certain. */
 function rowOfSameCsvRecord(
   before: CsvTextDocument,
   after: CsvTextDocument,
   index: number
 ): number {
-  const cells = before.rows[index]
-  const same = (row: string[] | undefined): boolean =>
-    !!cells && row?.length === cells.length && cells.every((value, column) => row[column] === value)
-  if (same(after.rows[index])) {
+  const record = before.rows[index]
+  // Under another header the same cells can mean other fields.
+  if (!sameCells(before.rows[0], after.rows[0])) {
+    return -1
+  }
+  if (sameCells(record, after.rows[index])) {
     return index
   }
-  const row = after.rows.findIndex(same)
-  return row === after.rows.findLastIndex(same) ? row : -1
+  const [only, second] = after.rows.flatMap((row, at) => (at && sameCells(row, record) ? [at] : []))
+  const wasOnly = before.rows.every(
+    (row, at) => at === 0 || at === index || !sameCells(row, record)
+  )
+  return only !== undefined && second === undefined && wasOnly ? only : -1
 }
 
 /** Changing the delimiter can split a quoted multiline record or merge fields. */
@@ -318,7 +327,7 @@ export function remapCsvInspectionSelection(
   const { firstRow, lastRow, lastColumn } = csvSelectionBounds(selection)
   if (before.source !== after.source && after.source !== locallyAppliedSource) {
     // A replacement can put a different record at the same source row.
-    return firstRow === lastRow
+    return firstRow === lastRow && lastColumn < after.columnCount
       ? selectCsvSourceRow(
           selection,
           rowOfSameCsvRecord(before, after, csvSourceRow(firstRow, previous)),

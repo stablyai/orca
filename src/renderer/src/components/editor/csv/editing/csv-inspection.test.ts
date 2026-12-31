@@ -83,4 +83,6 @@ it('keeps a record selected after another program changed the file, or nothing',
   expect(rowIn('guest,paid\nIda,no\nMia,no\nNoah,no\n')).toBe(3)
   expect(rowIn('guest,paid\nMia,no\nNoah,yes\n')).toBeUndefined()
   expect(rowIn('guest,paid\nNoah,no\nMia,no\nNoah,no\n')).toBeUndefined()
+  // The same cells under other headings are other fields.
+  expect(rowIn('paid,guest\nMia,no\nNoah,no\n')).toBeUndefined()
 })
