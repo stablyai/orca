@@ -36,7 +36,7 @@ import {
   waitForCurrentToEnd,
   type ChatHost
 } from './launchd-moved-aside'
-import { lookOlder } from './launchd-older-service'
+import { askShellPid, lookOlder, nameOf } from './launchd-older-service'
 import {
   JIT_VERSION,
   prepareCopy,
@@ -55,6 +55,7 @@ const state: {
   pid: number
   ids: string[]
   shells?: number[]
+  shellPid?: number
   chat?: ChatHost
 } = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : { pid: 0, ids: [] }
 const say = (what: string, row: unknown) => console.log(`HANG ${JSON.stringify([what, row])}`)
@@ -402,8 +403,11 @@ async function main(): Promise<void> {
     } else if (name === 'copy') {
       await prepareCopy('node')
     } else if (name === 'shells') {
+      state.shellPid = await askShellPid(state.ids[0]!)
+      // The shell's start-up helpers end by themselves; they are no part of the terminal.
+      await delay(5000)
       state.shells = below(state.pid)
-      say('shells', state.shells.length)
+      say('shells', { shellPid: state.shellPid, names: state.shells.map(nameOf) })
     } else if (name === 'older') {
       const { running } = now()
       say('older', { ...(await lookOlder()), running })

@@ -4,9 +4,27 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getDaemonProvider } from '../../../../src/main/daemon/providers/lifecycle/daemon-provider-state'
 import { profile } from './launchd-proof-app'
-import { isAlive, launchdService } from './macos-process-inspection'
+import { isAlive, launchdService, run } from './macos-process-inspection'
 
 export const OLDER_STATE = 'hang-state-older.json'
+/** The shell's own PID, asked in its terminal. */
+export async function askShellPid(id: string): Promise<number> {
+  const provider = getDaemonProvider()!
+  let out = ''
+  const off = provider.onData((e) => void (e.id === id && (out += e.data)))
+  provider.write(id, 'echo shell-$$-end\r')
+  const answer = () => Number(/shell-(\d+)-end/.exec(out)?.[1] ?? 0)
+  for (let i = 0; i < 400 && !answer(); i++) {
+    await delay(50)
+  }
+  off()
+  return answer()
+}
+export const nameOf = (pid: number): string =>
+  run('/bin/ps', ['axww', '-o', 'pid=,comm='])
+    .split('\n')
+    .map((l) => l.trim())
+    .find((l) => l.startsWith(`${pid} `)) ?? `${pid} gone`
 /** Same process, same shells, and its terminal still answers here with what it printed before. */
 export async function lookOlder(): Promise<Record<string, unknown>> {
   const path = join(profile.userData, OLDER_STATE)
@@ -16,16 +34,19 @@ export async function lookOlder(): Promise<Record<string, unknown>> {
   const {
     pid,
     ids,
-    shells = []
+    shells = [],
+    shellPid = 0
   } = JSON.parse(readFileSync(path, 'utf8')) as {
     pid: number
     ids: string[]
     shells?: number[]
+    shellPid?: number
   }
   const id = ids[0]!
   let out = ''
   let error: string | null = null
   let reattached = false
+  let shellNow = 0
   try {
     const provider = getDaemonProvider()!
     const off = provider.onData((e) => void (e.id === id && (out += e.data)))
@@ -36,6 +57,7 @@ export async function lookOlder(): Promise<Record<string, unknown>> {
       await delay(50)
     }
     off()
+    shellNow = await askShellPid(id)
   } catch (e) {
     error = String(e).slice(0, 300)
   }
@@ -45,6 +67,9 @@ export async function lookOlder(): Promise<Record<string, unknown>> {
     job: isAlive(pid) ? launchdService(pid) : null,
     shells: shells.length,
     shellsAlive: shells.filter(isAlive).length,
+    shellPid,
+    shellNow,
+    names: shells.map(nameOf),
     reattached,
     terminal: out.includes('older-42'),
     error

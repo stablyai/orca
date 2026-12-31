@@ -146,6 +146,8 @@ export function olderFaults(r) {
   if (
     !older.alive ||
     older.shellsAlive !== older.shells ||
+    !older.shellPid ||
+    older.shellNow !== older.shellPid ||
     !older.reattached ||
     !older.terminal ||
     older.pid === works.service
@@ -175,7 +177,7 @@ export function olderFaults(r) {
 }
 export function silent({ one, say, verdict }) {
   for (const [name, row] of Object.entries(ROWS)) {
-    const only = { 1: 'moved', 2: 'aside' }[process.env.HANG_EXTRA]
+    const only = { 1: 'moved', 2: 'aside', 3: 'older' }[process.env.HANG_EXTRA]
     if (only && !row[only]) {
       continue
     }

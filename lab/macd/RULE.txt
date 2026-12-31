@@ -402,6 +402,10 @@ SILENT 4 Added before any run, asked for by the coordinator. #93937 now also ask
           So A now waits 11 s, app open, before the healthy Restart, in every tree. Nothing else in it changes. If the control still shows no notice, that is reported as a gap.
           Main has 27 commits more by now (45dda6cba51b): of the files the PRs touch only translations, in the start and replacement code none. The trees stay as frozen.
           Order: arm64, the full job, then the control; Intel as its own run once that Mac is free. At most two Macs.
+          Run 52974180294, arm64, full job: all rows passed, A 6 of 6 too, but U (known, alike on BASE and FIX) and "B beside an older one", FAILED 4 of 6 on one point only: of the processes
+          counted below the older service some had ended (4, 5, 5, 7 counted, 3 alive; BASE Node 5 and 3). Taken for a fault of the script: it counted at once after the terminal opened,
+          when the shell's start-up helpers still ran. Not proven by that log, which has no names. Corrected for the one repeat, row B only, both chips, no limit changed: it counts
+          5 s later and logs names. Added, stricter: the shell itself tells its PID in the older app and again after Restart, and both must be the same.
           "It answers after all" beside an older service isn't a row here; the PR's own test holds it, with real services: asked again, nothing ended.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
