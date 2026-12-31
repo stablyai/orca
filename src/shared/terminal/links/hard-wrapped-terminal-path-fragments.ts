@@ -1,5 +1,4 @@
 import { hasPathSeparator, ROOTED_PATH_START_PATTERN } from './terminal-file-link-detection-ranges'
-import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import type { TerminalLinkBufferLine } from './terminal-link-buffer'
 
 export type HardWrappedPathFragmentRow = {
@@ -23,11 +22,7 @@ const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
   'u'
 )
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
-// The numbers after a path (`#L10`, `", line 12, column 5`), but none at the row end, before a letter or in another name.
-const LOCATION_AFTER_PATH_STICKY = new RegExp(
-  String.raw`${TERMINAL_LINE_HASH_FRAGMENT}(?!$)|(?:[^\p{N}.#\\/]*\d+(?![\p{L}\p{N}_]|$))+`,
-  'uy'
-)
+const JSON_NUMBER_AFTER_PATH_PATTERN = /^["']:\d/
 
 export function isHardWrappedPathFragment(text: string): boolean {
   return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
@@ -162,12 +157,11 @@ export function withHardWrappedRowRest(
   prefix: HardWrappedPathFragmentRow,
   nextLine: TerminalLinkBufferLine | undefined
 ): HardWrappedPathFragmentRow {
-  if (!nextLine?.isWrapped) {
-    return row
+  // Why: in compact JSON (`{"src/a.ts":95}`) the number is a value, and the key's opening is not in the joined text.
+  if (JSON_NUMBER_AFTER_PATH_PATTERN.test(row.text.slice(prefix.text.length))) {
+    return prefix
   }
-  // Why: the soft-wrapped next row may continue the last number (`line 33` + `9`) or name another path's line.
-  LOCATION_AFTER_PATH_STICKY.lastIndex = prefix.text.length
-  return LOCATION_AFTER_PATH_STICKY.test(row.text)
-    ? sliceHardWrappedPathFragmentRow(row, 0, LOCATION_AFTER_PATH_STICKY.lastIndex)
-    : prefix
+  // Why: the soft-wrapped next row may continue the last number (`line 33` + `9`).
+  const end = nextLine?.isWrapped ? row.text.search(/\d*$/) : row.text.length
+  return end > prefix.text.length ? sliceHardWrappedPathFragmentRow(row, 0, end) : prefix
 }

@@ -29,6 +29,8 @@ export type WrappedLogicalLine = {
   rows: WrappedLogicalRow[]
   fingerprint: string
   numstatEnd?: number
+  // Where a path joined from hard-wrapped rows ends; the text after it only gives the path's line.
+  joinedPathEnd?: number
   // xterm treats a multiline range as covering the blank tail of its first row.
   linkRangeRow?: number
 }
@@ -345,16 +347,22 @@ export function buildHardWrappedPathLogicalLineCandidates(
       reachedMixedContinuation = true
       const finalPrefix = getHardWrappedPathPrefix(sourceRow.row, sourceRow.fragmentText)
       if (finalPrefix && finalPrefix.text.length < sourceRow.row.text.length) {
-        const canClosePath = canStartHardWrappedPath(boundaryText + finalPrefix.text)
+        const joinedPath = boundaryText + finalPrefix.text
         // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but the text after it can still name the path's line.
         const nextLine = buffer.getLine(sourceRow.y + 1)
         const closingRow = withHardWrappedRowRest(sourceRow.row, finalPrefix, nextLine)
         boundaryRows.push(toWrappedLogicalRow(closingRow, sourceRow.y, boundaryText.length))
         boundaryText += closingRow.text
-        if (sourceRow.y >= currentY && canClosePath) {
+        if (sourceRow.y >= currentY && canStartHardWrappedPath(joinedPath)) {
           // Why: only the first mixed continuation can close a hard-wrapped path;
           // emitting more boundary combinations can merge sibling links.
-          candidates.push(toWrappedLogicalLine(boundaryRows, boundaryText))
+          const closed = toWrappedLogicalLine(boundaryRows, boundaryText)
+          candidates.push({
+            ...closed,
+            joinedPathEnd: joinedPath.length,
+            // A soft-wrapped line of the same rows also offers the links after the path.
+            fingerprint: `${closed.fingerprint}\0${joinedPath.length}`
+          })
         }
       }
       break
