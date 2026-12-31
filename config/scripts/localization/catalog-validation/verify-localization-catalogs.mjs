@@ -74,7 +74,7 @@ export async function main(root = process.cwd()) {
   const passes = openCloneResultCache(root, {
     name: 'localization-catalog-passes-v2',
     disableVariable: 'ORCA_LOCALIZATION_CATALOG_PASSES',
-    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api', 'jsonc-parser']),
     maxEntries: 500
   })
   // Share only this invocation's scan, never cached evidence from another checkout.

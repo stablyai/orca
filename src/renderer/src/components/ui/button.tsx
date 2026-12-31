@@ -3,9 +3,13 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import * as Slot from 'radix-ui/slot'
 
 import { cn } from '@/lib/class-names'
+import { ignoreHeldKey } from './held-key-guard'
 
 const outlineButtonClasses =
   'border border-border bg-background text-foreground shadow-xs hover:border-muted-foreground/35 hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
+
+const outlineMutedClasses =
+  'border border-border bg-background text-muted-foreground shadow-xs hover:border-muted-foreground/35 hover:text-foreground dark:border-input dark:bg-input/30'
 
 const mutedGhostButtonClasses =
   'text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50'
@@ -41,6 +45,10 @@ const buttonVariants = cva(
         warning:
           'bg-status-warning text-black hover:bg-status-warning/90 focus-visible:border-status-warning focus-visible:ring-status-warning/40',
         outline: outlineButtonClasses,
+        // A quiet outlined action on an empty surface (e.g. "More templates"): muted until hovered.
+        'outline-muted': `${outlineMutedClasses} hover:bg-accent dark:hover:bg-input/50`,
+        // `outline-muted` that fills over its hover (see rich-markdown-editor.css), then turns grey with no transition, which would blink.
+        'page-starter': `${outlineMutedClasses} relative isolate data-preview:border-muted-foreground/35 data-preview:text-foreground data-preview:transition-none data-[preview=shown]:bg-accent dark:data-[preview=shown]:bg-input/50`,
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
         'outline-strong': `${outlineButtonClasses} border-muted-foreground/75 hover:border-muted-foreground dark:border-muted-foreground/60 dark:hover:border-muted-foreground`,
@@ -58,6 +66,8 @@ const buttonVariants = cva(
           'bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover',
         'notice-primary': 'bg-popover-foreground text-popover transition-none hover:underline',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
+        'code-chip':
+          'bg-muted font-mono font-normal text-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 [&_svg]:text-muted-foreground',
         'chat-ghost':
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
@@ -75,6 +85,8 @@ const buttonVariants = cva(
         'choice-toggle-quiet': `${mutedGhostButtonClasses} border border-transparent ${choiceToggleClasses}`,
         // `outline` for a toggle that stays filled while its panel is open.
         'outline-disclosure': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent`,
+        // `outline-disclosure` for a form field, whose dark border also turns red while invalid.
+        'outline-disclosure-field': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent dark:aria-invalid:border-destructive`,
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
         'ghost-on-accent': `text-accent-foreground hover:bg-foreground/10 ${disabledOnAccentButtonClasses}`,
         // `ghost-on-accent` at a clipped list's edge, where an outset ring would lose a side.
@@ -171,6 +183,10 @@ const buttonVariants = cva(
           'h-9 justify-start gap-2.5 rounded-none border-b border-border px-3.5 text-[13px] font-normal has-[>svg]:px-3.5',
         'menu-row':
           "h-7 justify-start gap-2 px-2 text-[13px] font-normal has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        'choice-row':
+          'h-auto min-h-13 w-full justify-start gap-3 px-2 py-1.75 text-left leading-5 font-normal whitespace-normal has-[>svg]:px-2',
+        'code-chip':
+          "h-6 gap-1.5 rounded-sm px-1.75 text-xs has-[>svg]:px-1.75 [&_svg:not([class*='size-'])]:size-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 11px with tighter horizontal padding for equal-width paired buttons in narrow sidebars.
         'xs-tight': "h-6 gap-1 rounded-md px-1 text-2xs [&_svg:not([class*='size-'])]:size-3",
@@ -194,6 +210,7 @@ const buttonVariants = cva(
         choice: 'h-7 gap-1.5 px-2 text-[13px] font-normal',
         // A rail page's header and toolbar bands: every control there is 28px.
         toolbar: 'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2',
+        'toolbar-pill': 'h-7 gap-1.5 rounded-full px-2.5 text-xs',
         // `toolbar` that collapses to a 28px square icon button below 480px.
         'toolbar-responsive':
           'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[480px]:size-7 max-[480px]:px-0 max-[480px]:has-[>svg]:px-0',
@@ -209,6 +226,9 @@ const buttonVariants = cva(
         menu: 'h-8 gap-2 px-2 py-1.5 text-xs leading-5',
         // A launch-menu row's label segment, matching DropdownMenuItem's `launch` rows.
         'menu-launch': 'h-9 gap-2 px-2 text-[13px] leading-4',
+        // 28px and 32px form controls in the Pull request sidebar, on its 13px text.
+        'sidebar-field': 'h-7 gap-1.5 rounded-md px-2 text-[13px] font-normal',
+        'sidebar-action': 'h-8 gap-1.5 rounded-md px-3 text-[13px]',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',
         'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
@@ -250,7 +270,15 @@ const Button = React.forwardRef<
       asChild?: boolean
     }
 >(function Button(
-  { className, variant = 'default', size = 'default', asChild = false, ...props },
+  {
+    className,
+    variant = 'default',
+    size = 'default',
+    asChild = false,
+    autoFocus,
+    onKeyDown,
+    ...props
+  },
   ref
 ) {
   const Comp = asChild ? Slot.Root : 'button'
@@ -262,6 +290,9 @@ const Button = React.forwardRef<
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
+      autoFocus={autoFocus}
+      // A button that takes focus by itself can appear under a key that is still held.
+      onKeyDown={variant === 'destructive' || autoFocus ? ignoreHeldKey(onKeyDown) : onKeyDown}
       {...props}
     />
   )

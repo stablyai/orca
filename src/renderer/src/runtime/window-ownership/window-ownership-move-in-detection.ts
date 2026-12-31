@@ -1,19 +1,16 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
-} from '../../../../shared/window-ownership/window-claims'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
-import { isTeammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
-import { isTeammateHomesSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/window-ownership/window-claims'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { isTeammateViewHostId } from '#shared/workspace/identity/teammate-view-owner-name'
+import { isTeammateHomesSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   parseWorktreeHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 export type MovedInRuntimeWorkspace = {
   readonly identity: string

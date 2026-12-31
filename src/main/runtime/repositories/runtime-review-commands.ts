@@ -1,6 +1,7 @@
 import type { LocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { HostPRCache } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import type { StatsCollector } from '../../stats/collector'
+import { countPR } from '../../stats/count-pr'
 import { recordGitLabProjectRecent } from '../../gitlab/projects/gitlab-project-recents'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -22,7 +23,7 @@ import {
 
 type HostedReviewDependencies = ConstructorParameters<typeof LazyRuntimeHostedReviewCommands>[0]
 
-export type RuntimeReviewCommandHost = {
+type RuntimeReviewCommandHost = {
   getStore: () => RuntimeStore | null
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => [] | [LocalProjectGhExecOptions]
@@ -52,15 +53,9 @@ export class RuntimeReviewCommands {
       getExecutionOptions: host.getExecutionOptions,
       recordCreated: (repoId, number, url) => {
         const stats = host.getStats()
-        if (!stats || stats.hasCountedPR(url)) {
-          return
+        if (stats) {
+          countPR(stats, repoId, { number, url })
         }
-        stats.record({
-          type: 'pr_created',
-          at: Date.now(),
-          repoId,
-          meta: { prNumber: number, prUrl: url }
-        })
       },
       recordPROutcome: (...args) => host.getPRCache()?.record(...args)
     })

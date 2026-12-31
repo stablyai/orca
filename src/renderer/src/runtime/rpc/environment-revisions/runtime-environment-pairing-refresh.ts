@@ -20,12 +20,16 @@ export function setRuntimeEnvironmentCatalogRefresher(refresher: CatalogRefreshe
 
 /** Installs the catalog read and the publication of what it read. */
 export function setRuntimeEnvironmentCatalogSource<T extends { id: string }>(
-  source: { list: () => Promise<readonly T[]>; publish: (rows: readonly T[]) => void } | null
+  source: { list: () => Promise<readonly T[] | null>; publish: (rows: readonly T[]) => void } | null
 ): void {
   setRuntimeEnvironmentCatalogRefresher(
     source &&
       (async () => {
         const rows = await source.list()
+        // A retained Web editor is not evidence of a current registration.
+        if (rows === null) {
+          return new Map()
+        }
         source.publish(rows)
         // Same turn as the publication: a queued later one cannot lend recovery its registration.
         return snapshotRuntimeEnvironmentRegistrations(rows.map(({ id }) => id))

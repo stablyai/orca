@@ -10,11 +10,14 @@ import type {
   PluginPanelCaller,
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
+import type { PluginChatConnection, PluginChatConnectInput } from './plugin-worker-chat-connections'
+import type { PluginChatSignInInput } from './plugin-worker-chat-sign-ins'
 
 /** A worker answer that failed, with the code the worker (or the host) gave. */
 export type PluginWorkerRequestError = Error & { code: PluginErrorCode }
 
-export type PluginWorkerPanelRequest = {
+type PluginWorkerPanelRequest = {
   name: string
   input: unknown
   panel: PluginPanelCaller
@@ -31,9 +34,23 @@ export type PluginWorkerHostCallExecutor = (
   signal?: AbortSignal
 ) => Promise<PluginHostCallOutcome>
 
+export type PluginWorkerChatHandle = {
+  /** Chat app ids the worker registered on activate. */
+  apps: readonly string[]
+  /** Those of them whose plugin signs a person in with more than fields. */
+  signIns: readonly string[]
+  signIn(input: PluginChatSignInInput): Promise<ChatSignedIn>
+  connect(input: PluginChatConnectInput): Promise<PluginChatConnection>
+  /** Starts no post until the result is called; resolves once those under way have their answer.
+   *  Messages are still taken. */
+  holdPosts(): Promise<() => void>
+}
+
 export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
+  /** `orca.chat`; only for a worker that holds a connection. */
+  chat?: PluginWorkerChatHandle
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
   deliverEvent(event: PluginEventName, payload: unknown): void
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */
@@ -45,7 +62,9 @@ export type PluginWorkerHandle = {
   /** Last completed work timestamp, in milliseconds, for idle reaping. */
   lastActivityAt(): number
   inFlightCount(): number
-  dispose(): Promise<void>
+  /** Asks the worker to close, then ends it; `closeWithinMs` can only shorten its
+   *  usual time, also for a close already under way. */
+  dispose(closeWithinMs?: number): Promise<void>
   kill(): void
   onExit(callback: (code: number | null) => void): void
 }
@@ -59,6 +78,8 @@ export type StartPluginWorkerOptions = {
   grantedCapabilities: readonly PluginCapabilityKind[]
   /** A development plugin, whose `host.has` also answers for proposed methods. */
   allowProposed?: boolean
+  /** Gets `orca.chat` and longer to close, and takes the processes it started with it. */
+  holdsConnection?: boolean
   executeHostCall: PluginWorkerHostCallExecutor
   /** `orca.panels.post` from this worker, already shape-checked. */
   onPanelPost?: (post: PluginWorkerPanelPost) => void

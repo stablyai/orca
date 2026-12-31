@@ -23,7 +23,7 @@ export function ThreadMarkGlyph({
         aria-label={t('sidebar.cardSlot.unread', 'Unread result')}
         className="flex size-3.5 items-center justify-center"
       >
-        <span className="size-2 rounded-full bg-unread dark:bg-agent-done" />
+        <span className="size-2 rounded-full bg-agent-done" />
       </span>
     )
   }

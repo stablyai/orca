@@ -214,6 +214,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             bot={bot}
             offers={botOffers}
             workspaceId={worktreeId}
+            groupId={resolvedGroupId}
             model={agentMenu}
             runLaunch={launchAgentRow}
           />

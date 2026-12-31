@@ -1,7 +1,7 @@
 // Electron-free: the records behind session-worker and bot linked-worker reads, each one snapshot on the
 // orchestration reader thread (or in place for an in-memory database).
-import { ORCHESTRATION_SESSION_WORKERS_LIMIT } from '../../../../../shared/orchestration-session-workers'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_WORKERS_LIMIT } from '#shared/orchestration-session-workers'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { listFederatedDispatchesByIds } from '../../legacy-remote-home/federated-dispatch-store'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type { FederatedDispatchRow } from '../orchestration-records'

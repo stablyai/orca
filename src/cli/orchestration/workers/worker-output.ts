@@ -10,8 +10,13 @@ import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 
 /** Printed on every link so a wrong `--item` number is seen at once. */
 export function formatLinkedItem(item: NonNullable<WorkerStartReceipt['linkedItem']>): string {
-  const chat = item.chatTitle ? ` (owned by chat ${JSON.stringify(item.chatTitle)})` : ''
-  return `Linked to item ${item.number} ${JSON.stringify(item.title)}${chat}`
+  const bot = item.otherBotOwner
+  const owners = [
+    ...(bot ? [`bot ${JSON.stringify(bot.name ?? bot.botId)}`] : []),
+    ...(item.chatTitle ? [`chat ${JSON.stringify(item.chatTitle)}`] : [])
+  ]
+  const owned = owners.length > 0 ? ` (owned by ${owners.join(', ')})` : ''
+  return `Linked to item ${item.number} ${JSON.stringify(item.title)}${owned}`
 }
 
 export function formatWorkerStart(value: WorkerStartReceipt): string {

@@ -1,4 +1,4 @@
-import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import { randomUUID } from 'node:crypto'
 import { observePtyForeground } from '../../pty/process-retirement/pty-master-foreground-observation'
 import type * as pty from 'node-pty'
@@ -9,7 +9,7 @@ import {
   WRITE_ACCEPTED,
   writeRefused,
   type WriteSettlement
-} from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import {
   confirmLocalPtyForegroundProcess,
   confirmLocalPtyShellForeground,
@@ -17,22 +17,26 @@ import {
   hasLocalPtyChildProcesses,
   inspectLocalPtyChildProcesses
 } from './local-pty-foreground-inspection'
+import {
+  readLocalPtyForegroundCommandLines as readLocalPtyForegroundCommandLinesImpl,
+  readOwnedLocalPtyForegroundCommandLines
+} from './local-pty-foreground-command-lines'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
   steadyPollJudgesByJobMembership,
   type PtyProcessInspectionOptions
 } from '../pty/process-inspection'
-import type { TerminalProcessInspection as PtyProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import type { TerminalProcessInspection as PtyProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import { setPtyOwnerHostColors } from '#shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
   advanceLoadGeneration,
   getLoadGeneration,
+  ptyEndings,
   ptyIncarnations,
   ptyLoadGeneration,
   ptyProcesses,
   ptyShutdownOperations,
-  ptyTerminationMode,
   ptyWslDistroById,
   type DataCallback,
   type ExitCallback
@@ -84,7 +88,7 @@ export class LocalPtyProvider implements IPtyProvider {
   }
 
   private refreshLoadGeneration(id: string): void {
-    if (this.hasPty(id) && !ptyShutdownOperations.has(id) && !ptyTerminationMode.has(id)) {
+    if (this.hasPty(id) && !ptyShutdownOperations.has(id) && !ptyEndings.get(id)?.terminationMode) {
       ptyLoadGeneration.set(id, getLoadGeneration())
     }
   }
@@ -211,6 +215,16 @@ export class LocalPtyProvider implements IPtyProvider {
         hasChildProcesses: true,
         childProcessEvidence: 'unverifiable'
       }
+    }
+    if (options?.includeForegroundCommandLines === true) {
+      return await readOwnedLocalPtyForegroundCommandLines(
+        { id, proc, incarnation, foregroundProcess, childProcessEvidence },
+        {
+          readCommandLines: readLocalPtyForegroundCommandLinesImpl,
+          getProcess: (ptyId) => ptyProcesses.get(ptyId),
+          getIncarnation: (ptyId) => ptyIncarnations.get(ptyId)
+        }
+      )
     }
     return {
       foregroundProcess,

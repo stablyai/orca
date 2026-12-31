@@ -19,9 +19,17 @@ export type FeedPreviewLayout = {
   active?: FeedActiveLayout
   /** Needs you and Working together, as tall as they last settled. */
   agentsHeight?: number
+  /** Bots listed under the Bots tab's Needs you, counted to one past its preview. */
+  botsAsking?: number
 }
 type Field = keyof FeedPreviewLayout
-const FIELDS: readonly Field[] = ['botsTotal', 'computerCount', 'active', 'agentsHeight']
+const FIELDS: readonly Field[] = [
+  'botsTotal',
+  'computerCount',
+  'active',
+  'agentsHeight',
+  'botsAsking'
+]
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -64,11 +72,13 @@ export function decodeFeedPreviewLayout(raw: string | null): FeedPreviewLayout {
   const computerCount: unknown = Reflect.get(parsed, 'computerCount')
   const active = decodeActive(Reflect.get(parsed, 'active'))
   const agentsHeight: unknown = Reflect.get(parsed, 'agentsHeight')
+  const botsAsking: unknown = Reflect.get(parsed, 'botsAsking')
   return {
     ...(isCount(botsTotal) ? { botsTotal } : {}),
     ...(isCount(computerCount) ? { computerCount } : {}),
     ...(active ? { active } : {}),
-    ...(isPositive(agentsHeight) ? { agentsHeight } : {})
+    ...(isPositive(agentsHeight) ? { agentsHeight } : {}),
+    ...(isCount(botsAsking) ? { botsAsking } : {})
   }
 }
 

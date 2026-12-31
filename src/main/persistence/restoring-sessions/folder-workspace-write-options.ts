@@ -1,6 +1,6 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { notifyWorkspaceOwnershipGone } from '../window-ownership-item-gone'
 import {
   type StateWriteOptions,

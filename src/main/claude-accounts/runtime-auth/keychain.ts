@@ -12,15 +12,17 @@ import {
 const ACTIVE_CLAUDE_SERVICE = 'Claude Code-credentials'
 export async function readActiveClaudeKeychainCredentialsStrict(
   configDir?: string,
-  batchAliases = false
+  renewalDir?: string
 ): Promise<string | null> {
   if (!configDir) {
     return readClaudeKeychainPassword(claudeKeychainService(), getKeychainUser())
   }
   // Profile aliases must never fall back to System default credentials.
-  const services = (await claudeConfigDirKeychainAliases(configDir)).map(claudeKeychainService)
+  const services = (await claudeConfigDirKeychainAliases(configDir, renewalDir)).map(
+    claudeKeychainService
+  )
   const account = getKeychainUser()
-  if (batchAliases && services.length === 2 && !services.some(needsKeychainApproval)) {
+  if (renewalDir && services.length === 2 && !services.some(needsKeychainApproval)) {
     return readKeychainAliasInOneProcess(services[0], services[1], account)
   }
   for (const service of services) {
@@ -94,10 +96,13 @@ export function claudeKeychainService(configDir?: string): string {
   return `${ACTIVE_CLAUDE_SERVICE}-${suffix}`
 }
 
-async function claudeConfigDirKeychainAliases(configDir: string): Promise<string[]> {
+async function claudeConfigDirKeychainAliases(
+  configDir: string,
+  resolvedDir = configDir
+): Promise<string[]> {
   const aliases = [configDir]
   const missingSegments: string[] = []
-  let existingPath = configDir
+  let existingPath = resolvedDir
   while (true) {
     try {
       const canonical = join(await realpath(existingPath), ...missingSegments)

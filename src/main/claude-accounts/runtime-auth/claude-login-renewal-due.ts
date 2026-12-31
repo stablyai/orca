@@ -3,7 +3,7 @@ import path from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   readClaudeOAuthCredentials,
   type ClaudeMcpOAuthEntry
@@ -56,6 +56,8 @@ export function claudeLoginPaths(env: NodeJS.ProcessEnv, cwd?: string) {
   const config = envValue(env, 'CLAUDE_CONFIG_DIR')
   const home = envValue(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ?? homedir()
   return {
+    // Claude hashes the literal spelling for Keychain, but opens files relative to the child.
+    keychainConfigDir: config,
     configDir: cwd && config ? path.resolve(cwd, config) : config,
     home: cwd ? path.resolve(cwd, home) : home
   }
@@ -69,9 +71,22 @@ const enabled = (value: string | undefined): boolean =>
 export async function claudeLoginRenewalDue(
   env: NodeJS.ProcessEnv,
   now?: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cwd?: string
 ): Promise<boolean> {
-  return claudeRenewsStoredLogin(env) && (await checkClaudeLogin(env, now, signal)).due
+  return claudeRenewsStoredLogin(env) && (await checkClaudeLogin(env, now, signal, cwd)).due
+}
+
+// With an API key or gateway token, auth status still renews the saved login.
+export async function claudeAuthStatusRenewalDue(
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  signal: AbortSignal
+): Promise<boolean> {
+  return (
+    !enabled(envValue(env, 'CLAUDE_CODE_USE_FOUNDRY')) &&
+    claudeLoginRenewalDue(env, undefined, signal, cwd)
+  )
 }
 
 export function claudeRenewsStoredLogin(env: NodeJS.ProcessEnv): boolean {
@@ -103,8 +118,8 @@ export async function checkClaudeLogin(
   admit?: () => Promise<() => void>
 ): Promise<ClaudeLoginCheck> {
   throwIfSignalAborted(signal)
-  const { configDir, home } = claudeLoginPaths(env, cwd)
-  const key = `${configDir ?? ''}\0${home}`
+  const { configDir, keychainConfigDir, home } = claudeLoginPaths(env, cwd)
+  const key = `${configDir ?? ''}\0${home}\0${keychainConfigDir ?? ''}`
   const cached = renewalChecks.get(key)
   if (cached && !fresh && (now ?? Date.now()) < cached.validUntil) {
     return waitForPromiseWithSignal(cached.check, signal)
@@ -114,7 +129,7 @@ export async function checkClaudeLogin(
   const release = admit && (await admit())
   const check = readClaudeOAuthCredentials({
     credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
-    keychainConfigDir: configDir,
+    keychainConfigDir,
     forRenewalCheck: true
   })
     .finally(release)

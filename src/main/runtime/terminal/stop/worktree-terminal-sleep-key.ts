@@ -1,13 +1,13 @@
 import {
   getConnectionExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { worktreeIdentityKey } from '#shared/worktree/id'
 import {
   composeWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   resolveWorktreeLaunchHost,
   type LaunchHostRepo

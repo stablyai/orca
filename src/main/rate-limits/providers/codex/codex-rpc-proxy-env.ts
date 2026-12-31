@@ -8,6 +8,7 @@ import {
   isProxyAuthenticationError,
   shouldRetrySystemProxyConnectionFailure
 } from '../../../network/system-proxy-pac-rules'
+import type { CodexAuthPresence } from './codex-auth-presence'
 import { getCodexHomePath } from './codex-backend-auth'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 
@@ -30,13 +31,13 @@ const RUST_PROXY_CONNECT_FAILURE =
 
 const failedPacProxyUntil = new Map<string, number>()
 
-export type CodexHostProxyAttempt = {
+type CodexHostProxyAttempt = {
   env: NodeJS.ProcessEnv
   routeKey: string | null
   isDirect: boolean
 }
 
-export type CodexHostProxyPlan = {
+type CodexHostProxyPlan = {
   attempts: readonly CodexHostProxyAttempt[]
   fromSystemProxyLookup?: boolean
 }
@@ -102,7 +103,7 @@ export function shouldRetryCodexPacProxyFailure(error: string | null): boolean {
   return shouldRetrySystemProxyConnectionFailure(error) || RUST_PROXY_CONNECT_FAILURE.test(error)
 }
 
-export async function runCodexRpcAttempts(
+async function runCodexRpcAttempts(
   plan: CodexHostProxyPlan,
   signal: AbortSignal | undefined,
   runAttempt: (env: NodeJS.ProcessEnv) => Promise<ProviderRateLimits | null>
@@ -219,7 +220,7 @@ export async function runCodexProbeWithProxyPlan(
 }
 
 export function codexAuthPresenceFailureMessage(
-  presence: 'absent' | 'timeout' | 'unavailable'
+  presence: Exclude<CodexAuthPresence, 'present'>
 ): string {
   if (presence === 'absent') {
     return 'Codex not signed in'

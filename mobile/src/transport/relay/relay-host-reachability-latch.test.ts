@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
 import { translate } from '../../i18n/mobile-i18n'
 import { classifyConnection } from '../connection/connection-health'
 import { RelayHostReachabilityLatch } from './relay-host-reachability-latch'

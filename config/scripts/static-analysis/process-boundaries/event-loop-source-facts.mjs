@@ -15,14 +15,14 @@ const cacheBySources = new WeakMap()
 const MAX_FACT_BYTES = 4 * 1024 * 1024
 
 /** Rebuild the graph before calling. Compare with today's baselines even on a hit. */
-export async function countEventLoopSources(root, sources, entry, collect) {
+export async function countEventLoopSources(root, inputs, entry, collect) {
   if (
     process.env.CI ||
     process.env.ORCA_EVENT_LOOP_FACTS_CACHE === '0' ||
     !zlib.zstdCompressSync ||
     !zlib.zstdDecompressSync
   ) {
-    return collect()
+    return collect(inputs.read())
   }
   const cache = openCloneResultCache(root, {
     name: 'event-loop-counts',
@@ -31,14 +31,15 @@ export async function countEventLoopSources(root, sources, entry, collect) {
     maxEntries: 4
   })
   const digest = createHash('sha256')
-  for (const [file, text] of sources) {
-    digest.update(JSON.stringify([file, text.length])).update(text)
+  for (const fingerprint of inputs.fingerprints()) {
+    digest.update(JSON.stringify(fingerprint))
   }
   const key = digest.digest('base64url')
   let counts = cachedFacts(cache.get(key))
   if (!counts) {
-    const facts = cacheEventLoopSourceFacts(root, sources)
-    counts = await collect()
+    const current = inputs.read()
+    const facts = cacheEventLoopSourceFacts(root, current)
+    counts = await collect(current)
     facts.save()
     storeFacts(cache, key, counts)
   }

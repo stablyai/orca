@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/jira/jira-review-title'
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
+import { useSourceControlScope } from '@/components/right-sidebar/source-control/panel/worktree-scope'
 import { operationGitContext } from '../listing/operation-target'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -51,6 +52,7 @@ export function useSourceControlCreatePrIntentReview({
   prImageUploadPendingRef,
   prBody
 }: CreatePrIntentReviewOptions) {
+  const placementWorkspaceId = useSourceControlScope()?.placementWorkspaceId
   const createHostedReviewForCreatePrIntent = useCallback(
     async (
       token: CreatePrIntentRunToken,
@@ -179,7 +181,11 @@ export function useSourceControlCreatePrIntentReview({
       if (imagesPending() || !createPrIntentRunIsCurrent(operationStore, token)) {
         return false
       }
+      const isTargetActive = (): boolean =>
+        useAppStore.getState().activeWorktreeId === (placementWorkspaceId ?? token.worktreeId) &&
+        operationStore.getState().createPrIntentTarget.worktreeId === token.worktreeId
       const createPrIntentIsForeground = (): boolean =>
+        isTargetActive() &&
         createPrIntentRunTokenMatches(token, operationStore.getState().createPrIntentTarget)
 
       const title = prefixJiraReviewTitle(fields.title, jiraIssueKey).trim()
@@ -206,6 +212,7 @@ export function useSourceControlCreatePrIntentReview({
       return runWithFinally(
         async () => {
           try {
+            const startedInForeground = createPrIntentIsForeground()
             const result = await createHostedReview(activeRepo.path, {
               repoId: activeRepo.id,
               provider: eligibility.provider,
@@ -218,8 +225,8 @@ export function useSourceControlCreatePrIntentReview({
               useTemplate: currentDefaults.useTemplate
             })
 
+            const openChecks = startedInForeground && createPrIntentIsForeground()
             if (result.ok) {
-              const openChecks = createPrIntentIsForeground()
               await handlePullRequestCreated(
                 {
                   provider: eligibility.provider,
@@ -234,7 +241,7 @@ export function useSourceControlCreatePrIntentReview({
                   openChecks
                 }
               )
-              if (openChecks && currentDefaults.openAfterCreate) {
+              if (openChecks && currentDefaults.openAfterCreate && isTargetActive()) {
                 openAppHttpLink(result.url, { worktreeId: token.worktreeId })
               }
               setCreatePrIntentNotice(operationStore, null)
@@ -242,7 +249,6 @@ export function useSourceControlCreatePrIntentReview({
             }
 
             if (result.existingReview?.number && result.existingReview.url) {
-              const openChecks = createPrIntentIsForeground()
               await handlePullRequestCreated(
                 {
                   provider: eligibility.provider,
@@ -285,6 +291,7 @@ export function useSourceControlCreatePrIntentReview({
       handlePullRequestCreated,
       hostedReviewCreateCopy.reviewLabel,
       operationStore,
+      placementWorkspaceId,
       prBase,
       prImageUploadPendingRef,
       prBody

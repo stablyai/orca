@@ -14,7 +14,7 @@ import {
 } from '#shared/worktree/host-qualified-identity'
 
 /** Upper bound on a pending move-in barrier so a lost read or reload can never wedge writes or shutdown. */
-export const DEFAULT_REHYDRATION_BARRIER_TTL_MS = 5_000
+const DEFAULT_REHYDRATION_BARRIER_TTL_MS = 5_000
 
 function hostIdOfWorkspaceIdentity(workspace: WorkspaceIdentity): string | null {
   const parsed = parseWorktreeHostIdentity(workspace)
@@ -32,13 +32,13 @@ function isWritableWorkspaceIdentity(workspace: WorkspaceIdentity): boolean {
   return isWritablePartitionHost(hostIdOfWorkspaceIdentity(workspace))
 }
 
-export type RuntimeRehydrationBarrierOptions = {
+type RuntimeRehydrationBarrierOptions = {
   readonly ttlMs?: number
   readonly now?: () => number
   readonly onReleaseLog?: (message: string) => void
 }
 
-export type RuntimeRehydrationBarrierSnapshot = {
+type RuntimeRehydrationBarrierSnapshot = {
   readonly pendingByWindow: Map<string, Map<WorkspaceIdentity, number>>
   readonly unhydratedByWindow: Map<string, Set<WorkspaceIdentity>>
 }

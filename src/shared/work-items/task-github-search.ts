@@ -4,7 +4,7 @@ import { hasExplicitTaskScope, parseTaskQuery, withTaskScope } from './task-quer
 import type { TaskResumeState, TaskViewPresetId } from '../ui-chrome/ui-chrome-types'
 export type GitHubTaskKind = 'issues' | 'prs'
 
-export function isPRFocusedTaskView(preset: TaskViewPresetId | null, query: string): boolean {
+function isPRFocusedTaskView(preset: TaskViewPresetId | null, query: string): boolean {
   const parsed = parseTaskQuery(query)
   if (parsed.scope === 'issue') {
     return false

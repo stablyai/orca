@@ -1,4 +1,7 @@
+import * as z from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { SentPostSchema } from '../external-conversations/external-conversation-types'
 import { noteMovedGroup, readMovedGroups, type MovedGroups } from '../local-connectors/moved-groups'
 
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
@@ -46,6 +49,11 @@ export type TelegramTrackedThread = {
   openedByRun?: true
 }
 
+const OwnPost = lazyZodSchema(() => SentPostSchema.extend({ messageId: z.number() }))
+export type TelegramOwnPost = z.infer<typeof OwnPost>
+/** By private chat: what the bot sent outside its topics since the person's last message there. */
+const OwnPosts = lazyZodSchema(() => z.record(z.string(), z.array(OwnPost)))
+
 export type TelegramBotRuntimeState = {
   updateOffset: number
   threads: Record<string, TelegramTrackedThread>
@@ -55,6 +63,7 @@ export type TelegramBotRuntimeState = {
   movedGroups: MovedGroups
   sentAnswers: Record<string, TelegramSentAnswerProgress>
   pendingStatusMessages?: TelegramPendingStatusMessage[]
+  ownPosts?: z.infer<typeof OwnPosts>
 }
 
 export type PersistedTelegramState = {
@@ -112,7 +121,8 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
         : [],
       movedGroups: readMovedGroups(entry.movedGroups, isGroupId),
       sentAnswers: parseSentAnswers(entry.sentAnswers),
-      ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {})
+      ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {}),
+      ownPosts: OwnPosts.safeParse(entry.ownPosts).data
     }
   }
   return { ok: true, state: { version: 1, bots } }
@@ -263,33 +273,20 @@ export function removePendingStatusMessage(
   return true
 }
 
-/** Null when the move is told again, or too late: then all stays as it is. */
-export function migrateBotThreads(
+/** False when the move is told again, or too late: then all stays as it is. Conversations stay with
+ *  the older id, as the numbers of messages begin again under the new one. */
+export function moveBotGroup(
   bot: TelegramBotRuntimeState,
   oldChatId: number,
   newChatId: number
-): { oldConversationId: string; newConversationId: string }[] | null {
+): boolean {
   if (!noteMovedGroup(bot.movedGroups, String(oldChatId), String(newChatId))) {
-    return null
+    return false
   }
-  const migrated: { oldConversationId: string; newConversationId: string }[] = []
-  const nextThreads: Record<string, TelegramTrackedThread> = {}
-  const oldToken = `:${oldChatId}:`
-  const newToken = `:${newChatId}:`
-  for (const [key, thread] of Object.entries(bot.threads)) {
-    if (thread.chatId === oldChatId) {
-      const nextId = key.replace(oldToken, newToken)
-      nextThreads[nextId] = { ...thread, conversationId: nextId, chatId: newChatId }
-      migrated.push({ oldConversationId: key, newConversationId: nextId })
-    } else {
-      nextThreads[key] = thread
-    }
-  }
-  bot.threads = nextThreads
   bot.knownGroupChatIds = [
     ...new Set(bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id)))
   ]
-  return migrated
+  return true
 }
 
 function parsePendingStatusMessages(raw: unknown): TelegramPendingStatusMessage[] {

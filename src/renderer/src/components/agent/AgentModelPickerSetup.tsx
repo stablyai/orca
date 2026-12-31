@@ -1,5 +1,4 @@
 import { useEffect, useState, type KeyboardEvent } from 'react'
-import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -11,6 +10,7 @@ import { terminalIgnoresModel } from './agent-model-start-detail'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { optionEdit } from './AgentLaunchSetupFooter'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
+import { NativeChatEffortSlider } from '../native-chat/session/options/controls/NativeChatEffortSlider'
 import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
@@ -90,36 +90,28 @@ function Reasoning({
   const current =
     choices.find((choice) => choice.value === value) ?? (levels.length ? null : choices[0])
   const label = t('agentPicker.reasoning', 'Reasoning')
-  const index = levels.findIndex((level) => level.value === value)
   const levelName = (level: SessionOptionSelectChoice): string =>
     nativeChatSessionChoiceLabel(level, say, descriptor.id)
+  const shownLevel = current ? levelName(current) : t('agentPicker.effortDefault', 'Default')
   return (
     <>
-      <div className="flex items-baseline justify-between gap-3 pt-0.5 text-xs">
-        <span className="font-medium">{label}</span>
-        <span className="truncate text-muted-foreground">
-          {current ? levelName(current) : t('agentPicker.effortDefault', 'Default')}
-        </span>
-      </div>
+      {levels.length > 1 ? null : (
+        <div className="flex items-baseline justify-between gap-3 text-xs">
+          <span className="font-medium">{label}</span>
+          <span className="truncate text-muted-foreground">{shownLevel}</span>
+        </div>
+      )}
       {levels.length > 1 ? (
-        <Slider
-          className="mt-2 mb-2.5 h-5 last:mb-0 [&_[data-slot=slider-track]]:h-3"
-          // An unset level shouldn't look like the first stop.
-          hideThumb={index === -1}
-          thumbLabels={[label]}
-          thumbValueLabels={current ? [levelName(current)] : undefined}
-          min={0}
-          max={levels.length - 1}
-          stops={levels.length}
-          // -1 while unset, so picking the first level is still a change.
-          value={[index]}
+        <NativeChatEffortSlider
+          className="mb-1 flex-none last:mb-0"
+          heading={label}
+          ariaLabel={label}
+          stops={levels.map((level) => ({ value: level.value, label: levelName(level) }))}
+          value={value}
+          unsetText={shownLevel}
           disabled={disabled}
-          onValueChange={([next]) => {
-            const level = levels[next ?? 0]
-            if (level && level.value !== active) {
-              onSet(level.value)
-            }
-          }}
+          dimmed={ultracodeOn}
+          onValueChange={onSet}
         />
       ) : null}
       {ultracode ? (
@@ -231,14 +223,13 @@ function OpenIn({
   const t = useTranslate()
   const label = t('agentPicker.openIn', 'Open in')
   return (
-    <div className="mt-2 flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs first:mt-0">
+    <div className="mt-1 flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs first:mt-0">
       {label}
       <ToggleGroup
         type="single"
         orientation="horizontal"
-        variant="segmented"
+        variant="segmented-pill"
         size="xs"
-        spacing={0.5}
         aria-label={label}
         value={surface}
         disabled={disabled}
@@ -347,7 +338,7 @@ export function AgentModelPickerSetup({
   return (
     <div
       data-agent-model-setup=""
-      className="flex shrink-0 flex-col px-2.5 py-2 empty:hidden"
+      className="flex shrink-0 flex-col px-3 py-2.5 empty:hidden"
       onKeyDownCapture={(event) => handleModelPickerSetupEnter(event, onDone)}
     >
       {effort ? (
@@ -398,7 +389,7 @@ export function AgentModelPickerSetup({
         </p>
       ) : null}
       {catalogMessage ? (
-        <div className="-mx-2.5">
+        <div className="-mx-3">
           <AgentPickerCatalogStatus
             entry={entry}
             message={catalogMessage}

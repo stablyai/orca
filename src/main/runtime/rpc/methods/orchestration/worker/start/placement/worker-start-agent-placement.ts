@@ -165,8 +165,8 @@ async function launchWorkerAgent(
         target: existing
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
-        // A terminal fallback refuses options only a chat takes; the worker's own factory leaves them out.
-        ...(args.launch.preferences && !args.launch.inTerminal
+        // The executor refuses options a terminal cannot take; our factory drops them there.
+        ...(args.launch.preferences && !args.launch.terminalRefusal && !args.launch.inTerminal
           ? { sessionOptions: args.launch.preferences }
           : {}),
         launchSource: 'orchestration'
@@ -272,15 +272,12 @@ function launchedWorkerReceipt(
   session: WorkerStructuredSession | null,
   terminal: RuntimeTerminalCreate | undefined
 ): OrchestrationWorkerLaunchReceipt {
-  const ran = (session ? undefined : args.launch.inTerminal?.().launch) ?? args.launch
-  const receipt = session
-    ? chatWorkerReceipt(args, session.options)
-    : { ...args.launch.receipt, effective: ran.receipt.effective }
+  const receipt = session ? chatWorkerReceipt(args, session.options) : args.launch.receipt
   const savedArguments = appliedSavedArguments({
     runtime: args.runtime,
     agent: args.agent,
     chat: session !== null,
-    requested: ran.preferences,
+    requested: args.launch.preferences,
     terminal
   })
   return savedArguments && receipt.effective

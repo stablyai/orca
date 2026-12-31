@@ -1,4 +1,4 @@
-import type { ItemDetailMetadataEffectsModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
+import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { useMobileTasksWorkspaceCreateActions } from './use-mobile-tasks-workspace-create-actions'
 import {
   useMobileTasksWorkspaceCreateProjection,
@@ -11,7 +11,7 @@ import type { WorkspaceCreationState } from './use-workspace-creation-state'
 
 /** What creating a workspace takes from the Tasks screen; nothing else of the screen reaches it. */
 export type WorkspaceCreationScreen = Pick<
-  ItemDetailMetadataEffectsModel,
+  ListAndDetailEffectsModel,
   | 'clearItemFailure'
   | 'client'
   | 'hostCapabilities'

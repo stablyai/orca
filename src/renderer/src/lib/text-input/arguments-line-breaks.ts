@@ -28,10 +28,7 @@ function joinLines(text: string, quoting: 'single' | 'double' | 'unquoted'): str
     if (WHITESPACE.test(before) || WHITESPACE.test(after)) {
       return ''
     }
-    if (
-      before === '\\' &&
-      (quoting === 'double' || (quoting === 'unquoted' && isBackslashEscaped(all, at)))
-    ) {
+    if (quoting !== 'single' && isBackslashEscaped(all, at)) {
       return ''
     }
     return ' '

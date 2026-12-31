@@ -1,4 +1,4 @@
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type {
   WorkspaceListItem,
   Worktree

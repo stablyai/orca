@@ -7,13 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { Bot } from '../../../../../../shared/bot-types'
-import {
-  formatBotItemNumber,
-  type BotItem,
-  type BotItemStatus
-} from '../../../../../../shared/bots/items/bot-items'
-import type { BotItemSearchMatch } from '../../../../../../shared/bots/items/bot-items-search'
+import type { Bot } from '#shared/bot-types'
+import { formatBotItemNumber, type BotItem, type BotItemStatus } from '#shared/bots/items/bot-items'
+import type { BotItemSearchMatch } from '#shared/bots/items/bot-items-search'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
@@ -21,17 +17,17 @@ import {
   isBotItemUnseen,
   type BotItemGroupId,
   type BotItemGroups
-} from '../../../../../../shared/bots/bot-item-groups'
+} from '#shared/bots/bot-item-groups'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { BotPanelSectionHeader } from '../../panel/BotPanelSection'
 import { useBotPanelFold, type BotPanelFoldId } from '@/lib/bots/panel/use-bot-panel-fold'
 import { BotNeedsYouSection, type BotNeedsYouAsks } from '../../needs-you/BotNeedsYouSection'
-import { botNeedsYouCount } from '../../../../../../shared/bots/needs-you/bot-now'
-import { shownRowCount } from '../../../../../../shared/list-overflow'
+import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
+import { shownRowCount } from '#shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
 import { useBotItemStatusNotes } from '../status/BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
-import { botItemGroupName } from '../../../../../../shared/bots/items/bot-item-status-name'
+import { botItemGroupName } from '#shared/bots/items/bot-item-status-name'
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from '../status/BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'

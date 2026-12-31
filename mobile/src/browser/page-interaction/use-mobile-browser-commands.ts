@@ -16,7 +16,11 @@ import {
   browserInsertText,
   browserPointerClick
 } from './mobile-browser-command-operations'
-import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
+import type {
+  BrowserPageCommandSend,
+  BrowserPageParams,
+  RefusesBrowserInput
+} from './use-mobile-browser-request'
 import {
   computeBrowserTouchClickRadiusCss,
   mapScreenToBrowserPoint,
@@ -27,6 +31,7 @@ import {
 import type { BrowserDialogState } from '../screencast/mobile-browser-stream-events'
 import { useMobileBrowserWheelQueue } from './use-mobile-browser-wheel-queue'
 import { useMobileBrowserPageInputQueue } from './use-mobile-browser-page-input-queue'
+import { failToast } from '../../components/feedback/fail-toast'
 
 const TOUCH_CLICK_RADIUS_DIP = 14
 type SendBrowserRequest = (
@@ -41,6 +46,7 @@ type MobileBrowserCommandArgs = {
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
+  refusesInput: RefusesBrowserInput
   sendBrowserRequest: SendBrowserRequest
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
   setError: Dispatch<SetStateAction<string | null>>
@@ -55,6 +61,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     layoutRef,
     onToast,
     pageParams,
+    refusesInput,
     sendBrowserRequest,
     setDialog,
     setError,
@@ -69,6 +76,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       frameMetadataRef,
       layoutRef,
       pageParams,
+      refusesInput,
       setError,
       zoomRef
     })
@@ -125,7 +133,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       } catch (error) {
         // The click landed and opened a file picker the host closed; replaying would open it again.
         if (isFileChooserRefusal(error)) {
-          onToast(error.message, 3000)
+          failToast(onToast, error.message, 3000)
           return true
         }
         // Why: a timed-out click may still run on the host.
@@ -157,7 +165,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         }
       } catch (error) {
         if (isFileChooserRefusal(error)) {
-          onToast(error.message, 3000)
+          failToast(onToast, error.message, 3000)
           return true
         }
         // Other pointer failures race navigation; keep stream and surface actionable failures through navigation/stream paths.
@@ -191,7 +199,8 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       if (!mountedRef.current) {
         return
       }
-      onToast(
+      failToast(
+        onToast,
         unconfirmed
           ? translate(
               'browser.useBrowserCommands.deliveryUnconfirmed',
@@ -245,7 +254,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
           } catch (error) {
             if (isFileChooserRefusal(error)) {
               toasted = true
-              onToast(error.message, 3000)
+              failToast(onToast, error.message, 3000)
             }
             unconfirmed = isRpcDeliveryUnknown(error)
             throw error
@@ -264,7 +273,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     [onToast, reportTypingFailure, sendBrowserRequest, writeClipboard]
   )
 
-  const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
+  const pageInput = useMobileBrowserPageInputQueue({
+    sendText,
+    sendKeypress,
+    refusesInput,
+    mountedRef
+  })
 
   const sendPointerClick = useCallback(
     (point: BrowserPoint, button: 'left' | 'right') => {

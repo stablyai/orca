@@ -4,7 +4,7 @@ import type {
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { getWorkspaceCleanupFailureIdentity } from './run/workspace-cleanup-run-reporter'
 
-export type WorkspaceCleanupRowFailures = Record<string, WorkspaceCleanupFailure>
+type WorkspaceCleanupRowFailures = Record<string, WorkspaceCleanupFailure>
 export type WorkspaceCleanupRowAttempts = Map<string, { token: symbol; removed?: true }>
 type BrowseSettlement = Pick<
   WorkspaceCleanupRemoveResult,

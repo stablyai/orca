@@ -4,18 +4,21 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
 import { withPatchPlaceRefs } from '../automations/bot-automation-place-refs'
-import { resultPlaceLookup } from '../bots/runs/bot-result-place'
+import { postToLocalResultPlace, resultPlaceLookup } from '../bots/runs/bot-result-place'
 import { ConnectorRefNotFoundError } from '../connector-cloud/connector-ref-resolution'
-import { BotSchema, type Bot, type BotMember } from '../../shared/bot-types'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { BotSchema, type Bot, type BotMember } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connectors/connector-act'
+import { THREAD_REPLIES_UNSUPPORTED } from '#shared/automation-event-triggers'
+import { assertThreadReplies } from '../runtime/integrations/automations/runtime-automation-target'
 import { patchBotAutomationUpdate } from '../runtime/integrations/automations/runtime-automation-bot-update'
 import { createOrchestrationRpcHarness } from '../runtime/rpc/methods/orchestration/rpc-test-harness'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
@@ -33,6 +36,7 @@ import { TelegramStateStore } from './telegram-state-store'
 
 const SCOUT = '777001'
 const SCOUT_TOKEN = `${SCOUT}:TEST_ONLY_scout_${'a'.repeat(20)}`
+const noCloud = () => null
 const RELAY = '888002'
 const RELAY_TOKEN = `${RELAY}:TEST_ONLY_relay_${'b'.repeat(20)}`
 
@@ -469,7 +473,7 @@ describe('orca telegram actions via connector.act', () => {
     const noSlack = async () => {
       throw new Error('looked in Slack')
     }
-    const find = resultPlaceLookup(runtime)
+    const find = resultPlaceLookup(runtime, noCloud, noCloud)
     const place = { channel: ref, ref, label: 'Launch (Telegram group)' }
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM, Number(SCOUT)])
     expect(await find(bot, undefined, 'launch', noSlack)).toEqual(place)
@@ -511,7 +515,7 @@ describe('orca telegram actions via connector.act', () => {
     bot.slack = { appId: 'A1', teamId: 'T1' }
     const ref = `telegram:${SCOUT}:${GROUP}`
     const place = { channel: ref, ref, label: 'Launch (Telegram group)' }
-    const lookup = resultPlaceLookup(runtime)
+    const lookup = resultPlaceLookup(runtime, noCloud, noCloud)
     const find = (written: string, inSlack: () => Promise<never>) =>
       lookup(bot, undefined, written, inSlack)
     const offline = async () => {
@@ -528,13 +532,45 @@ describe('orca telegram actions via connector.act', () => {
     await expect(find('launch', missing)).rejects.toThrow("Telegram didn't answer")
   })
 
+  it('says what Orca Cloud lacks for Discord, and asks Slack nothing for a bot that is not there', async () => {
+    const ref = 'discord:7:8'
+    const inDiscord: Bot = {
+      ...bot,
+      telegramBots: [],
+      discordServers: [{ guildId: '7', guildName: 'Acme' }]
+    }
+    const find = (written: string, features: ReadonlySet<string> | null) =>
+      resultPlaceLookup(
+        runtime,
+        () => async () => ({ ref, label: '#general' }),
+        () => features
+      )(inDiscord, undefined, written, async () => {
+        throw new Error('looked in Slack')
+      })
+    const later = "can't go to a channel in Discord yet"
+    for (const written of ['general', ref]) {
+      await expect(find(written, new Set())).rejects.toThrow(later)
+      await expect(find(written, null)).rejects.toThrow("once it's connected")
+      expect(await find(written, new Set(['discord.post']))).toMatchObject({ ref })
+    }
+    const post = { postId: 'run-1', text: 'Report', sessionId: 's-1' }
+    const place = { channel: ref, ref }
+    const saved = (features: ReadonlySet<string> | null | undefined) =>
+      postToLocalResultPlace(runtime, inDiscord, place, post, async () => features)
+    expect((await saved(new Set()))?.error).toContain(later)
+    expect(await saved(new Set(['discord.post']))).toBeNull()
+    // Never sent to a cloud that has not said it takes it; signed out has words of its own.
+    expect((await saved(null))?.error).toContain("isn't connected")
+    expect(await saved(undefined)).toBeNull()
+  })
+
   it('lets somebody who may only ask edit an automation only when they see the place it posts in', async () => {
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM, Number(SCOUT)])
     const ref = `telegram:${SCOUT}:${GROUP}`
     const target = { botId: bot.id, runsIn: 'new' as const, resultsTo: { channel: ref, ref } }
     const lookups = {
       placeRefs: () => null,
-      resultPlaces: resultPlaceLookup(runtime),
+      resultPlaces: resultPlaceLookup(runtime, noCloud, noCloud),
       webhooks: { hearing: () => ({}) }
     }
     const edit = (userId: number, more = {}) => {
@@ -577,6 +613,51 @@ describe('orca telegram actions via connector.act', () => {
     )
   })
 
+  it("ends a chosen thread's answers when results go to a group instead, and at no other edit", async () => {
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
+    const chat = { sessionId: 'chat-1', toConversation: true as const }
+    const saved = { botId: bot.id, runsIn: 'chat' as const, resultsTo: 'chat' as const, chat }
+    const relay = { ...bot, id: 'bot-relay', name: 'Relay' }
+    const edited = async (resultsTo: unknown, from: AutomationBotTarget = saved, to = bot) => {
+      const patch = { bot: { ...saved, botId: to.id, chat: { sessionId: 'chat-1' }, resultsTo } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the target reads.
+      const asked = [
+        {
+          placeRefs: () => null,
+          resultPlaces: resultPlaceLookup(runtime, noCloud, noCloud),
+          webhooks: { hearing: () => ({}) },
+          botChat: async () => null
+        },
+        { getBots: () => [bot, relay], getSettings: () => ({}) },
+        { id: 'auto-1', agentId: 'claude', bot: from },
+        patch,
+        patch
+      ] as unknown as Parameters<typeof patchBotAutomationUpdate>
+      await patchBotAutomationUpdate(...asked)
+      return patch.bot.chat
+    }
+    expect(await edited('chat')).toHaveProperty('toConversation', true)
+    expect(await edited({ channel: 'launch' })).not.toHaveProperty('toConversation')
+    expect(await edited('none')).not.toHaveProperty('toConversation')
+    // The chat is the first bot's alone.
+    await expect(edited('thread', saved, relay)).rejects.toThrow('Relay has no chat')
+    // A wait goes on where it was made, whatever happens to its copy.
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const copy = { channel: ref, ref, label: 'Launch (Telegram group)' }
+    const wait = { ...saved, chat: { ...chat, homeIfGone: true as const } }
+    expect(await edited({ channel: 'launch' }, wait)).toEqual(wait.chat)
+    for (const resultsTo of [{ ...copy }, { channel: 'launch' }, 'chat', 'none']) {
+      expect(await edited(resultsTo, { ...wait, resultsTo: copy })).toEqual(wait.chat)
+    }
+    // A new conversation names no chat, so an older cloud must take thread answers for its events.
+    const event = [{ id: 'e1', source: 'slack' as const, event: 'mentioned' as const }]
+    const thread = { ...saved, resultsTo: 'thread' as const }
+    const save = (runsIn: 'new' | 'chat') =>
+      assertThreadReplies(() => false, { ...thread, runsIn }, event)
+    expect(() => save('new')).toThrow(THREAD_REPLIES_UNSUPPORTED)
+    expect(() => save('chat')).not.toThrow()
+  })
+
   it('looks up a changed ref again, whatever it looks like', async () => {
     const target = { botId: bot.id, runsIn: 'new' as const }
     const saved = {
@@ -608,7 +689,9 @@ describe('orca telegram actions via connector.act', () => {
       throw new Error('looked in Slack')
     }
     // The owner isn't in it: only Who can ask, saved with the older id, allows it.
-    expect(await resultPlaceLookup(runtime)(bot, undefined, old, noSlack)).toMatchObject({
+    expect(
+      await resultPlaceLookup(runtime, noCloud, noCloud)(bot, undefined, old, noSlack)
+    ).toMatchObject({
       label: 'Launch (Telegram group)'
     })
     // Message 77 of before is another one there.

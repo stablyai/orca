@@ -1,4 +1,5 @@
-import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
+import { taskItemIdentity, taskItemResultKey } from '../item-detail/github-task-identity'
+import type { OpenTaskItem } from '../item-detail/use-open-task-item'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
@@ -8,15 +9,18 @@ import {
   linearTeamStateListRead
 } from '../item-detail/mobile-task-item-detail-operations'
 
-export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsModel) {
+export function useMobileTasksListAndDetailEffects(
+  model: TaskPaginationActionsModel,
+  openItem: OpenTaskItem
+) {
+  const { actionItem } = openItem
   const {
-    actionItem,
     client,
     copiedLinkResetTimerRef,
     createSource,
     createTeamId,
     hostedRepos,
-    linearMetadataItem,
+    linearStatusPickerItem,
     linearTeams,
     selectedLinearWorkspaceId,
     setCreateRepoId,
@@ -24,12 +28,12 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     setLinearStates,
     setLinearStatesError,
     setLinearStatesLoading,
-    setLinearSubIssueTitle,
     setLinearTeams,
     showCreateTask,
     taskStateHydrated,
     tasksSupported
   } = model
+  const linearMetadataItem = actionItem?.provider === 'linear' ? actionItem : linearStatusPickerItem
   const setTaskCopyFeedbackRootRef = useCallback((node: unknown): void => {
     if (node !== null) {
       return
@@ -121,23 +125,31 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     tasksSupported
   ])
 
-  const linearMetadataKey = linearMetadataItem?.key ?? null
-  useEffect(() => {
-    setLinearSubIssueTitle('')
-  }, [linearMetadataKey])
-
-  useEffect(() => {
-    if (!tasksSupported || !linearMetadataItem || !client) {
-      setLinearStates([])
+  const linearTeamId = linearMetadataItem?.source.team.id
+  const linearWorkspaceId = linearMetadataItem?.source.workspaceId
+  const picksLinearStatus = linearStatusPickerItem !== null
+  const [statesAttempt, setStatesAttempt] = useState(0)
+  const retryLinearStates = useCallback(() => setStatesAttempt((attempt) => attempt + 1), [])
+  const statesAskedRef = useRef<string | null>(null)
+  const statesTeamRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (!tasksSupported || !linearTeamId || !client) {
       return
     }
-    let stale = false
-    setLinearStatesLoading(true)
-    setLinearStatesError('')
-    const baseParams = {
-      teamId: linearMetadataItem.source.team.id,
-      workspaceId: linearMetadataItem.source.workspaceId
+    // Read ahead once, then again each time the sheet opens, which also retries a failed read.
+    if (!picksLinearStatus && statesAskedRef.current === linearTeamId) {
+      return
     }
+    statesAskedRef.current = linearTeamId
+    let stale = false
+    // A team's states stay up while they are read again, and while the sheet closes.
+    if (statesTeamRef.current !== linearTeamId) {
+      statesTeamRef.current = null
+      setLinearStates([])
+      setLinearStatesLoading(true)
+    }
+    setLinearStatesError('')
+    const baseParams = { teamId: linearTeamId, workspaceId: linearWorkspaceId }
     void linearTeamStateListRead
       .request(client, baseParams)
       .then((statesResponse) => {
@@ -145,14 +157,14 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
           return
         }
         const accepted = linearTeamStateListRead.interpret(statesResponse)
-        setLinearStates(accepted.accepted ? accepted.value : [])
         if (!accepted.accepted) {
-          setLinearStatesError(statesLoadFailed())
+          throw new Error(statesLoadFailed())
         }
+        statesTeamRef.current = linearTeamId
+        setLinearStates(accepted.value)
       })
       .catch(() => {
-        if (!stale) {
-          setLinearStates([])
+        if (!stale && statesTeamRef.current !== linearTeamId) {
           setLinearStatesError(statesLoadFailed())
         }
       })
@@ -164,21 +176,37 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     return () => {
       stale = true
     }
-  }, [client, linearMetadataItem, tasksSupported])
+  }, [client, linearTeamId, linearWorkspaceId, picksLinearStatus, statesAttempt, tasksSupported])
 
-  useMobileTasksItemSelectionEffects(model)
+  // A change whose answer was lost can still have gone through.
+  const { clearItemFailure, itemFailures, items } = model
+  useEffect(() => {
+    for (const { key, wanted } of itemFailures) {
+      const landed = (wanted ? [actionItem, ...items] : []).some(
+        (item) =>
+          item &&
+          item.provider !== 'gitlabTodo' &&
+          item.status === wanted &&
+          taskItemResultKey(item) === key
+      )
+      if (landed) {
+        clearItemFailure(key)
+      }
+    }
+  }, [actionItem, clearItemFailure, itemFailures, items])
 
-  const detailPayload =
-    model.detailPayload?.provider === 'github' &&
-    (actionItem?.provider !== 'github' ||
-      model.detailPayload.targetKey !== githubTaskKey(actionItem.source))
-      ? null
-      : model.detailPayload
+  // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
+  const actionIdentity = actionItem && taskItemIdentity(actionItem)
+  useEffect(() => {
+    model.setExpandedResolvedCommentGroups(new Set())
+  }, [actionIdentity])
+
   return {
     ...model,
+    ...openItem,
     createTeamsRead,
-    detailPayload,
     retryCreateTeams,
+    retryLinearStates,
     setItems: model.patchTaskItems,
     setTaskCopyFeedbackRootRef
   }
@@ -186,75 +214,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
 
 export type ListAndDetailEffectsModel = ReturnType<typeof useMobileTasksListAndDetailEffects>
 
-export function useMobileTasksItemSelectionEffects(
-  model: Pick<
-    TaskPaginationActionsModel,
-    | 'actionItem'
-    | 'client'
-    | 'detailPayload'
-    | 'resetPrFiles'
-    | 'setExpandedPrFilePath'
-    | 'setExpandedResolvedCommentGroups'
-    | 'setItemAddAssigneesDraft'
-    | 'setItemAddLabelsDraft'
-    | 'setItemBodyDraft'
-    | 'setItemRemoveAssigneesDraft'
-    | 'setItemRemoveLabelsDraft'
-    | 'setItemReplyDrafts'
-    | 'setItemReviewersDraft'
-    | 'setItemTitleDraft'
-    | 'setPrFileCommentDrafts'
-  >
-) {
-  const {
-    actionItem,
-    client,
-    resetPrFiles,
-    setExpandedPrFilePath,
-    setExpandedResolvedCommentGroups,
-    setItemAddAssigneesDraft,
-    setItemAddLabelsDraft,
-    setItemBodyDraft,
-    setItemRemoveAssigneesDraft,
-    setItemRemoveLabelsDraft,
-    setItemReplyDrafts,
-    setItemReviewersDraft,
-    setItemTitleDraft,
-    setPrFileCommentDrafts
-  } = model
-  const actionIdentity = actionItem && taskItemIdentity(actionItem)
-
-  const fileRevision =
-    model.detailPayload?.provider === 'github'
-      ? [
-          model.detailPayload.targetKey,
-          model.detailPayload.headSha,
-          model.detailPayload.baseSha
-        ].join('\0')
-      : null
-  useLayoutEffect(() => {
-    resetPrFiles()
-  }, [actionIdentity, client, fileRevision, resetPrFiles])
-
-  // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
-  // The comment box is not reset: it is kept per item in its draft row.
-  useEffect(() => {
-    setItemTitleDraft(actionItem?.title ?? '')
-    setItemBodyDraft('')
-    setItemAddLabelsDraft('')
-    setItemRemoveLabelsDraft('')
-    setItemAddAssigneesDraft('')
-    setItemRemoveAssigneesDraft('')
-    setItemReviewersDraft('')
-    setItemReplyDrafts({})
-    setExpandedPrFilePath(null)
-    resetPrFiles()
-    setPrFileCommentDrafts({})
-    setExpandedResolvedCommentGroups(new Set())
-  }, [actionIdentity])
-}
-
 // A failed read must not read as a team with no states.
 function statesLoadFailed(): string {
-  return translate('tasks.filterPickers.statesFailed', "Couldn't load states. Reopen to try again.")
+  return translate('tasks.filterPickers.statesFailed', "Couldn't load states.")
 }
