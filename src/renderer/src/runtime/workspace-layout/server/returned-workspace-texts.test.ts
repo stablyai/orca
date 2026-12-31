@@ -39,8 +39,10 @@ function openWindow(kept: PersistedOpenFile[]) {
     ...getDefaultWorkspaceSession(),
     openFilesByWorktree: { [WS]: kept }
   }))
-  const savePureClientDesktopOverlay = async (_env: string, patch: PureClientDesktopOverlayPatch) =>
-    void patches.push(patch)
+  const savePureClientDesktopOverlay = async (
+    _env: string,
+    patch: PureClientDesktopOverlayPatch
+  ) => (patches.push(patch), true)
   vi.stubGlobal('window', {
     api: { session: { get, savePureClientDesktopOverlay } },
     addEventListener: () => {},
@@ -103,7 +105,7 @@ it('still calls a workspace missing whose files close with a later change', () =
   const patches: PureClientDesktopOverlayPatch[] = []
   const { sync } = createPureClientDesktopOverlaySync(ENV, {
     debounceMs: 0,
-    sendPatch: (_env, patch) => patches.push(patch)
+    sendPatch: (_env, patch) => (patches.push(patch), true)
   })
   const shows = (state: Partial<AppState>): void => {
     useAppStore.setState(state)

@@ -16,8 +16,10 @@ import {
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import {
   setFrameDrawnServerWorkspaces,
+  setPureClientPartitionFrozen,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { flushPureClientDesktopOverlays } from './pure-client-overlay-flush'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { LAYOUT_EMPTY_GROUPS_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
@@ -125,6 +127,7 @@ describe('paired server layout frames lifecycle', () => {
     for (const environmentId of [ENV, WSL]) {
       setFrameDrawnServerWorkspaces(environmentId, new Set())
       setPureClientServerEnvironment(environmentId, null)
+      setPureClientPartitionFrozen(environmentId, false)
     }
     resetMirroredTerminalTabsForTests()
     vi.unstubAllGlobals()
@@ -135,8 +138,13 @@ describe('paired server layout frames lifecycle', () => {
     vi.stubGlobal('window', {
       api: {
         session: {
-          savePureClientDesktopOverlay: async (_id: string, patch: PureClientDesktopOverlayPatch) =>
-            void patches.push(patch)
+          savePureClientDesktopOverlay: async (
+            _id: string,
+            patch: PureClientDesktopOverlayPatch
+          ) => {
+            patches.push(patch)
+            return true
+          }
         }
       }
     })
@@ -381,8 +389,13 @@ describe('paired server layout frames lifecycle', () => {
     vi.stubGlobal('window', {
       api: {
         session: {
-          savePureClientDesktopOverlay: async (_id: string, patch: PureClientDesktopOverlayPatch) =>
-            void patches.push(patch)
+          savePureClientDesktopOverlay: async (
+            _id: string,
+            patch: PureClientDesktopOverlayPatch
+          ) => {
+            patches.push(patch)
+            return true
+          }
         }
       }
     })
@@ -591,4 +604,180 @@ describe('paired server layout frames lifecycle', () => {
     const [r1, r2, r3, r4] = [seqRev(hA, hAB), seqRev(hAB, hA), seqRev(hA, hAB), seqRev(hAB, hA)]
     expect([r1 > 0, r2, r3 > r1, r4, reads]).toEqual([true, 0, true, 0, 0])
   })
+
+  it('keeps saving and discarding unsaved edits after pairing is refused while running', async () => {
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const frozenListeners = new Set<(payload: { environmentId: string; frozen: boolean }) => void>()
+    vi.stubGlobal('window', {
+      api: {
+        session: {
+          setPureClientFrozen: async () => true,
+          onPureClientFrozenChanged: (
+            cb: (payload: { environmentId: string; frozen: boolean }) => void
+          ) => {
+            frozenListeners.add(cb)
+            return () => {
+              frozenListeners.delete(cb)
+            }
+          },
+          savePureClientDesktopOverlay: async (
+            _id: string,
+            patch: PureClientDesktopOverlayPatch
+          ) => {
+            patches.push(patch)
+            return true
+          }
+        }
+      }
+    })
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const file = {
+      filePath: '/srv/refused.txt',
+      relativePath: 'refused.txt',
+      worktreeId: WT,
+      language: 'plaintext'
+    }
+    const key = pureClientDraftTabKey(WT, file.filePath)
+    mocks.streams!.send(
+      stream,
+      senderSnapshot(
+        sender,
+        {
+          [WT]: {
+            ...serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')]),
+            editorFiles: [file]
+          }
+        },
+        1
+      )
+    )
+    await settle()
+
+    // Pairing refused while running: contact revoked tears down the layout stream while main keeps the partition frozen.
+    const prev = store.getState().runtimeStatusByEnvironmentId.get(ENV)!
+    const prevSnapshot = prev.snapshot!
+    store.setState({
+      runtimeStatusByEnvironmentId: new Map([
+        [
+          ENV,
+          {
+            ...prev,
+            snapshot: {
+              ...prevSnapshot,
+              verification: 'blocked',
+              transport: 'disconnected'
+            }
+          }
+        ]
+      ])
+    })
+    await settle()
+    patches.length = 0
+
+    store.setState({
+      openFiles: [{ ...file, id: 'f1', mode: 'edit', isDirty: true, runtimeEnvironmentId: ENV }],
+      editorDrafts: { f1: 'typed after refusal' }
+    })
+    expect(await flushPureClientDesktopOverlays()).toBe(true)
+    expect(patches.at(-1)?.draftsSet?.[key]?.dirtyDraftContent).toBe('typed after refusal')
+
+    // Explicit discard while refused must still reach main.
+    store.getState().markFileDirty('f1', false)
+    store.getState().clearEditorDraft('f1')
+    expect(await flushPureClientDesktopOverlays()).toBe(true)
+    expect(patches.at(-1)?.draftsEnded).toContain(key)
+
+    // Unfreezing from main (e.g. re-pair) stops the overlay saver.
+    frozenListeners.forEach((cb) => cb({ environmentId: ENV, frozen: false }))
+  })
+
+  it.each(['held', 'offline'] as const)(
+    'saves and discards unsaved edits when a frozen server is %s at launch without deleting vanished files',
+    async (launchState) => {
+      const patches: PureClientDesktopOverlayPatch[] = []
+      vi.stubGlobal('window', {
+        api: {
+          session: {
+            onPureClientFrozenChanged: () => () => {},
+            savePureClientDesktopOverlay: async (
+              _id: string,
+              patch: PureClientDesktopOverlayPatch
+            ) => {
+              patches.push(patch)
+              return true
+            }
+          }
+        }
+      })
+      const file = {
+        id: 'f1',
+        filePath: '/srv/launch.txt',
+        relativePath: 'launch.txt',
+        worktreeId: WT,
+        language: 'plaintext',
+        mode: 'edit' as const,
+        isDirty: true,
+        runtimeEnvironmentId: ENV
+      }
+      const key = pureClientDraftTabKey(WT, file.filePath)
+      const store = harness.mirroredStore()
+      // Hydration already marked the server frozen from main's listPureClientFrozen().
+      setPureClientPartitionFrozen(ENV, true)
+      store.setState({
+        openFiles: [file],
+        editorDrafts: { f1: 'from last run' }
+      })
+      if (launchState === 'held') {
+        harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+        const prev = store.getState().runtimeStatusByEnvironmentId.get(ENV)!
+        const prevSnapshot = prev.snapshot!
+        store.setState({
+          runtimeStatusByEnvironmentId: new Map([
+            [
+              ENV,
+              {
+                ...prev,
+                snapshot: {
+                  ...prevSnapshot,
+                  verification: 'blocked',
+                  retired: true,
+                  heldAtLaunch: true,
+                  transport: 'disconnected'
+                }
+              }
+            ]
+          ])
+        })
+      } else {
+        // Offline at launch: no verified status yet, so no stream opens.
+        store.setState({ runtimeStatusByEnvironmentId: new Map() })
+      }
+
+      harness.install(store)
+      // No stream opened, yet typing must reach main's overlay.
+      store.setState({ editorDrafts: { f1: `typed while ${launchState}` } })
+      expect(await flushPureClientDesktopOverlays()).toBe(true)
+      expect(patches.at(-1)?.draftsSet?.[key]?.dirtyDraftContent).toBe(`typed while ${launchState}`)
+
+      // Explicit discard while disconnected removes the draft in main.
+      patches.length = 0
+      store.getState().markFileDirty('f1', false)
+      store.getState().clearEditorDraft('f1')
+      expect(await flushPureClientDesktopOverlays()).toBe(true)
+      expect(patches.at(-1)?.draftsEnded).toContain(key)
+
+      // Type again, then let the file vanish from openFiles without an explicit discard: main must not be told to delete it.
+      store.getState().markFileDirty('f1', true)
+      store.getState().setEditorDraft('f1', 'kept if tab vanishes')
+      expect(await flushPureClientDesktopOverlays()).toBe(true)
+      patches.length = 0
+      store.setState({ openFiles: [], editorDrafts: {} })
+      expect(await flushPureClientDesktopOverlays()).toBe(true)
+      expect(patches.flatMap((patch) => patch.draftsRemove ?? [])).not.toContain(key)
+    }
+  )
 })

@@ -218,7 +218,7 @@ async function typedInShownFile(firstLayout: PublishedWorkspaceLayout, typed: st
   Object.assign(window.api.session, {
     setPureClientFrozen: async () => true,
     onPureClientFrozenChanged: () => () => {},
-    savePureClientDesktopOverlay: async () => {},
+    savePureClientDesktopOverlay: async () => true,
     flush: async () => {},
     get: async () => {
       const file = {

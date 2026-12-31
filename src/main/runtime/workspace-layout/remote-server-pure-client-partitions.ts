@@ -130,7 +130,9 @@ export class RemoteServerPureClientPartitions {
       this.settledWindowsByEnv.get(environmentId)?.delete(windowKey)
       if (this.handoverSettledEnvs.delete(environmentId)) {
         this.notifyExclusion(environmentId)
-        this.hooks.onFreezeChanged?.(environmentId, false)
+        if (!this.isFrozenEnv(environmentId)) {
+          this.hooks.onFreezeChanged?.(environmentId, false)
+        }
       }
       return false
     }
@@ -166,6 +168,9 @@ export class RemoteServerPureClientPartitions {
 
   private isKnownPureOrFrozen = (envId: string): boolean =>
     this.handoverSettledEnvs.has(envId) || this.lastSeen.has(envId)
+
+  private isFrozenEnv = (envId: string): boolean =>
+    !this.verifiedNonPureEnvs.has(envId) && this.isKnownPureOrFrozen(envId)
 
   private canTrack = (envId: string): boolean =>
     this.downgrades.isLoaded &&
@@ -213,6 +218,14 @@ export class RemoteServerPureClientPartitions {
     const known = this.activePureEnvs.has(envId) || this.isKnownPureOrFrozen(envId)
     if (this.verifiedNonPureEnvs.has(envId) || !known) {
       if (!this.overlay.inDesktopRun || !patch.draftsSet) {
+        if (
+          Object.keys(patch.draftsSet ?? {}).length ||
+          patch.draftsRemove?.length ||
+          patch.draftsEnded?.length ||
+          Object.keys(patch.draftsRecovered ?? {}).length
+        ) {
+          throw new Error('Server is not accepting desktop edits')
+        }
         return false
       }
       // A replacement backend can receive the window's own texts before any saved or live layout.
@@ -301,8 +314,8 @@ export class RemoteServerPureClientPartitions {
     markVerifiedNonPure: boolean | null,
     keeps: 'nothing' | 'texts' | 'all' = 'nothing'
   ): void {
-    const wasFrozen = this.isKnownPureOrFrozen(envId)
-    const wasExcluded = this.activePureEnvs.delete(envId) || wasFrozen
+    const wasFrozen = this.isFrozenEnv(envId)
+    const wasExcluded = this.activePureEnvs.delete(envId) || this.isKnownPureOrFrozen(envId)
     this.handoverSettledEnvs.delete(envId)
     this.settledWindowsByEnv.delete(envId)
     if (keeps !== 'all') {
@@ -321,7 +334,7 @@ export class RemoteServerPureClientPartitions {
     if (wasExcluded) {
       this.notifyExclusion(envId)
     }
-    if (wasFrozen) {
+    if (wasFrozen && !this.isFrozenEnv(envId)) {
       this.hooks.onFreezeChanged?.(envId, false)
     }
   }

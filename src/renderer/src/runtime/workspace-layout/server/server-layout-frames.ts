@@ -35,7 +35,10 @@ import { onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-sync'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { trackAwaitedServerFrames } from './awaited-server-frames'
-import { createPureClientFreezeController } from './pure-client-freeze-controller'
+import {
+  createPureClientFreezeController,
+  installPureClientOverlaySavers
+} from './pure-client-freeze-controller'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { forgetTextsHadOf } from './stored-texts-known-here'
 import { createServerFramesStore, type FramesStore } from './server-frames-store'
@@ -167,7 +170,10 @@ function openServerFrames(
     live = false
     selectForFrame = undefined
     void ((replayed = new Map()), checkedRev.clear())
-    pureFreeze.unfreeze(notifyMainUnfreeze)
+    pureFreeze.setLive(false)
+    if (notifyMainUnfreeze) {
+      void window.api?.session?.setPureClientFrozen?.(environmentId, false)?.catch?.(() => {})
+    }
     handover.close()
     handover = startHandover()
     gate(new Set(), false, true)
@@ -369,6 +375,7 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   }
   // Before any frame: a held tab the restored session no longer has must not come back.
   pruneDesktopCreatedServerTabs(store.getState())
+  const stopOverlaySavers = installPureClientOverlaySavers(store)
   const streams = createServerStreamReconciler(
     () => runtimeStatusSubscriptionsFor(store).readStatuses(),
     (environmentId, inherited, onRefused) =>
@@ -396,6 +403,7 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   return () => {
     stop()
     streams.closeAll()
+    stopOverlaySavers()
   }
 }
 

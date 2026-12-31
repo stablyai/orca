@@ -165,8 +165,10 @@ describe('window ownership release listener draft flush budget', () => {
           savePureClientDesktopOverlay: async (
             _environmentId: string,
             { draftsSet }: PureClientDesktopOverlayPatch
-          ) =>
-            void sent.push(...Object.values(draftsSet ?? {}).map((f) => f.dirtyDraftContent ?? ''))
+          ) => {
+            sent.push(...Object.values(draftsSet ?? {}).map((f) => f.dirtyDraftContent ?? ''))
+            return true
+          }
         }
       }
     })
@@ -242,5 +244,52 @@ describe('window ownership release listener draft flush budget', () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it('marks flushIncomplete when the paired server overlay flush fails', async () => {
+    vi.stubGlobal('window', {
+      api: {
+        ownership: window.api.ownership,
+        session: {
+          savePureClientDesktopOverlay: async () => false
+        }
+      }
+    })
+    const store = createTestStore()
+    const controller = createPureClientFreezeController('env-fail', store.getState)
+    controller.settle(true, false)
+    store.setState({
+      openFiles: [
+        {
+          id: 'file-1',
+          filePath: '/w1/a.txt',
+          relativePath: 'a.txt',
+          worktreeId: 'repo::/w1',
+          language: 'plaintext',
+          mode: 'edit',
+          isDirty: true,
+          runtimeEnvironmentId: 'env-fail'
+        }
+      ],
+      editorDrafts: { 'file-1': 'typed' }
+    })
+    controller.onStoreChange(store.getState(), true)
+    dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
+
+    onReleaseHandler?.({
+      transferId: 'tx-overlay-fail',
+      workspaces: [workspaceIdentityOf('runtime:env-fail', 'repo::/w1')],
+      tabIds: ['tab-file-1']
+    })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(replies).toEqual([
+      {
+        transferId: 'tx-overlay-fail',
+        heldInput: {},
+        flushIncomplete: true
+      }
+    ])
+    controller.close(true)
   })
 })

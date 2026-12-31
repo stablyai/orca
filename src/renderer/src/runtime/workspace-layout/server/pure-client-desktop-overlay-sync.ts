@@ -54,6 +54,8 @@ export type PureClientDesktopOverlaySyncOptions = {
   readonly leftTexts?: UnsentLeftTexts
   readonly afterBackendLoss?: boolean
   readonly debounceMs?: number
+  readonly isLive?: () => boolean
+  readonly initialState?: AppState
   readonly readStateForUnload?: () => AppState | null
   readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => unknown
 }
@@ -80,13 +82,14 @@ export function createPureClientDesktopOverlaySync(
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
   const debounceMs = options?.debounceMs ?? DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS
+  const isLive = options?.isLive ?? (() => true)
   const sendPatch =
     options?.sendPatch ??
     ((envId: string, patch: PureClientDesktopOverlayPatch) =>
       window.api?.session?.savePureClientDesktopOverlay?.(envId, patch))
 
   // At the last change, sent or not.
-  let lastSeen: ReturnType<typeof overlayFields> | null = null
+  let lastSeen = options?.initialState ? overlayFields(options.initialState) : null
   // As last compared for main; null compares them again.
   let flushedDraftFields: ReturnType<typeof draftFields> | null = null
   let flushedBrowserFields: ReturnType<typeof browserFields> | null = null
@@ -174,34 +177,35 @@ export function createPureClientDesktopOverlaySync(
     if (options?.afterBackendLoss && !initializedSent) {
       heldDraftEntries(state, environmentId).drafts.forEach((_, key) => startedDrafts.add(key))
     }
+    const live = isLive()
+    const isInitialLive = live && !initializedSent && !options?.afterBackendLoss
     const drafts = draftFields(state)
-    const draftsChanged = !initializedSent || !shallow(flushedDraftFields, drafts)
+    const draftsChanged = !flushedDraftFields || !shallow(flushedDraftFields, drafts)
     flushedDraftFields = drafts
     const draftPatch = draftsChanged
       ? diffDraftOverlayEntries(
           state,
           environmentId,
           sentDrafts,
-          (tabKey) =>
-            !initializedSent && !options?.afterBackendLoss && hadTextOf(environmentId, tabKey),
+          (tabKey) => isInitialLive && hadTextOf(environmentId, tabKey),
           endedDrafts,
-          startedDrafts
+          startedDrafts,
+          live
         )
       : {}
     endedDrafts.clear()
     const removedAnnotationWorktrees = new Map<string, string>()
     const browser = browserFields(state)
-    const browserChanged = !initializedSent || !shallow(flushedBrowserFields, browser)
-    flushedBrowserFields = browser
+    const browserChanged = live && (!initializedSent || !shallow(flushedBrowserFields, browser))
     const browserPatch = browserChanged
       ? diffBrowserOverlayEntries(state, environmentId, sentPages, sentMeta, sentAnnotations, {
-          isInitialSync: !initializedSent && !options?.afterBackendLoss,
+          isInitialSync: isInitialLive,
           removedAnnotationWorktrees
         })
       : {}
     const selection = selectionFields(state)
-    const selectionChanged = !initializedSent || !shallow(flushedSelectionFields, selection)
-    flushedSelectionFields = selection
+    const selectionChanged =
+      live && (!initializedSent || !shallow(flushedSelectionFields, selection))
     const selectionPatch = selectionChanged
       ? diffTabSelectionEntries(state, environmentId, sentSelection)
       : {}
@@ -209,14 +213,15 @@ export function createPureClientDesktopOverlaySync(
       ...draftPatch,
       ...browserPatch,
       ...selectionPatch,
-      ...(workspacesGone.size > 0 &&
+      ...(live &&
+      workspacesGone.size > 0 &&
       (draftPatch.draftsRemove ||
         browserPatch.browserPagesRemove ||
         browserPatch.browserAnnotationsRemove)
         ? { workspacesGone: [...workspacesGone] }
         : {})
     }
-    for (const key of workspacesGone) {
+    for (const key of live ? workspacesGone : []) {
       // A workspace whose texts leave with a later change is still missing then.
       if (
         patch.workspacesGone ||
@@ -225,7 +230,11 @@ export function createPureClientDesktopOverlaySync(
         workspacesGone.delete(key)
       }
     }
-    initializedSent = true
+    if (live) {
+      flushedBrowserFields = browser
+      flushedSelectionFields = selection
+      initializedSent = true
+    }
     if (Object.keys(patch).length === 0) {
       return
     }
@@ -239,12 +248,13 @@ export function createPureClientDesktopOverlaySync(
     const earlier = arrivals
     const sent = options?.leftTexts ? ++sends : 0
     Object.keys(patch.draftsSet ?? {}).forEach((key) => newestSend.set(key, sent))
+    const fail = (): Promise<boolean> => (
+      resendAfterFailure(patch, removedAnnotationWorktrees, sent),
+      earlier.then(() => false)
+    )
     arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
-      () => earlier,
-      () => {
-        resendAfterFailure(patch, removedAnnotationWorktrees, sent)
-        return earlier.then(() => false)
-      }
+      (ok) => (ok === true ? earlier : fail()),
+      fail
     )
   }
 
@@ -254,7 +264,7 @@ export function createPureClientDesktopOverlaySync(
       flushState(pendingState)
     }
     // After that send, which would take these along and forget them.
-    if (state.groupsByWorktree !== lastSeen?.groupsByWorktree) {
+    if (isLive() && state.groupsByWorktree !== lastSeen?.groupsByWorktree) {
       goneWorkspaces(state, environmentId, sentDrafts, sentPages, sentAnnotations).forEach((key) =>
         workspacesGone.add(key)
       )
@@ -278,8 +288,9 @@ export function createPureClientDesktopOverlaySync(
     if (
       pendingState !== null ||
       !shallow(flushedDraftFields, draftFields(state)) ||
-      !shallow(flushedBrowserFields, browserFields(state)) ||
-      !shallow(flushedSelectionFields, selectionFields(state))
+      (isLive() &&
+        (!shallow(flushedBrowserFields, browserFields(state)) ||
+          !shallow(flushedSelectionFields, selectionFields(state))))
     ) {
       noteDraftChanges(state)
       lastSeen = overlayFields(state)
@@ -314,6 +325,7 @@ export function createPureClientDesktopOverlaySync(
       }
       const groupsBefore = lastSeen?.groupsByWorktree
       if (
+        isLive() &&
         pendingState &&
         pendingState.groupsByWorktree === groupsBefore &&
         Object.keys(groupsBefore ?? {}).some((key) => !state.groupsByWorktree[key])

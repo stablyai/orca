@@ -108,7 +108,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     const patches: PureClientDesktopOverlayPatch[] = []
     createPureClientDesktopOverlaySync(ENV_ID, {
       debounceMs: 0,
-      sendPatch: (_envId, patch) => patches.push(patch)
+      sendPatch: (_envId, patch) => (patches.push(patch), true)
     }).sync(state, true)
     expect(patches[0]?.draftsSet?.[KEY]).toMatchObject({
       dirtyDraftContent: 'in the tab',
@@ -154,7 +154,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     const sentAfter = (...changes: AppState[]) => {
       const patches: PureClientDesktopOverlayPatch[] = []
       const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
-        sendPatch: (_envId, patch) => patches.push(patch)
+        sendPatch: (_envId, patch) => (patches.push(patch), true)
       })
       overlaySync.sync(unsaved, true)
       changes.forEach((state) => overlaySync.sync(state))
@@ -206,7 +206,7 @@ describe('createPureClientDesktopOverlaySync', () => {
       vi.stubGlobal('window', { api: { ownership: { windowKey } } })
       const patches: PureClientDesktopOverlayPatch[] = []
       createPureClientDesktopOverlaySync(ENV_ID, {
-        sendPatch: (_envId, patch) => patches.push(patch)
+        sendPatch: (_envId, patch) => (patches.push(patch), true)
       }).sync(state, true)
       vi.unstubAllGlobals()
       return patches[0]?.draftsRemove
@@ -228,7 +228,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     const patches: PureClientDesktopOverlayPatch[] = []
     createPureClientDesktopOverlaySync(ENV_ID, {
       debounceMs: 0,
-      sendPatch: (_envId, patch) => patches.push(patch)
+      sendPatch: (_envId, patch) => (patches.push(patch), true)
     }).sync(
       {
         ...makeBaseState(),
@@ -267,7 +267,7 @@ describe('createPureClientDesktopOverlaySync', () => {
       const patches: PureClientDesktopOverlayPatch[] = []
       const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
         debounceMs: 60_000,
-        sendPatch: (_envId, patch) => patches.push(patch)
+        sendPatch: (_envId, patch) => (patches.push(patch), true)
       })
       overlaySync.sync(clean, true)
       patches.length = 0
@@ -299,7 +299,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     const patches: PureClientDesktopOverlayPatch[] = []
     const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
       debounceMs: 60_000,
-      sendPatch: (_envId, patch) => patches.push(patch)
+      sendPatch: (_envId, patch) => (patches.push(patch), true)
     })
     overlaySync.sync(typed)
     overlaySync.sync({ ...typed, openFiles: [...typed.openFiles, open('/srv/ws-1/b.txt', false)] })
@@ -335,7 +335,7 @@ describe('createPureClientDesktopOverlaySync', () => {
     const patches: PureClientDesktopOverlayPatch[] = []
     const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
       debounceMs: 0,
-      sendPatch: (_envId, patch) => patches.push(patch)
+      sendPatch: (_envId, patch) => (patches.push(patch), true)
     })
     overlaySync.sync(withNote, true)
     expect(patches[0]?.browserPagesSet).toBeUndefined()
@@ -388,7 +388,7 @@ describe('createPureClientDesktopOverlaySync', () => {
           rejectNext = false
           return Promise.reject(new Error('transient ipc failure'))
         }
-        return Promise.resolve()
+        return Promise.resolve(true)
       }
     })
 
@@ -501,7 +501,10 @@ describe('flushPureClientDesktopOverlays', () => {
           savePureClientDesktopOverlay: async (
             _envId: string,
             patch: PureClientDesktopOverlayPatch
-          ) => void patches.push(patch)
+          ) => {
+            patches.push(patch)
+            return true
+          }
         }
       }
     })
@@ -539,6 +542,7 @@ describe('flushPureClientDesktopOverlays', () => {
             if (fail) {
               throw new Error('write failed')
             }
+            return true
           }
         }
       }

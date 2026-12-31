@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { useAppStore } from '@/store'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { setSnapshots } from './desktop-relay-write-plan'
 import {
   registerSessionWriteFlush,
   resendDroppedDrafts,
@@ -69,8 +71,10 @@ beforeEach(() => {
       onDisk = options?.unsavedTexts ? received : ''
       await answer('disk')
     },
-    savePureClientDesktopOverlay: (_environmentId: string, patch: object) =>
-      answer('overlay', patch)
+    savePureClientDesktopOverlay: async (_environmentId: string, patch: object) => {
+      await answer('overlay', patch)
+      return true
+    }
   }
   vi.stubGlobal('window', { api: { session }, addEventListener() {}, removeEventListener() {} })
   const controller = createPureClientFreezeController(ENV, useAppStore.getState)
@@ -163,5 +167,37 @@ it('saves a dropped text once main holds the tab, with no other change', async (
 it('rejects when a pending text cannot be written yet', async () => {
   openUnsaved('kept here')
   useAppStore.setState({ hydrationSucceeded: false })
+  await expect(saveOpenDraftsNow()).rejects.toThrow()
+})
+
+it('reports false from setSnapshots when a non-local snapshot with unsaved text is skipped', async () => {
+  const localState = getDefaultWorkspaceSession()
+  const remoteState = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: {
+      'app::/srv/ws': [
+        {
+          filePath: '/srv/ws/a.txt',
+          relativePath: 'a.txt',
+          worktreeId: 'app::/srv/ws',
+          language: 'plaintext',
+          dirtyDraftContent: 'unsaved remote text'
+        }
+      ]
+    }
+  }
+  const stored = await setSnapshots(
+    {
+      set: async (_state, hostId) =>
+        hostId === 'runtime:other-env' ? { status: 'skipped' } : { status: 'applied' }
+    },
+    [{ state: localState }, { state: remoteState, hostId: 'runtime:other-env' }]
+  )
+  expect(stored).toBe(false)
+})
+
+it('rejects when savePureClientDesktopOverlay returns false', async () => {
+  window.api.session.savePureClientDesktopOverlay = async () => false
+  openUnsaved('returned false', ENV)
   await expect(saveOpenDraftsNow()).rejects.toThrow()
 })
