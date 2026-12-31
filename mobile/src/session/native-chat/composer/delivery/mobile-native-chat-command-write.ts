@@ -1,5 +1,5 @@
-import type { CatalogCommandDelivery } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { NativeChatHeldPickDeferredError } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-dispatch'
+import type { CatalogCommandDelivery } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { NativeChatHeldPickDeferredError } from '#shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 import {
   acquireMobileNativeChatTerminalWrite,
   waitForMobileNativeChatTerminalWrite

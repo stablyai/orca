@@ -11,7 +11,7 @@ import type {
   SessionOptionValue,
   SessionOptionsSurface
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
-import { createNativeChatTurnNotedOptionPicksHook } from '../../../../../../src/shared/native-chat/input/session-options/use-native-chat-turn-noted-option-picks'
+import { createNativeChatTurnNotedOptionPicksHook } from '#shared/native-chat/input/session-options/use-native-chat-turn-noted-option-picks'
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatCommandOptions } from '../../composer/delivery/mobile-native-chat-command-write'

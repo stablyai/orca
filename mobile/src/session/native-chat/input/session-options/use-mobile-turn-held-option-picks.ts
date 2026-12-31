@@ -3,8 +3,8 @@ import {
   dropNativeChatTurnHeldOptionPicks,
   holdNativeChatOptionPicksDuringTurns,
   type NativeChatTurnHeldOptionSurface
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-turn-held-option-surface'
-import type { NativeChatPtySessionOptionsSurface } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-pty-session-options'
+} from '#shared/native-chat/input/session-options/native-chat-turn-held-option-surface'
+import type { NativeChatPtySessionOptionsSurface } from '#shared/native-chat/input/session-options/native-chat-pty-session-options'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { mobileHeldPickFailedMessage } from './native-chat-session-option-copy'
 
