@@ -1,7 +1,8 @@
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
-  isQuickOpenQueryTooLarge
+  isQuickOpenQueryTooLarge,
+  lowerQuickOpenText
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import {
   parseQuickOpenQueryTarget,
@@ -10,10 +11,12 @@ import {
 } from '#shared/quick-open/quick-open-query-target'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { translate } from '@/i18n/i18n'
+import { basename } from '@/lib/path'
 import type { Translate } from '@/i18n/use-translate'
 import { getTabEntryOmniboxPlaceholder } from './tab-create-entry-copy'
 import {
   DEFAULT_SEARCH_ENGINE,
+  SCOPED_CODE_NAME,
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
@@ -226,6 +229,30 @@ export function getTabEntryOptions(
     } catch (error) {
       return [blockedOption('invalid-absolute-path', errorMessage(error))]
     }
+  }
+
+  if (SCOPED_CODE_NAME.test(trimmed)) {
+    // Why: `std::vector` looks like a URL, `Foo::bar.baz` like a new file and `T::new` like a Windows drive.
+    const status = fileListStatusOption(fileList, t)
+    const { target, existingFiles } = findFilesAtTarget(
+      trimmed,
+      status ? [] : fileList.files,
+      limit
+    )
+    const scopedName = lowerQuickOpenText(trimmed)
+    // `std::max(1,2)` may be a call, so only a file that the text really names comes before the search.
+    const namedFiles = existingFiles.filter(
+      (file) =>
+        isFileNamedBy(target.pathQuery, file) ||
+        lowerQuickOpenText(basename(file.relativePath)).includes(scopedName)
+    )
+    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
+    // Reserve a search slot even when file names fill the list.
+    return toOptions(
+      [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...otherFiles],
+      limit,
+      status
+    )
   }
 
   const explicitUrl = classifyExplicitUrl(trimmed, t)
