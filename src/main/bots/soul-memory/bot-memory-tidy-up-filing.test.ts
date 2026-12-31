@@ -82,11 +82,18 @@ describe('nightly memory tidy-up that names lines by their number', () => {
     )
   })
 
+  it('reads a line MEMORY.md has as itself, also when it starts like a number', () => {
+    const memory = `- [L2] is the pump label\n${facts[1]}\n\`\`\`\n[L1] log entry\n\`\`\`\n`
+    const checked = checkTidyUpDraft(memory, { index: memory, topics: new Map(), replaced: [] })
+    expect('plan' in checked && checked.plan.change).toEqual({ added: [], removed: [] })
+  })
+
   it.each([
     ['used twice', '[L3]'],
     ['past the end', '[L99]'],
     ['of a line in a code block', '[L6]'],
-    ['with text beside it', '[L2] Weekly report']
+    ['with text beside it', '[L2] Weekly report'],
+    ['without brackets and with text beside it', 'L2 Weekly report']
   ])('refuses a number %s', (_why, line) => {
     expect(check([pointer, '[L3]', '[L4]'], [line])).toEqual({ refused: TIDY_UP_FAILURES.noDraft })
   })
