@@ -10,6 +10,7 @@ import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-us
 import { notifyEditorFileChosen } from './editor-file-chosen'
 import { isTabShownElsewhere } from './open-in-window-showing-file'
 import { applyOpenFileToState } from './open-file-apply'
+import { shouldPlaceExplorerFile } from '@/store/slices/tabs/agent-file-placement'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
   afterPendingGroupOpens,
@@ -237,13 +238,16 @@ export function createOpenFileAction(
         if ((preview && background) || isCurrentRequest?.() === false) {
           return undefined
         }
+        // Let an implicit Explorer open reuse a view of the resolved file, including aliases.
+        const chooseAfterLookup =
+          !background && shouldPlaceExplorerFile(start, file.worktreeId, options)
         const placement: OpenFileOptions = {
           ...options,
-          targetGroupId: get().groupsByWorktree[workspaceId]?.some(
-            (group) => group.id === targetGroupId
-          )
-            ? targetGroupId
-            : undefined,
+          targetGroupId:
+            !chooseAfterLookup &&
+            get().groupsByWorktree[workspaceId]?.some((group) => group.id === targetGroupId)
+              ? targetGroupId
+              : undefined,
           ...(background ? { selection: 'none', focusEditor: false, preview: false } : {})
         }
         const opened = open(file, placement, null, onShown, alias, isCurrentRequest)

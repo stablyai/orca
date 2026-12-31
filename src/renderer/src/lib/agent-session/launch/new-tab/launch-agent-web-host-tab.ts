@@ -1,4 +1,9 @@
 import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
+import { useAppStore } from '@/store/index'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { type AgentGroupSource, newAgentPlacement } from '@/store/slices/tabs/agent-file-placement'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { readHostAgentStartupSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
@@ -40,6 +45,7 @@ type WebHostAgentLaunchArgs = {
   workspaceExecutionHostId?: LaunchAgentInNewTabArgs['workspaceExecutionHostId']
   environmentId: string | null
   groupId?: string
+  agentGroupSource?: AgentGroupSource
   cwd?: string | null
   trustWorktreeId?: string
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
@@ -71,6 +77,73 @@ export function launchAgentInWebHostTab(
   const { environmentId, worktreeId } = args
   const launch = (): Promise<WebHostAgentLaunchResult> => openAgentInWebHostTab(args)
   return environmentId ? launchAgentAsFirstTerminal(environmentId, worktreeId, launch) : launch()
+}
+
+async function createHostedAgentTab(
+  launch: CreateWebRuntimeSessionTerminalOnHostArgs,
+  source?: AgentGroupSource
+) {
+  const { worktreeId, environmentId } = launch
+  if (!source || !environmentId || launch.activate === false) {
+    return createWebRuntimeSessionTerminalResult(launch)
+  }
+  const state = useAppStore.getState()
+  const host = toRuntimeExecutionHostId(environmentId)
+  if (
+    !source(state) ||
+    (state.activeWorkspaceExecutionHostId && state.activeWorkspaceExecutionHostId !== host)
+  ) {
+    const created = await createWebRuntimeSessionTerminalResult({
+      ...launch,
+      activate: false,
+      selectWorktree: false,
+      targetGroupId: undefined
+    })
+    return { ...created, activate: false }
+  }
+  const { targetGroupId, split } = newAgentPlacement(
+    state,
+    worktreeId,
+    launch.targetGroupId,
+    true,
+    host
+  )
+  // The caller already revealed the workspace. A later RPC reply cannot reclaim it.
+  launch = {
+    ...launch,
+    selectWorktree: false,
+    agentSource: {
+      tabId: selectActiveTabForWorktree(state, worktreeId)?.id,
+      isCurrent: () => source(useAppStore.getState())
+    }
+  }
+  // Server frames keep host group IDs. Older mirrors can have desktop-only groups.
+  const route = serverLayoutApplyRoute(environmentId, worktreeId)
+  if (route) {
+    const groups = route.serverLayout?.()?.groups
+    return createWebRuntimeSessionTerminalResult({
+      ...launch,
+      targetGroupId:
+        !split && groups?.some((group) => group.id === targetGroupId) ? targetGroupId : undefined,
+      agentSplit: split
+    })
+  }
+  const created = split
+    ? state.createEmptySplitGroup(worktreeId, split.sourceGroupId, split.splitDirection, {
+        activate: false
+      })
+    : null
+  try {
+    return await createWebRuntimeSessionTerminalResult({
+      ...launch,
+      targetGroupId: undefined,
+      clientTargetGroupId: created ?? targetGroupId
+    })
+  } finally {
+    if (created) {
+      useAppStore.getState().closeEmptyGroup(worktreeId, created)
+    }
+  }
 }
 
 async function openAgentInWebHostTab(
@@ -259,7 +332,7 @@ async function openAgentInWebHostTab(
   if (args.isCancelled?.()) {
     return { delivered: false, failureNotified: false, outcome: { status: 'failed', message: '' } }
   }
-  const created = await createWebRuntimeSessionTerminalResult(launch)
+  const created = await createHostedAgentTab(launch, args.agentGroupSource)
   if (args.isCancelled?.()) {
     return { delivered: false, failureNotified: false, outcome: created.outcome }
   }
@@ -277,6 +350,7 @@ async function openAgentInWebHostTab(
   }
   return completeWebHostAgentLaunch({
     ...args,
+    activate: args.activate !== false && args.agentGroupSource?.(useAppStore.getState()) !== false,
     ...created,
     agent,
     worktreeId,

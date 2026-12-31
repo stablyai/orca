@@ -47,6 +47,7 @@ export type OpenFileOptions = {
   placementWorkspaceId?: string
   executionHostId?: ExecutionHostId
   preview?: boolean
+  fromExplorer?: true
   targetGroupId?: string
   recordReplacedPreview?: boolean
   suppressActiveRuntimeFallback?: boolean

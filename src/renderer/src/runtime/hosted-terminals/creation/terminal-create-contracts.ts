@@ -11,6 +11,7 @@ import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runti
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
 /** `mirroredTabId`: this client's id for a created tab, when the host named it. */
 export type WebRuntimeTerminalCreateOutcome =
@@ -60,6 +61,10 @@ export type CreateWebRuntimeSessionTerminalArgs = {
 
 export type CreateWebRuntimeSessionTerminalOnHostArgs = CreateWebRuntimeSessionTerminalArgs & {
   environmentId: string | null
+  /** Only the desktop mirror knows this group. Never send it to the host. */
+  clientTargetGroupId?: string
+  agentSplit?: TabSplitTarget
+  agentSource?: { tabId?: string; isCurrent: () => boolean }
 }
 
 export type CreatedWebRuntimeSessionTerminal = {

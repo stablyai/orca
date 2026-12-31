@@ -12,6 +12,7 @@ import {
 } from '@/lib/workspace/creation/composer-host-pairing'
 import { toast } from 'sonner'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { captureAgentLaunchSelection } from '@/store/slices/tabs/agent-file-placement'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { reseedGatedEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { useAppStore } from '@/store'
@@ -168,11 +169,15 @@ export async function startThread(
     )
   }
   const stale = createThreadOwnerChangeCheck(host.id)
+  const launchSelection =
+    destination &&
+    captureAgentLaunchSelection(initial, destination.id, !inBackground && options.agent !== null)
   const superseded = () => {
     const state = useAppStore.getState()
     return (
       cancelled() ||
       stale() ||
+      launchSelection?.(state) === false ||
       (!inBackground &&
         (state.activeWorktreeId !== activeWorktreeId ||
           state.activeWorkspaceExecutionHostId !== initial.activeWorkspaceExecutionHostId ||
@@ -322,6 +327,7 @@ export async function startThread(
       requestId: createNonSecureContextUuid(),
       agent,
       worktreeId,
+      preferAgentGroup: !inBackground,
       workspaceExecutionHostId: host.id,
       ...(inBackground ? { activate: false, opensChatBehind: true as const } : {}),
       // The launcher may still be waiting for the host to choose chat or terminal.

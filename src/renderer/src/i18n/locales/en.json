@@ -2507,6 +2507,12 @@
         "description": "Your preferences, in a file you can sync or keep with your dotfiles. Accounts, folders and commands aren’t in it.",
         "repeated": "{{key}} is listed again on line {{line}}.",
         "mistake": "Check the JSON near line {{line}}."
+      },
+      "separateAgentsAndFiles": {
+        "title": "Keep agents and files side by side",
+        "description": "Open files from Explorer beside agents and start new agents beside files. Reuse existing groups or split a single pane.",
+        "split": "auto split",
+        "chat": "chat"
       }
     },
     "openInApp": {

@@ -13,6 +13,7 @@ import {
   withAgentSessionCreateOperationId
 } from './agent-launch/agent-session-create-operation'
 import { runRemoteAgentSessionLaunch } from './agent-launch/remote-agent-session-launch'
+import { isRecord } from '#shared/validation/record'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { resolveWebRuntimeSessionEnvironmentId } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-routing'
@@ -20,6 +21,7 @@ import { recordWebSessionFocusIntent } from '../../web-session-tabs-sync/navigat
 import {
   forgetWebSessionTerminalPlacement,
   recordWebSessionTerminalPlacement,
+  webTerminalMirroredTabId,
   webTerminalPlacementParentTabId
 } from '../placement/web-session-terminal-placement'
 import {
@@ -29,6 +31,7 @@ import {
   matchesWebSessionIntentOwner
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import type {
   CreatedAgentTerminalIdentity,
   CreatedWebRuntimeSessionTerminal,
@@ -56,8 +59,155 @@ import {
   agentSessionCreateRequest
 } from './agent-launch/agent-session-create-request'
 
-export async function createWebRuntimeSessionTerminalResult(
+type SplitAttempt = { tabId: string; accepted: boolean }
+type SplitTurn = {
+  previous?: Promise<SplitAttempt | undefined>
+  attempt?: SplitAttempt
+}
+
+function createdAgentMove(
+  args: CreateWebRuntimeSessionTerminalOnHostArgs,
+  environmentId: string,
+  legacyAlreadyPlacedInGroup: boolean,
+  previous?: SplitAttempt
+) {
+  const { agentSplit, targetGroupId } = args
+  const route = args.agentSource ? serverLayoutApplyRoute(environmentId, args.worktreeId) : null
+  const groups = route?.serverLayout?.()?.groups
+  if (!agentSplit) {
+    return targetGroupId &&
+      !legacyAlreadyPlacedInGroup &&
+      (!args.agentSource || groups?.some((group) => group.id === targetGroupId))
+      ? { kind: 'move-to-group', targetGroupId }
+      : undefined
+  }
+  if (previous) {
+    const previousId = route?.serverTabId(webTerminalMirroredTabId(previous.tabId))
+    const group = previousId && groups?.find((g) => g.tabIds.includes(previousId))
+    if (group && group.id !== agentSplit.sourceGroupId) {
+      return { kind: 'move-to-group', targetGroupId: group.id }
+    }
+  }
+  // A manual split or new selection can supersede the automatic split during creation.
+  if (
+    args.agentSource?.isCurrent() &&
+    groups?.length === 1 &&
+    groups[0].id === agentSplit.sourceGroupId
+  ) {
+    return {
+      kind: 'split',
+      targetGroupId: agentSplit.sourceGroupId,
+      splitDirection: agentSplit.splitDirection
+    }
+  }
+  return undefined
+}
+
+// A split can commit before either its reply or its layout frame reaches this window.
+async function listedAgentGroup(
+  callEnvironment: ReturnType<typeof captureRuntimeEnvironmentCall>,
+  worktreeId: string,
+  tabId: string
+) {
+  const reply = await callEnvironment({
+    method: 'session.tabs.list',
+    params: { worktree: toRuntimeWorktreeSelector(worktreeId) },
+    timeoutMs: 15_000
+  })
+  const list = reply.ok && reply.result
+  if (!isRecord(list) || list.worktree !== worktreeId || !Array.isArray(list.tabGroups)) {
+    return
+  }
+  const parent = webTerminalPlacementParentTabId(tabId)
+  for (const group of list.tabGroups) {
+    if (
+      isRecord(group) &&
+      typeof group.id === 'string' &&
+      group.id &&
+      Array.isArray(group.tabOrder) &&
+      group.tabOrder.some(
+        (id: unknown) => typeof id === 'string' && webTerminalPlacementParentTabId(id) === parent
+      )
+    ) {
+      return { id: group.id, only: list.tabGroups.length === 1 }
+    }
+  }
+  return undefined
+}
+
+async function placeCreatedAgent(
+  args: CreateWebRuntimeSessionTerminalOnHostArgs,
+  environmentId: string,
+  callEnvironment: ReturnType<typeof captureRuntimeEnvironmentCall>,
+  tabId: string,
+  legacyAlreadyPlacedInGroup: boolean,
+  turn?: SplitTurn
+) {
+  const previous = turn?.previous && (await turn.previous)
+  const plan = () => createdAgentMove(args, environmentId, legacyAlreadyPlacedInGroup, previous)
+  let move = plan()
+  if (previous && move?.kind === 'split') {
+    const group = await listedAgentGroup(callEnvironment, args.worktreeId, previous.tabId).catch(
+      () => undefined
+    )
+    move = plan()
+    if (move?.kind === 'split') {
+      if (!group) {
+        return undefined
+      }
+      if (group.id !== move.targetGroupId) {
+        move = { kind: 'move-to-group', targetGroupId: group.id }
+      } else if (!group.only || previous.accepted) {
+        return undefined
+      }
+    }
+  }
+  if (!move) {
+    return args.clientTargetGroupId ?? (legacyAlreadyPlacedInGroup ? args.targetGroupId : undefined)
+  }
+  if (turn && move.kind === 'split') {
+    turn.attempt = { tabId, accepted: false }
+  }
+  const response = await callEnvironment({
+    method: 'session.tabs.move',
+    params: { worktree: toRuntimeWorktreeSelector(args.worktreeId), tabId, ...move },
+    timeoutMs: 15_000
+  })
+  if (turn?.attempt) {
+    turn.attempt.accepted = response.ok
+  }
+  return move.kind === 'move-to-group' ? move.targetGroupId : undefined
+}
+
+// Only one move can split an editor while the server frame is still in flight.
+const pendingAgentSplits = new Map<string, Promise<SplitAttempt | undefined>>()
+
+export function createWebRuntimeSessionTerminalResult(
   args: CreateWebRuntimeSessionTerminalOnHostArgs
+): Promise<CreatedWebRuntimeSessionTerminal> {
+  const { agentSplit, environmentId, worktreeId } = args
+  if (!agentSplit || !environmentId) {
+    return createSessionTerminal(args)
+  }
+  const { pairingRevision } = captureWebSessionIntentOwner(environmentId)
+  const key = JSON.stringify([environmentId, pairingRevision, worktreeId, agentSplit.sourceGroupId])
+  // Start every create immediately. A failed create must pass its predecessor on to later waiters.
+  const turn: SplitTurn = { previous: pendingAgentSplits.get(key) }
+  const created = createSessionTerminal(args, turn)
+  const lastAttempt = () => turn.attempt ?? turn.previous
+  const pending = created.then(lastAttempt, lastAttempt)
+  pendingAgentSplits.set(key, pending)
+  void pending.then(() => {
+    if (pendingAgentSplits.get(key) === pending) {
+      pendingAgentSplits.delete(key)
+    }
+  })
+  return created
+}
+
+async function createSessionTerminal(
+  args: CreateWebRuntimeSessionTerminalOnHostArgs,
+  turn?: SplitTurn
 ): Promise<CreatedWebRuntimeSessionTerminal> {
   const environmentId = resolveWebRuntimeSessionEnvironmentId(args.environmentId, null)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
@@ -72,6 +222,8 @@ export async function createWebRuntimeSessionTerminalResult(
     }
   }
   const intentOwner = captureWebSessionIntentOwner(environmentId)
+  let placementGroupId = args.clientTargetGroupId ?? args.targetGroupId
+  const shouldActivate = () => args.activate !== false && args.agentSource?.isCurrent() !== false
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
 
   let workspaceSelectionRollback: WebRuntimeSessionWorkspaceSelectionRollback | null = null
@@ -197,17 +349,15 @@ export async function createWebRuntimeSessionTerminalResult(
         ? created.terminal.leafId
         : createdTerminalLeafId(created.terminal)
       publishCreatedTerminalSelectionTabId(selection, createdTabId)
-      if (args.targetGroupId && createdTabId && !legacyAlreadyPlacedInGroup) {
-        await callEnvironment({
-          method: 'session.tabs.move',
-          params: {
-            worktree: toRuntimeWorktreeSelector(args.worktreeId),
-            tabId: createdTabId,
-            targetGroupId: args.targetGroupId,
-            kind: 'move-to-group'
-          },
-          timeoutMs: 15_000
-        })
+      if (createdTabId) {
+        placementGroupId = await placeCreatedAgent(
+          args,
+          environmentId,
+          callEnvironment,
+          createdTabId,
+          legacyAlreadyPlacedInGroup,
+          turn
+        )
       }
     } else {
       const response = await callEnvironment({
@@ -223,21 +373,27 @@ export async function createWebRuntimeSessionTerminalResult(
       createdLeafId = created.tab.leafId
       publishCreatedTerminalSelectionTabId(selection, createdTabId)
     }
-    if (args.targetGroupId && createdTabId) {
+    if (placementGroupId && createdTabId) {
       // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
       recordWebSessionTerminalPlacement({
         environmentId,
         worktreeId: args.worktreeId,
         hostTabId: webTerminalPlacementParentTabId(createdTabId),
-        groupId: args.targetGroupId
+        groupId: placementGroupId
       })
     }
-    if (args.activate !== false && createdTabId && matchesWebSessionIntentOwner(intentOwner)) {
+    if (shouldActivate() && createdTabId && matchesWebSessionIntentOwner(intentOwner)) {
       // Intent lets reconciliation focus this new terminal instead of sticky-keeping the previous tab.
-      recordWebSessionFocusIntent(intentOwner, args.worktreeId, createdTabId, createdLeafId)
+      recordWebSessionFocusIntent(
+        intentOwner,
+        args.worktreeId,
+        createdTabId,
+        createdLeafId,
+        args.agentSource?.tabId
+      )
     }
     const placementTabId =
-      createdTabId && (args.targetGroupId || args.afterTabId) ? createdTabId : undefined
+      createdTabId && (placementGroupId || args.afterTabId) ? createdTabId : undefined
     await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
       expectedEnvironmentPairingRevision: intentOwner.pairingRevision,
       // Publication can beat RPC response; replay once caller intent exists.
@@ -246,12 +402,13 @@ export async function createWebRuntimeSessionTerminalResult(
       // Require a post-create list; deduped in-flight lists may predate placement.
       ...(placementTabId ? { afterCurrentInFlight: true } : {})
     })
-    if (!placementTabId && createdTabId && args.activate !== false) {
+    if (!placementTabId && createdTabId && shouldActivate()) {
       await activateFrameDrawnCreatedTerminal(
         environmentId,
         args.worktreeId,
         createdTabId,
-        selection
+        selection,
+        shouldActivate
       )
     } else if (!placementTabId) {
       releaseTerminalCreateSelection(selection)
@@ -262,9 +419,9 @@ export async function createWebRuntimeSessionTerminalResult(
         args.worktreeId,
         webTerminalPlacementParentTabId(placementTabId),
         {
-          groupId: args.targetGroupId,
+          groupId: placementGroupId,
           afterTabId: args.afterTabId,
-          activate: args.activate !== false,
+          shouldActivate,
           selection
         }
       )

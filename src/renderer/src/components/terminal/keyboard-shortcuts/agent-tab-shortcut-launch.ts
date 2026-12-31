@@ -71,7 +71,8 @@ export function botChatDefaults(worktreeId: string, agent: string) {
 function launchAgentTab(
   worktreeId: string,
   agent: TuiAgent,
-  { groupId, focusIntent }: AgentTabLaunchContext
+  { groupId, focusIntent }: AgentTabLaunchContext,
+  preferAgentGroup: boolean
 ): void {
   launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
@@ -79,6 +80,7 @@ function launchAgentTab(
     agent,
     worktreeId,
     groupId,
+    preferAgentGroup,
     chatSessionOptions: botChatDefaults(worktreeId, agent),
     launchSource: 'shortcut'
   })
@@ -101,14 +103,14 @@ export function launchAgentTabShortcut(
   }
   const context = captureAgentTabLaunchContext(worktreeId, groupId)
   if (agent) {
-    launchAgentTab(worktreeId, agent, context)
+    launchAgentTab(worktreeId, agent, context, !groupId)
     return
   }
   void pendingAgent?.then((settledAgent) => {
     // Why: a slow host probe must not open a tab in a pane (or on a host) the user has since left.
     const targetCurrent = isTargetCurrent()
     if (settledAgent && targetCurrent) {
-      launchAgentTab(worktreeId, settledAgent, context)
+      launchAgentTab(worktreeId, settledAgent, context, !groupId)
       return
     }
     context.focusIntent.cancel()

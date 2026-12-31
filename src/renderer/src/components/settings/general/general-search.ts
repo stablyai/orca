@@ -120,6 +120,28 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getSeparateAgentsAndFilesEntry = createLocalizedCatalog(() =>
+  isWebClientLocation()
+    ? null
+    : {
+        targetSectionId: GENERAL_SETTING_ANCHORS.separateAgentsAndFiles,
+        title: translate(
+          'settings.general.separateAgentsAndFiles.title',
+          'Keep agents and files side by side'
+        ),
+        description: translate(
+          'settings.general.separateAgentsAndFiles.description',
+          'Open files from Explorer beside agents and start new agents beside files. Reuse existing groups or split a single pane.'
+        ),
+        keywords: searchKeywords([
+          ['settings.general.separateAgentsAndFiles.split', 'auto split'],
+          ['settings.general.search.keywords.tabs', 'tabs'],
+          ['auto.components.settings.general.search.e1ee631696', 'editor'],
+          ['settings.general.separateAgentsAndFiles.chat', 'chat']
+        ])
+      }
+)
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -139,7 +161,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  ...[getSeparateAgentsAndFilesEntry()].filter((entry) => entry !== null)
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

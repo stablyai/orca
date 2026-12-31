@@ -13,6 +13,7 @@ import type {
   StructuredAgentLaunchHooks
 } from './launch/continuation/structured-agent-launch-settlement'
 import { useAppStore } from '@/store/index'
+import type { AgentGroupSource } from '@/store/slices/tabs/agent-file-placement'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   beginHostAdmittedStructuredLaunch,
@@ -71,6 +72,7 @@ export type ProvisionalLaunchArgs = {
   focusIntent?: NativeChatComposerFocusIntent
   target?: AgentSessionLaunchTarget
   targetGroupId?: string
+  agentGroupSource?: AgentGroupSource
   afterTabId?: string
   activate?: boolean
   /** Identity-only resumes publish on commit; unknown outcomes keep their recovery tab. */
@@ -225,6 +227,7 @@ function beginLocalProvisionalLaunch(
       executionHostId: handle.executionHostId,
       sessionId: handle.sessionId,
       agent: args.plan.agent,
+      agentGroupSource: args.agentGroupSource,
       ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
       ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
       ...(args.activate !== undefined ? { activate: args.activate } : {})

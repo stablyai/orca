@@ -6,6 +6,10 @@ import {
 } from '@/lib/agent-session/launch/new-tab/launch-agent-new-tab-host-route'
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { useAppStore } from '@/store/index'
+import {
+  captureAgentGroupSource,
+  newAgentPlacement
+} from '@/store/slices/tabs/agent-file-placement'
 import { toast } from 'sonner'
 import { invalidTerminalArgsMessage } from '../../../workspace/creation/work-item/launch-work-item-direct-messages'
 import {
@@ -126,12 +130,21 @@ function openAgentInNewTab(
   }
   const { plan } = route
   if (plan?.route === 'structured-native-chat') {
+    if (beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
+      args.focusIntent?.cancel()
+      return null
+    }
+    const agentGroupSource = captureAgentGroupSource(
+      useAppStore.getState(),
+      worktreeId,
+      args.preferAgentGroup
+    )
     const structured = launchStructuredAgentFromNewTab({
       plan,
       worktreeId,
+      agentGroupSource,
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
-      ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
       ...(args.opensChatBehind ? { activate: false as const } : {}),
       ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
@@ -140,6 +153,7 @@ function openAgentInNewTab(
           {
             ...args,
             beforeSurfaceOpen: undefined,
+            ...(agentGroupSource?.(useAppStore.getState()) === false ? { activate: false } : {}),
             // A terminal opened behind the visible chat leaves its refusal to that chat's notice.
             ...(terminalActivate === false
               ? {
@@ -220,6 +234,11 @@ function openAgentInNewTab(
       worktreeId,
       environmentId: runtimeEnvironmentId,
       workspaceExecutionHostId: args.workspaceExecutionHostId,
+      agentGroupSource: captureAgentGroupSource(
+        useAppStore.getState(),
+        worktreeId,
+        args.preferAgentGroup
+      ),
       groupId,
       cwd: initialCwd,
       ...(trustWorktreeId ? { trustWorktreeId } : {}),
@@ -252,6 +271,12 @@ function openAgentInNewTab(
   if (beforeSurfaceOpen?.({ kind: 'local-terminal' }) === false) {
     return null
   }
+  const { targetGroupId, split } = newAgentPlacement(
+    useAppStore.getState(),
+    worktreeId,
+    groupId,
+    args.preferAgentGroup && activate !== false
+  )
   if (
     pasteDraftAfterLaunch !== null &&
     newTabPromptLaunchesThroughHost({ promptDelivery, pastesPrompt: true, isRemote })
@@ -259,7 +284,8 @@ function openAgentInNewTab(
     const launched = launchNewTabPromptThroughHost({
       agent,
       worktreeId,
-      ...(groupId ? { groupId } : {}),
+      groupId: targetGroupId,
+      split,
       prompt: trimmedPrompt,
       ...(agentArgs !== undefined ? { agentArgs } : {}),
       ...(sessionOptions ? { sessionOptions } : {}),
@@ -281,7 +307,8 @@ function openAgentInNewTab(
       promptDeliveryResult: launched.promptDeliveryResult
     }
   }
-  const tab = store.createTab(worktreeId, groupId, undefined, {
+  const tab = store.createTab(worktreeId, targetGroupId, undefined, {
+    ...(split ? { split } : {}),
     launchAgent: agent,
     quickCommandLabel,
     ...(initialCwd?.trim() ? { startupCwd: initialCwd } : {}),

@@ -12,6 +12,7 @@ import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-ag
 import { structuredLaunchSlotTabId } from './structured-agent-session-launch-slot'
 import { useAppStore } from '@/store/index'
 import { resolveUnifiedTabCreatePlacement } from '@/store/slices/tabs/tabs-create-placement'
+import { type AgentGroupSource, newAgentPlacement } from '@/store/slices/tabs/agent-file-placement'
 import type { StructuredLaunchSurfaceAddress } from './structured-agent-session-launch-record'
 import {
   readStructuredAgentLaunchRecord,
@@ -156,14 +157,17 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   sessionId: string
   agent: string
   targetGroupId?: string
+  agentGroupSource?: AgentGroupSource
   /** The tab the chat opens right after, in that tab's group. */
   afterTabId?: string
   activate?: boolean
 }): OpenedAgentSessionTab {
   const state = useAppStore.getState()
+  const shouldActivate = () =>
+    args.activate !== false && args.agentGroupSource?.(useAppStore.getState()) !== false
   const existing = findStructuredLaunchTab(args)
   if (existing) {
-    if (args.activate !== false) {
+    if (shouldActivate()) {
       state.focusGroup(args.worktreeId, existing.groupId)
       state.activateTab(existing.id, { worktreeId: args.worktreeId })
       state.setActiveTabType('agent-session', args.worktreeId)
@@ -178,10 +182,20 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   const group = state.groupsByWorktree?.[args.worktreeId]?.find((entry) =>
     entry.tabOrder.includes(tabId)
   )
-  const targetGroupId =
+  const originalGroupId =
     group?.id ??
     (address?.worktreeId === args.worktreeId ? address.targetGroupId : args.targetGroupId)
+  const placement = () =>
+    newAgentPlacement(
+      useAppStore.getState(),
+      args.worktreeId,
+      originalGroupId,
+      Boolean(args.agentGroupSource && shouldActivate() && !group && !address && !args.afterTabId),
+      args.executionHostId
+    )
   const drawHere = (): Tab => {
+    const activate = shouldActivate()
+    const { targetGroupId, split } = placement()
     const tab = state.createUnifiedTab(args.worktreeId, 'agent-session', {
       id: tabId,
       entityId: args.sessionId,
@@ -189,12 +203,16 @@ export function openStructuredAgentSessionProvisionalTab(args: {
       agentSessionAgent: args.agent,
       label: defaultAgentChatLabel(args.agent),
       targetGroupId,
+      split: activate ? split : undefined,
       ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
-      activate: args.activate !== false
+      activate
     })
     const target = structuredAgentSessionTargetForHost(args.executionHostId)
     holdFrameDrawnProvisionalChatTab(target, args.worktreeId, tab.id)
-    if (args.activate !== false) {
+    if (activate) {
+      if (targetGroupId !== originalGroupId && shouldActivate()) {
+        state.activateTab(tab.id, { worktreeId: args.worktreeId })
+      }
       state.setActiveTabType('agent-session', args.worktreeId)
     }
     return tab
@@ -206,10 +224,10 @@ export function openStructuredAgentSessionProvisionalTab(args: {
     sessionId: args.sessionId,
     tabId,
     agent: args.agent,
-    ...(targetGroupId ? { targetGroupId } : {}),
+    ...placement(),
     // A reserved slot names where the chat goes: after the tab before it.
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : slotAnchor(address, args.worktreeId)),
-    activate: args.activate !== false,
+    shouldActivate,
     drawHere
   })
   return sent ?? drawHere()

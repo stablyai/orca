@@ -1,6 +1,7 @@
 /** Allocate the prompt’s owning pane before mount; main plans and starts it at the pane’s real size. */
 
 import { useAppStore } from '@/store/index'
+import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
@@ -16,6 +17,7 @@ export type HostAgentLaunchArgs = {
   agent: TuiAgent
   worktreeId: string
   groupId?: string
+  split?: TabSplitTarget
   /** Kept by the window: a pane whose agent could not start offers to copy it. */
   prompt: string
   /** Absent uses the settings default; `null` means no arguments. */
@@ -63,6 +65,7 @@ export function launchAgentThroughHost(args: HostAgentLaunchArgs): {
   const started = awaitAgentLaunchPaneStart(tabId, leafId)
   store.createTab(args.worktreeId, args.groupId, undefined, {
     id: tabId,
+    ...(args.split ? { split: args.split } : {}),
     initialLeafId: leafId,
     agentLaunchPane: { leafId },
     launchAgent: args.agent,

@@ -20,6 +20,7 @@ import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
+  getSeparateAgentsAndFilesEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
@@ -191,6 +192,7 @@ function GeneralRootSettings({
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const workspaceDir = useWorkspaceDirSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
+  const separateAgents = getSeparateAgentsAndFilesEntry()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
@@ -312,6 +314,19 @@ function GeneralRootSettings({
               }
             />
           </SearchableSetting>
+          {separateAgents && (
+            <SearchableSetting id={separateAgents.targetSectionId} {...separateAgents}>
+              <SettingsSwitchRow
+                setting="separateAgentAndFileTabs"
+                label={separateAgents.title}
+                description={separateAgents.description}
+                checked={settings.separateAgentAndFileTabs === true}
+                onChange={() =>
+                  updateSettings({ separateAgentAndFileTabs: !settings.separateAgentAndFileTabs })
+                }
+              />
+            </SearchableSetting>
+          )}
         </SettingsGroup>
       ) : null}
       {showNavigation || matchesSettingsSearch(query, autoSaveEntries) ? (
