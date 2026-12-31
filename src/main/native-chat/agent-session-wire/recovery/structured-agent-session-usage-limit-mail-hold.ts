@@ -43,8 +43,16 @@ export function createUsageLimitMailHold(
         !usageLimitAsleep(auto, record)
       const guardsClear = () =>
         sessionClear() && usageLimitAttributionBindingHolds(id, context.deps, binding)
-      // The person left the limited model: mail gets its try on the new one, the limit stays.
-      if (cutPredatesModelSwitch(record, cut) && sessionClear()) {
+      const continueEnded =
+        usageLimitCutDisposition({
+          cut,
+          turnItemId: cut.turnItemId,
+          continuable: auto?.isEnabled(record?.provider) !== false,
+          cancel: record?.usageLimitContinueCancel,
+          attempt
+        }) === 'ended'
+      // A continue still to come tries the new model first, so earlier cards keep their place.
+      if (continueEnded && cutPredatesModelSwitch(record, cut) && sessionClear()) {
         return true
       }
       const { turnEndedAt, resetsAt = 0 } = cut
@@ -80,13 +88,7 @@ export function createUsageLimitMailHold(
         return true
       }
       const eligible =
-        (usageLimitCutDisposition({
-          cut,
-          turnItemId: cut.turnItemId,
-          continuable: auto?.isEnabled(record?.provider) !== false,
-          cancel: record?.usageLimitContinueCancel,
-          attempt
-        }) === 'ended' ||
+        (continueEnded ||
           (auto?.isAutomaticAccountSwitchingOn?.(record?.provider) !== true &&
             waitingForManualContinue(manualDeps, holds, id, cut))) &&
         guardsClear()

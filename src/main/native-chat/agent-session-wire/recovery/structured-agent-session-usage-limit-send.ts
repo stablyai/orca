@@ -20,6 +20,7 @@ import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
   activeUsageLimitCut,
+  usageLimitContinueReadiness,
   type UsageLimitContinueAttempt
 } from './structured-agent-session-usage-limit-disposition'
 import type { ResetContinueGate } from '../../../telemetry/native-chat-reset-continue-telemetry'
@@ -109,7 +110,7 @@ export async function sendUsageLimitContinue(args: {
       ? args.selected() && holds.movedAndDue(id, c, deps.now())
         ? 'ready'
         : 'send_refused'
-      : holds.readiness(id, c, deps.now())
+      : usageLimitContinueReadiness(deps.host.store, holds, attempts, id, c, deps.now())
   const r = check(cut)
   if (r !== 'ready') {
     reportGate(r)

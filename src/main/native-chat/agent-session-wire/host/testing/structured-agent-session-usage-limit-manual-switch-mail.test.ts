@@ -8,6 +8,7 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
+import { AgentSessionPreDispatchError } from '../../operations/structured-agent-session-operation-settlement'
 import type { UsageLimitSweepDeps } from '../../recovery/structured-agent-session-host-background'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import {
@@ -299,7 +300,7 @@ it.each([
   ['bot-group-member-composer-reported', null, 'reported', true],
   ['bot-group-member-composer-unknown', null, undefined, true]
 ] as const)(
-  'releases mail but keeps the scheduled continue once the chat switches models (%s)',
+  'continues on the picked model, then hands over the held mail (%s)',
   async (sessionId, model, reported, composer) => {
     const chat = await manualPickChat({ sessionId, read: true, model })
     if (reported) {
@@ -314,19 +315,16 @@ it.each([
       state: 'scheduled'
     })
     if (reported) {
+      // Asleep, so the first pick sends nothing before the second one undoes it.
+      chat.waits.asleep = true
       await chat.switchModel('other-model', 5_000, composer)
       await flushModelDivider(chat.current, sessionId, NOW + 5_001)
-      expect(await chat.host.readUsageLimitContinue(sessionId)).toMatchObject({
-        state: 'scheduled'
-      })
       await chat.switchModel(reported, 10_000, composer)
       await flushModelDivider(chat.current, sessionId, NOW + 10_001)
-      expect(await chat.host.readUsageLimitContinue(sessionId)).toMatchObject({
-        state: 'scheduled'
-      })
+      chat.waits.asleep = false
     }
     const mail = await chat.queueAgent('run on the new model', mailNotice())
-    await chat.pass(15_000, null)
+    expect(await chat.pass(15_000, null)).toEqual([])
     expect((await chat.journal()).queuedMessages.releasedMailTurn).toBeUndefined()
     expect(await chat.current.handoff(mail)).toBeUndefined()
 
@@ -335,46 +333,115 @@ it.each([
     const change = composer ? record?.lastModelPick : record?.pendingModelChange
     expect(change?.fromModel).toBe(reported ?? model ?? undefined)
     expect(change?.toModel).toBe('new-model')
-    expect(await chat.host.readUsageLimitContinue(sessionId)).toMatchObject({ state: 'scheduled' })
-    expect(await chat.pass(30_000, null)).toEqual([])
-    await eventually(async () => {
-      await chat.pass(30_000, null)
+    await finishContinue(chat, 30_000)
+    await eventually(async () =>
       expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
-    })
-    expect(await chat.hostContinues()).toEqual([])
+    )
   }
 )
 
-it.each([false, true])(
-  'continues once at the reset after a model pick unless released mail already ran (mail: %s)',
-  async (withMail) => {
-    const chat = await manualPickChat({ reset: NOW + 60_000, read: true, model: 'old-model' })
-    const mail = withMail ? await chat.queueAgent('run on the new model', mailNotice()) : undefined
-    await chat.switchModel('new-model', 5_000, true)
-    expect(await chat.host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'scheduled' })
-    if (mail) {
-      await eventually(async () => {
-        await chat.pass(10_000, null)
-        expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
-      })
-      const id = await chat.current.handoffId(mail)
-      await completeTurn(chat.current, await chat.journal(), chat.fence, id, NOW + 10_001, 'mail')
-    }
-    expect(await chat.pass(50_000, null)).toEqual([])
+/** Completes the one automatic continue a pick sends before the reset. */
+async function finishContinue(chat: Awaited<ReturnType<typeof manualPickChat>>, offset: number) {
+  const id = await sentContinue(chat, offset)
+  await completeTurn(chat.current, await chat.journal(), chat.fence, id, NOW + offset, 'continued')
+}
+
+async function sentContinue(chat: Awaited<ReturnType<typeof manualPickChat>>, offset: number) {
+  let id = ''
+  await eventually(async () => {
+    const continues = await chat.pass(offset, null)
+    expect(continues).toHaveLength(1)
+    id = continues[0]!.clientMessageId
+    expect((await chat.current.submission(id))?.handedOverAt).toBeDefined()
+  })
+  return id
+}
+
+it.each([SESSION, 'bot-group-member-draft'])(
+  'continues once after a model pick, then sends the queue in its own order (%s)',
+  async (sessionId) => {
+    const chat = await manualPickChat({
+      sessionId,
+      reset: NOW + 60_000,
+      read: true,
+      model: 'old-model'
+    })
     const deps: UsageLimitSweepDeps = Reflect.get(chat.host.usageLimitContinue, 'deps')
     const send = vi.spyOn(deps, 'send')
-    if (!mail) {
-      await eventually(async () => {
-        await chat.pass(100_000, reading(0, NOW + 100_000))
-        expect(send).toHaveBeenCalledTimes(1)
-      })
-    }
-    for (const offset of [110_000, 200_000, 400_000]) {
+    const journal = await chat.journal()
+    await journal.queuedMessages.insert({ messageId: 'draft', body: hostTestMessage('my draft') })
+    const mail = await chat.queueAgent('run on the new model', mailNotice())
+    await chat.switchModel('new-model', 5_000, true)
+    await finishContinue(chat, 10_000)
+
+    await eventually(async () =>
+      expect((await chat.current.handoff('draft'))?.handedOverAt).toBeDefined()
+    )
+    expect(await chat.current.handoff(mail)).toBeUndefined()
+    const draftId = await chat.current.handoffId('draft')
+    await completeTurn(chat.current, journal, chat.fence, draftId, NOW + 11_000, 'draft')
+    await eventually(async () =>
+      expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
+    )
+    const mailId = await chat.current.handoffId(mail)
+    await completeTurn(chat.current, journal, chat.fence, mailId, NOW + 12_000, 'mail')
+    for (const offset of [100_000, 200_000, 400_000]) {
       await chat.pass(offset, reading(0, NOW + offset))
     }
-    expect(send).toHaveBeenCalledTimes(mail ? 0 : 1)
+    expect(await journal.queuedMessages.pauses()).toEqual([])
+    expect(send).toHaveBeenCalledTimes(1)
   }
 )
+
+it.each(['limited again', 'refused by the host'] as const)(
+  'does not try a picked model twice before the reset (%s)',
+  async (outcome) => {
+    const chat = await manualPickChat({ reset: NOW + 3_600_000, read: true, model: 'old-model' })
+    const deps: UsageLimitSweepDeps = Reflect.get(chat.host.usageLimitContinue, 'deps')
+    const send = vi.spyOn(deps, 'send')
+    if (outcome === 'refused by the host') {
+      send.mockRejectedValue(new AgentSessionPreDispatchError('not started'))
+    }
+    const mail = await chat.queueAgent('wait for the reset', mailNotice())
+    await chat.switchModel('new-model', 5_000)
+    if (outcome === 'limited again') {
+      const id = await sentContinue(chat, 10_000)
+      const again = {
+        fence: chat.fence(),
+        name: 'limited-again',
+        at: NOW + 11_000,
+        userItemId: agentJournalSubmissionKey(id)
+      }
+      await appendRunningTurn(await chat.journal(), again)
+      await chat.current.settleAccepted(id, 'limited-again')
+      await appendUsageLimitedTurn(await chat.journal(), { ...again, resetsAt: NOW + 3_600_000 })
+    }
+    for (const offset of [100_000, 1_000_000, 3_000_000]) {
+      await chat.pass(offset, null)
+    }
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(await chat.host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'scheduled' })
+    expect(await chat.current.handoff(mail)).toBeUndefined()
+  }
+)
+
+it('releases held mail after a model pick when the continue was cancelled', async () => {
+  const chat = await manualPickChat({ read: true, model: 'old-model' })
+  const mail = await chat.queueAgent('run on the new model', mailNotice())
+  const cut = (await (await chat.journal()).reads.usageLimitCut())!
+  await chat.host.usageLimitContinue.cancel({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt: cut.resetsAt!
+  })
+  await chat.pass(5_000, null)
+  expect(await chat.current.handoff(mail)).toBeUndefined()
+  await chat.switchModel('new-model', 10_000)
+  await eventually(async () => {
+    expect(await chat.pass(20_000, null)).toEqual([])
+    expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
+  })
+})
 
 it('keeps group mail queued across a model switch until an unconfirmed continue settles', async () => {
   const sessionId = 'bot-group-member-ambiguous-switch'
@@ -419,11 +486,17 @@ it("keeps the hold when the chat's model changes without a person's pick", async
   })
   await stillHeld(5_000)
 
-  await switchUsageLimitedChatModel(chat.current, sessionId, 'agent-model', NOW + 6_000, {
-    kind: 'session',
-    sessionId: 'another-agent'
-  })
-  await stillHeld(10_000)
+  const origins = [
+    { via: 'cli', by: { kind: 'session', sessionId: 'another-agent' } },
+    { via: 'cli' },
+    {}
+  ] as const
+  for (const [index, origin] of origins.entries()) {
+    const at = 10_000 * (index + 1)
+    await switchUsageLimitedChatModel(chat.current, sessionId, `model-${index}`, NOW + at, origin)
+    await stillHeld(at + 5_000)
+  }
+  expect(await chat.hostContinues()).toEqual([])
 })
 
 const MINUTE = 60_000

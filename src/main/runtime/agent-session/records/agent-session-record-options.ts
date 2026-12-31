@@ -32,6 +32,10 @@ function modelPick(
   return { fromModel, toModel, changedBy: { at } }
 }
 
+// The desktop app names only its surface; a plugin, bot or CLI call must not count as a person.
+const isPersonsPick = ({ by, via }: AgentSessionChangeOrigin): boolean =>
+  by ? by.kind === 'device' : via === 'composer' || via === 'settings'
+
 export function replaceAgentSessionRecordOptions(
   record: AgentSessionRecord,
   replacement: AgentSessionOptionsReplacement
@@ -59,7 +63,7 @@ export function replaceAgentSessionRecordOptions(
     return {
       ...rest,
       options: { ...replacement.options },
-      ...(changedBy && (!changedBy.by || changedBy.by.kind === 'device')
+      ...(changedBy && isPersonsPick(changedBy)
         ? { lastModelPick: modelPick(record, replacement.options.model, changedBy.at) }
         : {}),
       ...(nextPending ? { pendingModelChange: nextPending } : {}),

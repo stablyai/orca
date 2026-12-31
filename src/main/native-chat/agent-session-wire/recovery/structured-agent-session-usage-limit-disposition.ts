@@ -67,6 +67,26 @@ export function cutPredatesModelSwitch(
   )
 }
 
+/** A person's model pick gives the scheduled continue one try before the reset. */
+export function usageLimitContinueReadiness(
+  store: Pick<UsageLimitContinueDeps['host']['store'], 'getRecord'>,
+  holds: UsageLimitAccountHolds,
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  id: string,
+  cut: HostUsageLimitCut & { resetsAt: number },
+  now: number,
+  sweep?: { retryAt: number }
+): ReturnType<UsageLimitAccountHolds['readiness']> {
+  const readiness = holds.readiness(id, cut, now, sweep)
+  return readiness !== 'queue_or_busy' &&
+    !cut.signedOut &&
+    !cut.switchOnly &&
+    !attempts.get(id)?.count &&
+    cutPredatesModelSwitch(store.getRecord(id), cut)
+    ? 'ready'
+    : readiness
+}
+
 /** Filters out cuts superseded by an in-chat harness switch. */
 export function activeUsageLimitCut(
   record: { providerSwitchedAtFence?: number } | null | undefined,
