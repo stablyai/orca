@@ -113,6 +113,15 @@ async function savePendingSessions(key: string, path: string): Promise<void> {
             return
           }
           const file = await sessionFileVersion(path)
+          // At capacity, capture recency only after earlier publications have updated the cache.
+          if (memorySessions.size === MAX_MEMORY_CLOUD_SESSIONS) {
+            for (const [other, save] of saves) {
+              if (other === key) {
+                break
+              }
+              await save
+            }
+          }
           if (!current()) {
             continue
           }

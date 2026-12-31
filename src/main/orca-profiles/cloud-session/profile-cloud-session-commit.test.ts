@@ -235,7 +235,9 @@ describe('commitExchangedCloudSession', () => {
       }
     })
     expect((await commit(exchangeFor('user-b', 'b-token'))).status).toBe('committed')
+    expect(retained).toContain('b-token')
     await signOutCurrentOrcaProfile(userDataPath)
+    expect(retained).toContain('b-token')
     expect((await loadDesktopSession(profileId, userDataPath))?.status).toBe('missing')
   })
 
