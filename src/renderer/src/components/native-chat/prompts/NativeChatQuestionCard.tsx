@@ -13,7 +13,7 @@ import { QuestionContextOverlay } from './NativeChatQuestionContextOverlay'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
 import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
-import { useReadBeforePress } from './use-read-before-press'
+import { useQuestionReadBeforePress } from './use-question-read-before-press'
 import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
 import { useNativeChatQuestionKeys } from './use-native-chat-question-keys'
@@ -73,7 +73,6 @@ export function NativeChatQuestionCard({
   const headerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<{ escape: () => boolean; returnToDraft: () => void } | null>(null)
   const clickedStepRef = useRef<number | null>(null)
-  const steppedRef = useRef(false)
   const [showBack, setShowBack] = useState(false)
   const blocked = isSubmitting || isCancelling
   // An upload still on its way holds the answer, as it holds a message.
@@ -160,21 +159,15 @@ export function NativeChatQuestionCard({
     typedAnswerChosen(qi, sel, oth) ||
     attachedPaths(qi).length > 0
   const currentAnswered = answeredAt(index)
-  const wasRead = useReadBeforePress(surfaceRef)
   // Not `currentAnswered`: an optional question counts as answered while nobody touched it.
   const ownAnswer =
     pickedOptions(index).length > 0 ||
     typedText(index).trim() !== '' ||
     attachedPaths(index).length > 0
-  // Only the card's appearance takes reading time: its own steps follow the person's own answers.
-  const accepts = (event: React.UIEvent | KeyboardEvent): boolean =>
-    wasRead(event, ownAnswer || steppedRef.current)
-  const refuseUnread = (event: React.MouseEvent | React.KeyboardEvent): void => {
-    if (!accepts(event)) {
-      event.preventDefault()
-      event.stopPropagation()
-    }
-  }
+  const { accepts, noteStep, refuseUnreadPresses } = useQuestionReadBeforePress(
+    surfaceRef,
+    ownAnswer
+  )
   const anyAnswered = prompt.questions.some((_, i) => answeredAt(i))
   // With nothing to dismiss (an item's ask), only a whole answer goes: Submit waits for every step.
   const nothingToSend = !onCancel && isLast && prompt.questions.some((_, i) => !answeredAt(i))
@@ -290,7 +283,7 @@ export function NativeChatQuestionCard({
 
   // Leaving the question by any other route drops a pending auto-advance.
   const goTo = (questionIndex: number): void => {
-    steppedRef.current = true
+    noteStep()
     autoAdvance.cancel()
     noteStepFocus()
     setIndex(Math.max(0, Math.min(questionIndex, total - 1)))
@@ -356,21 +349,7 @@ export function NativeChatQuestionCard({
   return (
     <div
       ref={cardRef}
-      onClickCapture={(event) => {
-        if (event.target instanceof Element && event.target.closest('[data-answers-request]')) {
-          refuseUnread(event)
-        }
-      }}
-      onKeyDownCapture={(event) => {
-        const addsLine = event.shiftKey || event.altKey || event.nativeEvent.isComposing
-        // Enter on any other button is a click, seen above.
-        const onButton =
-          event.target instanceof Element &&
-          event.target.closest('button:not([data-native-chat-question-option])')
-        if (event.key === 'Enter' && !addsLine && !onButton) {
-          refuseUnread(event)
-        }
-      }}
+      {...refuseUnreadPresses}
       data-native-chat-prompt-card-focus={shouldFocus || undefined}
       data-native-chat-question-card
       data-native-chat-question-takes-keys={takesFocusedKeys || undefined}
