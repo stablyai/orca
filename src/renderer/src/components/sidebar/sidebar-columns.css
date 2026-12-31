@@ -1,0 +1,6 @@
+/* The fold transition's pointer cursor, for a viewport that sits inside a column. */
+[data-sidebar-content-shell]:has(
+  [data-sidebar-columns] [data-sidebar-content-viewport]:active-view-transition-type(sidebar-fold)
+) {
+  cursor: pointer;
+}

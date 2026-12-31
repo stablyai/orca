@@ -176,6 +176,12 @@ export type PersistedUIState = {
   /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
   sidebarThreadsSizedWithoutProjects?: boolean
   sidebarProjectsFirst?: boolean
+  /** Bots sits in its own column beside Projects and Threads. Off unless the user turns it on. */
+  sidebarBotsColumn?: boolean
+  /** The whole sidebar's width while Bots has its own column; null follows twice the one-column width. */
+  sidebarColumnsWidth?: number | null
+  /** Bots' share of that width, between 0 and 1; null is an even split. */
+  sidebarBotsColumnShare?: number | null
   /** How many sidebar sections sit above Threads; absent keeps it last. */
   sidebarThreadsPosition?: number
   syncTaskStatusFromWorkspaceBoard?: boolean

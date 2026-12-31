@@ -377,6 +377,9 @@
     "botsSplit": {
       "resize": "Botlar ve projeler bölümlerini yeniden boyutlandır"
     },
+    "columnsSplit": {
+      "resize": "Bot sütununu yeniden boyutlandır"
+    },
     "projectsSection": {
       "collapse": "{{title}} bölümünü daralt",
       "expand": "{{title}} bölümünü genişlet"
@@ -1381,6 +1384,8 @@
       "hide": "Bu bölümü gizle",
       "customize": "Kenar çubuğunu özelleştir",
       "open": "Kenar çubuğu ayarları",
+      "botsColumn": "Botlar ayrı sütunda",
+      "swapColumns": "Sütunları değiştir",
       "intro": {
         "title": "Kenar çubuğunu kendinize göre düzenleyin",
         "body": "Yalnızca kullandığınız bölümleri gösterin. Yeni İleti dizileri görünümünü deneyin.",

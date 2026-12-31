@@ -45,6 +45,8 @@
       "hide": "Ocultar esta sección",
       "customize": "Personalizar la barra lateral",
       "open": "Ajustes de la barra lateral",
+      "botsColumn": "Bots en su propia columna",
+      "swapColumns": "Intercambiar columnas",
       "intro": {
         "title": "Haz tuya la barra lateral",
         "body": "Muestra solo las secciones que usas. Prueba la nueva vista Hilos.",
@@ -28629,6 +28631,9 @@
   "sidebar": {
     "botsSplit": {
       "resize": "Ajustar el tamaño de las secciones de bots y proyectos"
+    },
+    "columnsSplit": {
+      "resize": "Cambiar el ancho de la columna de bots"
     },
     "projectsSection": {
       "collapse": "Contraer {{title}}",

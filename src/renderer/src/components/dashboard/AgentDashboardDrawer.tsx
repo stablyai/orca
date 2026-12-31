@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { revealDashboardAgent } from './navigation/reveal-dashboard-agent'
@@ -25,7 +25,11 @@ import { useLiveDashboardSnapshot } from './snapshot/useLiveDashboardSnapshot'
 import { useAgentDashboardTelemetry } from './board/use-agent-dashboard-telemetry'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveSidebarDrawerLeftEdge } from '@/components/sidebar/chrome/sidebar-drawer-left-edge'
-import { selectAppRailWidth, selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import {
+  selectAppRailWidth,
+  selectWorkspaceListOpen,
+  selectWorkspaceListWidth
+} from '@/components/app-rail/app-rail-layout'
 import { appStoreActions } from '@/store/actions'
 
 // Nested interactive overlays own Escape before the companion sheet; exclude the sheet’s own role=dialog marker.
@@ -107,7 +111,10 @@ export function AgentDashboardDrawer({
   const open = useAppStoreKey('agentDashboardDrawerOpen')
   const setOpen = appStoreActions.setAgentDashboardDrawerOpen
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
-  const sidebarWidth = useAppStoreKey('sidebarWidth')
+  const sidebarWidth = useAppStoreFields(
+    ['sidebarWidth', 'sidebarDrawnWidth'],
+    selectWorkspaceListWidth
+  )
   const [menuOpen, setMenuOpen] = useState(false)
   const boardRef = useRef<HTMLDivElement | null>(null)
   const focusReturnRef = useRef<{ opener: HTMLElement | null; handoff: boolean }>({

@@ -30,19 +30,22 @@ export default function SidebarThreads({
   visible,
   standalone,
   projectsCollapsed,
-  projectsFirst
+  projectsFirst,
+  botsInOwnColumn = false
 }: {
   onOpen: () => void
   visible: boolean
   standalone: boolean
   projectsCollapsed: boolean
   projectsFirst: boolean
+  /** Bots sits in the column beside this one, so folded Projects leaves Threads the height. */
+  botsInOwnColumn?: boolean
 }) {
   const t = useTranslate()
   const savedHeight = useAppStoreKey('sidebarThreadsHeight')
   const botsFolded = useAppStoreKey(
     'collapsedGroups',
-    (groups) => projectsCollapsed && groups.has(BOTS_GROUP_KEY)
+    (groups) => projectsCollapsed && (botsInOwnColumn || groups.has(BOTS_GROUP_KEY))
   )
   const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })

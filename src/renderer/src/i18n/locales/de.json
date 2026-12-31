@@ -84,6 +84,9 @@
     "botsSplit": {
       "resize": "Höhe der Abschnitte für Bots und Projekte ändern"
     },
+    "columnsSplit": {
+      "resize": "Breite der Bots-Spalte ändern"
+    },
     "projectsSection": {
       "collapse": "{{title}} zuklappen",
       "expand": "{{title}} aufklappen"
@@ -1353,6 +1356,8 @@
       "hide": "Diesen Bereich ausblenden",
       "customize": "Seitenleiste anpassen",
       "open": "Einstellungen der Seitenleiste",
+      "botsColumn": "Bots in eigener Spalte",
+      "swapColumns": "Spalten tauschen",
       "intro": {
         "title": "Gestalte deine Seitenleiste",
         "body": "Zeige nur die Bereiche, die du nutzt. Probiere die neue Threads-Ansicht aus.",

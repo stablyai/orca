@@ -2642,6 +2642,8 @@
       "hide": "이 섹션 숨기기",
       "customize": "사이드바 사용자 지정",
       "open": "사이드바 설정",
+      "botsColumn": "봇을 별도 칸에 표시",
+      "swapColumns": "칸 좌우 바꾸기",
       "intro": {
         "title": "나에게 맞는 사이드바 만들기",
         "body": "사용하는 섹션만 표시하세요. 새로운 스레드 보기를 사용해 보세요.",
@@ -27316,6 +27318,9 @@
   "sidebar": {
     "botsSplit": {
       "resize": "봇 및 프로젝트 영역 크기 조정"
+    },
+    "columnsSplit": {
+      "resize": "봇 칸 너비 조정"
     },
     "projectsSection": {
       "collapse": "{{title}} 축소",

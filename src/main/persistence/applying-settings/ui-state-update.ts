@@ -17,6 +17,10 @@ import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
+import {
+  normalizeSidebarBotsColumnShare,
+  normalizeSidebarColumnsWidth
+} from '#shared/sidebar-bots-column'
 import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {
@@ -178,6 +182,21 @@ export function updatePersistedUI(
         operations.state.ui?.sidebarThreadsSizedWithoutProjects) === true,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
+    sidebarBotsColumn:
+      (sanitizedUpdates.sidebarBotsColumn ?? operations.state.ui?.sidebarBotsColumn) === true,
+    // An explicit null puts the default size back, so it must not fall back to the saved one.
+    sidebarColumnsWidth:
+      normalizeSidebarColumnsWidth(
+        sanitizedUpdates.sidebarColumnsWidth !== undefined
+          ? sanitizedUpdates.sidebarColumnsWidth
+          : operations.state.ui?.sidebarColumnsWidth
+      ) ?? undefined,
+    sidebarBotsColumnShare:
+      normalizeSidebarBotsColumnShare(
+        sanitizedUpdates.sidebarBotsColumnShare !== undefined
+          ? sanitizedUpdates.sidebarBotsColumnShare
+          : operations.state.ui?.sidebarBotsColumnShare
+      ) ?? undefined,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(
       sanitizedUpdates.sidebarThreadsPosition ?? operations.state.ui?.sidebarThreadsPosition
     ),

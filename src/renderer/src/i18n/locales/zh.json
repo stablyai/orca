@@ -73,6 +73,8 @@
       "hide": "隐藏此分区",
       "customize": "自定义侧边栏",
       "open": "侧边栏设置",
+      "botsColumn": "机器人单独成列",
+      "swapColumns": "交换两列",
       "intro": {
         "title": "让侧边栏更合你心意",
         "body": "只显示你使用的分区。试试新的对话视图。",
@@ -27355,6 +27357,9 @@
     },
     "botsSplit": {
       "resize": "调整 bots 和项目区域的大小"
+    },
+    "columnsSplit": {
+      "resize": "调整机器人列宽度"
     },
     "projectsSection": {
       "collapse": "折叠 {{title}}",

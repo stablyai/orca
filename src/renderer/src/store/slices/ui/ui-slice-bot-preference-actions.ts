@@ -1,6 +1,10 @@
 import type { UISlice } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import {
+  normalizeSidebarBotsColumnShare,
+  normalizeSidebarColumnsWidth
+} from '#shared/sidebar-bots-column'
+import {
   normalizeSidebarThreadsPosition,
   swapSidebarSections
 } from '../../../../../shared/sidebar-section-order'
@@ -112,6 +116,25 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       set(heights)
     },
     sidebarProjectsFirst: false,
+    sidebarBotsColumn: false,
+    sidebarColumnsWidth: null,
+    sidebarBotsColumnShare: null,
+    setSidebarBotsColumn: (enabled) => {
+      set({ sidebarBotsColumn: enabled })
+      window.api.ui.set({ sidebarBotsColumn: enabled }).catch(console.error)
+    },
+    setSidebarColumnsSize: ({ width, botsShare }) => {
+      const size = {
+        ...(width === undefined
+          ? {}
+          : { sidebarColumnsWidth: normalizeSidebarColumnsWidth(width) }),
+        ...(botsShare === undefined
+          ? {}
+          : { sidebarBotsColumnShare: normalizeSidebarBotsColumnShare(botsShare) })
+      }
+      set(size)
+      window.api.ui.set(size).catch(console.error)
+    },
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(undefined),
     swapSidebarSections: (a, b) => {
       const order = swapSidebarSections(get(), a, b)

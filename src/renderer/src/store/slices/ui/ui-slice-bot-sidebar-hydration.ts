@@ -1,5 +1,9 @@
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
+import {
+  normalizeSidebarBotsColumnShare,
+  normalizeSidebarColumnsWidth
+} from '#shared/sidebar-bots-column'
 import { normalizeSidebarThreadsPosition } from '../../../../../shared/sidebar-section-order'
 import { normalizeBotSidebarView } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { normalizeBotChatFolds } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
@@ -27,6 +31,9 @@ export function hydrateBotSidebarState(
   | 'sidebarThreadsHeight'
   | 'sidebarThreadsSizedWithoutProjects'
   | 'sidebarProjectsFirst'
+  | 'sidebarBotsColumn'
+  | 'sidebarColumnsWidth'
+  | 'sidebarBotsColumnShare'
   | 'sidebarThreadsPosition'
 > {
   return {
@@ -39,6 +46,9 @@ export function hydrateBotSidebarState(
     sidebarThreadsHeight: normalizeSidebarBotsHeight(ui.sidebarThreadsHeight),
     sidebarThreadsSizedWithoutProjects: ui.sidebarThreadsSizedWithoutProjects === true,
     sidebarProjectsFirst: ui.sidebarProjectsFirst === true,
+    sidebarBotsColumn: ui.sidebarBotsColumn === true,
+    sidebarColumnsWidth: normalizeSidebarColumnsWidth(ui.sidebarColumnsWidth),
+    sidebarBotsColumnShare: normalizeSidebarBotsColumnShare(ui.sidebarBotsColumnShare),
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(ui.sidebarThreadsPosition)
   }
 }

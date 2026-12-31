@@ -84,6 +84,9 @@
     "botsSplit": {
       "resize": "調整 bots 與專案的大小"
     },
+    "columnsSplit": {
+      "resize": "調整機器人欄寬度"
+    },
     "projectsSection": {
       "collapse": "收合 {{title}}",
       "expand": "展開 {{title}}"
@@ -1352,6 +1355,8 @@
       "hide": "隱藏此區塊",
       "customize": "自訂側邊欄",
       "open": "側邊欄設定",
+      "botsColumn": "機器人獨立成欄",
+      "swapColumns": "交換兩欄",
       "intro": {
         "title": "打造你專屬的側邊欄",
         "body": "只顯示你會用到的區塊。試試全新的討論串檢視。",

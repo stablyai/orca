@@ -972,6 +972,9 @@
     "botsSplit": {
       "resize": "Redimensionar bots e projetos"
     },
+    "columnsSplit": {
+      "resize": "Redimensionar a coluna de bots"
+    },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     },
@@ -2843,6 +2846,8 @@
       "hide": "Ocultar esta seção",
       "customize": "Personalizar barra lateral",
       "open": "Configurações da barra lateral",
+      "botsColumn": "Bots em coluna própria",
+      "swapColumns": "Trocar colunas",
       "intro": {
         "title": "Deixe a barra lateral do seu jeito",
         "body": "Mostre apenas as seções que você usa. Experimente a nova visualização de Threads.",

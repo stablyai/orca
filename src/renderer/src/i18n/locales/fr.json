@@ -829,6 +829,8 @@
       "hide": "Masquer cette section",
       "customize": "Personnaliser la barre latérale",
       "open": "Paramètres de la barre latérale",
+      "botsColumn": "Bots dans leur propre colonne",
+      "swapColumns": "Inverser les colonnes",
       "intro": {
         "title": "Une barre latérale à votre image",
         "body": "N’affichez que les sections que vous utilisez. Essayez la nouvelle vue Fils.",
@@ -27997,6 +27999,9 @@
   "sidebar": {
     "botsSplit": {
       "resize": "Redimensionner les bots et les projets"
+    },
+    "columnsSplit": {
+      "resize": "Redimensionner la colonne des bots"
     },
     "projectsSection": {
       "collapse": "Réduire {{title}}",

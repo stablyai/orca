@@ -39,7 +39,7 @@ import { UnkeptTerminalsBanner } from '../maintenance/terminal-daemon/UnkeptTerm
 import { LazySidebarViewExample } from './view-example/LazySidebarViewExample'
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
-import { SidebarContentViewport } from './SidebarContentViewport'
+import { SidebarColumnsSplit } from './SidebarColumnsSplit'
 import { SidebarSectionDragArea } from './SidebarSectionDragOverlay'
 import { useSidebarSectionLayout } from './use-sidebar-section-layout'
 import { useWorktreeRefreshOnRepoCountChange } from './use-worktree-refresh-on-repo-count-change'
@@ -54,6 +54,7 @@ import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-lis
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
@@ -128,8 +129,6 @@ function Sidebar({
     }
   }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
 
-  const { containerRef, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
-
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
@@ -139,6 +138,19 @@ function Sidebar({
     settings,
     popoutWindow: setScoped,
     showingAgents
+  })
+  // The main window only: popped-out windows keep one column.
+  const columnsEnabled = useAppStoreKey('sidebarBotsColumn') && !setScoped
+  const botsFolded = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
+  // Bots takes a column of its own while it is open and another section is there to sit beside it.
+  const columnsWanted =
+    columnsEnabled &&
+    sections.bots.shown &&
+    !botsFolded &&
+    (!sections.projects.turnedOff || sections.threads.enabled)
+  const { containerRef, onResizeStart, twoColumn } = useWorkspaceSidebarResize(sidebarOpen, {
+    enabled: columnsEnabled,
+    wanted: columnsWanted
   })
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -153,8 +165,9 @@ function Sidebar({
     sections.bots.shown && (sidebarOpen || MainSidebarBotsSection.isLoaded()) ? (
       <SidebarBotsSplit
         key="bots"
-        projectsCollapsed={sections.projects.collapsed}
-        projectsHidden={sections.projects.hidden}
+        // In its own column Bots fills the height and has no seam to drag.
+        projectsCollapsed={sections.projects.collapsed || twoColumn}
+        projectsHidden={sections.projects.hidden || twoColumn}
         standalone={sections.bots.standalone}
         projectsFirst={sections.projectsFirst}
       >
@@ -271,9 +284,46 @@ function Sidebar({
         standalone={sections.threads.standalone}
         projectsCollapsed={sections.projects.collapsed}
         projectsFirst={sections.threads.belowOpenSection}
+        botsInOwnColumn={twoColumn}
       />
     )
   }
+  const nav =
+    !rowsMounted || (activityInbox && showingAgents) ? null : (
+      <SidebarNav
+        searchAccessory={
+          bellBySearch ? (
+            <SidebarHeader
+              activityOnly
+              activityBadgeTarget={setAgentBadgeTarget}
+              activityTooltipTarget={setAgentBadgeTooltipTarget}
+              onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
+            />
+          ) : null
+        }
+      />
+    )
+  const columns = columnsEnabled
+    ? {
+        bots: twoColumn ? (
+          <>
+            {nav}
+            {rowsMounted ? sectionContent.bots : null}
+          </>
+        ) : null,
+        main: (
+          <>
+            {twoColumn ? null : nav}
+            {sections.order.map((section) =>
+              (section === 'bots' && twoColumn) || !(rowsMounted || section === 'threads')
+                ? null
+                : sectionContent[section]
+            )}
+          </>
+        ),
+        botsOnRight: sections.projectsFirst
+      }
+    : null
 
   return (
     <TooltipProvider>
@@ -296,7 +346,7 @@ function Sidebar({
           {(rowsMounted || sections.threads.enabled) && (
             <>
               <SidebarSectionDragArea sidebarStyle={leftSidebarStyle}>
-                <SidebarContentViewport>
+                <SidebarColumnsSplit columns={columns}>
                   {secondarySidebar ? (
                     <SecondarySidebarContent
                       visible={sidebarOpen}
@@ -331,26 +381,13 @@ function Sidebar({
                     />
                   ) : (
                     <>
-                      {!rowsMounted || (activityInbox && showingAgents) ? null : (
-                        <SidebarNav
-                          searchAccessory={
-                            bellBySearch ? (
-                              <SidebarHeader
-                                activityOnly
-                                activityBadgeTarget={setAgentBadgeTarget}
-                                activityTooltipTarget={setAgentBadgeTooltipTarget}
-                                onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
-                              />
-                            ) : null
-                          }
-                        />
-                      )}
+                      {nav}
                       {sections.order.map((section) =>
                         rowsMounted || section === 'threads' ? sectionContent[section] : null
                       )}
                     </>
                   )}
-                </SidebarContentViewport>
+                </SidebarColumnsSplit>
               </SidebarSectionDragArea>
 
               {/* Popped-out windows omit setup prompts, update pills, and the bottom settings/footer bar. */}

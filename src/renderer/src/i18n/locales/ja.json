@@ -45,6 +45,8 @@
       "hide": "このセクションを非表示",
       "customize": "サイドバーをカスタマイズ",
       "open": "サイドバーの設定",
+      "botsColumn": "ボットを別の列に表示",
+      "swapColumns": "列を入れ替える",
       "intro": {
         "title": "サイドバーを自分好みに",
         "body": "使うセクションだけを表示できます。新しいスレッド表示を試してみましょう。",
@@ -27305,6 +27307,9 @@
   "sidebar": {
     "botsSplit": {
       "resize": "ボットとプロジェクトの表示領域の高さを調整"
+    },
+    "columnsSplit": {
+      "resize": "ボット列の幅を変更"
     },
     "projectsSection": {
       "collapse": "{{title}} を折りたたむ",

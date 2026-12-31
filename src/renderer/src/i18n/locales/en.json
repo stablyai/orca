@@ -98,6 +98,9 @@
     "botsSplit": {
       "resize": "Resize bots and projects"
     },
+    "columnsSplit": {
+      "resize": "Resize the Bots column"
+    },
     "projectsSection": {
       "collapse": "Collapse {{title}}",
       "expand": "Expand {{title}}"
@@ -1367,6 +1370,8 @@
       "hide": "Hide this section",
       "customize": "Customize sidebar",
       "open": "Sidebar settings",
+      "botsColumn": "Bots in its own column",
+      "swapColumns": "Swap columns",
       "intro": {
         "title": "Make the sidebar yours",
         "body": "Show only the sections you use. Try the new Threads view.",
