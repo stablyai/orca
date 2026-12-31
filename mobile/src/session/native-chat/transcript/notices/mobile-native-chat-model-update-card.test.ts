@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -24,16 +24,14 @@ vi.mock('./MobileNativeChatHostStatusRow', () => ({
 }))
 vi.mock('../kit/MobileNativeChatCard', () => ({ MobileNativeChatCard: 'Card' }))
 vi.mock('../messages/MobileNativeChatEventSheet', () => ({
-  MobileNativeChatEventSheet: ({ visible, children }: { visible: boolean; children: unknown }) =>
-    visible ? createElement('Sheet', null, children as never) : null
+  MobileNativeChatEventSheet: ({ visible, children }: { visible: boolean; children: ReactNode }) =>
+    visible ? createElement('Sheet', null, children) : null
 }))
-const say = vi.hoisted(
-  () =>
-    (_key: string, english: string, values: Record<string, string> = {}) =>
-      english.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name]!)
-)
-vi.mock('../../../../i18n/use-mobile-translation', () => ({ useMobileTranslation: () => say }))
+vi.mock('../../../../i18n/use-mobile-translation', () => ({
+  useMobileTranslation: () => translate
+}))
 
+import { translate } from '../../../../i18n/mobile-i18n'
 import { MobileNativeChatModelCliTooOldCard } from './MobileNativeChatModelCliTooOldCard'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 import { noticeLineText } from './native-chat-notice-line-text'
@@ -100,7 +98,7 @@ it.each([
 ] as const)('reads a saved %o row in the new words', (cliTooOld, text, expected) => {
   const failure = agentSessionFailureFact('modelUnavailable', { cliTooOld })
   const notice = { type: 'text', tone: 'error', text, failure } as const
-  expect(noticeLineText(notice, { hostName: null }, say as never)).toBe(expected)
+  expect(noticeLineText(notice, { hostName: null }, translate)).toBe(expected)
 })
 
 const UNWRITABLE =
