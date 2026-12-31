@@ -197,6 +197,7 @@ function projectAgentSessionTabsOut<TPayload extends SessionTabsPayload>(
     tabs[0] ??
     null
   const validGroupIds = new Set(groups?.map((group) => group.id) ?? [])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tabs and groups are only filtered and each replaced field keeps its declared type; every other TPayload field is spread through unchanged.
   return {
     ...payload,
     activeGroupId:
