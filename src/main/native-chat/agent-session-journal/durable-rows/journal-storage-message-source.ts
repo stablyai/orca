@@ -15,6 +15,7 @@ export const storedMessageSender = lazyZodSchema(() =>
     toConversation: salvaged,
     answerDeliveryId: salvaged,
     bot: salvaged,
+    botWorker: salvaged,
     host: salvaged,
     botAvatar: salvaged,
     botId: salvaged,
