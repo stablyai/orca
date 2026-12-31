@@ -145,6 +145,8 @@ export async function readBotChatTreeParts(
     throw new Error('bot_not_found')
   }
   const { store, inputs, build } = await readBotChatBase(host, bot)
+  // Asked before the reads below: another request may open the store while they run.
+  const chatsUnread = !store && (await host.savedChatsUnread?.())
   const { rootOf } = build
   const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
   const handedWorkspaces =
@@ -260,7 +262,6 @@ export async function readBotChatTreeParts(
         )
       }
     : built
-  const chatsUnread = !store && (await host.savedChatsUnread?.())
   const folded = page ? undefined : await withFoldableRuns(tree.chats, inputs, build, store)
   return {
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
