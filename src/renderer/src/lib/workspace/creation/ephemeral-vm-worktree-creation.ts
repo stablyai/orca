@@ -21,6 +21,12 @@ import {
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
 import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import {
+  buildAgentLaunchRouteInput,
+  type AgentLaunchRouteArgs
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { awaitStructuredRouteHostAnswer } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { resolveAgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
 
 export async function prepareRequestForCreate(
   creationId: string,
@@ -185,7 +191,10 @@ async function prepareEphemeralVmRecipeRequest(
         preparedTarget.environmentId,
         preparedTarget.setup.repo.path
       )))
-  if (!proceed) {
+  if (proceed && activeRecipe.preferChat && preparedTarget.environmentId && request.agent) {
+    await resolveVmChatLaunch(preparedRequest, request.agent, preparedTarget.environmentId)
+  }
+  if (!proceed || !useAppStore.getState().pendingWorktreeCreations[creationId]) {
     await cleanupEphemeralVmRuntimeForFailedCreate(preparedRequest, creationId)
     return null
   }
@@ -194,6 +203,38 @@ async function prepareEphemeralVmRecipeRequest(
     request: preparedRequest
   })
   return preparedRequest
+}
+
+async function resolveVmChatLaunch(
+  request: WorktreeCreationRequest,
+  agent: string,
+  environmentId: string
+): Promise<void> {
+  const args: AgentLaunchRouteArgs = {
+    agent,
+    preferredSurface: 'chat',
+    workspace: {
+      kind: 'git-worktree',
+      repoId: request.repoId,
+      runtimeEnvironmentId: environmentId
+    },
+    prompt: request.launchDraftPrompt ?? request.quickPrompt,
+    promptDelivery: request.promptDelivery
+  }
+  // Pairing can finish before the renderer sees the new server's capabilities.
+  const store = useAppStore.getState()
+  if (
+    buildAgentLaunchRouteInput(store, args).hostCapabilities === null &&
+    !(await store.refreshRuntimeEnvironmentStatus(environmentId))
+  ) {
+    return
+  }
+  await awaitStructuredRouteHostAnswer(useAppStore.getState(), args, 3000)
+  const route = resolveAgentLaunchRoute(buildAgentLaunchRouteInput(useAppStore.getState(), args))
+  if (route === 'structured-native-chat') {
+    request.agentLaunchRoute = route
+    request.startup = undefined
+  }
 }
 
 function getEphemeralVmPortableBaseSelection(

@@ -1,4 +1,5 @@
 import type { ComposerGroups } from '../composer-groups'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { useCallback } from 'react'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -162,6 +163,12 @@ export function useQuickCreationExecution(
         prompt: quickDraftPrompt ?? quickPrompt,
         promptDelivery
       })
+      if (ephemeralVmRecipe && agent) {
+        // The picker has no VM host yet. Keep the user's choice across provisioning and retries.
+        ephemeralVmRecipe.preferChat = launch.requestedSurface
+          ? launch.requestedSurface === 'chat'
+          : nativeChatPreferenceFor(settings, agent)
+      }
 
       const { prepareQuickComposerStartup } = await loadQuickStartupPlan()
       const quickStartup = await prepareQuickComposerStartup({
