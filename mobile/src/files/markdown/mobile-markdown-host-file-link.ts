@@ -6,7 +6,7 @@ import {
 import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
 import { translate } from '../../i18n/mobile-i18n'
 import {
-  terminalArtifactPathResolve,
+  markdownLinkPathResolve,
   type MobileFilePreviewRpcSender
 } from '../preview/mobile-file-preview-operations'
 import {
@@ -15,7 +15,6 @@ import {
   type MobileFilePreviewHref,
   type MobileFilePreviewRouteParams
 } from '../preview/mobile-file-preview-route'
-import { isRecord } from '#shared/validation/record'
 
 const TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
 const RAW_TRANSPORT_DETAIL_PATTERN =
@@ -51,10 +50,6 @@ type MobileMarkdownHostFileLinkFailure = {
 type MobileMarkdownHostFileLinkResult =
   | { ok: true; href: MobileFilePreviewHref }
   | MobileMarkdownHostFileLinkFailure
-
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.length > 0 ? value : null
-}
 
 function openFailed(path: string): MobileMarkdownHostFileLinkFailure {
   return {
@@ -206,9 +201,9 @@ export async function resolveMobileMarkdownHostFileLink(
     }
   }
 
-  let response: Awaited<ReturnType<typeof terminalArtifactPathResolve.request>>
+  let response: Awaited<ReturnType<typeof markdownLinkPathResolve.request>>
   try {
-    response = await terminalArtifactPathResolve.request(
+    response = await markdownLinkPathResolve.request(
       client,
       {
         worktree: `id:${params.worktreeId}`,
@@ -227,21 +222,16 @@ export async function resolveMobileMarkdownHostFileLink(
     return hostReportedFailure(response.error.message, request.requestPath)
   }
 
-  let resolved: Record<string, unknown>
+  let accepted: ReturnType<typeof markdownLinkPathResolve.interpret>
   try {
-    const accepted = terminalArtifactPathResolve.interpret(response)
-    // Validate the unsalvaged wire result so malformed openTarget/readOnly fields are rejected instead of stripped.
-    if (!accepted.accepted || !isRecord(response.result)) {
-      return openFailed(request.requestPath)
-    }
-    resolved = response.result
+    accepted = markdownLinkPathResolve.interpret(response)
   } catch {
     return openFailed(request.requestPath)
   }
-
-  if (typeof resolved.exists !== 'boolean' || typeof resolved.isDirectory !== 'boolean') {
+  if (!accepted.accepted) {
     return openFailed(request.requestPath)
   }
+  const resolved = accepted.value
   if (!resolved.exists) {
     return {
       ok: false,
@@ -261,13 +251,7 @@ export async function resolveMobileMarkdownHostFileLink(
     }
   }
 
-  let resolvedWorktreeId = params.worktreeId
-  if (resolved.worktree !== undefined) {
-    if (typeof resolved.worktree !== 'string' || resolved.worktree.trim().length === 0) {
-      return openFailed(request.requestPath)
-    }
-    resolvedWorktreeId = resolved.worktree.trim()
-  }
+  const resolvedWorktreeId = resolved.worktree ?? params.worktreeId
   const relayed =
     params.executionHost && params.executionHost !== LOCAL_EXECUTION_HOST_ID
       ? params.executionHost
@@ -283,54 +267,33 @@ export async function resolveMobileMarkdownHostFileLink(
     ...(request.column !== null ? { column: String(request.column) } : {}),
     ...(resolvedWorktreeName ? { worktreeName: resolvedWorktreeName } : {})
   }
-  const worktreeResult = (relativePath: string | null): MobileMarkdownHostFileLinkResult =>
-    relativePath
-      ? {
-          ok: true,
-          href: createMobileFilePreviewHref({
-            ...sharedParams,
-            source: 'worktree',
-            relativePath,
-            name: displayNameFromPreviewPath(relativePath)
-          })
-        }
-      : openFailed(request.requestPath)
-
-  if (resolved.openTarget !== undefined) {
-    if (!isRecord(resolved.openTarget)) {
-      return openFailed(request.requestPath)
-    }
-    const openTarget = resolved.openTarget
-    if (openTarget.kind === 'absolute-file') {
-      const targetAbsolutePath = nonEmptyString(openTarget.absolutePath)
-      const targetGrantId = nonEmptyString(openTarget.grantId)
-      const validReadOnly =
-        openTarget.readOnly === undefined || typeof openTarget.readOnly === 'boolean'
-      if (!targetAbsolutePath || !targetGrantId || !validReadOnly) {
-        return openFailed(request.requestPath)
-      }
-      return {
-        ok: true,
-        href: createMobileFilePreviewHref({
-          ...sharedParams,
-          source: 'terminalArtifact',
-          absolutePath: targetAbsolutePath,
-          grantId: targetGrantId,
-          ...(openTarget.readOnly === true ? { readOnly: '1' as const } : {}),
-          pathText: request.requestPath,
-          ...(request.cwd ? { cwd: request.cwd } : {}),
-          name: displayNameFromPreviewPath(targetAbsolutePath)
-        })
-      }
-    }
-    if (openTarget.kind === 'worktree-file') {
-      return worktreeResult(nonEmptyString(openTarget.relativePath))
-    }
-    if (openTarget.kind === 'unsupported') {
-      return hostReportedFailure(openTarget.reason, request.requestPath)
-    }
-    return openFailed(request.requestPath)
+  const { openTarget } = resolved
+  if (openTarget?.kind === 'unsupported') {
+    return hostReportedFailure(openTarget.reason, request.requestPath)
   }
-
-  return worktreeResult(nonEmptyString(resolved.relativePath))
+  if (openTarget?.kind === 'absolute-file') {
+    return {
+      ok: true,
+      href: createMobileFilePreviewHref({
+        ...sharedParams,
+        source: 'terminalArtifact',
+        absolutePath: openTarget.absolutePath,
+        grantId: openTarget.grantId,
+        ...(openTarget.readOnly ? { readOnly: '1' as const } : {}),
+        pathText: request.requestPath,
+        ...(request.cwd ? { cwd: request.cwd } : {}),
+        name: displayNameFromPreviewPath(openTarget.absolutePath)
+      })
+    }
+  }
+  const relativePath = openTarget ? openTarget.relativePath : resolved.relativePath
+  return {
+    ok: true,
+    href: createMobileFilePreviewHref({
+      ...sharedParams,
+      source: 'worktree',
+      relativePath,
+      name: displayNameFromPreviewPath(relativePath)
+    })
+  }
 }
