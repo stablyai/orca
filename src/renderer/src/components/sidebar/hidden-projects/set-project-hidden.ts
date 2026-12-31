@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import { getIntlLocale, translate } from '@/i18n/i18n'
+import { getIntlLocaleForCopy, translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -18,9 +18,9 @@ function currentRow(target: HiddenTarget): Repo | undefined {
     .repos.find((repo) => repoMatchesHostIdentity(repo, target.id, hostId))
 }
 
-function hostNames(targets: readonly HiddenTarget[]): string {
+function hostNames(targets: readonly HiddenTarget[], copyKey: string): string {
   const state = useAppStore.getState()
-  return new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(
+  return new Intl.ListFormat(getIntlLocaleForCopy(copyKey), { type: 'conjunction' }).format(
     targets.map((target) => selectExecutionHostDisplayLabel(state, getRepoExecutionHostId(target)))
   )
 }
@@ -93,7 +93,7 @@ export async function setProjectHidden(
     toast.error(
       translate('sidebar.hiddenProjects.hideFailedOnHost', "Couldn't hide {{name}} on {{host}}", {
         name,
-        host: hostNames(missed)
+        host: hostNames(missed, 'sidebar.hiddenProjects.hideFailedOnHost')
       }),
       { description: checkHost }
     )
@@ -110,7 +110,7 @@ export async function setProjectHidden(
         '{{name}} hidden, but not on {{host}}',
         {
           name,
-          host: hostNames(missed)
+          host: hostNames(missed, 'sidebar.hiddenProjects.hiddenExceptOnHost')
         }
       ),
       { description: checkHost, action: undo }
