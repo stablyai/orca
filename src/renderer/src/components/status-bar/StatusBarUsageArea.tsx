@@ -1,3 +1,5 @@
+import { subscribeOverlayCloses } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { claudeAccountMovePromptStore } from '@/lib/provider-accounts/claude-account-move-prompt'
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RefreshCw } from 'lucide-react'
@@ -200,6 +202,29 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const compactBar = statusBarUsageMode === 'compact'
   const usageTriggerRef = useRef<HTMLButtonElement>(null)
   const lastMenuInputWasPointerRef = useRef(false)
+  const returnFromMove = useRef(false)
+  React.useEffect(() => {
+    if (!menu?.usageMenuOpen) {
+      return
+    }
+    return claudeAccountMovePromptStore.subscribe(() => {
+      const prompt = claudeAccountMovePromptStore.get()
+      if (prompt) {
+        returnFromMove.current = true
+        menu.handleUsageMenuOpenChange(false)
+      }
+    })
+  }, [menu])
+  React.useEffect(
+    () =>
+      subscribeOverlayCloses((owner) => {
+        if (returnFromMove.current && owner?.hasAttribute('data-account-move')) {
+          returnFromMove.current = false
+          usageTriggerRef.current?.focus({ preventScroll: true })
+        }
+      }),
+    []
+  )
 
   // Why: usage gives way first, but keeps enough width to stay clickable; its popover holds
   // every provider. Its form is chosen from widths measured off-layout (see useUsageRowWidths).
