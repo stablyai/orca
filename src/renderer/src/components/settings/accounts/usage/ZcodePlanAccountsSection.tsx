@@ -1,3 +1,5 @@
+import { hasZcodePlanRuleDiagnostic } from '#shared/agent-usage/rate-limits/zcode-plan-diagnostic'
+import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { ZCODE_SEARCH_KEYWORDS } from '../accounts-zcode-plan-search'
 import { useRequiredField } from '@/components/ui/field-error'
 import { useState } from 'react'
@@ -93,6 +95,10 @@ export function ZcodePlanAccountsSection({
   const { limits: drawnUsage, now: resetNow } = useUsageAfterReset(usage)
   const usageWindows = collectZcodeUsageWindows(drawnUsage)
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
+  const ruleDiagnostic =
+    !apiKeyConfigured && hasZcodePlanRuleDiagnostic(usage)
+      ? formatRateLimitUserFacingError(usage?.error, t)
+      : null
 
   return (
     <AccountProvider
@@ -149,6 +155,7 @@ export function ZcodePlanAccountsSection({
               apiKeyConfigured={apiKeyConfigured}
               cliConfigured={status?.zcodeCliConfigured === true}
               site={site}
+              ruleDiagnostic={ruleDiagnostic}
             />
           )}
           {staleUsageError ? <p className="text-xs text-destructive">{staleUsageError}</p> : null}

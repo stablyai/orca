@@ -30,7 +30,8 @@ export type ZcodeCredentialHost = {
 }
 
 export type ZcodeV2PlanCredential =
-  | { status: 'absent' | 'unavailable' }
+  | { status: 'absent' }
+  | { status: 'unavailable'; reason?: 'unsupported-rules' }
   | { status: 'error'; reason?: 'os-keychain' }
   | { status: 'ok'; apiKey: string; baseUrl: string; identity: string; configPath: string }
 
@@ -143,6 +144,9 @@ export function readZcodeV2PlanCredential(
     const site = [...sites].find(([provider]) => provider === selection.providerId)?.[1]
     if (!site) {
       return { status: 'unavailable' }
+    }
+    if ('unsupportedRules' in selection) {
+      return { status: 'unavailable', reason: 'unsupported-rules' }
     }
     const rawStore = readNodeFileSyncWithinLimit(
       join(v2Dir, 'credentials.json'),
