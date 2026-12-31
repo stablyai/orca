@@ -34647,6 +34647,7 @@
         "handOffExpired": "Esse repasse expirou ou já foi usado. Tente de novo.",
         "tripExpired": "O Slack não concluiu. Um login mais recente pode tê-lo substituído. Comece novamente.",
         "wrongAccount": "Este login foi iniciado em outra conta do Orca. Entre com o Slack novamente a partir desta conta.",
+        "appLimit": "Este workspace do Slack atingiu o limite de apps. Libere espaço removendo apps no Slack ou faça upgrade do plano do Slack e tente novamente.",
         "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."
       },
       "howToAsk": "Mencione <code>@{{name}}</code> em um canal ou envie uma mensagem direta.",

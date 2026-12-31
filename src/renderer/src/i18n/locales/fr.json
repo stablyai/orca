@@ -35999,6 +35999,7 @@
         "handOffExpired": "Ce transfert a expiré ou a déjà été utilisé. Réessayez.",
         "tripExpired": "La connexion à Slack n’a pas abouti. Une connexion plus récente l’a peut-être remplacée. Recommencez.",
         "wrongAccount": "Cette connexion a été lancée depuis un autre compte Orca. Reconnectez-vous avec Slack depuis celui-ci.",
+        "appLimit": "Cet espace de travail Slack a atteint sa limite d’applications. Faites de la place en retirant des applications dans Slack ou passez à un forfait Slack supérieur, puis réessayez.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
       "howToAsk": "Mentionnez <code>@{{name}}</code> dans un canal ou envoyez-lui un message privé.",

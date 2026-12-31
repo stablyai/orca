@@ -33854,6 +33854,7 @@
         "handOffExpired": "Diese Übergabe ist abgelaufen oder wurde bereits verwendet. Versuche es erneut.",
         "tripExpired": "Slack wurde nicht abgeschlossen. Möglicherweise hat eine neuere Anmeldung sie ersetzt. Starte erneut.",
         "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut bei Slack an.",
+        "appLimit": "Dieser Slack-Workspace hat sein App-Limit erreicht. Schaffe Platz, indem du Apps in Slack entfernst, oder upgrade den Slack-Tarif, und versuche es dann erneut.",
         "orcaLimit": "Orca kann diesem Slack-Workspace gerade keine weiteren Bots hinzufügen. Du kannst trotzdem nur diesen verbinden."
       },
       "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal oder sende ihm eine Direktnachricht.",
