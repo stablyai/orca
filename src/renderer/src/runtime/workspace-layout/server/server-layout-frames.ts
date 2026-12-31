@@ -104,12 +104,8 @@ function openServerFrames(
   const pureFreeze = createPureClientFreezeController(environmentId, () => store.getState())
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
    *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
-  const gate = (
-    keys: ReadonlySet<string>,
-    serverRemoved = false,
-    releasePure = false,
-    nextHeld = keys
-  ): void => {
+  const gate = (keys: ReadonlySet<string>, serverRemoved = false, releasePure = false): void => {
+    const nextHeld = new Set([...keys, ...[...held].filter(handover.isWaiting)])
     const listed = serverRemoved ? new Set(translator.keys()) : null
     const returned = [...held].filter(
       (k) => !nextHeld.has(k) && owns(k) && (!listed || listed.has(k))
@@ -146,11 +142,8 @@ function openServerFrames(
       (key) => handover.admits(key)
     )
     const { keys, added } = selectForFrame(listed, serverRemoved)
-    const nextHeld = handover.hasPending()
-      ? new Set([...keys, ...[...held].filter(handover.isWaiting)])
-      : keys
-    if (added.length > 0 || keys.size !== gated.size || nextHeld.size !== held.size) {
-      gate(keys, serverRemoved, false, nextHeld)
+    if (added.length > 0 || keys.size !== gated.size || keys.size !== held.size) {
+      gate(keys, serverRemoved)
     } else if (live || serverRemoved) {
       syncPureClientMirrorGate(environmentId, true)
     }
