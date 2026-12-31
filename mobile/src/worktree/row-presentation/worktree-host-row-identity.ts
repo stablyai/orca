@@ -1,4 +1,4 @@
-import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { areStructurallyEqual } from '../catalog/structural-equality'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 

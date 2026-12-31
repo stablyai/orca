@@ -6,7 +6,7 @@ import {
   deriveSharedKey,
   encrypt,
   encryptBytes
-} from '../../../../src/shared/remote-runtime/e2ee/node/e2ee-crypto'
+} from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
 
 const storage = new Map<string, string>()
 

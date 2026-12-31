@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../shared/orchestration/orchestration-retry-request-id'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 import {
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   WorktreeCreateIdempotencyLedger,
   worktreeCreateDedupeOptions

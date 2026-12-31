@@ -10,6 +10,7 @@ import {
   type DaemonSocketIdentity
 } from './daemon-endpoint-ownership'
 import { probeSocketConnect } from './daemon-endpoint-probe'
+import { recordUnixSocketBindRefusal } from './unix-socket-bind-fallback'
 import { unlinkOwnedDaemonPidFile, unlinkOwnedDaemonTokenFile } from '../../launch/daemon-spawner'
 
 type DaemonEndpointLifecycleOptions = {
@@ -97,6 +98,10 @@ export class DaemonEndpointLifecycle {
     return process.platform === 'win32'
       ? this.options.socketPath
       : getDaemonSocketBindPath(this.options.socketPath)
+  }
+
+  recordBindError(error: unknown): Promise<void> {
+    return recordUnixSocketBindRefusal(this.options.socketPath, error)
   }
 
   secureBindPath(bindPath: string): void {

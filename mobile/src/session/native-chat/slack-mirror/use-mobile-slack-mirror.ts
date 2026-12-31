@@ -6,8 +6,8 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import { startHostBotRefresh } from '../../../bots/core/host-bot-refresh'
 import { readHostMethodReply } from '../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
-import type { SlackMirrorStatus } from '../../../../../src/shared/connectors/connector-slack-mirror-contract'
-import { slackMirrorAvailable } from '../../../../../src/shared/connectors/slack-mirror-state'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorAvailable } from '#shared/connectors/slack-mirror-state'
 import {
   slackMirrorLinksRead,
   slackMirrorPost,

@@ -7,7 +7,7 @@ import { ptySizes } from './visibility-state'
 // Replaying more than this costs about as much as parsing a default-depth snapshot.
 export const HIDDEN_TAIL_MAX_CHARS = 64 * 1024
 // Bounds retained bytes however many PTYs are hidden.
-export const HIDDEN_TAIL_MAX_TOTAL_CHARS = 2 * 1024 * 1024
+const HIDDEN_TAIL_MAX_TOTAL_CHARS = 2 * 1024 * 1024
 
 const C1_CONTROL_RE = /[\u0080-\u009f]/
 

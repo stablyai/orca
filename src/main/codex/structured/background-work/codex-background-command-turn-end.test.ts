@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import { CodexBackgroundTaskTracker } from './codex-background-task-tracker'
 import { settleCodexUnprovenCommands } from './codex-background-terminals'
 
@@ -145,6 +147,74 @@ describe('Codex commands that outlive their turn', () => {
     await endTurn('turn-4')
     expect(open()).toEqual(['late-approval'])
     expect(requests).toHaveLength(6)
+  })
+
+  it('offers Stop on commands whose start named no process once Codex lists them', async () => {
+    const delivered: AgentChildWorkEvidence[] = []
+    const tracker = new CodexBackgroundTaskTracker(PRIMARY, undefined, {
+      deliver: (evidence) => delivered.push(...evidence),
+      now: () => 10
+    })
+    // A reattach restates a command from an earlier turn by its ID alone.
+    restateKeptCodexBackgroundWork(
+      tracker,
+      [{ threadId: PRIMARY, turnId: 'turn-1', status: 'completed', items: [] }],
+      [],
+      [[PRIMARY, 'carried']]
+    )
+    tracker.observe(started('approved', { command: "/bin/zsh -lc 'sleep 902'" }, 'turn-2'))
+    tracker.observe(turnCompleted('turn-2'))
+    const list = () => ({
+      data: [
+        { itemId: 'carried', processId: '11', command: 'sleep 901' },
+        { itemId: 'approved', processId: '12', command: 'sleep 902' }
+      ],
+      nextCursor: null
+    })
+
+    await settlerFor(tracker, [list])()
+
+    const rows = delivered.flatMap((edge) => (edge.type === 'live' ? [edge.child] : []))
+    expect(rows.slice(-2)).toMatchObject([
+      {
+        handle: { id: 'codex-command:primary:carried' },
+        description: 'sleep 901',
+        stoppable: true
+      },
+      {
+        handle: { id: 'codex-command:primary:approved' },
+        description: "/bin/zsh -lc 'sleep 902'",
+        stoppable: true
+      }
+    ])
+    expect(tracker.backgroundProcesses(['codex-command:primary:carried'])).toEqual([
+      { threadId: PRIMARY, processId: '11' }
+    ])
+  })
+
+  it('never points a command at the process of a later turn that reused its ID', async () => {
+    const tracker = new CodexBackgroundTaskTracker(PRIMARY)
+    tracker.observe(started('reused', { command: 'sleep 60' }))
+    tracker.observe(turnCompleted('turn-1'))
+    tracker.observe(started('reused', { command: 'sleep 900' }, 'turn-2'))
+    tracker.observe(started('other', { command: 'sleep 901', processId: '13' }, 'turn-2'))
+    tracker.beginTerminalStopProbe()
+    tracker.observe(turnCompleted('turn-2'))
+    const list = () => ({
+      data: [
+        { itemId: 'reused', processId: '12', command: 'sleep 900' },
+        { itemId: 'other', processId: '13', command: 'sleep 901' }
+      ],
+      nextCursor: null
+    })
+
+    await settlerFor(tracker, [list])()
+    // The probe times out, but the list already proved this Codex can stop terminals.
+    tracker.settleTerminalStopProbe('unknown')
+
+    expect(
+      tracker.backgroundProcesses(['codex-command:primary:reused', 'codex-command:primary:other'])
+    ).toEqual([{ threadId: PRIMARY, processId: '13' }])
   })
 
   it('settles a processId command on failed turn end once Codex no longer lists it', async () => {

@@ -1,8 +1,8 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { GitHubPRRefreshCandidate } from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { bypassesGitHubPRRefreshFreshness } from './pr-refresh-state'
 import {
   enqueueLocalGitHubPRRefresh,

@@ -2,14 +2,14 @@ import {
   normalizeJiraSavedFilterState,
   type JiraSavedFilterState,
   type JiraSavedFilterMutation
-} from '../../../../shared/jira/jira-saved-filters'
+} from '#shared/jira/jira-saved-filters'
 import {
   JIRA_SAVED_FILTER_RUNTIME_CAPABILITY,
   JIRA_SAVED_FILTER_UPDATE_REQUIRED
-} from '../../../../shared/jira/jira-saved-filter-capability'
+} from '#shared/jira/jira-saved-filter-capability'
 import { assertRuntimeEnvironmentCapability } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export async function readJiraSavedFilterState(
   target: RuntimeClientTarget

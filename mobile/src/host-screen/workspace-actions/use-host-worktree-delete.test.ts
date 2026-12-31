@@ -17,7 +17,7 @@ import { useHostWorktreeDelete } from './use-host-worktree-delete'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
-const UNREACHABLE = "Couldn't reach the desktop. Try again."
+const UNREACHABLE = "Couldn't reach your computer. Try again."
 const SCRIPT = { archiveTrust: { contentHash: 'hash-1', scriptContent: 'make clean' } }
 const row = mountFixture<Worktree>({
   worktreeId: 'repo-1::/w/feature',

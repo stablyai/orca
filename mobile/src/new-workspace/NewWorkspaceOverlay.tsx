@@ -25,7 +25,7 @@ import { LauncherMachineMenu } from './launcher/LauncherMachineMenu'
 import { LauncherMachineLabel } from './launcher/LauncherWhereRow'
 import { forgetRestoredSource } from './launcher/launcher-restored-source'
 import { moveLauncherDraft } from './launcher/move-launcher-draft'
-import { launcherDraftField } from './launcher/use-launcher-draft'
+import { hasLauncherText, launcherDraftField } from './launcher/use-launcher-draft'
 import { useLauncherMachines } from './launcher/use-launcher-machines'
 import { useLauncherOpenHeight } from './launcher/use-launcher-text-lines'
 import { NewWorkspaceLauncher } from './NewWorkspacePageScreen'
@@ -41,17 +41,20 @@ function titleOf(hosts: readonly HostProfile[], id: string | null | undefined): 
 /** The app's launcher over whatever opened it: it starts on the last computer and picks another in place. */
 export function NewWorkspaceOverlay({
   offered,
-  overHost
+  overHost,
+  resume
 }: {
   /** The computers it may start on. */
   offered: readonly string[]
   /** It covers a computer's screens, so what it starts opens there. */
   overHost: boolean
+  /** Opened for no computer in particular, so it starts where the unsent text is. */
+  resume: boolean
 }) {
   const t = useMobileTranslation()
   const router = useRouter()
   const container = useNavigationContainerRef()
-  const { loaded, hosts, start, offline } = useLauncherMachines(offered)
+  const { loaded, hosts, start, offline } = useLauncherMachines(offered, resume)
   const [picked, setPicked] = useState<string | null>(null)
   const hostId = picked ?? start
   const shownProject = useRef<string | null>(null)
@@ -102,6 +105,10 @@ export function NewWorkspaceOverlay({
           return
         }
         forgetRestoredSource(launcherDraftField(hostId, '').key)
+        // The next opening has to find the text, even if this computer never answers.
+        if (await hasLauncherText(next)) {
+          saveLastLauncherHost(next)
+        }
         setCarried(moved.project)
         setCarriedSource(shownSource.current)
         setPicked(next)

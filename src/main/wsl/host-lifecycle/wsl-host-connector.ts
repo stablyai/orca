@@ -293,7 +293,10 @@ export function createWslHostConnector(options: {
       return stopWslHostServer({
         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
         closeBridge: () => liveness.stop(distro),
-        decommission: decommissionWslHostOrcad(target, createWslOrcadHostTransport({ target }))
+        decommission: decommissionWslHostOrcad(
+          target,
+          createWslOrcadHostTransport({ target, outsideSetUp: true })
+        )
       })
     },
     resolveDistroName: (distro, distroId) => resolveWslDistroName(distro, distroId),

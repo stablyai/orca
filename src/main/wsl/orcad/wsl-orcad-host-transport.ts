@@ -45,7 +45,8 @@ import { isBackgroundFenced } from './wsl-orcad-background-stop-fences'
 import {
   isNoBootRefusal,
   WslDistroConfirmedStoppedError,
-  WslDistroStoppedInSetUpError
+  WslDistroStoppedInSetUpError,
+  WslDistroStoppedMeanwhileError
 } from './connection/wsl-orcad-connection-errors'
 
 export type WslOrcadHostTransport = OrcadHostTransport & {
@@ -77,6 +78,8 @@ export type WslOrcadHostTransportOptions = {
   readDistroRegistryId?: (distro: string) => Promise<string | null>
   /** Overrides the host's pinned account; null runs as the distro's default user. */
   user?: string | null
+  /** For a Remove or a pairing repair: a stop isn't reported as one during a set-up. */
+  outsideSetUp?: boolean
   /** Once aborted, no wsl.exe starts and running ones end, so a late step can't boot a stopped distro. */
   signal?: AbortSignal
 }
@@ -88,14 +91,17 @@ const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
  * then names the distro. No fence replaces this: some pass while they are open or a user connect runs.
  */
 async function assertRunsForSecondTry(
-  distro: string,
+  { target: { distro }, outsideSetUp }: WslOrcadHostTransportOptions,
   secondTryOf: Error,
   requestedAt: number
 ): Promise<void> {
   const state = await readWslDistroRunningState(distro, { startedAfter: requestedAt })
   if (state === 'stopped') {
-    throw isBackgroundFenced(distro)
-      ? new WslDistroConfirmedStoppedError(distro)
+    if (isBackgroundFenced(distro)) {
+      throw new WslDistroConfirmedStoppedError(distro)
+    }
+    throw outsideSetUp
+      ? new WslDistroStoppedMeanwhileError(distro)
       : new WslDistroStoppedInSetUpError(distro)
   }
   if (state === 'unverifiable') {
@@ -121,6 +127,7 @@ export function createWslOrcadHostTransport(
     const { program, args } = wslCommandLine(shellArgs)
     return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
   }
+  let disposed = false
   const spawnGates = new Set<() => void>()
   const spawnProofs = new Set<(requestedAt: number) => Promise<void>>()
   // Sequential, one anchor: a later proof reuses a probe an earlier one started after it.
@@ -196,8 +203,8 @@ export function createWslOrcadHostTransport(
       await proveSpawn(requestedAt)
     }
     if (execOptions?.secondTryOf) {
-      await assertRunsForSecondTry(target.distro, execOptions.secondTryOf, requestedAt)
-      if (execOptions.signal?.aborted) {
+      await assertRunsForSecondTry(options, execOptions.secondTryOf, requestedAt)
+      if (execOptions.signal?.aborted || disposed) {
         throw createSshOperationAbortError()
       }
     }
@@ -262,6 +269,7 @@ export function createWslOrcadHostTransport(
       // The base transport owns the loops; a fenced one shares them.
       dispose: () => {
         if (!fence) {
+          disposed = true
           // A held background fence keeps one loop as its dials' witness until the last fence ends.
           if (loops?.dispose()) {
             onWslRunningWitnessDemandEnded(target.distro, () => {

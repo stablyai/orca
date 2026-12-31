@@ -40,7 +40,7 @@ import {
   observeBrowserPageAttachRecovery
 } from '@/lib/browser/guest/browser-page-deferred-attach'
 
-export type BrowserPageWebviewGuestSessionArgs = {
+type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag
   browserTabId: string
   workspaceId: string

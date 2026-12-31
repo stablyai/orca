@@ -10,11 +10,11 @@ import { formatBotTaskHandoff } from '#shared/bots/bot-task-handoff'
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { botErrorMessage } from '../core/bot-presentation'
 import { openReviewedBotChat } from '../chats/bot-session-open'
-import { closeSendTaskToBot, type SendTaskToBotTarget } from './send-task-to-bot-open'
+import { closeSendTaskToBot, type SendTaskToBotRequest } from './send-task-to-bot-open'
 
 /** Why it wasn't sent, for the picker to show over the kept note; null once the chat has it. */
 export async function sendTaskToBot(
-  { task, surface }: SendTaskToBotTarget,
+  { task, surface, key }: SendTaskToBotRequest,
   picked: BotRef & { name: string },
   note: string
 ): Promise<string | null> {
@@ -41,7 +41,7 @@ export async function sendTaskToBot(
   }
   let sessionId: string
   try {
-    sessionId = await startBotSession(bot, {})
+    sessionId = await startBotSession(bot, { newChatId: key })
   } catch (error) {
     report('start_failed')
     return botErrorMessage(error)
@@ -54,7 +54,6 @@ export async function sendTaskToBot(
   })
   const outcome = await sent?.outcome
   if (outcome !== 'recorded' && outcome !== 'unconfirmed') {
-    // The empty chat stays: its host gives it back as the next new chat, so a retry adds none.
     report('send_failed')
     return notSent()
   }

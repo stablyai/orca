@@ -17,7 +17,7 @@ import {
 } from '../../../../../shared/execution-host/host-authority'
 
 /** Where the Ports panel looks for the active workspace's listeners. */
-export type PortsPanelHost =
+type PortsPanelHost =
   /** No single owner; the panel says so instead of scanning some other host. */
   | { kind: 'unknown' }
   /** A user SSH target this client dials itself; its view also manages forwards. */

@@ -21,7 +21,7 @@ function isMonacoFindHostFocused(
   return root instanceof Element && eventTarget instanceof Node && root.contains(eventTarget)
 }
 
-export function closeMonacoFindWidget(root: ParentNode | null | undefined): boolean {
+function closeMonacoFindWidget(root: ParentNode | null | undefined): boolean {
   const widget = getOpenMonacoFindWidget(root)
   if (!widget) {
     return false

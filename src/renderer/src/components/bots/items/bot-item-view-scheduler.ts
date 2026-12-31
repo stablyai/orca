@@ -11,7 +11,7 @@ import { onBotDocumentVisibilityChange } from '@/lib/bot-visibility-listener'
 
 const ITEM_VIEW_MIN_READ_GAP_MS = 500
 
-export type BotItemViewScheduler = {
+type BotItemViewScheduler = {
   schedule: (immediate: boolean) => void
   isAgainQueued: () => boolean
   dispose: () => void
@@ -107,7 +107,7 @@ export function createBotItemViewScheduler(runRead: () => Promise<void>): BotIte
   }
 }
 
-export type BotItemShowOutcomeKey = Extract<CounterKey, `bot_item_show_${string}`>
+type BotItemShowOutcomeKey = Extract<CounterKey, `bot_item_show_${string}`>
 type BotItemShowErrorKey = Exclude<
   BotItemShowOutcomeKey,
   'bot_item_show_ok' | 'bot_item_show_worker_deadline'
