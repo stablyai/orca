@@ -18,7 +18,7 @@ import type {
   AgentSessionPromptSuggestion,
   AgentSessionSlashCommand
 } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentContextUsage } from '../../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import type { StructuredAgentContextCard } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { NativeChatComposerErrorDetail } from '../controls/native-chat-composer-error-detail'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
@@ -67,7 +67,7 @@ export type NativeChatStructuredComposerTransport = {
   /** Text-only launches resolve chip IDs to host paths after upload. */
   preserveImageReferences?: boolean
   /** The session's context usage; null until the journal can state it. */
-  contextUsage?: StructuredAgentContextUsage | null
+  contextUsage?: StructuredAgentContextCard | null
   /** The agent's guess at the next prompt, absent while a queued message will be sent next. */
   promptSuggestion?: AgentSessionPromptSuggestion | null
   /** Presentation owner of a staged composer; its transport and attachments remain local. */

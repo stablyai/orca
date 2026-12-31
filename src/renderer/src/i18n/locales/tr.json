@@ -24720,6 +24720,7 @@
         "movedProjectUnavailable": "{{project}}, {{distro}} konumuna taşındı ancak Orca onu orada bulamıyor."
       },
       "contextUsage": {
+        "compactions": "Sıkıştırma sayısı",
         "label": "Bağlam: {{used}} / {{window}} token kullanıldı (%{{percent}})",
         "percentLabel": "Bağlamın %{{percent}} kadarı kullanıldı",
         "title": "Bağlam",
