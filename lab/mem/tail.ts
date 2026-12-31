@@ -74,8 +74,9 @@ async function run() {
   setInterval(() => {
     const b = terminal.buffer.active
     const rows: string[] = []
-    for (let y = b.baseY; y < b.baseY + 24; y++)
+    for (let y = b.baseY; y < b.baseY + terminal.rows; y++)
       rows.push(b.getLine(y)?.translateToString(true) ?? '')
+    count.size = [terminal.cols, terminal.rows]
     count.base = [b.baseY, b.cursorY, b.length, b.viewportY]
     writeFileSync(outFile!, JSON.stringify({ at: Date.now(), ...count, rows }))
   }, 500)

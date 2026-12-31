@@ -11,7 +11,7 @@
   "buildRun": "52988816041",
   "rows": ["rich-fast 5 1000"],
   "runs": 1,
-  "runtimes": ["bun"],
+  "runtimes": ["node", "bun"],
   "secs": 15,
   "idle": 12
 }
