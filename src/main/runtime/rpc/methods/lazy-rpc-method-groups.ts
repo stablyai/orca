@@ -117,7 +117,12 @@ const SESSION_GROUPS = [
     async () => (await import('./notifications/notifications')).NOTIFICATION_METHODS
   ),
   group([], async () => (await import('./agent-launch/agent-launch')).AGENT_LAUNCH_METHODS, {
-    exactNames: ['agent.launch', 'agent.launchReplay', 'customCliAgent.launch']
+    exactNames: [
+      'agent.launch',
+      'agent.launchReplay',
+      'customCliAgent.launch',
+      'customAcpAgent.launch'
+    ]
   }),
   group(
     ['agent.'],
@@ -153,6 +158,18 @@ const SESSION_GROUPS = [
     async () =>
       (await import('./workspaces/worktree-auto-name-methods')).WORKTREE_AUTO_NAME_METHODS,
     { exactNames: Object.values(AUTO_NAME_RPC_METHODS) }
+  ),
+  group(
+    [],
+    async () => (await import('./workspaces/worktree-catalog-methods')).WORKTREE_CATALOG_METHODS,
+    {
+      exactNames: [
+        'worktree.ps',
+        'worktree.list',
+        'worktree.listRetiredNames',
+        'worktree.detectedList'
+      ]
+    }
   ),
   group(['worktree.'], async () => (await import('./workspaces/worktree')).WORKTREE_METHODS),
   group(
