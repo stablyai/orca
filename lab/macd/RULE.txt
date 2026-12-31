@@ -397,6 +397,11 @@ SILENT 4 Added before any run, asked for by the coordinator. #93937 now also ask
           fail too. Any other fault is real. If the false notice doesn't show, the control proves nothing.
           Frozen before the run: BASE = main c4e1f6da7a80, FIX = b01269c3016a = that main + #98456 (3d1e2e0f8025) + #93937 (33f8b4c48a19) + #94528 (05a0291dbf05). Control = 6f1dd3d4ba98, the same
           with #94528 at 2bc82b812e85. Signed files: v1.4.329 (protocol 77); the older service v1.4.327 (protocol 75), code 34283ef696c5.
+          Row A made stricter before the run: the control of SILENT 3 (job 163952887444, rescored) did NOT show the false notice, in 0 of 6 rows, nor did its BASE. The row couldn't: the
+          lookup skips a service younger than 10 s, and at the healthy Restart the moved one was only seconds old; at the frozen Restart it needs an answer from the frozen service.
+          So A now waits 11 s, app open, before the healthy Restart, in every tree. Nothing else in it changes. If the control still shows no notice, that is reported as a gap.
+          Main has 27 commits more by now (45dda6cba51b): of the files the PRs touch only translations, in the start and replacement code none. The trees stay as frozen.
+          Order: arm64, the full job, then the control; Intel as its own run once that Mac is free. At most two Macs.
           "It answers after all" beside an older service isn't a row here; the PR's own test holds it, with real services: asked again, nothing ended.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after

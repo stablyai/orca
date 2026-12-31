@@ -14,7 +14,8 @@ const ROWS = {
   'A moved aside': {
     steps: [
       'prepare start open:1 chat',
-      'other start aside ask works aside',
+      // Orca ignores a service younger than 10 s, so without the wait Restart never considers the moved one.
+      'other start aside wait:11000 ask works aside',
       'gone other start open:1 aside freeze',
       'other start ask works aside'
     ],
