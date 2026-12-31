@@ -7,8 +7,8 @@ import {
   encodeBrowserNetworkTunnelFrame,
   encodeBrowserNetworkTunnelWindowUpdate,
   type BrowserNetworkTunnelFrame
-} from '../../../src/shared/browser/network/tunnels/browser-network-tunnel-protocol'
-import type { MobileBrowserTunnelEvent } from '../../../src/shared/browser/network/tunnels/mobile-browser-tunnel-protocol'
+} from '#shared/browser/network/tunnels/browser-network-tunnel-protocol'
+import type { MobileBrowserTunnelEvent } from '#shared/browser/network/tunnels/mobile-browser-tunnel-protocol'
 import {
   MobileBrowserTunnelClient,
   type MobileBrowserTunnelStreamSink

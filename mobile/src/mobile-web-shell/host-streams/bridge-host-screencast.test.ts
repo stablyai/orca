@@ -24,6 +24,7 @@ describe('the binary lane is served only to a route granted it', () => {
       grants: {
         native: [
           'fault',
+          'containedFault',
           'rpcEnvelope',
           'hostCatalogs',
           'sessionPaneReturn',
@@ -35,6 +36,8 @@ describe('the binary lane is served only to a route granted it', () => {
           'native.alert.show',
           'nativeLauncher',
           'backOrHome',
+          'artifactScreen',
+          'threadPutAside',
           'navigate',
           'storage',
           'native.browser.local',
