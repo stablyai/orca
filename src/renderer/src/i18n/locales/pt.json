@@ -27437,6 +27437,14 @@
       "movedProjectChat": {
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
+      },
+      "terminalInstall": {
+        "installing": "Instalando {{agent}}",
+        "terminal": "É instalado em um terminal.",
+        "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+        "website": "Abre o site do {{agent}}.",
+        "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+        "checkCommand": "Verifique seu Comando em Configurações › Agentes"
       }
     },
     "tab": {
@@ -38589,10 +38597,20 @@
     "description": "Escolha um espaço de trabalho do mesmo host."
   },
   "pullRequestSidebar": {
+    "changes": "Alterações",
     "checksPassed": "Aprovadas: {{count}}",
+    "couldNotLoadChanges": "Não foi possível carregar os arquivos alterados",
     "couldNotLoadChecks": "Não foi possível carregar as verificações",
+    "loadingChangedFiles": "Carregando arquivos alterados",
     "loadingChecks": "Carregando verificações",
+    "noChangedFiles": "Nenhum arquivo alterado",
     "noChecksYet": "Nenhuma verificação ainda",
-    "openOnProvider": "Abrir no {{provider}}"
+    "openOnProvider": "Abrir no {{provider}}",
+    "retry": "Tentar novamente",
+    "statusChangeFailed": "Não foi possível alterar o status",
+    "statusRefreshFailed": "Não foi possível atualizar o status",
+    "writePermissionDenied": "Você não tem permissão para alterar este {{review}}.",
+    "writeUnreachable": "Não é possível acessar {{host}}.",
+    "writeFailureDetails": "Detalhes"
   }
 }
