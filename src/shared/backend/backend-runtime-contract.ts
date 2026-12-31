@@ -1,3 +1,4 @@
+import { savedBrowserTabsSchema } from './backend-saved-browser-tabs'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import {
   DesktopNoticeSchema,
@@ -268,6 +269,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       paneKey: z.string(),
       ids: z.array(z.string()).readonly().optional()
     }),
+    savedBrowserTabsSchema,
     z.object({ op: z.literal('appMetrics') }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({
@@ -281,6 +283,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
         z.object({ kind: z.literal('quit') })
       ])
     }),
+    z.object({ op: z.literal('plugin'), action: z.unknown() }),
     backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),

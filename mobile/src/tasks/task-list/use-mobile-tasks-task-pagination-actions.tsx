@@ -11,6 +11,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import { loadErrorLine } from '../../components/feedback/load-error-description'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
 import { githubRowsPerRepo } from './github-task-order'
+import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { useCallback, useState } from 'react'
 import { useAskedRefresh } from '../../components/list/use-asked-refresh'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -361,11 +362,14 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       tasksSupported
     ]
   )
-  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
+  // Refresh and Retry are user acts: bypass cached repos and lists, and allow starting a stopped WSL distro.
   const refreshTasks = useCallback(() => {
+    if (client) {
+      readGitHubListsFresh(client)
+    }
     void repoListReload().catch(() => {})
     return loadTasks({ silent: true, wakeWslDistro: true })
-  }, [loadTasks, repoListReload])
+  }, [client, loadTasks, repoListReload])
   const [pullingTasks, pullTasks] = useAskedRefresh(refreshTasks)
   return {
     ...model,
