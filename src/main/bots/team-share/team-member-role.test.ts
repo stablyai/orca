@@ -24,7 +24,9 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { LarkRestClient } from '../../lark/lark-rest-client'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { BotShareRoles } from './bot-share-roles'
+import { botShareScopedView } from './bot-share-scoped-view'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import {
@@ -497,9 +499,19 @@ describe('a team Member', () => {
     const mate = await matesComputer(r)
     expect(await refused(mate)).toEqual(onTeam ? calls.map(([method]) => method) : [])
     const { shareViewer } = Reflect.get(await mate.call('bots.list'), 'result').bots[0]
-    expect([shareViewer.role, shareViewer.onTeam]).toEqual(
+    expect([shareViewer.role, shareViewer.ownerConnects]).toEqual(
       onTeam ? ['admin', true] : [undefined, undefined]
     )
+    // In a teammate's workspace too, the owner keeps the setup and an Admin leaves it to them.
+    const listedTo = (viewedBy: BotShareCallerScope['viewedBy']) =>
+      botShareScopedView({
+        runtime: r.runtime,
+        callerScope: { kind: 'bot-share', ...OTHER, workspaceTier: true, viewedBy }
+      })?.['bots.list'](r.runtime.parts.bots.records.list())[0]?.shareViewer?.ownerConnects
+    expect([listedTo('owner'), listedTo({ accountId: TEAMMATE.accountId })]).toEqual([
+      undefined,
+      onTeam || undefined
+    ])
     // Disconnecting stays an Admin's.
     expect(await mate.call('bots.telegram.disconnect', { botId })).not.toMatchObject({
       error: { code: 'forbidden' }

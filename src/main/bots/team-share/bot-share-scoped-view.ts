@@ -106,8 +106,7 @@ export function hostOwnerName(): string | null {
   return account?.state === 'signed-in' ? botAccountDisplayName(account) : null
 }
 
-/** Whoever connects one of the chat apps this computer signs in to itself is its owner there, so on a
- *  team's bot nobody else does. */
+/** On a team's bot, only its owner sets up the chat apps this computer signs in to itself. */
 export const onlyOwnerConnects = (
   shareRoles: Pick<BotShareRoles, 'teamOf'>,
   scope: BotShareCallerScope
@@ -118,12 +117,12 @@ function botShareViewerRole(
   shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames' | 'teamOf'>,
   scope: BotShareCallerScope,
   ownerName: string | null
-): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'onTeam' | 'admins'> {
+): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'ownerConnects' | 'admins'> {
   const viewer = actingShareScopeOf(scope)
   const role = viewer ? shareRoles.roleOf(viewer) : undefined
   return {
     ...(role ? { role } : {}),
-    ...(shareRoles.teamOf(scope.botId) ? { onTeam: true } : {}),
+    ...(onlyOwnerConnects(shareRoles, scope) ? { ownerConnects: true } : {}),
     ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {})
   }
 }

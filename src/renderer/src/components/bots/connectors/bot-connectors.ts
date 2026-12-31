@@ -116,7 +116,7 @@ export function useBotConnectorAvailable(
   const teams = useTeamsOffer(hostId)
   const teammate = viewer !== undefined
   const localOn = (view: { status: string; error?: string }): boolean =>
-    teammate ? !viewer.onTeam && view.status === 'ready' : localConnectorAvailable(view)
+    teammate ? !viewer.ownerConnects && view.status === 'ready' : localConnectorAvailable(view)
   const cloudOn = {
     // These sign in as the owner.
     linear: !teammate && cloudHasIt(linear.status),

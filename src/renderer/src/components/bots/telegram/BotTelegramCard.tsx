@@ -123,7 +123,7 @@ export function BotTelegramCard({
     { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
   )
 
-  const ownerConnects = bot.shareViewer?.onTeam
+  const ownerConnects = bot.shareViewer?.ownerConnects
   // Setting up again replaces every agent's saved credentials, so only the owner may.
   const unreadable = face.kind === 'credentials-unreadable'
   const lead =

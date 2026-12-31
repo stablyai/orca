@@ -50,8 +50,8 @@ export type BotShareAccess = 'full' | 'member' | 'paused' | 'none'
 export const BotShareViewerRoleFields = {
   /** Absent for a bot shared by hand. Only `member` limits what the app offers. */
   role: lazyZodSchema(() => z.enum(TEAM_ROLES).optional().catch(undefined)),
-  /** The bot is on a team: only its owner connects the chat apps this computer signs in to itself. */
-  onTeam: lazyZodSchema(() => z.literal(true).optional().catch(undefined)),
+  /** This viewer leaves Telegram, Lark and plugin apps to the owner; absent on the owner's own views. */
+  ownerConnects: lazyZodSchema(() => z.literal(true).optional().catch(undefined)),
   /** Who can change the bot, by name; sent to a Member. */
   admins: lazyZodSchema(() => z.array(z.string()).optional().catch(undefined))
 }

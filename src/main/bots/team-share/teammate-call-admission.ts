@@ -183,7 +183,7 @@ async function writesHostTabsInOwnHome(
   )
 }
 
-/** Every step that ends with an account connected, or that hands out a code to become its owner. */
+/** Every step of setting up one of these apps. */
 const CONNECTS_CHAT_APP =
   /^bots\.(telegram\.(startPairing|pollPairing|clearWebhookAndConnect|connectToken|claimState)|lark\.(startQr|pollQr|connectManual|completePairing)|plugin\.(connect|signIn|claimState))$/
 

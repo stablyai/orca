@@ -185,7 +185,7 @@ export function BotLarkCard(p: {
 
   const adminCopyLabel = t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
   const checkAgainLabel = t('bots.lark.setup.checkAgain', 'Check again')
-  const updateCredsBtn = bot.shareViewer?.onTeam ? null : (
+  const updateCredsBtn = bot.shareViewer?.ownerConnects ? null : (
     <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
       {t('bots.lark.connection.updateCredentials', 'Update credentials')}
     </Button>
