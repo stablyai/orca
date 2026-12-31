@@ -203,6 +203,10 @@ export function useMobileDiffReviewController(input: ControllerInput) {
         : null,
     [loadedDiff, picked]
   )
+  // Gone for good, so an edit that brings the text back does not pick it again.
+  if (picked && !lineSelection && picked.itemKey === loadedDiff?.itemKey) {
+    setPicked(null)
+  }
   const selectLines = useCallback(
     (range: LineRange | null) =>
       setPicked(

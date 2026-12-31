@@ -9,10 +9,10 @@ import { sessionWorktreeRecordRead } from '../../../worktree/catalog/session-wor
 import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
 import { triggerSelection, triggerError } from '../../../platform/haptics/haptics'
 import {
-  addMobileDiffComment,
   normalizeMobileDiffComments,
   removeDeliveredMobileDiffComments,
   removeMobileDiffComments,
+  saveNewMobileDiffComment,
   sendableMobileDiffComments
 } from './mobile-diff-comments'
 import { mergeDiffCommentMutation } from '#shared/file-review/diff-comment-mutation'
@@ -25,7 +25,6 @@ import {
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from './mobile-review-comment-state'
 import { useReviewNoteAnnouncement } from './use-review-note-announcement'
-import { saveNewNote } from './unanswered-notes'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
@@ -159,22 +158,19 @@ export function useMobileSessionDiffComments(
       if (diffCommentBusy) {
         return false
       }
-      const { comment, comments } = addMobileDiffComment(diffCommentsRef.current, {
-        worktreeId,
-        filePath,
-        lineNumber,
-        body,
-        createdAt: Date.now()
-      })
-      if (!comment) {
-        return false
-      }
       const sync = notesSync
       const sourceTab = activeSessionTabIdRef.current
       setDiffCommentBusy(true)
       triggerSelection()
       try {
-        await saveNewNote(comment, () => saveDiffComments(comments))
+        const saved = await saveNewMobileDiffComment(
+          diffCommentsRef.current,
+          { worktreeId, filePath, lineNumber, body, createdAt: Date.now() },
+          saveDiffComments
+        )
+        if (!saved) {
+          return false
+        }
         announceNoteAdded(sourceTab, () => sync.active)
         return true
       } catch (err) {

@@ -29,7 +29,11 @@ const topOf = (row: Element, view: Element) =>
 
 /** What a row's height goes by: line rows are one line high unless they hold notes, which stay with their number. */
 const heightKey = (row: Rows[number]) =>
-  row.kind === 'line' ? `line:${row.line.kind}:${row.line.newLineNumber}` : row.kind
+  row.kind === 'line'
+    ? `line:${row.line.kind}:${row.line.newLineNumber}`
+    : row.kind === 'fold'
+      ? row.kind
+      : row.key
 
 /** Every row's place in the new list, so none moves as the list draws the ones it has not measured. */
 function framesOf(rows: Rows, before: Rows, measured: RowFrames, lineHeight: number): RowFrames {

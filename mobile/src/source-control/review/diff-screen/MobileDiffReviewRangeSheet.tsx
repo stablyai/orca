@@ -4,7 +4,6 @@ import { GitPullRequest, Sparkles } from 'lucide-react-native'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { DiffHunkLine } from '#shared/github/comments/pr-comment-diff-hunk'
-import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { hostOs } from '../../../platform/host-os'
 import { gitHubCommentRange } from '../diff-actions/mobile-diff-review-github'
@@ -72,30 +71,16 @@ export function MobileDiffReviewRangeSheet({
           startLine: lines.startLine,
           line: lines.line
         })
-  // Its save lost the answer, so the computer may hold it.
-  const [unanswered, setUnanswered] = useState<DiffComment | null>(null)
-  const run = (
-    sent: Promise<{ ok: true } | { ok: false; error: string | null; unanswered?: DiffComment }>
-  ) => {
-    setBusy(true)
-    setPostError(null)
-    setUnanswered(null)
-    void sent
-      .then((result) => {
-        if (result.ok) {
-          controller.clearLines(picked)
-        } else {
-          setPostError(result.error)
-          setUnanswered(result.unanswered ?? null)
-        }
-      })
-      .finally(() => setBusy(false))
-  }
+  // The note whose save lost its answer, so the computer may hold it.
+  const [unanswered, setUnanswered] = useState<{ id: string; body: string } | null>(null)
   const send = () => {
     if (!item || !placed) {
       return
     }
-    run(
+    setBusy(true)
+    setPostError(null)
+    setUnanswered(null)
+    const sent: Promise<{ ok: true } | { ok: false; error: string | null; unansweredId?: string }> =
       toGitHub
         ? controller
             .commentOnGitHub({ item, startLine: placed.startLine, line: placed.line, body })
@@ -108,22 +93,29 @@ export function MobileDiffReviewRangeSheet({
               return posted
             })
         : controller.sendRange(range, placed, terminals ?? undefined)
-    )
+    void sent
+      .then((result) => {
+        if (result.ok) {
+          controller.clearLines(picked)
+        } else {
+          setPostError(result.error)
+          setUnanswered(result.unansweredId ? { id: result.unansweredId, body } : null)
+        }
+      })
+      .finally(() => setBusy(false))
   }
+  const canSend = body !== '' && !gitHubGone && item !== null && !linesGone
   // The notes read since the connection came back hold it, so Send goes on from there.
   const landed =
-    unanswered?.body === body &&
+    canSend &&
     !toGitHub &&
+    unanswered?.body === body &&
     controller.screenState.kind === 'ready' &&
     controller.screenState.comments.some(({ id }) => id === unanswered.id)
-      ? unanswered
-      : null
-  const goOn = useEffectEvent((note: DiffComment) =>
-    run(controller.sendSavedRange(range, note, terminals ?? undefined))
-  )
+  const goOn = useEffectEvent(send)
   useEffect(() => {
     if (landed) {
-      goOn(landed)
+      goOn()
     }
   }, [landed])
   return (
@@ -141,7 +133,7 @@ export function MobileDiffReviewRangeSheet({
           symbol: 'send',
           onPress: send,
           busy,
-          disabled: !body || gitHubGone || !item || linesGone
+          disabled: !canSend
         }}
       />
       <View style={prSheetStyles.body}>

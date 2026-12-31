@@ -2,9 +2,8 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { addMobileDiffComment, removeMobileDiffComments } from './mobile-diff-comments'
+import { removeMobileDiffComments, saveNewMobileDiffComment } from './mobile-diff-comments'
 import { updateMobileDiffComment } from './mobile-diff-comment-edit'
-import { saveNewNote } from './unanswered-notes'
 import { useMobileDiffReviewSave } from './use-mobile-diff-review-save'
 import {
   clearMobileDiffReviewFileReviewed,
@@ -100,32 +99,38 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     }
     const { composer } = sheet
     const now = Date.now()
-    const result =
-      composer.mode === 'edit'
-        ? updateMobileDiffComment(screenState.comments, {
-            id: composer.comment.id,
-            body: composerBody,
-            updatedAt: now
-          })
-        : addMobileDiffComment(screenState.comments, {
-            worktreeId,
-            filePath: currentItem.filePath,
-            oldPath: currentItem.oldPath,
-            lineNumber: composer.lineNumber,
-            body: composerBody,
-            createdAt: now,
-            scope: currentItem.scope,
-            diffIdentity: currentItem.diffIdentity,
-            unstagedDiffContentId: readUnstagedDiffContentId?.()
-          })
-    const { comment, comments } = result
-    if (!comment) {
+    if (composer.mode === 'edit') {
+      const { comment, comments } = updateMobileDiffComment(screenState.comments, {
+        id: composer.comment.id,
+        body: composerBody,
+        updatedAt: now
+      })
+      if (!comment) {
+        return
+      }
+      triggerSelection()
+      await saveReviewNotes(comments)
+      closeSheet('composer', sheet)
       return
     }
     triggerSelection()
-    await saveNewNote(comment, () => saveReviewNotes(comments))
-    closeSheet('composer', sheet)
-    if (composer.mode === 'create') {
+    const saved = await saveNewMobileDiffComment(
+      screenState.comments,
+      {
+        worktreeId,
+        filePath: currentItem.filePath,
+        oldPath: currentItem.oldPath,
+        lineNumber: composer.lineNumber,
+        body: composerBody,
+        createdAt: now,
+        scope: currentItem.scope,
+        diffIdentity: currentItem.diffIdentity,
+        unstagedDiffContentId: readUnstagedDiffContentId?.()
+      },
+      saveReviewNotes
+    )
+    if (saved) {
+      closeSheet('composer', sheet)
       clearSavedNote(composerBody)
     }
   }, [
