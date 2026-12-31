@@ -493,7 +493,7 @@ function KeptTab({ active, children }: { active: boolean; children: ReactNode })
 const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
   // As the MCP servers page: the sheet's surface, so its pages keep the colours they were drawn on.
-  screen: { backgroundColor: colors.sheetSurface },
+  screen: { backgroundColor: colors.panelPage },
   // Groups and pages sit at Settings' inset, as they did in the sheet.
   inset: { flex: 1, paddingHorizontal: layout.groupInset },
   scroll: { flex: 1 },
