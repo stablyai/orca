@@ -21,6 +21,7 @@ import {
 import { useAgentCliUpdate } from '@/components/agent-cli-update/use-agent-cli-update'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
+import { useNativeChatHostSetupView } from './native-chat-host-setup'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
 // How long the host may take to carry the request on before the chat says to send a message.
@@ -154,6 +155,16 @@ export function useNativeChatRefusedModels({
     target,
     sessionId
   ])
+}
+
+/** The agent hasn't got Orca's request to go on yet, so its Update card stands: the line that says it
+ *  was asked and the wait for its reply come together. */
+export function useNativeChatBeforeUpdateRequest(
+  subagentId: string | null,
+  stopping: boolean
+): boolean {
+  const waiting = useNativeChatHostSetupView()?.refusedModels?.waiting
+  return waiting?.goingOn === true && subagentId === null && !stopping
 }
 
 function idsOf(ids: readonly string[]): ReadonlySet<string> {
