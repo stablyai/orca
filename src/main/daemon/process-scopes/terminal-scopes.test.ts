@@ -155,7 +155,8 @@ describe.skipIf(process.platform === 'win32')('replacement daemon after a crashe
         ownerFilePath: ownerFile,
         setSliceHost: () => {},
         log: () => {},
-        readScopeUnit: async () => hostScope
+        readScopeUnit: async () => hostScope,
+        platform: 'linux'
       })
       const shutdowns: string[] = []
       // No such pid: the stopped host has exited.
@@ -180,6 +181,44 @@ describe.skipIf(process.platform === 'win32')('replacement daemon after a crashe
       expect(readFileSync(callsFile, 'utf8').trim()).toBe(`--user stop ${hostScope}`)
     } finally {
       process.env.PATH = previousPath
+    }
+  })
+})
+
+describe('macOS leftover terminal host', () => {
+  it('replaces a host with a foreign or missing owner record but keeps its own', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-leftover-host-'))
+    try {
+      const ownerFile = terminalHostOwnerFilePath(dir)
+      const ctrl = createTerminalHostScopeController({
+        daemonScope: null,
+        ownerId: 'nonce-new',
+        ownerFilePath: ownerFile,
+        setSliceHost: () => {},
+        log: () => {},
+        platform: 'darwin'
+      })
+      let shutdowns = 0
+      const retire = (pid: number) =>
+        ctrl.retireOrphanedHost(pid, async () => {
+          shutdowns += 1
+        })
+
+      expect(await retire(999_999_999)).toBe(true)
+      await writeTerminalHostOwnerFile(ownerFile, 'daemon-nonce-old', 'pid:999999999')
+      expect(await retire(999_999_999)).toBe(true)
+      expect(shutdowns).toBe(2)
+
+      await writeTerminalHostOwnerFile(ownerFile, 'daemon-nonce-new', 'pid:999999999')
+      expect(await retire(999_999_999)).toBe(false)
+
+      // A failed owner write leaves no record of the host this daemon still controls.
+      await ctrl.onControllerChange({ hostPid: 999_999_998, commitOwner: true })
+      rmSync(ownerFile)
+      expect(await retire(999_999_998)).toBe(false)
+      expect(shutdowns).toBe(2)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })
