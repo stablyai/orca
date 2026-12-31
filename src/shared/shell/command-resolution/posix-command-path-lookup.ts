@@ -1,12 +1,12 @@
 import { quotePosixShell } from '../launch/shell-argument-quoting'
 
-export type PosixCommandPathLookupTarget =
+type PosixCommandPathLookupTarget =
   | { kind: 'literal'; value: string }
   | { kind: 'shell-variable'; name: string }
 
 const SHELL_VARIABLE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-export type PosixCommandPathLookupOptions = {
+type PosixCommandPathLookupOptions = {
   /** Skip Windows-mounted PATH entries during WSL search, not after the first hit: otherwise a Windows CLI masks a later guest CLI.
    * Use mount metadata, not /mnt spelling, because automount roots vary and ordinary Linux may use /mnt. */
   skipWindowsMountDirs?: boolean

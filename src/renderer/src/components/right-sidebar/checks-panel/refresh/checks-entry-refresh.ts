@@ -1,7 +1,7 @@
 // Each entry refresh costs several GitHub calls, so quick tab switches must not repeat it.
 export const ENTRY_REFRESH_GRACE_MS = 15_000
 
-export type EntryRefreshInput = {
+type EntryRefreshInput = {
   prFetchedAt: number | undefined
   checksFetchedAt: number | undefined
   commentsFetchedAt: number | undefined

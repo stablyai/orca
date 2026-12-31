@@ -5,18 +5,21 @@ import {
   type EditorFileOperationProvenance
 } from './editor-file-operation-provenance'
 
-import {
-  parseExecutionHostId,
-  toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId, toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { resolveWorkspaceDirectory } from '../../workspace/paths/workspace-directory'
 import { getFileConnectionOwnerFromState } from '../../workspace/ownership/connection-owner-resolution'
-import { captureWorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
+import {
+  captureWorktreeOperationGenerationSnapshot,
+  captureWorktreeOperationMachineContinuity,
+  holdWorktreeOperationGenerationSnapshot,
+  refreshWorktreeOperationTransportSnapshot
+} from '../../workspace/ownership/worktree-operation-generation'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import {
   editorFileChildRoute,
   editorFileChildAuthority,
@@ -211,17 +214,9 @@ export function acquireEditorFileOperation(
   const ownerDirectory = resolveOwnerDirectory(state)
   const directory = resource?.worktreePath ?? ownerDirectory
   const context = editorFileReadContext(captured, provenance, directory)
-  const assertAuthorityCurrent = (): void => {
-    const current = getState()
-    assertEditorFileOwnerCurrent(
-      current,
-      { ...captured, filePath: resource?.filePath ?? captured.filePath },
-      provenance
-    )
-    if (resolveOwnerDirectory(current) !== ownerDirectory) {
-      throw new Error(getOwnerChangedMessage())
-    }
-  }
+  const machineContinuity = captureWorktreeOperationMachineContinuity(
+    provenance.generation.route.runtimeEnvironmentId
+  )
   const mutationContext = () => {
     if (
       !context.expectedExecutionHostId ||
@@ -231,21 +226,76 @@ export function acquireEditorFileOperation(
     }
     return { ...context, expectedExecutionHostId: context.expectedExecutionHostId }
   }
-  const assertCurrent = (): void => {
-    const current = getState()
-    const live = current.openFiles.find((candidate) => candidate.id === file.id)
-    if (!live || !isSameEditorFileOperationIdentity(captured, live)) {
+  const createHandle = (initialProvenance: EditorFileOperationProvenance) => {
+    let activeProvenance = initialProvenance
+    const assertAuthorityCurrent = (provenRuntimeId?: string): void => {
+      const current = getState()
+      if (
+        provenRuntimeId !== undefined &&
+        machineContinuity?.registered &&
+        !machineContinuity.isProven()
+      ) {
+        throw new Error(getOwnerChangedMessage())
+      }
+      const nextGeneration = holdWorktreeOperationGenerationSnapshot(
+        activeProvenance.generation,
+        provenRuntimeId,
+        machineContinuity
+      )
+      const candidate =
+        nextGeneration === activeProvenance.generation
+          ? activeProvenance
+          : { ...activeProvenance, generation: nextGeneration }
+      assertEditorFileOwnerCurrent(
+        current,
+        { ...captured, filePath: resource?.filePath ?? captured.filePath },
+        candidate
+      )
+      if (resolveOwnerDirectory(current) !== ownerDirectory) {
+        throw new Error(getOwnerChangedMessage())
+      }
+      activeProvenance = candidate
+    }
+    const assertCurrent = (provenRuntimeId?: string): void => {
+      const current = getState()
+      const live = firstOpenFileById(current.openFiles, file.id)
+      if (!live || !isSameEditorFileOperationIdentity(captured, live)) {
+        throw new Error(getOwnerChangedMessage())
+      }
+      assertAuthorityCurrent(provenRuntimeId)
+    }
+    return {
+      file: captured,
+      provenance: initialProvenance,
+      context,
+      mutationContext,
+      assertAuthorityCurrent,
+      assertCurrent,
+      activeConnectionGeneration: () => activeProvenance.generation.runtimeConnectionGeneration,
+      forkForSave
+    }
+  }
+  function forkForSave(requireTabCurrent = false): ReturnType<typeof createHandle> {
+    const nextGeneration = refreshWorktreeOperationTransportSnapshot(
+      provenance.generation,
+      machineContinuity
+    )
+    if (!nextGeneration) {
       throw new Error(getOwnerChangedMessage())
     }
-    assertAuthorityCurrent()
+    const nextProvenance =
+      nextGeneration === provenance.generation
+        ? provenance
+        : { ...provenance, generation: nextGeneration }
+    const handle = createHandle(nextProvenance)
+    if (requireTabCurrent) {
+      handle.assertCurrent()
+    } else {
+      handle.assertAuthorityCurrent()
+    }
+    return handle
   }
-  assertCurrent()
-  return {
-    file: captured,
-    provenance,
-    context,
-    mutationContext,
-    assertAuthorityCurrent,
-    assertCurrent
-  }
+  const operation = createHandle(provenance)
+  operation.assertCurrent()
+  return operation
 }

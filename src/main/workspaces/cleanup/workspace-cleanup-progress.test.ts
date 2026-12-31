@@ -3,10 +3,10 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorkspaceCleanupRun } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { Worktree } from '../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceCleanupRun } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { Worktree } from '#shared/worktree/types'
 import { createWorkspaceCleanupRepoRefs } from './scan/workspace-cleanup-merge-evidence'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
@@ -125,9 +125,18 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime fixture supplies the host subset used to read and remove real Git worktrees.
     runtime: {
       parts: {
+        bots: {},
+        host: {
+          readStoreInstallationId: async () => undefined,
+          getLocalProvider: () => ({ listProcesses: async () => [] })
+        },
+        orchestration: { getExistingOrchestrationDb: () => null },
         queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
         commands: { hostPRCache: null },
-        events: { notifyWorkspaceCleanupRunFinished: () => {} },
+        events: {
+          clientEvents: { on: () => () => {} },
+          notifyWorkspaceCleanupRunFinished: () => {}
+        },
         overview: {
           getWorktreePs: async () => ({
             truncated: false,
@@ -156,9 +165,7 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
           }
         }
       },
-      getExistingOrchestrationDb: () => null,
-      listConnectedClientSessions: () => [],
-      getLocalProvider: () => ({ listProcesses: async () => [] })
+      listConnectedClientSessions: () => []
     } as unknown as OrcaRuntimeService,
     store,
     historyDirectory: root
@@ -332,11 +339,19 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
     const runner = new WorkspaceCleanupRunner({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        onClientEvent: () => () => {},
         parts: {
+          bots: {},
+          host: {
+            readStoreInstallationId: async () => undefined,
+            getLocalProvider: () => ({ listProcesses: async () => [] })
+          },
+          orchestration: { getExistingOrchestrationDb: () => null },
           queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
           commands: { hostPRCache: null },
-          events: { notifyWorkspaceCleanupRunFinished: () => {} },
+          events: {
+            clientEvents: { on: () => () => {} },
+            notifyWorkspaceCleanupRunFinished: () => {}
+          },
           overview: {
             getWorktreePs: async () => ({
               truncated: false,
@@ -360,9 +375,7 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
             })
           }
         },
-        getExistingOrchestrationDb: () => null,
-        listConnectedClientSessions: () => [],
-        getLocalProvider: () => ({ listProcesses: async () => [] })
+        listConnectedClientSessions: () => []
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
         getProjects: () => [],

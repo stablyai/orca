@@ -9,7 +9,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { sessionMailTaker } from '../../db/messages/mail-taker'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { QuestionReconciler } from './question-reconciler'
 import type { QuestionPartyReads } from './question-party-facts'
 import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
@@ -85,10 +85,10 @@ class Harness {
   private runtime() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botQuestionNotices and tellSender read only these runtime members on local run routing.
     return {
-      getOrchestrationDb: () => this.db,
-      bots: { list: () => [] },
-      getLiveTerminalPaneKey: () => null,
       parts: {
+        bots: { records: { list: () => [] } },
+        records: { getLiveTerminalPaneKey: () => null },
+        orchestration: { getOrchestrationDb: () => this.db },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         mail: { notifyMessageArrived: () => {} }
       }
@@ -113,6 +113,7 @@ class Harness {
       botDeleted: (botId) => this.deletedBots.has(botId)
     }
     this.reconciler = new QuestionReconciler(this.db, {
+      readable: () => true,
       reads,
       notices: (taker, messageIds) =>
         botQuestionNotices(this.runtime(), taker, messageIds, async (sessionId) => {

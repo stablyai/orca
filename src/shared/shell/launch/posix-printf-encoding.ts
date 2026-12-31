@@ -1,4 +1,4 @@
-export const POSIX_PRINTF_RECORD_MAX_BYTES = 1_024
+const POSIX_PRINTF_RECORD_MAX_BYTES = 1_024
 const PRINTF_ESCAPED_BYTES = new Set([0x21, 0x27, 0x5c])
 
 export function* encodePosixPrintfRecords(command: string): Generator<string> {

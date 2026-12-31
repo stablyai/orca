@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 
 /** Says why the Copilot usage above it did not refresh. */
 export function CopilotCachedUsageNote({

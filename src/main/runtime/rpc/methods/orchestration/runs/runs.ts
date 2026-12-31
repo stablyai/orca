@@ -6,7 +6,7 @@ import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from '.
 import { exposeRun } from './run-receipt'
 import { describeDisplacedCoordinator } from './displaced-coordinator'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
 import {
@@ -15,14 +15,14 @@ import {
   RunListParams,
   RunShowParams,
   RunUseParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-runs-params'
+} from '#shared/rpc-contract/orchestration/orchestration-runs-params'
 
 function cancelBoundDispatchWaiters(
   runtime: OrcaRuntimeService,
   caller: OrchestrationCallerIdentity,
   runId: string
 ): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
     caller.address,
     caller.paneKey ?? undefined
@@ -40,7 +40,7 @@ export function createBoundRun(
   from: string,
   objective: string
 ): RunRow {
-  const run = runtime.getOrchestrationDb().runs.createRun({
+  const run = runtime.parts.orchestration.getOrchestrationDb().runs.createRun({
     objective,
     coordinatorHandle: caller.terminalHandle,
     coordinatorPaneKey: caller.paneKey,
@@ -95,7 +95,7 @@ export const ORCHESTRATION_RUN_METHODS = [
         requireStablePane: true,
         evidenceAssertedByCaller: true
       })
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Why: bindRun fences workers and rejects the flag on ordinary Runs before any effect.
       const takeoverNeedsAuthority =
         params.takeoverLegacy &&
@@ -156,7 +156,7 @@ export const ORCHESTRATION_RUN_METHODS = [
         callerSession: orchestrationCaller,
         requireStablePane: true
       })
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const run = db.runs.getCurrentRunForCoordinator(caller)
       if (!run) {
         return { run: null }
@@ -173,7 +173,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: RunListParams,
     handler: (params, { runtime }) => {
-      const listed = runtime.getOrchestrationDb().runs.listRuns(params)
+      const listed = runtime.parts.orchestration.getOrchestrationDb().runs.listRuns(params)
       return { ...listed, runs: listed.runs.map(exposeRun) }
     }
   }),
@@ -185,7 +185,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: RunShowParams,
     handler: (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const run = db.runs.getRun(params.id)
       if (!run) {
         throw new OrchestrationError('run_not_found', `Run ${params.id} was not found.`)

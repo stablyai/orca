@@ -6,7 +6,7 @@ import type { MobileScreenDictationScope } from '../../session/mobile-screen-dic
 import { useMobileScreenDictation } from '../../session/use-mobile-screen-dictation'
 import { HOST_SESSION_ROUTE } from '../../navigation/host-stack-navigation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
-import { sessionTabPaneKey } from '../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import type { MobileNativeChatController } from '../../session/native-chat/mobile-native-chat-controller-contract'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import type { ConnectionState } from '../../transport/connection/connection-state'

@@ -1,4 +1,4 @@
-import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
@@ -7,7 +7,7 @@ import {
   preserveBrowserPageLoadingOwner,
   revokeBrowserPageLoadingOwner
 } from '@/lib/browser/browser-page-loading-ownership'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import {
   browserWorkspaceMirrorFieldsEqual,
   findPage,
@@ -16,7 +16,7 @@ import {
   normalizeBrowserTitle,
   normalizeUrl
 } from './browser-page-records'
-import { normalizeBrowserHistoryUrl } from '../../../../../../shared/workspace-session/workspace-session-browser-history'
+import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
 import {
   linkRecordWrite,
   replaceTabBuckets
@@ -125,7 +125,8 @@ export function createBrowserPageStateActions(
         }
         const nextState: Partial<AppState> = { browserPagesByWorkspace }
         linkRecordWrite(browserPagesByWorkspace, s.browserPagesByWorkspace, [workspace.id])
-        if (updates.faviconUrl !== undefined && updates.faviconUrl !== page.faviconUrl) {
+        // Leaving for another site clears the tab's icon while page.url is still the page being left.
+        if (updates.faviconUrl && updates.faviconUrl !== page.faviconUrl) {
           const normalizedPageUrl = normalizeBrowserHistoryUrl(page.url)
           const historyIndex = s.browserUrlHistory.findIndex(
             (entry) => entry.normalizedUrl === normalizedPageUrl

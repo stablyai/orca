@@ -67,7 +67,7 @@ export const pluginMcpServerContributionSchema = z
     description: 'An MCP server Orca offers to the agents it launches, beside the user’s own.'
   })
 
-export type PluginMcpServerContribution = z.infer<typeof pluginMcpServerContributionSchema>
+type PluginMcpServerContribution = z.infer<typeof pluginMcpServerContributionSchema>
 
 /** The server as Orca's tools file holds it; the contribution's rules are the file's, or stricter. */
 export function pluginMcpServerTool(contribution: PluginMcpServerContribution): BotToolServer {

@@ -1,11 +1,13 @@
+import { pendingCreatedTab } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -37,6 +39,9 @@ export async function openNewTerminalTabInWorkspace(
 ): Promise<void> {
   const { split, shell, command, onOpened } = options
   const state = get()
+  if (workspaceMemberReason(state, worktreeId)) {
+    return
+  }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'
@@ -98,11 +103,20 @@ export async function openNewTerminalTabInWorkspace(
       ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
       : undefined
   )
-  onOpened?.()
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
+    const pending = pendingCreatedTab(terminal.id)
+    if (
+      onOpened &&
+      pending &&
+      (await pending.settled) !== 'dropped' &&
+      get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === terminal.id)
+    ) {
+      onOpened()
+    }
     return
   }
+  onOpened?.()
   get().setActiveTab(terminal.id)
   get().setActiveTabType('terminal', worktreeId)
   const latest = get()

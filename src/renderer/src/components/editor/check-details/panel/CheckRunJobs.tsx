@@ -12,16 +12,12 @@ import { CHECK_COLOR } from '@/components/right-sidebar/checks-panel/presentatio
 import { CheckJobLogTail } from '@/components/right-sidebar/checks-panel/logs/check-job-log-tail'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type {
-  PRCheckDetail,
-  PRCheckJob,
-  PRCheckStep
-} from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckJob, PRCheckStep } from '#shared/github/checks/check-types'
 import {
   resolveStepOutcome,
   summarizeJobSteps,
   type StepOutcome
-} from '../../../../../../shared/source-control/checks/pr-check-step-status'
+} from '#shared/source-control/checks/pr-check-step-status'
 import { formatJobsForClipboard } from '../actions/check-run-clipboard-text'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'

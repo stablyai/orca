@@ -5,7 +5,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
-} from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   createFolderRepoWorktree,
   isFolderRepoCreateBusy,

@@ -1,8 +1,8 @@
 // A desktop's own browser tabs in a server workspace (pages in this desktop's webview) are written to the server before frames draw it.
 
 import type { AppState } from '@/store/types'
-import { DESKTOP_TAB_KEPT_AT } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { DESKTOP_TAB_KEPT_AT } from '#shared/browser/client-hosting/browser-tab-client-host'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WindowLayoutCommand } from '../commands/layout-apply-send'
 import { areDesktopPages } from './desktop-own-browser-tab'
 

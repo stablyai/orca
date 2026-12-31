@@ -3,10 +3,7 @@ import type MarkdownIt from 'markdown-it'
 import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
 import { plainText, pushText } from './mobile-markdown-plain-text'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
-import {
-  findProseUrlEnd,
-  splitAtProseUrlTerminators
-} from '../../../../../src/shared/text/prose-url-boundary'
+import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 
 type Linkify = MarkdownIt['linkify']
 type Link = NonNullable<ReturnType<Linkify['matchAtStart']>>

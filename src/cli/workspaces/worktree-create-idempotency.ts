@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { followUpEnvironmentArgs } from '../hosts/remote-server-selection'
 import { renderCommand } from '../orchestration/recovery/orchestration-mutation-recovery'
@@ -122,7 +122,7 @@ export async function createWorktreeIdempotently(args: {
   )
 }
 
-export function attachWorktreeCreateRecovery(
+function attachWorktreeCreateRecovery(
   error: unknown,
   recovery: {
     requestId: string

@@ -19,9 +19,9 @@ import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifec
 import { clientEnvironmentParts } from '../../../../orchestration/federation/client-asks/client-ask-environment'
 import { clientReplyConversation } from '../../../../orchestration/federation/client-asks/client-reply-conversation'
 import { queueClientItem } from '../../../../orchestration/federation/client-asks/client-ask-queue'
-import type { ClientReplyPayload } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { ClientReplyPayload } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { z } from 'zod'
-import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
@@ -36,7 +36,7 @@ export async function replyOverPeerMail(args: {
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
 }) {
   const { runtime, original, route, params } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const conversation = db.peerMail.getPeerMailConversation(route.conversation_id)
   if (!conversation) {
     throw new OrchestrationError(

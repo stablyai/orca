@@ -1,16 +1,16 @@
 import type { z } from 'zod'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import { normalizeHookEventName } from '../../../shared/agent-hook-listener/provider-event-names'
-import { parseAgentHookJson } from '../../../shared/agent-hook-listener/request-body'
-import { readAntigravityToolCall } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-tool-fields'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { normalizeHookEventName } from '#shared/agent-hook-listener/provider-event-names'
+import { parseAgentHookJson } from '#shared/agent-hook-listener/request-body'
+import { readAntigravityToolCall } from '#shared/agent-hook-listener/providers/antigravity/antigravity-tool-fields'
 import {
   normalizeCopilotEventName,
   parseJsonArgs,
   readCopilotToolCall,
   resolveCopilotEventName
-} from '../../../shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
-import type { agentToolAfterHookPayloadSchema } from '../../../shared/plugins/events/plugin-hook-payloads'
+} from '#shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
+import type { agentToolAfterHookPayloadSchema } from '#shared/plugins/events/plugin-hook-payloads'
 import {
   clearAgentToolCallInputs,
   rememberPendingToolInput,

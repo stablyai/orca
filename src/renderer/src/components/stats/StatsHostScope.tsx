@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { usageHostKey } from '../../store/slices/usage/usage-host'
 import type { StatsHostUsageSupport } from '../../store/slices/process-stats/stats'
 import { subscribeRuntimeHostContactRegained } from '../../runtime/hosts/connections/runtime-host-contact-regained'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 
 export type StatsHost = {

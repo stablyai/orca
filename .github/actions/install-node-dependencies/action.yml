@@ -14,6 +14,10 @@ inputs:
     description: Restore pnpm's policy-checked lockfile verification record.
     required: false
     default: 'true'
+  restore-xterm-build:
+    description: Look for the main branch's xterm build on a matching hosted PR runner.
+    required: false
+    default: 'false'
   defer-workspace-build:
     description: Let the caller run build:packages alongside independent setup steps.
     required: false
@@ -101,13 +105,13 @@ runs:
 
     # Desktop-only jobs should not miss their download cache when mobile dependencies change.
     # Hosted Linux and Windows install all ~1,200 packages in ~8s/~14s, so a ~650 MB store per lockfile costs quota for no time.
+    # No check-latest: it costs each job two calls of the hourly API allowance all workflows share.
     - name: Setup Node.js
       id: default-node
       if: inputs.node-version == ''
       uses: actions/setup-node@v6
       with:
         node-version-file: package.json
-        check-latest: true
         cache: ${{ github.event_name != 'pull_request' && inputs.cache-pnpm-store != 'false' && steps.pnpm-store-mode.outputs.lookup-only != 'true' && !((runner.os == 'Linux' || runner.os == 'Windows') && runner.environment == 'github-hosted') && 'pnpm' || '' }}
         cache-dependency-path: ${{ inputs.cache-dependency-path }}
         package-manager-cache: false
@@ -118,7 +122,6 @@ runs:
       uses: actions/setup-node@v6
       with:
         node-version: ${{ inputs.node-version }}
-        check-latest: true
         cache: ${{ github.event_name != 'pull_request' && inputs.cache-pnpm-store != 'false' && steps.pnpm-store-mode.outputs.lookup-only != 'true' && !((runner.os == 'Linux' || runner.os == 'Windows') && runner.environment == 'github-hosted') && 'pnpm' || '' }}
         cache-dependency-path: ${{ inputs.cache-dependency-path }}
         package-manager-cache: false
@@ -222,6 +225,14 @@ runs:
         if [ -d node_modules/bun ]; then
           pnpm rebuild bun
         fi
+
+    - name: Restore the xterm build for PR checks
+      if: >-
+        inputs.restore-xterm-build == 'true' && github.event_name == 'pull_request' &&
+        runner.environment == 'github-hosted' &&
+        (runner.arch == 'X64' || (runner.os == 'Linux' && runner.arch == 'ARM64'))
+      continue-on-error: true
+      uses: ./.github/actions/prepare-xterm-build
 
     # Why --if-present: release cuts run main's workflows against older release tags that predate this script.
     - name: Build internal packages

@@ -1,4 +1,4 @@
-import type { SkillCloudVersion } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+import type { SkillCloudVersion } from '#shared/skills/sharing/skill-cloud-contract'
 import type { ManagedSkillInstall } from '#shared/skills/installation/skill-install-contract'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'

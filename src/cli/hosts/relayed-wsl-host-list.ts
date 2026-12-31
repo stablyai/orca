@@ -1,13 +1,13 @@
 // `orca host list --include-wsl`'s relayed WSL hosts: each paired machine's own `mobileRelay.hosts.list`, the
 // catalog the desktop window reads. It reports a stopped distro as stopped and never names one in
 // `executionHost`, so listing reaches no WSL host and never wakes one.
-import { isHostPlatform } from '../../shared/execution-host/host-platform-label'
-import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { relayedWslHostsFrom } from '../../shared/remote-runtime/relay/relayed-wsl-host-rows'
-import type { RelayedWslHostView } from '../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isHostPlatform } from '#shared/execution-host/host-platform-label'
+import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { relayedWslHostsFrom } from '#shared/remote-runtime/relay/relayed-wsl-host-rows'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { assertMachineRelays, isMachineWithoutRelay } from '../runtime/connection/relayed-wsl-route'
 

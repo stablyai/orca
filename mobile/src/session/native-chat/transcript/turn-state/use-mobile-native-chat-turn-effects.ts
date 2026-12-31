@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { mobileNativeChatEarlierSetupRows } from '../bot-cards/mobile-native-chat-setup-run'
 import { mobileNativeChatTurnEffects } from '../projection/mobile-native-chat-turn-effects'
 import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'

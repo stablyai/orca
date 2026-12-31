@@ -19,12 +19,16 @@ import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 // Asks explicitly approved via Allow once stay admitted even if the switch flips On -> Off before delivery commits.
 const onceApproved = new Set<string>()
 
-export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'deny'
+type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'deny'
 
-export type PairedServerRoute = { serverKey: string; environmentId: string }
+type PairedServerRoute = { serverKey: string; environmentId: string }
 
 function writeDecision<T>(runtime: OrcaRuntimeService, fn: () => T): T {
-  return runLifecycleWriteTransaction(runtime.getOrchestrationDb().db, 'paired_server_decision', fn)
+  return runLifecycleWriteTransaction(
+    runtime.parts.orchestration.getOrchestrationDb().db,
+    'paired_server_decision',
+    fn
+  )
 }
 
 /** Writes the switch choice and updates waiting asks in one write; `stillWaiting` refuses it when
@@ -35,7 +39,7 @@ function applyAccess(
   allowed: boolean,
   stillWaiting?: () => boolean
 ): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const applied = writeDecision(runtime, () => {
     if (stillWaiting && !stillWaiting()) {
       return false
@@ -74,7 +78,7 @@ export async function setPairedServerAgentAccess(
 ): Promise<boolean> {
   // The last await: the write follows in the same step, and a removal drops the row after deleting
   // the pairing, so a write either lands before that drop or finds the pairing gone.
-  if (!(await runtime.isOrchestrationEnvironmentPaired(route.environmentId))) {
+  if (!(await runtime.parts.orchestration.isOrchestrationEnvironmentPaired(route.environmentId))) {
     return false
   }
   return applyAccess(runtime, route, allowed)
@@ -86,13 +90,13 @@ export async function decidePairedServerAsk(
   messageId: string,
   decision: PairedServerDecision
 ): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const card = getPairedServerAsk(db, messageId)
   if (card?.state !== 'card') {
     return false
   }
   // The last await, as for the switch.
-  if (!(await runtime.isOrchestrationEnvironmentPaired(card.environment_id))) {
+  if (!(await runtime.parts.orchestration.isOrchestrationEnvironmentPaired(card.environment_id))) {
     return false
   }
   if (decision === 'once') {

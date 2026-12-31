@@ -1,10 +1,11 @@
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import type { RefObject } from 'react'
 import { useLocalBrowserPageSiteDisplaySource } from '../toolbar/browser-page-site-display-source'
 import { applyBrowserViewportPreset } from '../viewport/browser-viewport-preset-apply'
 import type {
   BrowserPage,
   BrowserViewportPresetId
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import type { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
@@ -103,7 +104,9 @@ export function ClientHostedBrowserPageToolbar({
           goForward: () =>
             issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goForward()),
           reload: () => reload.runReloadTrigger('button'),
-          navigate: navigateToUrl
+          navigate: navigateToUrl,
+          webviewRef,
+          focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
         }}
         addressSlot={
           <BrowserAddressBar

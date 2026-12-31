@@ -1,16 +1,16 @@
-import { isTerminalInputKind } from '../../../shared/terminal/input/terminal-input-kind'
+import { isTerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import {
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   type HeldPtyInputSegment,
   type OwnershipReleaseRequest,
   type OwnershipReleaseResponse
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import type { MainOwnershipReleaseResponse } from '../../runtime/window-ownership/window-ownership-ports'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function createHeldInputSettler(
   sender: Electron.WebContents,
@@ -57,9 +57,7 @@ function parseSerializableHeldInputSegments(rawEntry: unknown): HeldPtyInputSegm
   return segments
 }
 
-export function parseSerializableOwnershipReleaseResponse(
-  raw: unknown
-): OwnershipReleaseResponse | null {
+function parseSerializableOwnershipReleaseResponse(raw: unknown): OwnershipReleaseResponse | null {
   if (!isPlainRecord(raw)) {
     return null
   }

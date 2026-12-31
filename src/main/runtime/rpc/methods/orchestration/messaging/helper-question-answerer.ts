@@ -30,9 +30,9 @@ export function helperQuestionAnswerer(
   const caller = orchestrationCallerIdentity(runtime, {
     handle,
     session: args.session,
-    paneKey: args.session ? undefined : runtime.getTerminalPaneKey(handle)
+    paneKey: args.session ? undefined : runtime.parts.records.getTerminalPaneKey(handle)
   })
-  const own = runtime
+  const own = runtime.parts.orchestration
     .getOrchestrationDb()
     .dispatchLookup.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
   return own?.id === askedOf

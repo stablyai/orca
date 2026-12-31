@@ -4,7 +4,7 @@ import type { PaneLaunchConfigOf } from '../../../terminal/stop/hook-status-resu
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { selectExactWorkerProviderSession } from './worker-provider-session'
 
-export type WorkerTerminalProviderSessionHost = {
+type WorkerTerminalProviderSessionHost = {
   getPaneKey(handle: string): string | null
   getProcessIncarnation(handle: string): string | null
   /** Throws for a handle with no terminal to ask. */

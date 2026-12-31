@@ -1,5 +1,5 @@
 /** Window state per long frame: tells compositor/occlusion waits apart from input stalls. Reads only on record, no polling. */
-import type { FrameMainWindowState } from '../../../../shared/diagnostics/frame-window-state'
+import type { FrameMainWindowState } from '#shared/diagnostics/frame-window-state'
 import { isLinuxUserAgent } from '@/app-shell/platform/user-agent-platform'
 
 const MAIN_STATE_MIN_FRAME_MS = 250
@@ -30,7 +30,7 @@ export type LongFrameWindowContext = {
 
 type FrameSpan = { startTime: number; durationMs: number; windowContext: LongFrameWindowContext }
 
-export type LongFrameWindowContextTracker = {
+type LongFrameWindowContextTracker = {
   capture: (startTime: number) => LongFrameWindowContext
   attachMain: (frame: FrameSpan) => void
   /** Resolves when no main read is queued or in flight. */

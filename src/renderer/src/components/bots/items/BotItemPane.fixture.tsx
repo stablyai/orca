@@ -1,11 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
-import type {
-  BotItem,
-  BotItemEvent,
-  BotItemLinkView
-} from '../../../../../shared/bots/items/bot-items'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemEvent, BotItemLinkView } from '#shared/bots/items/bot-items'
 import { BotItemPaneFrame } from './BotItemPane'
 import { BotItemBody, BotItemDeletedNotice } from './BotItemView'
 import { BotItemLoading } from './BotItemLoading'

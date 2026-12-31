@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { normalize } from 'node:path'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConfigHost } from '../config/ssh-config-parser'
 import {
   resolveWithSshG,
@@ -14,7 +14,7 @@ import {
   isImplicitDefaultIdentityList,
   resolveIdentityFilePaths
 } from '../authentication/ssh-auth-resolution'
-import { isPlainShellWord } from '../../../shared/shell/launch/shell-argument-quoting'
+import { isPlainShellWord } from '#shared/shell/launch/shell-argument-quoting'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { sshRouteKey, type SshRoute } from './ssh-target-identity'
@@ -25,7 +25,7 @@ import {
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
 
-export type SshConfigResolver = (
+type SshConfigResolver = (
   alias: string,
   options: { username?: string }
 ) => Promise<SshResolvedConfig | null>

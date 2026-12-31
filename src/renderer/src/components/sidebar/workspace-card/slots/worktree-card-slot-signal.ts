@@ -128,9 +128,7 @@ function mergeSameKind(a: SlotException, b: SlotException): SlotException {
 }
 
 /** One exception per kind across several sources, most urgent first. */
-export function mergeSlotExceptions(
-  ...lists: readonly (readonly SlotException[])[]
-): SlotException[] {
+function mergeSlotExceptions(...lists: readonly (readonly SlotException[])[]): SlotException[] {
   const byKind = new Map<SlotException['kind'], SlotException>()
   for (const exception of lists.flat()) {
     const previous = byKind.get(exception.kind)
@@ -140,7 +138,7 @@ export function mergeSlotExceptions(
 }
 
 /** The title row: offline, or every exception it speaks for followed by a time. */
-export type TitleRowSlot =
+type TitleRowSlot =
   | { kind: 'offline' }
   | { kind: 'status'; exceptions: SlotException[]; at: number | null }
 

@@ -1,3 +1,6 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { RuntimeOrchestrationEnvelope } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -32,6 +35,7 @@ import type {
 } from './terminal-authority/orchestration-compatibility-authority'
 import type { OrchestrationSshAttachments } from './terminal-authority/orchestration-ssh-attachments'
 import type { retireOrchestrationAuthorityAbsentFromInventory } from './terminal-authority/runtime-restored-orchestration-authority-sweep'
+import type { StartupWorkerAuthorityRestore } from './terminal-authority/startup-worker-authority-restore'
 import type { OrchestrationCallerVerifier } from './terminal-authority/verify-orchestration-compatibility-caller'
 import type { AgentWorkers } from './workers/agent-workers-contract'
 import type { OrchestrationCliTarget } from './workers/launch/orchestration-cli-command'
@@ -49,6 +53,7 @@ export type RuntimeOrchestration = {
   /** The database once something opened it; reading this never opens the file. */
   readonly openedDb: OrchestrationDb | null
   readonly orchestrationCallerVerifier: OrchestrationCallerVerifier
+  readonly startupWorkerAuthority: StartupWorkerAuthorityRestore
 
   agentOrchestrationDependencies(
     bound?: Partial<RuntimeAgentOrchestrationDependencies>
@@ -79,6 +84,14 @@ export type RuntimeOrchestration = {
       name: string
     }[]
   >
+  callOrchestrationWorkerServer<Method extends TypedReplyMethod>(
+    selector: string,
+    method: Method,
+    params: RpcSendParams<Method>,
+    timeoutMs?: number,
+    envelope?: RuntimeOrchestrationEnvelope,
+    internal?: OrchestrationEnvironmentCallOptions
+  ): Promise<RpcResultByMethod[Method]>
   callOrchestrationWorkerServer(
     selector: string,
     method: string,
@@ -152,30 +165,3 @@ export type RuntimeOrchestrationDeps = {
   usageLimits: Late<AgentUsageLimits, 'antigravityPaneMoves' | 'noteAutomaticSwitchPtyExited'>
   crew: Late<CrewActivity, 'bindOrchestrationReaders' | 'continueRestoredWorkerMail'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_ORCHESTRATION_API = [
-  'allowOrchestrationDbConversion',
-  'callOrchestrationWorkerServer',
-  'coordinatorApprovalsEnabled',
-  'ensureOrchestrationFederationRelay',
-  'getExistingOrchestrationDb',
-  'getExistingOrchestrationDbForReceipts',
-  'getNestedWorkerMaxDepth',
-  'getOrchestrationCompatibilityHostId',
-  'getOrchestrationDb',
-  'getOrchestrationDbForReceipts',
-  'getOrchestrationDispatchAuthority',
-  'getOrchestrationFleetAgentStatusSnapshot',
-  'getTerminalOrchestrationCliTarget',
-  'isOrchestrationEnvironmentPaired',
-  'listOrchestrationWorkerServers',
-  'maintainOrchestrationDbForQuit',
-  'orchestrationSshAttachments',
-  'resolveOrchestrationWorkerServer',
-  'startupWorkerAuthority',
-  'stopOrchestrationFederationRelay',
-  'syncOrchestrationFederatedDispatch',
-  'syncOrchestrationFederatedDispatchAfterCurrent',
-  'verifyOrchestrationCompatibilityCaller'
-] as const

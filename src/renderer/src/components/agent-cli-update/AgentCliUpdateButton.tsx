@@ -11,7 +11,7 @@ import {
   agentCliManualUpdate,
   type AgentCliManualUpdate,
   type AgentCliUpdate
-} from '../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { copyAgentCliUpdateCommand } from '../status-bar/updates/AgentCliUpdateList'
 import { useAgentCliUpdate } from './use-agent-cli-update'

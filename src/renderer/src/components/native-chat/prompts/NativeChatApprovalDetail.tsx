@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate } from '@/i18n/use-translate'
-import { approvalDetailPreview } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
+import { approvalDetailPreview } from '#shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 
 /** The full card's detail: a preview, and the whole text behind a Details row. */
 export function NativeChatApprovalDetail({

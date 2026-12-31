@@ -6,7 +6,7 @@ import { botGoogleConnectState } from '#shared/google/google-bot-connect-state'
 import type { GoogleAccountView } from '#shared/google/google-connect-types'
 import { SerialRerun } from '#shared/concurrency/serial-rerun'
 
-export type ConnectorBotGoogleDeps = {
+type ConnectorBotGoogleDeps = {
   bots: () => readonly Pick<Bot, 'id' | 'shares' | 'google' | 'googleAccounts'>[]
   /** This host's Google accounts; null where Google isn't installed. */
   accounts: () => Promise<readonly GoogleAccountView[]> | null

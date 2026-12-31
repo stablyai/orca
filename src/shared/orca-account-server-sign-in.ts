@@ -30,7 +30,7 @@ export type OrcaAccountSignInIntent = 'sign-in' | 'switch-account'
 export type OrcaAccountMachinePlatform = 'macos' | 'linux' | 'windows'
 
 /** Everything the client needs to build the authorize link; the verifier stays on the host. */
-export type OrcaAccountAuthorizeRequest = {
+type OrcaAccountAuthorizeRequest = {
   authorizeEndpoint: string
   /** The client refuses when this is not its own Orca Cloud, before spending the single-use code. */
   authorizeOrigin: string

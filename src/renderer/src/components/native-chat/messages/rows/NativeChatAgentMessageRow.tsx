@@ -1,11 +1,15 @@
-import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { use, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import { workerActivityBadgeLabel } from '#shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
-import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
+import {
+  NativeChatBotFindUnfoldedContext,
+  NativeChatFindFoldContext,
+  NativeChatFindQueryContext
+} from '../../viewport/find/native-chat-find-query'
+import { showsNativeChatFindHit } from '@/components/native-chat/viewport/find/native-chat-find-visibility'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
   NativeChatEventDetails,
@@ -23,10 +27,11 @@ import {
   useNativeChatMessageTimeLabel
 } from './NativeChatMessageTimestamp'
 
-/** Overlays the row's trailing edge on hover/focus without shifting preview text; kept in flow on touch.
- *  Pointer events stay off while hidden so the invisible buttons never intercept clicks on the row button. */
-const REVEAL_OVERLAY =
-  'flex shrink-0 items-center transition-opacity can-hover:pointer-events-none can-hover:absolute can-hover:inset-y-0 can-hover:right-full can-hover:bg-chat-pane can-hover:pr-1.5 can-hover:opacity-0 can-hover:before:pointer-events-none can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-chat-pane can-hover:before:content-[""] group-hover/agent-row:pointer-events-auto group-hover/agent-row:opacity-100 group-has-[:focus-visible]/agent-row:pointer-events-auto group-has-[:focus-visible]/agent-row:opacity-100'
+/** Takes no width until the row is hovered or holds keyboard focus, so it never cuts the first line
+ *  short; kept on touch, where nothing hovers. It stays laid out at zero width, its gap pulled back,
+ *  so a row can measure the room it will need. Focus rings show whole. */
+const REVEAL =
+  'shrink-0 can-hover:overflow-hidden can-hover:-ml-1.5 can-hover:w-0 can-hover:group-hover/agent-row:ml-0 can-hover:group-hover/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:ml-0 can-hover:group-has-[:focus-visible]/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:overflow-visible'
 
 /** How much wider an element's text is than its box, to the fraction of a pixel: the text is laid out
  *  whole even where it is drawn cut or the box has no width. Whole-pixel scroll widths miss a line a
@@ -42,12 +47,16 @@ function textOverflow(element: HTMLElement): number {
   return range.getBoundingClientRect().width - box
 }
 
-/** The width the hover-only action overlay covers when revealed; 0 on touch where it stays in flow. */
+/** The width a part hidden until hover or focus takes once it shows: its content, and the gap it
+ *  pulls back with a negative margin meanwhile, which opens only beside a count or the time's slot. */
 function hiddenWidth(part: HTMLElement | null): number {
-  if (!part || getComputedStyle(part).position !== 'absolute') {
+  const cut = part ? textOverflow(part) : 0
+  if (!part || cut <= 0.01) {
     return 0
   }
-  return part.getBoundingClientRect().width
+  return part.previousElementSibling || part.nextElementSibling
+    ? cut - (Number.parseFloat(getComputedStyle(part).marginLeft) || 0)
+    : cut
 }
 
 /** Whether the first line is cut now, or would be once the actions show on hover or focus. */
@@ -89,6 +98,7 @@ export function NativeChatAgentMessageRow({
   names,
   spokenNames,
   wideNames = false,
+  workerReply = false,
   preview,
   countLabel,
   more,
@@ -115,6 +125,7 @@ export function NativeChatAgentMessageRow({
   spokenNames: string
   /** Lets the sender-name list expand across available row width when no preview follows it. */
   wideNames?: boolean
+  workerReply?: boolean
   /** The message's first line as plain text; empty draws the name and chevron alone. */
   preview: string
   /** Muted count shown beside the trailing controls (e.g. "3 messages"). */
@@ -137,7 +148,13 @@ export function NativeChatAgentMessageRow({
   const t = useTranslate()
   const disclosure = useNativeChatDisclosure(disclosureKey, false)
   const findWindow = useContext(NativeChatToolRunWindowContext)
-  const findActive = useContext(NativeChatBotFindUnfoldedContext) ?? findWindow.findActive
+  const botFind = useContext(NativeChatBotFindUnfoldedContext)
+  const findActive = botFind ?? findWindow.findActive
+  const query = workerReply && botFind ? use(NativeChatFindQueryContext) : ''
+  const foldMode = useContext(NativeChatFindFoldContext)
+  // Repeating a query after clearing Find starts a new search.
+  const search = useMemo(() => (query ? { query, foldMode } : null), [query, foldMode])
+  const [collapsedSearch, setCollapsedSearch] = useState<typeof search>(null)
   const time = useNativeChatMessageTimeLabel(timestamp)
   const detailsId = useId()
   const rowRef = useRef<HTMLDivElement | null>(null)
@@ -149,7 +166,7 @@ export function NativeChatAgentMessageRow({
   const open = disclosure.open
   // A line that shows the whole message opens nothing, unless the row is cut short or already open.
   const toggles = expandable && (more || preview === '' || previewCut || open)
-  const shown = toggles && (open || findActive)
+  const shown = toggles && (open || (findActive && (!search || search !== collapsedSearch)))
   const measures = expandable && !more && preview !== '' && !shown
   useLayoutEffect(() => {
     const node = previewRef.current
@@ -213,8 +230,16 @@ export function NativeChatAgentMessageRow({
             aria-controls={shown ? detailsId : undefined}
             className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
-              disclosure.setOpen(!open)
-              onOpenChange?.(!open)
+              // Find initially draws every reply. Check the rendered text only on a collapse
+              // attempt so a Markdown match stays visible without rescanning on each keystroke.
+              const card = rowRef.current?.parentElement
+              if (search && shown && card && showsNativeChatFindHit(card, search)) {
+                return
+              }
+              const next = search ? !shown : !open
+              setCollapsedSearch(next ? null : search)
+              disclosure.setOpen(next)
+              onOpenChange?.(next)
             }}
           >
             <span className="sr-only">
@@ -276,10 +301,10 @@ export function NativeChatAgentMessageRow({
           </span>
         ) : null}
         {!toggles && time ? <span className="sr-only">{`, ${time}`}</span> : null}
-        {/* Pinned to the row's end: count, hover actions overlay, and the aligned right-column chevron. */}
+        {/* Pinned to the row's end: count, hover actions, and the aligned right-column chevron. */}
         <span
           ref={endRef}
-          className="relative ms-auto flex min-h-lh shrink-0 items-center gap-1.5 empty:hidden"
+          className="ms-auto flex min-h-lh shrink-0 items-center gap-1.5 empty:hidden"
         >
           {countLabel ? (
             <span
@@ -293,7 +318,8 @@ export function NativeChatAgentMessageRow({
             </span>
           ) : null}
           {action ? (
-            <span ref={actionRef} className={cn('relative', REVEAL_OVERLAY)}>
+            // Width-revealed rather than faded, so the hidden buttons never cover the row's own button.
+            <span ref={actionRef} className={cn(content, REVEAL, 'flex items-center')}>
               {action}
             </span>
           ) : null}
@@ -307,18 +333,16 @@ export function NativeChatAgentMessageRow({
           ) : null}
         </span>
       </div>
-      {expandable ? (
-        <NativeChatExpandable open={shown}>
-          <NativeChatEventDetails
-            id={detailsId}
-            clamp={clampDetails}
-            findActive={findActive}
-            rows={detailsAreRows}
-          >
-            {timestamp !== null ? <NativeChatMessageTimestamp timestamp={timestamp} /> : null}
-            {details}
-          </NativeChatEventDetails>
-        </NativeChatExpandable>
+      {shown ? (
+        <NativeChatEventDetails
+          id={detailsId}
+          clamp={clampDetails}
+          findActive={findActive}
+          rows={detailsAreRows}
+        >
+          {timestamp !== null ? <NativeChatMessageTimestamp timestamp={timestamp} /> : null}
+          {details}
+        </NativeChatEventDetails>
       ) : null}
     </div>
   )

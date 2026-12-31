@@ -8,12 +8,12 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getManagedOrcadSshTargetId,
   type ManagedOrcadEnvironmentSummary
-} from '../../../../../shared/execution-host/managed-orcad-execution-host'
-import type { VisibleWorkspaceHostIds } from '../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/execution-host/managed-orcad-execution-host'
+import type { VisibleWorkspaceHostIds } from '#shared/ui-chrome/ui-chrome-types'
 
 export type BotsMenuListsHost = (hostId: ExecutionHostId) => boolean
 

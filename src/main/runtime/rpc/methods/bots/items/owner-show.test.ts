@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setImmediate as nextLoopTurn } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -10,12 +14,19 @@ import {
   BotItemShowReadSchema
 } from '#shared/bots/items/bot-item-schema'
 import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import { BotsDbWorkerClient } from '../../../../../bots/db-worker/bots-db-worker-client'
+import {
+  closeBotsDbStores,
+  handleBotsDbRequest
+} from '../../../../../bots/db-worker/bots-db-worker-entry'
+import type { BotsDbWorkerRequest } from '../../../../../bots/db-worker/bots-db-worker-protocol'
 import type { BotItemBotActor } from '../../../../../bots/items/bot-items-input'
 import { BotItemsHost } from '../../../../../bots/items/bot-items-runtime'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { SLOW_RPC_THRESHOLD_MS } from '../../../../../observability/slow-rpc-trace'
 import { setActiveSink } from '../../../../../observability/tracer'
+import { inProcessWorker } from '../../../../../worker-threads/in-process-worker.test-fixture'
 import { defineMethod, type RpcContext, type RpcResponse } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
 import { BOT_ITEMS_OWNER_METHODS } from './owner-methods'
@@ -23,10 +34,18 @@ import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.t
 
 const AGENT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
 const BOT: Bot = makeTestBot({ id: 'bot-1' })
+const FIXED_NOW = 1_800_000_000_000
 
 const stores: BotItemsStore[] = []
+const tempDirs: string[] = []
+const cleanups: (() => void)[] = []
 afterEach(() => {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
+    cleanup()
+  }
   stores.splice(0).forEach((store) => store.dispose())
+  closeBotsDbStores()
+  tempDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   setActiveSink(null)
   vi.restoreAllMocks()
 })
@@ -55,12 +74,23 @@ function seedItem(store: BotItemsStore, comments = 3): { uid: string; number: nu
   return { uid, number: store.get(uid)!.number }
 }
 
-function makeHost(store: BotItemsStore): BotItemsHost {
+function makeHost(
+  store: BotItemsStore | Pick<BotsDbWorkerClient, 'items' | 'dispose'>
+): BotItemsHost {
+  const db: Pick<BotsDbWorkerClient, 'items' | 'dispose'> =
+    'items' in store
+      ? store
+      : {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host wraps the in-memory store directly.
+          items: () => store as never,
+          dispose: () => {}
+        }
   return new BotItemsHost({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host exercises ownerShow and link join only.
-    workRuntime: { getOrchestrationDb: () => null } as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host wraps the in-memory store directly.
-    db: { items: () => store as never, dispose: async () => {} },
+    workRuntime: {
+      parts: { orchestration: { getOrchestrationDb: () => null } }
+    } as never,
+    db,
     bots: () => [BOT],
     githubCache: () => ({ pr: {}, issue: {} }),
     automations: () => [],
@@ -78,15 +108,21 @@ async function callOwnerShow(
   host: BotItemsHost,
   rawParams: Record<string, unknown>,
   openedDb?: OrchestrationDb,
-  orchestrationDbPath = () => 'unused.db'
+  orchestrationDbPath = () => 'unused.db',
+  signal?: AbortSignal
 ) {
   const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.show')!
   const params = method.params.parse(rawParams)
   const context = {
+    signal,
     runtime: {
-      bots: { assertEnabled: () => {}, list: () => [BOT] },
-      botItems: host,
-      parts: { orchestration: { openedDb, orchestrationDbPath } }
+      parts: {
+        bots: {
+          botItems: host,
+          records: { assertEnabled: () => {}, list: () => [BOT] }
+        },
+        orchestration: { openedDb, orchestrationDbPath }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these context fields.
@@ -303,7 +339,14 @@ describe('bots.items.owner.show', () => {
     })
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake for unary dispatch trace test.
-      runtime: { getRuntimeId: () => 'rt-1', parts: { browser: noClientBrowserPages } } as never,
+      runtime: {
+        parts: {
+          host: {
+            getRuntimeId: () => 'rt-1'
+          },
+          browser: noClientBrowserPages
+        }
+      } as never,
       methods: [slowMethod]
     })
     const replies: RpcResponse[] = []
@@ -323,5 +366,128 @@ describe('bots.items.owner.show', () => {
         'rpc.outcome': 'ok'
       }
     })
+  })
+
+  it('withdraws a queued BotsDbWorkerClient ownerShowRows read on AbortSignal with zero follow-up joins', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-owner-show-abort-'))
+    tempDirs.push(dir)
+    const dbPath = join(dir, 'bot-items.sqlite')
+    const readerGates: Promise<void>[] = []
+    const readerOps: string[] = []
+    const writer = inProcessWorker<BotsDbWorkerRequest>((request) => handleBotsDbRequest(request))
+    const reader = inProcessWorker<BotsDbWorkerRequest>(async (request) => {
+      readerOps.push(request.op)
+      await readerGates.shift()
+      return handleBotsDbRequest(request, FIXED_NOW, { readOnly: true })
+    })
+    const client = new BotsDbWorkerClient(writer.factory, undefined, reader.factory)
+    cleanups.push(() => client.dispose())
+
+    const items = client.items(dbPath)
+    const { uid } = await items.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: null },
+        title: 'Queued show',
+        status: 'working',
+        links: [{ kind: 'dispatch', ref: 'ctx_1' }]
+      },
+      AGENT
+    )
+    await items.ownerComment(uid, 'Need reply?', { kind: 'owner' })
+    // Warm the read-only worker so display reads route to readQueue.
+    await Promise.all([
+      items.comment(uid, 'Warm reader', AGENT),
+      items.list({ botId: 'bot-1', statuses: ['working'], limit: 5 })
+    ])
+    readerOps.length = 0
+
+    const host = makeHost({
+      items: (_path, around) => client.items(dbPath, around),
+      dispose: () => client.dispose()
+    })
+    const joinSpy = vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
+    const mailDbSpy = vi.fn(() => 'unused.db')
+
+    const blocker = Promise.withResolvers<void>()
+    readerGates.push(blocker.promise)
+    const first = items.list({ botId: 'bot-1', statuses: ['working'], limit: 5 })
+    await nextLoopTurn()
+
+    const abort = new AbortController()
+    const cancelled = callOwnerShow(
+      host,
+      { botId: 'bot-1', item: uid, newest: true },
+      undefined,
+      mailDbSpy,
+      abort.signal
+    )
+    await nextLoopTurn()
+    abort.abort(new Error('left item'))
+
+    await expect(cancelled).rejects.toThrow('left item')
+    blocker.resolve()
+    await first
+
+    expect(readerOps).toEqual(['list'])
+    expect(reader.controls.spawned).toBe(1)
+    expect(joinSpy).not.toHaveBeenCalled()
+    expect(mailDbSpy).not.toHaveBeenCalled()
+
+    const live = await callOwnerShow(
+      host,
+      { botId: 'bot-1', item: uid, newest: true },
+      undefined,
+      () => ':memory:'
+    )
+    expect('item' in live && live.item.uid).toBe(uid)
+    expect(readerOps).toEqual(['list', 'ownerShowRows'])
+    expect(reader.controls.spawned).toBe(1)
+  })
+
+  it('skips follow-up view and mail joins when signal aborts after ownerShowRows resolves or before entry', async () => {
+    const store = openStore()
+    const { uid } = seedItem(store, 2)
+    store.ownerComment(uid, 'Still waiting?', { kind: 'owner' })
+    const host = makeHost(store)
+    const joinSpy = vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
+    const mailDbSpy = vi.fn(() => 'unused.db')
+    const origOwnerShowRows = store.ownerShowRows.bind(store)
+    const rowsSpy = vi.spyOn(store, 'ownerShowRows')
+
+    const preAborted = new AbortController()
+    preAborted.abort(new Error('already left'))
+    await expect(
+      callOwnerShow(
+        host,
+        { botId: 'bot-1', item: uid, newest: true },
+        undefined,
+        mailDbSpy,
+        preAborted.signal
+      )
+    ).rejects.toThrow('already left')
+    expect(rowsSpy).not.toHaveBeenCalled()
+    expect(joinSpy).not.toHaveBeenCalled()
+    expect(mailDbSpy).not.toHaveBeenCalled()
+
+    const afterRows = new AbortController()
+    rowsSpy.mockImplementationOnce((query) => {
+      const result = origOwnerShowRows(query)
+      afterRows.abort(new Error('aborted after rows'))
+      return result
+    })
+    await expect(
+      callOwnerShow(
+        host,
+        { botId: 'bot-1', item: uid, newest: true },
+        undefined,
+        mailDbSpy,
+        afterRows.signal
+      )
+    ).rejects.toThrow('aborted after rows')
+    expect(rowsSpy).toHaveBeenCalledTimes(1)
+    expect(joinSpy).not.toHaveBeenCalled()
+    expect(mailDbSpy).not.toHaveBeenCalled()
   })
 })

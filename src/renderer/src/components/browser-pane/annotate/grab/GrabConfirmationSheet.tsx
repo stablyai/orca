@@ -1,8 +1,8 @@
 import { Copy, Image, MessageSquarePlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { formatSingleGrabPayloadAsText } from '../../../../../../shared/browser/annotations/browser-element-clipboard'
+import type { BrowserGrabPayload } from '#shared/browser/element-grab/browser-grab-types'
+import { formatSingleGrabPayloadAsText } from '#shared/browser/annotations/browser-element-clipboard'
 import { useTranslate } from '@/i18n/use-translate'
 
 export const formatGrabPayloadAsText = formatSingleGrabPayloadAsText

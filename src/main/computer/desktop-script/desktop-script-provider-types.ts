@@ -3,7 +3,7 @@ import type {
   ComputerProviderCapabilities
 } from '#shared/computer/computer-use-runtime-types'
 
-export type NativeMethod =
+type NativeMethod =
   | 'handshake'
   | 'listApps'
   | 'launchApp'
@@ -24,7 +24,7 @@ export type NativeActionMethod = Exclude<
   'handshake' | 'listApps' | 'launchApp' | 'listWindows' | 'getAppState'
 >
 
-export type BridgeFrame = {
+type BridgeFrame = {
   x: number
   y: number
   width: number

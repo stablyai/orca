@@ -3,9 +3,10 @@ import {
   retireTerminalNoticeLifetime
 } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { useAppStore } from '@/store'
+import { noteUserClosesTab } from '@/runtime/rpc/calls/focused-host-gesture-wake'
 import { closeWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
-import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { getLatestWebSessionTabsPublicationEpoch } from '@/runtime/web-session-tabs-sync/tracking/tracking-lifecycle'
 import { resolveHostSessionTabIdForWebSessionTab } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
 import { resolveTerminalCloseRoute } from '@/lib/workspace/ownership/terminal-close-route'
@@ -47,6 +48,8 @@ type CloseTerminalTabOptions = {
   lifecyclePtyId?: string
   /** Skip modals for unattended/bulk/CLI/RPC paths and confirmed re-entry. */
   skipRunningProcessConfirm?: boolean
+  /** The running-process guard already noted the user's act; noting it now would void a newer one. */
+  userCloseNoted?: boolean
   captureRecentlyClosed?: boolean
   localPtyTeardownOwnedExternally?: boolean
   precomputedRetirementPlan?: TerminalTabRetirementPlan
@@ -104,8 +107,14 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
       terminalTabId,
       worktreeId,
       ...(options.consentedPtyId ? { consentedPtyId: options.consentedPtyId } : {}),
+      ...(options.preserveWorktreeSelection ? { replacesTab: true } : {}),
       // Re-enter after consent to revalidate pinned, route, and precomputed state against the latest store.
-      onClose: () => closeTerminalTab(tabId, { ...options, skipRunningProcessConfirm: true }),
+      onClose: () =>
+        closeTerminalTab(tabId, {
+          ...options,
+          skipRunningProcessConfirm: true,
+          userCloseNoted: true
+        }),
       ...(options.onCancel ? { onCancel: options.onCancel } : {})
     })
     return
@@ -116,6 +125,9 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
     return
   }
 
+  if (options.reason === 'user' && !options.preserveWorktreeSelection && !options.userCloseNoted) {
+    noteUserClosesTab(worktreeId)
+  }
   const runtimeEnvironmentId = worktreeRoute?.runtimeEnvironmentId ?? null
   if (runtimeEnvironmentId && isWebRuntimeSessionActive(runtimeEnvironmentId)) {
     if (options.reason === 'pty-exit') {

@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { connectorAskerPrompt } from '../../../../../../shared/connector-asker-prompt'
-import { storedConnectorAsker } from '../../../../../../shared/connector-message-asker'
-import type { ConnectorAsker } from '../../../../../../shared/connectors/connector-cloud-contract'
-import { projectStructuredItemToNativeChat } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
+import { storedConnectorAsker } from '#shared/connector-message-asker'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import { projectStructuredItemToNativeChat } from '#shared/agent-session/view/structured-agent-session-projection'
 import { MessageRow } from './NativeChatMessageRow'
 import { NativeChatDisclosureContext } from '../disclosure/native-chat-disclosure-store'
 import { NativeChatSlackPeopleContext } from '../../native-chat-markdown-mentions'
@@ -92,7 +92,7 @@ function AgentReply(): React.JSX.Element {
     }
   })
   return (
-    <NativeChatSlackPeopleContext value={new Map([['U0SAM', 'Sam Lee']])}>
+    <NativeChatSlackPeopleContext value={{ slack: new Map([['U0SAM', 'Sam Lee']]), teams: null }}>
       <div className="native-chat-appearance p-4">
         {message ? (
           <MessageRow message={message} expandSignal={false} onScrollMessageToTop={() => {}} />

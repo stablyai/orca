@@ -102,6 +102,7 @@ export function useMobileBotItemLinks({
           ) : null
         }
         fill
+        inset
       />
       <ActionSheetModal
         visible={pressed !== null}

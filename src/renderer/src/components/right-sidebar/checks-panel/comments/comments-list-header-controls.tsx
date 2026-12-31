@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getPrCommentAudienceFilters } from '@/lib/source-control/review/comments/pr-comment-audience-labels'
-import type { PRCommentAudienceFilter } from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
+import type { PRCommentAudienceFilter } from '#shared/source-control/review-comments/pr-comment-audience'
 import type { PRCommentPresentationClasses } from './pr-comment-presentation'
 import {
   getPRCommentsListDisplayModeLabel,

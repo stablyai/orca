@@ -1,9 +1,5 @@
 import * as z from 'zod'
-import {
-  openEnum,
-  salvagedOptional,
-  salvagingArray
-} from '../../../../src/shared/validation/zod-salvage'
+import { openEnum, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 // Require only unguarded consumer fields; unread host metadata must not become a compatibility gate.
 
@@ -70,7 +66,8 @@ export const gitStatusHostPayloadSchema = z.looseObject({
   ignoreCase: salvagedOptional('ignoreCase', z.boolean()),
   upstreamStatus: salvagedOptional('upstreamStatus', gitUpstreamStatusSchema),
   // The host's own failure reading status, sent with whatever entries it got.
-  readError: salvagedOptional('readError', z.string())
+  readError: salvagedOptional('readError', z.string()),
+  folderProject: salvagedOptional('folderProject', z.boolean())
 })
 
 export type MobileGitStatusEntry = z.output<typeof gitStatusEntrySchema>
@@ -99,7 +96,8 @@ const projectedUpstreamStatusSchema = z
     behindCommitsArePatchEquivalent: salvagedOptional(
       'behindCommitsArePatchEquivalent',
       z.boolean()
-    )
+    ),
+    upstreamOid: salvagedOptional('upstreamOid', z.string())
   })
   .transform((value) => ({
     hasUpstream: value.hasUpstream,
@@ -107,7 +105,8 @@ const projectedUpstreamStatusSchema = z
     ahead: value.ahead,
     behind: value.behind,
     hasConfiguredPushTarget: value.hasConfiguredPushTarget,
-    behindCommitsArePatchEquivalent: value.behindCommitsArePatchEquivalent
+    behindCommitsArePatchEquivalent: value.behindCommitsArePatchEquivalent,
+    upstreamOid: value.upstreamOid
   }))
 
 const projectedEntrySchema = z.object({

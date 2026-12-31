@@ -20,7 +20,7 @@ export const TIDY_UP_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 export const TidyUpTimeSchema = lazyZodSchema(() => z.string().regex(TIDY_UP_TIME_PATTERN))
 
 /** Half-hour time choices ("00:00" .. "23:30") for Settings and the phone. */
-export const TIDY_UP_HALF_HOURS: readonly string[] = Array.from({ length: 48 }, (_, slot) => {
+const TIDY_UP_HALF_HOURS: readonly string[] = Array.from({ length: 48 }, (_, slot) => {
   const hour = Math.floor(slot / 2)
   const minute = (slot % 2) * 30
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`

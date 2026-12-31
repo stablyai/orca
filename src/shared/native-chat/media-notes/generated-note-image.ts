@@ -52,7 +52,7 @@ function readUint32(bytes: Uint8Array, offset: number): number {
   )
 }
 
-export type GeneratedNoteImageLayout = {
+type GeneratedNoteImageLayout = {
   width: number
   height: number
   /** The decoded size of the image data: each row's filter byte and its samples. */

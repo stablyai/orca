@@ -7,10 +7,11 @@ type BridgeHostFrames = ReturnType<typeof createBridgeHostFrames>
 
 export function createBridgeHostReplySender(
   sendJson: BridgeHostFrames['sendJson'],
-  sendError: BridgeHostFrames['sendError']
+  sendError: BridgeHostFrames['sendError'],
+  frameOverheadBytes = 0
 ) {
   return function sendReply(id: string, payload: RpcResponse): void {
-    const split = splitBridgeReply(id, payload)
+    const split = splitBridgeReply(id, payload, frameOverheadBytes)
     if (!split.ok) {
       sendError(id, new BridgeReplyUndeliverableError(split.refusal))
       return

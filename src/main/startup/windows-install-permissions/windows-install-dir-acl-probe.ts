@@ -14,7 +14,7 @@ import { RESTRICTED_APP_PACKAGES_SID } from './windows-install-dir-package-acl-g
 
 /** Read-only evidence for electron/electron#51761: orphan package ACEs without either well-known package grant reproduced child-init 0x80000003. Either grant launched clean on Windows 10.0.26200/Electron 43.4.1; report restricted-grant presence separately. */
 
-export const WINDOWS_INSTALL_DIR_ACL_BREADCRUMB = 'windows_install_dir_acl'
+const WINDOWS_INSTALL_DIR_ACL_BREADCRUMB = 'windows_install_dir_acl'
 
 // Probe a shipped module too: directory DACL cannot establish per-file read access.
 const MODULE_SHORTLIST = ['ffmpeg.dll', 'libGLESv2.dll', 'libEGL.dll', 'icudtl.dat']
@@ -24,7 +24,7 @@ const PACKAGE_SID = /^S-1-15-2-[0-9-]+$/i
 /** ALL APPLICATION PACKAGES and ALL RESTRICTED APPLICATION PACKAGES. */
 const WELL_KNOWN_PACKAGE_SIDS = new Set(['S-1-15-2-1', RESTRICTED_APP_PACKAGES_SID])
 
-export type WindowsInstallDirAclProbeOptions = {
+type WindowsInstallDirAclProbeOptions = {
   platform?: NodeJS.Platform
   isServeMode?: boolean
   installDir?: string

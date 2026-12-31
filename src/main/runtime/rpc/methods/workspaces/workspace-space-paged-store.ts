@@ -5,7 +5,7 @@ import type {
   WorkspaceSpaceAnalysisPage
 } from '#shared/workspace-disk-space/workspace-space-types'
 
-export type PagedWorkspaceSpaceRepresentation = 'live' | 'cached'
+type PagedWorkspaceSpaceRepresentation = 'live' | 'cached'
 
 const PAGED_ANALYSIS_TTL_MS = 2 * 60_000
 const MAX_PAGED_ANALYSES_PER_RUNTIME = 16

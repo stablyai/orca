@@ -4,33 +4,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
-  type BotItemCommentSkill,
-  type BotItemEvent
-} from '../../../../../../shared/bots/items/bot-items'
-import {
-  botItemsWhoseParams,
-  type BotItemsWhose
-} from '../../../../../../shared/bots/chats/bot-chat-people'
-import type { BotItemsListRead } from '../../../../../../shared/bots/items/bot-item-schema'
-import {
-  loadBotItemsList,
-  type BotItemsListCall
-} from '../../../../../../shared/bots/items/bot-items-list-load'
+  type BotItemCommentSkill
+} from '#shared/bots/items/bot-items'
+import { botItemsWhoseParams, type BotItemsWhose } from '#shared/bots/chats/bot-chat-people'
+import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
+import { loadBotItemsList, type BotItemsListCall } from '#shared/bots/items/bot-items-list-load'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
-import { botItemsNoticeParts } from '../../../../../../shared/bots/items/bot-items-notice-parts'
-import { BotReadMoreFailed } from '../../../../../../shared/bots/core/bot-read-more-failed'
+import { botItemsNoticeParts } from '#shared/bots/items/bot-items-notice-parts'
+import { BotReadMoreFailed } from '#shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../../hosts/bot-host-read-asks'
 import {
   documentHidden,
   onBotDocumentVisibilityChange,
   onBotSystemResumed,
   onBotWindowFocus
-} from '../../core/bot-visibility-listener'
+} from '@/lib/bot-visibility-listener'
 import {
   createBotHostRead,
   useBotHostRead,
@@ -46,6 +39,7 @@ import {
   KEPT_ITEM_LISTS,
   scopedBotItemsReadKey
 } from './bot-items-kept-cache'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export type BotItemsRead = BotItemsListRead
 
@@ -77,7 +71,7 @@ function listCall(
   background: boolean
 ): BotItemsListCall {
   return (params) =>
-    callBotRpc<BotItemsRead>(
+    callBotRpc(
       bot,
       'bots.items.owner.list',
       {
@@ -91,7 +85,7 @@ function listCall(
     )
 }
 
-const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
+const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead(
   'bots.items.owner.list',
   (result: BotItemsRead) => result,
   'Failed to read bot items:',
@@ -391,26 +385,32 @@ export function useBotChatItems(
   }
 }
 
-export type BotItemShow = {
-  item: BotItem
-  events: BotItemEvent[]
-  nextCursor?: string
-  earlierCursor?: string
-  workersTimedOut?: true
-}
+type BotItemShowReply = RpcResultByMethod['bots.items.owner.show']
 
-export type BotItemShowEvents = Omit<BotItemShow, 'item'> & { item?: BotItem }
+/** What a call without `eventsOnly` gets. */
+export type BotItemShow = Extract<BotItemShowReply, { item: object }>
+type BotItemShowEvents = Exclude<BotItemShowReply, BotItemShow>
 
 type BotItemShowPage =
   | { after: string; eventsOnly?: boolean }
   | { newest: true; before?: string; eventsOnly?: boolean }
 
 /** Events after `after`, or with `newest` the newest page (before `before`). */
-export function showBotItem<P extends BotItemShowPage>(
+export function showBotItem(
   bot: BotRef,
   uid: string,
-  page: P
-): Promise<P extends { eventsOnly: true } ? BotItemShowEvents : BotItemShow> {
+  page: BotItemShowPage & { eventsOnly?: false }
+): Promise<BotItemShow>
+export function showBotItem(
+  bot: BotRef,
+  uid: string,
+  page: BotItemShowPage & { eventsOnly: true }
+): Promise<BotItemShowEvents>
+export function showBotItem(
+  bot: BotRef,
+  uid: string,
+  page: BotItemShowPage
+): Promise<BotItemShowReply> {
   return callBotRpc(bot, 'bots.items.owner.show', { botId: bot.id, item: uid, ...page })
 }
 

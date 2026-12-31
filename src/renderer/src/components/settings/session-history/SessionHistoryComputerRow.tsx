@@ -6,7 +6,7 @@ import { Switch } from '@/components/ui/switch'
 
 const NO_DETAILS: readonly string[] = []
 
-export type SessionHistoryComputerRowProps = {
+type SessionHistoryComputerRowProps = {
   kind: 'local' | 'server'
   name: string
   /** Paired servers only; a host that never answered has no version to claim. */

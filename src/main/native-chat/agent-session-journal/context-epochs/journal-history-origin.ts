@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { JournalEpochRow } from '../durable-rows/journal-row-schema'
 
 const text = lazyZodSchema(() => z.string().min(1))

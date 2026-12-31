@@ -1,7 +1,7 @@
 import React from 'react'
 import { FolderKanban } from 'lucide-react'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import type { RepoLabelsMetadataView } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,24 +21,12 @@ export function GHEditSectionTopColumns({
   isStatePending,
   isAssigneesPending,
   isLabelsPending,
-  statusPopoverOpen,
   assigneePopoverOpen,
   labelPopoverOpen,
-  duplicatePickerOpen,
-  duplicateSearch,
-  duplicateError,
   duplicatePickerTitle,
-  filteredDuplicateCandidates,
-  directDuplicateTarget,
-  onStatusOpenChange,
   onAssigneeOpenChange,
   onLabelOpenChange,
   onStateChange,
-  onDuplicateSearchChange,
-  onDuplicateSearchSubmit,
-  onCloseAsDuplicate,
-  onBackFromDuplicate,
-  onOpenDuplicatePicker,
   onAssigneeToggle,
   onLabelToggle
 }: {
@@ -53,24 +41,12 @@ export function GHEditSectionTopColumns({
   isStatePending: boolean
   isAssigneesPending: boolean
   isLabelsPending: boolean
-  statusPopoverOpen: boolean
   assigneePopoverOpen: boolean
   labelPopoverOpen: boolean
-  duplicatePickerOpen: boolean
-  duplicateSearch: string
-  duplicateError: string | null
   duplicatePickerTitle: string
-  filteredDuplicateCandidates: GitHubWorkItem[]
-  directDuplicateTarget: number | null
-  onStatusOpenChange: (open: boolean) => void
   onAssigneeOpenChange: (open: boolean) => void
   onLabelOpenChange: (open: boolean) => void
   onStateChange: (newState: 'open' | 'closed', closeAction?: TaskPageGitHubCloseAction) => void
-  onDuplicateSearchChange: (value: string) => void
-  onDuplicateSearchSubmit: () => void
-  onCloseAsDuplicate: (targetIssueNumber: number | string) => void
-  onBackFromDuplicate: () => void
-  onOpenDuplicatePicker: () => void
   onAssigneeToggle: (login: string) => void
   onLabelToggle: (label: string) => void
 }): React.JSX.Element {
@@ -86,20 +62,8 @@ export function GHEditSectionTopColumns({
           variant="sidebar"
           localState={localState}
           isPending={isStatePending}
-          statusPopoverOpen={statusPopoverOpen}
-          duplicatePickerOpen={duplicatePickerOpen}
-          duplicateSearch={duplicateSearch}
-          duplicateError={duplicateError}
           duplicatePickerTitle={duplicatePickerTitle}
-          filteredDuplicateCandidates={filteredDuplicateCandidates}
-          directDuplicateTarget={directDuplicateTarget}
-          onOpenChange={onStatusOpenChange}
           onStateChange={onStateChange}
-          onDuplicateSearchChange={onDuplicateSearchChange}
-          onDuplicateSearchSubmit={onDuplicateSearchSubmit}
-          onCloseAsDuplicate={onCloseAsDuplicate}
-          onBackFromDuplicate={onBackFromDuplicate}
-          onOpenDuplicatePicker={onOpenDuplicatePicker}
         />
       </section>
       <GHEditSectionAssigneesColumn

@@ -13,7 +13,7 @@ import { helperQuestionAnswerer, questionAddressee } from './helper-question-ans
 import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 
 /** Who may answer: the helper a question was asked of, the Run's current consumer, or anyone for plain mail. */
-export type ReplyAccess =
+type ReplyAccess =
   | {
       kind: 'helper'
       original: MessageRow
@@ -33,7 +33,7 @@ export function replyAccess({
   caller
 }: OrchestrationAccessRuleInput<z.infer<typeof ReplyParams>>): ReplyAccess {
   const { runtime, legacyCoordinatorRunId } = ctx
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const original = db.inbox.getMessageById(params.id)
   if (!original) {
     throw new Error(`Message not found: ${params.id}`)

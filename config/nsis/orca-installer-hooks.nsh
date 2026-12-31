@@ -1,10 +1,13 @@
 ; electron-builder accepts one nsis.include; keep every customInstall/customUnInstall hook here.
 
+!include "${__FILEDIR__}\orca-command-line-flags.nsh"
+!define ORCA_OLD_VERSION_REMOVAL "${__FILEDIR__}\orca-old-version-removal.nsh"
 !include "${__FILEDIR__}\orca-process-check.nsh"
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
 !include "${__FILEDIR__}\orca-install-directory.nsh"
 !include "${__FILEDIR__}\orca-daemon-host-stop.nsh"
+!include "${__FILEDIR__}\orca-app-data-delete.nsh"
 
 !ifndef BUILD_UNINSTALLER
   Var /GLOBAL orcaPreviousDisplayVersion
@@ -277,4 +280,5 @@
   !insertmacro ORCA_UNREGISTER_DOCUMENT_OPEN_WITH ".csv" "${TABULAR_PROGID}"
   !insertmacro ORCA_UNREGISTER_DOCUMENT_OPEN_WITH ".tsv" "${TABULAR_PROGID}"
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
+  !insertmacro ORCA_DELETE_APP_DATA
 !macroend

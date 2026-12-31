@@ -1,7 +1,7 @@
 // Where an `orca://bot` link opens across every paired host, for the phone and the desktop alike.
 
 /** What a link needs of a listed bot; each client keeps its own fuller bot. */
-export type BotLinkBot = { id: string; name: string; folderWorkspaceId: string }
+type BotLinkBot = { id: string; name: string; folderWorkspaceId: string }
 
 /**
  * One paired host's answer to "which bots do you have?"; `no-capability` is a host too old to list

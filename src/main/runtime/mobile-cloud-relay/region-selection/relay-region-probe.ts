@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks'
 import { z } from 'zod'
+import { isCanonicalHttpsOrigin } from '#shared/remote-runtime/relay/canonical-https-origin'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 
@@ -12,7 +13,7 @@ const PROBE_SAMPLES = 3
 const SPREAD_FLOOR_MS = 150
 
 export const RelayRegionSchema = lazyZodSchema(() => z.enum(RELAY_REGIONS))
-export const RelayProbeOriginSchema = lazyZodSchema(() =>
+const RelayProbeOriginSchema = lazyZodSchema(() =>
   z.string().max(2_048).refine(isCanonicalHttpsOrigin)
 )
 export const RelayRegionCatalogSchema = lazyZodSchema(() =>
@@ -58,7 +59,7 @@ export const RelayRegionCatalogSchema = lazyZodSchema(() =>
 )
 
 export type RelayRegionCatalog = z.infer<typeof RelayRegionCatalogSchema>
-export type RelayRegionCatalogEntry = RelayRegionCatalog['regions'][number]
+type RelayRegionCatalogEntry = RelayRegionCatalog['regions'][number]
 export type RegionMeasurement = { region: RelayRegion; latencyMs: number }
 export type RelayProbe = (origin: string) => Promise<number | null>
 
@@ -94,7 +95,7 @@ type LatencySamples = {
   keptMs: number[]
 }
 
-export type RelayRegionProbeVerdict = 'measured' | 'rejected-spread' | 'unreachable'
+type RelayRegionProbeVerdict = 'measured' | 'rejected-spread' | 'unreachable'
 
 export type RelayRegionProbeReport = {
   region: RelayRegion
@@ -155,13 +156,4 @@ export function regionMeasurement(report: RelayRegionProbeReport): RegionMeasure
   return report.verdict === 'measured' && report.minMs !== null
     ? { region: report.region, latencyMs: report.minMs }
     : null
-}
-
-function isCanonicalHttpsOrigin(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && url.origin === value
-  } catch {
-    return false
-  }
 }

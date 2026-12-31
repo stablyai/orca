@@ -31,11 +31,12 @@ export function replayAcceptedSend(
     return undefined
   }
   const receipt = stripMutationReplayNudge(replayedMutationReceipt)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const notice = peerQuestionNotice(params, context)
   if (notice) {
     const dispatch = db.dispatches.getDispatchContextById(notice.dispatchId)
-    if (dispatch?.status !== 'pending' && dispatch?.status !== 'dispatched') {
+    const active = dispatch?.status === 'pending' || dispatch?.status === 'dispatched'
+    if (!active && db.questions.getQuestionRaw(notice.questionId)?.status !== 'pending') {
       return { receipt }
     }
   }

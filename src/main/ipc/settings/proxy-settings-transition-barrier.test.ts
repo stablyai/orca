@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent, Session } from 'electron'
-import { PROXY_ENV_KEYS } from '../../../shared/network/network-proxy'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { PROXY_ENV_KEYS } from '#shared/network/network-proxy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../../persistence/loading-store/store'
 
 type BeforeRequestListener = (
