@@ -39266,9 +39266,13 @@
     "description": "Выберите рабочее пространство на том же хосте."
   },
   "pullRequestSidebar": {
+    "changes": "Изменения",
     "checksPassed": "Успешно: {{count}}",
+    "couldNotLoadChanges": "Не удалось загрузить изменённые файлы",
     "couldNotLoadChecks": "Не удалось загрузить проверки",
+    "loadingChangedFiles": "Загрузка изменённых файлов",
     "loadingChecks": "Загрузка проверок",
+    "noChangedFiles": "Нет изменённых файлов",
     "noChecksYet": "Проверок пока нет",
     "openOnProvider": "Открыть в {{provider}}",
     "retry": "Повторить",

@@ -38581,9 +38581,13 @@
     "description": "Choisissez un espace de travail du même hôte."
   },
   "pullRequestSidebar": {
+    "changes": "Modifications",
     "checksPassed": "Réussies : {{count}}",
+    "couldNotLoadChanges": "Impossible de charger les fichiers modifiés",
     "couldNotLoadChecks": "Impossible de charger les vérifications",
+    "loadingChangedFiles": "Chargement des fichiers modifiés",
     "loadingChecks": "Chargement des vérifications",
+    "noChangedFiles": "Aucun fichier modifié",
     "noChecksYet": "Aucune vérification pour le moment",
     "openOnProvider": "Ouvrir sur {{provider}}",
     "retry": "Réessayer",

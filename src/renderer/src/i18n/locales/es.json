@@ -38581,9 +38581,13 @@
     "description": "Elige un espacio de trabajo del mismo host."
   },
   "pullRequestSidebar": {
+    "changes": "Cambios",
     "checksPassed": "Aprobados: {{count}}",
+    "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
+    "loadingChangedFiles": "Cargando archivos modificados",
     "loadingChecks": "Cargando checks",
+    "noChangedFiles": "No hay archivos modificados",
     "noChecksYet": "Aún no hay checks",
     "openOnProvider": "Abrir en {{provider}}",
     "retry": "Reintentar",
