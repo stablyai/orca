@@ -32,6 +32,16 @@ it('offers the real name of a file git printed as quoted octal bytes, over the q
   ])
   expect(decoded(`+++ "b/${cafe}"`).repoRoot).toEqual([[cafe, 'docs/café.md', null, null]])
   expect(decoded(`rename to "${cafe}"`).repoRoot).toEqual([[cafe, 'docs/café.md', null, null]])
+  expect(decoded(` "${cafe}" | 2 +-`).repoRoot).toEqual([[cafe, 'docs/café.md', null, null]])
+  expect(decoded(`3\t1\t"${cafe}"`).repoRoot).toEqual([[cafe, 'docs/café.md', null, null]])
+  // A folder git printed as `~` is not the home folder.
+  expect(decoded(String.raw`?? "~/\303\251.md"`).cwd).toEqual([
+    [String.raw`~/\303\251.md`, './~/é.md', null, null]
+  ])
+  expect(decoded(String.raw`?? "\303\251[a](b).md"`).cwd).toEqual([
+    [String.raw`\303\251[a](b).md`, 'é[a](b).md', null, null]
+  ])
+  expect(decoded(`scp "me@host:${cafe}" .`)).toEqual({ cwd: [], repoRoot: [] })
   // A stat name git shortened lost its opening quote; the next name must still pair its own.
   expect(decoded(` ...\\217\\221.md" => "${cafe}" | 2 +-`).cwd).toEqual([
     [cafe, 'docs/café.md', null, null]
@@ -40,9 +50,6 @@ it('offers the real name of a file git printed as quoted octal bytes, over the q
     cwd: [[cafe, 'docs/café.md', null, null]],
     repoRoot: [[cafe, 'docs/café.md', null, null]]
   })
-  expect(decoded(String.raw`?? "~/\303\251.md"`).cwd).toEqual([
-    [String.raw`~/\303\251.md`, './~/é.md', null, null]
-  ])
   // An escaped backslash before digits, and a byte that is not UTF-8.
   expect(decoded(String.raw`?? "docs/\\303.md" "docs/bad-\377.md"`).cwd).toEqual([])
 })

@@ -250,14 +250,17 @@ export function extractTerminalFileLinkReadings(
       : detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
   const withLine = createTerminalLineSuffixReader(text)
   const gitText = text.slice(0, options?.numstatEnd)
+  // Unmasked: a file name can hold `[a](b)`.
   const gitOctal = detectGitOctalPathLinks(lineText)
+  const isLocal = ({ startIndex, endIndex }: ParsedTerminalFileLink): boolean =>
+    !remote.some(([start, end]) => start < endIndex && end > startIndex)
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
       ...markdown.guesses,
       ...spacedPaths,
       ...bare.guesses,
-      ...gitOctal.fromCwd,
+      ...gitOctal.fromCwd.filter(isLocal),
       ...quotedPathLinks(quoted, remote, {
         claimingLinks,
         spacedPaths,
@@ -266,11 +269,7 @@ export function extractTerminalFileLinkReadings(
     ].map(withLine),
     repoRootGuesses: [
       ...repoRootPaths,
-      ...gitOctal.fromRepoRoot,
-      ...detectGitSinglePathLinks(gitText).filter(
-        ({ startIndex, endIndex }) =>
-          !remote.some(([start, end]) => start < endIndex && end > startIndex)
-      ),
+      ...[...gitOctal.fromRepoRoot, ...detectGitSinglePathLinks(gitText)].filter(isLocal),
       ...detectGitBraceRenameLinks(gitText)
     ].map(withLine)
   }
