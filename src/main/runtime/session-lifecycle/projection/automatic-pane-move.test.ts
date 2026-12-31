@@ -406,7 +406,8 @@ it('moves a custom agent on the selected account and its latest conversation, ne
     agent('claude-aws', { CLAUDE_CODE_USE_ANTHROPIC_AWS: '1' }),
     agent('claude-gcp', { CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: '1' }),
     agent('claude-headers', { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer token' }),
-    agent('claude-keychain', { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/home/user/.claude-keychain' })
+    agent('claude-keychain', { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/home/user/.claude-keychain' }),
+    agent('claude-token', { CLAUDE_CODE_OAUTH_TOKEN: 'setup-token' })
   ]
   syncCustomCliProcessConfigs(agents)
   try {
@@ -422,7 +423,8 @@ it('moves a custom agent on the selected account and its latest conversation, ne
       ['claude-aws', '08', 'aws-job'],
       ['claude-gcp', '09', 'gcp-job'],
       ['claude-headers', '10', 'headers-job'],
-      ['claude-keychain', '11', 'keychain-job']
+      ['claude-keychain', '11', 'keychain-job'],
+      ['claude-token', '12', 'token-job']
     ])
     for (const [index, config] of agents.entries()) {
       const { pty, row } = panes.entries[index]!

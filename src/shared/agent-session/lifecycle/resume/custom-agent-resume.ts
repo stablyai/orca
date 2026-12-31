@@ -32,7 +32,13 @@ export function customAgentIdOfLaunch(
   return launchConfig?.agentEnv[CUSTOM_CLI_AGENT_ID_ENV]
 }
 
-const OWN_CLAUDE_LOGIN_ENV = ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN']
+const OWN_CLAUDE_LOGIN_ENV = [
+  'CLAUDE_CONFIG_DIR',
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  // System default runs on it, but a saved account's launch drops it, so a move would change the login.
+  'CLAUDE_CODE_OAUTH_TOKEN'
+]
 const OTHER_CLAUDE_PROVIDER_ENV = [
   'CLAUDE_CODE_USE_BEDROCK',
   'CLAUDE_CODE_USE_VERTEX',
@@ -44,8 +50,7 @@ const OTHER_CLAUDE_PROVIDER_ENV = [
 
 const CLAUDE_EXECUTABLE_RE = /(?:^|[\\/])claude(?:\.(?:exe|cmd|bat|ps1))?$/i
 
-/** Whether a custom agent may use a login of its own instead of the selected Claude account.
- *  CLAUDE_CODE_OAUTH_TOKEN doesn't count: a saved account's launch drops it. */
+/** Whether a custom agent may use a login of its own instead of the selected Claude account. */
 export function customAgentKeepsOwnClaudeLogin(
   launchConfig: Pick<SleepingAgentLaunchConfig, 'agentCommand' | 'agentEnv'> | null | undefined
 ): boolean {
