@@ -9,7 +9,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { TerminalPaneAccountLine } from './TerminalPaneAccountLine'
 
-const recovery = vi.hoisted(() => ({ starts: [] as unknown[] }))
+const recovery = vi.hoisted((): { starts: unknown[] } => ({ starts: [] }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   ...(await original<object>()),
   callRuntimeRpc: async (_target: unknown, method: string, input: unknown) => {
