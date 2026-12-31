@@ -55,7 +55,9 @@ export type StructuredAgentSessionTurnContext = {
     sessionId: string,
     message: AgentJournalMessageItem,
     held?: HeldInstructions,
-    clientMessageId?: string
+    clientMessageId?: string,
+    /** `agentSessionInstructionsContext` when the turn was planned. */
+    context?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** What the agent has yet to learn (a launch's leftovers, a later link, outside changes to the
    *  bot's files) for a turn `plan` doesn't ride (a worker's report, an attachment); `plan` carries
@@ -64,7 +66,9 @@ export type StructuredAgentSessionTurnContext = {
     sessionId: string,
     message: AgentJournalMessageItem,
     held?: HeldInstructions,
-    clientMessageId?: string
+    clientMessageId?: string,
+    /** `agentSessionInstructionsContext` when the turn was planned. */
+    context?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */

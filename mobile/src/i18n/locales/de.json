@@ -3774,7 +3774,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Archivierungsskript konnte nicht als vertrauenswürdig eingestuft werden.",
       "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
-      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten."
+      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten.",
+      "archiveScriptChanged": "Archivierungsskript nicht ausgeführt: orca.yaml wurde nach deiner Genehmigung geändert. Der Arbeitsbereich wurde behalten. Lösche ihn erneut, um das neue Skript zu prüfen."
     }
   },
   "navigation": {
