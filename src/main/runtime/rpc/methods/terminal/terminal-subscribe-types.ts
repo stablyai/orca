@@ -52,6 +52,8 @@ export type TerminalSubscribeBinaryState = {
     seq: number
     /** The unfinished escape that the phone is in, from the image or from nothing. */
     openEscape: string
+    /** Of a string that ended right before the phone came, `openEscape` is all that is left to send. */
+    isStringOver?: boolean
     numbering: number
   } | null
   /** What the first image replaces; released once output past it arrives. */

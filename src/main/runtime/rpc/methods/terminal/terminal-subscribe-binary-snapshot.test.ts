@@ -35,6 +35,8 @@ const BEFORE_CUT = '$ claude\r\n\x1b[38;2;200;'
 const AFTER_CUT = '30;30mError\x1b[0m'
 
 type PhonePublication = {
+  /** Another viewer had the server keep `beforeCut` before the phone came back. */
+  cameBack?: boolean
   /** The server saw nothing of `beforeCut`. */
   reattached?: boolean
   /** Bytes the model parsed before the snapshot; its seq is their length. */
@@ -84,7 +86,8 @@ async function publishToPhone({
   lateQueriesOverflow = false,
   lateFirst,
   isMobile = true,
-  reattached = false
+  reattached = false,
+  cameBack = false
 }: PhonePublication = {}): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 4 })
   await model.write(beforeCut)
@@ -109,6 +112,7 @@ async function publishToPhone({
     }
   }
   receive(lateFrom ?? beforeCut.length)
+  reader.settledSeq = cameBack ? received : reader.settledSeq
   const state: TerminalSubscribeBinaryState = {
     streamId: 1,
     remoteDesktopSubscriptionKey: 'remote-desktop-1',
@@ -337,6 +341,26 @@ describe('phone terminal snapshot cut inside an escape', () => {
     expect(visibleRows(phone.terminal)[1]).toBe('Error')
     await expectPhoneMatchesDesktop(phone)
   })
+
+  it.each([
+    ['ran it before it came back', true, []],
+    ['got none of it', false, ['\x1bP1$r0m\x1b\\']]
+  ])(
+    'runs a string that is cut in its ending once when the phone %s',
+    async (_which, cameBack, answers) => {
+      const beforeCut = '\x1bP$qm\x1b'
+      const { phone, replies } = await writePhone(
+        await publishToPhone({
+          beforeCut,
+          afterCut: '\\done',
+          lateFrom: beforeCut.length,
+          cameBack
+        })
+      )
+      expect(visibleRows(phone.terminal)[0]).toBe('done')
+      expect(replies).toEqual(answers)
+    }
+  )
 
   it('recovers a held query once before completing the interrupted color on a phone', async () => {
     const beforeCut = '\x1b[6n$ claude\r\n\x1b[38;2;200;'
