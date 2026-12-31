@@ -40,7 +40,15 @@ export const taskLinearStatusSchema = z
     selectedWorkspaceId: salvagedOptional('selectedWorkspaceId', z.string().nullable()),
     activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable()),
     credentialError: salvagedOptional('credentialError', z.string()),
-    workspaces: salvagedOptional('workspaces', salvagingArray(z.looseObject({ id: z.string() })))
+    workspaces: salvagedOptional(
+      'workspaces',
+      salvagingArray(
+        z.looseObject({
+          id: z.string(),
+          credentialError: salvagedOptional('credentialError', z.string())
+        })
+      )
+    )
   })
   .catch({
     connected: undefined,
