@@ -6,7 +6,7 @@ import {
   type ConnectorGitHubInstallation,
   GITHUB_LOGIN_PATTERN
 } from '#shared/connector-bot-github-contract'
-import type { BotRef } from './bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { createListenerSet } from '#shared/collections/listener-set'
 import {
@@ -20,9 +20,9 @@ import {
   refreshBotGitHub,
   stopAwaitingGitHub,
   subscribeBotGitHub
-} from './bot-github-state'
+} from '@/lib/bot-github-state'
 import { setPendingGitHubAccess } from './bot-github-pending-access'
-import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
+import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'
 import { connectorBrowserChoices, type ConnectorBrowser } from './connector-page-browser-policy'
 import {
