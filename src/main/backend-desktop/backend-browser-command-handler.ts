@@ -5,7 +5,7 @@ import {
   type BrowserCommandReply
 } from '../backend/backend-browser-commands'
 import { runDesktopBrowserScreencast } from './backend-browser-screencast'
-import { endBackendBrowserGrabs, runDesktopBrowserGrabWatch } from './backend-browser-grab'
+import { runDesktopBrowserGrabWatch } from './backend-browser-grab'
 import { acknowledgeBrowserScreencastFrame } from '../runtime/browser/screencast/browser-screencast-frame-credit'
 import { respondToStreamedBrowserPagePrompt } from '../browser/guest-lifecycle/prompts/browser-page-prompts'
 import { BrowserError } from '../browser/browser-error'
@@ -62,6 +62,12 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
   throw new Error('Invalid browser service')
 }
 
+function endBackendGrabs(): void {
+  void import('./backend-browser-command-host')
+    .then((host) => host.endBackendBrowserGrabs())
+    .catch(() => console.warn('[browser] Could not end element picking'))
+}
+
 export const desktopBrowserCall = new AsyncLocalStorage<{
   snapshot: BrowserHostSnapshot
   control: BackendPortRpc
@@ -106,7 +112,7 @@ export async function handleBrowserCommand(
     assertTeamAllowsBrowserRpc(method, caller?.caller)
     if (command === 'browserGrabSetMode') {
       // Listening again with the same function adds nothing.
-      connection.addEventListener('abort', endBackendBrowserGrabs, { once: true })
+      connection.addEventListener('abort', endBackendGrabs, { once: true })
     }
     const viewerCall =
       kind === 'stream'

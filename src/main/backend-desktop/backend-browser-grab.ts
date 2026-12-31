@@ -3,26 +3,7 @@ import { BACKEND_BROWSER_VIEWER } from '#shared/backend/backend-runtime-contract
 import type { BrowserGuestDocumentEvent } from '#shared/browser/annotations/browser-guest-document-event'
 import type { BrowserCommandRequest } from '../backend/backend-browser-commands'
 import type { GuestDocumentMessage } from '../backend/backend-browser-screencast'
-import { grabModeOwners } from '../browser/element-grab/browser-grab-mode-admission'
-import { cancelBrowserGrabMode } from '../browser/element-grab/browser-grab-mode-sequencer'
-import { liveBrowserGuest } from '../browser/guest-lifecycle/live-browser-guest'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { browserPopupPageWebContentsId } from '../browser/guest-lifecycle/popups/browser-popup-page-id'
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
-
-/** Pages outlive the backend. Every picker it armed goes with it; this app's own windows keep theirs. */
-export function endBackendBrowserGrabs(): void {
-  for (const [pageId, { identity, requestId }] of grabModeOwners) {
-    if (identity === 'runtime') {
-      const resolveGuest = (): Electron.WebContents | null => {
-        const guestId =
-          browserManager.getGuestWebContentsId(pageId) ?? browserPopupPageWebContentsId(pageId)
-        return guestId === null ? null : liveBrowserGuest(guestId)
-      }
-      cancelBrowserGrabMode(pageId, resolveGuest, requestId, identity)
-    }
-  }
-}
 
 export async function runDesktopBrowserGrabWatch(
   commands: RuntimeBrowserCommands,
