@@ -233,7 +233,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     }
     if (call === 'restore') {
       if (!deps.windowRestore) {
-        void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
+        void own.beginRestore(Promise.resolve(req.args.records), {}).catch(noop)
       }
       await own.claimsReady
       const restorable: BackendWindowRestoreResult['restorable'] = []
