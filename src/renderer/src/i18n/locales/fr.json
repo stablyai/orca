@@ -4475,7 +4475,7 @@
         "permissionDenied": "Autorisation refusée."
       },
       "worktreeJumpNavigation": {
-        "filteredNotice": "Cet arbre de travail est masqué par les filtres de la barre latérale. L'espace de travail a été ouvert, mais il n'est pas affiché dans « Espaces de travail »."
+        "filteredNotice": "Ce worktree est masqué par les filtres de la barre latérale. L'espace de travail a été ouvert, mais il n'est pas affiché dans « Espaces de travail »."
       },
       "file": {
         "preview": {
@@ -26241,7 +26241,7 @@
         "capabilities": {
           "startWorkspaceFromIssue": "Démarrez un espace de travail à partir de n'importe quel ticket ou pull request GitHub, pré-rempli avec son titre et son contexte",
           "browseIssues": "Parcourez les issues et les pull requests GitHub dans la vue Tâches sans quitter Orca",
-          "reviewStatus": "Consultez l’état de l’issue, l’état de la revue et les vérifications CI sur chaque arbre de travail",
+          "reviewStatus": "Consultez l’état de l’issue, l’état de la revue et les vérifications CI sur chaque worktree",
           "managePullRequests": "Lisez, commentez et fusionnez les pull requests sans quitter Orca"
         }
       },
@@ -27483,7 +27483,7 @@
       "undoCreateKeptContent": "L’annulation a conservé « {{name}} », car du contenu a été ajouté après sa création.",
       "fileMoveFailed": "Impossible de déplacer « {{name}} ».",
       "fileRenameFailed": "Impossible de renommer « {{name}} ».",
-      "worktreeCreateFailed": "Impossible de créer l’arbre de travail.",
+      "worktreeCreateFailed": "Impossible de créer le worktree.",
       "missingBaseBranchHelp": "Créez un premier commit (par exemple sur main), ou sélectionnez une branche existante dans « Créer à partir de », puis réessayez.",
       "baseBranchLookupFailedTitle": "Impossible de déterminer la branche de base",
       "baseBranchLookupFailedMessage": "Git a échoué ou a expiré lors de la recherche de la branche de base par défaut de ce dépôt.",
@@ -30345,7 +30345,7 @@
       "branches": "Branches"
     },
     "branchChoice": {
-      "title": "Branche pour cet arbre de travail",
+      "title": "Branche pour ce worktree",
       "existing": "Branche existante",
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
       "new": "Nouvelle branche",
@@ -30789,7 +30789,7 @@
     "delete": {
       "pending": "La suppression est en cours.",
       "unmanaged": "Cet espace de travail n'est plus géré par Orca.",
-      "main": "L'arbre de travail principal est protégé.",
+      "main": "Le worktree principal est protégé.",
       "folder": "Les projets de dossier sont protégés.",
       "unavailable": "Cet espace de travail est protégé ou indisponible."
     },
