@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp } from 'lucide-react-native'
+import { ChevronDown } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { HostPendingCreationRow } from '../../host-screen/workspace-list/host-pending-creation-row'
@@ -8,6 +8,7 @@ import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 
 /** A project's heading: its name large enough to find, and a chevron at the end that folds it. */
 function SimpleSectionHeading(props: {
@@ -40,7 +41,6 @@ function SimpleSectionHeading(props: {
 export function SimpleMoreRow(props: { label: string; open: boolean; onPress: () => void }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const Chevron = props.open ? ChevronUp : ChevronDown
   return (
     <Pressable
       accessibilityRole="button"
@@ -49,7 +49,9 @@ export function SimpleMoreRow(props: { label: string; open: boolean; onPress: ()
       style={({ pressed }) => [styles.more, pressed && styles.pressed]}
     >
       <View style={styles.lane}>
-        <Chevron size={16} color={colors.textMuted} />
+        <DisclosureChevron expanded={props.open} collapsedDeg={0} expandedDeg={180}>
+          <ChevronDown size={16} color={colors.textMuted} />
+        </DisclosureChevron>
       </View>
       <Text style={styles.moreText}>{props.label}</Text>
     </Pressable>

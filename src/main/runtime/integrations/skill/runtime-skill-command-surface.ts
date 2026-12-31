@@ -1,5 +1,3 @@
-import '../../../../shared/git/admission/git-admission-state'
-import '../../../crash-reporting/process-exits/main-process-lifecycle-identity'
 import { join } from 'node:path'
 import {
   assertAgentSkillSharingAllowed,
@@ -21,7 +19,7 @@ import { SkillSharePreparationService } from '../../../skills/sharing/skill-shar
 import { readActiveProfileCloud } from '../../../orca-profiles/profile-index-store'
 import { RuntimeSkillInstallQueries } from './runtime-skill-install-queries'
 import type {
-  RuntimeSkillCommandSurface,
+  RuntimeSkillCommandContract,
   RuntimeSkillCommandHost
 } from './runtime-skill-command-contract'
 import type {
@@ -32,7 +30,7 @@ import type { SkillCloudService } from '../../../skills/cloud/skill-cloud-packag
 
 export class RuntimeSkillCommands
   extends RuntimeSkillInstallQueries
-  implements RuntimeSkillCommandSurface
+  implements RuntimeSkillCommandContract
 {
   private skillCloudService: SkillCloudService | null = null
   private skillShareInProgress = false

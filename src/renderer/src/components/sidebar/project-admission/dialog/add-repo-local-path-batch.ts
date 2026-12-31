@@ -27,7 +27,7 @@ export type LocalPathAddResult =
 
 export type LocalPathAddMode = 'single' | 'batch'
 
-export type LocalPathBatchOutcome = 'completed' | 'paused' | 'cancelled' | 'unsettled'
+type LocalPathBatchOutcome = 'completed' | 'paused' | 'cancelled' | 'unsettled'
 
 export async function addLocalPathsForGeneration({
   paths: pickedPaths,

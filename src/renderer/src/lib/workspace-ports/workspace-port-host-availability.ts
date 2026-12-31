@@ -6,7 +6,7 @@ export type WorkspacePortHostRef =
   | { kind: 'environment'; environmentId: string }
   | { kind: 'unknown' }
 
-export type UnavailableWorkspacePortHost = {
+type UnavailableWorkspacePortHost = {
   scanKey: string
   host: WorkspacePortHostRef
   /** Platform the failed scan last ran on; drives the local host's label. */

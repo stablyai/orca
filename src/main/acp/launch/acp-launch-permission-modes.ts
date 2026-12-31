@@ -1,11 +1,8 @@
-import {
-  hasReachedAppVersion,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { AcpLaunchSpec } from './acp-launch-contract'
@@ -141,7 +138,7 @@ export function resolveAcpPermissionModeSpec(
 
 /** Reconciles a version-gated permission selector against `initialize` and `configOptions`
  *  when pre-launch version probing was inconclusive or skipped for a kept agent. */
-export function reconcileAcpHandshakePermissionMode(input: {
+function reconcileAcpHandshakePermissionMode(input: {
   spec: AcpLaunchSpec
   launchVersion: string | undefined
   agentVersion: string | undefined

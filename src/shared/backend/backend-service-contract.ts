@@ -93,6 +93,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       }),
       appPath: z.string().min(1),
       isPackaged: z.boolean(),
+      systemPrefersDark: z.boolean().optional(),
       windowRestoresTerminals: z.boolean().optional(),
       desktopPid: z.number().int().positive().optional(),
       agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
@@ -102,6 +103,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       windowRestore: BackendWindowRestoreSchema.optional(),
       desktopLaunchId: z.string().uuid().optional(),
       backendRestarted: z.boolean().optional(),
+      restartElevatedTerminals: z.boolean().optional(),
       preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
       wslHostsGate: z

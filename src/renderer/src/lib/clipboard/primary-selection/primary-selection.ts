@@ -39,7 +39,7 @@ function getSelectionClipboardApi(): SelectionClipboardApi | null {
   return uiApi
 }
 
-export function shouldUseSystemPrimarySelectionClipboard(userAgent = getUserAgent()): boolean {
+function shouldUseSystemPrimarySelectionClipboard(userAgent = getUserAgent()): boolean {
   return isLinuxUserAgent(userAgent) && getSelectionClipboardApi() !== null
 }
 
