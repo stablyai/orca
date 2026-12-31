@@ -36775,6 +36775,7 @@
   },
   "tabBar": {
     "createRow": {
+      "newMarkdownInWorkspace": "New Markdown in Workspace",
       "label": "New tab actions. Left and Right choose; the last one customizes this row.",
       "shownLabel": "In the + menu",
       "hiddenHint": "Hidden items still open from search and their shortcuts.",
