@@ -124,10 +124,13 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
   }
 }
 
-/** Label names (folded) to ids, for rules that name a label. */
+/** Label names to ids, exact and folded; an exact name wins over another label folded to it. */
 export async function gmailLabelIds(api: GoogleApi): Promise<Map<string, string>> {
   const { labels } = await api.get('gmail', `${GMAIL}/labels`, parseGoogleJson(LabelsSchema))
-  return new Map(labels.map((label) => [foldSearchText(label.name), label.id]))
+  return new Map([
+    ...labels.map((label): [string, string] => [foldSearchText(label.name), label.id]),
+    ...labels.map((label): [string, string] => [label.name.toLowerCase(), label.id])
+  ])
 }
 
 function newMailOf(message: Message): NewMail {

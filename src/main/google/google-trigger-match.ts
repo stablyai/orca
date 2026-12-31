@@ -166,7 +166,10 @@ export function gmailRuleMatches(
     }
   }
   if (rule.label) {
-    const id = labelIds?.get(foldSearchText(rule.label)) ?? rule.label
+    const id =
+      labelIds?.get(rule.label.toLowerCase()) ??
+      labelIds?.get(foldSearchText(rule.label)) ??
+      rule.label
     if (!mail.labelIds.includes(id)) {
       return false
     }
