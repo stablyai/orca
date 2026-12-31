@@ -11,19 +11,22 @@ import { describeGitError } from './git-error-description'
 export function SourceControlErrorText({
   error,
   lead = null,
+  failed,
   style,
   onClose
 }: {
   error: string
   /** The part of `error` that already says what failed. */
   lead?: string | null
+  /** Said for Git output that says nothing plainer. */
+  failed?: string
   style: StyleProp<TextStyle>
   onClose?: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { message, details } = describeGitError(error, t, lead)
+  const { message, details } = describeGitError(error, t, lead, failed)
   return (
     <View style={styles.row}>
       <View style={styles.words}>

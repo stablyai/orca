@@ -13,6 +13,7 @@ const PAGE_MAX_ROWS = 500
 const PAGE_MAX_CHARS = 1024 * 1024
 
 export type InboxReplyArgs = {
+  messageId?: string
   mailbox?: string
   runId?: string
   /** Only worker questions still waiting for an answer, read or not. */
@@ -34,11 +35,15 @@ export type InboxReplyPage = { messages: InboxReplyMessage[]; more: boolean }
 /** Newest mail first, read or not, without marking it read. A page is never empty while mail remains. */
 export function readInboxReply(
   connection: OrchestrationDbConnection,
-  { mailbox, runId, pendingQuestions, limit, beforeSequence }: InboxReplyArgs
+  { messageId, mailbox, runId, pendingQuestions, limit, beforeSequence }: InboxReplyArgs
 ): InboxReplyPage {
   // Why: an `(? IS NULL OR run_id = ?)` predicate hides the sequence indexes and scans the table.
   const filters: string[] = []
   const filterArgs: (string | number)[] = []
+  if (messageId !== undefined) {
+    filters.push('messages.id = ?')
+    filterArgs.push(messageId)
+  }
   if (runId !== undefined) {
     filters.push('run_id = ?')
     filterArgs.push(runId)

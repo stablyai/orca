@@ -116,7 +116,10 @@ export async function changeCodexThreadGoal(
       // Codex words a missing goal with internal ids; say it in the user's terms instead.
       if (change.kind === 'status') {
         throwIfSignalAborted(signal)
-        const missing = await codexThreadGoalMissing(session, timeoutMs)
+        const missing = await waitForPromiseWithSignal(
+          codexThreadGoalMissing(session, timeoutMs),
+          signal
+        )
         throwIfSignalAborted(signal)
         if (missing) {
           return { ok: false, rejected: AGENT_SESSION_GOAL_CONTROL_COPY.noGoal }

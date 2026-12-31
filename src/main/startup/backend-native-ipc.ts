@@ -230,8 +230,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     // Before the first profile snapshot only the core knows whether floating shortcuts are active.
     return unsubscribeFloatingKeybindingSync ? sent : { overrides: sent.overrides }
   })
-  const syncPluginShortcuts = (): void => {
-    if (!backend?.getConnectionState().connected) {
+  let shortcutRetry: ReturnType<typeof setTimeout> | undefined
+  const syncPluginShortcuts = (delay = 1_000): void => {
+    clearTimeout(shortcutRetry)
+    if (disposed || !backend?.getConnectionState().connected) {
       return
     }
     const current = readShortcuts()
@@ -242,8 +244,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     void coreCalls
       .setPluginShortcuts(current.overrides, current.floating)
       .catch((error: unknown) => {
-        if (sent === current) {
+        if (!disposed && sent === current) {
           sent = undefined
+          shortcutRetry = setTimeout(() => syncPluginShortcuts(Math.min(delay * 2, 30_000)), delay)
         }
         console.warn('[plugins] shortcut sync failed:', error)
       })
@@ -419,6 +422,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       return
     }
     disposed = true
+    clearTimeout(shortcutRetry)
     unsubscribePluginShortcuts?.()
     unsubscribeNativeSettings()
     unsubscribeFloatingKeybindingSync?.()

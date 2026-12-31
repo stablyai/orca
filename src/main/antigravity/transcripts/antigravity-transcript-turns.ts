@@ -32,7 +32,7 @@ const MAX_RAW_TRANSCRIPT_BYTES = 64 * 1024 * 1024
 const MAX_RAW_TRANSCRIPT_LINES = 100_000
 const OVERSIZED_SENTINEL = '__ORCA_OVERSIZED_LINE__'
 
-export type ReadAntigravityTranscriptResult =
+type ReadAntigravityTranscriptResult =
   | { ok: true; turns: AntigravityTranscriptTurn[] }
   | { ok: false; reason: 'malformed' | 'oversized' | 'too-large' | 'file-changed' }
 

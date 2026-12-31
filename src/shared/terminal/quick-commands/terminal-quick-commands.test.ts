@@ -180,6 +180,32 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['case $x in', 'start)', 'a', ';;', 'end)', 'b', ';;', 'esac', 'ls'],
     'case $x in start) a; ;; end) b; ;; esac; ls'
   ],
+  // Why: bash rejects a semicolon after an opening backtick, then runs the later lines with an empty value.
+  [
+    'backticks that open, close or are text at a line end',
+    'linux',
+    ['x=`', 'a', 'b`', 'echo "`', 'c', '`"', 'echo \\`', "echo '`'", 'y=`d`', 'ls'],
+    'x=` a; b`; echo "` c; `"; echo \\`; echo \'`\'; y=`d`; ls'
+  ],
+  [
+    '`in` on the line after `for` or `case`',
+    'linux',
+    [
+      'for f',
+      'in a b',
+      'do',
+      'case $f',
+      'in',
+      'a)',
+      'c',
+      ';;',
+      'esac',
+      'done',
+      'echo for x',
+      'in y'
+    ],
+    'for f in a b; do case $f in a) c; ;; esac; done; echo for x; in y'
+  ],
   [
     'case block as a condition in an array element',
     'linux',
@@ -324,6 +350,21 @@ it.each<[string, string[], string]>([
     'escaped backslash before a closing quote',
     ["printf '%s' 'first", "second' '\\\\'", 'ls'],
     "printf '%s' 'first\nsecond' '\\\\'; ls"
+  ],
+  [
+    'backslash at a line end in single quotes',
+    ["sed '1i\\", "header' file", 'ls'],
+    "sed '1i\\\nheader' file; ls"
+  ],
+  [
+    'line continuations in double quotes and outside quotes',
+    ['echo "a \\', 'b" \\', 'c', 'ls'],
+    'echo "a b" c; ls'
+  ],
+  [
+    'line continuation after an apostrophe in double quotes',
+    ['echo "it\'s \\', 'b"', 'ls'],
+    'echo "it\'s b"; ls'
   ]
 ])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(

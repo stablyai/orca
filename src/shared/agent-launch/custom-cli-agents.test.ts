@@ -8,6 +8,27 @@ import {
 import { buildAgentResumeStartupPlan } from './startup/tui-agent-resume-startup'
 
 describe('normalizeCustomCliAgents', () => {
+  it('drops "Copy as path" quotes from a Windows command path and keeps other quotes', () => {
+    const typed = [
+      '"C:\\Program Files\\Agent\\agent.exe"',
+      '"\\\\server\\share\\agent.exe"',
+      '"agent"',
+      '"C:\\Agent\\agent.exe" --dir "C:\\work"',
+      '"/usr/local/bin/agent"'
+    ]
+    const agents = normalizeCustomCliAgents(
+      typed.map((command, index) => ({ id: `agent-${index}`, name: `Agent ${index}`, command }))
+    )
+
+    expect(agents.map((agent) => agent.command)).toEqual([
+      'C:\\Program Files\\Agent\\agent.exe',
+      '\\\\server\\share\\agent.exe',
+      '"agent"',
+      '"C:\\Agent\\agent.exe" --dir "C:\\work"',
+      '"/usr/local/bin/agent"'
+    ])
+  })
+
   it('filters reserved, invalid, and duplicate custom CLI agents while preserving valid entries', () => {
     const normalized = normalizeCustomCliAgents([
       {

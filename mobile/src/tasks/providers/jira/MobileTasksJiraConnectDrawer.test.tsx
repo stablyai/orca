@@ -36,6 +36,9 @@ vi.mock('../../../components/list/ListGroup', () => ({
   ListGroup: ({ children }: { children: ReactNode }) => createElement('ListGroup', null, children),
   ListRow: (props: Record<string, unknown>) => createElement('ListRow', props)
 }))
+vi.mock('../../../components/host-connection/RouteOfflineBanner', () => ({
+  RouteOfflineBanner: () => null
+}))
 vi.mock('../../../components/nav-bar/SheetHeader', () => ({
   SheetHeader: (props: Record<string, unknown>) => createElement('SheetHeader', props)
 }))
@@ -124,6 +127,7 @@ function LiveDrawer({ client, shown, binding }: LiveSetup) {
     setJiraConnection: () => {},
     jiraStatusRequestIdRef: useRef(0),
     setLinearConnected: () => {},
+    setLinearNeedsReconnect: () => {},
     setLinearTeams: () => {},
     setLinearWorkspaces: () => {},
     setSelectedLinearTeamIds: () => {},
@@ -133,7 +137,6 @@ function LiveDrawer({ client, shown, binding }: LiveSetup) {
   })
   return renderMobileTasksJiraConnectDrawer({
     ...actions,
-    jiraConnectSupported: true,
     setShowFilterSheet: () => {},
     showJiraConnect: shown.open,
     setShowJiraConnect: () => {

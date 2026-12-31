@@ -21,6 +21,7 @@ import { keepServerSharedBotHosts } from './server-shared-bot-hosts'
 import { SHARED_BOT_HOSTS_FILENAME } from './shared-bot-host-store'
 import type { MineShare } from './shared-bot-pairing'
 
+import { setAllWindowBroadcaster } from '../../host/full-window-broadcast-port'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
 import { setSharedHostsOwner } from './runtime-environment-shared-hosts'
 import { remoteRuntimeSubscriptions as streams } from '../../runtime/environments/saved-runtime-environments'
@@ -361,6 +362,8 @@ describe("a server's shared agents", () => {
 })
 
 function backend(dir: string, { connector, world }: ReturnType<typeof cloud>) {
+  // Another file in this worker may have left its window broadcast behind.
+  setAllWindowBroadcaster(null)
   const lifetime = new AbortController()
   const account = () => world.account
   const backendCloud = { ...connector, knownAccount: account, signedInAccount: account }

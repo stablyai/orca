@@ -253,6 +253,7 @@ export type FolderWorkspacesApi = {
     folderWorkspaceId: string
     runHooks?: boolean
     allowFailedArchiveHook?: boolean
+    deletingGroupId?: string
     /** Unsaved texts the user confirmed discarding; main refuses while it holds any other. */
     confirmedDrafts?: readonly ConfirmedDraft[]
   }) => Promise<
