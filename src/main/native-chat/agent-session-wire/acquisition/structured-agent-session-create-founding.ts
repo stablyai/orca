@@ -201,12 +201,13 @@ export async function foundConversation(
   const keep = () => existing || context.sessions.set(sessionId, session)
   const unsaved = () => (committed = false)
   const founding = agentSessionConversationView(candidate.record)
+  const fromPerson = !callerKey.startsWith('bot:')
   const register = async () => {
     // A pause that landed since the send: the message waits as a card in the new chat's queue.
     const kept =
       replayed ||
       !options.firstMessage ||
-      !deps.chatPaused?.(sessionId, founding, 'sent') ||
+      !deps.chatPaused?.(sessionId, founding, fromPerson) ||
       (await holdClosedStructuredAgentSessionSends(deps, sessionId, session.journal, {
         mark: 'always'
       }))
@@ -235,7 +236,7 @@ export async function foundConversation(
       if (first) {
         await options.beforeFirstMessage?.()
         const send = () => {
-          assertChatTakesSend(context, sessionId, true, founding)
+          assertChatTakesSend(context, sessionId, true, fromPerson, founding)
           return performSend(
             {
               sessionId,
@@ -259,7 +260,7 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              ...(callerKey.startsWith('bot:')
+              ...(!fromPerson
                 ? { origin: 'host' as const }
                 : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined

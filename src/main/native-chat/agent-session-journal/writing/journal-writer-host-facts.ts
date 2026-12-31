@@ -31,6 +31,8 @@ export type JournalWriterHostFacts = {
   mail?: JournalMailCustody
   /** The exact failed turn whose quota cleared without an automatic continue. */
   releasedMailTurn?: string
+  /** Only a person's own cards may go now. */
+  personOnly?: boolean
   /** The handover answer, asked only after the writer validated the consumed card. */
   owed?: QueuedMessageOwed
   goals?: JournalGoalAttachmentSnapshot

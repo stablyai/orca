@@ -29,6 +29,8 @@ import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { busy, room, setup } from '../groups/bot-group-recovery.test-fixture'
 import { botMailOwner } from '../groups/bot-group-runtime'
+import { runSender } from '../runs/bot-run-result-note'
+import { deliver } from './bot-chat-delivery'
 import { stopPausedBot } from './bot-pause-stop'
 import { chatPaused, releaseHeldBotMail } from './bot-paused-mail'
 import { groupMailHeld } from '../groups/bot-group-held-mail'
@@ -62,7 +64,10 @@ async function pausableChat() {
       workspaceId: folderWorkspaceKey('pip-home'),
       workspaceKind: 'folder'
     },
-    hostDeps: { chatPaused: (...asked) => chatPaused(runtime, ...asked) }
+    hostDeps: {
+      chatPaused: (...asked) => chatPaused(runtime, ...asked),
+      assertQueuedMessageAllowed: () => {}
+    }
   })
   setStructuredAgentSessionHost(rig.host)
   dispose = async () => {
@@ -144,6 +149,67 @@ it('takes what a person sends while bots are off, and still starts nothing by it
 
   switches.bots = true
   expect(await rig.send('one more', undefined, { fence }).result).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'botPaused' } }
+  })
+})
+
+it("passes over an automation's card while bots are off, and runs it once the bot is resumed", async () => {
+  const { bot, switches, runtime, rig } = await pausableChat()
+  const working = await rig.workingSend()
+  const automation = { internal: true, origin: 'automation-run' } as const
+  const run = rig.send('daily report', 'queue-if-active', automation)
+  await run.result
+  const own = rig.send('then this', 'queue-if-active')
+  await own.result
+  bot.paused = true
+  await stopPausedBot(runtime, bot)
+  switches.bots = false
+
+  expect(await rig.resume()).toMatchObject({ ok: true })
+  await rig.settleRejected(working, 'stopped')
+  await eventually(async () => expect(await rig.handoff(own.id)).toBeDefined())
+  const waiting = [{ messageId: run.id, state: 'waiting' }]
+  expect(await rig.drafts(CHAT)).toEqual(waiting)
+  const fence = rig.store.getRecord(CHAT)!.lease.runtimeFence
+  expect(await rig.send('and now this', undefined, { fence }).result).toMatchObject({ ok: true })
+  rig.host.queued.refresh(CHAT)
+  await rig.host.serialize(CHAT, async () => {})
+  expect(await rig.handoff(run.id)).toBeUndefined()
+  expect((await rig.drafts(CHAT))[0]).toEqual(waiting[0])
+
+  switches.bots = true
+  bot.paused = false
+  releaseHeldBotMail(runtime, bot)
+  await rig.settleRejected(await rig.handoffId(own.id), 'done')
+  await eventually(async () => expect(await rig.handoff(run.id)).toBeDefined())
+})
+
+it("refuses an automation's result while bots are off", async () => {
+  const { bot, switches, rig } = await pausableChat()
+  bot.paused = true
+  switches.bots = false
+  const from = runSender('00000000-0000-4000-8000-0000000000a4', 'Daily')
+  expect(await deliver(rig.host, rig.host, bot.id, CHAT, 'All watered.', from)).toMatchObject({
+    outcome: { kind: 'refused', refusal: { details: { reason: 'botPaused' } } }
+  })
+  expect(await rig.drafts(CHAT)).toEqual([])
+})
+
+it('refuses mail already on its way when the bot is paused and bots go off', async () => {
+  const { bot, switches, rig } = await pausableChat()
+  const lane = Promise.withResolvers<void>()
+  void rig.host.serialize(CHAT, () => lane.promise)
+  const from = {
+    kind: 'agent',
+    senders: [],
+    orchestration: { message: 'mail-notice', mailbox: 'home', dispatchId: null, messages: [] }
+  } as const
+  const mail = rig.send('You have mail.', 'queue-if-active', { internal: true, from })
+  bot.paused = true
+  switches.bots = false
+  lane.resolve()
+  expect(await mail.result).toMatchObject({
     ok: false,
     refusal: { details: { reason: 'botPaused' } }
   })

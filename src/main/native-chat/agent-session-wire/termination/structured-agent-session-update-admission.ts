@@ -38,9 +38,10 @@ type PausableHost = { deps: Pick<StructuredAgentSessionHostDeps, 'chatPaused'> }
 export function assertChatNotPaused(
   context: PausableHost,
   sessionId: string,
+  fromPerson: boolean,
   founding?: AgentSessionConversationView
 ): void {
-  if (context.deps.chatPaused?.(sessionId, founding, 'sent')) {
+  if (context.deps.chatPaused?.(sessionId, founding, fromPerson)) {
     throw agentSessionRefusalError(
       'agent_session_operation_invalid',
       { reason: 'botPaused' },
@@ -54,9 +55,10 @@ export function assertChatTakesSend(
   context: SendHost & PausableHost,
   sessionId: string,
   switchesAgent: boolean,
+  fromPerson: boolean,
   founding?: AgentSessionConversationView
 ): void {
-  assertChatNotPaused(context, sessionId, founding)
+  assertChatNotPaused(context, sessionId, fromPerson, founding)
   if (!updateAllowsSend(context, sessionId, switchesAgent)) {
     throw new AgentSessionRefusalError(
       refuseUnclassified('execution_owner_reconciling', TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE)

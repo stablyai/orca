@@ -6,7 +6,10 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  queuedByPersonInOrca,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
@@ -253,7 +256,7 @@ export async function prepareQueuedSendDispatch(args: {
   if (kind === 'join') {
     markPickedSteer(journal, submissionId)
   } else if (kind !== 'send') {
-    assertChatTakesSend(context, sessionId, picksOtherAgent)
+    assertChatTakesSend(context, sessionId, picksOtherAgent, queuedByPersonInOrca(row))
     // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
     if (returned) {
       return {

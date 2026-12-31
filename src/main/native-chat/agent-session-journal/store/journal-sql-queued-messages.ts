@@ -83,6 +83,8 @@ type JournalSqlQueuePick =
 export class SqlJournalQueuedMessages {
   /** Read-only custody for each sender's mail or Task; the host installs its orchestration owner once. */
   messageOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
+  /** Whether only a person's own cards may go now, as in a paused bot's chat; the host installs it. */
+  personOnly?: () => boolean
   mailRelease?: { turnItemId: string; current: () => boolean }
 
   get releasedMailTurn(): string | undefined {
@@ -114,6 +116,7 @@ export class SqlJournalQueuedMessages {
     return {
       reopenFloor: this.reopenFloor(),
       releasedMailTurn: this.releasedMailTurn,
+      personOnly: this.personOnly?.(),
       ...(mail?.length ? { mail } : {})
     }
   }

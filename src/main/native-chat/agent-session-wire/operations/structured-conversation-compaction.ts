@@ -198,7 +198,7 @@ function acceptUnderSerialize(
         }
         return plan.run({
           ...ctx,
-          admitting: () => assertChatNotPaused(context, ctx.sessionId)
+          admitting: () => assertChatNotPaused(context, ctx.sessionId, params.userSend === true)
         })
       }
     },

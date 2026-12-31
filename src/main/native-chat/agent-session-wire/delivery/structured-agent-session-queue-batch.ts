@@ -22,6 +22,7 @@ import {
   unbindLiveBatchTurn
 } from '../providers/structured-agent-session-dispatch-input'
 import { openForWrite } from '../operations/structured-agent-session-send-preparation'
+import { queuedByPersonInOrca } from '../../agent-session-journal/queued-messages/queued-message-table'
 import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
@@ -138,6 +139,10 @@ export function sendAllQueuedStructuredAgentMessages(
       if (limited) {
         return limited
       }
+      const cards = await Promise.all(
+        batch.messageIds.map((messageId) => ctx.journal.queuedMessages.get(messageId))
+      )
+      const fromPerson = cards.every((card) => card !== null && queuedByPersonInOrca(card))
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       try {
         await ctx.journal.appendQueueBatch(
@@ -145,7 +150,7 @@ export function sendAllQueuedStructuredAgentMessages(
           clientMessageId,
           ctx.fence,
           (): JournalBatchAuthority => {
-            assertChatTakesSend(context, ctx.sessionId, switchesAgent)
+            assertChatTakesSend(context, ctx.sessionId, switchesAgent, fromPerson)
             if (batch.liveTurnId === undefined) {
               return captureHostStructuredAgentSessionWork(
                 { store: context.deps.store, sessions: context.sessions },

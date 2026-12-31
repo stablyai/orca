@@ -46,8 +46,8 @@ export function botChatHostDeps(
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
-    chatPaused: (sessionId: string, founding?: AgentSessionConversationView, sent?: 'sent') =>
-      chatPaused(host.service, sessionId, founding, sent),
+    chatPaused: (sessionId: string, founding?: AgentSessionConversationView, person?: boolean) =>
+      chatPaused(host.service, sessionId, founding, person),
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,
     onMessageAdmitted: (message: AdmittedMessage) => bots.onChatMessageAdmitted(message),
     onPermissionPicked: (sessionId: string, callerKey: string) =>

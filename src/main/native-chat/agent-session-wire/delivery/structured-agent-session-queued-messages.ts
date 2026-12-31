@@ -21,6 +21,7 @@ import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sq
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
+import { queuedByPersonInOrca } from '../../agent-session-journal/queued-messages/queued-message-table'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
 import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
 import {
@@ -33,7 +34,7 @@ export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session
 
 type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
-  chatPaused?: (sessionId: string) => boolean
+  chatPaused?: (sessionId: string, fromPerson: boolean) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
@@ -118,9 +119,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
   }
 
   /** One that can't be read now goes on to the claim, which asks again and retries. */
-  private knownPaused(sessionId: string): boolean {
+  knownPaused(sessionId: string, fromPerson = true): boolean {
     try {
-      return this.deps.chatPaused?.(sessionId) === true
+      return this.deps.chatPaused?.(sessionId, fromPerson) === true
     } catch {
       return false
     }
@@ -160,7 +161,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
               )
             // A pause or an update can land while the claim waits.
             if (
-              this.deps.chatPaused?.(sessionId) ||
+              this.deps.chatPaused?.(sessionId, queuedByPersonInOrca(card)) ||
               !updateAllowsSend(this.deps, sessionId, switchesAgent)
             ) {
               throw new QueuedMessageAdmissionUnavailableError(

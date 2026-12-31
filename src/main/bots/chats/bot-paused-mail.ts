@@ -54,15 +54,15 @@ export function pausedBotOfChat(
     : null
 }
 
-/** With bots off no Resume is offered, so what a person sent goes; mail and other automatic starts still
- *  wait. A room store that can't be read now is asked again by the queue, as its own room check is. */
+/** With bots off no Resume is offered, so what a person sent goes; everything else still waits. A room
+ *  store that can't be read now is asked again by the queue, as its own room check is. */
 export function chatPaused(
   runtime: BotMailRuntime,
   sessionId: string,
   founding?: AgentSessionConversationView,
-  sent?: 'sent'
+  fromPerson = false
 ): boolean {
-  if (sent && !isBotGroupMemberSession(sessionId) && !runtime.parts.bots.records.enabled()) {
+  if (fromPerson && !isBotGroupMemberSession(sessionId) && !runtime.parts.bots.records.enabled()) {
     return false
   }
   try {

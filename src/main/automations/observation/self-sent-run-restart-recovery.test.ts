@@ -11,6 +11,7 @@ import {
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import type { StructuredAgentSessionHostDeps } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -69,8 +70,11 @@ async function sendRunPrompt(chat: QueuedMessageTestRig): Promise<void> {
 }
 
 /** Orca quit while the run's prompt waited for its agent to start. */
-async function quitBeforeTheAgentGotIt(): Promise<QueuedMessageTestRig> {
+async function quitBeforeTheAgentGotIt(
+  hostDeps?: Partial<StructuredAgentSessionHostDeps>
+): Promise<QueuedMessageTestRig> {
   const chat = await createQueuedMessageTestRig({
+    hostDeps,
     starting: true,
     restartable: true,
     probeOwner: async () => ({ outcome: 'pid-absent' })
@@ -120,6 +124,21 @@ it('sends a run prompt kept at restart once, straight from a cold start', async 
     unattended: true,
     consumedAs: sends[0]?.clientMessageId
   })
+})
+
+// Sent, a paused bot's automation would run with bots off, where nobody can see or resume the bot.
+it('keeps a prompt waiting in a chat that takes only what a person sends', async () => {
+  const pause = { on: false }
+  const chat = await quitBeforeTheAgentGotIt({
+    chatPaused: (_sessionId, _founding, fromPerson) => pause.on && !fromPerson
+  })
+  pause.on = true
+  await sendRunPromptKeptAtRestart(runtimeOf(chat), run, live)
+  expect(await sendsOf(chat)).toEqual([])
+  expect(await chat.drafts()).toMatchObject([{ messageId, state: 'waiting' }])
+  pause.on = false
+  await sendRunPromptKeptAtRestart(runtimeOf(chat), run, live)
+  expect(await sendsOf(chat)).toHaveLength(1)
 })
 
 /** Restarts again, as Orca does after the person acted on the kept prompt. */

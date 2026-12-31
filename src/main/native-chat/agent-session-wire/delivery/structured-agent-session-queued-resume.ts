@@ -33,7 +33,7 @@ export function resumeStructuredAgentQueue(
     },
     // Resume lifts the whole queue's hold; Send is the way for another agent's message.
     run: async (ctx) => {
-      assertChatNotPaused(context, ctx.sessionId)
+      assertChatNotPaused(context, ctx.sessionId, true)
       const record = context.deps.store.getRecord(ctx.sessionId)
       return (
         (await usageLimitRefusal(context, ctx, record)) ?? {

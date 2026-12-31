@@ -59,7 +59,7 @@ export function prepareThreadGoalAgent(
   agent: string | undefined
 ) {
   if (startsGoalWork(params.change)) {
-    assertChatTakesSend(context, params.envelope.sessionId, false)
+    assertChatTakesSend(context, params.envelope.sessionId, false, true)
   }
   return refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, agent)
 }

@@ -193,6 +193,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         }
         const queue = this.queuedMessages
         facts.releasedMailTurn = queue.releasedMailTurn
+        facts.personOnly = queue.personOnly?.()
         const command = {
           target: this.target,
           operation,

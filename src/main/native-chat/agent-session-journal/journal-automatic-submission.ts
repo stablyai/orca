@@ -58,6 +58,7 @@ export type JournalAutomaticSubmissionResult =
       messageId: string
       fingerprint: string
       body: AgentJournalMessageItem
+      unattended?: boolean
       targetSelection?: StructuredAgentSessionTargetSelection
     }
   | {

@@ -58,7 +58,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
-    chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId, undefined, 'sent') === true,
+    chatPaused: (sessionId, fromPerson) =>
+      context().deps.chatPaused?.(sessionId, undefined, fromPerson) === true,
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>
@@ -190,6 +191,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
         // Installed before anything reads the next card, so every reader applies the one custody rule.
+        journal.queuedMessages.personOnly = () => drain.knownPaused(sessionId, false)
         journal.queuedMessages.messageOwed = (source) => {
           const owed = context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
           return owed === 'owed' && isOrchestrationMessage(source) && heldMailDistro(sessionId)

@@ -215,7 +215,7 @@ export async function admitStructuredAgentSessionSend(
         )
       : requested
   // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
-  assertChatTakesSend(context, ctx.sessionId, switchesAgent)
+  assertChatTakesSend(context, ctx.sessionId, switchesAgent, fromPerson)
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -262,7 +262,7 @@ export async function admitStructuredAgentSessionSend(
       },
       () => {
         try {
-          assertChatTakesSend(context, ctx.sessionId, switchesAgent)
+          assertChatTakesSend(context, ctx.sessionId, switchesAgent, fromPerson)
           params.admitting?.()
         } catch (error) {
           refused = { error }

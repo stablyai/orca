@@ -6,6 +6,7 @@ import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-jour
 import { queuePauseHolding } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import {
   journalDomainAdmittedPersonal,
+  queuedByPersonInOrca,
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
@@ -49,7 +50,7 @@ export async function handOverQueuedCard(
     },
     { messageId: card.messageId, expect, ...(owed && { owed }) },
     receipt,
-    () => assertChatTakesSend(context, ctx.sessionId, switchesAgent)
+    () => assertChatTakesSend(context, ctx.sessionId, switchesAgent, queuedByPersonInOrca(card))
   )
 }
 
@@ -73,7 +74,8 @@ export async function handOverSteersAheadOfSend(
       card.deliveryMode === 'steer' &&
       card.holdReason === null &&
       !card.body.command &&
-      journalDomainAdmittedPersonal(card)
+      journalDomainAdmittedPersonal(card) &&
+      !context.deps.chatPaused?.(ctx.sessionId, undefined, queuedByPersonInOrca(card))
   )
   if (steers.length === 0) {
     return

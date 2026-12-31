@@ -29,7 +29,11 @@ import {
 import { assertQueuedCardConsumable } from '../queued-messages/journal-queue-mail-eligibility'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from '../queued-messages/queued-message-consume-error'
-import { queuedForSavedAgent, type QueuedMessageRow } from '../queued-messages/queued-message-table'
+import {
+  queuedByPersonInOrca,
+  queuedForSavedAgent,
+  type QueuedMessageRow
+} from '../queued-messages/queued-message-table'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
@@ -43,6 +47,8 @@ type JournalDomainQueueSelection = {
   automatic: boolean
   queueBehindFailure?: true
   releasedMailTurn?: string
+  /** Cards nobody sent in person are passed over and stay where they are. */
+  personOnly?: boolean
   mail?: JournalMailCustody
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
   mailOnly?: boolean
@@ -206,7 +212,11 @@ export function nextJournalDomainQueueCard(
       }
       const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
       after = { position: card.position, messageId: card.messageId }
-      if (card.state !== 'waiting' || card.holdReason !== null) {
+      if (
+        card.state !== 'waiting' ||
+        card.holdReason !== null ||
+        (selection.personOnly && !queuedByPersonInOrca(card))
+      ) {
         continue
       }
       const mail = orchestrationMailNotice(card.body.from)
