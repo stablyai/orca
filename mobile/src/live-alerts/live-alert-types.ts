@@ -4,7 +4,7 @@ import type {
 } from '../../modules/orca-live-alerts/src'
 
 /** What the live notification says about one agent. */
-export type LivePhase = 'working' | 'waiting' | 'done' | 'failed' | 'stopped'
+export type LivePhase = 'working' | 'waiting' | 'done' | 'unconfirmed' | 'failed' | 'stopped'
 
 /** Why a waiting agent waits: a permission prompt (a tool is named) or a question. */
 export type LiveNeed = 'approval' | 'input'
@@ -68,6 +68,8 @@ export type LiveAlertsNativeAdapter = {
   subscribeDismissed(listener: () => void): () => void
   /** Delivers the target the app was launched with first, then later taps. */
   subscribeTaps(listener: (target: unknown) => void): () => void
+  /** Whether the activity launched from a live-alert tap, without consuming the target. */
+  launchedByLiveAlert(): boolean
   openPromotionSettings(): void
   openAppNotificationSettings(): void
   openAppDetailsSettings(): void

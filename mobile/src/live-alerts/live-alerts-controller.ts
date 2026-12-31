@@ -84,6 +84,11 @@ export class LiveAlertsController {
     this.evaluate()
   }
 
+  /** Notifications are available again after the user granted permission in system settings. */
+  clearUnavailable(): void {
+    this.unavailable = false
+  }
+
   /** The user swiped the notification away or pressed Hide; the service already stopped. */
   dismissed(): void {
     this.session.dismissed()

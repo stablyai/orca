@@ -35,6 +35,8 @@ type OrcaLiveAlertsNativeModule = {
   cancel(): Promise<void>
   /** The notification target the activity was launched with, removed once read. */
   consumeLaunchTarget(): string | null
+  /** Whether the activity was launched with a notification target, without consuming it. */
+  hasLaunchTarget(): boolean
   openPromotionSettings(): void
   openAppNotificationSettings(): void
   openAppDetailsSettings(): void

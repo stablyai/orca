@@ -3,7 +3,7 @@ import { AppState } from 'react-native'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { SettingsSection } from '../settings/settings-screen-frame'
+import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { LiveAlertsCapabilities, LiveAlertsNativeAdapter } from './live-alert-types'
 import { liveAlertsNative } from './live-alerts-native'
 import {
@@ -26,13 +26,18 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
   const [preferences, setPreferences] = useState(DEFAULT_LIVE_ALERTS_PREFERENCES)
   const [loaded, setLoaded] = useState(false)
   const [capabilities, setCapabilities] = useState(() => native.capabilities())
+  const [saveFailed, setSaveFailed] = useState(false)
+  const applied = useRef(DEFAULT_LIVE_ALERTS_PREFERENCES)
   const saving = useRef(false)
+  const wanted = useRef<LiveAlertsPreferences | null>(null)
 
   const refresh = useCallback(() => {
     setCapabilities(native.capabilities())
     void loadLiveAlertsPreferences().then((value) => {
       if (!saving.current) {
+        applied.current = value
         setPreferences(value)
+        setSaveFailed(false)
       }
       setLoaded(true)
     })
@@ -50,15 +55,27 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
   }, [refresh])
 
   const change = async (next: LiveAlertsPreferences) => {
+    wanted.current = next
+    setPreferences(next)
+    setSaveFailed(false)
     if (saving.current) {
       return
     }
     saving.current = true
-    setPreferences(next)
     try {
-      await saveLiveAlertsPreferences(next)
-    } catch {
-      // The switch keeps the user's choice; the next load shows what was stored.
+      while (wanted.current) {
+        const target = wanted.current
+        wanted.current = null
+        try {
+          await saveLiveAlertsPreferences(target)
+          applied.current = target
+        } catch {
+          wanted.current = null
+          setPreferences(applied.current)
+          setSaveFailed(true)
+          return
+        }
+      }
     } finally {
       saving.current = false
     }
@@ -74,9 +91,20 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
     <SettingsSection
       title={title}
       footer={
-        notificationsOff
-          ? t('liveAlerts.settings.notificationsOff', 'Notifications are off for Orca')
-          : undefined
+        notificationsOff || saveFailed ? (
+          <>
+            {notificationsOff ? (
+              <SettingsNote>
+                {t('liveAlerts.settings.notificationsOff', 'Notifications are off for Orca')}
+              </SettingsNote>
+            ) : null}
+            {saveFailed ? (
+              <SettingsNote error>
+                {t('liveAlerts.settings.saveFailed', 'Couldn’t save the setting. Try again.')}
+              </SettingsNote>
+            ) : null}
+          </>
+        ) : undefined
       }
     >
       <ListRow

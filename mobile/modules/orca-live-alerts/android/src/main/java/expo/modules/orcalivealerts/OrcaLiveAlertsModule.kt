@@ -70,6 +70,10 @@ class OrcaLiveAlertsModule : Module() {
       takeTarget(appContext.currentActivity?.intent)
     }
 
+    Function("hasLaunchTarget") {
+      hasLaunchTarget(appContext.currentActivity?.intent)
+    }
+
     Function("openPromotionSettings") {
       openPromotionSettings()
     }
@@ -180,6 +184,9 @@ class OrcaLiveAlertsModule : Module() {
     val reactContext = reactContextOrNull() as? ReactContext ?: return
     HeadlessJsTaskContext.getInstance(reactContext).finishTask(taskId)
   }
+
+  private fun hasLaunchTarget(intent: Intent?): Boolean =
+    intent?.getStringExtra(LiveAlertNotificationFactory.EXTRA_TARGET) != null
 
   // Read once: a later resume with the same intent must not navigate again.
   private fun takeTarget(intent: Intent?): String? {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { setBackgroundKeepAlive } from '../transport/background-keep-alive'
+import { translate } from '../i18n/mobile-i18n'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import type { RpcClientContextValue } from '../transport/connection/rpc-client-context-contract'
@@ -50,7 +51,7 @@ function startLiveAlertsWatcher(
     fetchRows: createCatalogRowFetcher(),
     listClients: () => context.getAllClients(),
     isConnected: (hostId) => context.getState(hostId) === 'connected',
-    hostName: (hostId) => names.get(hostId) ?? 'Desktop',
+    hostName: (hostId) => names.get(hostId) ?? translate('liveAlerts.status.desktop', 'Desktop'),
     isForeground: () => AppState.currentState === 'active',
     native,
     setKeepAlive: (active) => {
@@ -70,6 +71,9 @@ function startLiveAlertsWatcher(
     subscribeAppActive: (onActive) => {
       const subscription = AppState.addEventListener('change', (state) => {
         if (state === 'active') {
+          if (native.capabilities()?.notificationsEnabled) {
+            controller.clearUnavailable()
+          }
           onActive()
         }
       })

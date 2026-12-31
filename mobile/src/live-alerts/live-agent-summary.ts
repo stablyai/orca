@@ -1,6 +1,11 @@
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
-import { agentDotState, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
+import { translate } from '../i18n/mobile-i18n'
+import {
+  agentDotState,
+  agentRowTimeAt,
+  type AgentDotState
+} from '../worktree/agent-lineage/agent-row-display'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { sanitizeStatusText } from './live-agent-status-text'
 import type { LiveAgent, LiveNeed, LivePhase } from './live-alert-types'
@@ -29,8 +34,9 @@ export function livePhaseForDot(dot: AgentDotState): LivePhase | null {
     case 'permission':
       return 'waiting'
     case 'done':
-    case 'unconfirmed':
       return 'done'
+    case 'unconfirmed':
+      return 'unconfirmed'
     case 'failed':
       return 'failed'
     case 'interrupted':
@@ -73,7 +79,7 @@ function toLiveAgent(
     hostId: host.hostId,
     hostName: host.hostName,
     worktreeId: worktree.worktreeId,
-    workspace: workspace || 'Workspace',
+    workspace: workspace || translate('liveAlerts.status.workspace', 'Workspace'),
     executionHost: executionHost?.kind === 'runtime' ? executionHost.id : null,
     paneKey: row.paneKey,
     phase,
@@ -83,7 +89,7 @@ function toLiveAgent(
     lastAssistantMessage: row.lastAssistantMessage,
     toolName: row.toolName,
     toolInput: row.toolInput,
-    stateStartedAt: row.stateStartedAt,
+    stateStartedAt: agentRowTimeAt(row),
     updatedAt: row.updatedAt
   }
 }

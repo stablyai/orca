@@ -25,6 +25,13 @@ function createAdapter(): LiveAlertsNativeAdapter | null {
       const subscription = native.addListener('onDismissed', listener)
       return () => subscription.remove()
     },
+    launchedByLiveAlert: () => {
+      try {
+        return native.hasLaunchTarget()
+      } catch {
+        return false
+      }
+    },
     subscribeTaps: (listener) => {
       const deliver = (target: string | null) => {
         if (!target) {

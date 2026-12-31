@@ -1,5 +1,6 @@
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { DISCONNECT_END_MS } from './live-alerts-session'
 
 /** A read older than this by wall clock is abandoned; requests can hang while JS timers pause. */
 export const POLL_STALL_MS = 15_000
@@ -34,6 +35,7 @@ type HostRecord = {
   lastAttemptAt: number | null
   inFlightSince: number | null
   generation: number
+  lastSuccessGeneration: number
 }
 
 type HostPollerDeps = {
@@ -58,7 +60,8 @@ function freshnessOf(record: HostRecord, lastSuccessAt: number, now: number): Ho
   }
   // After the screen was off, the first read is in flight: old rows stand in, but only briefly.
   const failedSince = record.lastFailureAt !== null && record.lastFailureAt > lastSuccessAt
-  return readInFlight(record, now) && !failedSince ? 'pending' : 'stale'
+  const withinDisconnectWindow = now - lastSuccessAt < DISCONNECT_END_MS
+  return readInFlight(record, now) && !failedSince && withinDisconnectWindow ? 'pending' : 'stale'
 }
 
 /**
@@ -120,14 +123,15 @@ export class LiveAlertsHostPoller {
       lastFailureAt: null,
       lastAttemptAt: null,
       inFlightSince: null,
-      generation: 0
+      generation: 0,
+      lastSuccessGeneration: 0
     }
     this.hosts.set(hostId, record)
     return record
   }
 
   private start(hostId: string, record: HostRecord, client: RpcClient, now: number): void {
-    // A stalled read is abandoned: its late reply is ignored by generation.
+    // A stalled read is superseded, but its late outcome still counts unless a newer read succeeded.
     record.generation += 1
     const generation = record.generation
     record.inFlightSince = now
@@ -140,16 +144,21 @@ export class LiveAlertsHostPoller {
 
   private settle(hostId: string, generation: number, rows: readonly Worktree[] | null): void {
     const record = this.hosts.get(hostId)
-    if (!record || record.generation !== generation) {
+    if (!record) {
       return
     }
     const now = this.deps.now()
-    record.inFlightSince = null
-    if (rows) {
-      record.worktrees = rows
-      record.lastSuccessAt = now
-    } else {
-      record.lastFailureAt = now
+    if (generation > record.lastSuccessGeneration) {
+      if (rows) {
+        record.worktrees = rows
+        record.lastSuccessAt = now
+        record.lastSuccessGeneration = generation
+      } else {
+        record.lastFailureAt = now
+      }
+    }
+    if (record.generation === generation) {
+      record.inFlightSince = null
     }
     this.deps.onUpdate()
   }
