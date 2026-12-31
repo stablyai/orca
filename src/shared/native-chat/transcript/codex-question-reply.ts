@@ -1,3 +1,4 @@
+import { parseJsonOrNull } from '../../json/parse-json-or-null'
 import type { NativeChatBlock } from '../native-chat-types'
 
 const REPLY_OPEN = '<send_user_message_question_reply>'
@@ -9,12 +10,7 @@ export function formatCodexQuestionReplyText(text: string): string {
   if (!body.startsWith(REPLY_OPEN) || !body.endsWith(REPLY_CLOSE)) {
     return text
   }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(body.slice(REPLY_OPEN.length, -REPLY_CLOSE.length))
-  } catch {
-    return text
-  }
+  const parsed = parseJsonOrNull(body.slice(REPLY_OPEN.length, -REPLY_CLOSE.length))
   if (!Array.isArray(parsed) || parsed.length === 0) {
     return text
   }
@@ -46,7 +42,8 @@ export function formatCodexQuestionReplyText(text: string): string {
     .join('\n\n')
 }
 
-const FENCE_OPEN = /^( {0,3}(?:> {0,4}|(?:[-+*]|\d{1,9}[.)]) {1,4})*)(`{3,}(?!.*`)|~{3,})/
+// The first lookahead branch keeps a long run of backticks from backtracking quadratically.
+const FENCE_OPEN = /^( {0,3}(?:> {0,4}|(?:[-+*]|\d{1,9}[.)]) {1,4})*)(`{3,}(?!`|.*`)|~{3,})/
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 
 /** Only a top-level fence needs closing: one in a list or quote ends there, at the next question. */
