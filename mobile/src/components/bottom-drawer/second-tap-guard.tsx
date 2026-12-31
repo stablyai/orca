@@ -5,10 +5,9 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
-  type ReactNode
+  useState
 } from 'react'
-import { View, type StyleProp, type ViewStyle } from 'react-native'
+import { View } from 'react-native'
 import { pressLandedAt } from '../../platform/repeat-tap'
 import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext } from './tap-hold'
@@ -46,15 +45,20 @@ export function useTapRest() {
   return { rest, isResting }
 }
 
-/** For a card that can take another's place, such as an approval: whether this press began with it up long
- *  enough to be read. */
-export function useReadBeforePress(): () => boolean {
+/** For what can take another's place, such as an approval, or change its words: whether this press, or key,
+ *  began with what it `shows` up long enough to be read. */
+export function useReadBeforePress(shows = '', ms = SECOND_TAP_MS): () => boolean {
   const shownAt = useRef(Infinity)
-  useEffect(() => {
+  useLayoutEffect(() => {
     shownAt.current = performance.now()
-  }, [])
-  return useCallback(() => pressLandedAt() - shownAt.current >= SECOND_TAP_MS, [])
+  }, [shows])
+  return useCallback(() => pressLandedAt() - shownAt.current >= ms, [ms])
 }
+
+/** For a message box that a question's card stands in for: whether it was back as this press began. Its Send
+ *  comes back where the card's own was and looks the same, which a finger on its way there is slow to notice. */
+export const useBoxWasBack = (hidden: boolean): (() => boolean) =>
+  useReadBeforePress(String(hidden), 700)
 
 /** For buttons that change what they do in place, such as Save into Overwrite: a tap right after a press, or
  *  right after `action` changed, was meant for what they did before. */
@@ -123,24 +127,4 @@ export function SecondTapCover({
       }}
     />
   ) : null
-}
-
-/** Ignores touches until its sheet has risen, so a double tap can't pick a row passing under the finger. */
-export function RisenSheetRows({
-  style,
-  children
-}: {
-  style?: StyleProp<ViewStyle>
-  children: ReactNode
-}) {
-  const [risen, setRisen] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setRisen(true), SECOND_TAP_MS)
-    return () => clearTimeout(timer)
-  }, [])
-  return (
-    <View style={style} pointerEvents={risen ? undefined : 'none'}>
-      {children}
-    </View>
-  )
 }
