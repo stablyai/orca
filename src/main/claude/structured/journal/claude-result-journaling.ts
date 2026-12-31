@@ -238,6 +238,7 @@ export function journalClaudeResult(
   if (terminalShown) {
     writeClaudeTerminalFailure(sink, ending.identity, terminalFailure, stopCheck)
   }
+  disclose?.(contextFull)
   if (settlesTurn) {
     settleClaudeRootTurn(
       ctx,
@@ -260,7 +261,6 @@ export function journalClaudeResult(
   if (goal) {
     journalClaudeGoal(sink, goal, ending.id, observedAt, ending.scope)
   }
-  disclose?.(contextFull)
 }
 
 export function settleClaudeIdle(

@@ -154,12 +154,6 @@ export function* sqlJournalStatusItems(
       params.push(selection.turnItemId)
       ascending = true
       break
-    case 'statuses':
-      predicates.push("root=1 AND kind='status'", 'ordinal>?')
-      params.push(selection.afterOrdinal ?? -1)
-      indexedBy = 'INDEXED BY journal_items_kind'
-      limit = 1
-      break
     case 'reply-boundaries': {
       // Bound journal_items_kind strictly to this turn even when a newer command turn (e.g. /compact) followed.
       const turnOrdinal =
@@ -246,9 +240,7 @@ export function* sqlJournalStatusItems(
     limit = 1
   }
   const columns =
-    selection.kind === 'reply-boundaries' ||
-    selection.kind === 'assistant-after-turn' ||
-    selection.kind === 'statuses'
+    selection.kind === 'reply-boundaries' || selection.kind === 'assistant-after-turn'
       ? ['ordinal']
       : raw
         ? ['sequence', 'ordinal']
