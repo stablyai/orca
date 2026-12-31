@@ -7,7 +7,11 @@ import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-f
 import { resolveClaudeGlobalConfigFileAsync } from '../../../claude/configuration/claude-folder-trust-file-async'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { CLAUDE_PROFILE_HISTORY_DIRS, mergeClaudeProfileDirectory } from './claude-profile-history'
-import { readClaudeProfileObject, resolveClaudeDefaultHome } from '../claude-profile-paths'
+import {
+  readClaudeProfileObject,
+  resolveClaudeDefaultHome,
+  type ClaudeProfileRead
+} from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
 import {
   ClaudeProfileSurfaceError,
@@ -273,12 +277,8 @@ export async function provisionClaudeProfile(args: {
         return 'absent'
       }
       const memoryImport = name === 'CLAUDE.md' && imported
-      const withoutShortcut = (raw: Buffer, home: string): Buffer =>
-        personalKeybindings(raw, readClaudeProfileObject(join(home, markerName)))
       let render: ((raw: Buffer) => Buffer) | undefined
-      if (personalOnly) {
-        render = (raw) => withoutShortcut(raw, defaultHome)
-      } else if (memoryImport) {
+      if (memoryImport) {
         render = () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
       }
       const record: ClaudeProfileCopyRecord = {
@@ -286,18 +286,25 @@ export async function provisionClaudeProfile(args: {
         // Orca only ever wrote the import line, so any other memory is the user's.
         missing: memoryImport ? 'edited' : args.firstSetup ? 'copy' : 'compare-times'
       }
-      if (personalOnly) {
-        record.preserve = (desired, current) =>
-          preserveProfileShortcut(
-            desired,
-            current,
-            readClaudeProfileObject(join(args.profileHome, markerName))
-          )
-      }
       if (name.toLowerCase() === 'keybindings.json') {
+        const markers = new Map<string, ClaudeProfileRead<Record<string, unknown>>>()
+        const markerFor = (home: string) => {
+          const cached = markers.get(home)
+          if (cached) {
+            return cached
+          }
+          const marker = readClaudeProfileObject(join(home, markerName))
+          markers.set(home, marker)
+          return marker
+        }
+        if (personalOnly) {
+          render = (raw) => personalKeybindings(raw, markerFor(defaultHome))
+          record.preserve = (desired, current) =>
+            preserveProfileShortcut(desired, current, markerFor(args.profileHome))
+        }
         // Adding and removing Orca's shortcut can leave other whitespace behind.
         record.userText = (raw, home) =>
-          withoutShortcut(raw, home).toString('utf8').replace(/\s/g, '')
+          personalKeybindings(raw, markerFor(home)).toString('utf8').replace(/\s/g, '')
       }
       // The marker is Orca's own state, so it holds no edits to keep.
       return copyClaudeProfileFile(source, target, render, name === markerName ? undefined : record)
