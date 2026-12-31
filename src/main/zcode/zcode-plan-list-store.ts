@@ -34,7 +34,7 @@ const ZCODE_PLAN_LIST_FILE = 'zcode-plans.json'
 export const LEGACY_ZCODE_PLAN_ID = 'legacy'
 const MAX_LABEL_LENGTH = 80
 
-export type ZcodePlanCredentialEntry = {
+type ZcodePlanCredentialEntry = {
   id: string
   label: string
   site: ZcodePlanSite
@@ -44,11 +44,11 @@ export type ZcodePlanCredentialEntry = {
 
 export const getZcodePlanListPath = (): string => join(orcaUserDir(), ZCODE_PLAN_LIST_FILE)
 const lockKey = (): string => `${getZcodePlanListPath()}.mutation`
-export const defaultZcodePlanLabel = (index: number): string =>
+const defaultZcodePlanLabel = (index: number): string =>
   index === 0 ? 'GLM Coding Plan' : `GLM Coding Plan ${index + 1}`
 
 /** Build the first list from the legacy key; the envelope is copied verbatim so nothing is re-sealed. */
-export function migrateLegacyZcodePlan(
+function migrateLegacyZcodePlan(
   legacyEnvelope: string | null,
   legacySite: ZcodePlanSite
 ): ZcodePlanListFile {
@@ -189,7 +189,7 @@ function secretStoreWorks(): boolean {
   }
 }
 
-export function listZcodePlanRecords(): Promise<ZcodePlanRecord[]> {
+function listZcodePlanRecords(): Promise<ZcodePlanRecord[]> {
   return inCredentialFileOrder(lockKey(), async () => (await loadUnlocked()).plans)
 }
 
@@ -240,7 +240,7 @@ export type ZcodePlanSaveInput = {
   apiKey?: string
 }
 
-export type ZcodePlanSaveOptions = {
+type ZcodePlanSaveOptions = {
   assertWritable?: (summary: ZcodePlanSummary) => void
 }
 
