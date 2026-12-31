@@ -326,6 +326,7 @@ Bot commands run against the host selected by the current runtime. See [Bots qui
 ```bash
 orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
+orca bot set --bot <name> --paused --json             # or --resume
 orca bot chats --bot <name> --json
 orca bot chats close <chat-id>... --bot <name> --json # history stays
 orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
@@ -346,6 +347,8 @@ Check `result.bot` for the selected bot's name. In `result.chats`, look for the 
 Use this for routing only. A child process can inherit the same session context. Neither the selected bot nor a matching row proves who invoked the CLI. If the lookup fails, the match is missing or ambiguous, or an older host omits `homeOf`, treat the caller's role as unknown. For an owner-only action, require independent authorization or decline the action.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
+
+`orca bot set --paused` pauses a bot and `--resume` starts it again. Pass one of them on its own, without `--agent`, `--model`, or `--effort`. A paused bot takes no new requests, and pausing can drop unread requests. Success confirms only the saved pause state. The host handles requests and mail delivery separately.
 
 ## Chats
 

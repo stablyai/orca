@@ -134,22 +134,37 @@ async function setWorkChoices(
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
+    const paused = flags.has('paused')
+    const changePause = paused || flags.has('resume')
+    if (
+      changePause &&
+      (flags.get(paused ? 'paused' : 'resume') !== true ||
+        (paused && flags.has('resume')) ||
+        ['agent', 'model', 'effort', 'code-work', 'questions', 'all-bots'].some((key) =>
+          flags.has(key)
+        ))
+    ) {
+      invalid('Pass either --paused or --resume for one bot, without other settings.')
+    }
     const choices = parseWorkChoices(flags)
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
       return
     }
-    const setupEdit = parseBotSetSetupEdit(flags)
+    const updates = changePause ? { paused } : { setupEdit: parseBotSetSetupEdit(flags) }
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
     const result = await onNewEnoughHost(
       callBots(client, 'bots.update', {
         botId: bot.id,
         ...(botToken ? { botToken } : {}),
-        updates: { setupEdit }
+        updates
       })
     )
     printResult(result, json, ({ bot: updated }) => {
+      if (changePause) {
+        return `${updated.name} is ${updated.paused ? 'paused' : 'active'}.`
+      }
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
       return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
