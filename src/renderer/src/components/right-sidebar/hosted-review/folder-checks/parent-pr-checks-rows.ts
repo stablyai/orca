@@ -19,10 +19,7 @@ import {
 } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { prChecksCacheSuffix } from '@/store/github/cache/cache-identity'
 import { checksPanelAsyncResultKey } from '../../checks-panel/refresh/checks-panel-async-result-key'
-import {
-  type HostedReviewCacheEntry,
-  isStaleMergedGitHubReviewForHead
-} from '@/store/slices/hosted-review/hosted-review-cache-state'
+import { isStaleMergedGitHubReviewForHead } from '@/store/slices/hosted-review/hosted-review-cache-state'
 import {
   PARENT_PR_CHECKS_GROUP_LABELS,
   PARENT_PR_CHECKS_GROUP_ORDER,
@@ -118,14 +115,8 @@ function buildParentPrChecksRow(
 ): ParentPrChecksRow {
   const branch = getBranchName(args.worktree)
   const refreshIdentity = getParentPrChecksRefreshIdentity(args.worktree, args.repo, branch)
-  const refresh = args.refreshOutcomes?.get(refreshIdentity)
-  const hostedReviewEntry = getHostedReviewEntry(args, branch)
-  const outcome: ParentPrChecksRefreshOutcome | undefined =
-    refresh?.kind === 'found' &&
-    isAuthoritativeReviewMiss(hostedReviewEntry, args.worktree, refresh.review)
-      ? { kind: 'no-review' }
-      : refresh
-  const reviewSnapshot = getReviewSnapshot(args, branch, outcome, hostedReviewEntry)
+  const outcome = args.refreshOutcomes?.get(refreshIdentity)
+  const reviewSnapshot = getReviewSnapshot(args, branch, outcome)
   const fallbackDisplay = getWorktreeCardPrDisplay(
     reviewSnapshot.review,
     args.worktree.linkedPR,
@@ -183,9 +174,13 @@ function buildParentPrChecksRow(
 function getReviewSnapshot(
   args: ParentPrChecksRowSourceArgs & { worktree: Worktree; repo: Repo | null },
   branch: string | null,
-  outcome: ParentPrChecksRefreshOutcome | undefined,
-  hostedReviewEntry: ParentPrChecksCacheEntry<HostedReviewInfo> | undefined
+  outcome: ParentPrChecksRefreshOutcome | undefined
 ): { review: HostedReviewInfo | null | undefined; hasCacheEntry: boolean } {
+  if (!args.repo || !branch) {
+    return { review: undefined, hasCacheEntry: false }
+  }
+  const scopedArgs = { ...args, repo: args.repo }
+  const hostedReviewEntry = args.hostedReviewCache[getHostedReviewKey(scopedArgs, branch)]
   if (
     hostedReviewEntry?.data &&
     canUseParentPrChecksHostedReviewCacheEntry(
@@ -204,9 +199,6 @@ function getReviewSnapshot(
   ) {
     return { review: outcome.review, hasCacheEntry: true }
   }
-  if (!args.repo || !branch) {
-    return { review: undefined, hasCacheEntry: false }
-  }
   const prEntry = getParentPrChecksGitHubPRCacheEntry({
     prCache: args.prCache,
     repo: args.repo,
@@ -223,29 +215,6 @@ function getReviewSnapshot(
     review: hostedReviewEntry?.data === null ? null : undefined,
     hasCacheEntry: hostedReviewEntry !== undefined
   }
-}
-
-function isAuthoritativeReviewMiss(
-  entry: HostedReviewCacheEntry<HostedReviewInfo> | undefined,
-  worktree: Worktree,
-  review: HostedReviewInfo
-): boolean {
-  if (
-    entry?.data !== null ||
-    entry.stale ||
-    (entry.readOutcome === 'cached' && (entry.providerReadGeneration ?? 0) <= 0)
-  ) {
-    return false
-  }
-  const hint = entry.linkedReviewHintKey ?? ''
-  const linkedHint = linkedReviewHintKey(getLinkedReviewHints(worktree))
-  // GitHub-only misses retain the previous PR's hint even for an unlinked branch.
-  return (
-    hint === linkedHint ||
-    (!linkedHint &&
-      review.provider === 'github' &&
-      hint === linkedReviewHintKey({ linkedGitHubPR: review.number }))
-  )
 }
 
 function getReviewLabel(
@@ -319,14 +288,11 @@ function getGitHubChecksEntry(
   return args.checksCache[withHead] ?? args.checksCache[withoutHead]
 }
 
-function getHostedReviewEntry(
-  args: ParentPrChecksRowSourceArgs & { repo: Repo | null },
-  branch: string | null
-): ParentPrChecksCacheEntry<HostedReviewInfo> | undefined {
-  if (!args.repo || !branch) {
-    return undefined
-  }
-  const key = getHostedReviewCacheKey(
+function getHostedReviewKey(
+  args: ParentPrChecksRowSourceArgs & { repo: Repo },
+  branch: string
+): string {
+  return getHostedReviewCacheKey(
     args.repo.path,
     branch,
     args.settings,
@@ -335,7 +301,6 @@ function getHostedReviewEntry(
     args.repo.executionHostId,
     true
   )
-  return args.hostedReviewCache[key]
 }
 
 function getBranchName(worktree: Worktree): string | null {
