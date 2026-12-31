@@ -55,6 +55,8 @@ export function interruptedLocalWorktreeRemovalJob(
 ): BackgroundWorktreeRemovalJob {
   return {
     run: async (stopSignal) => {
+      // The checkout may have new edits since the user approved a forced delete.
+      const force = mode === 'retry' && record.force
       const removedMeta = resolveWorktreeRemovalMetadata(
         host.store,
         record.repoId,
@@ -72,9 +74,9 @@ export function interruptedLocalWorktreeRemovalJob(
           return host.acquireWatcherRemoval(path)
         },
         closeWatchers: host.closeWatchers,
+        force,
         backgroundBranchProof: mode === 'startup',
-        discardSubmoduleWork:
-          mode === 'retry' && record.force && host.discardSubmoduleWork === true,
+        discardSubmoduleWork: force && host.discardSubmoduleWork === true,
         stopPtys: host.stopPtys,
         preserveBranchHead: (result, fallbackHead) =>
           host.preservedBranchCleanup.preserveHead(result, fallbackHead),
@@ -109,6 +111,7 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
+  force: boolean
   backgroundBranchProof: boolean
   discardSubmoduleWork: boolean
 }
@@ -128,7 +131,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     { deleteBranchOfUnregisteredWorktree, finishUnregisteredWorktreeRemoval },
     { checkoutRegistrationAfterTrash },
     { removeStaleLocalWorktreeRegistration },
-    { assertResumedSubmodulesSafe, finishRuntimeLocalWorktreeRemoval }
+    { assertResumedCheckoutSafe, finishRuntimeLocalWorktreeRemoval }
   ] = await Promise.all([
     import('../../../git/worktrees/removal/windows-worktree-removal'),
     import('../../../git/worktrees/removal/worktree-removal'),
@@ -148,7 +151,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     finishRemoval: args.finishRemoval,
     repo,
     localOptions,
-    force: record.force,
+    force: args.force,
     keepCompanionChanges: record.keepCompanionChanges,
     allowUnverifiedPtyStop: args.discardSubmoduleWork,
     backgroundBranchProof,
@@ -234,11 +237,11 @@ async function finishInterruptedLocalWorktreeRemoval(
   }
   // Check before teardown so refused folders retain terminals/watchers.
   if (deletable) {
-    await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
+    await assertResumedCheckoutSafe(finishArgs, record, optionsWithSignal)
   }
   const leftover =
     !deletable && (await assertUnregisteredLeftoverRemovable(repo.path, record, worktrees))
-  if (leftover && !record.force) {
+  if (leftover && !args.force) {
     throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
   }
   if (leftover) {
@@ -266,7 +269,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       gate,
       args.stopSignal,
       async () => {
-        await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
+        await assertResumedCheckoutSafe(finishArgs, record, optionsWithSignal)
         await assertRegisteredCheckoutUnchanged(repo.path, accepted, optionsWithSignal)
         await checkNotReplaced()
       },

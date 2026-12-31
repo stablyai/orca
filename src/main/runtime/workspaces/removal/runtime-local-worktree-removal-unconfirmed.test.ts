@@ -140,6 +140,37 @@ it('keeps a checkout committed while an interrupted removal waits for watchers',
   expect(await readFile(file, 'utf8')).toBe('new work\n')
 })
 
+it('keeps edits made after a forced removal was interrupted on restart', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(scratchDir, 'checkout')
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', '-b', 'feature', worktreePath], repoPath)
+  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+  const { host, purged } = removalHost(repoPath)
+  const record = {
+    worktreeId: 'repo::feature',
+    repoId: 'repo',
+    repoPath,
+    worktreePath,
+    gitdir: await readCheckoutMarkerIdentity(worktreePath),
+    branch: 'feature',
+    head: stdout.trim(),
+    force: true,
+    deleteBranch: false,
+    requestedAt: FIXED_TIMESTAMP
+  }
+  const file = join(worktreePath, 'seed.txt')
+  await writeFile(file, 'edited while Orca was closed\n')
+  const resume = interruptedLocalWorktreeRemovalJob(record, host, 'startup')
+  await expect(resume.run(new AbortController().signal)).rejects.toThrow(/uncommitted|modified/)
+  expect(await readFile(file, 'utf8')).toBe('edited while Orca was closed\n')
+  expect(purged()).toBe(false)
+
+  const retry = interruptedLocalWorktreeRemovalJob(record, host, 'retry')
+  await retry.run(new AbortController().signal)
+  expect(existsSync(worktreePath)).toBe(false)
+})
+
 it.skipIf(process.platform === 'win32')(
   'removes Finder leftovers only from the original checkout directory',
   async () => {
