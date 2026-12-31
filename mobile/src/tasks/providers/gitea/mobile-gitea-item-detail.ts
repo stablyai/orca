@@ -84,7 +84,7 @@ function toDetailCheck(check: {
   }
 }
 
-export type GiteaItemDetail = {
+type GiteaItemDetail = {
   payload: Extract<DetailPayload, { provider: 'gitea' }>
   // The item as the host now reports it, for the heading and the list row.
   fresh: Pick<GiteaTaskWorkItem, 'title' | 'state' | 'draft'>

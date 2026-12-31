@@ -12,7 +12,7 @@ import { giteaWorkItemListSchema, type GiteaWorkItemRow } from './gitea-reply-sc
 // Matches the desktop Tasks page's per-repo page size.
 const GITEA_TASK_LIMIT = 50
 
-export const giteaWorkItemListRead = bindDeferredRpcOperation(
+const giteaWorkItemListRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'gitea.work-item-list',
     method: 'gitea.listWorkItems',

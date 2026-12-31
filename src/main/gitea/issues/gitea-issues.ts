@@ -111,7 +111,7 @@ async function issueContext(repo: GiteaRepoRef): Promise<GiteaIssueContext> {
 // the selected repo by owner + full_name. "Open"/"Closed" use the repo-level
 // endpoint, which is naturally scoped and cheaper.
 /** Issues only, pull requests only, or both when omitted. */
-export type GiteaWorkItemKind = 'issues' | 'pulls'
+type GiteaWorkItemKind = 'issues' | 'pulls'
 
 export async function listGiteaWorkItems(
   target: GiteaRepoTarget,

@@ -17,7 +17,7 @@ import type { GiteaServer } from '#shared/gitea/gitea-types'
 import type { GiteaRepoRef } from '../repository-ref'
 
 // Server metadata in one JSON file and one encrypted token per server, like Jira sites.
-export type GiteaServerFile = {
+type GiteaServerFile = {
   version: 1
   servers: GiteaServer[]
 }
@@ -79,7 +79,7 @@ function emptyServerFile(): GiteaServerFile {
   return { version: 1, servers: [] }
 }
 
-export async function hasStoredToken(serverId: string): Promise<boolean> {
+async function hasStoredToken(serverId: string): Promise<boolean> {
   return tokenFileCache.has(serverId)
 }
 
@@ -139,7 +139,7 @@ export async function writeServerFile(file: GiteaServerFile): Promise<void> {
   })
 }
 
-export async function readToken(serverId: string): Promise<string | null> {
+async function readToken(serverId: string): Promise<string | null> {
   return tokenFileCache.read(serverId)
 }
 

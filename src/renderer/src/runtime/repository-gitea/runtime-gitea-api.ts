@@ -2,7 +2,7 @@ import type { GiteaApi } from './gitea-api'
 import { GITEA_RPC_METHODS, type GiteaRpcMethod } from './gitea-rpc-methods'
 import { mapRepoPathArg } from '../source-control/forge/runtime-repo-selector-params'
 
-export type RuntimeGiteaCall = <Result>(method: GiteaRpcMethod, params?: unknown) => Promise<Result>
+type RuntimeGiteaCall = <Result>(method: GiteaRpcMethod, params?: unknown) => Promise<Result>
 
 type Result<K extends keyof GiteaApi> = Awaited<ReturnType<GiteaApi[K]>>
 

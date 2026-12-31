@@ -117,7 +117,7 @@ export function buildGitLabWorkspaceSource(item: {
   return { provider: 'gitlab', ...item }
 }
 
-export type GiteaWorkspaceSource = WorkspaceSourceLinkedItem & {
+type GiteaWorkspaceSource = WorkspaceSourceLinkedItem & {
   provider: 'gitea'
   type: 'issue' | 'pr'
 }

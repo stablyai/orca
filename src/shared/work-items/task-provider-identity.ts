@@ -29,7 +29,7 @@ export type JiraTaskProviderIdentity = {
   projectKey?: string | null
 }
 
-export type GiteaTaskProviderIdentity = {
+type GiteaTaskProviderIdentity = {
   provider: 'gitea'
   serverId?: string | null
   baseUrl?: string | null

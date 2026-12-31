@@ -1,4 +1,6 @@
-import { parseRemoteRepo } from '@/components/right-sidebar/source-control/review/remote-repo'
+import { normalizeForgeWebHost } from '#shared/git/remotes/git-remote-host-alias'
+import { normalizeGitRemoteUrl, splitGitRemoteKey } from '#shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -40,14 +42,24 @@ export function canUseGiteaSmartSource({
   repoBackedSourcesDisabled: boolean
   sourceHostId: ExecutionHostId | null | undefined
 }): boolean {
-  const remote = remoteUrl ? parseRemoteRepo(remoteUrl) : null
-  if (repoBackedSourcesDisabled || !remote || remote.provider !== null) {
+  const remote = remoteUrl
+    ? splitGitRemoteKey(normalizeGitRemoteUrl(remoteUrl), normalizeForgeWebHost)
+    : null
+  // A repo needs an owner; `_git` marks a self-hosted Azure DevOps repo.
+  if (
+    repoBackedSourcesDisabled ||
+    !remote?.tail.includes('/') ||
+    /(^|\/)_git\//.test(remote.tail)
+  ) {
+    return false
+  }
+  const publicForge = getPublicForgeProviderForHost(remote.host)
+  if (publicForge !== null && publicForge !== 'gitea') {
     return false
   }
   const parsedHost = parseExecutionHostId(sourceHostId)
   if (parsedHost?.kind === 'ssh' || parsedHost?.kind === 'runtime') {
     return true
   }
-  const remoteHost = hostnameOf(remote.webBaseUrl)
-  return giteaServerBaseUrls.some((baseUrl) => hostnameOf(baseUrl) === remoteHost)
+  return giteaServerBaseUrls.some((baseUrl) => hostnameOf(baseUrl) === remote.host)
 }

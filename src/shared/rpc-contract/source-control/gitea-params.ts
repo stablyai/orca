@@ -56,7 +56,7 @@ export const GiteaCreateIssue = lazyZodSchema(() =>
   })
 )
 
-export const GiteaIssueUpdate = lazyZodSchema(() =>
+const GiteaIssueUpdate = lazyZodSchema(() =>
   z.object({
     title: z.string().optional(),
     body: z.string().optional(),

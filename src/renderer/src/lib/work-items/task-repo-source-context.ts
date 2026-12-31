@@ -7,7 +7,7 @@ import {
 import { projectHostSetupProjectionFromRepos } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 /** Where a Gitea item lives: the server's web origin plus owner/repo, read from the item itself. */
-export type GiteaItemRepoRef = { url: string; repoOwner: string; repoName: string }
+type GiteaItemRepoRef = { url: string; repoOwner: string; repoName: string }
 
 export function getTaskPageRepoSourceContext(
   repo: Repo | null | undefined,
@@ -37,7 +37,7 @@ export function getTaskPageRepoSourceContext(
     providerIdentity
   })
 }
-export function buildGiteaProviderIdentity(ref: GiteaItemRepoRef) {
+function buildGiteaProviderIdentity(ref: GiteaItemRepoRef) {
   const marker = `/${ref.repoOwner}/${ref.repoName}/`
   const index = ref.url.toLowerCase().indexOf(marker.toLowerCase())
   return {

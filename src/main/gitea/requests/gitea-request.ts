@@ -18,9 +18,9 @@ export type GiteaResolvedAuth = {
   token: string | null
 }
 
-export type GiteaSearchParams = Record<string, string | number>
+type GiteaSearchParams = Record<string, string | number>
 
-export type GiteaReadOptions = {
+type GiteaReadOptions = {
   searchParams?: GiteaSearchParams
   timeoutMs?: number
   token?: string | null
@@ -28,7 +28,7 @@ export type GiteaReadOptions = {
   allowNotFound?: boolean
 }
 
-export type GiteaWriteResult<T> =
+type GiteaWriteResult<T> =
   | { ok: true; data: T | null }
   | { ok: false; error: string; status: number | null }
 

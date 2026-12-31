@@ -2,7 +2,7 @@ import { requestJsonAtBase } from './api-request'
 import { getGiteaAuthSnapshot, type GiteaAuthConfig } from './auth-config'
 import { getServerTokens } from './servers/gitea-server-store'
 
-export type GiteaAuthStatus = {
+type GiteaAuthStatus = {
   configured: boolean
   authenticated: boolean
   account: string | null

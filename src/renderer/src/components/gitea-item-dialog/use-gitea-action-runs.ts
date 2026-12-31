@@ -6,7 +6,7 @@ import type { GiteaActionJob, GiteaActionRunsResult } from '#shared/gitea/gitea-
 import { runGiteaMutation } from './gitea-mutation'
 import { scoped } from './gitea-pr-request-scope'
 
-export type GiteaActionRunsState =
+type GiteaActionRunsState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; result: GiteaActionRunsResult }

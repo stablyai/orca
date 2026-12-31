@@ -43,7 +43,7 @@ const LOG_TIMEOUT_MS = 30_000
 const MAX_LOG_CHARS = 512 * 1024
 const NOT_A_GITEA_REPO = 'This repository is not a recognized Gitea remote.'
 
-export function giteaActionStatus(status?: string, conclusion?: string | null): GiteaActionStatus {
+function giteaActionStatus(status?: string, conclusion?: string | null): GiteaActionStatus {
   switch ((conclusion || status || '').toLowerCase()) {
     case 'success':
       return 'success'
