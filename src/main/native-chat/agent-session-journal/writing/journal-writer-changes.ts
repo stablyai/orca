@@ -103,3 +103,13 @@ export function isDisplayOnlySentRequest(commit: JournalWriterCommit): boolean {
     item.itemId.startsWith(sentRequestItemPrefix)
   )
 }
+
+/** A send handed over with no turn running: until it settles, nothing queued behind it can go. */
+export function marksOpeningSend({ publication }: JournalWriterCommit): boolean {
+  return (
+    !!publication?.promptDispatches?.length &&
+    publication.promptDispatches.every(({ state }) => state === 'pending') &&
+    publication.items.length > 0 &&
+    publication.items.every(({ turnScope }) => turnScope?.kind === 'thread')
+  )
+}

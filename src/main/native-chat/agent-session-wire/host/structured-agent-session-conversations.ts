@@ -3,6 +3,7 @@ import { notePublishedStartFailure } from '../startup/structured-agent-session-s
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   isDisplayOnlySentRequest,
+  marksOpeningSend,
   type JournalWriterCommit
 } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
@@ -54,7 +55,7 @@ export class StructuredAgentSessionConversations extends Map<
       deliver: (
         sessionId: string,
         journal: AgentSessionJournal,
-        batch: { inputChanged: boolean; operational: boolean }
+        batch: { inputChanged: boolean; operational: boolean; asksQueue: boolean }
       ) => void
       /** Settle edges write no row and renew no activity clock. */
       deliverSettleEdge?: (sessionId: string, journal: AgentSessionJournal) => void
@@ -94,6 +95,7 @@ export class StructuredAgentSessionConversations extends Map<
     let queued = false
     let inputChanged = false
     let operational = false
+    let asksQueue = false
     const source = {
       journal,
       release: () => {
@@ -139,15 +141,17 @@ export class StructuredAgentSessionConversations extends Map<
         }
       }
       inputChanged ||= commit.inputChanged
+      asksQueue ||= commit.inputChanged && !marksOpeningSend(commit)
       if (queued) {
         return
       }
       queued = true
       queueMicrotask(() => {
         queued = false
-        const batch = { inputChanged, operational }
+        const batch = { inputChanged, operational, asksQueue }
         inputChanged = false
         operational = false
+        asksQueue = false
         if (!current()) {
           return
         }
