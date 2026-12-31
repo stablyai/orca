@@ -22,6 +22,7 @@ import {
 } from '../../../../../shared/github/projects/project-identity'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
+import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { filterProjectTableRowsBySelectedRepos } from './project-row-filtering'
 import {
   getNextVisibleProjectTableCache,
@@ -100,6 +101,10 @@ export function useProjectViewTable(
         }
         if (!result.ok) {
           setKeyedError({ key, error: result.error, totalCount: result.totalCount })
+          // Another host may use a GitHub account that can't see this project.
+          if (sourceTarget.kind === 'local' && isProjectGone(result.error)) {
+            await forgetProject(selection, result.error)
+          }
         }
       } finally {
         if (mountedRef.current && fetchRunIdRef.current === runId) {
@@ -293,6 +298,40 @@ export function useProjectViewTable(
     doFetch,
     switchView
   }
+}
+
+/** True only when GitHub names the project or its owner as missing, not a view or an item. */
+function isProjectGone({ type, details }: GitHubProjectViewError): boolean {
+  const missing = details?.path?.at(-1)
+  return (
+    type === 'not_found' &&
+    (missing === 'projectV2' || missing === 'organization' || missing === 'user')
+  )
+}
+
+/** Keeps the pin and last view, which still work if access comes back. */
+async function forgetProject(
+  selection: ResolvedProjectSelection,
+  error: GitHubProjectViewError
+): Promise<void> {
+  const { settings, updateSettings } = useAppStore.getState()
+  const previous = settings?.githubProjects
+  if (!previous) {
+    return
+  }
+  const key = githubProjectIdentityKey({ ...selection, number: selection.projectNumber })
+  const { activeProject } = previous
+  toast.error(projectViewErrorMessage({ ...error, reason: 'project_not_found' }), {
+    description: `${selection.owner} / #${selection.projectNumber}`
+  })
+  await updateSettings({
+    githubProjects: {
+      ...previous,
+      recent: previous.recent.filter((project) => githubProjectIdentityKey(project) !== key),
+      activeProject:
+        activeProject && githubProjectIdentityKey(activeProject) === key ? null : activeProject
+    }
+  })
 }
 
 const EMPTY_PROJECT_SETTINGS: GitHubProjectSettings = {
