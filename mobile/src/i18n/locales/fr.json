@@ -6495,7 +6495,7 @@
     "filterPickers": {
       "allTeams": "Toutes les équipes",
       "changeStatus": "Changer le statut",
-      "statesFailed": "Impossible de charger les statuts. Rouvrez pour réessayer.",
+      "statesFailed": "Impossible de charger les statuts.",
       "loadingStates": "Chargement des statuts…",
       "noStates": "Aucun statut disponible",
       "switchWorkspaceFailed": "Impossible de changer d'espace de travail",
