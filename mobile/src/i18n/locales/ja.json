@@ -3767,7 +3767,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "アーカイブスクリプトの信頼設定に失敗しました。",
       "keptUnconfirmed": "Git で確認できなかったため、Orca はワークスペースを保持しました。",
-      "keptListed": "Git にこのパスのチェックアウトが登録されているため、Orca はワークスペースを保持しました。"
+      "keptListed": "Git にこのパスのチェックアウトが登録されているため、Orca はワークスペースを保持しました。",
+      "archiveScriptChanged": "アーカイブスクリプトは実行されませんでした。承認後に orca.yaml が変更されました。ワークスペースは保持されています。新しいスクリプトを確認するには、もう一度削除してください。"
     }
   },
   "navigation": {
@@ -7142,6 +7143,7 @@
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
       "mailSenderNotConfirmed": "新着メールがこのルールに一致しましたが、Orca は Gmail の確認結果から送信者を確認できなかったため、スキップしました。",
       "chatMoveInProgress": "このチャットは移動中です。メッセージは送信されませんでした。",
+      "gitIndexLocked": "Git の index.lock ファイルがこのワークスペースをブロックしているため、Orca はこの実行をスキップしました。Git の処理が終わるまでお待ちください。ここで Git コマンドが実行されていない場合は、このファイルを削除して、もう一度お試しください。ファイルの場所は、このワークスペースで次のコマンドを実行すると確認できます: git rev-parse --git-path index.lock",
       "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
@@ -9864,6 +9866,7 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
+        "workspaceLimit": "このボットは、すでに上限である {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除して、もう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
