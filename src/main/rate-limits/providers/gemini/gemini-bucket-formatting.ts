@@ -12,9 +12,11 @@ const TIER_NAMES: Record<string, string> = {
   'flash-lite': 'Flash Lite'
 }
 
-/** Every version of Pro, Flash or Flash Lite shares its tier's name; other models keep their own. */
-function getBucketName(modelId: string): string {
-  const tier = /^gemini-[\d.]+-(pro|flash-lite|flash)(?:-preview.*)?$/i.exec(modelId)?.[1]
+/** Versions and variants of Pro, Flash or Flash Lite share its name; other models keep their own. */
+function getBucketName(quotaId: string): string {
+  // Google lists each model again as "<model>_vertex".
+  const modelId = quotaId.replace(/_.*$/, '')
+  const tier = /^gemini-(?:[\d.]+-)?(pro|flash-lite|flash)(?![a-z\d])/i.exec(modelId)?.[1]
   return (
     TIER_NAMES[tier?.toLowerCase() ?? ''] ??
     modelId
@@ -37,13 +39,20 @@ function buildRateLimitBucket(name: string, b: GeminiQuotaBucket): RateLimitBuck
   }
 }
 
+/** A tie goes to the later reset: until then one of the two is still used up. */
+function isMoreUsed(a: GeminiQuotaBucket, b: GeminiQuotaBucket): boolean {
+  return a.remainingFraction === b.remainingFraction
+    ? (Date.parse(a.resetTime) || 0) > (Date.parse(b.resetTime) || 0)
+    : a.remainingFraction < b.remainingFraction
+}
+
 /** One bucket per tier, from its most used model. */
 export function buildRateLimitBuckets(quotas: GeminiQuotaBucket[]): RateLimitBucket[] {
   const mostUsed = new Map<string, GeminiQuotaBucket>()
   for (const quota of quotas) {
     const name = getBucketName(quota.modelId)
     const existing = mostUsed.get(name)
-    if (!existing || quota.remainingFraction < existing.remainingFraction) {
+    if (!existing || isMoreUsed(quota, existing)) {
       mostUsed.set(name, quota)
     }
   }

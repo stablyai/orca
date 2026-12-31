@@ -292,6 +292,7 @@ export function isIdenticalClaudeObservation(
   const [ar, br] = [am?.readingAccount, bm?.readingAccount]
   const sameMeta =
     am?.failureKind === bm?.failureKind &&
+    am?.awaitsClaudeRun === bm?.awaitsClaudeRun &&
     am?.authProvenance === bm?.authProvenance &&
     am?.retryAtMs === bm?.retryAtMs &&
     am?.source === bm?.source &&

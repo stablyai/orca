@@ -239,6 +239,10 @@ function usageErrorResult(
       ...metadata,
       failureKind,
       attemptedSources: ['oauth'],
+      // A 403 is stored as a stale token too, but no Claude run is known to lift it.
+      ...(failureKind === 'stale-token' && error instanceof OAuthUsageError && error.status === 401
+        ? { awaitsClaudeRun: true }
+        : {}),
       ...(retryAtMs !== undefined ? { retryAtMs } : {}),
       ...(failureKind === 'no-subscription' && refusedAt !== undefined
         ? { planRefusedAt: refusedAt }

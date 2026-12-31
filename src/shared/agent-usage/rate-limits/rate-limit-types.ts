@@ -124,6 +124,8 @@ export type UsageRateLimitMetadata = {
   unsupportedUsage?: boolean
   /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
   signedOutAt?: number
+  /** Claude: the access token expired and Claude renews it when it next runs. Older hosts omit it. */
+  awaitsClaudeRun?: true
   /** Claude: when the plan was refused, on a reading that only repeats that answer; not shown. */
   planRefusedAt?: number
   /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */

@@ -167,6 +167,7 @@ function mergeWithPrevious(
         ? { authProvenance: previous.usageMetadata.authProvenance }
         : {}),
       failureKind: stoppedDistro ? undefined : fresh.usageMetadata?.failureKind,
+      awaitsClaudeRun: fresh.usageMetadata?.awaitsClaudeRun,
       refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
       attemptedAccount: fresh.usageMetadata?.attemptedAccount,
       authFailureAccount: fresh.usageMetadata?.authFailureAccount,

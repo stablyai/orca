@@ -143,6 +143,9 @@ export function AccountUsageGauge({
       return <AccountUsageNotChecked provider={limits.provider} />
     }
     if (isClaudeAccountNotChecked(limits)) {
+      if (!limits.usageMetadata?.awaitsClaudeRun) {
+        return <AccountUsageUnavailable />
+      }
       return (
         <span className="flex min-h-7 items-center justify-end text-right text-[11px] text-muted-foreground">
           {t('auto.components.status.bar.tooltip.claude.waiting.label', 'Updates when Claude runs')}
