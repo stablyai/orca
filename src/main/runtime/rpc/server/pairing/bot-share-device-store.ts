@@ -7,7 +7,10 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
-import { hardenExistingSecureFile } from '../../../../../shared/secure-storage/secure-file'
+import {
+  hardenExistingSecureFile,
+  isUnreadableError
+} from '../../../../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { quarantineCorruptRegistry } from './device-registry-corruption'
@@ -215,22 +218,9 @@ export class BotShareDeviceStore {
   }
 
   private load(): void {
-    let rawBytes: Buffer
     try {
       hardenExistingSecureFile(this.path)
-      rawBytes = readFileSync(this.path)
-    } catch (error) {
-      if (isFileMissing(error)) {
-        return
-      }
-      // Any non-ENOENT read failure (EACCES, EIO, ETIMEDOUT, EAGAIN, etc.) leaves no bytes: refuse writes rather than overwriting.
-      this.unreadable = true
-      this.doubtful = true
-      console.error('[runtime] Failed to read share devices:', error)
-      return
-    }
-    try {
-      const file = BotShareDevicesFile.safeParse(JSON.parse(rawBytes.toString('utf-8')))
+      const file = BotShareDevicesFile.safeParse(JSON.parse(readFileSync(this.path, 'utf-8')))
       if (!file.success) {
         throw new Error('Share device file has an unknown shape')
       }
@@ -248,18 +238,24 @@ export class BotShareDeviceStore {
         console.error('[runtime] Refused unreadable share device rows')
       }
     } catch (error) {
+      if (isFileMissing(error)) {
+        return
+      }
+      this.unreadable = isUnreadableError(error)
       this.doubtful = true
-      console.error('[runtime] Failed to parse share devices:', error)
-      this.setAsideCorruptFile(rawBytes)
+      console.error('[runtime] Failed to read share devices:', error)
+      if (!this.unreadable) {
+        this.setAsideCorruptFile()
+      }
     }
   }
 
-  /** Set aside with confirmed owner-only permissions before any future rewrite can proceed. */
-  private setAsideCorruptFile(rawBytes: Buffer): void {
+  /** Set aside, never overwritten, so it can still be recovered by hand. */
+  private setAsideCorruptFile(): void {
     try {
-      quarantineCorruptRegistry(this.path, rawBytes)
+      quarantineCorruptRegistry(this.path)
     } catch (error) {
-      // Left in place without a confirmed private backup, it must not be written over.
+      // Left in place, it must not be written over: it is read again on the next start.
       this.unreadable = true
       console.error('[runtime] Failed to set aside unreadable share devices:', error)
     }

@@ -4,13 +4,13 @@ import { z } from 'zod'
 import { isFileMissing } from '#shared/errors/errno-code'
 import {
   normalizeOutboundWebhookFilters,
-  validatePersistedOutboundWebhookFilters
+  validateOutboundWebhookFilters
 } from '#shared/outbound-webhooks/outbound-webhook-filters'
 import { isValidWebhookSecretFormat } from '#shared/outbound-webhooks/outbound-webhook-secret'
 import {
   OUTBOUND_AGENT_EVENT_TYPES,
+  OutboundWebhookError,
   type OutboundAgentEventType,
-  type OutboundWebhookDiagnostics,
   type OutboundWebhookFilters
 } from '#shared/outbound-webhooks/outbound-webhook-types'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -18,32 +18,33 @@ import {
   verifyExistingSecureFileAsync,
   writeSecureFileAsync
 } from '#shared/secure-storage/secure-file-async-write'
-import type { SecretStore } from '#shared/secure-storage/secret-store'
 import {
-  sealWebhookFieldAsync,
-  unsealWebhookFieldAsync,
-  type StoredField
-} from './outbound-webhook-sealing'
+  getSecretStore,
+  hasSecretStore,
+  type SecretStore
+} from '#shared/secure-storage/secret-store'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecret,
+  unsealElectronSyncSecret
+} from '../../../credentials/electron-sync-secret-sealing'
 import { maskWebhookUrl } from './outbound-webhook-url-guard'
-
-export type { StoredField }
 
 export const MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS = 64
 
 const STORE_FILENAME = 'outbound-webhooks.json'
 const SCHEMA_VERSION = 1
 
+export type StoredField = { kind: 'sealed'; value: string } | { kind: 'plaintext'; value: string }
 export type StoreLoadFailureCode = 'store_unreadable' | 'store_corrupt' | 'store_invalid_schema'
 
 export type CommittedWebhookRecord = Readonly<{
   id: string
   name: string | null
   urlDisplay: string
-  /** Null until unsealed (or while secret storage is unavailable); raw field is preserved on disk. */
+  /** Null when stored credentials cannot currently be unsealed; raw fields remain preserved on disk. */
   url: string | null
   secret: string | null
-  /** True once this record's credentials were created in-process or probed by unsealing. */
-  unsealAttempted: boolean
   rawUrlField: Readonly<StoredField>
   rawSecretField: Readonly<StoredField>
   events: readonly OutboundAgentEventType[]
@@ -61,7 +62,7 @@ export type CommittedWebhookRecord = Readonly<{
 }>
 
 export type OutboundWebhookStoreOptions = {
-  /** Active profile storage directory selected at startup; empty disables disk persistence (test-only store-less runtimes). */
+  /** Active profile storage directory; empty disables disk persistence (in-memory test runtimes). */
   profileDirectory: string
   allowPlaintext?: boolean
   secretStore?: SecretStore
@@ -82,20 +83,11 @@ const PersistedStoreSchema = lazyZodSchema(() => {
     })
     .strict()
     .superRefine((value, ctx) => {
-      const error = validatePersistedOutboundWebhookFilters(value)
+      const error = validateOutboundWebhookFilters(value)
       if (error) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: error })
       }
     })
-  const diagnostics = z
-    .object({
-      lastDeliveryAt: z.number().finite().nullable(),
-      lastStatus: z.number().int().nullable(),
-      lastError: z.string().max(256).nullable(),
-      consecutiveFailures: z.number().int().min(0),
-      droppedCount: z.number().int().min(0)
-    })
-    .strict()
   const subscription = z
     .object({
       id: z.string().min(1).max(128),
@@ -110,13 +102,11 @@ const PersistedStoreSchema = lazyZodSchema(() => {
       filters,
       enabled: z.boolean(),
       revoked: z.boolean().optional(),
-      pausedReason: z.enum(['device_revoked', 'secret_unreadable']).nullable().optional(),
       createdByDeviceId: z.string().min(1).max(256).nullable(),
       operationId: z.string().min(1).max(128).nullable(),
       operationFingerprint: z.string().min(1).max(128).nullable().optional(),
       createdAt: z.number().finite(),
-      updatedAt: z.number().finite(),
-      diagnostics
+      updatedAt: z.number().finite()
     })
     .strict()
   return z
@@ -133,11 +123,10 @@ const PersistedStoreSchema = lazyZodSchema(() => {
 })
 
 type PersistedStoreFile = z.infer<typeof PersistedStoreSchema>
-type PersistedSubscriptionRecord = PersistedStoreFile['subscriptions'][number]
 
 export class OutboundWebhookStoreError extends Error {
   constructor(
-    readonly code: StoreLoadFailureCode | 'store_paused' | 'store_unconfigured',
+    readonly code: StoreLoadFailureCode | 'store_paused',
     message: string
   ) {
     super(message)
@@ -145,9 +134,39 @@ export class OutboundWebhookStoreError extends Error {
   }
 }
 
+function plaintextAllowed(options: OutboundWebhookStoreOptions): boolean {
+  return options.allowPlaintext ?? process.env.ORCA_OUTBOUND_WEBHOOK_ALLOW_PLAINTEXT === '1'
+}
+
+function resolveSecretStore(options: OutboundWebhookStoreOptions): SecretStore | null {
+  if (options.secretStore) {
+    return options.secretStore
+  }
+  return hasSecretStore() ? getSecretStore() : null
+}
+
+async function probeSealingAvailability(
+  store: SecretStore
+): Promise<'available' | 'unsupported' | 'error'> {
+  if (store.encryptStringAsync) {
+    if (isElectronSyncEncryptionAvailable(store)) {
+      return 'available'
+    }
+    if (!store.refreshStatus) {
+      return 'error'
+    }
+    try {
+      const live = await store.refreshStatus()
+      return live.electronSyncAvailable ? 'available' : 'unsupported'
+    } catch {
+      return 'error'
+    }
+  }
+  return store.isEncryptionAvailable() ? 'available' : 'unsupported'
+}
+
 export class OutboundWebhookStore {
   private readonly filePath: string
-  private readonly activeUnsealById = new Map<string, { rawKey: string; promise: Promise<void> }>()
   private snapshot: ReadonlyMap<string, CommittedWebhookRecord> = new Map()
   private generationCounter = 0
   private loaded = false
@@ -156,19 +175,6 @@ export class OutboundWebhookStore {
 
   constructor(private readonly options: OutboundWebhookStoreOptions) {
     this.filePath = options.profileDirectory ? join(options.profileDirectory, STORE_FILENAME) : ''
-  }
-
-  /** Read-only next monotonic generation; counter advances only when loadStructure or commitSnapshot publishes. */
-  peekNextGeneration(): number {
-    return this.generationCounter + 1
-  }
-
-  private advanceGenerationTo(records: Iterable<Pick<CommittedWebhookRecord, 'generation'>>): void {
-    for (const record of records) {
-      if (record.generation > this.generationCounter) {
-        this.generationCounter = record.generation
-      }
-    }
   }
 
   isConfigured(): boolean {
@@ -187,176 +193,12 @@ export class OutboundWebhookStore {
     return this.aclDegraded
   }
 
-  getCommittedSnapshot(): ReadonlyMap<string, CommittedWebhookRecord> {
+  getSnapshot(): ReadonlyMap<string, CommittedWebhookRecord> {
     return this.snapshot
   }
 
-  /** Lock-free, per-subscription deduplicated unsealing keyed by raw sealed fields so enable/disable edits still receive completed credentials. */
-  unsealRecordIfNeeded(id: string, onApplied?: () => void): Promise<void> {
-    const record = this.snapshot.get(id)
-    if (!record || (record.url !== null && record.secret !== null)) {
-      return Promise.resolve()
-    }
-    const rawKey = `${record.rawUrlField.kind}:${record.rawUrlField.value}\0${record.rawSecretField.kind}:${record.rawSecretField.value}`
-    const existing = this.activeUnsealById.get(id)
-    if (existing && existing.rawKey === rawKey) {
-      return existing.promise
-    }
-    const run = this.probeUnsealRecord(record)
-      .then((unsealed) => {
-        if (this.applyUnsealedRecord(id, record.rawUrlField, record.rawSecretField, unsealed)) {
-          onApplied?.()
-        }
-      })
-      .finally(() => {
-        if (this.activeUnsealById.get(id)?.promise === run) {
-          this.activeUnsealById.delete(id)
-        }
-      })
-    this.activeUnsealById.set(id, { rawKey, promise: run })
-    return run
-  }
-
-  /** Lock-free async credential probe for one record; never mutates store state or blocks unrelated mutations. */
-  async probeUnsealRecord(
-    record: Pick<CommittedWebhookRecord, 'url' | 'secret' | 'rawUrlField' | 'rawSecretField'>
-  ): Promise<{ url: string | null; secret: string | null }> {
-    const [url, rawSecret] = await Promise.all([
-      record.url !== null
-        ? Promise.resolve(record.url)
-        : unsealWebhookFieldAsync(record.rawUrlField, this.options),
-      record.secret !== null
-        ? Promise.resolve(record.secret)
-        : unsealWebhookFieldAsync(record.rawSecretField, this.options)
-    ])
-    const secret = rawSecret !== null && isValidWebhookSecretFormat(rawSecret) ? rawSecret : null
-    return { url, secret }
-  }
-
-  /** Synchronously applies probed credentials whenever the record's raw fields still match (survives non-credential generation bumps). */
-  applyUnsealedRecord(
-    id: string,
-    rawUrl: Readonly<StoredField>,
-    rawSecret: Readonly<StoredField>,
-    unsealed: { url: string | null; secret: string | null }
-  ): boolean {
-    if (!this.loaded || this.loadFailureCode !== null) {
-      return false
-    }
-    const current = this.snapshot.get(id)
-    if (
-      !current ||
-      current.rawUrlField.kind !== rawUrl.kind ||
-      current.rawUrlField.value !== rawUrl.value ||
-      current.rawSecretField.kind !== rawSecret.kind ||
-      current.rawSecretField.value !== rawSecret.value
-    ) {
-      return false
-    }
-    const nextUrl = current.url ?? unsealed.url
-    const nextSecret = current.secret ?? unsealed.secret
-    if (nextUrl === current.url && nextSecret === current.secret && current.unsealAttempted) {
-      return false
-    }
-    const nextSnapshot = new Map(this.snapshot)
-    nextSnapshot.set(id, {
-      ...current,
-      url: nextUrl,
-      secret: nextSecret,
-      unsealAttempted: true,
-      urlDisplay: current.urlDisplay || (nextUrl ? maskWebhookUrl(nextUrl) : '<sealed-url>')
-    })
-    this.snapshot = nextSnapshot
-    return nextUrl !== null && nextSecret !== null
-  }
-
-  /** Reads, validates and permission-verifies outbound-webhooks.json without performing slow keychain IPC under lock. */
-  async loadStructure(): Promise<Map<string, OutboundWebhookDiagnostics>> {
-    const loadedDiagnostics = new Map<string, OutboundWebhookDiagnostics>()
-    if (!this.filePath) {
-      this.snapshot = new Map()
-      this.loadFailureCode = null
-      this.aclDegraded = false
-      this.loaded = true
-      return loadedDiagnostics
-    }
-    let raw: string
-    try {
-      raw = await readFile(this.filePath, 'utf-8')
-    } catch (error) {
-      if (isFileMissing(error)) {
-        this.snapshot = new Map()
-        this.loadFailureCode = null
-        this.aclDegraded = false
-        this.loaded = true
-        return loadedDiagnostics
-      }
-      this.loadFailureCode = 'store_unreadable'
-      this.loaded = true
-      console.warn('[outbound-webhooks] Failed to read outbound-webhooks.json:', error)
-      return loadedDiagnostics
-    }
-    let parsedJson: unknown
-    try {
-      parsedJson = JSON.parse(raw)
-    } catch (error) {
-      this.loadFailureCode = 'store_corrupt'
-      this.loaded = true
-      console.warn('[outbound-webhooks] Failed to parse outbound-webhooks.json:', error)
-      return loadedDiagnostics
-    }
-    const validated = PersistedStoreSchema.safeParse(parsedJson)
-    if (!validated.success) {
-      this.loadFailureCode = 'store_invalid_schema'
-      this.loaded = true
-      console.warn(
-        '[outbound-webhooks] Invalid outbound-webhooks.json schema:',
-        validated.error.issues[0]?.message ?? 'validation_failed'
-      )
-      return loadedDiagnostics
-    }
-
-    const restricted = await verifyExistingSecureFileAsync(this.filePath)
-    this.aclDegraded = !restricted
-    if (this.aclDegraded) {
-      console.warn(
-        '[outbound-webhooks] outbound-webhooks.json permissions could not be restricted on load; pausing outbound webhook store'
-      )
-    }
-
-    const nextSnapshot = new Map<string, CommittedWebhookRecord>()
-    let nextGen = this.generationCounter
-    for (const item of validated.data.subscriptions) {
-      // Fail closed if either persisted revocation field indicates device revocation.
-      const revoked = item.revoked === true || item.pausedReason === 'device_revoked'
-      nextGen += 1
-      nextSnapshot.set(item.id, {
-        id: item.id,
-        name: item.name,
-        urlDisplay: item.urlDisplay || '<sealed-url>',
-        url: null,
-        secret: null,
-        unsealAttempted: false,
-        rawUrlField: { ...item.url },
-        rawSecretField: { ...item.secret },
-        events: [...new Set(item.events)],
-        filters: normalizeOutboundWebhookFilters(item.filters),
-        enabled: item.enabled,
-        revoked,
-        createdByDeviceId: item.createdByDeviceId,
-        operationId: item.operationId,
-        operationFingerprint: item.operationFingerprint ?? null,
-        createdAt: item.createdAt,
-        updatedAt: item.updatedAt,
-        generation: nextGen
-      })
-      loadedDiagnostics.set(item.id, { ...item.diagnostics })
-    }
-    this.generationCounter = nextGen
-    this.snapshot = nextSnapshot
-    this.loadFailureCode = null
-    this.loaded = true
-    return loadedDiagnostics
+  peekNextGeneration(): number {
+    return this.generationCounter + 1
   }
 
   assertReadable(): void {
@@ -378,44 +220,210 @@ export class OutboundWebhookStore {
     }
   }
 
+  async sealField(plain: string): Promise<StoredField> {
+    const store = resolveSecretStore(this.options)
+    if (store) {
+      const availability = await probeSealingAvailability(store)
+      if (availability === 'available') {
+        const cipher = await sealElectronSyncSecret(plain, store)
+        return { kind: 'sealed', value: cipher.toString('base64') }
+      }
+      if (availability === 'error') {
+        throw new OutboundWebhookError(
+          'secret_storage_unavailable',
+          'Could not verify host secret sealing availability; refusing plaintext fallback'
+        )
+      }
+    }
+    if (plaintextAllowed(this.options)) {
+      return { kind: 'plaintext', value: plain }
+    }
+    throw new OutboundWebhookError(
+      'secret_storage_unavailable',
+      'Host secret sealing is unavailable; configure Orca host secret storage or opt in explicitly with ORCA_OUTBOUND_WEBHOOK_ALLOW_PLAINTEXT=1'
+    )
+  }
+
+  private async unsealField(field: StoredField): Promise<string | null> {
+    if (field.kind === 'plaintext') {
+      return plaintextAllowed(this.options) ? field.value : null
+    }
+    const store = resolveSecretStore(this.options)
+    if (!store || (await probeSealingAvailability(store)) !== 'available') {
+      return null
+    }
+    try {
+      return await unsealElectronSyncSecret(Buffer.from(field.value, 'base64'), store)
+    } catch {
+      return null
+    }
+  }
+
   async sealCredentials(
     url: string,
     secret: string
-  ): Promise<{
-    urlDisplay: string
-    rawUrlField: StoredField
-    rawSecretField: StoredField
-  }> {
+  ): Promise<{ urlDisplay: string; rawUrlField: StoredField; rawSecretField: StoredField }> {
     const [rawUrlField, rawSecretField] = await Promise.all([
-      sealWebhookFieldAsync(url, this.options),
-      sealWebhookFieldAsync(secret, this.options)
+      this.sealField(url),
+      this.sealField(secret)
     ])
-    return {
-      urlDisplay: maskWebhookUrl(url),
-      rawUrlField,
-      rawSecretField
+    return { urlDisplay: maskWebhookUrl(url), rawUrlField, rawSecretField }
+  }
+
+  /** Reads, validates, permission-checks and unseals persisted subscriptions without ever clobbering corrupt files. */
+  async load(): Promise<void> {
+    if (!this.filePath) {
+      this.snapshot = new Map()
+      this.loadFailureCode = null
+      this.aclDegraded = false
+      this.loaded = true
+      return
+    }
+    let raw: string
+    try {
+      raw = await readFile(this.filePath, 'utf-8')
+    } catch (error) {
+      if (isFileMissing(error)) {
+        this.snapshot = new Map()
+        this.loadFailureCode = null
+        this.aclDegraded = false
+        this.loaded = true
+        return
+      }
+      this.loadFailureCode = 'store_unreadable'
+      this.loaded = true
+      console.warn('[outbound-webhooks] Failed to read outbound-webhooks.json:', error)
+      return
+    }
+    let parsedJson: unknown
+    try {
+      parsedJson = JSON.parse(raw)
+    } catch (error) {
+      this.loadFailureCode = 'store_corrupt'
+      this.loaded = true
+      console.warn('[outbound-webhooks] Failed to parse outbound-webhooks.json:', error)
+      return
+    }
+    const validated = PersistedStoreSchema.safeParse(parsedJson)
+    if (!validated.success) {
+      this.loadFailureCode = 'store_invalid_schema'
+      this.loaded = true
+      console.warn(
+        '[outbound-webhooks] Invalid outbound-webhooks.json schema:',
+        validated.error.issues[0]?.message ?? 'validation_failed'
+      )
+      return
+    }
+    const restricted = await verifyExistingSecureFileAsync(this.filePath)
+    this.aclDegraded = !restricted
+    if (this.aclDegraded) {
+      console.warn(
+        '[outbound-webhooks] outbound-webhooks.json permissions could not be restricted on load; pausing store'
+      )
+    }
+
+    const entries = await Promise.all(
+      validated.data.subscriptions.map(async (item) => {
+        const [url, rawSecret] = await Promise.all([
+          this.unsealField(item.url),
+          this.unsealField(item.secret)
+        ])
+        const secret = rawSecret && isValidWebhookSecretFormat(rawSecret) ? rawSecret : null
+        return { item, url, secret }
+      })
+    )
+    const nextSnapshot = new Map<string, CommittedWebhookRecord>()
+    let nextGen = this.generationCounter
+    for (const { item, url, secret } of entries) {
+      nextGen += 1
+      nextSnapshot.set(item.id, {
+        id: item.id,
+        name: item.name,
+        urlDisplay: item.urlDisplay || (url ? maskWebhookUrl(url) : '<sealed-url>'),
+        url,
+        secret,
+        rawUrlField: { ...item.url },
+        rawSecretField: { ...item.secret },
+        events: [...new Set(item.events)],
+        filters: normalizeOutboundWebhookFilters(item.filters),
+        enabled: item.enabled,
+        revoked: item.revoked === true,
+        createdByDeviceId: item.createdByDeviceId,
+        operationId: item.operationId,
+        operationFingerprint: item.operationFingerprint ?? null,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        generation: nextGen
+      })
+    }
+    this.generationCounter = nextGen
+    this.snapshot = nextSnapshot
+    this.loadFailureCode = null
+    this.loaded = true
+  }
+
+  /** Retries unsealing any records whose credentials were unavailable on load (e.g. after keychain unlock). */
+  async retryUnsealMissing(ids?: readonly string[]): Promise<void> {
+    if (!this.loaded || this.loadFailureCode !== null) {
+      return
+    }
+    const targets = (
+      ids ? ids.map((id) => this.snapshot.get(id)) : [...this.snapshot.values()]
+    ).filter(
+      (record): record is CommittedWebhookRecord =>
+        record !== undefined && (record.url === null || record.secret === null)
+    )
+    if (targets.length === 0) {
+      return
+    }
+    const results = await Promise.all(
+      targets.map(async (record) => {
+        const [url, rawSecret] = await Promise.all([
+          record.url !== null ? Promise.resolve(record.url) : this.unsealField(record.rawUrlField),
+          record.secret !== null
+            ? Promise.resolve(record.secret)
+            : this.unsealField(record.rawSecretField)
+        ])
+        const secret = rawSecret && isValidWebhookSecretFormat(rawSecret) ? rawSecret : null
+        return { record, url, secret }
+      })
+    )
+    let nextSnapshot: Map<string, CommittedWebhookRecord> | null = null
+    for (const { record, url, secret } of results) {
+      const live = this.snapshot.get(record.id)
+      if (
+        !live ||
+        live.rawUrlField.kind !== record.rawUrlField.kind ||
+        live.rawUrlField.value !== record.rawUrlField.value ||
+        live.rawSecretField.kind !== record.rawSecretField.kind ||
+        live.rawSecretField.value !== record.rawSecretField.value
+      ) {
+        continue
+      }
+      const nextUrl = live.url ?? url
+      const nextSecret = live.secret ?? secret
+      if (nextUrl !== live.url || nextSecret !== live.secret) {
+        nextSnapshot ??= new Map(this.snapshot)
+        nextSnapshot.set(live.id, { ...live, url: nextUrl, secret: nextSecret })
+      }
+    }
+    if (nextSnapshot) {
+      this.snapshot = nextSnapshot
     }
   }
 
-  async sealSecret(secret: string): Promise<StoredField> {
-    return sealWebhookFieldAsync(secret, this.options)
-  }
-
-  /** Atomically publishes an immutable snapshot; preserves live unsealed credentials and skips memory overwrite for diagnostics-only flushes. */
+  /** Atomically publishes an immutable snapshot to disk before swapping in-memory state. */
   async commitSnapshot(
     nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
-    readDiagnostics: (record: CommittedWebhookRecord) => OutboundWebhookDiagnostics,
-    hooks?: {
-      shouldPublish?: () => boolean
-      onPublished?: () => void
-      keepCurrentSnapshot?: boolean
-    }
+    hooks?: { shouldPublish?: () => boolean; onPublished?: () => void }
   ): Promise<boolean> {
     this.assertWritable()
-    const applyPublished = (): void => {
-      if (!hooks?.keepCurrentSnapshot) {
-        this.snapshot = mergePreservedUnsealedCredentials(this.snapshot, nextSnapshot)
-        this.advanceGenerationTo(nextSnapshot.values())
+    const apply = (): void => {
+      this.snapshot = nextSnapshot
+      for (const record of nextSnapshot.values()) {
+        if (record.generation > this.generationCounter) {
+          this.generationCounter = record.generation
+        }
       }
       hooks?.onPublished?.()
     }
@@ -423,13 +431,13 @@ export class OutboundWebhookStore {
       if (hooks?.shouldPublish && !hooks.shouldPublish()) {
         return false
       }
-      applyPublished()
+      apply()
       return true
     }
 
     const payload: PersistedStoreFile = PersistedStoreSchema.parse({
       schemaVersion: SCHEMA_VERSION,
-      subscriptions: [...nextSnapshot.values()].map((record): PersistedSubscriptionRecord => ({
+      subscriptions: [...nextSnapshot.values()].map((record) => ({
         id: record.id,
         name: record.name,
         urlDisplay: record.urlDisplay,
@@ -439,13 +447,11 @@ export class OutboundWebhookStore {
         filters: { ...record.filters },
         enabled: record.enabled,
         revoked: record.revoked,
-        pausedReason: record.revoked ? 'device_revoked' : null,
         createdByDeviceId: record.createdByDeviceId,
         operationId: record.operationId,
         operationFingerprint: record.operationFingerprint,
         createdAt: record.createdAt,
-        updatedAt: record.updatedAt,
-        diagnostics: { ...readDiagnostics(record) }
+        updatedAt: record.updatedAt
       }))
     })
 
@@ -459,7 +465,7 @@ export class OutboundWebhookStore {
           shouldPublish: hooks?.shouldPublish,
           onPublished: () => {
             published = true
-            applyPublished()
+            apply()
           }
         }
       )
@@ -467,16 +473,14 @@ export class OutboundWebhookStore {
         return false
       }
       if (!restricted) {
-        // File was published on disk, but file permissions could not be confirmed: pause further writes without rolling back memory.
         this.aclDegraded = true
         console.warn(
-          '[outbound-webhooks] Published outbound-webhooks.json without restricted permissions; pausing outbound webhook store'
+          '[outbound-webhooks] Published outbound-webhooks.json without restricted permissions; pausing store'
         )
       }
       return true
     } catch (error) {
       if (published) {
-        // Never roll back memory to a pre-rename snapshot once the file was already replaced on disk.
         console.warn(
           '[outbound-webhooks] Post-publish durability step failed after outbound-webhooks.json was replaced:',
           error
@@ -486,39 +490,4 @@ export class OutboundWebhookStore {
       throw error
     }
   }
-}
-
-/** Retains lock-free unsealed credentials completed while an unrelated commit was staging on disk. */
-function mergePreservedUnsealedCredentials(
-  liveSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
-  nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>
-): ReadonlyMap<string, CommittedWebhookRecord> {
-  let merged: Map<string, CommittedWebhookRecord> | null = null
-  for (const [id, nextRecord] of nextSnapshot) {
-    if (nextRecord.url !== null && nextRecord.secret !== null) {
-      continue
-    }
-    const live = liveSnapshot.get(id)
-    if (
-      !live ||
-      live.rawUrlField.kind !== nextRecord.rawUrlField.kind ||
-      live.rawUrlField.value !== nextRecord.rawUrlField.value ||
-      live.rawSecretField.kind !== nextRecord.rawSecretField.kind ||
-      live.rawSecretField.value !== nextRecord.rawSecretField.value
-    ) {
-      continue
-    }
-    const url = nextRecord.url ?? live.url
-    const secret = nextRecord.secret ?? live.secret
-    const unsealAttempted = nextRecord.unsealAttempted || live.unsealAttempted
-    if (
-      url !== nextRecord.url ||
-      secret !== nextRecord.secret ||
-      unsealAttempted !== nextRecord.unsealAttempted
-    ) {
-      merged ??= new Map(nextSnapshot)
-      merged.set(id, { ...nextRecord, url, secret, unsealAttempted })
-    }
-  }
-  return merged ?? nextSnapshot
 }

@@ -65,17 +65,13 @@ type ActiveTestEntry = {
 }
 
 export type DeliveryHooks = {
-  /** Synchronous lookup of the latest committed deliverable target (or null if disabled/deleted/revoked/stale generation). */
   resolveTarget: (
     subscriptionId: string,
     expectedGeneration: number,
     options?: { allowManuallyDisabled?: boolean }
   ) => DeliveryTarget | null
-  /** Synchronous current pairing revision for zero-await pre-dial staleness checks. */
   getAuthRevision: () => number
-  /** Synchronous in-memory device authorization peek for zero-await pre-dial verification. */
   peekDeviceStatus: (deviceId: string) => DeliveryDeviceAuthOutcome
-  /** Coalesced async device authorization check run after slow DNS right before dialing. */
   readFreshAuth: () => Promise<DeliveryAuthCheckResult>
   onAttemptComplete: (
     subscriptionId: string,
@@ -85,20 +81,28 @@ export type DeliveryHooks = {
   onQueueDropped: (subscriptionId: string, generation: number) => void
 }
 
+/** Bounded per-subscription delivery engine with retries, pinned-IP HTTP transport and immediate cancellation. */
 export class OutboundWebhookDeliveryEngine {
   private readonly lanes = new Map<string, SubscriptionLane>()
   private readonly activeTestsBySubscription = new Map<string, Set<ActiveTestEntry>>()
   private readonly deliverySemaphore = new PrioritySemaphore(MAX_CONCURRENT_DELIVERIES)
   private readonly testSemaphore = new PrioritySemaphore(MAX_CONCURRENT_TESTS)
+  private readonly postFn: WebhookPostFn
+  private readonly now: () => number
+  private readonly attemptTimeoutMs: number
   private disposed = false
 
   constructor(
     private readonly policy: () => WebhookDestinationPolicy,
     private readonly hooks: DeliveryHooks,
-    private readonly postFn: WebhookPostFn = defaultPinnedWebhookPost,
-    private readonly now: () => number = Date.now,
-    private readonly attemptTimeoutMs: number = ATTEMPT_TIMEOUT_MS
-  ) {}
+    postFn: WebhookPostFn = defaultPinnedWebhookPost,
+    now: () => number = Date.now,
+    attemptTimeoutMs = ATTEMPT_TIMEOUT_MS
+  ) {
+    this.postFn = postFn
+    this.now = now
+    this.attemptTimeoutMs = attemptTimeoutMs
+  }
 
   enqueue(subscriptionId: string, generation: number, eventId: string, rawBody: string): void {
     if (this.disposed) {
@@ -110,8 +114,10 @@ export class OutboundWebhookDeliveryEngine {
       this.lanes.set(subscriptionId, lane)
     }
     if (lane.queue.length >= MAX_QUEUE_PER_SUBSCRIPTION) {
-      this.safeCall(() => this.hooks.onQueueDropped(subscriptionId, generation))
-      return
+      const dropped = lane.queue.shift()
+      if (dropped) {
+        this.hooks.onQueueDropped(subscriptionId, dropped.generation)
+      }
     }
     lane.queue.push({ eventId, rawBody, generation, enqueuedAt: this.now(), attempts: 0 })
     if (!lane.running && !lane.retryTimer) {
@@ -119,7 +125,7 @@ export class OutboundWebhookDeliveryEngine {
     }
   }
 
-  /** Cancels queued retries and aborts any in-flight delivery OR synthetic test for this subscription. */
+  /** Cancels queued retries and aborts any in-flight delivery or synthetic test for this subscription. */
   cancelSubscription(subscriptionId: string, reason = 'subscription_cancelled'): void {
     const lane = this.lanes.get(subscriptionId)
     if (lane) {
@@ -128,10 +134,8 @@ export class OutboundWebhookDeliveryEngine {
         clearTimeout(lane.retryTimer)
         lane.retryTimer = null
       }
-      if (lane.activeAbort) {
-        lane.activeAbort.abort(reason)
-        lane.activeAbort = null
-      }
+      lane.activeAbort?.abort(reason)
+      lane.activeAbort = null
       this.lanes.delete(subscriptionId)
     }
     const tests = this.activeTestsBySubscription.get(subscriptionId)
@@ -143,11 +147,10 @@ export class OutboundWebhookDeliveryEngine {
     }
   }
 
-  /** Aborts in-flight synthetic tests initiated by paired callers whose authorization changed. */
-  cancelTestsMatching(cancelReasonForCaller: (callerDeviceId: string) => string | null): void {
+  cancelTestsMatching(reasonForCaller: (callerDeviceId: string) => string | null): void {
     for (const [subId, entries] of this.activeTestsBySubscription) {
       for (const entry of entries) {
-        const reason = entry.callerDeviceId ? cancelReasonForCaller(entry.callerDeviceId) : null
+        const reason = entry.callerDeviceId ? reasonForCaller(entry.callerDeviceId) : null
         if (reason) {
           entry.controller.abort(reason)
           entries.delete(entry)
@@ -159,17 +162,6 @@ export class OutboundWebhookDeliveryEngine {
     }
   }
 
-  /** Cancels every active lane and test without permanently disposing the engine (used when reload detects corruption). */
-  cancelAll(): void {
-    for (const id of this.lanes.keys()) {
-      this.cancelSubscription(id)
-    }
-    for (const id of this.activeTestsBySubscription.keys()) {
-      this.cancelSubscription(id)
-    }
-  }
-
-  /** Registers one unified cancellation handle covering the entire synthetic test lifetime (load, unseal, DNS, auth and HTTP). */
   beginTest(subscriptionId: string, callerDeviceId: string | null): TestDeliveryHandle {
     const controller = new AbortController()
     if (this.disposed) {
@@ -197,7 +189,6 @@ export class OutboundWebhookDeliveryEngine {
         }
         released = true
         set.delete(entry)
-        // Remove the map slot ONLY if it still points to this batch set so newer overlapping tests keep their cancellation handle.
         if (set.size === 0 && this.activeTestsBySubscription.get(subscriptionId) === set) {
           this.activeTestsBySubscription.delete(subscriptionId)
         }
@@ -205,7 +196,6 @@ export class OutboundWebhookDeliveryEngine {
     }
   }
 
-  /** Unified one-shot delivery for synthetic test events under one end-to-end deadline and cancellation handle. */
   async deliverTest(args: {
     handle: TestDeliveryHandle
     subscriptionId: string
@@ -213,7 +203,7 @@ export class OutboundWebhookDeliveryEngine {
     eventId: string
     rawBody: string
     callerDeviceId: string | null
-    timeoutMs?: number
+    timeoutMs: number
   }): Promise<WebhookDeliveryAttemptResult> {
     if (this.disposed) {
       return { ok: false, status: null, error: 'aborted', retryable: false }
@@ -236,10 +226,11 @@ export class OutboundWebhookDeliveryEngine {
 
   dispose(): void {
     this.disposed = true
-    this.cancelAll()
+    for (const id of [...this.lanes.keys(), ...this.activeTestsBySubscription.keys()]) {
+      this.cancelSubscription(id)
+    }
   }
 
-  /** Single network pipeline shared by queued deliveries and synthetic tests with one end-to-end deadline. */
   private async executeAttempt(args: {
     subscriptionId: string
     expectedGeneration: number
@@ -257,7 +248,6 @@ export class OutboundWebhookDeliveryEngine {
     if (!initialTarget || args.externalSignal.aborted) {
       return { ok: false, status: null, error: 'aborted', retryable: false }
     }
-
     const devicesToVerify = new Set<string>()
     if (initialTarget.createdByDeviceId) {
       devicesToVerify.add(initialTarget.createdByDeviceId)
@@ -292,13 +282,12 @@ export class OutboundWebhookDeliveryEngine {
         return this.abortResult(attemptAbort.signal)
       }
 
-      // 1. Resolve & validate destination first within remaining deadline budget.
-      const remainingMs = Math.max(1, attemptBudgetMs - (this.now() - startedAt))
+      // 1. Validate URL and pin DNS within the remaining budget.
       let resolved: { url: URL; endpoints: PinnedEndpoint[] }
       try {
         resolved = await resolveAndValidateWebhookTarget(initialTarget.url, this.policy(), {
           signal: attemptAbort.signal,
-          timeoutMs: remainingMs
+          timeoutMs: Math.max(1, attemptBudgetMs - (this.now() - startedAt))
         })
       } catch (error) {
         if (attemptAbort.signal.aborted) {
@@ -314,7 +303,7 @@ export class OutboundWebhookDeliveryEngine {
         }
       }
 
-      // 2. Fresh async authorization AFTER slow DNS so revocations during DNS always stop delivery.
+      // 2. Fresh read-only pairing verification after DNS so revocations during DNS stop delivery.
       let checkedAuthRevision: number | null = null
       if (devicesToVerify.size > 0) {
         let authSnapshot: DeliveryAuthCheckResult
@@ -326,16 +315,18 @@ export class OutboundWebhookDeliveryEngine {
         checkedAuthRevision = authSnapshot.revision
         for (const deviceId of devicesToVerify) {
           const outcome = authSnapshot.statusFor(deviceId)
-          if (outcome === 'revoked') {
-            return { ok: false, status: null, error: 'device_revoked', retryable: false }
-          }
-          if (outcome === 'indeterminate') {
-            return { ok: false, status: null, error: 'auth_unavailable', retryable: false }
+          if (outcome !== 'authorized') {
+            return {
+              ok: false,
+              status: null,
+              error: outcome === 'revoked' ? 'device_revoked' : 'auth_unavailable',
+              retryable: false
+            }
           }
         }
       }
 
-      // 3. Zero-await final synchronous gate right before dialing.
+      // 3. Zero-await final gate right before dialing.
       if (this.disposed || attemptAbort.signal.aborted) {
         return this.abortResult(attemptAbort.signal)
       }
@@ -344,12 +335,14 @@ export class OutboundWebhookDeliveryEngine {
           return { ok: false, status: null, error: 'aborted', retryable: false }
         }
         for (const deviceId of devicesToVerify) {
-          const liveOutcome = this.hooks.peekDeviceStatus(deviceId)
-          if (liveOutcome === 'revoked') {
-            return { ok: false, status: null, error: 'device_revoked', retryable: false }
-          }
-          if (liveOutcome === 'indeterminate') {
-            return { ok: false, status: null, error: 'auth_unavailable', retryable: false }
+          const live = this.hooks.peekDeviceStatus(deviceId)
+          if (live !== 'authorized') {
+            return {
+              ok: false,
+              status: null,
+              error: live === 'revoked' ? 'device_revoked' : 'auth_unavailable',
+              retryable: false
+            }
           }
         }
       }
@@ -380,15 +373,11 @@ export class OutboundWebhookDeliveryEngine {
           headers,
           signal: attemptAbort.signal
         })
-        if (attemptAbort.signal.aborted) {
-          return this.abortResult(attemptAbort.signal)
-        }
-        return result
+        return attemptAbort.signal.aborted ? this.abortResult(attemptAbort.signal) : result
       } catch {
-        if (attemptAbort.signal.aborted) {
-          return this.abortResult(attemptAbort.signal)
-        }
-        return { ok: false, status: null, error: 'network_error', retryable: true }
+        return attemptAbort.signal.aborted
+          ? this.abortResult(attemptAbort.signal)
+          : { ok: false, status: null, error: 'network_error', retryable: true }
       }
     } finally {
       clearTimeout(deadlineTimer)
@@ -420,7 +409,7 @@ export class OutboundWebhookDeliveryEngine {
         const item = lane.queue[0]
         if (this.now() - item.enqueuedAt > MAX_EVENT_AGE_MS) {
           lane.queue.shift()
-          this.safeCall(() => this.hooks.onQueueDropped(subscriptionId, item.generation))
+          this.hooks.onQueueDropped(subscriptionId, item.generation)
           continue
         }
         if (!this.hooks.resolveTarget(subscriptionId, item.generation)) {
@@ -456,15 +445,14 @@ export class OutboundWebhookDeliveryEngine {
         ) {
           return
         }
-        if (!this.hooks.resolveTarget(subscriptionId, item.generation)) {
+        if (
+          !this.hooks.resolveTarget(subscriptionId, item.generation) ||
+          result.error === 'device_revoked'
+        ) {
           lane.queue.shift()
           continue
         }
-        if (result.error === 'device_revoked') {
-          lane.queue.shift()
-          continue
-        }
-        this.safeCall(() => this.hooks.onAttemptComplete(subscriptionId, item.generation, result))
+        this.hooks.onAttemptComplete(subscriptionId, item.generation, result)
         if (result.ok || !result.retryable || item.attempts >= MAX_ATTEMPTS) {
           lane.queue.shift()
           continue
@@ -487,18 +475,8 @@ export class OutboundWebhookDeliveryEngine {
       if (lane.queue.length === 0 && !lane.retryTimer && this.lanes.get(subscriptionId) === lane) {
         this.lanes.delete(subscriptionId)
       }
-    } catch (error) {
-      console.warn('[outbound-webhooks] Unexpected delivery lane error:', error)
     } finally {
       lane.running = false
-    }
-  }
-
-  private safeCall(fn: () => void): void {
-    try {
-      fn()
-    } catch (error) {
-      console.warn('[outbound-webhooks] Delivery hook failed:', error)
     }
   }
 }

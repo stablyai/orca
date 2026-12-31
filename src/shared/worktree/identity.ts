@@ -31,8 +31,7 @@ export function canonicalWorktreeIdentity(ref: WorktreeIdentityRef): string {
 
 /** Strictly parses `wt2:<encodedHost>:<encodedInstance>` produced by `canonicalWorktreeIdentity`. */
 export function parseCanonicalWorktreeIdentity(
-  identity: string,
-  options?: { allowNoncanonicalEncoding?: boolean }
+  identity: string
 ): { executionHostId: ExecutionHostId; instanceId: string } | null {
   const match = WT2_IDENTITY_RE.exec(identity)
   if (
@@ -46,11 +45,10 @@ export function parseCanonicalWorktreeIdentity(
     const rawHost = decodeURIComponent(match[1])
     const instanceId = decodeURIComponent(match[2])
     const parsedHost = parseExecutionHostId(rawHost)
-    if (!parsedHost || parsedHost.id !== rawHost || !instanceId) {
-      return null
-    }
     if (
-      !options?.allowNoncanonicalEncoding &&
+      !parsedHost ||
+      parsedHost.id !== rawHost ||
+      !instanceId ||
       canonicalWorktreeIdentity({
         worktreeId: '',
         executionHostId: parsedHost.id,

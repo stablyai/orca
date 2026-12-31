@@ -5,7 +5,11 @@ import {
   isWorktreeHostIdentity
 } from '../worktree/host-qualified-identity'
 import { parseCanonicalWorktreeIdentity } from '../worktree/identity'
-import type { OutboundWebhookFilters } from './outbound-webhook-types'
+import type {
+  OutboundAgentEvent,
+  OutboundAgentEventType,
+  OutboundWebhookFilters
+} from './outbound-webhook-types'
 
 export const SAFE_OUTBOUND_FOLDER_KEY_RE = /^folder:[^/\\\s|]+$/
 
@@ -16,17 +20,15 @@ function isExactExecutionHostId(value: string): value is ExecutionHostId {
 
 /** Strictly parses `wt2:<encodedHost>:<encodedInstance>` using the shared canonical worktree identity rules. */
 export function parseValidWt2Identity(
-  identity: string,
-  options?: { allowNoncanonicalEncoding?: boolean }
+  identity: string
 ): { host: ExecutionHostId; instance: string } | null {
-  const parsed = parseCanonicalWorktreeIdentity(identity, options)
+  const parsed = parseCanonicalWorktreeIdentity(identity)
   return parsed ? { host: parsed.executionHostId, instance: parsed.instanceId } : null
 }
 
 /** Single idempotent parser returning either a validated canonical filter object or an explicit error message. */
 export function parseOutboundWebhookFilters(
-  filters: OutboundWebhookFilters | undefined,
-  options?: { allowLegacyWt2Encoding?: boolean }
+  filters: OutboundWebhookFilters | undefined
 ): { ok: true; filters: OutboundWebhookFilters } | { ok: false; message: string } {
   if (!filters) {
     return { ok: true, filters: {} }
@@ -73,9 +75,7 @@ export function parseOutboundWebhookFilters(
       executionHostId = host
       workspaceId = inner
     } else if (workspaceId.startsWith('wt2:')) {
-      const parsedWt2 = parseValidWt2Identity(workspaceId, {
-        allowNoncanonicalEncoding: options?.allowLegacyWt2Encoding
-      })
+      const parsedWt2 = parseValidWt2Identity(workspaceId)
       if (!parsedWt2) {
         return {
           ok: false,
@@ -88,6 +88,8 @@ export function parseOutboundWebhookFilters(
           message: 'filters.executionHostId conflicts with the host embedded in filters.workspaceId'
         }
       }
+      // Retain the embedded execution host so `{ workspaceId: 'wt2:...' }` and `{ executionHostId, workspaceId: 'wt2:...' }` normalize identically.
+      executionHostId = parsedWt2.host
     } else if (
       workspaceId.startsWith('folder:') &&
       !SAFE_OUTBOUND_FOLDER_KEY_RE.test(workspaceId)
@@ -110,19 +112,11 @@ export function parseOutboundWebhookFilters(
   }
 }
 
-/** Validates filter combinations strictly for new RPC/CLI inputs. */
+/** Validates filter combinations strictly across RPC schemas and persisted store records. */
 export function validateOutboundWebhookFilters(
   filters: OutboundWebhookFilters | undefined
 ): string | null {
   const parsed = parseOutboundWebhookFilters(filters)
-  return parsed.ok ? null : parsed.message
-}
-
-/** Validates persisted v1 filter records while permitting legacy noncanonical wt2 URI escapes without broadening matching. */
-export function validatePersistedOutboundWebhookFilters(
-  filters: OutboundWebhookFilters | undefined
-): string | null {
-  const parsed = parseOutboundWebhookFilters(filters, { allowLegacyWt2Encoding: true })
   return parsed.ok ? null : parsed.message
 }
 
@@ -156,4 +150,25 @@ export function sameNormalizedWebhookFilters(
     a.dispatchId === b.dispatchId &&
     a.agent === b.agent
   )
+}
+
+export function matchesOutboundWebhookFilters(
+  filters: OutboundWebhookFilters,
+  event: OutboundAgentEvent
+): boolean {
+  const normalized = normalizeOutboundWebhookFilters(filters)
+  return (
+    (!normalized.executionHostId || event.executionHostId === normalized.executionHostId) &&
+    (!normalized.workspaceId || event.workspaceId === normalized.workspaceId) &&
+    (!normalized.sessionId || event.sessionId === normalized.sessionId) &&
+    (!normalized.dispatchId || event.dispatchId === normalized.dispatchId) &&
+    (!normalized.agent || event.agent === normalized.agent)
+  )
+}
+
+export function sameOutboundWebhookEventSet(
+  left: readonly OutboundAgentEventType[],
+  right: readonly OutboundAgentEventType[]
+): boolean {
+  return left.length === right.length && left.every((event) => right.includes(event))
 }

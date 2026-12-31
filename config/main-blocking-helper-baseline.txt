@@ -1010,7 +1010,7 @@
 1 src/main/runtime/environments/managed-orcad/runtime-environment-recipe-vm-wake.ts
 1 src/main/runtime/environments/mobile-relay/runtime-environment-mobile-relay-hosts.ts
 1 src/main/runtime/environments/saved-runtime-environments.ts
-1 src/main/runtime/events/outbound-webhooks/outbound-webhook-store.ts # per webhook config or coalesced diagnostics commit writeSecureFileAsync keeps only its guarded renameSync (and Windows ACL write), as bot-share-device-store does
+1 src/main/runtime/events/outbound-webhooks/outbound-webhook-store.ts # per webhook config commit writeSecureFileAsync keeps only its guarded renameSync (and Windows ACL write), as bot-share-device-store does
 1 src/main/runtime/files/paths/runtime-kitty-file-reader.ts
 1 src/main/runtime/files/staged-file-saves.ts
 16 src/main/runtime/host-instance-identity.ts
@@ -1426,8 +1426,7 @@
 3 src/main/runtime/rpc/methods/terminal/terminal-lifecycle-methods.ts
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
-1 src/main/runtime/rpc/server/pairing/device-registry-corruption.ts # one-shot startup corrupt backup via owner-only writeSecureFile (replaces copyFileSync)
-10 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
+12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
 3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
 2 src/main/runtime/rpc/server/pairing/host-pairing-identity.ts # moved from runtime-rpc-lifecycle.ts
@@ -1526,8 +1525,8 @@
 3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
-2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
 1 src/main/startup/main-process-ipc-bootstrap.ts
+2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
 1 src/main/startup/main-process-preflight-failure.ts
 25 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution; +1 one-shot pre-ready macOS update-restart sentinel
 10 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode

@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
-import { agentSessionAttentionNews } from '#shared/agent-session/view/agent-session-attention'
 import type { AgentSessionTurnCompletionEvent } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { isAgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import {
+  AGENT_JOURNAL_TURN_OUTCOMES,
+  isAgentTurnOutcome
+} from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   classifyTerminalPendingPrompt,
@@ -198,20 +200,20 @@ function mapStructuredEvent(
       sessionId: prompt.sessionId
     }
   }
-  const news = agentSessionAttentionNews(event)
-  if (!news) {
+  const { completion } = event
+  // Emit terminal webhook lifecycle events for all settled turns (including alert-quiet bot turns);
+  // suppress only superseded and unrecognized outcomes, and keep clean awaitingUser completions as prompt events.
+  if (!AGENT_JOURNAL_TURN_OUTCOMES.includes(completion.outcome)) {
     return null
   }
-  const { completion } = event
-  // Shared attention rules keep failures and cancellations as terminal events even when a prompt waits.
-  if (news.agentState === 'blocked') {
+  if (completion.awaitingUser === true && completion.outcome === 'success') {
     return {
       type: completion.asksOnlyQuestions ? 'agent.question' : 'agent.attention_required',
       state: summary?.status ?? 'attention',
       sessionId: completion.sessionId
     }
   }
-  switch (news.outcome) {
+  switch (completion.outcome) {
     case 'success':
       return {
         type: 'agent.completed',
@@ -234,7 +236,6 @@ function mapStructuredEvent(
         sessionId: completion.sessionId
       }
     case 'superseded':
-    case undefined:
       return null
   }
 }

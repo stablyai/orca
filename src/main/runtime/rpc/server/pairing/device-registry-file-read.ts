@@ -17,8 +17,6 @@ import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
 export type DeviceRegistryFileRead = {
   devices: DeviceEntry[]
-  /** Exact raw file bytes observed during this read (null when absent or unreadable), for byte-exact CAS and recovery checks. */
-  rawBytes?: Buffer | null
   /** An unreadable registry must never be overwritten from this empty device list. */
   unreadable: boolean
   /** Unlisted devices may still exist after a current or previous parse failure. */
@@ -29,22 +27,7 @@ export type DeviceRegistryFileRead = {
   corruptFilePending: boolean
 }
 
-export function sameRawBytes(
-  left: Buffer | null | undefined,
-  right: Buffer | null | undefined
-): boolean {
-  const normalizedLeft = left ?? null
-  const normalizedRight = right ?? null
-  if (normalizedLeft === normalizedRight) {
-    return true
-  }
-  if (normalizedLeft === null || normalizedRight === null) {
-    return false
-  }
-  return normalizedLeft.equals(normalizedRight)
-}
-
-function parseRegistryJsonText(raw: string, doubtful: boolean): DeviceRegistryFileRead {
+function parseDeviceRegistryJson(raw: string, doubtful: boolean): DeviceRegistryFileRead {
   const parsed: unknown = JSON.parse(raw)
   if (!Array.isArray(parsed)) {
     throw new Error('Device registry is not an array')
@@ -63,7 +46,7 @@ function parseRegistryJsonText(raw: string, doubtful: boolean): DeviceRegistryFi
   }
 }
 
-function classifyRegistryReadError(error: unknown, doubtful: boolean): DeviceRegistryFileRead {
+function registryReadFailure(error: unknown, doubtful: boolean): DeviceRegistryFileRead {
   if (isFileMissing(error)) {
     return {
       devices: [],
@@ -86,46 +69,35 @@ function classifyRegistryReadError(error: unknown, doubtful: boolean): DeviceReg
 }
 
 export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFileRead {
-  let rawBytes: Buffer | null = null
-  let readError: unknown = null
+  // Quarantined copies block revocation verdicts until removed, even if no rewrite landed.
+  const doubtful = corruptRegistryCopyExists(registryPath)
   try {
     hardenExistingSecureFile(registryPath)
-    rawBytes = readFileSync(registryPath)
+    return parseDeviceRegistryJson(readFileSync(registryPath, 'utf-8'), doubtful)
   } catch (error) {
-    readError = error
-  }
-  // Check quarantine copies AFTER reading so a concurrent quarantine-then-replace is always observed.
-  const doubtful = corruptRegistryCopyExists(registryPath)
-  if (readError !== null || rawBytes === null) {
-    return { ...classifyRegistryReadError(readError, doubtful), rawBytes: null }
-  }
-  try {
-    return { ...parseRegistryJsonText(rawBytes.toString('utf-8'), doubtful), rawBytes }
-  } catch (error) {
-    return { ...classifyRegistryReadError(error, doubtful), rawBytes }
+    return registryReadFailure(error, doubtful)
   }
 }
 
-/** Async counterpart of `readDeviceRegistryFile` without sync filesystem calls on hot event paths. */
+/** Pure read-only async counterpart of `readDeviceRegistryFile` for hot webhook authorization checks. */
 export async function readDeviceRegistryFileAsync(
   registryPath: string
 ): Promise<DeviceRegistryFileRead> {
-  let rawBytes: Buffer | null = null
+  let raw: string | null = null
   let readError: unknown = null
   try {
-    rawBytes = await readFile(registryPath)
+    raw = await readFile(registryPath, 'utf-8')
   } catch (error) {
     readError = error
   }
-  // Check quarantine copies AFTER reading so a concurrent quarantine-then-replace is always observed.
   const doubtful = await corruptRegistryCopyExistsAsync(registryPath)
-  if (readError !== null || rawBytes === null) {
-    return { ...classifyRegistryReadError(readError, doubtful), rawBytes: null }
+  if (readError !== null || raw === null) {
+    return registryReadFailure(readError, doubtful)
   }
   try {
-    return { ...parseRegistryJsonText(rawBytes.toString('utf-8'), doubtful), rawBytes }
+    return parseDeviceRegistryJson(raw, doubtful)
   } catch (error) {
-    return { ...classifyRegistryReadError(error, doubtful), rawBytes }
+    return registryReadFailure(error, doubtful)
   }
 }
 

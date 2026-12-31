@@ -1,4 +1,5 @@
 // Per-device revocable tokens isolate compromises; persist with hardened metadata-style permissions.
+import { join } from 'node:path'
 import { planDeviceKeyFork } from './device-key-fork'
 import {
   isExchangeSignIn,
@@ -36,12 +37,13 @@ import {
   withPushRegistration
 } from './device-entry'
 import { readDeviceRegistryFileAsync } from './device-registry-file-read'
+import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
+import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
 
 export type WebhookDeviceAuthStatus = 'authorized' | 'revoked' | 'indeterminate'
 export type WebhookDeviceAuthSnapshot = {
   statusFor: (deviceId: string) => WebhookDeviceAuthStatus
 }
-import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
 
 type Store = DeviceRegistryStore
 type Offers = DeviceRegistryOffers
@@ -49,6 +51,7 @@ type Sightings = DeviceRegistrySightings
 
 /** The devices paired with this host: who may sign in, what each may do, and what is known about it. */
 export class DeviceRegistry {
+  private readonly registryPath: string
   private readonly sessionTokens = new DeviceSessionTokens()
   private readonly notices = new PairedDeviceNotices()
   private readonly store: DeviceRegistryStore
@@ -57,6 +60,7 @@ export class DeviceRegistry {
   private readonly offers: DeviceRegistryOffers
 
   constructor(userDataPath: string) {
+    this.registryPath = join(userDataPath, DEVICE_REGISTRY_FILENAME)
     const { sessionTokens, notices } = this
     const unsaved = new UnsavedDeviceChanges()
     this.store = new DeviceRegistryStore(userDataPath, sessionTokens, unsaved, notices)
@@ -72,41 +76,30 @@ export class DeviceRegistry {
   }
 
   isReadable: Store['isReadable'] = (...args) => this.store.isReadable(...args)
-  provesAbsence: Store['provesAbsence'] = (...args) => this.store.provesAbsence(...args)
   getDevice: Store['getDevice'] = (...args) => this.store.getDevice(...args)
 
-  /** Synchronous in-memory webhook authorization verdict using the exact same disk evidence as async reads. */
+  /** Synchronous in-memory webhook authorization verdict for zero-await pre-dial and commit gates. */
   peekWebhookDeviceStatus(deviceId: string): WebhookDeviceAuthStatus {
-    if (!this.store.isWebhookDiskReadable()) {
+    if (!this.store.isReadable()) {
       return 'indeterminate'
     }
     return evaluateWebhookDeviceStatus(deviceId, this.store.devices, this.store.provesAbsence())
   }
 
-  /** Async, fail-closed webhook authorization snapshot that observes disk removals, grant reductions and hot corruption without blocking the event loop. */
+  /** Pure read-only async webhook authorization check against disk without mutating DeviceRegistryStore state. */
   async readWebhookAuthSnapshotAsync(): Promise<WebhookDeviceAuthSnapshot> {
     if (!this.store.isReadable()) {
       return { statusFor: () => 'indeterminate' }
     }
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const versionBefore = this.store.getObservationVersion()
-      const disk = await readDeviceRegistryFileAsync(this.store.getPath())
-      // Check intervening observations BEFORE adopting either valid or corrupt async results.
-      if (this.store.getObservationVersion() !== versionBefore) {
-        continue
-      }
-      this.store.adoptExternalDiskRead(disk)
-      if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
-        return { statusFor: () => 'indeterminate' }
-      }
-      const provesAbsence = this.store.provesAbsence() && !disk.doubtful
-      const devices = [...this.store.devices]
-      return {
-        statusFor: (deviceId: string): WebhookDeviceAuthStatus =>
-          evaluateWebhookDeviceStatus(deviceId, devices, provesAbsence)
-      }
+    const disk = await readDeviceRegistryFileAsync(this.registryPath)
+    if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+      return { statusFor: () => 'indeterminate' }
     }
-    return { statusFor: () => 'indeterminate' }
+    const provesAbsence = this.store.provesAbsence() && !disk.doubtful
+    return {
+      statusFor: (deviceId: string): WebhookDeviceAuthStatus =>
+        evaluateWebhookDeviceStatus(deviceId, disk.devices, provesAbsence)
+    }
   }
 
   /** Fires when a save, label refresh, or adopted external edit changes a listed phone or runtime grant. */
@@ -349,14 +342,16 @@ function evaluateWebhookDeviceStatus(
   devices: readonly DeviceEntry[],
   provesAbsence: boolean
 ): WebhookDeviceAuthStatus {
-  const device = devices.find((entry) => entry.deviceId === deviceId) ?? null
-  if (
-    device &&
-    device.scope === 'runtime' &&
-    device.grants?.includes('outbound-webhooks') &&
-    hasPairedAncestors(device, devices)
-  ) {
-    return 'authorized'
+  const matches = devices.filter((device) => device.deviceId === deviceId)
+  if (matches.length === 0) {
+    return provesAbsence ? 'revoked' : 'indeterminate'
   }
-  return provesAbsence ? 'revoked' : 'indeterminate'
+  const authorized = matches.every(
+    (device) =>
+      device.scope === 'runtime' &&
+      device.ticket !== true &&
+      hasPairedAncestors(device, devices) &&
+      (device.grants?.includes('outbound-webhooks') ?? false)
+  )
+  return authorized ? 'authorized' : 'revoked'
 }

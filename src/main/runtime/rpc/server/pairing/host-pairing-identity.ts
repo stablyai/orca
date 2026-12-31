@@ -10,10 +10,7 @@ import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
 import type { RuntimeEventsPart } from '../../../events/runtime-events-part'
-import type {
-  WebhookAuthSnapshotCheck,
-  WebhookDeviceAuthProvider
-} from '../../../events/outbound-webhooks/outbound-webhook-service'
+import type { WebhookDeviceAuthProvider } from '../../../events/outbound-webhooks/outbound-webhook-service'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -50,13 +47,7 @@ export class HostPairingIdentity {
   private keypair: E2EEKeypair | null = null
   private failure: PairingOfferUnavailable | null = null
   private descriptor: RuntimeHostDescriptor | null = null
-  private identityGeneration = 0
   private authRevision = 0
-  private pendingWebhookAuth: {
-    promise: Promise<WebhookAuthSnapshotCheck>
-    started: boolean
-  } | null = null
-  private nextWebhookAuth: Promise<WebhookAuthSnapshotCheck> | null = null
 
   constructor(private readonly deps: HostPairingIdentityDeps) {}
 
@@ -105,111 +96,50 @@ export class HostPairingIdentity {
   /** Reads the pairing identity and serves it (or its failure) from here on. */
   load(): PairingIdentityInitialization {
     const identity = this.initialize()
-    const loadIdentityGeneration = ++this.identityGeneration
-    const loadAuthRevision = ++this.authRevision
-    this.pendingWebhookAuth = null
-    this.nextWebhookAuth = null
+    const loadRevision = ++this.authRevision
     this.registry = identity.ok ? identity.deviceRegistry : null
     this.shareDevices = identity.ok ? identity.botShareDevices : null
     this.keypair = identity.ok ? identity.e2eeKeypair : null
     setThisComputerKey(this.publicKeyB64)
     this.failure = identity.ok ? null : identity.failure
-
-    const startFreshWebhookAuth = (): Promise<WebhookAuthSnapshotCheck> => {
-      const capturedIdentityGeneration = this.identityGeneration
-      const capturedRegistry = this.registry
-      const slot: { started: boolean; promise: Promise<WebhookAuthSnapshotCheck> } = {
-        started: false,
-        promise: Promise.resolve({
-          generation: this.authRevision,
-          statusFor: () => 'indeterminate'
-        })
-      }
-      const run = (async (): Promise<WebhookAuthSnapshotCheck> => {
-        // Coalesce callers arriving in the same turn, then mark started so later callers never reuse a pre-edit readFile.
-        await Promise.resolve()
-        slot.started = true
-        if (!capturedRegistry || !capturedRegistry.isReadable()) {
-          return { generation: this.authRevision, statusFor: () => 'indeterminate' }
-        }
-        const snapshot = await capturedRegistry.readWebhookAuthSnapshotAsync()
-        if (
-          this.identityGeneration !== capturedIdentityGeneration ||
-          this.registry !== capturedRegistry
-        ) {
-          return { generation: this.authRevision, statusFor: () => 'indeterminate' }
-        }
-        return { generation: this.authRevision, statusFor: snapshot.statusFor }
-      })().finally(() => {
-        if (this.pendingWebhookAuth === slot) {
-          this.pendingWebhookAuth = null
-        }
-      })
-      slot.promise = run
-      this.pendingWebhookAuth = slot
-      return run
-    }
-
-    const readWebhookAuthSnapshot = (): Promise<WebhookAuthSnapshotCheck> => {
-      if (this.pendingWebhookAuth) {
-        if (!this.pendingWebhookAuth.started) {
-          return this.pendingWebhookAuth.promise
-        }
-        if (this.nextWebhookAuth) {
-          return this.nextWebhookAuth
-        }
-        const inFlight = this.pendingWebhookAuth.promise
-        const queued = inFlight.then(
-          () => {
-            if (this.nextWebhookAuth === queued) {
-              this.nextWebhookAuth = null
-            }
-            return readWebhookAuthSnapshot()
-          },
-          () => {
-            if (this.nextWebhookAuth === queued) {
-              this.nextWebhookAuth = null
-            }
-            return readWebhookAuthSnapshot()
-          }
-        )
-        this.nextWebhookAuth = queued
-        return queued
-      }
-      return startFreshWebhookAuth()
-    }
-
     const authProvider: WebhookDeviceAuthProvider = {
       getRevision: () => this.authRevision,
-      peekStatus: (deviceId: string) => {
-        const registry = this.registry
-        return registry ? registry.peekWebhookDeviceStatus(deviceId) : 'indeterminate'
-      },
-      readFreshSnapshot: readWebhookAuthSnapshot
+      peekStatus: (deviceId) =>
+        this.registry ? this.registry.peekWebhookDeviceStatus(deviceId) : 'indeterminate',
+      readFreshSnapshot: async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const registry = this.registry
+          const revisionBefore = this.authRevision
+          if (!registry || !registry.isReadable()) {
+            return { generation: revisionBefore, statusFor: () => 'indeterminate' }
+          }
+          const snapshot = await registry.readWebhookAuthSnapshotAsync()
+          if (this.registry === registry && this.authRevision === revisionBefore) {
+            return { generation: revisionBefore, statusFor: snapshot.statusFor }
+          }
+        }
+        return { generation: this.authRevision, statusFor: () => 'indeterminate' }
+      }
     }
-
-    // Install unified pairing auth provider; changes synchronously fence in-flight work before persisting.
     this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(authProvider)
-    if (this.registry?.isReadable() && this.identityGeneration === loadIdentityGeneration) {
+    if (this.registry?.isReadable()) {
       void this.deps.runtime.parts.events.outboundWebhooks
-        .reconcileDeviceAccess(loadAuthRevision)
-        .catch((error) => {
+        .reconcileDeviceAccess(loadRevision)
+        .catch((error) =>
           console.warn('[outbound-webhooks] Startup device reconciliation failed:', error)
-        })
+        )
     }
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
         const nextRevision = ++this.authRevision
-        this.pendingWebhookAuth = null
-        this.nextWebhookAuth = null
         this.deps.runtime.parts.events.outboundWebhooks.notePairingStateChanged(nextRevision)
         this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
         if (this.registry?.isReadable()) {
           void this.deps.runtime.parts.events.outboundWebhooks
             .reconcileDeviceAccess(nextRevision)
-            .catch((error) => {
+            .catch((error) =>
               console.warn('[outbound-webhooks] Device change reconciliation failed:', error)
-            })
+            )
         }
       }
       this.deps.pairedDevicesChanged(change)

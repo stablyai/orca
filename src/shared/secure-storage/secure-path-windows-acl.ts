@@ -40,16 +40,16 @@ export async function restrictWindowsDirectoryAsync(dirPath: string): Promise<bo
   return 'error' in security ? false : restrictAsync(security, dirPath, true)
 }
 
-/** Restricts one file on the thread pool without sync addon loading; resolves whether the DACL holds. */
-export async function restrictWindowsFileAsync(filePath: string): Promise<boolean> {
-  const security = await loadWindowsSecurityAsync()
-  return 'error' in security ? false : restrictAsync(security, filePath, false)
-}
-
 /** Restricts one file on the thread pool; never rejects, resolves whether the DACL holds. */
 export function restrictWindowsFile(filePath: string): Promise<boolean> {
   const security = securityFor(filePath)
   return security ? restrictAsync(security, filePath, false) : Promise.resolve(false)
+}
+
+/** Async counterpart of `restrictWindowsFile` for main-thread callers without sync fs addon loading. */
+export async function restrictWindowsFileAsync(filePath: string): Promise<boolean> {
+  const security = await loadWindowsSecurityAsync()
+  return 'error' in security ? false : restrictAsync(security, filePath, false)
 }
 
 /** Verifies and, only when that fails, rewrites the DACL on the calling thread. */
@@ -86,11 +86,7 @@ export function writeRestrictedWindowsFile(
       throw new Error('Private Windows credential-file protection is unavailable.')
     }
     if (!options.ownerOnly) {
-      writeFileSync(
-        targetPath,
-        contents,
-        typeof contents === 'string' ? { encoding: 'utf-8', mode: 0o600 } : { mode: 0o600 }
-      )
+      writeFileSync(targetPath, contents, { encoding: 'utf-8', mode: 0o600 })
     }
     return false
   }
