@@ -34383,11 +34383,11 @@
         "branding": {
           "start": "<b>Get started</b> düğmesine tıklayın.",
           "name": "Uygulama adı olarak <b>Orca</b>, destek e-postası olarak kendi e-posta adresinizi girin.",
-          "external": "Audience: <b>External</b>.",
-          "internal": "Audience: <b>Internal</b>.",
+          "external": "Hedef kitle: <b>Harici</b>.",
+          "internal": "Hedef kitle: <b>Dahili</b>.",
           "contact": "İletişim e-postası olarak kendi e-posta adresinizi girin.",
           "agree": "<b>I agree to the Google API Services: User Data Policy</b> kutusunu işaretleyin, ardından <b>Create</b> düğmesine tıklayın.",
-          "either": "Audience olarak Gmail hesabı için <b>External</b>, iş hesabı için <b>Internal</b> seçin."
+          "either": "Hedef kitle: Gmail hesabı için <b>Harici</b>, iş hesabı için <b>Dahili</b>."
         },
         "links": {
           "domain": "<b>App domain</b> bölümüne ana sayfa ve gizlilik politikası bağlantılarını yapıştırın.",

@@ -35733,11 +35733,11 @@
         "branding": {
           "start": "Clique em <b>Get started</b>.",
           "name": "Nome do app <b>Orca</b> e seu e-mail como e-mail de suporte.",
-          "external": "Público: <b>External</b>.",
-          "internal": "Público: <b>Internal</b>.",
+          "external": "Público: <b>Externo</b>.",
+          "internal": "Público: <b>Interno</b>.",
           "contact": "Seu e-mail como e-mail de contato.",
           "agree": "Marque <b>I agree to the Google API Services: User Data Policy</b> e depois clique em <b>Create</b>.",
-          "either": "Público: <b>External</b> para uma conta do Gmail, <b>Internal</b> para uma conta de trabalho."
+          "either": "Público: <b>Externo</b> para uma conta do Gmail, <b>Interno</b> para uma conta de trabalho."
         },
         "links": {
           "domain": "Em <b>App domain</b>, cole os links da página inicial e da política de privacidade.",

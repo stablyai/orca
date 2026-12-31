@@ -1494,9 +1494,9 @@
             "app": "Uygulama adı <b>Orca</b>",
             "begin": "<b>Get started</b> düğmesine tıklayın",
             "emails": "<b>support</b> ve <b>contact</b> için kendi e-posta adresiniz",
-            "isEither": "Audience olarak Gmail için <b>External</b>, iş için <b>Internal</b>",
-            "isExternal": "Audience <b>External</b>",
-            "isInternal": "Audience <b>Internal</b>"
+            "isEither": "Hedef kitle: Gmail için <b>Harici</b>, iş için <b>Dahili</b>",
+            "isExternal": "Hedef kitle <b>Harici</b>",
+            "isInternal": "Hedef kitle <b>Dahili</b>"
           }
         },
         "blocker": {

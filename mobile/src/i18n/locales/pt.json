@@ -1505,9 +1505,9 @@
             "app": "Nome do app <b>Orca</b>",
             "begin": "Clique em <b>Get started</b>",
             "emails": "Seu próprio e-mail para <b>support</b> e <b>contact</b>",
-            "isEither": "Público <b>External</b> para Gmail, <b>Internal</b> para trabalho",
-            "isExternal": "Público <b>External</b>",
-            "isInternal": "Público <b>Internal</b>"
+            "isEither": "Público <b>Externo</b> para Gmail, <b>Interno</b> para trabalho",
+            "isExternal": "Público <b>Externo</b>",
+            "isInternal": "Público <b>Interno</b>"
           }
         },
         "blocker": {
