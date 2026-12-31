@@ -230,11 +230,17 @@ it('returns the photos and files of a rejected send once each, after ones attach
 })
 
 const draftAt = (w: string, id: string) => readMobileNativeChatDraftText(`host\0${w}\0${id}`)
-const movedTerminal = {
+const termTab = (id: string, sessionId: string) => ({
   type: 'terminal' as const,
-  id: 'terminal-tab',
-  nativeChatIdentity: { sessionId: 'conversation' }
-}
+  id,
+  nativeChatIdentity: {
+    terminal: 'term',
+    agent: 'claude' as const,
+    sessionId,
+    transcriptPath: null
+  }
+})
+const movedTerminal = termTab('terminal-tab', 'conversation')
 const chatTab = (id: string, conversationId?: string) => ({
   type: 'agent-session' as const,
   id,
@@ -303,7 +309,7 @@ it('shares one prior-ID set per removal batch, expires cleanly, and indexes deli
   const prior = [
     ...Array.from({ length: 20 }, (_, i) => {
       setMobileNativeChatDraftText(`host\0batch\0t${i}`, `draft-${i}`)
-      return { ...movedTerminal, id: `t${i}`, nativeChatIdentity: { sessionId: `c${i}` } }
+      return termTab(`t${i}`, `c${i}`)
     }),
     ...stay
   ]
