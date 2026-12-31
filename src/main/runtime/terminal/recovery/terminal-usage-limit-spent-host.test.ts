@@ -28,6 +28,7 @@ import { makePty, makeRow, movedToDone, PANE_KEY } from './terminal-usage-limit.
 import { PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
 import {
+  antigravityReading,
   installSpentClaudeAccounts,
   spentHostTerminal
 } from './terminal-usage-limit-spent-host.test-fixture'
@@ -259,6 +260,7 @@ async function setup(
         }
       })
     },
+    sessionId: (i: number) => panes[i]?.session?.id,
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
     stop: (i = 0, turn = 0, signedOut = false, failureMessage?: string) => {
       const row = rows.get(panes[i]!.paneKey)!
@@ -333,6 +335,31 @@ it.each(['before joining', 'during the last pane check'])(
     expect([kept, stops, h.paneAccount(), h.hostAccount()]).toEqual([true, 0, 'a', 'b'])
   }
 )
+
+it('advances the selected Claude terminal once while the other account stays put', async () => {
+  let stops = 0
+  const h = await setup({
+    provider: 'claude',
+    host: 'b',
+    spent: ['a', 'b'],
+    accounts: ['a', 'b'],
+    paneCount: 2,
+    keepsAccount: () => h.hostAccount() === 'b',
+    afterStop: () => {
+      stops++
+    }
+  })
+  await h.stop(0)
+  expect([stops, h.paneAccount(0), h.hostAccount()]).toEqual([0, 'a', 'b'])
+  expect(await h.stop(1)).toEqual(MOVED)
+  expect([stops, h.hostAccount(), h.paneAccount(1), h.sessionId(1)]).toEqual([
+    1,
+    'c',
+    'c',
+    'sess-1'
+  ])
+  expect(h.switchSpy).toHaveBeenCalledTimes(1)
+})
 
 const staggerTwo = async (
   h: Awaited<ReturnType<typeof setup>>,
@@ -546,36 +573,6 @@ it.each([
     expect(h.paneAccount()).toBe(expected)
   }
 )
-
-function antigravityReading(updatedAt: number, end: number) {
-  const session = {
-    id: 'gemini-5h',
-    name: 'Gemini · 5h',
-    group: 'Gemini',
-    usedPercent: 0,
-    windowMinutes: 300,
-    resetsAt: updatedAt + 5 * HOUR,
-    resetDescription: null
-  }
-  const weekly = {
-    id: 'gemini-weekly',
-    name: 'Gemini · Weekly',
-    group: 'Gemini',
-    usedPercent: 64,
-    windowMinutes: 10_080,
-    resetsAt: end,
-    resetDescription: null
-  }
-  return {
-    provider: 'antigravity' as const,
-    session,
-    weekly,
-    buckets: [session, weekly],
-    updatedAt,
-    error: null,
-    status: 'ok' as const
-  }
-}
 
 it('continues an Antigravity terminal once on A after an early quota return, including after reopen with old stop', async () => {
   vi.spyOn(shellEnvironment, 'hostShellEnvironmentRevision').mockReturnValue(0)

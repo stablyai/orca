@@ -70,6 +70,7 @@ async function joinOrRunTerminalSwitch(
   const terminal = adapter.terminal!
   const agy = provider === 'antigravity'
   const shared = agy ? undefined : inFlightMap
+  const keptOffHost = () => terminal.keepsAccount?.() && terminal.hostAccount() !== account
   const spent = (id: string | null, now: number) =>
     isTerminalAccountSpent(adapter, id, deps.readCooldowns(provider, now), now, limit.group)
   const needsSwitch = (now: number) =>
@@ -81,7 +82,7 @@ async function joinOrRunTerminalSwitch(
     provider === 'claude' ? deriveAccountQuotaDemand({ provider, model: g }).scope : g
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = deps.now()
-    if (terminal.keepsAccount?.()) {
+    if (keptOffHost()) {
       return { ok: false as const }
     }
     const host = terminal.hostAccount()
@@ -162,7 +163,7 @@ async function joinOrRunTerminalSwitch(
       ...args,
       ...switchInput,
       hostLaunchHome: deps.hostLaunchHome,
-      isCurrent: () => active && isCurrent() && !terminal.keepsAccount?.()
+      isCurrent: () => active && isCurrent() && !keptOffHost()
     })
     const { group } = limit
     shared?.set(provider, { startedAt: now, account: host, group, spentHost, promise, excluded })
