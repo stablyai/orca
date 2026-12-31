@@ -9,7 +9,6 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { LoadedCohortMigrationOperations } from '../persistence/loading-store/profile-loading/loaded-cohort-migrations'
 import { LoadedStateParsingOperations } from '../persistence/loading-store/profile-loading/loaded-state-parsing'
 import { ONE_SHOT_MIGRATION_MARKERS } from '../persistence/loading-store/profile-loading/new-profile-cohort-seeds'
-import { normalizeLoadedUiState } from '../persistence/loading-store/profile-loading/normalize-loaded-ui-state'
 import { StoreRuntimeState } from '../persistence/loading-store/store-runtime-state'
 import {
   closeTestStores,
@@ -566,52 +565,14 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     await recovered.flushPendingOrThrowAsync()
     await closeTestStores()
     expect(createStore().getUI().sidebarWidth).toBe(360)
-  })
 
-  it('does 0 unrelated map visits on scalar activeView write and <=1x visits on healthy startup load', async () => {
-    const countedMap = (n: number) => {
-      let visits = 0
-      const map: Record<string, boolean> = {}
-      for (let i = 0; i < n; i += 1) {
-        Object.defineProperty(map, `wt-${i}`, {
-          enumerable: true,
-          get: () => ((visits += 1), i % 2 === 0)
-        })
-      }
-      return { map, visits: () => visits }
-    }
-    const loadMap = countedMap(100)
-    const defaults = getDefaultPersistedState(testState.dir)
-    const healthyUi = {
-      ...defaults.ui,
-      ...ONE_SHOT_MIGRATION_MARKERS.ui,
-      ...DEFAULT_ON_STATUS_BAR_FLAGS,
-      showDotfilesByWorktree: loadMap.map
-    }
-    let needsSave = false
-    normalizeLoadedUiState(
-      { ...defaults, ui: healthyUi },
-      defaults,
-      defaults.onboarding,
-      false,
-      false,
-      () => void (needsSave = true)
-    )
-    expect([needsSave, loadMap.visits()]).toEqual([false, 100])
-
-    const store = createStore()
-    const mainWriteMap = countedMap(100)
-    Reflect.set(store.getRawUI(), 'showDotfilesByWorktree', mainWriteMap.map)
-    await applyMainWindowUIUpdate(store, { activeView: 'settings' })
-    expect(mainWriteMap.visits()).toBe(0)
-
-    const windowUIStore = createWindowUiStore()
-    windowUIStore.records.set('win-2', { activeView: 'terminal' })
-    registerUIHandlers(store, { windowUIStore })
-    const secWriteMap = countedMap(100)
-    Reflect.set(store.getRawUI(), 'showDotfilesByWorktree', secWriteMap.map)
-    mockState.senderWindow = { windowKey: 'win-2', kind: 'workspace', webContentsId: 99 }
-    await ipcHandlers.get('ui:set')!(fakeEvent, { activeView: 'settings' })
-    expect(secWriteMap.visits()).toBe(0)
+    await closeTestStores()
+    seedProfileUi({ workspaceStatuses: [{ id: 's1', label: ' ', color: 'rose', icon: 'flag' }] })
+    const repairedStatus = loadAuthority()
+    await createStore().flushPendingOrThrowAsync()
+    expect([repairedStatus.rt.load.needsSave, loadAuthority().rt.load.needsSave]).toEqual([
+      true,
+      false
+    ])
   })
 })

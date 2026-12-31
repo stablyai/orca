@@ -179,15 +179,6 @@ function normalizeWorkspaceStatusesInternal(
       repair?.()
       continue
     }
-    if (
-      typeof raw.id !== 'string' ||
-      !raw.id ||
-      typeof raw.label !== 'string' ||
-      (raw.color !== undefined && typeof raw.color !== 'string') ||
-      (raw.icon !== undefined && typeof raw.icon !== 'string')
-    ) {
-      repair?.()
-    }
     const fallbackLabel = `Status ${statuses.length + 1}`
     const label = sanitizeWorkspaceStatusLabel(raw.label, fallbackLabel)
     let id = sanitizeWorkspaceStatusId(raw.id, label)
@@ -200,6 +191,14 @@ function normalizeWorkspaceStatusesInternal(
       label,
       color: sanitizeWorkspaceStatusColor(raw.color, id, label, statuses.length, options),
       icon: sanitizeWorkspaceStatusIcon(raw.icon, id, label, options)
+    }
+    if (
+      raw.id !== id ||
+      raw.label !== label ||
+      (raw.color !== undefined && raw.color !== status.color) ||
+      (raw.icon !== undefined && raw.icon !== status.icon)
+    ) {
+      repair?.()
     }
     for (const [k, v] of Object.entries(raw)) {
       if (k !== 'id' && k !== 'label' && k !== 'color' && k !== 'icon') {
