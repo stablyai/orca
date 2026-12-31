@@ -1,4 +1,4 @@
 { "trial": 1, "jobs": [
   { "cases": "start typing", "round": 1, "defender": "on" },
-  { "cases": "disk trace memory", "round": 1, "defender": "on" }
+  { "cases": "trace memory", "round": 1, "defender": "on" }
 ] }

@@ -1,0 +1,26 @@
+# Terminal daemon on Bun, Windows x64: rule, written before any counted run
+
+App: hourly v1.4.330-hourly.202612312101 (main 0cf5970aac3d, with #99519), the published installer, unsigned like every hourly. windows-2025, telemetry off, new profiles.
+Arms: `node` and `node2` = today's daemon, twice, the control. `bun` = `windows-daemon-v4` on. `bunonce` = bun, but the app remembers the hash of files whose ID, size and times did not change; made by patching the running app, only for "next start" and "after a restart", never decides today's switch.
+Every reading checks which program really runs the terminals. Limits never change after the counted run starts. The trial only checks the scripts.
+
+MEMORY Three arms side by side on one runner, 4 runners, Defender on. States: 0, 1, 5 and 20 cmd.exe terminals, each with its own new profile and daemon. With 0, one terminal is opened and closed if no daemon runs otherwise.
+Service = daemon + terminal host + every helper they start (conhost too), not the shells. Two values: private working set (what Task Manager's Memory column shows) and commit (private bytes).
+Read 60 s and 30 min after the last terminal opened. Reported beside it: 5 min after 100 MB or more of output, the daemon alone, shared working set.
+Difference per runner = bun - mean of node and node2, 95 % t interval. Judged at 30 min, each state:
+- PASS = private working set wholly below -5 MB, and commit's mean difference not above the larger of 5 MB and the control's mean |node - node2|.
+- FAIL = private working set wholly above 0, or commit wholly above that limit. Anything else = NO CLEAR SAVING. All four states must pass.
+
+START Defender on 2 runners, off 2 runners, 8 rounds each, arms rotated. A round = new profile, warm-up (not used), 3 next starts, and one start after the file cache (and Defender's own memory of files) is emptied.
+Value = app's first line of code to the first PowerShell prompt. Median per runner of the round's difference bun - mean of node and node2 (next start: mean of the three).
+SLOWER = that median is above the larger of 100 ms and 3 % of Node, on either runner. The control (node against node2) must stay inside the same limit on both runners, else UNANSWERED. Judged for new profile, next start and after a restart, Defender on and off apart.
+Where the time goes: hashing the Bun program, copying it, other files, daemon launch to ready, ready to prompt. A step is the main cause if it covers at least half of the difference; for hashing, `bunonce` must also remove at least half.
+
+TYPING 2 runners, 3 sessions per arm, 120 keys idle and beside another tab printing at 3 and 10 MB/s; the rate really printed is recorded and must be the same for the arms within 10 %. Real window, key press to changed text.
+Per session p50 and p95. SLOWER = mean difference over the six sessions above the larger of 3 ms and 10 %, and above the control's. UNANSWERED if the control is above that limit.
+
+DISK Reported, no limit: installed size, both copies in the profile, a hard link in place of the copy with a reinstall while the daemon runs, and NTFS compression.
+TRACE Reported: files, processes and Defender scans between daemon ready and first prompt, on a new copy.
+
+VERDICT ready = memory passes and nothing is slower or unanswered. fixable = memory passes and every slower measure has a main cause with a named change. not worth it = memory does not pass.
+A failed session is reported. A harness fault is named and that runner run again once, whole; otherwise missing data leaves its line unanswered.

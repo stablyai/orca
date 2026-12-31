@@ -187,9 +187,9 @@ export class Orca {
       if (w) (wait.delete(v.id), v.error ? w[1](new Error(j(v.error))) : w[0](v.result))
     }
     ws.onclose = () => wait.forEach((w) => w[1](new Error('inspector closed')))
-    const send = (method, params = {}) => new Promise((ok, no) => (wait.set(++id, [ok, no]), ws.send(JSON.stringify({ id, method, params }))))
+    const send = (method, params = {}) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error(`inspector: no answer to ${method}`)), 60000); t.unref(); wait.set(++id, [(v) => (clearTimeout(t), ok(v)), (e) => (clearTimeout(t), no(e))]); ws.send(JSON.stringify({ id, method, params })) })
     this.ev = async (expression) => {
-      const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+      const r = await send('Runtime.evaluate', { expression, returnByValue: true })
       need(!r.exceptionDetails, j(r.exceptionDetails))
       return r.result.value
     }

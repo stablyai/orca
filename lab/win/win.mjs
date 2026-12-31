@@ -8,6 +8,7 @@ const { say, check, need, sleep, until, j, Orca, newProfile, LAB, APP, RUNTIME, 
 const TRIAL = process.env.TRIAL === '1', ROUND = Number(process.env.ROUND ?? 1), DEFENDER = process.env.DEFENDER === 'on'
 const OUT = 'C:\\wd3\\out', HOOK = fs.readFileSync(join(import.meta.dirname, 'hook.js'), 'utf8')
 fs.mkdirSync(OUT, { recursive: true })
+const limit = setTimeout(() => { say('FAIL the case ran out of time'); process.exit(3) }, (TRIAL ? 25 : 120) * 60000); limit.unref()
 const rows = {}, keep = (k, v) => { (rows[k] ??= []).push(v); fs.writeFileSync(join(OUT, `${process.argv[2]}.json`), JSON.stringify(rows)) }
 const kindOf = (arm) => (arm.startsWith('bun') ? 'bun' : 'node')
 const rotate = (a, n) => a.map((_, i) => a[(i + n) % a.length])
