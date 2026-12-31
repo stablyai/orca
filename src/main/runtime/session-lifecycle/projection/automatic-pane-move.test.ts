@@ -8,9 +8,13 @@ import type {
   ClaudeRateLimitAccountsState
 } from '#shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
+import {
+  CUSTOM_CLI_AGENT_ID_ENV,
+  type CustomCliAgentConfig
+} from '#shared/agent-launch/custom-cli-agents'
 import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -221,6 +225,13 @@ function makeManagedAccount(
   }
 }
 
+type ClaudeMoveEntry = {
+  ptyId: string
+  paneKey: string
+  pty: RuntimePtyWorktreeRecord
+  row: AgentStatusIpcPayload
+}
+
 function claudeMoveFixture() {
   const managed: ClaudeManagedAccount[] = [
     makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
@@ -240,8 +251,9 @@ function claudeMoveFixture() {
     activeAccountIdsByRuntime: { host: id, wsl: {} }
   })
   const key = (n: string) => `tab-1:11111111-1111-4111-8111-1111111111${n}`
+  let selected = 'acct-b'
   const run = (specs: [string, string, string, true?][], fresh = 'claude') => {
-    const entries = specs.map(([ptyId, leaf, id, shared]) => ({
+    const entries = specs.map(([ptyId, leaf, id, shared]): ClaudeMoveEntry => ({
       ptyId,
       paneKey: key(leaf),
       pty: makePty(ptyId),
@@ -259,10 +271,11 @@ function claudeMoveFixture() {
           id,
           transcriptPath: `/tmp/claude-acct-a/projects/repo/${id}.jsonl`
         }
-      } satisfies AgentStatusIpcPayload
+      }
     }))
     const ptys = new Map(entries.map((e) => [e.ptyId, e.pty]))
     const restarted: string[] = []
+    const resumed: (string | undefined)[] = []
     let onRestart: (() => void) | undefined
     const moves = new ClaudeRunningPaneMoves(
       {
@@ -286,21 +299,28 @@ function claudeMoveFixture() {
       },
       {
         refusalBeforeStop: () => null,
-        restart: async (ptyId, _session, current) => {
+        restart: async (ptyId, session, current) => {
           if (current && !(await current())) {
             onRestart?.()
             return { ok: false, reason: 'busy' }
           }
           restarted.push(ptyId)
+          resumed.push(session.providerSession?.id)
+          const next = `${ptyId}-next`
+          const entry = entries.find((e) => e.ptyId === ptyId)!
+          entry.ptyId = next
+          entry.pty = { ...entry.pty, ptyId: next }
+          ptys.delete(ptyId)
+          ptys.set(next, entry.pty)
           onRestart?.()
-          return { ok: true, ptyId: `${ptyId}-next` }
+          return { ok: true, ptyId: next }
         },
         readUnsentText: async () => false,
         composerHoldsUnsentText: () => false
       },
       {
         getSettings: () => ({ ...getDefaultSettings('/tmp'), claudeManagedAccounts: managed }),
-        getAccounts: () => accts('acct-b'),
+        getAccounts: () => accts(selected),
         tellWindowPaneHeld: () => {}
       }
     )
@@ -313,7 +333,7 @@ function claudeMoveFixture() {
       agyPanePlans: async () => undefined,
       handleByPtyId: new Map(),
       claudeAgentTeams: { holdsHandle: () => false },
-      accounts: { getClaudeAccountsSnapshot: () => accts('acct-b') },
+      accounts: { getClaudeAccountsSnapshot: () => accts(selected) },
       store: () => undefined,
       isReattachedPty: () => false,
       getPtyRecordForPaneKey: (k) => entries.find((e) => e.paneKey === k)?.pty,
@@ -332,17 +352,21 @@ function claudeMoveFixture() {
     return {
       moves,
       adapter,
-      ptys,
+      entries,
       restarted,
+      resumed,
       wait: () => new Promise<void>((r) => (onRestart = r))
     }
   }
-  const change = (runningSessions: 'restart' | 'ask') => ({
-    target: { runtime: 'host' as const },
-    before: { state: accts('acct-a'), accountId: 'acct-a' },
-    after: { state: accts('acct-b'), accountId: 'acct-b' },
-    runningSessions
-  })
+  const change = (runningSessions: 'restart' | 'ask', from = 'acct-a', to = 'acct-b') => {
+    selected = to
+    return {
+      target: { runtime: 'host' as const },
+      before: { state: accts(from), accountId: from },
+      after: { state: accts(to), accountId: to },
+      runningSessions
+    }
+  }
 
   return { run, change, key }
 }
@@ -356,25 +380,58 @@ it('leaves an editor in the terminal when Claude exits between listing and the f
   expect(pane.restarted).toEqual([])
 })
 
-it('moves a custom agent on the selected account, never one with its own Claude folder', async () => {
-  const { run, change } = claudeMoveFixture()
-  const panes = run([
-    ['pty-own-folder', '01', 'own-folder-job'],
-    ['pty-selected', '02', 'selected-job']
-  ])
-  const launch = (id: string, env: Record<string, string>) => ({
-    agentCommand: 'claude --model opus',
-    agentArgs: '--model opus',
-    agentEnv: { ...env, [CUSTOM_CLI_AGENT_ID_ENV]: id }
+it('moves a custom agent on the selected account and its latest conversation, never one with its own login', async () => {
+  const agent = (id: string, env: Record<string, string>): CustomCliAgentConfig => ({
+    id,
+    name: id,
+    command: 'claude',
+    args: ['--model', 'opus'],
+    env,
+    hookPreset: 'claude-hooks',
+    promptInjectionMode: 'argv'
   })
-  panes.ptys.get('pty-own-folder')!.launchConfig = launch('claude-work', {
-    CLAUDE_CONFIG_DIR: '~/.claude-work'
-  })
-  panes.ptys.get('pty-selected')!.launchConfig = launch('claude-opus', {})
-  const done = panes.wait()
-  expect(await panes.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 0 })
-  await done
-  expect(panes.restarted).toEqual(['pty-selected'])
+  const agents = [
+    agent('claude-work', { CLAUDE_CONFIG_DIR: '~/.claude-work' }),
+    agent('claude-gateway', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
+    agent('claude-opus', {})
+  ]
+  syncCustomCliProcessConfigs(agents)
+  try {
+    const { run, change } = claudeMoveFixture()
+    const panes = run([
+      ['claude-work', '01', 'own-folder-job'],
+      ['claude-gateway', '02', 'gateway-job'],
+      ['claude-opus', '03', 'conv-1']
+    ])
+    for (const [index, config] of agents.entries()) {
+      const { pty, row } = panes.entries[index]!
+      pty.launchConfig = {
+        agentCommand: 'claude --model opus',
+        agentArgs: '--model opus',
+        agentEnv: { ...config.env, [CUSTOM_CLI_AGENT_ID_ENV]: config.id }
+      }
+      row.agentType = config.id
+    }
+    const firstMove = panes.wait()
+    expect(await panes.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 0 })
+    await firstMove
+    await new Promise((resolve) => setImmediate(resolve))
+    panes.entries[2]!.row.providerSession = {
+      key: 'session_id',
+      id: 'conv-2',
+      transcriptPath: '/tmp/claude-acct-b/projects/repo/conv-2.jsonl'
+    }
+    const secondMove = panes.wait()
+    expect(await panes.moves.move(change('restart', 'acct-b', 'acct-a'))).toEqual({
+      restarting: 1,
+      notMoved: 0
+    })
+    await secondMove
+    expect(panes.restarted).toEqual(['claude-opus', 'claude-opus-next'])
+    expect(panes.resumed).toEqual(['conv-1', 'conv-2'])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
 })
 
 it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {

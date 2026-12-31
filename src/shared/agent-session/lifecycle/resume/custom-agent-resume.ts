@@ -31,8 +31,16 @@ export function customAgentIdOfLaunch(
   return launchConfig?.agentEnv[CUSTOM_CLI_AGENT_ID_ENV]
 }
 
-/** Only a custom agent with its own Claude folder ignores the selected Claude account. */
-export function customAgentKeepsOwnClaudeFolder(
+const OWN_CLAUDE_LOGIN_ENV = ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN']
+const OTHER_CLAUDE_PROVIDER_ENV = [
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY'
+]
+
+/** Whether a custom agent's own environment outranks the selected Claude account. CLAUDE_CODE_OAUTH_TOKEN
+ *  doesn't: a saved account's launch drops it. */
+export function customAgentKeepsOwnClaudeLogin(
   launchConfig: Pick<SleepingAgentLaunchConfig, 'agentCommand' | 'agentEnv'> | null | undefined
 ): boolean {
   const id = customAgentIdOfLaunch(launchConfig)
@@ -41,7 +49,10 @@ export function customAgentKeepsOwnClaudeFolder(
   }
   // A saved record keeps only the id, so Settings has the rest.
   const env = launchConfig?.agentCommand ? launchConfig.agentEnv : getCustomCliAgentConfig(id)?.env
-  return Boolean(env?.CLAUDE_CONFIG_DIR?.trim())
+  return (
+    OWN_CLAUDE_LOGIN_ENV.some((name) => env?.[name]?.trim()) ||
+    OTHER_CLAUDE_PROVIDER_ENV.some((name) => /^(?:1|true|yes|on)$/i.test(env?.[name]?.trim() ?? ''))
+  )
 }
 
 /** What a saved record keeps of a launch. A custom agent's is only its id: its resume reads the rest
