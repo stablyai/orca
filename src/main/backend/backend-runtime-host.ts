@@ -1,7 +1,8 @@
-import * as desktopPairing from './backend-desktop-pairing'
+import { installBackendMobileHost } from './backend-mobile-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
+import { createBackendAppearance, startBackendThemeSync } from './backend-appearance'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
 import { createBackendBunRuntime } from './backend-desktop-groups-ipc-registration'
@@ -61,6 +62,7 @@ import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-stat
 import type { Store } from '../persistence/loading-store/store'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
+import { installBackendPowerSignals } from './backend-power-signals'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { createDesktopCoreUpkeep } from './desktop-core-upkeep'
@@ -175,6 +177,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
+  const appearance = createBackendAppearance(
+    coreIpcHost.registrar,
+    config.systemPrefersDark ?? true
+  )
   const terminalIpcHost = createBackendTerminalIpcHost(
     createBackendNoticeSurface(notifyHost, (signal) =>
       control.call(
@@ -205,6 +211,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
     }
   })
+  const mobile = installBackendMobileHost({ callHost, notifyHost, hostSend, registerCleanup })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
   let browserHost: RuntimeBrowserCommandHost | undefined
@@ -217,12 +224,13 @@ export async function startDesktopBackendRuntimeHost(args: {
   )
   registerCleanup(() => setManagedBrowserProfileDeleter(null))
   let httpClient: ReturnType<typeof installBackendHttpClient> | undefined
+  registerCleanup(installBackendPowerSignals({ registrar: coreIpcHost.registrar, callHost }))
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
-      desktopPairing,
+      ...mobile,
       windowRestoresTerminals: config.windowRestoresTerminals,
       onRuntimeRpcStartFailure(failure) {
         void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
@@ -240,7 +248,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         await callHost({ op: 'openExternal', url, consoleOrigin })
       },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
-      desktopTerminal: terminalIpcHost.desktopTerminal,
+      desktopTerminal: { ...terminalIpcHost.desktopTerminal, systemAppearance: appearance },
       options: { noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
@@ -341,6 +349,13 @@ export async function startDesktopBackendRuntimeHost(args: {
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   registerCleanup(() => setBrowserHostClientProfileResolver(null))
   const store = activatedStore
+  startBackendThemeSync(
+    appearance,
+    coreIpcHost.registrar,
+    store,
+    config.paths.userData,
+    abortSignal
+  )
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   registerCleanup(installBackendJiraBridge(control, abortSignal))

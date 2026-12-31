@@ -69,8 +69,15 @@ export class JournalSqlReaderCoalescing {
     if (operation.kind === 'point' && !isCoalescablePointRead(operation.request.operation)) {
       return dispatch(operation, { signal })
     }
+    // The first caller labels the shared read. Its name cannot affect the answer.
+    const key =
+      operation.kind === 'point' && operation.request.operation.kind === 'operation-window'
+        ? JSON.stringify(operation, (name, value: unknown) =>
+            name === 'caller' ? undefined : value
+          )
+        : JSON.stringify(operation)
     return this.request(
-      JSON.stringify(operation),
+      key,
       (readSignal, onPosted) => dispatch(operation, { signal: readSignal, onPosted }),
       signal
     )
