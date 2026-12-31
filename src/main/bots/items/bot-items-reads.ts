@@ -169,7 +169,7 @@ export class BotItemsReads {
         : ' AND chat_id IN (SELECT value FROM json_each(?))'
     const urls = query.link ? readUrlsNaming(this.db, query.link) : []
     const link = query.link
-      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref = ?)${urls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
+      ? ` AND uid IN (SELECT item_uid FROM item_links WHERE (kind = ? AND ref IN (SELECT value FROM json_each(?)))${urls.length > 0 ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))" : ''})`
       : ''
     const person = peopleScope(query)
     const awake =
@@ -180,7 +180,9 @@ export class BotItemsReads {
       query.botId,
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
-      ...(query.link ? [query.link.kind, query.link.ref] : []),
+      ...(query.link
+        ? [query.link.kind, JSON.stringify([query.link.ref, ...(query.link.legacyPaths ?? [])])]
+        : []),
       ...(urls.length > 0 ? [JSON.stringify(urls)] : []),
       ...(query.awakeAt === undefined ? [] : [query.awakeAt])
     ]

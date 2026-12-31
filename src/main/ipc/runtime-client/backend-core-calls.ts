@@ -9,6 +9,8 @@ import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
 } from '#shared/backend/backend-control-lane'
 import {
+  UpdateBlockersSchema,
+  type UpdateBlockers,
   BotLinkResultSchema,
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
@@ -48,6 +50,7 @@ export type BackendDesktopCoreClient = {
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(reason?: 'windows-administrator'): Promise<void>
+  getUpdateBlockers(): Promise<UpdateBlockers>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
   recordSystemSessionEnd(): Promise<void>
   flushDiagnostics(cutoffMs: number, signal: AbortSignal): Promise<CoreDiagnostics>
@@ -137,6 +140,10 @@ export function createBackendDesktopCoreCalls(
       if ((await invoke({ call: 'saveNativeUiState', args: { updates } })) !== true) {
         throw new Error('Backend did not confirm the saved window state.')
       }
+    },
+
+    async getUpdateBlockers() {
+      return UpdateBlockersSchema.parse(await invoke({ call: 'getUpdateBlockers' }))
     },
 
     async restoreTerminals(step, signal) {

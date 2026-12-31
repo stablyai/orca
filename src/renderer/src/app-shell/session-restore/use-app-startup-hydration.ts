@@ -11,6 +11,7 @@ import {
   hydrateStartupSessionStores,
   loadWorkspaceLayoutStreams
 } from '../startup/startup-session-stores'
+import { loadTerminalWorkbench } from '../../components/terminal/workbench/terminal-workbench-loader'
 import { useStartupActions } from './use-app-startup-actions'
 import { waitForNativeChatDraftsAtStartup } from '../../components/native-chat/drafts/native-chat-draft-startup'
 import { createStartupWorktreeBatch } from '../../store/slices/worktrees/listing/worktree-refresh-pool'
@@ -164,6 +165,13 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
           if (!cancelled) {
             primeTerminalWebglForRestoredSession(sessionRead.session)
+            if (
+              window.api.app.desktopCoreOwner?.activeInSession &&
+              sessionRead.session.activeWorktreeId
+            ) {
+              // The real render still owns load errors.
+              void loadTerminalWorkbench().catch(() => {})
+            }
           }
           const restoreExplorer =
             persistedUI.rightSidebarOpen && persistedUI.rightSidebarTab === 'explorer'
