@@ -18,5 +18,5 @@ export function getDiffCommentExcerpt(
   })
     .map((line) => ellipsizeCodeUnits(line, MAX_EXCERPT_LINE_LENGTH))
     .join('\n')
-  return excerpt.trim() ? excerpt : undefined
+  return noted.some((line) => line.trim()) ? excerpt : undefined
 }
