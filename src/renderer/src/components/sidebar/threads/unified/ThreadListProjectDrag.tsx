@@ -117,7 +117,8 @@ function HeadingDragProvider({
 export function ThreadListProjectDropIndicator(): React.JSX.Element {
   const drag = useContext(ThreadListProjectDragContext)
   return (
-    <div className="relative h-0">
+    // Down 1px as in the cards list, so the scroller does not cut the line above the first heading.
+    <div className="relative top-px h-0">
       {drag &&
         renderWorktreeSidebarDropIndicators({
           headerDrag: drag.headerDrag,

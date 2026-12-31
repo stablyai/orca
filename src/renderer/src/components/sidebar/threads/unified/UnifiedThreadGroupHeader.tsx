@@ -1,5 +1,6 @@
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { FolderTree } from 'lucide-react'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -78,6 +79,7 @@ export function UnifiedThreadGroupHeader({
           tabIndex={0}
           data-thread-target=""
           {...drag?.headerAttributes}
+          {...(drag?.isDraggable ? keepPaneFocusPressProps : null)}
           onPointerDown={drag?.onPointerDown}
           aria-expanded={!row.folded}
           onClick={(event) => {
@@ -96,7 +98,7 @@ export function UnifiedThreadGroupHeader({
           }}
           className={cn(
             'group relative flex h-7 w-full cursor-pointer items-center gap-1.5 pr-2 text-left outline-none focus-visible:rounded-md focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
-            drag?.isDraggable && 'select-none',
+            drag?.isDraggable && 'cursor-grab select-none active:cursor-grabbing',
             drag?.isDragging && 'opacity-50'
           )}
           style={{
@@ -117,7 +119,7 @@ export function UnifiedThreadGroupHeader({
           <div
             className={cn(
               'flex min-w-0 flex-1 items-center gap-1.5',
-              drag?.isDraggable && 'cursor-grab self-stretch active:cursor-grabbing',
+              drag?.isDraggable && 'self-stretch',
               // As on the workspace cards' headings: the buttons must not cover the fold arrow.
               (repo || projectGroup) &&
                 'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12'
