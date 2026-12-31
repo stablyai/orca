@@ -2,12 +2,9 @@ import type { NativeChatToolMetadata } from '#shared/native-chat/tools/native-ch
 import type {
   AgentJournalMessageItem,
   AgentJournalToolCallItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type {
-  NativeChatBlock,
-  NativeChatEditPatch
-} from '../../../../shared/native-chat/native-chat-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { NativeChatBlock, NativeChatEditPatch } from '#shared/native-chat/native-chat-types'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { isClaudeInjectedUserMessage } from './claude-internal-message-content'
 import {
@@ -16,7 +13,7 @@ import {
   claudeToolReferenceName,
   claudeToolResultText,
   claudeToolResultFailed
-} from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
+} from '#shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 
 export type ClaudeMessageEnvelope = {
   sessionId: string

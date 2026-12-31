@@ -6,7 +6,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type SparseDirectoryEntryInputResult = {
+type SparseDirectoryEntryInputResult = {
   entries: string[]
   error: string | null
 }

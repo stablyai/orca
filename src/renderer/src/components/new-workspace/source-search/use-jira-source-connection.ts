@@ -39,7 +39,7 @@ export function canReuseLoadedJiraStatus(
   return !status.connected || (status.sites?.length ?? 0) > 0
 }
 
-export function getJiraSourceConnectionRevisionKey(
+function getJiraSourceConnectionRevisionKey(
   sourceContext: TaskSourceContext | null
 ): string | null {
   return sourceContext

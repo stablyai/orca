@@ -41,7 +41,7 @@ export type PRRefreshQueueEntry = {
   hosted?: HostedPRReadJob
 }
 
-export type PRRefreshEnqueue = {
+type PRRefreshEnqueue = {
   alias: GitHubPRRefreshAlias
   key: string
   dueAt: number

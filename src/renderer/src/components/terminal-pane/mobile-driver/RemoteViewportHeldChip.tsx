@@ -8,7 +8,7 @@ import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 type Grid = { cols: number; rows: number }
 
 /** Only a visibly different grid needs explaining; an equal owner grid looks native here. */
-export function shouldShowRemoteViewportHeldChip(
+function shouldShowRemoteViewportHeldChip(
   fitMode: FitHoldMode | null,
   ownerGrid: Grid | null,
   paneGrid: Grid | null

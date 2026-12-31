@@ -2,7 +2,7 @@ import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import type { KeybindingOverrides } from '#shared/keybindings/types'
 
-export function isActivityFilterFocusShortcut(
+function isActivityFilterFocusShortcut(
   event: Pick<
     KeyboardEvent,
     'altKey' | 'code' | 'ctrlKey' | 'isComposing' | 'key' | 'metaKey' | 'shiftKey'
@@ -16,7 +16,7 @@ export function isActivityFilterFocusShortcut(
   )
 }
 
-export function shouldIgnoreActivityFilterFocusShortcutTarget(
+function shouldIgnoreActivityFilterFocusShortcutTarget(
   target: Element | null,
   terminalPortalTargets: (HTMLElement | null)[]
 ): boolean {

@@ -19,7 +19,7 @@ type FeatureWallSessionDepthInput = {
   onTourDepthSummaryChange?: (summary: FeatureWallTourDepthSummary) => void
 }
 
-export type FeatureWallSessionDepthTracker = {
+type FeatureWallSessionDepthTracker = {
   markWorkflowVisitedForSession: (id: FeatureWallWorkflowId) => void
   markAgentStepVisitedForSession: (id: AgentsStepId) => void
   markWorkbenchStepVisitedForSession: (id: WorkbenchStepId) => void

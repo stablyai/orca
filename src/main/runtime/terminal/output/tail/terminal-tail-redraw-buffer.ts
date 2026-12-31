@@ -2,8 +2,8 @@ import {
   hasCanonicalNumericCsiParams,
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   clampTerminalPreviewCursor,
   isDefaultTailCursor,

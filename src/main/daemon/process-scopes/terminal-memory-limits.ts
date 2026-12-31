@@ -1,6 +1,6 @@
 /** Memory limits are opt-in and applied only after a probe confirms kernel enforcement. */
-export const TERMINAL_MEMORY_MAX_ENV = 'ORCA_TERMINAL_MEMORY_MAX'
-export const TERMINAL_MEMORY_SWAP_MAX_ENV = 'ORCA_TERMINAL_MEMORY_SWAP_MAX'
+const TERMINAL_MEMORY_MAX_ENV = 'ORCA_TERMINAL_MEMORY_MAX'
+const TERMINAL_MEMORY_SWAP_MAX_ENV = 'ORCA_TERMINAL_MEMORY_SWAP_MAX'
 
 /** Reserve headroom for shell and agent startup. */
 const MIN_MEMORY_MAX_BYTES = 256 * 1024 ** 2
@@ -20,7 +20,7 @@ const LIMITS = [
 
 export const TERMINAL_MEMORY_LIMIT_FILES = LIMITS.map((limit) => limit.file)
 
-export function parseMemorySize(raw: string): number | null {
+function parseMemorySize(raw: string): number | null {
   const match = /^(\d+)\s*([KMGT]?)$/i.exec(raw.trim())
   if (!match) {
     return null
@@ -29,7 +29,7 @@ export function parseMemorySize(raw: string): number | null {
   return Number.isSafeInteger(bytes) ? bytes : null
 }
 
-export type TerminalMemoryLimitRequest = {
+type TerminalMemoryLimitRequest = {
   /** Parsed --property= assignments in bytes. */
   properties: string[]
   invalid: string[]

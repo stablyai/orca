@@ -18,9 +18,9 @@ import { tabContrastTokens } from './tab-contrast-mix'
 import { themeAccentButtonTokens } from './theme-accent-button-tokens'
 import { isPaintableThemeColorValue } from '#shared/theme/theme-color-value-policy'
 
-export type DocumentThemePreference = GlobalSettings['theme']
+type DocumentThemePreference = GlobalSettings['theme']
 
-export const THEME_TRANSITION_DISABLED_CLASS = 'theme-transition-disabled'
+const THEME_TRANSITION_DISABLED_CLASS = 'theme-transition-disabled'
 
 const DARK_MODE_QUERY = '(prefers-color-scheme: dark)'
 
@@ -119,7 +119,7 @@ type PluginThemeRoot = {
   toggleAttribute?: (name: string, force?: boolean) => boolean
 }
 
-export type CachedPluginAppTheme = {
+type CachedPluginAppTheme = {
   id: string
   revision: string
   base: 'light' | 'dark'

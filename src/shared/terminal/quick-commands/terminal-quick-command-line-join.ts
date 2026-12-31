@@ -1,4 +1,11 @@
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
+import { trackArithmetic } from './terminal-quick-command-arithmetic'
+import {
+  ENDS_WITH_ESCAPE_RE,
+  findHereDocumentEnd,
+  type HereDocument,
+  readHereDocumentStart
+} from './terminal-quick-command-here-document'
 
 // Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
 const QUOTED_TEXT_OR_COMMENT_LINE_RE =
@@ -13,9 +20,8 @@ const WINDOWS_BLOCK_COMMENT_START_RE = /<#(?<=(?:^|(?<!`)(?:``)*[ \t;|&({)},="']
 const WINDOWS_QUOTED_ARGUMENT_START_RE = /["'](?<=(?:^|(?<!`)(?:``)*[ \t;&|(){},])["'])/y
 // PowerShell passes everything after a separate `--%` on as text.
 const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
-const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
-const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
+const ENDS_WITH_WINDOWS_CONTINUATION_RE = /(?<!`)(?:``)*[ \t]`$/
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
@@ -36,9 +42,16 @@ const DOUBLE_BRACKET_OPEN_RE =
 // but zsh reads `${x//'/}` as text, so a pattern can be misread for zsh.
 const PARAMETER_DEFAULT_START_RE = /\$\{\w+(?:\[[^\]]*\])?:?[-+=?]/y
 const DOUBLE_BRACKET_CLOSE_RE = /(?<=^|[\s)])\]\](?=[\s;&|)<>`]|$)/y
-const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
+// A header can include a first pattern, but not a command after it such as 'x=$(build)'.
+// (?=\S) keeps a long gap after in from being retried as part of the pattern.
+const CASE_HEADER_RE =
+  /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin(?:\s+(?=\S)\(?[^()]*\))?$/
+// `for x`, `select x` or `case x` with its `in` on the next line. Stops at a later `; case`, which matches itself.
+const IN_ON_NEXT_LINE_RE =
+  /(?:^|[;&|(]|\(\))\s*(?:(?:then|do|else|if|elif|while|until|time|!|\{)\s+)*(?:(?:for|select)\s+\w+|(case)\s(?:(?!\sin\s|[;&|(]\s*case[^\S\n]).)+)\nin(?=[\s;]|$)/
+const ENDS_WITH_BACKTICK_RE = /(?<!\\)(?:\\\\)*`$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
-const CASE_PATTERN_RE = /^(?!esac\b)\(?[^()]*\)$/
+const CASE_PATTERN_RE = /^(?!esac\b)(?:in\s+)?\(?[^()]*\)$/
 // zsh runs `function f` and a `(` below it as two commands. PowerShell's `[Console]::Clear()` is a call, not a header.
 const FUNCTION_BODY_ON_NEXT_LINE_RE =
   /^(?:function\s+[^\s()]+\n\{|(?:function\s+)?[^\s()'"$=[{]+\s*\(\)\n[{(])/
@@ -47,11 +60,6 @@ const BEFORE_ARRAY_RE =
   /(?:^|[;&|(){])\s*(?:(?:then|do|else)\s+)?(?:(?:declare|typeset|local|readonly)\s(?:[^;&|()]*\s)?)?[A-Za-z_]\w*\+?=(?=\()/g
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
-
-// `<<EOF`, `<<-'EOF'`, `<<\EOF` or `<<E'OF'`, but not `<<<`.
-const HERE_DOCUMENT_START_RE =
-  /<<(?<!<<<)(?!<)(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|<>()'"`\\])+)/y
-const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
@@ -62,7 +70,7 @@ const HOLDS_COMMANDS = new Set<string | undefined>([undefined, '(', '((', '`', '
  * The innermost quote, array, `case` or bracket still open at the end of each line, or `<<` where the
  * next line is the text of a here-document.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
- * Records where each `((` closed by a touching `))` starts; a second pass with them reads it as arithmetic.
+ * Records where each arithmetic `((` starts; a second pass with them reads it as such.
  */
 function findOpenSyntax(
   lines: string[],
@@ -72,7 +80,7 @@ function findOpenSyntax(
 ): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
-  const parens = trackArithmetic(arithmeticStarts)
+  const parens = trackArithmetic(lines, arithmeticStarts)
   let nextLineStart = 0
   let recordedStarts = commentStarts
   let hereDocumentEnd = -1
@@ -181,31 +189,6 @@ function findOpenSyntax(
   })
 }
 
-/** Adds each `((` closed by a touching `))` to `starts`. Offsets are in the whole script. */
-function trackArithmetic(starts: Set<number>) {
-  const opened: number[] = []
-  const closed = new Map<number, number>()
-  return {
-    /** Whether an earlier pass found that arithmetic starts here. */
-    open(depth: number, at: number, before?: string): boolean {
-      // The `(` of `<(` or `>(` holds commands, so `<((a; b))` is a subshell in one.
-      opened[depth] = before === '<' || before === '>' ? -2 : at
-      return starts.has(at)
-    },
-    /** A `case` is a command, so the parentheses right around it are not arithmetic. */
-    holdsCommands(depth: number): void {
-      opened[depth] = -2
-    },
-    close(depth: number, at: number): void {
-      const start = opened[depth]
-      if (closed.get(start + 1) === at - 1) {
-        starts.add(start)
-      }
-      closed.set(start, at)
-    }
-  }
-}
-
 function readOpenParenthesis(
   line: string,
   index: number,
@@ -220,34 +203,6 @@ function readOpenParenthesis(
     return 'array'
   }
   return inside === '(' && line[index - 1] === '(' ? '((' : '('
-}
-
-type HereDocument = { endWord: string; isQuoted: boolean; stripsTabs: boolean }
-
-function readHereDocumentStart(line: string, index: number): HereDocument[] {
-  HERE_DOCUMENT_START_RE.lastIndex = index
-  const start = HERE_DOCUMENT_START_RE.exec(line)
-  if (!start) {
-    return []
-  }
-  const endWord = start[2].replace(HERE_DOCUMENT_WORD_QUOTE_RE, '$1$2$3')
-  return [{ endWord, isQuoted: endWord !== start[2], stripsTabs: start[1] === '-' }]
-}
-
-/** The line below `after` that ends the here-document; undefined when none does. */
-function findHereDocumentEnd(
-  lines: string[],
-  after: number,
-  { endWord, isQuoted, stripsTabs }: HereDocument
-): number | undefined {
-  const end = lines.findIndex(
-    (text, at) =>
-      at > after &&
-      (stripsTabs ? text.replace(/^\t+/, '') : text) === endWord &&
-      // Unquoted text goes on after a `\` at the end of a line.
-      (isQuoted || at === after + 1 || !ENDS_WITH_ESCAPE_RE.test(lines[at - 1]))
-  )
-  return end === -1 ? undefined : end
 }
 
 /**
@@ -473,13 +428,55 @@ function splitOutsideQuotes(script: string): string[] {
   return lines
 }
 
+/** Joins lines at a trailing `\`. In single quotes it is text, kept when line breaks can be. */
+function joinPosixContinuations(lines: string[], keepQuotedLineBreaks: boolean): string {
+  const openSyntax = keepQuotedLineBreaks ? findOpenSyntax(lines, undefined, true) : []
+  const isMisread = HOLDS_TEXT.has(openSyntax.at(-1))
+  return lines
+    .map((line, index) =>
+      index < lines.length - 1 &&
+      ENDS_WITH_ESCAPE_RE.test(line) &&
+      (isMisread || openSyntax[index] !== "'")
+        ? line.slice(0, -1)
+        : `${line}\n`
+    )
+    .join('')
+    .slice(0, -1)
+}
+
+/** PowerShell continues at a backtick after an unescaped blank, but in quotes the backtick is text.
+ * The next indent goes too: a typed Tab completes. */
+function joinWindowsContinuations(lines: string[]): string {
+  const openSyntax = findWindowsOpenSyntax(lines)
+  // A here-string's body is text, quotes included. Its opener leaves a quote open; 'user@' closes one.
+  if (lines.some((line, index) => /@['"]$/.test(line) && QUOTES.has(openSyntax[index]))) {
+    return lines.join('\n')
+  }
+  // After --% a backtick is text too.
+  const continues = lines.map(
+    (line, index) =>
+      index < lines.length - 1 &&
+      ENDS_WITH_WINDOWS_CONTINUATION_RE.test(line) &&
+      !QUOTES.has(openSyntax[index]) &&
+      !/(?:^|\s)--%\s/.test(line)
+  )
+  return lines
+    .map((line, index) => {
+      const text = continues[index - 1] ? line.trimStart() : line
+      return continues[index] ? text.slice(0, -1) : `${text}\n`
+    })
+    .join('')
+    .slice(0, -1)
+}
+
 /** One line that runs the same commands as the saved ones. Pass `keepQuotedLineBreaks` only for a
  * bracketed paste: typed as keys, a break can run the text and a tab can complete a file name. */
 export function joinShellLines(
   rawLines: string[],
   hostPlatform: NodeJS.Platform | undefined,
   shellFamily?: AgentStartupShell,
-  keepQuotedLineBreaks = false
+  keepQuotedLineBreaks = false,
+  keepsBacktickBreaks = false
 ): string {
   // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
   // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
@@ -492,7 +489,11 @@ export function joinShellLines(
         .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) =>
           comment ? '' : match
         )
-  const continuedScript = isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script
+  const continuedScript = isPosixHost
+    ? joinPosixContinuations(script.split('\n'), keepQuotedLineBreaks)
+    : isPowerShell && !keepsBacktickBreaks
+      ? joinWindowsContinuations(script.split('\n'))
+      : script
   const lines = (
     isPosixHost && keepQuotedLineBreaks
       ? splitOutsideQuotes(continuedScript)
@@ -512,7 +513,6 @@ export function joinShellLines(
   const hasThen = THEN_KEYWORD_RE.test(unquotedScript)
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
-  const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
   const readsQuotedDefaults = isPosixHost && keepQuotedLineBreaks
   const arithmeticStarts = new Set<number>()
   if (!isPowerShell) {
@@ -521,6 +521,19 @@ export function joinShellLines(
   const openSyntax = isPowerShell
     ? findWindowsOpenSyntax(lines)
     : findOpenSyntax(lines, undefined, readsQuotedDefaults, arithmeticStarts)
+  // PowerShell and cmd have no such headers; a guessed PowerShell can still be a POSIX shell.
+  const readsSplitHeaders = shellFamily !== 'cmd' && (!isPowerShell || keepsBacktickBreaks)
+  const splitHeaders = lines.map((line, index) =>
+    readsSplitHeaders && HOLDS_COMMANDS.has(openSyntax[index])
+      ? IN_ON_NEXT_LINE_RE.exec(`${line.replace(QUOTED_TEXT_RE, 'x')}\n${lines[index + 1]}`)
+      : null
+  )
+  const opensCase = lines.map(
+    (line, index) =>
+      (line.endsWith('in') && CASE_HEADER_RE.test(line)) ||
+      splitHeaders[index]?.[1] !== undefined ||
+      (line === 'in' && splitHeaders[index - 1]?.[1] !== undefined)
+  )
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
@@ -539,7 +552,19 @@ export function joinShellLines(
         (!isFish &&
           !QUOTES.has(openSyntax[index]) &&
           (opensCase[index] ||
+            splitHeaders[index] !== null ||
+            // On an unknown host, a backtick at a line end can be a PowerShell continuation.
+            (isPosixHost &&
+              !keepsBacktickBreaks &&
+              openSyntax[index] === '`' &&
+              ENDS_WITH_BACKTICK_RE.test(line)) ||
             casePatternLines[index] ||
+            (readsSplitHeaders &&
+              openSyntax[index] === 'case' &&
+              line.endsWith(')') &&
+              CASE_HEADER_RE.test(line.replace(QUOTED_TEXT_RE, 'x')) &&
+              // Quotes nested in `$(...)` can leave quoted text that only looks like a header.
+              findOpenSyntax([line], undefined, readsQuotedDefaults)[0] === 'case') ||
             FUNCTION_BODY_ON_NEXT_LINE_RE.test(`${line}\n${lines[index + 1]}`)))
       return `${line}${rejectsSemicolon ? ' ' : '; '}`
     })

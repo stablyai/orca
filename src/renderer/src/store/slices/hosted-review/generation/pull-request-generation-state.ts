@@ -25,7 +25,7 @@ export type PullRequestGenerationContext = {
   ownerHostId?: ExecutionHostId | null
 }
 
-export type PullRequestGenerationStatus = 'idle' | 'running' | 'canceled' | 'failed' | 'succeeded'
+type PullRequestGenerationStatus = 'idle' | 'running' | 'canceled' | 'failed' | 'succeeded'
 
 export type PullRequestGenerationRecord = {
   context: PullRequestGenerationContext

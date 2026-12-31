@@ -4,7 +4,7 @@ import type { AgentSessionStatusSummary } from '../../../agent-session/agent-ses
 import type { NativeChatUsageLimitCut } from './native-chat-usage-limit-cut'
 
 type PublishedUsageLimitContinue = AgentSessionStatusSummary['usageLimitContinue']
-export type NativeChatUsageLimitContinueState = NonNullable<PublishedUsageLimitContinue>['state']
+type NativeChatUsageLimitContinueState = NonNullable<PublishedUsageLimitContinue>['state']
 export type NativeChatUsageLimitAutoContinueKind = 'off' | 'scheduled' | 'cancelled'
 
 type CutKey = Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'> | null | undefined

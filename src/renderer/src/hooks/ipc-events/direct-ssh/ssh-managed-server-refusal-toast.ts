@@ -36,7 +36,7 @@ export function toastSshHostMoveRefused(
   })
 }
 
-export function sshHostMoveRefusedToastId(targetId: string): string {
+function sshHostMoveRefusedToastId(targetId: string): string {
   return `ssh-host-move-refused:${targetId}`
 }
 

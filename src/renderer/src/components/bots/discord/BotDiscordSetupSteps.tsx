@@ -7,7 +7,10 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { DiscordAwait } from '@/lib/bot-discord-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
 import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorDiscordGuild,

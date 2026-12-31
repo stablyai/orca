@@ -363,6 +363,7 @@ export function hasOfficialPluginPublisher(pluginKey: string): boolean {
 }
 
 export {
+  githubUrlFromSshOver443,
   gitRepositoryOwnerLabel,
   isSameGitRepository,
   isSamePluginSource,

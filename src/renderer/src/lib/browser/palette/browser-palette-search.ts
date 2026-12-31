@@ -88,7 +88,7 @@ export type BrowserPaletteSearchResult = {
   activity: PaletteActivityRank
 }
 
-export const BROWSER_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const BROWSER_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 function isBrowserPaletteQueryTooLarge(
   query: string,

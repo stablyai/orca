@@ -15,7 +15,7 @@ type LinearDescriptionEdit = {
   start: Promise<LinearDescriptionStart>
 }
 
-export type LinearIssueTextDraftState = LinearIssueText & {
+type LinearIssueTextDraftState = LinearIssueText & {
   draftKey: string
   source: LinearIssueText
   descriptionEdit: LinearDescriptionEdit

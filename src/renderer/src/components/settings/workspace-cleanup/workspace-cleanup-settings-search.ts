@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import { WORKSPACE_ARCHIVE_SUPPORTED } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { WORKSPACE_ARCHIVE_SUPPORTED } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 

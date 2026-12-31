@@ -2,7 +2,7 @@ import type { ProcessMemoryMetric } from '#shared/diagnostics/process-stats-type
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type ResourceMemoryMetricCopy = {
+type ResourceMemoryMetricCopy = {
   columnLabel: string
   summaryLabel: string
 }

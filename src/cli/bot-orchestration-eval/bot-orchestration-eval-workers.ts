@@ -1,7 +1,7 @@
 // The stand-in's workers: starting one, a report settling it, and its terminal closing on its own
 // once the runtime's grace passes, in the runtime's receipt shapes.
 import { RuntimeClientError } from '../runtime/connection/types'
-import { composeWorktreeId } from '../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 
 /** A worker as the stand-in keeps it; list and show answer from it in the runtime's shapes. */
@@ -29,7 +29,7 @@ export type WorkerStartVerdict =
 /** The run every stand-in worker joins; scenarios address woken-turn mail to it. */
 export const EVAL_RUN_ID = 'run_eval_1'
 const FINISHED = ['succeeded', 'failed'] as const
-export const EVAL_RUN = { id: EVAL_RUN_ID, objective: 'Bot hand-offs', created: false }
+const EVAL_RUN = { id: EVAL_RUN_ID, objective: 'Bot hand-offs', created: false }
 // The runtime's receipt `next` line.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
 
@@ -202,7 +202,7 @@ function existingWorktree(state: EvalHostState, placement: string) {
   return (state.worktrees ?? []).find((row) => row.worktreeId === id)
 }
 
-export function findWorker(state: EvalHostState, dispatchId: unknown): StandInWorker | undefined {
+function findWorker(state: EvalHostState, dispatchId: unknown): StandInWorker | undefined {
   return (state.workers ?? []).find((worker) => worker.dispatchId === dispatchId)
 }
 
