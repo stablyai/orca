@@ -5,6 +5,7 @@ import { createAntigravityImportCollector } from '../../../antigravity/transcrip
 import {
   decodeAntigravityTranscriptRecord,
   isAntigravityAttemptDiscardRecord,
+  isAntigravityFailedAttemptRecord,
   isAntigravitySystemMessageRecord
 } from '../../transcript-decoding/transcript-line-decoders-antigravity'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
@@ -114,13 +115,16 @@ export async function prepareAntigravityImport(
           collector.recordSystemMessage()
           return null
         }
+        const failedAttemptRecord = isAntigravityFailedAttemptRecord(record)
         const entry = decodeAntigravityTranscriptRecord(record)
-        if (!entry) {
-          return null
-        }
-        if (entry.failedAttempt) {
+        if (failedAttemptRecord) {
+          // Contentless failed attempts still take the discard that follows them; flush an earlier
+          // failed reply first so that discard cannot drop that earlier reply.
           flushPendingFailed()
           pendingFailed = entry
+          return null
+        }
+        if (!entry) {
           return null
         }
         flushPendingFailed()
