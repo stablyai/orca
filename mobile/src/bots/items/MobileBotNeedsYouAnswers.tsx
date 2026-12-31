@@ -19,7 +19,7 @@ import {
 import { isCommandToolName } from '../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -207,14 +207,14 @@ export function ItemAskAnswers({ item, hostName, client, disabled, answer, onOpe
   }))
   return (
     // Keyed, so a question that took this one's place can't be answered by a tap meant for it.
-    <RisenSheetRows key={ask.askId}>
+    <ReadFirst key={ask.askId}>
       <NeedsYouAnswerRows
         choices={choices}
         onOpen={onOpen}
         title={item.title}
         disabled={disabled}
       />
-    </RisenSheetRows>
+    </ReadFirst>
   )
 }
 
@@ -309,7 +309,7 @@ export function ChatAskAnswers({
     })
     return (
       // Keyed, or a menu left open, or a tap on its way, would act on the next prompt.
-      <RisenSheetRows key={promptKey}>
+      <ReadFirst key={promptKey}>
         {!summaryShownInRow && resolved.line ? (
           <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
             {resolved.line}
@@ -317,7 +317,7 @@ export function ChatAskAnswers({
         ) : null}
         <NeedsYouApprovalContext consent={permission} />
         <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
-      </RisenSheetRows>
+      </ReadFirst>
     )
   }
   const choices = resolved.picks.map(({ label, detail, token }, index) => ({
@@ -327,14 +327,14 @@ export function ChatAskAnswers({
     ...(detail ? { detail } : {})
   }))
   return (
-    <RisenSheetRows key={promptKey}>
+    <ReadFirst key={promptKey}>
       {!summaryShownInRow && resolved.line ? (
         <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
           {resolved.line}
         </Text>
       ) : null}
       <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
-    </RisenSheetRows>
+    </ReadFirst>
   )
 }
 

@@ -213,6 +213,10 @@ export function buildRelativeImportCandidates(
       ? resolvePythonRelativeSpecifier(currentDirParts, specifier)
       : resolvePosixRelativeSpecifier(currentDirParts, specifier)
 
+  // A dots-only Python import may name the workspace package itself.
+  if (family === 'python' && resolvedBase === '') {
+    return passive ? ['__init__.py'] : ['__init__.py', '__init__.pyi']
+  }
   if (!resolvedBase) {
     return []
   }
@@ -277,7 +281,7 @@ function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: strin
       }
     }
   }
-  return stack.length > 0 ? normalizePosixUnderRoot(stack.join('/')) : null
+  return stack.length > 0 ? normalizePosixUnderRoot(stack.join('/')) : ''
 }
 
 /** Joins a worktree root (POSIX or Windows) with a worktree-relative POSIX path. */
