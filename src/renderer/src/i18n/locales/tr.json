@@ -28669,6 +28669,13 @@
     "remove": "Kaldır"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} hesabı kaldırıldı",
+      "removedDetail": "Bu terminalin konuşması da onunla birlikte silindi.",
+      "unreadable": "{{agent}} hesabı okunamadı",
+      "tryAgain": "Tekrar dene",
+      "trying": "Tekrar deneniyor…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
