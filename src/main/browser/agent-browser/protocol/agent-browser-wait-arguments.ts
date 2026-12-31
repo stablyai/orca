@@ -25,7 +25,7 @@ function waitCondition(js: string): string {
     const last = window[key];
     answer.then((settled) => { window[key] = settled; }, () => {});
     return last;
-  })(${expression}\n)`
+  })((${expression}\n))`
 }
 
 export type AgentBrowserWaitOptions = {
