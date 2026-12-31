@@ -68,8 +68,7 @@ function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boo
 }
 
 function mainThreadCpuMs(): number {
-  const { user, system } =
-    typeof process.threadCpuUsage === 'function' ? process.threadCpuUsage() : process.cpuUsage()
+  const { user, system } = process.threadCpuUsage()
   return (user + system) / 1_000
 }
 
@@ -138,7 +137,7 @@ function createDelayReport(
   processKind: EventLoopDelayWindow['process'],
   userDataPath: string,
   startedAt: number
-): { tick: (now: number) => void; close: () => void } {
+): (now: number) => void {
   const file = join(userDataPath, EVENT_LOOP_DELAY_REPORT_FILE)
   const histogram = monitorEventLoopDelay({ resolution: RESOLUTION_MS })
   histogram.enable()
@@ -147,7 +146,7 @@ function createDelayReport(
     Math.round(Math.max(0, ns / 1e6 - RESOLUTION_MS) * 100) / 100
   let lastReport = startedAt
   let ticks = 0
-  const tick = (now: number): void => {
+  return (now) => {
     ticks += 1
     if (ticks % REPORT_EVERY_TICKS !== 0) {
       return
@@ -169,7 +168,6 @@ function createDelayReport(
       console.warn('[event-loop-delay] could not append the report', error)
     })
   }
-  return { tick, close: () => histogram.disable() }
 }
 
 /**
@@ -181,7 +179,7 @@ export function startEventLoopDelayProbe(
   userDataPath: string,
   env: NodeJS.ProcessEnv = process.env,
   readPowerContext?: () => EventLoopPowerContext | null
-): () => void {
+): void {
   const startedAt = performance.now()
   const startedWallAt = Date.now()
   const delayReport = isEventLoopDelayProbeEnabled(env)
@@ -204,38 +202,17 @@ export function startEventLoopDelayProbe(
     startedWallAt
   )
   recordSyncCallsOnThisThread(true)
-  const unsubscribePower = subscribeSystemPowerLifecycle({
+  subscribeSystemPowerLifecycle({
     onSuspend: stallSummary.pause,
     onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
   })
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let stopped = false
   const schedule = (delayMs: number): void => {
-    if (stopped) {
-      return
-    }
-    timer = setTimeout(() => {
-      timer = null
+    setTimeout(() => {
       const now = performance.now()
       const nextDelayMs = stallSummary.tick(now, mainThreadCpuMs(), Date.now())
-      delayReport?.tick(now)
+      delayReport?.(now)
       schedule(nextDelayMs)
-    }, delayMs)
-    timer.unref?.()
+    }, delayMs).unref?.()
   }
   schedule(TICK_MS)
-  return () => {
-    if (stopped) {
-      return
-    }
-    stopped = true
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
-    delayReport?.close()
-    unsubscribePower()
-    recordSyncCallsOnThisThread(false)
-    resetSyncCalls(0)
-  }
 }

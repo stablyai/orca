@@ -40,7 +40,6 @@ describe('orcad event-loop stall probe', () => {
       close: () => {}
     })
     const db = new SyncDatabase(':memory:')
-    let stop: (() => void) | undefined
     try {
       db.exec('CREATE TABLE items (name TEXT)')
       db.prepare("INSERT INTO items (name) VALUES ('secret-value-123')").run()
@@ -49,7 +48,7 @@ describe('orcad event-loop stall probe', () => {
         vi.setSystemTime(Date.now() + 2_500)
         return 1
       })
-      stop = startEventLoopDelayProbe('orcad', '/unused', {})
+      startEventLoopDelayProbe('orcad', '/unused', {})
 
       // Quiet minute (past the 30 s idle threshold) writes nothing.
       vi.advanceTimersByTime(65_000)
@@ -70,7 +69,6 @@ describe('orcad event-loop stall probe', () => {
       })
       expect(JSON.stringify(records[0])).not.toContain('secret-value-123')
     } finally {
-      stop?.()
       db.close()
     }
   })
