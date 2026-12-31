@@ -1,6 +1,7 @@
 // Pure stand-in rule for a bot's tabless sessions: built only in the window that owns the target
 // home, and never for a side chat popped out into a tab window.
 import { ownBotHost } from '@/lib/bot-hosts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hasWorkspaceOwners } from '@/lib/workspace/ownership/window-ownership-snapshot-queries'
 import {
   currentWindowKey,
@@ -73,9 +74,9 @@ export function botSessionStandIn(
   bots: readonly Bot[],
   groups: readonly BotGroup[],
   unifiedTabsByWorktree: Record<string, Tab[]>,
-  ownership: BotStandInOwnership = currentBotStandInOwnership()
+  ownership: BotStandInOwnership = currentBotStandInOwnership(),
+  executionHostId: ExecutionHostId = ownBotHost().hostId
 ): (summary: AgentSessionStatusSummary) => string | null {
-  const executionHostId = ownBotHost().hostId
   const homes = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   const groupHomes = groupHomesBySession(groups)
   const opened = new Map<string, Set<string>>()
@@ -151,10 +152,10 @@ export function botSessionStandIn(
 
 export function projectBotSessions(
   sessions: AgentSessionStatusSnapshot,
-  standIn: (summary: AgentSessionStatusSummary) => string | null
+  standIn: (summary: AgentSessionStatusSummary) => string | null,
+  executionHostId: ExecutionHostId = ownBotHost().hostId
 ): readonly StructuredTab[] {
   const tabs: StructuredTab[] = []
-  const executionHostId = ownBotHost().hostId
   for (const summary of sessions.values()) {
     const worktreeId = standIn(summary)
     if (worktreeId === null) {

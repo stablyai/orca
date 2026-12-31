@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  chatPaneKey,
+  structuredAgentSessionTabId
+} from '#shared/agent-session/view/structured-agent-session-projection'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getSharedWorktreeAgentRowsSelector } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows-projection'
@@ -66,4 +70,28 @@ describe('getAgentPaneExecutionHost', () => {
       expect(rows.map((row) => row.paneKey)).toEqual([`web-terminal-worker:${LEAF}`])
     }
   )
+
+  it('keeps a tabless structured chat row on its paired server workspace card', () => {
+    const store = createTestStore()
+    const worktreeId = 'repo1::/shared/env-1'
+    const hostId = `runtime:${ENV}` as const
+    const sessionId = 'bot-worker-1'
+    const paneKey = chatPaneKey(sessionId)
+    seedStore(store, {
+      worktreesByRepo: {
+        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1', path: '/shared/env-1', hostId })]
+      }
+    })
+    store
+      .getState()
+      .setAgentStatus(
+        paneKey,
+        { state: 'working', prompt: 'working', agentType: 'codex' },
+        'Worker',
+        { updatedAt: NOW, stateStartedAt: NOW },
+        { tabId: structuredAgentSessionTabId(sessionId), worktreeId }
+      )
+    const rows = getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(store.getState())
+    expect(rows.map((row) => row.paneKey)).toEqual([paneKey])
+  })
 })
