@@ -60,20 +60,40 @@ export function sendBackendBootstrap(
   role: BackendSupervisorRole,
   options: BackendSupervisorOptions | undefined,
   onFailure: () => void,
-  windowRestoresTerminals: boolean
+  windowRestoresTerminals: boolean,
+  onBootstrap: () => void
 ): () => void {
-  const restartElevatedTerminals =
-    role === 'runtime' && !hasBootstrappedRuntime && hasPendingElevatedTerminalRestart()
-  if (restartElevatedTerminals) {
-    // Consume before the asynchronous owner check, even if this child dies during bootstrap.
-    clearElevatedTerminalRestart()
-  }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
-  const bootstrap = Promise.all([
-    readDesktopOwnerIdentity(),
-    role === 'runtime' ? createDesktopOwnerWatchServer() : Promise.resolve(undefined)
-  ]).then(([desktopOwner, watchHandle]) => {
+  let sent = false
+  const bootstrap = async (): Promise<void> => {
+    const req = backendBootstrapRequirements(role)
+    const preferredSystemLanguages =
+      role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
+        ? app.getPreferredSystemLanguages().slice(0, 32)
+        : undefined
+    const base = capturedBootstrap && {
+      ...capturedBootstrap,
+      ...req,
+      ...(preferredSystemLanguages ? { preferredSystemLanguages } : {})
+    }
+    if (role === 'runtime') {
+      child.postMessage({ type: 'prepare-runtime', config: base })
+      await options?.desktopReady
+      if (closed || !isCurrent()) {
+        return
+      }
+    }
+    const restartElevatedTerminals =
+      role === 'runtime' && !hasBootstrappedRuntime && hasPendingElevatedTerminalRestart()
+    if (restartElevatedTerminals) {
+      // Consume before the asynchronous owner check, even if this child dies during bootstrap.
+      clearElevatedTerminalRestart()
+    }
+    const [desktopOwner, watchHandle] = await Promise.all([
+      readDesktopOwnerIdentity(),
+      role === 'runtime' ? createDesktopOwnerWatchServer() : Promise.resolve(undefined)
+    ])
     if (closed || !isCurrent()) {
       watchHandle?.close()
       port.close()
@@ -84,17 +104,11 @@ export function sendBackendBootstrap(
       desktopOwner && watchHandle
         ? { ...desktopOwner, socketPath: watchHandle.socketPath }
         : desktopOwner
-    const req = backendBootstrapRequirements(role)
-    const preferredSystemLanguages =
-      role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
-        ? app.getPreferredSystemLanguages().slice(0, 32)
-        : undefined
     child.postMessage(
       {
         type: 'bootstrap',
-        config: capturedBootstrap && {
-          ...capturedBootstrap,
-          ...req,
+        config: base && {
+          ...base,
           desktopOwner: owner,
           ...(role === 'runtime'
             ? {
@@ -110,18 +124,18 @@ export function sendBackendBootstrap(
               }
             : {}),
           ...(role === 'runtime' && hasBootstrappedRuntime ? { backendRestarted: true } : {}),
-          ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
-          // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
         }
       },
       [port]
     )
+    sent = true
     if (role === 'runtime') {
+      onBootstrap()
       hasBootstrappedRuntime = true
     }
-  })
-  void bootstrap.catch(() => {
+  }
+  void bootstrap().catch(() => {
     ownerWatch?.close()
     ownerWatch = undefined
     port.close()
@@ -129,5 +143,12 @@ export function sendBackendBootstrap(
       onFailure()
     }
   })
-  return () => ((closed = true), ownerWatch?.close(), (ownerWatch = undefined))
+  return () => {
+    closed = true
+    ownerWatch?.close()
+    ownerWatch = undefined
+    if (!sent) {
+      port.close()
+    }
+  }
 }

@@ -154,6 +154,34 @@ async function acquireServiceLock(userDataPath: string) {
   throw abort.signal.reason
 }
 
+async function loadRuntime() {
+  if (typeof __ORCA_DESKTOP_AOT_USAGE_ONLY__ === 'boolean' && __ORCA_DESKTOP_AOT_USAGE_ONLY__) {
+    throw new Error('Desktop Bun AOT backend-entry supports only the usage role.')
+  }
+  if (process.versions.electron) {
+    // Main loads startup and login-shell code before changing the V8 flags baked into cached bytecode.
+    const { enableLinearRegexpFallback } =
+      await import('../startup/chromium-policy/linear-regexp-fallback')
+    await import('../shell-environment/hydrate-shell-path')
+    enableLinearRegexpFallback()
+  }
+  return import('./backend-runtime-host')
+}
+
+let preparation: ReturnType<typeof loadRuntime> | undefined
+let preparedHost: ReturnType<typeof createDesktopBackendEnvironment> | undefined
+
+async function prepareRuntime(raw: unknown) {
+  const config = BackendBootstrapSchema.parse(raw)
+  if (!config.services.includes('runtime')) {
+    throw new Error('Expected a runtime bootstrap.')
+  }
+  setDesktopCoreOwnerForProcess('backend')
+  preparedHost = createDesktopBackendEnvironment(config)
+  setAppEnvironment(preparedHost.environment)
+  return loadRuntime()
+}
+
 async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
   if (booting) {
     port.close()
@@ -170,7 +198,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     throw new Error('Backend contract is unsupported.')
   }
   const isRuntime = config.services.includes('runtime')
-  if (isRuntime) {
+  if (isRuntime && !preparation) {
     setDesktopCoreOwnerForProcess('backend')
   }
   const progress = (stage: string): void => {
@@ -184,8 +212,10 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     void stop()
   })
   abort.signal.throwIfAborted()
-  const host = createDesktopBackendEnvironment(config)
-  setAppEnvironment(host.environment)
+  const host = preparedHost ?? createDesktopBackendEnvironment(config)
+  if (!preparedHost) {
+    setAppEnvironment(host.environment)
+  }
   control = new BackendPortRpc(
     backendMessagePort(port),
     incarnation,
@@ -238,14 +268,8 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           typeof __ORCA_DESKTOP_AOT_USAGE_ONLY__ !== 'boolean' ||
           !__ORCA_DESKTOP_AOT_USAGE_ONLY__
         ) {
-          if (process.versions.electron) {
-            // Main loads startup and login-shell code before changing the V8 flags baked into cached bytecode.
-            const { enableLinearRegexpFallback } =
-              await import('../startup/chromium-policy/linear-regexp-fallback')
-            await import('../shell-environment/hydrate-shell-path')
-            enableLinearRegexpFallback()
-          }
-          const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
+          const { startDesktopBackendRuntimeHost } = await (preparation ?? loadRuntime())
+          abort.signal.throwIfAborted()
           runtimeHost = await startDesktopBackendRuntimeHost({
             incarnation,
             config,
@@ -304,6 +328,18 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
   }
 }
 
+function failStartup(error: unknown): void {
+  if (stopping) {
+    return
+  }
+  const code = error instanceof Error && 'code' in error ? ` (${String(error.code)})` : ''
+  const reason = errorMessage(error)
+  const errorCode = classifyBackendStartupError(error, abort.signal.aborted)
+  console.error(`[backend ${incarnation}] Startup failed: ${reason}${code}`)
+  parent!.postMessage({ type: 'failed', incarnation, errorCode })
+  void stop()
+}
+
 parent.on('message', (event) => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the owning desktop can send parent messages; every consumed field is validated below.
   const message = event.data as {
@@ -327,16 +363,14 @@ parent.on('message', (event) => {
     void stop(message.reason === 'update' ? 'update' : 'quit')
     return
   }
+  if (message?.type === 'prepare-runtime' && !port && !preparation && !booting && !stopping) {
+    preparation = prepareRuntime(message.config)
+    void preparation.catch(failStartup)
+    return
+  }
   if (message?.type === 'bootstrap' && port && !stopping) {
     startup = bootstrap(message.config, port)
-    void startup.catch((error: unknown) => {
-      const code = error instanceof Error && 'code' in error ? ` (${String(error.code)})` : ''
-      const reason = errorMessage(error)
-      const errorCode = classifyBackendStartupError(error, abort.signal.aborted)
-      console.error(`[backend ${incarnation}] Startup failed: ${reason}${code}`)
-      parent!.postMessage({ type: 'failed', incarnation, errorCode })
-      void stop()
-    })
+    void startup.catch(failStartup)
     return
   }
   if (

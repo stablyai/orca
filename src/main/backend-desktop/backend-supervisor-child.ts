@@ -330,11 +330,12 @@ export function spawnBackendChild(args: {
   closeOwnerWatch = sendBackendBootstrap(
     child,
     port2,
-    () => args.isCurrent(child),
+    () => !settled && args.isDesiredRunning() && args.isCurrent(child),
     args.role,
     args.options,
     bootstrapFailed,
-    args.windowRestoresTerminals
+    args.windowRestoresTerminals,
+    () => startupTimer.arm()
   )
   const stop = (deadlineMs: number, reason: AgentSessionResumeTrigger): Promise<void> =>
     stopBackendUtilityChild({

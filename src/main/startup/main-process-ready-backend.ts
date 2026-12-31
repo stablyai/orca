@@ -167,6 +167,30 @@ export async function initializeBackendOwnedMainProcessReady(
   }
   updateGpuAccelerationAboutPanel()
   const profile = await startBackendDesktop(canonicalUserDataPath)
+  if (quitTeardownStartGate.hasStarted()) {
+    return
+  }
+  const desktopReady = Promise.withResolvers<void>()
+  let handleRuntimeControl:
+    | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
+    | undefined
+  let mainTrackDisposed = false
+  let readWindowRestore:
+    | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
+    | undefined
+  const recovery = createBackendProfileRecovery(relaunchBackendProfile)
+  const backend: BackendSupervisor = new BackendSupervisor(null, {
+    deferRestart: recovery.deferRestart,
+    role: 'runtime',
+    desktopReady: desktopReady.promise,
+    readTerminalViewAttributes: () => terminalForwarder.readTerminalViewAttributes(),
+    readWindowRestore: () => readWindowRestore?.(),
+    onRuntimeControl: (method, params, signal) =>
+      handleRuntimeControl
+        ? handleRuntimeControl(method, params, signal)
+        : Promise.reject(new Error('Runtime control handler is not registered.'))
+  })
+  state.backend = backend
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   await Promise.all([
@@ -189,25 +213,6 @@ export async function initializeBackendOwnedMainProcessReady(
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   registerLazyDocPreviewGrantHandlers()
 
-  let handleRuntimeControl:
-    | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
-    | undefined
-  let mainTrackDisposed = false
-  let readWindowRestore:
-    | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
-    | undefined
-  const recovery = createBackendProfileRecovery(relaunchBackendProfile)
-  const backend: BackendSupervisor = new BackendSupervisor(null, {
-    deferRestart: recovery.deferRestart,
-    role: 'runtime',
-    readTerminalViewAttributes: () => terminalForwarder.readTerminalViewAttributes(),
-    readWindowRestore: () => readWindowRestore?.(),
-    onRuntimeControl: (method, params, signal) =>
-      handleRuntimeControl
-        ? handleRuntimeControl(method, params, signal)
-        : Promise.reject(new Error('Runtime control handler is not registered.'))
-  })
-  state.backend = backend
   powerMonitor.on('shutdown', () => flushBackendOnSessionEnd(backend))
   const disposeAwayStatus = installBackendAwayStatus(backend)
   setMainTelemetryForwarder((name, props) => {
@@ -285,6 +290,7 @@ export async function initializeBackendOwnedMainProcessReady(
     return checkpoint
   }
   handleRuntimeControl = forwarder.handleRuntimeControl
+  desktopReady.resolve()
   forwarder.register()
   registerLazyMobileHandlers()
   coreIpcForwarder.register()
