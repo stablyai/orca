@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as HandoverModule from '../../delivery/structured-agent-session-handover'
 import type * as ReadinessModule from '../../delivery/structured-agent-session-input-readiness'
 import { STOP_WITHDRAWAL } from '../../../agent-session-journal/queued-messages/journal-unsent-send-hold'
+import { readHostStructuredAgentSessionWork } from '../../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 import {
   createQueuedMessageTestRig,
@@ -249,6 +250,15 @@ describe('a message still being prepared for the agent', () => {
       const { id, result } = rig.send('almost sent')
       expect(await result).toMatchObject({ ok: true })
       await preparing.promise
+      // A rewind, a fork or an agent switch asks this before it stops the agent.
+      const { sessions } = rig.host.collaboratorsForTests()
+      const [sessionId] = sessions.keys()
+      const { state } = await readHostStructuredAgentSessionWork(
+        { store: rig.host.deps.store, sessions },
+        sessionId!,
+        { kind: 'state' }
+      )
+      expect(state.commandAdmission.handoverOwesSend).toBe(true)
       const crashed = end === 'a crash'
       await (crashed
         ? rig.crashRestartHostFromDisk()

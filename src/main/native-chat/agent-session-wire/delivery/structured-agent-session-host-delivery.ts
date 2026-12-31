@@ -85,6 +85,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'publishStatus'
     | 'publishStatusAndSettlement'
     | 'publishGenerationEnded'
+    | 'publishSendSettlement'
     | 'subscribers'
   >
   captureTurnBaseline?: StructuredAgentSessionDeliveryLoopDeps['captureTurnBaseline']
@@ -265,6 +266,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       readHostStructuredAgentSessionWork(workHost, sessionId, operation),
     readChildWork: input.clientDelivery.readChildWork,
     workChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
+    handoverBegan: input.clientDelivery.publishSendSettlement,
     childWorkOpen: input.clientDelivery.childWorkOpen,
     stopping: input.clientDelivery.readStopping,
     now: () => deps.now?.() ?? Date.now(),

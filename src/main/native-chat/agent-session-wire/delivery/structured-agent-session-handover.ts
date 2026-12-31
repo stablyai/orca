@@ -187,7 +187,7 @@ export async function beginSubmissionHandover(
   try {
     await prepare(ctx.fence, turnScope)
     // Older clients wait for this moment, not for the claim.
-    ctx.workChanged?.()
+    ctx.handoverBegan?.()
   } catch (error) {
     attempt?.end()
     release?.()

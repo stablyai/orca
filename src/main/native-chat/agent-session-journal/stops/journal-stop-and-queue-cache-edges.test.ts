@@ -611,3 +611,64 @@ it('gives the next message a stopped one the agent dropped, once, and never one 
   await drop('mid-turn')
   expect(await send('after', 'One more.')).toEqual([])
 })
+
+it.each([false, true])(
+  "lets agent mail go on after a restart its agent survived, with a person's message held first: %s",
+  async (held) => {
+    const sessionId = `chat-kept-${held}`
+    const { database, record, journal, clock } = await openFreshJournal('kept', sessionId)
+    const fence = record.lease.runtimeFence
+    const from = {
+      kind: 'agent' as const,
+      senders: [],
+      orchestration: {
+        message: 'mail-notice' as const,
+        mailbox: 'term_b',
+        dispatchId: null,
+        messages: []
+      }
+    }
+    const accept = async (target: SqlAgentSessionJournal, clientMessageId: string) => {
+      const mail = clientMessageId !== 'mine'
+      const body = {
+        kind: 'message' as const,
+        role: 'user' as const,
+        blocks: [{ type: 'text' as const, text: clientMessageId }],
+        ...(mail ? { from } : {})
+      }
+      clock.tick()
+      await target.appendSubmission({
+        clientMessageId,
+        fence,
+        origin: mail ? 'host' : 'client',
+        source: { kind: mail ? 'agent' : 'user' },
+        handoverRecorded: true,
+        body,
+        payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, body)
+      })
+    }
+    if (held) {
+      await accept(journal, 'mine')
+    }
+    await accept(journal, 'mail')
+    const { identity } = journal
+    await journal.close()
+    const reopened = await SqlAgentSessionJournal.open({
+      database,
+      identity,
+      keptWriter: true,
+      now: () => clock.value
+    })
+    openJournals.push(reopened)
+    expect((await reopened.queuedMessages.nextInputCard())?.messageId).toBe('mail')
+    await accept(reopened, 'answered')
+    await reopened.resolveDispatch({
+      clientMessageId: 'answered',
+      state: 'accepted',
+      providerIdentity: null,
+      fence
+    })
+    const pauses = await reopened.queuedMessages.pauses()
+    expect(pauses.flatMap((pause) => pause.messageIds ?? [])).toEqual(held ? ['mine'] : [])
+  }
+)

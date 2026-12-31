@@ -5,6 +5,8 @@ import { applyJournalSqlEditLeaseCommand } from '../queued-messages/journal-sql-
 import { applyJournalDomainInputRecovery } from '../input-order/journal-domain-input-recovery'
 import { applyJournalDomainControlCommand } from './journal-domain-control-command'
 import { journalDomainQueueAwaitsReopen } from '../queued-messages/journal-domain-queue-reads'
+import { markJournalDomainDraftsPersonal } from '../queued-messages/journal-domain-queue-pauses'
+import { queuedByPersonInOrca } from '../queued-messages/queued-message-table'
 import { finishJournalSqlCommand } from '../journal-sql-command-result'
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
@@ -79,7 +81,7 @@ export function applyJournalSqlOpenCommand(
   if (command.operation.agent === 'dsh' && openedThrough.sequence > 1) {
     attempt('dsh-tasks', () => recoverImportedDshTasks(db, target, savedAt))
   }
-  let returnedCard = false
+  let returnedDraft = false
   for (const kind of recover
     ? (['pending-unknown', 'hold-unsent'] as const)
     : (['hold-unsent'] as const)) {
@@ -94,7 +96,7 @@ export function applyJournalSqlOpenCommand(
         savedAt
       )
     )
-    returnedCard ||= kind === 'hold-unsent' && !!result?.cards.length
+    returnedDraft ||= kind === 'hold-unsent' && !!result?.cards.some(queuedByPersonInOrca)
     recovery.cutSends[kind === 'hold-unsent' ? 'returned' : 'in_doubt'] +=
       result?.promptDispatches?.length ?? 0
     if (result && 'failure' in result.value) {
@@ -104,10 +106,14 @@ export function applyJournalSqlOpenCommand(
   attempt('withdraw-derived', () =>
     withdrawOpeningDerivedQueue(db, stateDirectory, target, openedThrough, savedAt)
   )
-  // A Stop or close made while Orca was gone never reached it, so a returned card waits for the person.
-  if (recover || returnedCard) {
+  // A person's Stop or close while Orca was gone may not have reached it, so their returned message
+  // waits for them; other agents' mail, which nobody resumes, runs past it.
+  if (recover || returnedDraft) {
     attempt('queue-reopen', () => {
       if (journalDomainQueueAwaitsReopen(db, target)) {
+        if (!recover) {
+          markJournalDomainDraftsPersonal(db, target)
+        }
         const head = db
           .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
           .get(target.sessionId, target.epoch)!
@@ -115,7 +121,7 @@ export function applyJournalSqlOpenCommand(
         applyJournalDomainControlCommand(
           db,
           target,
-          { kind: 'queue-reopen-mark', fence, cause: 'restart' },
+          { kind: 'queue-reopen-mark', fence, cause: recover ? 'restart' : 'mail' },
           {},
           savedAt
         )

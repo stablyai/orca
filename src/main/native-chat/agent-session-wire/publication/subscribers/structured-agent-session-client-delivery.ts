@@ -207,10 +207,16 @@ export class StructuredAgentSessionClientDelivery {
   publishStatusAndSettlement = (sessionId: string): void => {
     this.publications?.publish(sessionId, 'operational')
     this.statusFeed.publish(sessionId)
+    this.publishSendSettlement(sessionId)
+    if (this.sessions.has(sessionId)) {
+      this.queue.onJournalActivity(sessionId, false)
+    }
+  }
+
+  publishSendSettlement = (sessionId: string): void => {
     const journal = this.sessions.get(sessionId)?.journal
     if (journal) {
       this.sendSettlement.publish(sessionId, this.settlementReading(sessionId, journal))
-      this.queue.onJournalActivity(sessionId, false)
     }
   }
 
