@@ -78,21 +78,26 @@ export function useRegenerateTabTitle(args: {
       'components.tab.bar.SortableTabContextMenu.regenerateTitleFailed',
       "Couldn't regenerate tab title"
     )
-    void regenerateStructuredAgentSessionName(target, sessionId).then((accepted) => {
-      if (!accepted) {
-        toast.error(failedMessage)
-        return
-      }
+    void (async () => {
+      // Clear any stale legacy alias before regenerating so a refused clear cannot leave it behind to overwrite the new title.
       if (storedCustomLabel) {
-        void clearLegacyStructuredChatCustomLabel(
+        const cleared = await clearLegacyStructuredChatCustomLabel(
           useAppStore.getState,
           worktreeId,
           tabId,
           storedCustomLabel,
           target
         )
+        if (!cleared) {
+          toast.error(failedMessage)
+          return
+        }
       }
-    })
+      const accepted = await regenerateStructuredAgentSessionName(target, sessionId)
+      if (!accepted) {
+        toast.error(failedMessage)
+      }
+    })()
   }, [empty, regenerating, sessionId, support, t, tabId, target, worktreeId])
 
   if (!active || !target || support !== 'supported') {
