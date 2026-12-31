@@ -104,7 +104,7 @@ export type TabsSlice = {
     opts?: { preservePreview?: boolean; worktreeId?: string; recordFocus?: boolean }
   ) => void
   /** Opened again while no server frame draws it: this window's own from here on. */
-  keepReopenedTab: (tabId: string) => void
+  keepReopenedTab: (tabId: string, worktreeId: string) => void
   closeUnifiedTabs: (tabIds: readonly string[], opts?: { pinConfirmed?: boolean }) => void
   closeUnifiedTab: (
     tabId: string,

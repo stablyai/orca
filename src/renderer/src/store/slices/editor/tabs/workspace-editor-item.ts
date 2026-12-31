@@ -20,7 +20,7 @@ import {
 /** As an edit does: the next server frame must not close what was opened again while it was away. */
 function keepReopenedTabHere(state: AppState, tab: Tab, worktreeId: string): void {
   if (tab.serverEntityId && endsPreviewHere(state, worktreeId)) {
-    state.keepReopenedTab(tab.id)
+    state.keepReopenedTab(tab.id, worktreeId)
   }
 }
 

@@ -1,7 +1,8 @@
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { isGroupUnderStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { TabsSlice } from './tabs-slice-contract'
-import { findTabAndWorktree, findTabByEntityInGroup, patchTab } from './tab-group-state'
+import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import { recordRecentTabActivation } from './tab-selection-history'
 import { selectActiveTabForWorktree } from './active-tab-selection'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
@@ -152,8 +153,17 @@ export function createTabsFocusActions(
         contentType
       ),
 
-    keepReopenedTab: (tabId) =>
-      set((s) => patchTab(s.unifiedTabsByWorktree, tabId, { serverEntityId: undefined }) ?? s),
+    keepReopenedTab: (tabId, worktreeId) =>
+      set((s) => ({
+        unifiedTabsByWorktree: replaceTabBuckets(s.unifiedTabsByWorktree, [
+          [
+            worktreeId,
+            (s.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) =>
+              tab.id === tabId ? omitStoredFields(tab, ['serverEntityId']) : tab
+            )
+          ]
+        ])
+      })),
 
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
