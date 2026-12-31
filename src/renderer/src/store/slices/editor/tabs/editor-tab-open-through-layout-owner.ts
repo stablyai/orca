@@ -36,6 +36,7 @@ type EditorTabOpen = {
   groupId: string | undefined
   selection: EditorTabSelection
   isCurrentRequest?: () => boolean
+  staysBehindTyping?: () => boolean
   index?: number
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined
@@ -131,7 +132,7 @@ export function openEditorTabThroughLayoutOwner(
     }
     // A throwing selection must not leave the tab pending: its waiters would never run.
     try {
-      if (open.isCurrentRequest?.() !== false) {
+      if (open.isCurrentRequest?.() !== false && !open.staysBehindTyping?.()) {
         selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
       }
     } finally {

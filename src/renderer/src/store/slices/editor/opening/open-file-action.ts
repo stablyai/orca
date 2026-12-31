@@ -34,9 +34,13 @@ function watchTypingInPanes(
   openingGroupId: string | undefined
 ) {
   let typedGroupId: string | undefined
+  let typedTabId: string | null | undefined
+  const groupWithId = (groupId: string | undefined) =>
+    get().groupsByWorktree[worktreeId]?.find(({ id }) => id === groupId)
   const { field, stop } = watchTyping(() => {
     // Focusing a pane makes its group the active one; the late tab may change that.
     typedGroupId = get().activeGroupIdByWorktree[worktreeId]
+    typedTabId = groupWithId(typedGroupId)?.activeTabId
   })
   const typesInPane = (): boolean =>
     get().activeWorktreeId === worktreeId &&
@@ -50,7 +54,8 @@ function watchTypingInPanes(
       typesInPane() &&
       (!openingGroupId ||
         !typedGroupId ||
-        typedGroupId === openingGroupId ||
+        (typedGroupId === openingGroupId &&
+          (!typedTabId || !!groupWithId(typedGroupId)?.tabOrder.includes(typedTabId))) ||
         isGroupUnderStartPage(get(), worktreeId))
   }
 }
@@ -152,7 +157,7 @@ export function createOpenFileAction(
     }
     let typing: ReturnType<typeof watchTypingInPanes> | undefined
     // A tab drawn late must not cover the pane, chat or terminal the user types in by then.
-    const comesToFront = (): boolean => isCurrentRequest?.() !== false && !typing?.wouldBeCovered()
+    const staysBehindTyping = (): boolean => typing?.wouldBeCovered() === true
     const editorItemViewStateId =
       intent.finish(() =>
         openWorkspaceEditorItem(
@@ -165,7 +170,8 @@ export function createOpenFileAction(
           scratch.editorItemTargetGroupId,
           options?.selection,
           options?.groupIndex,
-          comesToFront
+          isCurrentRequest,
+          staysBehindTyping
         )
       ) ?? scratch.editorItemFileId
     const { splitGroupId } = scratch
