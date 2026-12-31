@@ -4,6 +4,7 @@ import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
+import { MobileNativeChatInBotChatContext } from './mobile-native-chat-bot-identity'
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
@@ -125,7 +126,12 @@ export function MobileNativeChatOverlayContent({
     session.messages,
     controller.nativeChatItemSource
   )
-  const slackPeople = useMemo(() => slackPeopleOf(session.messages), [session.messages])
+  const inBotChat = useContext(MobileNativeChatInBotChatContext)
+  const { askers, messages } = session
+  const slackPeople = useMemo(
+    () => slackPeopleOf(messages, askers, inBotChat),
+    [askers, inBotChat, messages]
+  )
   const folded = useMobileNativeChatProjection(
     fullContent.messages,
     agent,

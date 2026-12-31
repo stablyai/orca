@@ -155,7 +155,6 @@ setup-script-prompt-inspection-cache.ts clearSetupScriptPromptInspectionCache
 shared-bot-host-catalog.ts isSharedBotHostOnceListed
 sidebar-inputs-feed.test-fixture.ts TestPhone
 sidebar-inputs-feed.test-fixture.ts truthOf
-slack-message-markup.ts slackMentionsPlainText
 slack-place.ts slackPlaceOf
 store-identity-churn-probe.ts armStoreIdentityChurnProbe
 store-identity-churn-probe.ts disarmStoreIdentityChurnProbe

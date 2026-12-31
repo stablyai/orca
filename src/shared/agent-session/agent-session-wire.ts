@@ -19,6 +19,7 @@ import type {
 
 // Use plain JSON and optional additions after structured.v1; hosts/clients update independently.
 
+import type { AskedMessage } from '../connectors/slack-mention-tokens'
 import type { AgentJournalCursor } from './journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
@@ -135,6 +136,8 @@ export type AgentSessionHistoryPage = {
   /** Names the subagents with rows on the page whose roster row is older than it; bounded.
    *  Absent from older hosts, and when every such roster row is on the page. */
   subagentRoster?: AgentSessionSubagentRosterEntry[]
+  /** Who asked through a chat app, whether or not their message is on the page. Absent from older hosts. */
+  askers?: AskedMessage[]
   /** As of the page's read; a client applies it only from a page that replaces its state. */
   latestTurn?: AgentSessionLatestTurn | null
 } & AgentSessionCurrentWorkFields

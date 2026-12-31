@@ -39,6 +39,7 @@ import {
   readJournalDomainForwardHistory,
   readJournalDomainHistorySnapshot
 } from './journal-domain-history-after'
+import { readJournalDomainHistoryAskers } from './journal-domain-history-askers'
 import { readJournalDomainHistoryRoster } from './journal-domain-history-roster'
 import { materializeJournalDomainHistoryGroups } from './journal-domain-history-groups'
 import {
@@ -314,7 +315,9 @@ function historyPage(
     fallbackCursor: cursor ?? { epoch: head.cursor.epoch, sequence: 0 },
     nextCursor: items[0] ? { epoch: head.cursor.epoch, sequence: items[0].sequence } : undefined,
     fence: request.fence,
-    subagentRoster: readJournalDomainHistoryRoster(db, prefix, items)
+    subagentRoster: readJournalDomainHistoryRoster(db, prefix, items),
+    // An older page keeps the names its first page brought.
+    askers: cursor ? undefined : readJournalDomainHistoryAskers(db, prefix)
   })
 }
 

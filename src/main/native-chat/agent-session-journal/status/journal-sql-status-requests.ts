@@ -27,7 +27,12 @@ import {
   type StructuredAgentSessionBotRequest
 } from '#shared/agent-session/requests/structured-agent-session-bot-request'
 import { readConnectorMessageAsker } from '#shared/connector-message-asker'
-import { withTeamsNames } from '#shared/connectors/teams-tags'
+import { MOST_ASKERS, withTeamsNames } from '#shared/connectors/teams-tags'
+import { slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
+import {
+  hasSlackMentionMarkup,
+  slackMentionsPlainText
+} from '#shared/connectors/slack-message-markup'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import {
   compareJournalStatusPositions,
@@ -249,11 +254,17 @@ export function readJournalSqlRequestStatus(
       }
     }
   }
+  const words = withTeamsNames(
+    botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
+    askers
+  )
   const lastAssistantMessage = normalizeOptionalField(
-    withTeamsNames(
-      botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
-      askers
-    ),
+    botSession && hasSlackMentionMarkup(words)
+      ? slackMentionsPlainText(
+          words,
+          slackPeopleOf([...askers().take(MOST_ASKERS)].map((asker) => ({ asker })))?.slack
+        )
+      : words,
     AGENT_STATUS_MAX_FIELD_LENGTH
   )
   return {

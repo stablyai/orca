@@ -121,9 +121,9 @@ export function hasSlackMentionMarkup(text: string): boolean {
 
 /** An agent's own words with the Slack mentions in them as plain names, for a notification or a
  *  preview. Only what carries a Slack id is read; any other `<…>` is the agent's text. */
-export function slackMentionsPlainText(text: string): string {
+export function slackMentionsPlainText(text: string, people?: SlackPeople | null): string {
   return text.includes('<')
-    ? text.replace(SLACK_ID_TOKEN, (raw, body: string) => slackTokenSegment(raw, body).text)
+    ? text.replace(SLACK_ID_TOKEN, (raw, body: string) => slackTokenSegment(raw, body, people).text)
     : text
 }
 

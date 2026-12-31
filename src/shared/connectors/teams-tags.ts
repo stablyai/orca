@@ -6,7 +6,7 @@ import { shownConnectorName } from './connector-file-line'
 export const TEAMS_TAG = `@${TEAMS_ID}`
 const TAG = new RegExp(`<${TEAMS_TAG}>`, 'g')
 // A preview is made anew while an answer is written, so a long chat isn't read through for it.
-const MOST_ASKERS = 50
+export const MOST_ASKERS = 50
 
 /** An answer's Teams tags as names, for a preview or a notification: who asked, else `@user`. Only
  *  for a chat Teams asked in: anywhere else such a tag is ordinary text. `askers`: the chat's,
