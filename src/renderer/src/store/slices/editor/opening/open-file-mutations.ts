@@ -6,6 +6,7 @@ import {
   unmarkDroppedEdits
 } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
+import type { OpenFile } from '../types/open-file'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { editorPlacementIndex, openFileIndex } from '../tabs/workspace-editor-files'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -38,16 +39,21 @@ function previewTabIdsOf(s: AppState, fileId: string): string[] {
 }
 
 /** An edit or save no server frame answers makes the file's tabs this window's own, kept ones. */
-function keepEditedTabsHere(s: AppState, fileId: string): AppState['unifiedTabsByWorktree'] {
-  const { tabIdsByEntityId, tabById, workspacesByEntityId } = editorPlacementIndex(
-    s.unifiedTabsByWorktree
-  )
-  const flagged = [...(tabIdsByEntityId.get(fileId) ?? [])].some(
-    (id) => tabById.get(id)?.isPreview || tabById.get(id)?.serverEntityId
-  )
+function keepEditedTabsHere(
+  s: AppState,
+  { id: fileId, worktreeId: home, runtimeEnvironmentId }: OpenFile,
+  edited: boolean
+): AppState['unifiedTabsByWorktree'] {
+  // A save ends no preview, and only a paired server's file can carry its mark.
+  const workspaces = edited
+    ? editorPlacementIndex(s.unifiedTabsByWorktree).workspacesByEntityId.get(fileId)
+    : runtimeEnvironmentId && [home]
   const replacements: [string, Tab[]][] = []
-  for (const worktreeId of (flagged && workspacesByEntityId.get(fileId)) || []) {
+  for (const worktreeId of workspaces || []) {
     const tabs = s.unifiedTabsByWorktree[worktreeId] ?? []
+    if (!tabs.some((tab) => tab.entityId === fileId && (tab.isPreview || tab.serverEntityId))) {
+      continue
+    }
     let bucketChanged = false
     const nextTabs = tabs.map((tab) => {
       if (
@@ -228,7 +234,7 @@ export function createOpenFileMutations(
           ...(dropDraft
             ? { editorDrafts: withoutKeys(s.editorDrafts, editorBufferSiblingViewIds(s, fileId)) }
             : {}),
-          unifiedTabsByWorktree: keepEditedTabsHere(s, fileId)
+          unifiedTabsByWorktree: keepEditedTabsHere(s, file, dirty)
         }
       })
       // An edit keeps the preview, as a double click: main promotes its tabs, including one its
