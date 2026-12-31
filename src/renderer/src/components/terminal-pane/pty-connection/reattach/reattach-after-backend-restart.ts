@@ -83,25 +83,30 @@ async function attachInPlace(
     void serializer.abandon(generation)
     return false
   }
-  session.predictiveEcho?.reset()
-  // Until this attach the backend may not have known which window holds the terminal, and ignored these.
-  resyncRendererPtyVisibilityClaims(ptyId)
-  if (deps.isVisibleRef.current && session.isActiveSplitPane?.()) {
-    window.api.pty.setActiveRendererPty?.(ptyId, true)
+  try {
+    session.predictiveEcho?.reset()
+    // Until this attach the backend may not have known which window holds the terminal, and ignored these.
+    resyncRendererPtyVisibilityClaims(ptyId)
+    if (deps.isVisibleRef.current && session.isActiveSplitPane?.()) {
+      window.api.pty.setActiveRendererPty?.(ptyId, true)
+    }
+    session.registerSideEffectFactConsumerForPty(ptyId)
+    session.forwardPtyResize(pane.terminal.cols, pane.terminal.rows, { claim: false })
+    const nothingMissed =
+      reply.snapshotSeq !== undefined &&
+      !reply.earlyOutput &&
+      reply.snapshotSeq === session.rendererSequence.seqFor(ptyId) &&
+      !session.hiddenRestore.needed &&
+      !session.hiddenRestore.inFlight
+    if (!nothingMissed) {
+      deliverPulledPtyModelRestoreMarkers([{ id: ptyId, reason: 'delivery-heal' }])
+    }
+    // After the marker, so held output waits behind the repaint.
+    session.reattachDeferral.finish(true, generation)
+  } catch {
+    void serializer.abandon(generation)
+    return !isCurrent()
   }
-  session.registerSideEffectFactConsumerForPty(ptyId)
-  session.forwardPtyResize(pane.terminal.cols, pane.terminal.rows, { claim: false })
-  const nothingMissed =
-    reply.snapshotSeq !== undefined &&
-    !reply.earlyOutput &&
-    reply.snapshotSeq === session.rendererSequence.seqFor(ptyId) &&
-    !session.hiddenRestore.needed &&
-    !session.hiddenRestore.inFlight
-  if (!nothingMissed) {
-    deliverPulledPtyModelRestoreMarkers([{ id: ptyId, reason: 'delivery-heal' }])
-  }
-  // After the marker, so held output waits behind the repaint.
-  session.reattachDeferral.finish(true, generation)
   void Promise.resolve(session.hiddenRestore.inFlight)
     .catch(() => {})
     .then(() => serializer.settle(true, reply))

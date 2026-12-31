@@ -157,14 +157,20 @@ export function releaseRendererPtyVisibilityClaim(owner: RendererPtyVisibilityCl
 export function resyncRendererPtyVisibilityClaims(only?: string): void {
   // Interest and hidden claims first so a visible resync cannot reveal a hidden window or starve sidecar watchers.
   resyncPtyDeliveryInterest(only)
-  for (const [ptyId, claims] of hiddenClaims) {
-    if (only === undefined || ptyId === only) {
-      sendHiddenState(ptyId, true, claims.graphics > 0, claims.mounted > 0)
+  if (only !== undefined) {
+    const claims = hiddenClaims.get(only)
+    if (claims) {
+      sendHiddenState(only, true, claims.graphics > 0, claims.mounted > 0)
     }
+    if (visibleClaimCounts.has(only)) {
+      sendVisibility(only, true)
+    }
+    return
+  }
+  for (const [ptyId, claims] of hiddenClaims) {
+    sendHiddenState(ptyId, true, claims.graphics > 0, claims.mounted > 0)
   }
   for (const ptyId of visibleClaimCounts.keys()) {
-    if (only === undefined || ptyId === only) {
-      sendVisibility(ptyId, true)
-    }
+    sendVisibility(ptyId, true)
   }
 }

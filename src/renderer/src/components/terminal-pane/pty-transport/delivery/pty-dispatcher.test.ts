@@ -94,7 +94,7 @@ it('resets credit on every new port and recovers mounted panes only on restart',
       'tab-starting': [],
       'tab-split': ['dead', 'alive'],
       'tab-same-shell': ['kept'],
-      'tab-other-shell': ['replaced']
+      'tab-other-shell': ['kept-sibling', 'replaced']
     },
     remountTerminalTabForRecovery: (tabId, request) => {
       remounts.push({
@@ -121,14 +121,12 @@ it('resets credit on every new port and recovers mounted panes only on restart',
   instances[5].setHostReconnectGuard(() => true)
   // First split pane is still connecting; the settled sibling still recovers the split tab.
   instances[6].setHostReconnectGuard(() => true)
-  for (const [tabId, ptyId] of [
-    ['tab-same-shell', 'kept'],
-    ['tab-other-shell', 'replaced']
+  for (const [tabId, ptyId, leafId] of [
+    ['tab-same-shell', 'kept', '99999999-9999-4999-8999-999999999999'],
+    ['tab-other-shell', 'kept-sibling', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+    ['tab-other-shell', 'replaced', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb']
   ]) {
-    const instance = registerTerminalPaneRecoveryInstance(
-      tabId,
-      '99999999-9999-4999-8999-999999999999'
-    )
+    const instance = registerTerminalPaneRecoveryInstance(tabId, leafId)
     const transport = { getPtyId: () => ptyId, isConnected: () => true }
     const session = {
       pane: { id: 1, terminal: { cols: 80, rows: 24 } },
@@ -177,7 +175,7 @@ it('resets credit on every new port and recovers mounted panes only on restart',
         },
         spawn: async ({ sessionId }: { sessionId: string }) => ({
           id: sessionId,
-          incarnationId: sessionId === 'kept' ? 'shell-1' : 'shell-2',
+          incarnationId: sessionId === 'replaced' ? 'shell-2' : 'shell-1',
           snapshotSeq: 5
         }),
         declarePendingPaneSerializer: async () => null,
@@ -215,6 +213,8 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     ackPtyData('first', 8_000)
     reset(true)
     reconnect()
+    // Closing the first split pane before the refused sibling answers must not drop the rebuild.
+    instances.at(-2)!.unregister()
     await vi.advanceTimersByTimeAsync(0)
     expect(acks).toEqual([100_000, 8_000])
     expect(probed).toEqual(['first', 'dead', 'alive'])

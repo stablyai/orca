@@ -436,9 +436,9 @@ function isChatOwnedTab(tabId: string, tab: { viewMode?: string } | undefined): 
 }
 
 /** Attaches every pane of the tab in its current view; null when one of them needs a new view. */
-function reattachTabInPlace(tabId: string, rebuild: () => void): string[] | null {
-  const panes: InPlaceReattach[] = []
-  for (const entry of activeRecoveryInstances.values()) {
+function reattachTabInPlace(tabId: string, rebuild: (instanceId: number) => void): string[] | null {
+  const panes: { instanceId: number; pane: InPlaceReattach }[] = []
+  for (const [instanceId, entry] of activeRecoveryInstances) {
     if (entry.tabId !== tabId || entry.hostReconnectBlocked?.() === true) {
       continue
     }
@@ -446,16 +446,16 @@ function reattachTabInPlace(tabId: string, rebuild: () => void): string[] | null
     if (!pane) {
       return null
     }
-    panes.push(pane)
+    panes.push({ instanceId, pane })
   }
-  for (const pane of panes) {
+  for (const { instanceId, pane } of panes) {
     void pane.attach().then((kept) => {
       if (!kept) {
-        rebuild()
+        rebuild(instanceId)
       }
     })
   }
-  return panes.map((pane) => pane.ptyId)
+  return panes.map(({ pane }) => pane.ptyId)
 }
 
 /** Serves each eligible local mounted tab again after a backend restart: in place, or with a new view. Returns the terminals attached in place. */
@@ -515,8 +515,12 @@ export function recoverMountedTerminalTabsAfterHostReconnect(): ReadonlySet<stri
         ? reattachTabInPlace(
             tabId,
             // The attach already answered for the shell; a liveness probe would keep the dead view.
-            () =>
-              void requestTerminalPaneRecovery({ ...request, reason: 'spawn-left-pane-unbound' })
+            (paneInstanceId) =>
+              void requestTerminalPaneRecovery({
+                ...request,
+                reason: 'spawn-left-pane-unbound',
+                terminalRecoveryInstanceId: paneInstanceId
+              })
           )
         : null
     if (kept) {
