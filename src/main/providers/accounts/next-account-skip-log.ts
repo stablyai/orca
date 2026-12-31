@@ -9,10 +9,13 @@ import {
 } from '#shared/settings/account-fallback-cooldowns'
 import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { NextHostAccountResolution } from './next-account-resolution'
+import type { LoginCheck } from './next-account-sign-in'
 
 export type SkippedAccountCandidate = {
   id: string
   reason: 'paused' | 'notSignedIn' | 'coolingDown' | 'couldNotCheck' | 'historyBlocked'
+  /** Set on `coolingDown`, whose login has not been checked yet. */
+  checkLogin?: LoginCheck
 }
 
 export type CoolingDownCandidate = {

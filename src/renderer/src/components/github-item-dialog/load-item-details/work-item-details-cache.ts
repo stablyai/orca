@@ -192,6 +192,7 @@ export function patchCachedPRChecks(
   const headMoved = Boolean(
     refreshedOwner?.headSha && item.headSha && refreshedOwner.headSha !== item.headSha
   )
+  const stateMoved = Boolean(ownerSummary && refreshedOwner?.state !== item.state)
   const checksSummary = ownerSummary ?? summarizeProviderChecks(checks)
   const refreshedItem = {
     ...item,
@@ -203,6 +204,7 @@ export function patchCachedPRChecks(
           mergeable:
             refreshedOwner.mergeable ?? (refreshedOwner.mergeStateStatus ? 'UNKNOWN' : undefined),
           mergeStateStatus: refreshedOwner.mergeStateStatus,
+          state: refreshedOwner.state,
           reviewDecision: refreshedOwner.reviewDecision,
           autoMergeEnabled: refreshedOwner.autoMergeEnabled
         })
@@ -223,6 +225,10 @@ export function patchCachedPRChecks(
     error: undefined,
     errorCode: undefined
   })
+  if (stateMoved) {
+    // Why: a details read already under way can still answer with the old state.
+    invalidateWorkItemDetailsCacheForKey(cacheKey)
+  }
 }
 
 export function patchCachedPRReviewRequests(
