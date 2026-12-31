@@ -28,8 +28,7 @@ import {
 import Placeholder from '@tiptap/extension-placeholder'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
-import { NativeChatBotChatRoomContext, NativeChatRoomContext } from '../../native-chat-room-context'
+import { NativeChatLaunchHostContext, NativeChatRoomContext } from '../../native-chat-room-context'
 import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   pastePromptContent,
@@ -131,10 +130,8 @@ function NativePromptEditor({
     }
   }
   const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
-  const launchRoom = scopeKey?.startsWith(START_PAGE_DRAFT_SCOPE_PREFIX)
-    ? use(NativeChatBotChatRoomContext)
-    : null
-  const readMentionHost = useLatestHandler(() => launchRoom?.hostId)
+  const launchHost = use(NativeChatLaunchHostContext)
+  const readMentionHost = useLatestHandler(() => launchHost)
   const group = scopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
   const room = group ? use(NativeChatRoomContext) : null
   const members = useLatestHandler(() => room?.mentions)

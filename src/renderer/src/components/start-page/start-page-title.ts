@@ -20,12 +20,7 @@ import {
 export const MAX_DRAFT_TITLE = 200
 
 function withoutChips(text: string) {
-  const labeled = text.includes('[Bot: ')
-    ? splitBotMentions(text)
-        .map((part) => (typeof part === 'string' ? part : botMentionLabel(part)))
-        .join('')
-    : text
-  const parts = replaceImageReferences(labeled, () => '').split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+  const parts = replaceImageReferences(text, () => '').split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
   // The tokens are at the odd places.
   const written = parts.filter((_, index) => index % 2 === 0).join('')
   return { written, pasted: parts.length > 1 }
@@ -94,12 +89,24 @@ export function startPageTaskTitle(
       return title
     }
   }
-  const { written, pasted } = withoutChips(text)
+  // Keep bot names opaque to the file parser, including names containing a literal @/path.
+  const labels: string[] = []
+  const slot = (label: string) => `\uFFFC${labels.push(label) - 1}\uFFFC`
+  const masked = text.includes('[Bot: ')
+    ? splitBotMentions(text)
+        .map((part) =>
+          typeof part === 'string' ? part.replaceAll('\uFFFC', slot) : slot(botMentionLabel(part))
+        )
+        .join('')
+    : text
+  const { written, pasted } = withoutChips(masked)
   const task = nativeChatAttachmentDisplay(written, isAbsoluteChatPath)
+  const labeled = labels.length
+    ? task.text.replace(/\uFFFC(\d+)\uFFFC/g, (_, index) => labels[Number(index)])
+    : task.text
   const [file] = [...task.paths, ...images.map((image) => image.path || image.unavailableName)]
   return (
-    task.text.trim() ||
-    (file ? attachmentName(file, t) : pasted ? nativeChatPastedTextLabel(t) : '')
+    labeled.trim() || (file ? attachmentName(file, t) : pasted ? nativeChatPastedTextLabel(t) : '')
   )
 }
 

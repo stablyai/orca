@@ -87,7 +87,6 @@ export function useBotChatComposerRoom(
       return undefined
     }
     return {
-      hostId,
       withFiles: true,
       opened: refreshBotPurposes,
       mentions: listed.map((bot) => {
