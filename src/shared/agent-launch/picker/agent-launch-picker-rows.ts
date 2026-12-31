@@ -1,4 +1,5 @@
 import type { AgentPickerSurface } from './agent-launch-picker'
+import type { CustomAcpAgentIcon } from '../../acp/custom-acp-agent-icon'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   nativeChatPreferenceFor,
@@ -60,6 +61,7 @@ export type CustomChatAgentRowInput = {
 export type CustomCliAgentRowInput = {
   agent: string
   displayName?: string
+  icon?: CustomAcpAgentIcon | null
 }
 
 export type NewTabAgentMenuRow =
@@ -75,7 +77,11 @@ export type NewTabAgentMenuRow =
       }
     | { kind: 'cli'; agent: TuiAgent; chat?: true }
     | { kind: 'terminal'; agent: string; custom?: true; displayName?: string }
-  ) & { executionHostId?: ExecutionHostId }
+  ) & {
+    executionHostId?: ExecutionHostId
+    /** Set for custom terminal agents: this app has no settings entry for one saved on another host. */
+    icon?: CustomAcpAgentIcon
+  }
 
 export function agentMenuRowSupportsChat(row: NewTabAgentMenuRow): boolean {
   return row.kind === 'chat' || (row.kind === 'cli' && row.chat === true)
@@ -125,7 +131,8 @@ export function buildNewTabAgentMenuRows(args: {
     kind: 'terminal',
     agent: custom.agent,
     custom: true,
-    ...(custom.displayName ? { displayName: custom.displayName } : {})
+    ...(custom.displayName ? { displayName: custom.displayName } : {}),
+    ...(custom.icon ? { icon: custom.icon } : {})
   }))
   if (args.hostChatAnswer('claude') === 'no-chats') {
     return [
