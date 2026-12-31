@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { DashboardCard } from '#shared/agent-status/presentation/dashboard-snapshot'
-import { createDashboardBoardProjection } from '../../dashboard/board/agent-board-projection'
+import { createDashboardBoardProjection } from '@/components/dashboard/board/agent-board-projection'
 import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
 
 const startedAt = 1_800_000_000_000
