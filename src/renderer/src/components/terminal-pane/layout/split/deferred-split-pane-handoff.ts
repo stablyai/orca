@@ -157,6 +157,14 @@ export function appendDeferredSplitPaneInput(
   owned.record.inputCodeUnits += input.data.length
 }
 
+function discardDeferredSplitPaneInput(handle: DeferredSplitPaneHandoffHandle): void {
+  const owned = getOwnedRecord(handle)
+  if (owned) {
+    owned.record.preconnectInput.length = 0
+    owned.record.inputCodeUnits = 0
+  }
+}
+
 export function releaseDeferredSplitPaneHandoff(handle: DeferredSplitPaneHandoffHandle): void {
   keyByHandle.get(handle)?.inputAttempt.release()
   const owned = getOwnedRecord(handle)
@@ -189,10 +197,14 @@ export function discardDeferredSplitPaneHandoffsForTab(tabId: string): void {
 export function deferredSplitPaneConnectionInput(
   handle: DeferredSplitPaneHandoffHandle,
   preconnectInput: readonly PtyPreconnectInputEntry[] = []
-): Pick<PtyConnectionDeps, 'launchInputAttempt' | 'preconnectInput' | 'onPreconnectInput'> {
+): Pick<
+  PtyConnectionDeps,
+  'launchInputAttempt' | 'preconnectInput' | 'onPreconnectInput' | 'onDiscardPreconnectInput'
+> {
   return {
     launchInputAttempt: keyByHandle.get(handle)?.inputAttempt,
     ...(preconnectInput.length ? { preconnectInput } : {}),
-    onPreconnectInput: (input) => appendDeferredSplitPaneInput(handle, input)
+    onPreconnectInput: (input) => appendDeferredSplitPaneInput(handle, input),
+    onDiscardPreconnectInput: () => discardDeferredSplitPaneInput(handle)
   }
 }

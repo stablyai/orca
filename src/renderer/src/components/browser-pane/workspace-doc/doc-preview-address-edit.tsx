@@ -14,6 +14,7 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForLocalPlatform
 } from '../../../../../shared/file-access/cross-platform-path'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import { DocPreviewDocumentChip } from './doc-preview-document-chip'
 import type { DocPreviewDocumentIdentity } from './doc-preview-document-identity'
 
@@ -81,7 +82,7 @@ export function DocPreviewAddressEdit({
       if (query === editableAddress || query === identity.absolutePath) {
         return true
       }
-      const trimmed = query.trim()
+      const trimmed = withoutPastedWindowsPathWrapping(query.trim())
       return isExplicitRelativeDocPath(trimmed) || isAbsoluteFilesystemPathInput(trimmed)
     },
     [editableAddress, identity.absolutePath]
@@ -117,7 +118,7 @@ export function DocPreviewAddressEdit({
         toast.error(
           translate(
             'auto.components.browser.pane.BrowserPane.fileUrlUnsupported',
-            'This browser tab cannot open local files. Use "Open Preview to the Side" on the file instead.'
+            'This browser tab cannot open local files. Use "Open in Orca Browser" on the file instead.'
           )
         )
         // A pick blurs the bar; refocus so a refused one keeps the typed address.

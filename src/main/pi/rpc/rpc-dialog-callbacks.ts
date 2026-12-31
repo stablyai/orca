@@ -1,5 +1,5 @@
-import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { HOST_COPY } from '../../../shared/host-copy/host-copy'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import {
   AgentSessionPromptAnswerRejectedError,
   AgentSessionPromptUnavailableError
@@ -14,7 +14,7 @@ import {
   PI_RPC_SUBAGENTS_CHANNEL,
   PiRpcChildWorkRoster
 } from './rpc-child-work-roster'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
 const DECORATION = new Set([

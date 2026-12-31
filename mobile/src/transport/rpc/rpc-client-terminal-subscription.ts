@@ -1,4 +1,4 @@
-import { buildStreamUnsubscribe } from '../../../../src/shared/remote-runtime/relay/client/relay-stream-unsubscribe'
+import { buildStreamUnsubscribe } from '#shared/remote-runtime/relay/client/relay-stream-unsubscribe'
 import type { RpcClient } from './rpc-client-contract'
 import type { RpcStreamSubscribeOptions } from './rpc-client-stream-request'
 

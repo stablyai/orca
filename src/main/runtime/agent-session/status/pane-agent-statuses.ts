@@ -7,7 +7,7 @@ import {
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimeConstructionBindings } from '../../construction/runtime-construction-dependencies'
 
-export type PaneAgentStatusSources = {
+type PaneAgentStatusSources = {
   /** The hook server's own identity reader, when this host runs one. */
   getIdentityReader(): RuntimeConstructionBindings['getPaneAgentIdentity'] | null
   allRows(): readonly AgentStatusIpcPayload[]

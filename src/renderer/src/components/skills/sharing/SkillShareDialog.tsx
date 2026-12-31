@@ -78,6 +78,7 @@ export function SkillShareDialog({
   const [cancelling, setCancelling] = useState(false)
   const [publishingNewVersion, setPublishingNewVersion] = useState(false)
   const generation = useRef(0)
+  const publishingRef = useRef(false)
   const cancellationRequested = useRef(false)
   /** Raised to prepare again while the dialog stays open. */
   const [preparation, setPreparation] = useState(0)
@@ -211,9 +212,10 @@ export function SkillShareDialog({
   )
 
   const publish = async (): Promise<void> => {
-    if (!preview) {
+    if (!preview || publishingRef.current) {
       return
     }
+    publishingRef.current = true
     setPublishing(true)
     cancellationRequested.current = false
     setError(null)
@@ -252,6 +254,7 @@ export function SkillShareDialog({
               ))
       )
     } finally {
+      publishingRef.current = false
       cancellationRequested.current = false
       setCancelling(false)
       setPublishing(false)
@@ -283,7 +286,10 @@ export function SkillShareDialog({
   )
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !publishing && void close()}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !publishing && !publishingRef.current && void close()}
+    >
       {/* Scroll review independently so progress, errors and publishing controls stay visible in short windows. */}
       <DialogContent
         className="grid max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-xl [&>*]:min-w-0"
@@ -311,6 +317,7 @@ export function SkillShareDialog({
               hasCloudAccount={hasCloudAccount}
               releaseNotes={releaseNotes}
               publishingNewVersion={publishingNewVersion}
+              readOnly={publishing}
               onReleaseNotesChange={setReleaseNotes}
               onSubmit={() => void publish()}
             />

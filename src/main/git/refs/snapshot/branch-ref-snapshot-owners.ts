@@ -11,7 +11,7 @@ import {
   type BranchSnapshotRetention
 } from './branch-ref-snapshot-read'
 
-export const BRANCH_SNAPSHOT_TTL_MS = 2 * 60_000
+const BRANCH_SNAPSHOT_TTL_MS = 2 * 60_000
 const MAX_OWNERS = 64
 export class BranchSnapshotIdentityChanged extends Error {}
 

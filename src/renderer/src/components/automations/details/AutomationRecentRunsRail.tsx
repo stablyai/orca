@@ -15,12 +15,10 @@ import {
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
-import { formatAutomationRunLabel } from '../runs/automation-run-identity-label'
+import { formatAutomationRunLabel, RECENT_RUN_LIMIT } from '../runs/automation-run-identity-label'
 import { automationRunSkipReason } from '../runs/automation-run-error-copy'
 import { AutomationRunStatusDot } from '../runs/AutomationRunStatusDot'
 import { getAutomationPrecheckSkipDetail } from '#shared/automations/launch/automation-precheck'
-
-const RECENT_RUN_LIMIT = 8
 
 /** The newest runs beside the settings; each opens its run page. */
 export function AutomationRecentRunsRail({

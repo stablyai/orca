@@ -58,7 +58,7 @@ export function startRichMarkdownEditorDocument(scope: RichMarkdownEditorScope) 
 }
 
 // Stop in reverse dependency order; cancel timer last, after listeners that could schedule it.
-export function stopRichMarkdownEditorDocument(scope: RichMarkdownEditorScope) {
+function stopRichMarkdownEditorDocument(scope: RichMarkdownEditorScope) {
   scope.stopped = true
   stopFormatState(scope)
   stopEditorListeners(scope)

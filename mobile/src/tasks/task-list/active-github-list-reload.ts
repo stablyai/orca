@@ -8,9 +8,7 @@ import {
   type HostedSourceRepoChange
 } from '../repositories/hosted-repo-selection'
 
-export type ActiveGitHubListReloadPlan =
-  | { kind: 'keep' }
-  | { kind: 'reload'; droppedRepos: boolean }
+type ActiveGitHubListReloadPlan = { kind: 'keep' } | { kind: 'reload'; droppedRepos: boolean }
 
 export function resolveActiveGitHubListReload(args: {
   activeListHash: string

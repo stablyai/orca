@@ -5,7 +5,7 @@ import {
   createSegmentScanCursor,
   keyframeAlignedEvictEnd
 } from './mobile-media-source-buffer'
-import type { Mp4Segment } from '../../../../src/shared/file-preview/mp4/mp4-movie-parser'
+import type { Mp4Segment } from '#shared/file-preview/mp4/mp4-movie-parser'
 
 describe('createCachedRangeReader', () => {
   it('reuses cached chunks, deduplicates concurrent reads, and caps in-flight concurrency at 2', async () => {

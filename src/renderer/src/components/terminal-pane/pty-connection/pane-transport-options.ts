@@ -190,6 +190,7 @@ export function buildPaneTransportOptions(
     ...(session.deps.onPreconnectInput
       ? { onPreconnectInput: session.deps.onPreconnectInput }
       : {}),
+    onDiscardPreconnectInput: session.deps.onDiscardPreconnectInput,
     onTypingDiscardedBeforeBind: () => {
       session.interruptedLine.onTerminalReplaced()
       notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)

@@ -6,7 +6,7 @@ import {
 import { InstalledRoutes } from '../protocol/agent-browser-raw-routes'
 
 /** The route state a command started from, since the helper can restart before it answers. */
-export type RouteCommand = {
+type RouteCommand = {
   readonly active: Set<string>
   /** Set only for commands that can change routes. */
   readonly raw?: InstalledRoutes

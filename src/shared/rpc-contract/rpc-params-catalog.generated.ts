@@ -459,16 +459,8 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import { ChatMoveCheckParams } from './chat-move/chat-move-check'
-import {
-  ChatMoveCreateParams,
-  ChatMoveDiscardParams,
-  ChatMoveFinishParams,
-  ChatMoveIdentity,
-  ChatMoveLockParams,
-  ChatMovePackParams,
-  ChatMoveReadParams,
-  ChatMoveStageParams
-} from './chat-move/chat-move-params'
+import { ChatMoveStartParams, ChatMoveStep } from './chat-move/chat-move-start'
+import { ChatMoveTransferParams } from './chat-move/chat-move-transfer'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
@@ -980,11 +972,11 @@ import {
 } from './projects/project-runtime-params'
 import {
   ProjectGroupCreate,
+  ProjectGroupDelete,
   ProjectGroupHooksCheck,
   ProjectGroupImportNested,
   ProjectGroupMoveProject,
   ProjectGroupScanNested,
-  ProjectGroupSelector,
   ProjectGroupUpdate,
   ProjectGroupUpdateMany,
   RepoBaseRefDefault,
@@ -1268,7 +1260,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
-import { ThreadsChangeParams, ThreadsListParams } from './threads/threads-params'
+import { ThreadsChangeParams, ThreadsListParams, ThreadsSyncParams } from './threads/threads-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
@@ -1732,7 +1724,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.forgetGrant': BotSlackTeam,
   'bots.slack.handOff': BotSlackSetUp,
   'bots.slack.members': BotSlackMembers,
-  'bots.slack.ownerSignInOffered': null,
   'bots.slack.remove': BotSlackBot,
   'bots.slack.saveGrant': BotSlackGrant,
   'bots.slack.setPostAs': BotSlackPostAs,
@@ -1929,16 +1920,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
-  'chatMove.cancel': ChatMoveIdentity,
   'chatMove.check': ChatMoveCheckParams,
-  'chatMove.create': ChatMoveCreateParams,
-  'chatMove.decision': ChatMoveIdentity,
-  'chatMove.discard': ChatMoveDiscardParams,
-  'chatMove.finish': ChatMoveFinishParams,
-  'chatMove.lock': ChatMoveLockParams,
-  'chatMove.pack': ChatMovePackParams,
-  'chatMove.readChunk': ChatMoveReadParams,
-  'chatMove.stageChunk': ChatMoveStageParams,
+  'chatMove.start': ChatMoveStartParams,
+  'chatMove.step': ChatMoveStep,
+  'chatMove.transfer': ChatMoveTransferParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
@@ -2259,6 +2244,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.detectProvider': HostedReviewDetectProvider,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
+  'hostedReview.labelCandidates': HostedReviewProperties,
   'hostedReview.properties': HostedReviewProperties,
   'jira.addIssueComment': IssueCommentOfJiraParams,
   'jira.attachmentImage': AttachmentImage,
@@ -2546,7 +2532,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
   'projectGroup.create': ProjectGroupCreate,
-  'projectGroup.delete': ProjectGroupSelector,
+  'projectGroup.delete': ProjectGroupDelete,
   'projectGroup.importNested': ProjectGroupImportNested,
   'projectGroup.list': null,
   'projectGroup.moveProject': ProjectGroupMoveProject,
@@ -2733,6 +2719,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.severedStatus': null,
   'threads.change': ThreadsChangeParams,
   'threads.list': ThreadsListParams,
+  'threads.sync': ThreadsSyncParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

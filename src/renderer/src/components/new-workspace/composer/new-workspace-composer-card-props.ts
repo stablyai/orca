@@ -31,7 +31,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 
 import type { EphemeralVmRecipeOption } from '../run-target/run-target-options'
 
-export type RepoOption = React.ComponentProps<typeof RepoCombobox>['repos'][number]
+type RepoOption = React.ComponentProps<typeof RepoCombobox>['repos'][number]
 
 export const EMPTY_PROJECT_OPTIONS: NewWorkspaceProjectOption[] = []
 export const EMPTY_PROJECT_HOST_SETUP_OPTIONS: ProjectHostSetupOption[] = []
@@ -56,7 +56,7 @@ export type ComposerPageSections = {
   disabledReason: string | undefined
 }
 
-export type ComposerPageLayout = StartPageComposerProps & {
+type ComposerPageLayout = StartPageComposerProps & {
   Composer: React.ComponentType<
     NewWorkspaceComposerCardProps & StartPageComposerProps & ComposerPageSections
   >

@@ -69,7 +69,7 @@ export function findNameNodeAtCursor(
   )
 }
 
-export type NameBinding = { node: Node; scope: Node }
+type NameBinding = { node: Node; scope: Node }
 
 /** TypeScript, JavaScript and Python nodes that bind `name` where `user` stands; imports are left out. */
 export function findNameBindings(sourceText: string, name: string, user: Node): NameBinding[] {
@@ -130,6 +130,78 @@ export function pickInnermostBindings(bindings: NameBinding[], user: Node): Name
   return []
 }
 
+/** Whether `name` declares a variable, function or class, which only its own scope can see. */
+export function isScopedName(name: Node): boolean {
+  return findBinder(name) !== null
+}
+
+/** Whether `user` can mean a name further out than its innermost `bindings`, or one they leave out. Another block of the
+ * same namespace can export the name. A Python class body reads the outer one until it binds its own:
+ * `@cached` above `def cached(self)`. */
+export function mayMeanOther(sourceText: string, bindings: NameBinding[], user: Node): boolean {
+  const { scope } = bindings[0]
+  // A namespace with only types hides no variable.
+  if (bindings.some(({ node }) => node.parent?.type === 'internal_module')) {
+    return true
+  }
+  if (mayBeRebound(sourceText, scope, user)) {
+    return true
+  }
+  if (scope.type === 'class_definition') {
+    return !bindings.some(({ node }) => {
+      let statement = node
+      while (statement.parent && statement.parent.type !== 'block') {
+        statement = statement.parent
+      }
+      // One inside an `if` may not have run.
+      const hasRun =
+        statement.parent?.parent?.id === scope.id && statement.endIndex <= user.startIndex
+      return node.id === user.id || hasRun
+    })
+  }
+  for (let node: Node | null = user; node; node = node.parent) {
+    if (/^(?:internal_)?module$/.test(node.parent?.type ?? '') && node.type === 'statement_block') {
+      return true
+    }
+    if (node.id === scope.id) {
+      return false
+    }
+  }
+  return false
+}
+
+/** `nonlocal out` lets an inner `def out()` replace the outer one, and after `del out` a class body reads the outer one. */
+function mayBeRebound(sourceText: string, scope: Node, user: Node): boolean {
+  if (!/\b(?:nonlocal|del)\b/.test(sourceText)) {
+    return false
+  }
+  for (const node of matchingNames(sourceText, user.text, user.tree)) {
+    const isRebound =
+      node.parent?.type === 'nonlocal_statement'
+        ? isInScope(scope, node)
+        : scope.type === 'class_definition' &&
+          node.startIndex < user.startIndex &&
+          assignmentTarget(node).parent?.type === 'delete_statement' &&
+          findScope(node)?.id === scope.id
+    if (isRebound) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Without `'use strict'`, a JavaScript function declared in a block can replace the one around it after the block ran. */
+export function mayOutliveBlock(name: Node, visibleScope: Node, user: Node): boolean {
+  if (name.parent?.type !== 'function_declaration' || !isInScope(visibleScope, name)) {
+    return false
+  }
+  let scope = findScope(name.parent)
+  while (scope && BLOCK_SCOPE_TYPE.test(scope.type)) {
+    scope = findScope(scope)
+  }
+  return scope !== null && isInScope(scope, user)
+}
+
 function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): Generator<Node> {
   for (let at = sourceText.indexOf(name); at !== -1; at = sourceText.indexOf(name, at + 1)) {
     // Most hits for a short name are inside other words, and a tree lookup is far slower than this check.
@@ -143,6 +215,18 @@ function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): G
   }
 }
 
+/** The whole target that holds a name, as in `del (a, b)`. */
+function assignmentTarget(name: Node): Node {
+  let target = name
+  while (
+    target.parent &&
+    /^(?:expression_list|tuple|list|parenthesized_expression)$/.test(target.parent.type)
+  ) {
+    target = target.parent
+  }
+  return target
+}
+
 /** A deletion, an update such as `+=` or a possible global write makes a direct package alias ambiguous too. */
 export function hasPythonExportConflict(
   sourceText: string,
@@ -153,13 +237,7 @@ export function hasPythonExportConflict(
     if (node.parent?.type === 'global_statement') {
       return true
     }
-    let target = node
-    while (
-      target.parent &&
-      /^(?:expression_list|tuple|list|parenthesized_expression)$/.test(target.parent.type)
-    ) {
-      target = target.parent
-    }
+    const target = assignmentTarget(node)
     const isRewritten =
       target.parent?.type === 'delete_statement' ||
       (target.parent?.type === 'augmented_assignment' &&
