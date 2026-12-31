@@ -9,6 +9,7 @@ import {
   type ReactNode
 } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
+import { pressLandedAt } from '../../platform/repeat-tap'
 import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext } from './tap-hold'
 
@@ -34,14 +35,25 @@ export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
 }
 
-/** Rests a bar's buttons for as long as a double tap takes. */
+/** Rests a bar's buttons for as long as a double tap takes. A finger that came down before then was meant for
+ *  what they did before, however late it lifts. */
 export function useTapRest() {
   const until = useRef(0)
   const rest = useCallback(() => {
     until.current = performance.now() + SECOND_TAP_MS
   }, [])
-  const isResting = useCallback(() => performance.now() < until.current, [])
+  const isResting = useCallback(() => pressLandedAt() < until.current, [])
   return { rest, isResting }
+}
+
+/** For a card that can take another's place, such as an approval: whether this press began with it up long
+ *  enough to be read. */
+export function useReadBeforePress(): () => boolean {
+  const shownAt = useRef(Infinity)
+  useEffect(() => {
+    shownAt.current = performance.now()
+  }, [])
+  return useCallback(() => pressLandedAt() - shownAt.current >= SECOND_TAP_MS, [])
 }
 
 /** For buttons that change what they do in place, such as Save into Overwrite: a tap right after a press, or

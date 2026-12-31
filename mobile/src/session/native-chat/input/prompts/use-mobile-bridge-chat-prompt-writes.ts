@@ -21,7 +21,7 @@ export function useMobileBridgeChatPromptWrites(args: {
 }): {
   answerAsk: MobileNativeChatAnswerSend['answerAsk']
   cancelAsk: () => Promise<boolean>
-  respondPermission: (send: string, requireStartupDialog?: string) => Promise<boolean>
+  respondPermission: ReturnType<typeof useMobileNativeChatPermissionSend>
   stop: () => Promise<boolean>
 } {
   const { client, enabled, handleRef, deviceTokenRef, streamIdentity, onSendError } = args
