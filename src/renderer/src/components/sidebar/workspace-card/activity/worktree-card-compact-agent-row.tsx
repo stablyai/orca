@@ -87,9 +87,20 @@ export function getCompactAgentSecondary(
 }
 
 /** Beside a model chip the line asks for its title's full width; the status after it takes what is left. */
-const LINE_BESIDE_MODEL_CHIP = 'flex flex-auto'
-const TITLE_BESIDE_MODEL_CHIP = 'max-w-full shrink-0 truncate'
-const STATUS_BESIDE_MODEL_CHIP = 'ms-1 w-0 flex-1 truncate'
+function classesBesideModelChip(
+  hasChip: boolean,
+  titleTrails: boolean
+): { line?: string; lead?: string; trail?: string } {
+  if (!hasChip) {
+    return {}
+  }
+  return {
+    line: 'flex flex-auto',
+    lead: 'max-w-full shrink-0 truncate',
+    // "Stopping…" leads its line, so the title trails there.
+    trail: titleTrails ? 'ms-1 min-w-0 flex-auto truncate' : 'ms-1 w-0 flex-1 truncate'
+  }
+}
 
 function CompactAgentTime({
   at,
@@ -240,17 +251,16 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       </span>
     ) : null
 
+  const besideChip = classesBesideModelChip(showModelChip, order?.trailingText === primary)
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
     isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-foreground/80',
     highlighted && !isUnvisited && 'text-foreground',
-    showModelChip && TITLE_BESIDE_MODEL_CHIP
+    besideChip.lead
   )
   const trailClassName = cn(
     highlighted ? 'text-foreground/80' : 'text-muted-foreground',
-    showModelChip && STATUS_BESIDE_MODEL_CHIP,
-    // "Stopping…" leads its line, so the title comes second there.
-    showModelChip && order?.trailingText === primary && 'w-auto flex-auto'
+    besideChip.trail
   )
 
   const modelChip = showModelChip ? (
@@ -266,7 +276,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   ) : null
   const line = order && (
     <span
-      className={cn('min-w-0 flex-1 truncate', showModelChip && LINE_BESIDE_MODEL_CHIP)}
+      className={cn('min-w-0 flex-1 truncate', besideChip.line)}
       title={sendTargetDisabledReason ? undefined : rowTitle}
     >
       <span className={leadClassName}>{shownNode(order.leadingText)}</span>
@@ -311,7 +321,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             tooltipSide="right"
             lineTitle={!sendTargetDisabledReason}
             lineTitleSuffix={modelTitleSuffix}
-            lineClassName={showModelChip ? LINE_BESIDE_MODEL_CHIP : undefined}
+            lineClassName={besideChip.line}
           />
           {rowBadges}
         </>
