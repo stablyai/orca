@@ -321,7 +321,7 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
     })
   })
 
-  it('ignores a late stale-generation rejection after recovery and clears quiet retry on final unsubscribe', async () => {
+  it('ignores a late stale-generation rejection after recovery and stays quiet when a hidden window reopens', async () => {
     const sessionId = '11111111-1111-4111-8111-111111111111'
     let rejectFirstSetup: ((error: unknown) => void) | undefined
     let firstHandlers: RuntimeRpcSubscriptionHandlers | undefined
@@ -367,7 +367,7 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
     })
     expect(feed.read().snapshot?.identities).toHaveLength(3)
 
-    // Final unsubscribe on a fresh feed cancels the pending retry and clears retryingInitialStartup.
+    // Hiding the window cancels the pending retry; reopening waits quietly until a second loss.
     subscribeRuntimeRpcMock.mockReset()
     subscribeRuntimeRpcMock.mockRejectedValueOnce({ code: 'runtime_timeout', message: 'Timed out' })
     const feedB = getOrCreateWorkerDockFeed(PAIRED_TARGET, '11111111-1111-4111-8111-111111111112', {
@@ -380,9 +380,18 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
 
     unsubB()
     await flushMicrotasks()
-    expect(feedB.read().retryingInitialStartup).toBe(false)
-
     await vi.advanceTimersByTimeAsync(10_000)
     expect(subscribeRuntimeRpcMock).toHaveBeenCalledTimes(1)
+
+    let reopened: RuntimeRpcSubscriptionHandlers | undefined
+    subscribeRuntimeRpcMock.mockImplementationOnce(async (_target, _method, _params, handlers) => {
+      reopened = handlers
+      return { unsubscribe: vi.fn() }
+    })
+    cleanups.push(feedB.subscribe(() => {}, true))
+    await flushMicrotasks()
+    expect(feedB.read()).toMatchObject({ available: false, retryingInitialStartup: true })
+    reopened?.onClose()
+    expect(feedB.read()).toMatchObject({ available: false, retryingInitialStartup: false })
   })
 })

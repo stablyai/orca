@@ -248,9 +248,6 @@ class WorkerDockFeed {
           this.aging = undefined
           this.stop?.()
           this.stop = undefined
-          if (this.state.retryingInitialStartup) {
-            this.state = { ...this.state, retryingInitialStartup: false }
-          }
         } else {
           this.reconcile()
         }
