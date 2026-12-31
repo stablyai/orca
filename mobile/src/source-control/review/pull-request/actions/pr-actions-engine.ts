@@ -162,13 +162,20 @@ export class PrActionsEngine {
   async merge(
     method?: GitHubPRMergeMethod,
     expectedHeadSha?: string | null,
-    onDone?: (queued: boolean) => void
+    onDone?: (queued: boolean) => void,
+    expectedBaseRefName?: string | null
   ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
     this.begin({ kind: 'merge' })
     try {
-      const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
+      const outcome = await cfg.mutations.mergePR({
+        prNumber,
+        method,
+        prRepo,
+        expectedHeadSha,
+        expectedBaseRefName
+      })
       // Landing a PR is one of the few outcomes that buzzes success.
       this.settle(identity, outcome, {
         onSuccess: () => {
