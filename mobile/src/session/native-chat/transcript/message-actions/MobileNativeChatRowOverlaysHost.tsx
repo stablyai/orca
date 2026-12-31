@@ -10,6 +10,11 @@ import {
 } from 'react'
 import type { AgentSessionRewindSurface } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import {
+  decodeSvgBase64,
+  readSvgIntrinsicSize,
+  type SvgIntrinsicSize
+} from '#shared/file-preview/svg-document'
 import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
 import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
@@ -159,6 +164,18 @@ export function MobileNativeChatRowOverlaysHost({
   )
 }
 
+const SVG_DATA_URI = 'data:image/svg+xml;base64,'
+
+/** An SVG's size from its markup: browsers measure one with no width or height inside 300×150. */
+function viewedSvgSize(uri: string | null): SvgIntrinsicSize | null {
+  const markup = uri?.startsWith(SVG_DATA_URI)
+    ? decodeSvgBase64(uri.slice(SVG_DATA_URI.length))
+    : null
+  const size = markup === null ? null : readSvgIntrinsicSize(markup)
+  // Absurd lengths overflow to Infinity or NaN, which the viewer cannot lay out.
+  return size && Number.isFinite(size.width * size.height) ? size : null
+}
+
 // Subscribes here, not in the host, so images mounting under a streaming reply redraw only an open viewer.
 function TranscriptImageViewer({
   images,
@@ -175,6 +192,7 @@ function TranscriptImageViewer({
   const place = recomputeOn([version], () => images.place(image))
   const { previous, next } = place ?? {}
   const current = place?.current ?? images.latest(image)
+  const svgSize = useMemo(() => viewedSvgSize(current.uri), [current.uri])
   return (
     <MobileImageViewer
       uri={current.uri}
@@ -182,6 +200,8 @@ function TranscriptImageViewer({
       // A row the list dropped mid-read will never deliver its image.
       failed={current.failed || (!place && !current.uri)}
       occurrence={image}
+      size={svgSize}
+      upscale={current.uri?.startsWith(SVG_DATA_URI)}
       thumbnail={() => current.thumbnail?.() ?? images.node(current)}
       onLoad={() => images.recover(current)}
       onError={() => images.fail(current)}
