@@ -3087,6 +3087,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} account removed",
+      "removedDetail": "This terminal’s conversation was deleted with it.",
+      "unreadable": "Couldn’t read the {{agent}} account",
+      "tryAgain": "Try again"
+    },
     "browserTabActionSheet": {
       "hardReload": "Hard reload"
     },

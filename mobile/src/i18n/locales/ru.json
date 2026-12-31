@@ -4522,6 +4522,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Учётная запись {{agent}} удалена",
+      "removedDetail": "Вместе с ней удалён разговор этого терминала.",
+      "unreadable": "Не удалось прочитать учётную запись {{agent}}",
+      "tryAgain": "Повторить"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Скрыть клавиатуру",
       "sendKey": "Отправить {{label}}",
