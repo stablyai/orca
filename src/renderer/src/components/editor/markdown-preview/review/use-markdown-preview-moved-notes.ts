@@ -138,8 +138,12 @@ export function useMarkdownPreviewMovedNotes(
             textsOf(block).some((text) => hasWholeWords(text, quote))
           )
           const last = found.at(-1)
-          // A quote block has the text of the paragraphs in it.
-          if (last && found.every(({ element }) => element.contains(last.element))) {
+          // A quote block has the text of the paragraphs in it. A <details> section clips the note rail.
+          if (
+            last &&
+            !last.element.closest('details') &&
+            found.every(({ element }) => element.contains(last.element))
+          ) {
             moved.set(id, last.endLine)
           }
         }
