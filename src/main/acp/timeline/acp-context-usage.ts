@@ -4,7 +4,7 @@ import {
   type AgentSessionContextUsage,
   type AgentSessionContextUsed,
   type AgentSessionLiveSpend
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -35,6 +35,7 @@ export class AcpContextTimeline {
   private reportsUsed = false
   private liveRequestsInPrompt = 0
   private endedTurnHadLiveRequests = false
+  private handoffPending = false
 
   constructor(private readonly workingWindow?: (reported: number) => number) {}
 
@@ -76,6 +77,10 @@ export class AcpContextTimeline {
     // Snapshot whether the closing turn already counted live usage updates, then reset for the next turn.
     this.endedTurnHadLiveRequests = this.liveRequestsInPrompt > 0
     this.liveRequestsInPrompt = 0
+  }
+
+  awaitHandoffUsage(): void {
+    this.handoffPending = !this.lastEmitted?.usage.used
   }
 
   models(
@@ -128,6 +133,10 @@ export class AcpContextTimeline {
           }
         : undefined
     this.reportsUsed ||= usage?.used !== undefined
+    // A handoff carries text, not the previous agent's occupancy. Write on the new turn only.
+    if (this.handoffPending && !usage?.used) {
+      return this.update({ ...usage, used: { kind: 'unknown', capturedAt: at } }, { thread })
+    }
     return this.live(usage, dialect, { thread })
   }
 
@@ -166,6 +175,9 @@ export class AcpContextTimeline {
   ): ProviderTimelineEvent[] {
     if (!usage) {
       return []
+    }
+    if (usage.used) {
+      this.handoffPending = false
     }
     const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
     this.window = validWindow ?? this.window

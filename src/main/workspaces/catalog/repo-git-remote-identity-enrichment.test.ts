@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { enrichMissingRepoGitRemoteIdentities } from './repo-git-remote-identity-enrichment'
 
 const roots: string[] = []

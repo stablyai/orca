@@ -1,12 +1,12 @@
 // Quiesce and held-input settlement for tab/group transfers.
 
 import { randomUUID } from 'node:crypto'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   appendMainHeldPtyInput,
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../terminal/pty/pty-window-holder-bridge'
 import { deliverHeldInputToCurrentOwners } from './window-ownership-commit'
 import { ownerOfTab, ptyTabResolver } from './window-group-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'

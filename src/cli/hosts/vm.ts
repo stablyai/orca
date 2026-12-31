@@ -73,6 +73,7 @@ function doctorRecipe(repoPath: string, recipeId: string): DoctorResult {
     repoPath,
     recipeId,
     recipes: hooks?.environmentRecipes ?? [],
+    diagnostics: hooks?.environmentRecipeDiagnostics,
     localExecutionSupported: true
   })
   return {

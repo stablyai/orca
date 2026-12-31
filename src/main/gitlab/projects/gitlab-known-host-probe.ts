@@ -1,5 +1,5 @@
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
@@ -16,14 +16,14 @@ import { projectRefCache } from './project-ref-cache'
 import { clearProjectRefProbes } from './project-ref-inflight'
 import { clearSshAliasedGlabHosts } from './ssh-aliased-glab-hosts'
 import { clearSshProjectResolutions } from './ssh-project-resolution-cache'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 
 export type LocalGitExecOptions = {
   wslDistro?: string
   admissionTier?: GitAdmissionTier
 }
 
-const GLAB_KNOWN_HOSTS_TIMEOUT_MS = 10_000
+export const GLAB_KNOWN_HOSTS_TIMEOUT_MS = 10_000
 const UNAUTHENTICATED_HOSTS_MAX_ENTRIES = 128
 export const KNOWN_HOSTS_CACHE_MAX_ENTRIES = 128
 export const KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS = 15_000
@@ -36,7 +36,11 @@ const knownHostsFailureBackoff = new Map<
   { retryAt: number; delayMs: number; hosts: readonly string[] }
 >()
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
+export const defaultHostProbes: CoalescedProbes<string | null> = new Map()
 export const storedLoginProbes: CoalescedProbes<boolean> = new Map()
+export const allHostsProbes: CoalescedProbes<void> = new Map()
+/** When `auth status --all` may run again per execution context; a finished run is never repeated. */
+export const allHostsRetryAt = new Map<string, number>()
 // Read from the same auth status output as the host inventory.
 const hostWebLocationsByExecutionContext = new BoundedMap<
   string,
@@ -76,7 +80,10 @@ export function _resetKnownHostsCache(): void {
   knownHostsCacheByExecutionContext.clear()
   configuredHostsByExecutionContext.clear()
   knownHostsInFlightByExecutionContext.clear()
+  defaultHostProbes.clear()
   storedLoginProbes.clear()
+  allHostsProbes.clear()
+  allHostsRetryAt.clear()
   knownHostsFailureBackoff.clear()
   hostWebLocationsByExecutionContext.clear()
   unauthenticatedHostExpiries.clear()
@@ -205,9 +212,23 @@ export function getGlabHostsForSshHost(
 export function rememberGlabHostWebLocations(
   authStatusOutput: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  options: { keepSshHostMatches?: boolean } = {}
 ): void {
   const parsed = parseGlabHostWebLocations(authStatusOutput)
+  if (options.keepSshHostMatches) {
+    const stored = getGlabHostWebLocations(connectionId, localGitOptions)
+    for (const [host, { sshHost }] of parsed) {
+      // Every login mapped to an SSH host must answer, so an added one could break a working match.
+      if (
+        sshHost &&
+        !stored?.has(host) &&
+        getGlabHostsForSshHost(sshHost, connectionId, localGitOptions).length > 0
+      ) {
+        parsed.delete(host)
+      }
+    }
+  }
   if (parsed.size === 0) {
     return
   }
@@ -345,7 +366,7 @@ async function probeGlabKnownHosts(
   }
 }
 
-function isCompletedGlabFailure(error: unknown): boolean {
+export function isCompletedGlabFailure(error: unknown): boolean {
   return (
     error instanceof Error &&
     'code' in error &&

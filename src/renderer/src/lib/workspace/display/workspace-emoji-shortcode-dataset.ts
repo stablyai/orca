@@ -3,7 +3,7 @@ import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
   setEmojiShortcodeDatasetLoader,
   type EmojiShortcodeDataset
-} from '../../../../../shared/text/emoji-shortcode-catalog'
+} from '#shared/text/emoji-shortcode-catalog'
 
 // The 170 KB shortcode table loads when an emoji surface opens, not with the chunks that preload it.
 let loaded = false

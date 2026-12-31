@@ -3,6 +3,7 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getDefaultRepoDisplayName } from '#shared/repository/repo-display-name'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -76,6 +77,7 @@ export function RepositoryIdentitySearchRows(
           id={`repo-display-name-${repo.id}`}
           repoId={repo.id}
           storeValue={repo.displayName}
+          blankReplacement={getDefaultRepoDisplayName(repo)}
           onTextChange={(text) => updateSelectedRepo(repo.id, { displayName: text })}
           className="h-9 text-sm"
         />

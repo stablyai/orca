@@ -4,7 +4,7 @@
 // thread's inside a DM), never the bot's Chat, which answers many conversations.
 import type { ReplyTarget } from '../../external-conversations/external-conversation-types'
 import type { BotWakingPlace } from '../access/bot-request-asker'
-import { slackPlaceOfConversation } from '../../../shared/connectors/slack-mirror-state'
+import { slackPlaceOfConversation } from '#shared/connectors/slack-mirror-state'
 
 /** The thread or DM, when a message of its conversation opened or joined the running turn, as that
  *  turn's own record names it, and its origin record names that same Slack channel; null otherwise. */

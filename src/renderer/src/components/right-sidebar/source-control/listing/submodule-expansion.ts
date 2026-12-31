@@ -7,13 +7,10 @@ import {
   type SourceControlTreeNode
 } from '../../../../../../shared/source-control/listing/source-control-tree'
 
-export type SubmoduleSectionTreeNode = SourceControlTreeNode<
-  GitStatusEntry,
-  SourceControlSectionArea
->
+type SubmoduleSectionTreeNode = SourceControlTreeNode<GitStatusEntry, SourceControlSectionArea>
 
 /** Keep loading/empty/error placeholders distinct from real nodes so they cannot enter selection or bulk path collection. */
-export type SubmodulePlaceholderNode = {
+type SubmodulePlaceholderNode = {
   type: 'submodule-placeholder'
   key: string
   submodulePath: string
@@ -76,7 +73,7 @@ export function buildSubmoduleChildEntry(
   }
 }
 
-export function buildSubmoduleChildNodes(
+function buildSubmoduleChildNodes(
   parent: SubmoduleSectionTreeNode & { type: 'file' },
   innerEntries: GitStatusEntry[]
 ): SubmoduleSectionTreeNode[] {

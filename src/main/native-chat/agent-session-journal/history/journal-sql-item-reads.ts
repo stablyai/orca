@@ -81,13 +81,10 @@ export type JournalSqlItemReadResult =
   | { kind: 'restart-cut'; cut: JournalRestartCut }
   | JournalSqlLifecycleReadResult
 
-export type JournalDomainItemRead = Exclude<JournalSqlItemRead, JournalSqlLifecycleRead>
-export type JournalDomainItemReadResult = Exclude<
-  JournalSqlItemReadResult,
-  JournalSqlLifecycleReadResult
->
+type JournalDomainItemRead = Exclude<JournalSqlItemRead, JournalSqlLifecycleRead>
+type JournalDomainItemReadResult = Exclude<JournalSqlItemReadResult, JournalSqlLifecycleReadResult>
 
-export type JournalDomainItemTarget = { sessionId: string; epoch: string }
+type JournalDomainItemTarget = { sessionId: string; epoch: string }
 
 /** Runs on the caller's open reader snapshot; it never writes, waits or caches. */
 export function readJournalDomainItems(

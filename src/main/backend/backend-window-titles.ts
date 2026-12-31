@@ -1,8 +1,9 @@
 import type {
   BackendWindowHostAction,
   BackendWindowLabels
-} from '../../shared/backend/backend-window-host-contract'
-import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
+} from '#shared/backend/backend-window-host-contract'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { SettingsChangedListener } from '../persistence/loading-store/profile-preferences/settings-listeners'
 import type { StateWriteOptions } from '../persistence/loading-store/profile-writing/write-scheduling'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { installBotWindowTitleNeedsYouSync } from '../window/bot-window-title-needs-you'
@@ -15,15 +16,17 @@ export type BackendWindowTitlesStore = {
   onStateWritten?(
     listener: (domains: readonly string[] | undefined, options?: StateWriteOptions) => void
   ): () => void
+  onSettingsChanged?(listener: SettingsChangedListener): () => void
 }
 
-export type BackendWindowTitlesDeps = {
+type BackendWindowTitlesDeps = {
   readonly runtime: OrcaRuntimeService
   readonly store?: BackendWindowTitlesStore
   readonly send: (action: BackendWindowHostAction) => void
+  readonly userDataPath?: string
 }
 
-export type BackendWindowTitlesPublisher = {
+type BackendWindowTitlesPublisher = {
   translateLabel(key: 'mainWindow' | 'floatingTerminal'): string
   formatClaimsOverflow(count: number): string
   onVisibility(nextLabels?: BackendWindowLabels, reconnected?: boolean): void
@@ -35,8 +38,8 @@ export type BackendWindowTitlesPublisher = {
 export function createBackendWindowTitles(
   deps: BackendWindowTitlesDeps
 ): BackendWindowTitlesPublisher {
-  const { runtime, store, send } = deps
-  const own = runtime.windowOwnership
+  const { runtime, store, send, userDataPath } = deps
+  const own = runtime.parts.window.windowOwnership
   const needsYouByKey = new Map<string, WorkspaceIdentity>()
   let labels: BackendWindowLabels = {
     mainWindow: 'Main Window',
@@ -106,7 +109,12 @@ export function createBackendWindowTitles(
       suppressPublish = false
     }
     publish(true)
+    runtime.parts.window.environmentTitleNames.refresh()
   })
+
+  const stopEnvironmentNames = userDataPath
+    ? runtime.parts.window.environmentTitleNames.watch(userDataPath, () => publish())
+    : undefined
 
   const unsubscribeStore = store?.onStateWritten?.((domains, options) => {
     if (
@@ -116,6 +124,11 @@ export function createBackendWindowTitles(
       return
     }
     publish()
+  })
+  const unsubscribeSettings = store?.onSettingsChanged?.((updates) => {
+    if ('hostSettingOverrides' in updates && own.hasSecondaryClaims()) {
+      publish()
+    }
   })
 
   return {
@@ -157,6 +170,8 @@ export function createBackendWindowTitles(
       disposed = true
       unsubscribeOwnership()
       unsubscribeStore?.()
+      unsubscribeSettings?.()
+      stopEnvironmentNames?.()
       botNeedsYouSync.dispose()
       needsYouByKey.clear()
     }

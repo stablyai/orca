@@ -3,8 +3,8 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { readBotGitHub } from '@/lib/bot-github-state'
-import { addGitHubAccess, openGitHubInstall } from '@/lib/bot-github-install-record'
-import { setPendingGitHubAccess } from '@/lib/bot-github-pending-access'
+import { addGitHubAccess, openGitHubInstall } from '@/lib/bots/connectors/bot-github-install-record'
+import { setPendingGitHubAccess } from '@/lib/bots/connectors/bot-github-pending-access'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotConnectorId } from './AddConnectorDialog'
 import { openGitHubInstallPage } from '../github/github-install-page'
@@ -14,10 +14,11 @@ import { botErrorMessage } from '../core/bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
 import { useOwnedDiscordSetup } from '../discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from '../slack/slack-setup-request'
+import { openTeamsSetup } from '../teams/teams-setup-request'
 import { openTelegramSetup } from '../telegram/TelegramSetupMount'
-import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import type { Bot } from '../../../../../shared/bot-types'
-import { googleBotConnectState } from '../../../../../shared/google/google-bot-connect-state'
+import type { ConnectorBrowser } from '@/lib/bots/connectors/connector-page-browser-policy'
+import type { Bot } from '#shared/bot-types'
+import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
 
 const IMessageSetupDialog = lazy(() => import('../imessage/IMessageSetupDialog'))
 const BotLinearSetupDialog = lazy(() =>
@@ -114,6 +115,10 @@ export function useConnectorSetup(bot: Bot): {
     }
     if (connector === 'discord') {
       openDiscordSetup()
+      return
+    }
+    if (connector === 'teams') {
+      openTeamsSetup(bot)
       return
     }
     if (connector === 'telegram') {

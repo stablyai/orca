@@ -8,6 +8,7 @@ import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
 export type NativeChatSessionOptionPickersProps = {
+  stepEffortRef?: React.Ref<(direction: 1 | -1) => boolean>
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
   isWorking: boolean

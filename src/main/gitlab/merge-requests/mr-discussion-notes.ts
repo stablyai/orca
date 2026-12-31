@@ -1,5 +1,5 @@
 import { fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
-import type { MRComment } from '../../../shared/gitlab/gitlab-types'
+import type { MRComment } from '#shared/gitlab/gitlab-types'
 import { viewerAuthorship } from '../../source-control/comment-viewer-authorship'
 import { readGlabViewer } from '../requests/gitlab-auth-and-rate-limit'
 import { encodedProject } from '../projects/project-path-encoding'
@@ -30,7 +30,7 @@ type GitLabRawNote = {
   } | null
 }
 
-export type GitLabRawDiscussion = {
+type GitLabRawDiscussion = {
   id?: string
   individual_note?: boolean
   notes?: GitLabRawNote[]

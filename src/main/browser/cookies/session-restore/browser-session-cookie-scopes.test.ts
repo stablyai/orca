@@ -3,11 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Cookie } from 'electron'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { requireCdpCookies, type CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import { planBrowserPartitionCookieCopy } from '../browser-partition-cookie-copy'
 import {
+  exactCookieIdentity,
   groupByScope,
   noteScopeChange,
   savedCookieLiveSignature,
@@ -318,6 +319,15 @@ describe('row validation and snapshot preservation', () => {
     expect(() => planBrowserPartitionCookieCopy(source, malformedDestination)).toThrow(
       'browser_partition_cookie_destination_invalid'
     )
+  })
+
+  it('never writes a nonce-partitioned cookie over the first-party cookie it shares a scope with', () => {
+    const nonce = sessionCookie({ value: 'isolated-frame', partitionKeyOpaque: false })
+    const login = sessionCookie({ value: 'login' })
+
+    const { writes } = planBrowserPartitionCookieCopy([nonce, login], [])
+    expect(writes.map((cookie) => cookie.value)).toEqual(['login'])
+    expect(exactCookieIdentity(nonce)).toBeNull()
   })
 
   it('snapshot reader preserves mixed valid+malformed files as unread and writer rejects unusable input', async () => {

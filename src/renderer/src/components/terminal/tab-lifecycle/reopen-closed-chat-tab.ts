@@ -3,6 +3,7 @@ import {
   structuredSessionOpenFeedback
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { findChatTabOnHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { settledStructuredAgentSessionTabRetirement } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
@@ -16,7 +17,8 @@ export type ClosedChatReopen = 'opened' | 'gone' | 'failed' | 'superseded'
 /** Shows the same conversation again, as opening it from Session History does, where its tab was. */
 export async function reopenClosedChatTab(
   worktreeId: string,
-  chat: ClosedChatTabSnapshot
+  chat: ClosedChatTabSnapshot,
+  current?: () => boolean
 ): Promise<ClosedChatReopen> {
   const target = ipcOrRuntimeTargetForHostId(chat.executionHostId) ?? undefined
   const intent = watchChatOpenIntent()
@@ -26,7 +28,7 @@ export async function reopenClosedChatTab(
       // A close the host is still running would take the reopened tab with it.
       await settledStructuredAgentSessionTabRetirement(target, worktreeId, chat.sessionId)
     }
-    if (intent.moved()) {
+    if (intent.moved() || current?.() === false) {
       return 'superseded'
     }
     const opened = await activateAiVaultStructuredSession(
@@ -36,6 +38,7 @@ export async function reopenClosedChatTab(
         executionHostId: chat.executionHostId
       },
       {
+        current,
         feedback: {
           ...structuredSessionOpenFeedback,
           // The next closed tab reopens instead.
@@ -56,15 +59,15 @@ export async function reopenClosedChatTab(
   } finally {
     intent.stop()
   }
-  const { unifiedTabsByWorktree, setTabColor } = useAppStore.getState()
-  const tab = unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.entityId === chat.sessionId)
+  const state = useAppStore.getState()
+  const tab = findChatTabOnHost(state, worktreeId, chat.sessionId, chat.executionHostId)
   if (!tab) {
     // Its host opened it in the workspace it has since moved to.
     return 'opened'
   }
-  restoreRecentlyClosedTabPosition(useAppStore.getState, worktreeId, chat.sessionId, chat.position)
+  restoreRecentlyClosedTabPosition(useAppStore.getState, worktreeId, tab, chat.position)
   if (chat.color && tab.color !== chat.color) {
-    setTabColor(tab.id, chat.color, { recordInteraction: false })
+    state.setTabColor(tab.id, chat.color, { recordInteraction: false })
   }
   return 'opened'
 }

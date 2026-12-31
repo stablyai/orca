@@ -131,10 +131,19 @@ export const WorktreeRemove = lazyZodSchema(() =>
     // Desktop force also means ordinary confirmed delete; PTY-stop waivers need their own field (#11960).
     allowUnverifiedPtyStop: OptionalBoolean,
     runHooks: OptionalBoolean,
+    // The shared archive script the user approved. A malformed hash never matches; older hosts strip it.
+    approvedArchiveHash: z.string().max(128).optional(),
     // Waive failed-hook refusal explicitly and record it; independent of force and whether hooks run (#19334).
     allowFailedArchiveHook: OptionalBoolean,
+    // A phone's delete, forwarded to its recipe environment: force keeps the other repositories' changes. Older hosts strip it.
+    keepCompanionChanges: OptionalBoolean,
+    // A phone's forced delete whose sheet showed no changes: refuse, before any hook, if there are some. Older hosts
+    // strip it and delete.
+    keepUncommittedChanges: OptionalBoolean,
     // Reply with Git's outcome instead of on acceptance; older hosts strip it and answer `removing: true` (#35135).
     waitForBackgroundRemoval: OptionalBoolean,
+    // Older desktops may automatically force-delete any preserved branch with a saved commit.
+    supportsManualBranchRetry: z.literal(true).optional(),
     // The reviewed nested-delete plan; the host re-lists and refuses if it no longer matches.
     approvedNestedWorktrees: z
       .array(z.object({ path: z.string().min(1), head: z.string(), branch: z.string() }))

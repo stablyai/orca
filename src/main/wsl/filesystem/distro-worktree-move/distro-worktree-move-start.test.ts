@@ -11,6 +11,7 @@ import {
   terminalTab,
   worktreeMeta
 } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
+import type { DistroMoveDriveLinks } from './distro-worktree-drive-links'
 import * as branchMove from './distro-worktree-move-git'
 import { listDistroWorktreeMoves } from './distro-worktree-move-journal'
 import * as plan from './distro-worktree-move-plan'
@@ -50,6 +51,7 @@ let saved: PersistedState
 let checks: DistroWorktreeMoveCheck[]
 let blockers: WslDriveProjectBlocker[]
 let order: string[]
+let drive: DistroMoveDriveLinks
 let deps: DistroWorktreeMoveStartDeps
 
 const start = (names = ['one', 'two']) =>
@@ -73,6 +75,7 @@ beforeEach(() => {
     { kind: 'wsl-authored-worktrees', repoId: 'r', paths: ['/home/dev/one', '/home/dev/two'] }
   ]
   order = []
+  drive = { links: [], paths: [], blocked: [] }
   vi.mocked(plan.checkDistroWorktrees).mockImplementation(
     async (_deps, _project, _confirmed, only) => ({
       outcome: 'checked',
@@ -97,7 +100,7 @@ beforeEach(() => {
     plan: { runWindowsGit: vi.fn() } as unknown as DistroWorktreeMoveStartDeps['plan'],
     inDistro: (_distro, path) => path.replace('C:', '/mnt/c').replaceAll('\\', '/'),
     previewProject: async () => ({ projectId: 'p', distro: 'Ubuntu', repos: [], blockers }),
-    alignLineEndings: vi.fn(async () => void order.push('line endings')),
+    planDriveLinks: async () => drive,
     readProfileState: async () => saved,
     hasAgentTerminal: async () => false,
     pause: vi.fn(async () => {
@@ -170,10 +173,11 @@ it('also sleeps the terminals of folders inside, and an agent asleep there block
   )
 })
 
-it('writes line endings only when asked, and only once all moved', async () => {
+// Orca may stop right after the branches moved: the next start has to know.
+it('journals the choice of line endings with the move', async () => {
   const worktrees = ['one', 'two'].map(movable)
   await startDistroWorktreeMove(deps, { projectId: 'p', worktrees, alignLineEndings: true })
-  expect(order.slice(-3)).toEqual(['move refs/heads/two', 'line endings', 'restart'])
+  expect(listDistroWorktreeMoves(userDataPath)).toMatchObject([{ lineEndings: 'asked' }])
 })
 
 it('lets only one of two clicks at the same time move anything', async () => {
@@ -220,12 +224,13 @@ it.each<[string, () => void, string]>([
   ],
   ['a confirmed worktree has gone since', () => checks.splice(1), 'changed'],
   [
-    'WSL Git made another worktree that stays',
-    () => {
-      blockers = [
-        { kind: 'wsl-authored-worktrees', repoId: 'r', paths: ['/home/dev/one', '/mnt/c/x'] }
-      ]
-    },
+    'Git for Windows can not take over a worktree on the drive',
+    () => (drive.blocked = [{ path: '/mnt/c/x', reason: 'unreadable' }]),
+    'drive-worktrees-blocked'
+  ],
+  [
+    'something else keeps the project on WSL Git',
+    () => blockers.push({ kind: 'worktree-links-unreadable', repoId: 'r', path: 'C:\\app' }),
     'project-blocked'
   ],
   ['an agent runs in a terminal', () => (deps.hasAgentTerminal = async () => true), 'agents-open']

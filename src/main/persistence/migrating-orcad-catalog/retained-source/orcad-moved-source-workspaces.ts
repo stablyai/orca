@@ -4,10 +4,10 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getSshTargetsRevision } from '../../leasing-ssh-ptys/ssh-target-state'
 import type { Store } from '../../loading-store/store'
 import {

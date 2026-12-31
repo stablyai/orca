@@ -1,5 +1,5 @@
-import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '#shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -61,11 +61,7 @@ async function linkInGuest(
     helperArgs: [target.shared ? 'share' : 'unshare', target.accountHome, target.storeHome],
     timeoutMs: HELPER_TIMEOUT_MS,
     maxOutputBytes: HELPER_MAX_OUTPUT_BYTES,
-    requireRunning: () => dependencies.requireRunning(target.distro),
-    task: {
-      name: 'codex-history',
-      answered: (code, output) => code === 0 && parseHelperOutput(output) !== null
-    }
+    requireRunning: () => dependencies.requireRunning(target.distro)
   })
   return parseHelperOutput(stdout)
 }

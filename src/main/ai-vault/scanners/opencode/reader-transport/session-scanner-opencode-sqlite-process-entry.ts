@@ -1,5 +1,4 @@
 import { isMainThread, parentPort } from 'node:worker_threads'
-import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import { handleOpenCodeSqliteRequest } from './session-scanner-opencode-sqlite-dispatch'
 import type { OpenCodeSqliteWorkerRequest } from './session-scanner-opencode-sqlite-worker-protocol'
@@ -11,6 +10,11 @@ import {
   OPENCODE_SQLITE_REQUEST_MAX_BYTES,
   OPENCODE_SQLITE_RESPONSE_MAX_BYTES
 } from './session-scanner-opencode-sqlite-process-framing'
+
+function isOptional(request: object, key: string, type: 'boolean' | 'string'): boolean {
+  const field: unknown = Reflect.get(request, key)
+  return field === undefined || typeof field === type
+}
 
 function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   if (
@@ -50,7 +54,9 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       (!('beforeMessageRowId' in value) ||
         (typeof value.beforeMessageRowId === 'number' &&
           Number.isSafeInteger(value.beforeMessageRowId) &&
-          value.beforeMessageRowId >= 0))
+          value.beforeMessageRowId >= 0)) &&
+      isOptional(value, 'includeAliases', 'boolean') &&
+      isOptional(value, 'olderThan', 'string')
     )
   }
   if (value.kind === 'fork-coverage') {
@@ -145,9 +151,7 @@ if (!isMainThread) {
   })
 } else {
   // Keep stdin and the hard deadline responsive while SQLite blocks its worker.
-  // A compiled Bun program has no `__filename`; its own entry starts this module in a worker.
-  const workerPath = isBunAotExecutable() ? (process.argv[1] ?? __filename) : __filename
-  const worker = spawnWorkerThread(workerPath, { name: 'orca-opencode-sqlite-reader' })
+  const worker = spawnWorkerThread(__filename, { name: 'orca-opencode-sqlite-reader' })
   let activeId: number | null = null
   let deadline: ReturnType<typeof setTimeout> | undefined
   const stop = (code: number): never => process.exit(code)

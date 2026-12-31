@@ -13,7 +13,7 @@ import {
   RELAY_HOST_DATA_E2EE_READY_HEADER,
   RELAY_HOST_DATA_GENERATION_HEADER,
   RELAY_HOST_DATA_TICKET_HEADER
-} from '../../../../shared/remote-runtime/relay/mobile-relay-phone-protocol'
+} from '#shared/remote-runtime/relay/mobile-relay-phone-protocol'
 import { deriveRelayHostId } from '../director/relay-http-client'
 import { SimulatedMobileE2EEV2Peer } from './simulated-mobile-e2ee-v2-peer'
 

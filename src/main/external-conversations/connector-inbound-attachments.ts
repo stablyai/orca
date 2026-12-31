@@ -1,10 +1,10 @@
 // Shared inbound attachment pipeline: caps, magic-byte sniffing, single-write storage, prompt lines, and one notice.
 import { extname } from 'node:path'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   detectImageFileSignature,
   type ImageFileSignature
-} from '../../shared/file-content/image-file-signature'
+} from '#shared/file-content/image-file-signature'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { askerImageLimits, MAX_ASKER_IMAGES } from './connector-asker-images'
 
@@ -15,7 +15,7 @@ export const UNSUPPORTED_ATTACHMENT_NOTICE =
 const INBOUND_ATTACHMENTS_BUDGET_MS = 60_000
 const downloadSlots = new PrioritySemaphore(4)
 
-export type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
+type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
 export type InboundAttachmentItem = {
   id?: string
   key: string

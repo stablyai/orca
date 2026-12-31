@@ -18,9 +18,9 @@ import {
   openCodeTakesConfigDirInstructions,
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
-import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {

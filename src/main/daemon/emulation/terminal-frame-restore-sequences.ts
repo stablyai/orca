@@ -6,8 +6,8 @@ import {
   readSavedCursorRegister,
   serializeCurrentPenState,
   type SavedCursorRegister
-} from '../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
-import { buildTabStopRestoreSequence } from '../../../shared/terminal/replay/terminal-tab-stop-restore'
+} from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
+import { buildTabStopRestoreSequence } from '#shared/terminal/replay/terminal-tab-stop-restore'
 
 import type { TerminalModes } from '../protocol/terminal-modes'
 

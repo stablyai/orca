@@ -27,10 +27,8 @@ import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-exp
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
 import type { AgentSessionBillingKind } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import { modelPickerCostFlag } from '#shared/native-chat/model-switch-cost'
-import {
-  NativeChatModelCliUpdatePrompt,
-  resolveModelCliUpdatePrompt
-} from './NativeChatModelCliUpdatePrompt'
+import { NativeChatModelCliUpdatePrompt } from './NativeChatModelCliUpdatePrompt'
+import { resolveModelCliUpdatePrompt } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
 
 type NativeChatModelComboboxProps = {
   choices: readonly SessionOptionSelectChoice[]

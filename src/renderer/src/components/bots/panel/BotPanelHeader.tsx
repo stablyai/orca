@@ -26,7 +26,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from '../core/bot-presentation'
-import { setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
+import { botSettingsKey, setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
@@ -43,7 +43,7 @@ import { appStoreActions } from '@/store/actions'
 type BotNowCounts = Pick<BotNow, 'needsYou' | 'working'>
 
 /** What the bot runs next, for the header's Idle line. */
-export type BotNextRun = { name: string; at: number }
+type BotNextRun = { name: string; at: number }
 
 /** Its automations, for the header's line while its own chat is quiet. */
 export type BotQuietFacts = {
@@ -183,7 +183,7 @@ export function BotPanelHeader({
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   // Settings open in Activity's place, so the gear works from any tab showing this header.
   const openSettings = (): void => {
-    setBotSettingsPlace('panel', { botId: bot.id, page: null })
+    setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
     setRightSidebarTab('bot-activity')
   }
   // Running work is already said on the line under the name, so the picture's corner stays empty.

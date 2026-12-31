@@ -7,8 +7,8 @@
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { composioUserOfBot } from '../../shared/composio/composio-apps'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { composioUserOfBot } from '#shared/composio/composio-apps'
 import type { ComposioApi } from './composio-api'
 import { composioKeyEnvelopeFile } from './composio-key-store'
 import { ComposioSavedFile } from './composio-saved-file'
@@ -34,7 +34,7 @@ export const composioProjectOf = (key: string): string =>
   createHash('sha256').update(key).digest('hex').slice(0, 16)
 
 /** Signs the user out of every app and deletes every trigger it had. */
-export async function removeComposioUser(api: ComposioApi, userId: string): Promise<void> {
+async function removeComposioUser(api: ComposioApi, userId: string): Promise<void> {
   for (const trigger of await api.triggers(userId)) {
     await api.deleteTrigger(trigger.id)
   }

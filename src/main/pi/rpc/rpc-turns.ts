@@ -44,6 +44,7 @@ export class PiRpcTurns {
       request: async () =>
         (await Promise.all([deps.request('get_state'), this.failure.pending]))[0],
       prepareObservation: deps.prepareStateObservation,
+      rootExited: deps.rootExited,
       current: (revision) =>
         !this.ended && this.settling && !this.compaction.running && revision === this.revision,
       settled: (state) => {

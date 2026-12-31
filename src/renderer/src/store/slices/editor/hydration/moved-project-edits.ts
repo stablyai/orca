@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import { unsavedTextOfTab } from '@/runtime/workspace-layout/server/held-draft-entries'
 import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { OpenFile } from '../types/open-file'
 
 type Drafts = AppState['editorDrafts'] | undefined
@@ -30,14 +30,31 @@ export function unseenMovedText(file: OpenFile, drafts: Drafts): string | undefi
     : undefined
 }
 
-/** What a server's file loses when another client closes its tab; an emptied file is not worth a copy. */
+/** What a file loses when another client closes its tab; an emptied file is not worth a copy. */
 export function textOfClosedTab(
   { editorDrafts }: { editorDrafts?: AppState['editorDrafts'] },
   file: OpenFile
 ): string | undefined {
-  return file.runtimeEnvironmentId && editorDrafts
-    ? unsavedTextOfTab({ editorDrafts }, file) || undefined
-    : undefined
+  return editorDrafts ? unsavedTextOfTab({ editorDrafts }, file) || undefined : undefined
+}
+
+/** Texts whose tab another client closed, and which no other window showed. */
+const onlyInThisWindow = new WeakSet<object>()
+
+export function isOnlyInThisWindow(draft: object): boolean {
+  return onlyInThisWindow.has(draft)
+}
+
+export function draftToRecover(
+  file: OpenFile,
+  content: string,
+  isOnlyCopy: boolean
+): PersistedOpenFile {
+  const draft = movedDraft(file, content)
+  if (isOnlyCopy) {
+    onlyInThisWindow.add(draft)
+  }
+  return draft
 }
 
 export function movedDraft(file: OpenFile, content: string): PersistedOpenFile {

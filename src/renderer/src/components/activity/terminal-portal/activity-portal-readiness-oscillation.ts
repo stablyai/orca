@@ -3,7 +3,7 @@ import { createActivityPortalChurnBudget } from './activity-portal-churn-budget'
 export type ActivityPortalReadinessStatus = 'loading' | 'ready' | 'unavailable'
 
 // Bound repaint loops even after frame coalescing breaks the synchronous cascade.
-export const ACTIVITY_PORTAL_READINESS_MAX_FLIPS = 8
+const ACTIVITY_PORTAL_READINESS_MAX_FLIPS = 8
 /** Separates render-cadence churn from deliberate thread selection. */
 export const ACTIVITY_PORTAL_READINESS_BURST_WINDOW_MS = 500
 

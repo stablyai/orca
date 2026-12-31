@@ -2,14 +2,10 @@
 // share row, the only copy of their name: the record store's reads put "<name>’s Home" on the record
 // (their email until a name arrives), and nothing ever writes it. A name the owner gave the Home wins.
 // Everything else that shows a Home reads the store; a census test keeps it that way.
-import type { Bot } from '../../../../shared/bot-types'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { Bot } from '#shared/bot-types'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { AgentSessionClearedFromIndex } from './agent-session-cleared-from-index'
-import {
-  botHomeName,
-  botHomes,
-  legacyTeammateHomeNames
-} from '../../../../shared/bots/chats/bot-home-of'
+import { botHomeName, botHomes, legacyTeammateHomeNames } from '#shared/bots/chats/bot-home-of'
 
 type NamedRecord = { sessionId: string; conversationName?: string; conversationNameSource?: 'user' }
 
@@ -43,10 +39,7 @@ const derived = new WeakMap<object, { name: string; record: object }>()
 
 /** The record as readers see it: a teammate's Home bears its title unless the owner named it. The
  *  same object back for the same record and title, so readers comparing records see no change. */
-export function withTeammateHomeName<R extends NamedRecord>(
-  record: R,
-  home: TeammateHome | undefined
-): R {
+function withTeammateHomeName<R extends NamedRecord>(record: R, home: TeammateHome | undefined): R {
   if (
     !home ||
     (record.conversationNameSource === 'user' &&

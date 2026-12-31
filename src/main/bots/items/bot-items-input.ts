@@ -121,6 +121,8 @@ export type BotItemAddInput = {
   slackOrigin?: BotItemSlackOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+  /** Whom the adding turn's work is for (`startedWorkIsFor`): mail about the item keeps to it. */
+  workIsFor?: readonly BotRequestAsker[]
 }
 
 /** A chat's async question (its journal row) that a bot's item ask carries. */
@@ -158,6 +160,9 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the
    *  owner's answer goes back to that conversation. */
   askedInConversation?: string
+  /** Set by the host, never a client: whom the turn that asks is for, whoever opened it first. The
+   *  answer's work stays theirs. */
+  askedFor?: readonly BotRequestAsker[]
   /** Set by the host, never a client: the asking chat's open async question, which the owner's
    *  answer to this ask (or to a later ask replacing it) settles in that chat. */
   chatQuestion?: BotItemChatQuestion
@@ -178,6 +183,8 @@ export type BotItemWriteOutcome = {
   unchanged?: boolean
   /** It moved the item to Needs you. */
   asked?: true
+  /** What to tell the bot about the item it wrote on. */
+  advice?: { codes: string[]; tip: string }
 }
 
 const TEXT_LIMITS = {

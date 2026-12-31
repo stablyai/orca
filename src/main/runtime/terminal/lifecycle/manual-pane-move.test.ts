@@ -17,11 +17,11 @@ import {
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { SESSION_ID } from './worker-in-place-replacement.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
+import { ACCOUNT_MOVE_CONTINUATION } from '#shared/agent-session/lifecycle/stopping/account-move-continuation'
 import { AgentPromptActivities } from '../input/agent-prompt-activities'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
 import { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -190,14 +190,14 @@ it.each([
     Object.assign(agents, {
       readLaunchedAgentForeground: async () => {
         if (scenario === 'new input') {
-          runtime.terminalRunFacts.recordInput('new', 'driving', 'my draft')
+          runtime.parts.records.terminalRunFacts.recordInput('new', 'driving', 'my draft')
         }
         return 'agent'
       },
       launchedAgentHostProvesAgent: () => true
     })
     if (scenario.startsWith('unsent')) {
-      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'unsent text')
+      runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'unsent text')
       runtime.parts.ingestion.onPtyData(PTY_ID, '❯ unsent text', 1)
     }
     const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
@@ -206,7 +206,7 @@ it.each([
     }
     if (scenario === 'restarting') {
       const key = paneStartKey({ worktreeId: WORKTREE_ID, leafId: LEAF_ID })
-      runtime.parts.restarts.paneRestartAdmission.restarting.add(key)
+      runtime.parts.restarts.paneRestartAdmission.restarting.set(key, null)
     }
     const offer = await inspectManualPaneMove({
       runtime,

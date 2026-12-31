@@ -1,5 +1,5 @@
 import * as crypto from 'node:crypto'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileStateDocument = {
   domain: string

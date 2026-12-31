@@ -58,6 +58,21 @@ export function splitPathSegments(path: string, rootPath?: string | null): strin
   return normalizeRelativePath(path, rootPath).split('/').filter(Boolean)
 }
 
+function isDotfileSegment(segment: string): boolean {
+  return segment.length > 1 && segment !== '..' && segment.startsWith('.')
+}
+
+export function isDotfileRelativePath(relativePath: string, rootPath?: string | null): boolean {
+  if (
+    !relativePath.startsWith('.') &&
+    !relativePath.includes('/.') &&
+    !relativePath.includes('\\.')
+  ) {
+    return false
+  }
+  return splitPathSegments(relativePath, rootPath).some(isDotfileSegment)
+}
+
 export function normalizeRuntimePathSeparators(value: string): string {
   const normalized = collapseRuntimePathSlashes(
     value.includes('\\') ? value.replace(/\\/g, '/') : value
@@ -334,9 +349,10 @@ export function rebasePathInsideRoot(
   if (!relative) {
     return newRoot
   }
-  const useBackslash = isWindowsAbsolutePathLike(newRoot) && newRoot.includes('\\')
+  const windowsRoot = isWindowsAbsolutePathLike(newRoot)
+  const useBackslash = windowsRoot && newRoot.includes('\\')
   const separator = useBackslash ? '\\' : '/'
-  const base = newRoot.replace(/[\\/]+$/g, '')
+  const base = windowsRoot ? newRoot.replace(/[\\/]+$/g, '') : newRoot.replace(/\/+$/g, '')
   const suffix = useBackslash ? relative.replace(/\//g, '\\') : relative
   return `${base}${separator}${suffix}`
 }

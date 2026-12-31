@@ -84,6 +84,9 @@ it('skips only a text of a kept worktree that the saved session holds', () => {
   expect(filesToAskAboutOnClose(useAppStore.getState())).toHaveLength(1)
 
   expect(asked('older.txt', {}, 'typ')).toBe(1)
+  // Saved once, then another text was saved over it.
+  expect(asked('again.txt')).toBe(0)
+  expect(asked('again.txt', {}, 'other')).toBe(1)
   expect(asked('diff.txt', { mode: 'diff', diffSource: 'unstaged' })).toBe(1)
   expect(asked('server.txt', { runtimeEnvironmentId: 'env' })).toBe(1)
   expect(asked('listed.txt', { worktreeId: 'repo::/listed' })).toBe(1)

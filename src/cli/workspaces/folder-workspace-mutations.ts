@@ -1,20 +1,12 @@
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  RuntimeWorktreeRecord,
-  RuntimeWorktreeRemoveResult,
-  RuntimeWorktreeSetResult
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import {
-  worktreeRemovalReplyTimeoutMs,
-  type ArchiveHookOverride,
-  type ArchiveHookSkipped
-} from '../../shared/worktree/removal/archive-hook-removal-gate'
+import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import {
   folderIdOfSelector,
   folderWorkspaceKey
@@ -22,7 +14,10 @@ import {
 import { formatWorktreeShow } from './workspace-format'
 import { printHookWarning } from './worktree-removal-warnings'
 import { printResult } from '../output/command-result-output'
-import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
+import {
+  getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag
+} from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
@@ -49,8 +44,8 @@ function refuseFolderFlags(flags: Flags, refusals: readonly [string, string][]):
 async function showFolderWorkspace(
   client: RuntimeClient,
   folderId: string
-): Promise<RuntimeRpcSuccess<{ worktree: RuntimeWorktreeRecord }>> {
-  return client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+): Promise<RuntimeRpcSuccess<RpcResultByMethod['worktree.show']>> {
+  return client.call('worktree.show', {
     worktree: folderWorkspaceKey(folderId),
     matchFolderWorkspaces: true
   })
@@ -58,7 +53,7 @@ async function showFolderWorkspace(
 
 /** Older Orcas edit the first folder that shares an id and delete every one, so they are refused before any change. */
 async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<RuntimeStatus> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (
     !status.result.capabilities?.includes(FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY)
   ) {
@@ -96,7 +91,7 @@ async function setFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
   folderId: string
-): Promise<RuntimeRpcSuccess<RuntimeWorktreeSetResult>> {
+): Promise<RuntimeRpcSuccess<RpcResultByMethod['worktree.show']>> {
   const key = folderWorkspaceKey(folderId)
   const serverFlag = followUpServerFlag(flags)
   const suffix = serverFlag ? ` ${serverFlag}` : ''
@@ -120,22 +115,19 @@ async function setFolderWorkspace(
     )
   }
   const comment = getOptionalStringFlagAllowingEmpty(flags, 'comment')
-  const workspaceStatus = getOptionalStringFlag(flags, 'workspace-status')
+  const workspaceStatus = getPresentNonBlankStringFlag(flags, 'workspace-status')
   const { isUnread } = getWorktreeReadFlags(flags)
   await assertUniqueIdMutationSupported(client)
-  const updated = await client.call<{ folderWorkspace: FolderWorkspace | null }>(
-    'folderWorkspace.update',
-    {
-      folderWorkspaceId: folderId,
-      requireUniqueId: true,
-      updates: {
-        ...(displayName !== undefined ? { name: displayName } : {}),
-        ...(comment !== undefined ? { comment } : {}),
-        ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
-        ...(isUnread !== undefined ? { isUnread } : {})
-      }
+  const updated = await client.call('folderWorkspace.update', {
+    folderWorkspaceId: folderId,
+    requireUniqueId: true,
+    updates: {
+      ...(displayName !== undefined ? { name: displayName } : {}),
+      ...(comment !== undefined ? { comment } : {}),
+      ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
+      ...(isUnread !== undefined ? { isUnread } : {})
     }
-  )
+  })
   if (!updated.result.folderWorkspace) {
     throw folderGone(folderId, serverFlag)
   }
@@ -192,12 +184,7 @@ async function removeFolderWorkspace(
   ) {
     throw callerStopUnsupportedError(caller, key)
   }
-  const removal = await client.call<{
-    deleted: boolean
-    stopsCaller?: true
-    archiveHookOverride?: ArchiveHookOverride
-    archiveHookSkipped?: ArchiveHookSkipped
-  }>(
+  const removal = await client.call(
     'folderWorkspace.delete',
     {
       folderWorkspaceId: folderId,

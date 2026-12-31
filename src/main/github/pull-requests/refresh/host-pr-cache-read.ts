@@ -1,19 +1,19 @@
-import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
-import { buildGitHubRepoUrl } from '../../../../shared/github/repositories/links'
-import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
-import { MAX_CACHE_ENTRIES } from '../../../../shared/github/cache/bounded-cache-entries'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { buildGitHubRepoUrl } from '#shared/github/repositories/links'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { MAX_CACHE_ENTRIES } from '#shared/github/cache/bounded-cache-entries'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   readWorkspaceReviewPR,
   type PRCacheView
-} from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+} from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   getGitHubItemUrlRepository,
   getWorktreeGitHubPRUrl
-} from '../../../../shared/worktree/github-linked-item-url'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/worktree/github-linked-item-url'
+import type { Worktree } from '#shared/worktree/types'
 import {
   blockedWslGitForPath,
   wslGitDistroForPath
@@ -267,21 +267,17 @@ export type HostPRBackfillRuntime = {
       }>
     }
   }
-  getRepoPRForBranch(
-    repoSelector: string,
-    branch: string,
-    linkedPRNumber?: number | null,
-    fallbackPRNumber?: number | null,
-    acceptMergedFallbackPR?: boolean,
-    currentHeadOid?: string | null,
-    reason?: 'visible',
-    userRefresh?: boolean,
-    clientKind?: undefined,
-    signal?: AbortSignal,
-    acceptRevalidationOnly?: boolean,
-    selected?: boolean,
+  getRepoPRForBranch(request: {
+    repoSelector: string
+    branch: string
+    linkedPRNumber: number
+    fallbackPRNumber: null
+    acceptMergedFallbackPR: false
+    currentHeadOid: string | null
+    reason: 'visible'
+    signal?: AbortSignal
     linkedPRUrl?: string
-  ): Promise<PRSnapshotReply>
+  }): Promise<PRSnapshotReply>
 }
 
 // Budgeted background reads share the coordinator's admission, pacing and rate-limit gates.
@@ -294,33 +290,15 @@ export function readHostPRForBackfill(
   signal?: AbortSignal,
   linkedPRUrl?: string
 ): Promise<PRSnapshotReply> {
-  if (linkedPRUrl) {
-    return runtime.getRepoPRForBranch(
-      repo.id,
-      branch,
-      linkedPR,
-      null,
-      false,
-      head,
-      'visible',
-      undefined,
-      undefined,
-      signal,
-      false,
-      false,
-      linkedPRUrl
-    )
-  }
-  return runtime.getRepoPRForBranch(
-    repo.id,
+  return runtime.getRepoPRForBranch({
+    repoSelector: repo.id,
     branch,
-    linkedPR,
-    null,
-    false,
-    head,
-    'visible',
-    undefined,
-    undefined,
-    signal
-  )
+    linkedPRNumber: linkedPR,
+    fallbackPRNumber: null,
+    acceptMergedFallbackPR: false,
+    currentHeadOid: head,
+    reason: 'visible',
+    signal,
+    linkedPRUrl
+  })
 }

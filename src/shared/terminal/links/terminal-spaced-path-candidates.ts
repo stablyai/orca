@@ -17,7 +17,10 @@ const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
 const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 // Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
 const MAX_PATH_NAME_LENGTH = 255
-const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
+const FILENAME_PATTERN =
+  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
+// One word of a folder name, capturing the separator that ends it; never a flag, a glob, a sibling path or `Folder/..`.
+const SPACED_FOLDER_WORD_PATTERN = /^(?!-.)[^\\/*?]+([\\/][.:]?)?$/
 
 // Tested on the two characters before a word: line start, a column gap, or a `label: `.
 const PRINTED_PATH_START_PATTERN = /^(?:\s*|[^]?[^\S ]|:\s)$/
@@ -59,8 +62,8 @@ function growLeftSpacedPathRange(
   return null
 }
 
-/** Rooted: one reading per following word, up to ten; relative: its first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
-export function growSpacedPathRanges(
+/** Rooted: one reading per following word, up to ten; relative: its first folder end and first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
+function growSpacedPathRanges(
   lineText: string,
   path: DetectedTerminalFileLinkRange,
   rawEndIndex: number
@@ -83,12 +86,14 @@ export function growSpacedPathRanges(
   if (leftRange) {
     ranges.push(leftRange)
   }
-  // Why: relative paths come in dense lists (`src/a.ts src/b.ts`), so they grow only to their first filename.
+  // Why: relative paths come in dense lists (`src/a.ts src/b.ts`), so they grow only to their first folder end and filename.
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
     return { ranges, wordEndIndex }
   }
   SPACED_PATH_WORD_REGEX.lastIndex = wordEndIndex
   let match: RegExpExecArray | null
+  // Why: `src/ lib/`, `src/a* lib/` and `ls -F` (`bin/a@ lib/`) name several paths, and each guess costs a host file check.
+  let mayEndFolder = relative && !/[*?]|[\\/@]$/.test(path.text + continuation)
   for (
     let words = 0;
     words < MAX_SPACED_PATH_WORDS &&
@@ -99,7 +104,9 @@ export function growSpacedPathRanges(
     words += 1
   ) {
     const filename = FILENAME_PATTERN.test(match[1])
-    if (relative && !filename) {
+    const folderWord = mayEndFolder ? SPACED_FOLDER_WORD_PATTERN.exec(match[1]) : null
+    mayEndFolder = folderWord !== null && !folderWord[1]
+    if (relative && !filename && !folderWord?.[1]) {
       continue
     }
     const range = trimTerminalPathBoundaryPunctuation(
@@ -116,7 +123,7 @@ export function growSpacedPathRanges(
         })
       }
     }
-    if (relative) {
+    if (relative && filename) {
       break
     }
   }
@@ -161,6 +168,10 @@ const STRAIGHT_QUOTED_TEXT_REGEX =
 const CURLY_DOUBLE_QUOTED_TEXT_REGEX = /\u201C([^\u201C\u201D\r\n]*)\u201D/g
 // Curly quotes name their opening side, so only `’` needs a check: before a letter it is an apostrophe.
 const CURLY_SINGLE_QUOTED_TEXT_REGEX = /\u2018([^\u2018\r\n]*?)\u2019(?![\p{L}\p{N}])/gu
+
+// Node frames wrap an absolute path in parentheses, so punctuation in a folder such as R&D is literal.
+const NODE_STACK_FRAME_REGEX =
+  /^\s*at [^(\r\n]+ \(((?:\/(?!\/)|[A-Za-z]:[\\/])[^:\r\n]+:\d+:\d+)\)(?=\s*$)/g
 
 // Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
 const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
@@ -207,11 +218,14 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
   if (lineText.includes('\u2018')) {
     patterns.push(CURLY_SINGLE_QUOTED_TEXT_REGEX)
   }
+  if (lineText.includes('at ')) {
+    patterns.push(NODE_STACK_FRAME_REGEX)
+  }
   // Separate passes, so quoted prose (`“Can't open 'my dir/a.txt'”`, `“Can’t open ‘my dir/a.txt’”`) never hides a quoted path inside it.
   for (const pattern of patterns) {
     for (const match of lineText.matchAll(pattern)) {
       const text = match[1] ?? match[2]
-      if (!isQuotedPathGuess(text)) {
+      if (pattern !== NODE_STACK_FRAME_REGEX && !isQuotedPathGuess(text)) {
         continue
       }
       const endIndex = (match.index ?? 0) + match[0].length - 1

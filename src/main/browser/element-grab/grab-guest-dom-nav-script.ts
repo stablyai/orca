@@ -1,4 +1,4 @@
-import { KEYBOARD_NAV_POINTER_THRESHOLD_PX } from '../../../shared/browser/element-grab/browser-dom-navigation'
+import { KEYBOARD_NAV_POINTER_THRESHOLD_PX } from '#shared/browser/element-grab/browser-dom-navigation'
 
 const MAX_DESCENT_HISTORY = 64
 

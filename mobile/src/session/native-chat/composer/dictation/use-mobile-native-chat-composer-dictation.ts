@@ -1,4 +1,5 @@
-import { useContext, useEffect, useLayoutEffect, useRef } from 'react'
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import type { MobileDictationDraftWriter } from '../../../../dictation/mobile-dictation-away-insert'
 import {
   insertDictationText,
   splitDraftForDictation,
@@ -35,21 +36,33 @@ export function useMobileNativeChatComposerDictation({
   draftScopeKey,
   value,
   insertDictation,
+  captureAway,
   placeCaret
 }: {
   draftScopeKey: string | null | undefined
   value: string
   insertDictation: ((insert: (draft: string) => string) => boolean | void) | undefined
+  captureAway?: (anchor: MobileDictationAnchor | null) => MobileDictationDraftWriter
   placeCaret: (at: number) => void
 }) {
   // Dictation lands on the selection the field had when it started, so taps elsewhere while talking don't move it.
   const selectionRef = useRef<MobileDictationAnchor | null>(null)
   const shownScopeRef = useRef(draftScopeKey)
+  const hasAwayWriter = captureAway !== undefined
   useLayoutEffect(() => {
     shownScopeRef.current = draftScopeKey
     // Another chat's draft: its selection is unknown until the field reports one.
     selectionRef.current = null
-  }, [draftScopeKey])
+    // A hidden chat keeps its caret. Only a closed item editor needs the away writer.
+    return () => {
+      if (hasAwayWriter) {
+        shownScopeRef.current = null
+      }
+    }
+  }, [draftScopeKey, hasAwayWriter])
+  const captureWriter = useEffectEvent((anchor: MobileDictationAnchor | null) =>
+    captureAway?.(anchor)
+  )
   useEffect(() => {
     if (!draftScopeKey) {
       return
@@ -57,12 +70,18 @@ export function useMobileNativeChatComposerDictation({
     const write: DraftWriter = insertDictation ?? draftWriter(draftScopeKey)
     return registerMobileNativeChatTextDestination(draftScopeKey, () => {
       const anchor = selectionRef.current
+      const writer = captureWriter(anchor)
       const question = readMobileNativeChatBoxQuestion(draftScopeKey)
       return {
         scope: draftScopeKey,
         question,
         anchor,
+        writer,
         insert: (text) => {
+          // A reopened item can share the same session while its original editor is gone.
+          if (writer && shownScopeRef.current !== draftScopeKey) {
+            return writer.insert(text)
+          }
           const landed = { caret: 0, text: '' }
           const inserted = write((draft) => {
             const next = insertDictationText(draft, text, anchor)

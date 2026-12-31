@@ -1,6 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { useRef, useState, useEffect, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
 import type {
   GitLabTaskFilter,
@@ -11,6 +12,7 @@ import type {
   GitLabWorkItem,
   GitLabTodo
 } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabPartialFailure } from './gitlab/merge-gitlab-task-rows'
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
 import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
 import { useTaskSearchDebouncedApply } from './use-task-search-debounced-apply'
@@ -19,7 +21,7 @@ export function useTaskPageProviderState(
 ) {
   const t = useTranslate()
   const { settings, pageData } = groups.taskPage
-  const { selectedRepos } = groups.repoScope
+  const { primaryRepo, selectedRepos } = groups.repoScope
   const { visibleTaskProviders } = groups.listOptions
   const { preferredTaskSource, taskSource, setTaskSource } = groups.sourceState
   const taskSourceManuallyChangedRef = useRef(false)
@@ -73,6 +75,9 @@ export function useTaskPageProviderState(
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabLoading, setGitlabLoading] = useState(false)
   const [gitlabError, setGitlabError] = useState<string | null>(null)
+  const [gitlabPartialFailure, setGitlabPartialFailure] = useState<GitLabPartialFailure | null>(
+    null
+  )
   // `user` counts the user's Refresh, which may start stopped WSL distros; `itemsChanged` never does.
   const [gitlabReloads, setGitlabReloads] = useState<{
     user: number
@@ -85,9 +90,17 @@ export function useTaskPageProviderState(
   const gitlabDialogItem = pageData.openGitLabWorkItem ?? null
 
   const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
-  const [gitlabTodos, setGitlabTodos] = useState<GitLabTodo[]>([])
-  const [gitlabTodosLoading, setGitlabTodosLoading] = useState(false)
-  const [gitlabTodosError, setGitlabTodosError] = useState<string | null>(null)
+  const gitlabTodosRepoKey = primaryRepo?.path
+    ? JSON.stringify([primaryRepo.id, getRepoExecutionHostId(primaryRepo), primaryRepo.path])
+    : null
+  const [gitlabTodosState, setGitlabTodosState] = useState<{
+    repoKey: string
+    todos: GitLabTodo[]
+    loading: boolean
+    error: string | null
+  } | null>(null)
+  // Hide the old host's links in the first render, before the new request starts.
+  const currentTodos = gitlabTodosState?.repoKey === gitlabTodosRepoKey ? gitlabTodosState : null
   const gitlabEmptyState = useMemo(
     () =>
       getRepoBackedTaskEmptyState(
@@ -141,15 +154,20 @@ export function useTaskPageProviderState(
       setGitlabLoading,
       gitlabError,
       setGitlabError,
+      gitlabPartialFailure,
+      setGitlabPartialFailure,
       displayedGitLabItems
     },
     gitlabTodoList: {
-      gitlabTodos,
-      setGitlabTodos,
-      gitlabTodosLoading,
-      setGitlabTodosLoading,
-      gitlabTodosError,
-      setGitlabTodosError
+      gitlabTodosRepoKey,
+      setGitlabTodosState,
+      gitlabTodos: currentTodos?.todos ?? [],
+      gitlabTodosLoading:
+        taskSource === 'gitlab' &&
+        gitlabView === 'todos' &&
+        gitlabTodosRepoKey !== null &&
+        (currentTodos?.loading ?? true),
+      gitlabTodosError: currentTodos?.error ?? null
     },
     gitlabPage: {
       setGitlabFilter,

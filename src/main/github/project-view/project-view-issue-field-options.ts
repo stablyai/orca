@@ -1,9 +1,6 @@
-import type { GetProjectViewTableArgs } from '../../../shared/github/projects/project-request-types'
-import type {
-  GitHubProjectField,
-  GitHubProjectView
-} from '../../../shared/github/projects/project-types'
-import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import type { GetProjectViewTableArgs } from '#shared/github/projects/project-request-types'
+import type { GitHubProjectField, GitHubProjectView } from '#shared/github/projects/project-types'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 import {
   getProjectViewCacheEntry,
   getUnsupportedItemFields,

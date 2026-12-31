@@ -8,9 +8,9 @@ import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree
 import {
   getRepoExecutionHostId,
   getSshTargetIdForExecutionHost
-} from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
+} from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
 import {
   createFolderRepoWorktree,
   getFolderRepoCreatesVersion,
@@ -56,7 +56,7 @@ export const FolderWorkspaceEmptyState = memo(function FolderWorkspaceEmptyState
   }, [projectGroupId, folderHostId, projectGroups, repos])
 
   return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-4 text-center">
+    <div className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-4 text-center">
       <div className="m-auto flex w-full flex-col items-center">
         <div className="px-4 text-sm font-medium text-foreground">{title}</div>
         <div className="mt-2 max-w-64 px-4 text-xs leading-5 text-muted-foreground">{copy}</div>

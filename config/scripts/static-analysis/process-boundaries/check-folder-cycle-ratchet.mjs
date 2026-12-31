@@ -1,11 +1,19 @@
+import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { sourcesAtBase } from '../../git/pr-diff-base/changed-sources.mjs'
+import {
+  readChangedSources,
+  resolveComparisonBase
+} from '../../git/pr-diff-base/changed-sources.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import {
   isProductTypeScriptPath,
-  readTrackedSources
+  trackedSourceEntries
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { commentSpans } from '../ratchet-baseline/strip-comments.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
 
 // Two folders that import each other cannot be read, tested or moved apart.
@@ -32,23 +40,236 @@ function isCheckedSource(file) {
   )
 }
 
-/** `{ 'bots -> git': ['src/main/bots/x.ts imports ../git/y', ...] }` for each folder of a tree that imports another. */
-function collectFolderImports(sources, { folder }) {
-  const imports = new Map()
-  for (const [file, text] of sources) {
-    const from = folder.exec(file)?.[1]
-    if (!from) {
-      continue
+/** Never false inside a comment, but may be true outside one: a glob or URL in a string looks the same. */
+function mayBeInComment(text, index) {
+  const lineStart = text.lastIndexOf('\n', index) + 1
+  const blockStart = text.lastIndexOf('/*', index)
+  return (
+    text.slice(lineStart, index).includes('//') ||
+    (blockStart !== -1 && !text.slice(blockStart + 2, index).includes('*/'))
+  )
+}
+
+/** What a file imports from other folders of its tree, as `{ edge, specifier, index }`. */
+function findFolderImports(file, text, { folder }) {
+  const from = folder.exec(file)?.[1]
+  if (!from) {
+    return []
+  }
+  const imports = [...text.matchAll(IMPORT)].flatMap(({ index, 2: specifier }) => {
+    const to = folder.exec(`${sourceImportPath(file, specifier) ?? ''}/index`)?.[1]
+    return to && to !== from ? [{ edge: `${from} -> ${to}`, specifier, index }] : []
+  })
+  // Only a parse tells for sure, and parsing every file would make this check several times slower.
+  if (!imports.some(({ index }) => mayBeInComment(text, index))) {
+    return imports
+  }
+  const comments = commentSpans(text, file)
+  return imports.filter(
+    ({ index }) => !comments.some(({ start, end }) => start <= index && index < end)
+  )
+}
+
+const CACHE_NAME = 'folder-cycle-base-v1'
+const CACHE_DISABLE_VAR = 'ORCA_FOLDER_CYCLE_CACHE'
+// One entry per tree, about 300 KB for a base's three.
+const CACHE_MAX_ENTRIES = 96
+
+function appendImport(imports, edge, line) {
+  const lines = imports.get(edge)
+  if (lines) {
+    lines.push(line)
+  } else {
+    imports.set(edge, [line])
+  }
+}
+
+function adjustEdgeCount(counts, edge, delta) {
+  const next = (counts.get(edge) ?? 0) + delta
+  if (next > 0) {
+    counts.set(edge, next)
+  } else {
+    counts.delete(edge)
+  }
+}
+
+function hasCompleteWorkingTrees(root) {
+  try {
+    const output = execFileSync(
+      'git',
+      ['ls-files', '-v', '-z', '--', ...TREES.map(({ root: treeRoot }) => treeRoot)],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'ignore']
+      }
+    )
+    for (const entry of output.split('\0')) {
+      if (entry && !entry.startsWith('H ')) {
+        return false
+      }
     }
-    for (const [, , specifier] of text.matchAll(IMPORT)) {
-      const to = folder.exec(`${sourceImportPath(file, specifier) ?? ''}/index`)?.[1]
-      if (to && to !== from) {
-        const edge = `${from} -> ${to}`
-        imports.set(edge, [...(imports.get(edge) ?? []), `${file} imports ${specifier}`])
+    return true
+  } catch {
+    return false
+  }
+}
+
+function resolveBaseTreeOids(root, base) {
+  if (!hasCompleteWorkingTrees(root)) {
+    return null
+  }
+  try {
+    const output = execFileSync(
+      'git',
+      ['rev-parse', ...TREES.map(({ root: treeRoot }) => `${base}:${treeRoot}`)],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    )
+    const oids = output.trim().split(/\r?\n/)
+    return oids.length === TREES.length && oids.every((oid) => /^[0-9a-f]{40,}$/.test(oid))
+      ? oids
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** The base's checked sources as path to blob OID, or null when one is a symlink, whose text is outside the tree. */
+function listBaseBlobs(root, base) {
+  const output = execFileSync(
+    'git',
+    ['ls-tree', '-r', '-z', base, '--', ...TREES.map(({ root: treeRoot }) => treeRoot)],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  )
+  const blobs = new Map()
+  for (const entry of output.split('\0').filter(Boolean)) {
+    const tab = entry.indexOf('\t')
+    const file = entry.slice(tab + 1)
+    if (isCheckedSource(file)) {
+      const [mode, , oid] = entry.slice(0, tab).split(' ')
+      if (!mode.startsWith('100')) {
+        return null
+      }
+      blobs.set(file, oid)
+    }
+  }
+  return blobs
+}
+
+function isBlob(text, oid) {
+  const header = `blob ${Buffer.byteLength(text)}\0`
+  return hash(oid.length === 40 ? 'sha1' : 'sha256', header + text) === oid
+}
+
+function treeCacheKey(treeRoot, treeOid) {
+  return hash('sha256', `${treeRoot}\0${treeOid}`)
+}
+
+/**
+ * When every base tree's cross-folder edge counts are cached, apply only the diff from `base`.
+ * Returns `0` when every tree passes, or `null` to fall back to the full scan (cache miss or failure diagnostics).
+ */
+function tryCachedPass(root, base, treeOids, cache) {
+  const cachedTrees = TREES.map((tree, index) => {
+    const entries = cache.get(treeCacheKey(tree.root, treeOids[index]))
+    if (!entries) {
+      return null
+    }
+    return { tree, baseCounts: new Map(entries), currentCounts: new Map(entries) }
+  })
+  if (cachedTrees.some((entry) => entry === null)) {
+    return null
+  }
+  const changes = readChangedSources(root, base, isCheckedSource)
+  const seenFiles = new Set()
+  for (const { file, basePath, source, baseSource } of changes) {
+    if ((file && (source === null || seenFiles.has(file))) || (basePath && baseSource === null)) {
+      return null
+    }
+    if (file) {
+      seenFiles.add(file)
+    }
+  }
+  for (const { file, basePath, source, baseSource } of changes) {
+    if (basePath) {
+      const target = cachedTrees.find(({ tree }) => tree.folder.test(basePath))
+      for (const { edge } of findFolderImports(basePath, baseSource, target.tree)) {
+        adjustEdgeCount(target.currentCounts, edge, -1)
+      }
+    }
+    if (file) {
+      const target = cachedTrees.find(({ tree }) => tree.folder.test(file))
+      for (const { edge } of findFolderImports(file, source, target.tree)) {
+        adjustEdgeCount(target.currentCounts, edge, 1)
       }
     }
   }
-  return imports
+  const summaries = cachedTrees.map(({ tree, baseCounts, currentCounts }) => ({
+    tree,
+    pairs: mutualFolderPairs(currentCounts, tree),
+    basePairs: new Set(mutualFolderPairs(baseCounts, tree))
+  }))
+  if (summaries.some(({ pairs, basePairs }) => pairs.length > basePairs.size)) {
+    return null
+  }
+  for (const { tree, pairs, basePairs } of summaries) {
+    console.log(
+      `folder-cycle OK — ${pairs.length} pairs of ${tree.root} folders import each other (${basePairs.size} before this change).`
+    )
+  }
+  return 0
+}
+
+/**
+ * Unchanged files contribute the same import lines to both sides of the comparison.
+ * `baseIsExact`: every base file was counted from its text in `baseBlobs`. An edit during the scan makes it false.
+ */
+function collectFolderImports(root, base, baseBlobs) {
+  const trees = TREES.map((tree) => ({ tree, imports: new Map(), baseImports: new Map() }))
+  const current = []
+  const scanned = new Map()
+  const record = (file, text, atBase) => {
+    const { tree, imports, baseImports } = trees.find(({ tree }) => tree.folder.test(file))
+    for (const { edge, specifier } of findFolderImports(file, text, tree)) {
+      // Joining copies the regex capture so it cannot keep the entire source alive.
+      const line = [file, ' imports ', specifier].join('')
+      if (atBase) {
+        appendImport(baseImports, edge, line)
+      } else {
+        appendImport(imports, edge, line)
+        current.push({ file, baseImports, edge, line })
+      }
+    }
+  }
+  const roots = TREES.map(({ root }) => root)
+  for (const [file, text] of trackedSourceEntries(root, roots, isCheckedSource)) {
+    record(file, text, false)
+    if (baseBlobs) {
+      const oid = baseBlobs.get(file)
+      scanned.set(file, oid !== undefined && isBlob(text, oid))
+    }
+  }
+  // Read the diff after the scan so it includes edits made while reading the files.
+  const changes = readChangedSources(root, base, isCheckedSource)
+  const changed = new Set(changes.map(({ file }) => file))
+  for (const { file, baseImports, edge, line } of current) {
+    if (!changed.has(file)) {
+      appendImport(baseImports, edge, line)
+    }
+  }
+  for (const { basePath, baseSource } of changes) {
+    if (basePath && baseSource !== null) {
+      record(basePath, baseSource, true)
+    }
+  }
+  const unchanged = [...scanned].filter(([file]) => !changed.has(file))
+  const readAtBase = changes.filter(({ basePath, baseSource }) => basePath && baseSource !== null)
+  const baseIsExact =
+    Boolean(baseBlobs) &&
+    unchanged.every(([, matches]) => matches) &&
+    unchanged.length + readAtBase.length === baseBlobs.size
+  return { trees, baseIsExact }
 }
 
 function mutualFolderPairs(imports, { root }) {
@@ -79,9 +300,7 @@ function describePair(pair, imports, baseImports) {
 }
 
 /** Prints the outcome for one tree; false when this change raised its number of pairs. */
-function checkTree(tree, sources, baseSources) {
-  const imports = collectFolderImports(sources, tree)
-  const baseImports = collectFolderImports(baseSources, tree)
+function checkTree({ tree, imports, baseImports }) {
   const pairs = mutualFolderPairs(imports, tree)
   const basePairs = new Set(mutualFolderPairs(baseImports, tree))
   if (pairs.length <= basePairs.size) {
@@ -101,13 +320,43 @@ function checkTree(tree, sources, baseSources) {
 }
 
 export function main(root = process.cwd()) {
-  const sources = readTrackedSources(
+  const base = resolveComparisonBase(root)
+  const cacheEnabled = !process.env.CI && process.env[CACHE_DISABLE_VAR] !== '0'
+  const treeOids = cacheEnabled ? resolveBaseTreeOids(root, base) : null
+  const cache = treeOids
+    ? openCloneResultCache(root, {
+        name: CACHE_NAME,
+        disableVariable: CACHE_DISABLE_VAR,
+        signature: () => analysisSignature(import.meta.filename, ['rolldown']),
+        maxEntries: CACHE_MAX_ENTRIES
+      })
+    : null
+  if (cache && treeOids) {
+    const fast = tryCachedPass(root, base, treeOids, cache)
+    if (fast !== null) {
+      cache.save()
+      return fast
+    }
+  }
+  const { trees, baseIsExact } = collectFolderImports(
     root,
-    TREES.map((tree) => tree.root),
-    isCheckedSource
+    base,
+    cache ? listBaseBlobs(root, base) : null
   )
-  const baseSources = sourcesAtBase(root, sources, isCheckedSource)
-  const results = TREES.map((tree) => checkTree(tree, sources, baseSources))
+  // Other worktrees trust these counts for days, so publish only what the base itself holds.
+  if (cache && baseIsExact) {
+    trees.forEach(({ tree, baseImports }, index) => {
+      const key = treeCacheKey(tree.root, treeOids[index])
+      if (!cache.get(key)) {
+        cache.set(
+          key,
+          [...baseImports].map(([edge, lines]) => [edge, lines.length])
+        )
+      }
+    })
+    cache.save()
+  }
+  const results = trees.map(checkTree)
   if (results.every(Boolean)) {
     return 0
   }

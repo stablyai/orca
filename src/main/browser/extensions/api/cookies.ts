@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
@@ -10,6 +10,7 @@ import {
 } from '../api-runtime/browser-extension-namespace-registry'
 import { hasBrowserExtensionHostPermission } from '../permissions/browser-extension-permission-grants'
 import { listBrowserExtensionTabs } from '../tabs-and-windows/browser-extension-tab-model'
+import { listBrowserExtensionDiscardedTabs } from '../tabs-and-windows/browser-extension-discarded-tab-model'
 import {
   browserExtensionHostPatternsForRequest,
   browserExtensionHostPatternsInSession
@@ -54,12 +55,12 @@ const setSchema = lazyZodSchema(() =>
 )
 
 /** A URL that a cookie is sent to, for host-permission checks. */
-export function cookieUrl(cookie: Pick<Electron.Cookie, 'domain' | 'path' | 'secure'>): string {
+function cookieUrl(cookie: Pick<Electron.Cookie, 'domain' | 'path' | 'secure'>): string {
   const host = (cookie.domain ?? '').replace(/^\./, '')
   return `${cookie.secure ? 'https' : 'http'}://${host}${cookie.path ?? '/'}`
 }
 
-export function toChromeCookie(cookie: Electron.Cookie): chrome.cookies.Cookie {
+function toChromeCookie(cookie: Electron.Cookie): chrome.cookies.Cookie {
   return {
     name: cookie.name,
     value: cookie.value,
@@ -183,7 +184,10 @@ export function registerCookiesNamespace(): void {
       getAllCookieStores: defineBrowserExtensionMethod(z.tuple([]), (caller) => [
         {
           id: STORE_ID,
-          tabIds: listBrowserExtensionTabs(caller.session).map((entry) => entry.contents.id)
+          tabIds: [
+            ...listBrowserExtensionTabs(caller.session).map((entry) => entry.contents.id),
+            ...listBrowserExtensionDiscardedTabs(caller.session).map((entry) => entry.tab.tabId)
+          ]
         }
       ])
     },

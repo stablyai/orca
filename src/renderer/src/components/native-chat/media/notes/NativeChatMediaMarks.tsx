@@ -1,6 +1,11 @@
 import { useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { NativeChatMediaReadNote } from './NativeChatMediaNoteBubble'
+import {
+  layOutNativeChatNoteBadges,
+  NATIVE_CHAT_NOTE_BADGE_HEIGHT,
+  type NativeChatNoteBadge
+} from './native-chat-note-badges'
 import { showNativeChatNoteMark } from './native-chat-media-note-bubble-place'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -12,27 +17,43 @@ import {
 
 type Point = { x: number; y: number }
 
-// Fixed blue that also marks the image the agent receives, so it reads the same in both themes.
+// Fixed blue that also marks the image the agent receives, so it reads the same in both themes. The
+// target reaches 4px past the number.
 const BADGE =
-  'flex size-5 items-center justify-center rounded-full border-2 border-media-note-foreground bg-media-note text-2xs font-semibold text-media-note-foreground ring-1 ring-media-note-edge'
+  'absolute flex h-5 items-center justify-center rounded-full border-2 border-media-note-foreground bg-media-note text-2xs font-semibold text-media-note-foreground ring-1 ring-media-note-edge after:absolute after:-inset-1.5 after:rounded-full'
 // Two-tone ring: fixed dark edge and fixed light halo, visible on light and dark media alike.
 const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-media-note-edge focus-visible:outline-offset-1 focus-visible:ring-4 focus-visible:ring-media-note-halo'
+
+/** The strips along a box's edges, 10px wide. */
+const BOX_EDGES = [
+  '-inset-x-1.5 -top-1.5 h-2.5',
+  '-inset-x-1.5 -bottom-1.5 h-2.5',
+  '-inset-y-1.5 -left-1.5 w-2.5',
+  '-inset-y-1.5 -right-1.5 w-2.5'
+]
 
 /** Numbered pins and boxes over the media, sized with it so zoom never moves a mark or scales its badge. */
 export function NativeChatMediaMarks({
   notes,
   pending,
+  size,
   selectedId,
   annotating,
+  movable,
   onPlace,
   onOpen,
   onMove
 }: {
   notes: readonly NativeChatMediaNote[]
   pending: NativeChatMediaNote | null
+  /** The picture as shown, in pixels. */
+  size: { width: number; height: number }
   selectedId: string | null
+  /** The picture takes clicks: to make a note, or to close the list over it. */
   annotating: boolean
+  /** Notes can change, so a number can be dragged. */
+  movable: boolean
   onPlace: (mark: NativeChatNoteMark) => void
   onOpen: (id: string) => void
   onMove: (id: string, mark: NativeChatNoteMark) => void
@@ -60,7 +81,18 @@ export function NativeChatMediaMarks({
   }
   const minDrag = (): number =>
     5 / Math.max(1, layerRef.current?.getBoundingClientRect().width ?? 1)
-  const all = pending ? [...notes, pending] : notes
+  const all = (pending ? [...notes, pending] : notes).map((note) =>
+    dragging?.id === note.id ? { ...note, mark: dragging.mark } : note
+  )
+  const badges = layOutNativeChatNoteBadges(all, size)
+  // A number removed under the pointer never says it left.
+  const gone = (id: string | null): boolean => !!id && !notes.some((note) => note.id === id)
+  if (gone(pointedId)) {
+    setPointedId(null)
+  }
+  if (gone(focusedId)) {
+    setFocusedId(null)
+  }
   const readingId = selectedId || ghost || dragging ? null : (pointedId ?? focusedId)
   const reading = notes.find((note) => note.id === readingId)
   return (
@@ -112,29 +144,32 @@ export function NativeChatMediaMarks({
         setGhost(null)
       }}
     >
-      {all.map((note) => {
-        const shown = dragging?.id === note.id ? { ...note, mark: dragging.mark } : note
+      <NoteNumberLines badges={badges} />
+      {all.map((note, index) => {
         return (
           <NoteMark
             key={note.id}
-            note={shown}
-            unadded={note === pending}
-            selected={note.id === selectedId || note === reading}
+            note={note}
+            badge={badges[index]!}
+            unadded={note.id === pending?.id}
+            selected={note.id === selectedId || note.id === reading?.id}
             onPoint={(on) => setPointedId(on ? note.id : null)}
             onFocusRead={(on) => setFocusedId(on ? note.id : null)}
-            annotating={annotating}
+            movable={movable}
             onOpen={() => {
               if (suppressClickRef.current) {
                 suppressClickRef.current = false
                 return
               }
+              // Its words stay closed after it, until the pointer comes back.
+              setPointedId(null)
               onOpen(note.id)
             }}
             onMove={(dx, dy) => onMove(note.id, moveNativeChatNoteMark(note.mark, dx, dy))}
             onPointerDown={(event) => {
               event.stopPropagation()
               suppressClickRef.current = false
-              if (!annotating || event.button !== 0 || event.altKey) {
+              if (!movable || event.button !== 0 || event.altKey) {
                 return
               }
               event.currentTarget.setPointerCapture(event.pointerId)
@@ -210,6 +245,29 @@ export function NativeChatMediaMarks({
   )
 }
 
+/** Ties each number pushed aside by its neighbors to its spot. */
+function NoteNumberLines({
+  badges
+}: {
+  badges: readonly NativeChatNoteBadge[]
+}): React.JSX.Element | null {
+  const moved = badges.filter((badge) => badge.moved)
+  return moved.length === 0 ? null : (
+    <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
+      {moved.map(({ id, x, y, spot }) => (
+        <g key={id} className="stroke-media-note">
+          <path
+            d={`M${spot.x} ${spot.y}L${x} ${y}`}
+            className="stroke-media-note-foreground stroke-4"
+          />
+          <path d={`M${spot.x} ${spot.y}L${x} ${y}`} className="stroke-2" />
+          <circle cx={spot.x} cy={spot.y} r={3} className="fill-media-note" />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
 function boxStyle(mark: Extract<NativeChatNoteMark, { kind: 'box' }>): React.CSSProperties {
   return {
     left: `${mark.x * 100}%`,
@@ -221,9 +279,10 @@ function boxStyle(mark: Extract<NativeChatNoteMark, { kind: 'box' }>): React.CSS
 
 function NoteMark({
   note,
+  badge,
   unadded,
   selected,
-  annotating,
+  movable,
   onPoint,
   onFocusRead,
   onOpen,
@@ -234,16 +293,17 @@ function NoteMark({
   onPointerCancel
 }: {
   note: NativeChatMediaNote
+  badge: NativeChatNoteBadge
   unadded: boolean
   selected: boolean
-  annotating: boolean
+  movable: boolean
   onPoint: (on: boolean) => void
   onFocusRead: (on: boolean) => void
   onOpen: () => void
   onMove: (dx: number, dy: number) => void
-  onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void
-  onPointerMove: (event: React.PointerEvent<HTMLButtonElement>) => void
-  onPointerUp: (event: React.PointerEvent<HTMLButtonElement>) => void
+  onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
+  onPointerMove: (event: React.PointerEvent<HTMLElement>) => void
+  onPointerUp: (event: React.PointerEvent<HTMLElement>) => void
   onPointerCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -255,19 +315,10 @@ function NoteMark({
         number: note.number,
         text: note.text
       })
-  const common = {
-    type: 'button' as const,
-    'aria-label': label,
+  // The number and its box's edges are pointed at, dragged and opened alike.
+  const pointed = {
     onPointerEnter: (event: React.PointerEvent) => onPoint(event.pointerType === 'mouse'),
     onPointerLeave: () => onPoint(false),
-    onFocus: (event: React.FocusEvent<HTMLElement>) => {
-      // Only by key: a click opens the note instead.
-      if (event.currentTarget.matches(':focus-visible')) {
-        showNativeChatNoteMark(event.currentTarget, note.mark)
-        onFocusRead(true)
-      }
-    },
-    onBlur: () => onFocusRead(false),
     onPointerDown,
     onPointerMove,
     onPointerUp,
@@ -275,8 +326,23 @@ function NoteMark({
     onClick: (event: React.MouseEvent) => {
       event.stopPropagation()
       onOpen()
+    }
+  }
+  const keyed = {
+    onFocus: (event: React.FocusEvent<HTMLElement>) => {
+      // Back from its own box: nothing opens over the picture, and arrows still pan it.
+      if (event.relatedTarget?.closest('[data-native-chat-note-box]')) {
+        event.currentTarget.dataset.quiet = ''
+      } else if (event.currentTarget.matches(':focus-visible')) {
+        showNativeChatNoteMark(event.currentTarget, note)
+        onFocusRead(true)
+      }
     },
-    onKeyDown: (event: React.KeyboardEvent) => {
+    onBlur: (event: React.FocusEvent<HTMLElement>) => {
+      delete event.currentTarget.dataset.quiet
+      onFocusRead(false)
+    },
+    onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
       const step = event.shiftKey ? 0.1 : 0.01
       const moves: Record<string, [number, number]> = {
         ArrowLeft: [-step, 0],
@@ -285,7 +351,7 @@ function NoteMark({
         ArrowDown: [0, step]
       }
       const move = moves[event.key]
-      if (move) {
+      if (move && movable && event.currentTarget.dataset.quiet === undefined) {
         event.preventDefault()
         event.stopPropagation()
         onMove(...move)
@@ -295,38 +361,49 @@ function NoteMark({
   const ring = selected
     ? 'outline-2 outline-media-note-edge outline-offset-1 ring-4 ring-media-note-selected'
     : ''
-  if (note.mark.kind === 'box') {
-    return (
+  const grab = movable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+  return (
+    <>
+      {note.mark.kind === 'box' ? (
+        // Only its edges take the pointer: a new spot can be picked inside it.
+        <div
+          className={cn(
+            'pointer-events-none absolute rounded-xs border-2 border-media-note bg-media-note/15 ring-1 ring-inset ring-media-note-foreground',
+            ring
+          )}
+          style={boxStyle(note.mark)}
+        >
+          {BOX_EDGES.map((edge) => (
+            <span
+              key={edge}
+              {...pointed}
+              className={cn('pointer-events-auto absolute', edge, grab)}
+            />
+          ))}
+        </div>
+      ) : null}
       <button
-        {...common}
+        type="button"
+        aria-label={label}
+        data-native-chat-note={note.id}
+        {...pointed}
+        {...keyed}
         className={cn(
-          'absolute rounded-xs border-2 border-media-note bg-media-note/15 ring-1 ring-inset ring-media-note-foreground',
-          annotating && 'cursor-grab active:cursor-grabbing',
+          BADGE,
+          // Its tip points at the spot below left of it.
+          note.mark.kind === 'pin' && !badge.moved && 'rounded-bl-[3px]',
+          grab,
           ring,
           FOCUS_RING
         )}
-        style={boxStyle(note.mark)}
+        style={{
+          left: badge.x - badge.width / 2,
+          top: badge.y - NATIVE_CHAT_NOTE_BADGE_HEIGHT / 2,
+          width: badge.width
+        }}
       >
-        <span aria-hidden className={cn(BADGE, 'absolute -top-2.5 -left-2.5')}>
-          {note.number}
-        </span>
+        {note.number}
       </button>
-    )
-  }
-  return (
-    <button
-      {...common}
-      // The badge sits above-right of the point it marks, so it never hides what it points at.
-      className={cn(
-        BADGE,
-        'absolute -mt-6 ml-0.5 rounded-br-full rounded-bl-[3px]',
-        annotating && 'cursor-grab active:cursor-grabbing',
-        ring,
-        FOCUS_RING
-      )}
-      style={{ left: `${note.mark.x * 100}%`, top: `${note.mark.y * 100}%` }}
-    >
-      {note.number}
-    </button>
+    </>
   )
 }

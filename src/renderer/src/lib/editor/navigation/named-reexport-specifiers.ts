@@ -8,11 +8,16 @@ const SCRIPT_COMMENT_PATTERN = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*/g
 // Covers realistic re-exports (body capped at 2048, specifier at 512); a longer one is missed and falls back.
 const MAX_REEXPORT_STATEMENT_CHARS = 4096
 
+/** Strips an inline TypeScript `type` modifier without consuming an identifier literally named `type`. */
+export function stripInlineTypeModifier(rawItem: string): string {
+  return rawItem.trim().replace(/^type\s(?!\s*as\s+[$\w]+$)\s*/, '')
+}
+
 /** Parses one comment-free `export { ... } from` item: `name`, `type name`, or `source as exported`. */
 export function parseNamedReexportItem(
   rawItem: string
 ): { sourceName: string; exportedName: string } | null {
-  const item = rawItem.replace(/^\s*type\s+/, '').trim()
+  const item = stripInlineTypeModifier(rawItem)
   if (!item) {
     return null
   }
