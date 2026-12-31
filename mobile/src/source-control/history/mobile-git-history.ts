@@ -129,14 +129,19 @@ export async function readNextMobileGitHistoryPage(
   if (sameHead) {
     return appendMobileGitHistoryPage(null, first)
   }
+  const oldHeadIndex = first.items.findIndex((item) => item.id === pages.headRevision)
   const onlyAdvanced =
     sameBase &&
     hasSamePushedCount(pages.branch, result.branch) &&
     hasSamePushedCount(pages.branch, first.branch) &&
-    first.items.some((item) => item.id === pages.headRevision)
-  return onlyAdvanced
-    ? appendMobileGitHistoryPage(pages, result)
-    : appendMobileGitHistoryPage(null, first)
+    oldHeadIndex !== -1
+  if (!onlyAdvanced) {
+    return appendMobileGitHistoryPage(null, first)
+  }
+  // Why: the commits above the old HEAD sit before the host offset, so later pages never return them.
+  const loaded = new Set(pages.items.map((item) => item.id))
+  const newCommits = first.items.slice(0, oldHeadIndex).filter((item) => !loaded.has(item.id))
+  return appendMobileGitHistoryPage({ ...pages, items: [...newCommits, ...pages.items] }, result)
 }
 
 type MobileCommitListRow = MobileCommitRow & {
