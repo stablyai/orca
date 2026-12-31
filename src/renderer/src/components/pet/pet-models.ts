@@ -5,12 +5,12 @@ import {
   OPENCODE_PET_ID,
   isBundledPetId,
   type BundledPetId
-} from './pet-model-ids'
+} from '@/store/slices/ui/pet-model-ids'
 import { BUNDLED_PET_URLS } from './pet-model-urls'
 
-export { DEFAULT_PET_ID, GREMLIN_PET_ID, OPENCODE_PET_ID, isBundledPetId, type BundledPetId }
+export { isBundledPetId }
 
-export type BundledPet = {
+type BundledPet = {
   id: BundledPetId
   label: string
   url: string

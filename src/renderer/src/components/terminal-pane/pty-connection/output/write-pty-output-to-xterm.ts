@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { streamDeliveryOf } from '../../pty-transport/delivery/terminal-stream-position'
 import { takeCurrentTerminalDeliveryCredit } from '@/lib/pane-manager/terminal-output/terminal-delivery-credit'
 import { nativeWindowsRewriteNeedsFollowupRenderRefresh } from '@/lib/pane-manager/terminal-rendering/terminal-complex-script'
@@ -7,9 +7,9 @@ import { forceFullViewportPresent } from '@/lib/pane-manager/terminal-rendering/
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 
 import { FOREGROUND_SYNCHRONIZED_FRAME_INTERACTIVE_WINDOW_MS } from './foreground-output-budgets'
-import { scanSynchronizedOutput } from '../../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { scanSynchronizedOutput } from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
-import { containsCursorRestore } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+import { containsCursorRestore } from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 import { containsHiddenStartupRendererQuery } from './hidden-startup-renderer-query'
 import { collectDiscardedBacklogQueries } from './hidden-startup-renderer-query-write'
 import {
@@ -18,6 +18,11 @@ import {
 } from './terminal-input-echo-delay'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneStreamAdmission,
+  PaneSessionBase,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
 
 export type WritePtyOutputToXterm = {
   synchronizedForegroundOutputActive: boolean
@@ -32,7 +37,37 @@ export type WritePtyOutputToXterm = {
   ) => void
 }
 
-export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void {
+type WritePtyOutputToXtermSession = PaneSessionBase &
+  WritePtyOutputToXterm &
+  PaneStreamAdmission &
+  HiddenRestoreProgress &
+  Pick<
+    ConnectPanePtySession,
+    | 'shouldRefreshForegroundSynchronously'
+    | 'idleCursorReset'
+    | 'kittyKeyboardModes'
+    | 'inputEchoDelay'
+    | 'resetHiddenOutputRestoreIfPtyChanged'
+    | 'canUseHiddenOutputSnapshot'
+    | 'shouldSnapshotHiddenCodexOutput'
+    | 'shouldProtectNativeWindowsSynchronizedOutput'
+    | 'gridDriftProbe'
+    | 'shouldForceForegroundRenderRefresh'
+    | 'shouldApplyNativeWindowsRewriteRefresh'
+    | 'lastTerminalInputAt'
+    | 'startupTiming'
+    | 'predictiveEcho'
+    | 'isLatencySensitiveForegroundOutput'
+    | 'beforeTerminalOutputWrite'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'respondToDiscardedPixelSizeQueries'
+    | 'isForegroundRestoreBackpressureContext'
+    | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'admitRecoveryBytes'
+    | 'queueAgentIdleTerminalModeReset'
+  >
+
+export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession): void {
   const shouldRefreshForegroundSynchronously = (): boolean =>
     CLIENT_PLATFORM === 'win32' && session.shouldRefreshForegroundSynchronously()
 
@@ -82,7 +117,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       containsCursorRestore(data)
     const foregroundOutput = foreground || parseHiddenStartupOutput
     if (foreground) {
-      session.scheduleForegroundGridDriftCheck()
+      session.gridDriftProbe.schedule()
     }
     const renderRefreshDecision = foregroundOutput
       ? session.shouldForceForegroundRenderRefresh(data)
@@ -224,10 +259,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     if (options?.repairsOwnSkips !== true) {
       if (session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
-      } else if (
-        !session.hiddenOutputRestoreNeeded &&
-        session.hiddenOutputRestoreInFlight === null
-      ) {
+      } else if (!session.hiddenRestore.needed && session.hiddenRestore.inFlight === null) {
         session.markHiddenOutputRestoreAfterGap(ptyId)
       }
     }

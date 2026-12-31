@@ -15,7 +15,7 @@ export const NATIVE_CHAT_SEND_BINDINGS = {
   'shift-enter': { send: 'Shift+Enter', alternate: 'Mod+Enter' }
 } as const satisfies Record<NativeChatSendShortcut, { send: string; alternate: string }>
 
-export type NativeChatEnterAction = 'send' | 'alternate' | 'steer-head' | 'newline'
+type NativeChatEnterAction = 'send' | 'alternate' | 'steer-head' | 'newline'
 
 /** What an Enter press means, or null for any other key. Callers rule out IME composition first. */
 export function nativeChatEnterAction(
@@ -31,7 +31,7 @@ export function nativeChatEnterAction(
     if (mod) {
       return 'steer-head'
     }
-    return shortcut === 'shift-enter' ? 'send' : 'newline'
+    return shortcut === 'shift-enter' && !event.altKey ? 'send' : 'newline'
   }
   if (event.altKey && !event.ctrlKey && !event.metaKey) {
     return 'newline'

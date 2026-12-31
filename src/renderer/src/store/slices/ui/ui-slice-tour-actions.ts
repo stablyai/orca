@@ -1,15 +1,15 @@
-import { isContextualTourStepDone } from '../../../../../shared/feature-education/contextual-tours/contextual-tour-action-steps'
+import { isContextualTourStepDone } from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import {
   getContextualTour,
   getContextualTourStepIndex
-} from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import {
   getContextualTourRequestDecision,
   hasContextualTourTarget,
   getNextVisibleContextualTourStepIndex,
   getPreviousVisibleContextualTourStepIndex
-} from '../../../components/contextual-tours/contextual-tour-gate'
-import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
+} from '@/lib/contextual-tours/contextual-tour-gate'
+import { hasFeatureInteraction } from '#shared/feature-education/interactions/feature-interactions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { UISlice } from './ui-slice-contract'
 import {

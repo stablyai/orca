@@ -5,17 +5,17 @@ import {
   type AgentSendChatTarget,
   type AgentWaitResult,
   type AgentWaitVerdict as WaitVerdict
-} from '../../../shared/agent-conversations/agent-conversation-contracts'
+} from '#shared/agent-conversations/agent-conversation-contracts'
 import {
   isAbortSignalReason,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   beforeDeadline,
   DEADLINE_PASSED,
   monotonicNow
-} from '../../../shared/concurrency/deadline-settle-notifier'
-import { agentSendResultSchema } from '../../../shared/agent-conversations/agent-send-receipt-schema'
+} from '#shared/concurrency/deadline-settle-notifier'
+import { agentSendResultSchema } from '#shared/agent-conversations/agent-send-receipt-schema'
 import type { RpcContext } from '../rpc/core'
 import { requireInstalledStructuredHost } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -57,16 +57,16 @@ export async function waitForAgentSend(
   if (ctx.signal?.aborted) {
     return { requestId, status: 'unproven', reason: 'unread' }
   }
-  const db = ctx.runtime.getExistingOrchestrationDbForReceipts()
+  const db = ctx.runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   if (!db) {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
   const callerFingerprint =
-    ctx.authenticatedCallerFingerprint ?? db.getLocalMutationCallerFingerprint()
+    ctx.authenticatedCallerFingerprint ?? db.mutationReceipts.getLocalMutationCallerFingerprint()
   if (!callerFingerprint) {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
-  const row = db.getMutationReceipt(callerFingerprint, requestId)
+  const row = db.mutationReceipts.getMutationReceipt(callerFingerprint, requestId)
   if (!row || row.method !== 'agent.send') {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }

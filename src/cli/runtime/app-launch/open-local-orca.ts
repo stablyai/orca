@@ -1,7 +1,15 @@
-import type { CliStatusResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { readFile } from 'node:fs/promises'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { getQuitInstallMarkerPath } from '#shared/remote-runtime/bootstrap/quit-install-marker'
+import type { CliStatusResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { launchOrcaApp } from '../launch'
+import { isProcessRunning } from '../connection/runtime-pid-liveness'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../connection/types'
-import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { sleep } from '#shared/timers/sleep'
+import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
+import { readProvenProfileLockHolder } from './profile-lock-holder'
+import { isServerOnlyInstall } from './serve-app-launcher'
 
 type ReadStatus = () => Promise<RuntimeRpcSuccess<CliStatusResult>>
 type OpenWindowInBackground = (options: {
@@ -17,7 +25,9 @@ export async function openLocalOrca(
   timeoutMs: number
 ): Promise<RuntimeRpcSuccess<CliStatusResult>> {
   const startedAt = Date.now()
+  const userDataPath = resolveLaunchUserDataPath()
   let requested = false
+  let quittingPid: number | null = null
   do {
     const status = await getStatusForOpen(readStatus)
     if (status !== undefined) {
@@ -26,21 +36,38 @@ export async function openLocalOrca(
       if (windowStatus === 'blocked') {
         throwDesktopActivationBlocked()
       }
+      const reachable = status?.result.runtime.reachable === true
+      const down = !reachable && !status?.result.app.restarting
       if (!requested) {
         // Relaunching a running Orca would hand it the foreground, so ask it to show its own window.
-        const asked =
-          status?.result.runtime.reachable === true &&
-          (await askToOpenWindow(openWindowInBackground))
+        const asked = reachable && (await askToOpenWindow(openWindowInBackground))
         if (!asked && windowStatus !== 'available') {
+          if (isServerOnlyInstall(process.env)) {
+            throw new RuntimeClientError(
+              'runtime_open_failed',
+              'Could not determine how to launch Orca. Start Orca manually and try again.'
+            )
+          }
+          quittingPid = down ? readProvenProfileLockHolder(userDataPath) : null
           launchOrcaApp()
         }
         requested = true
+      } else if (quittingPid !== null && !isProcessRunning(quittingPid)) {
+        // A quitting Orca's instance lock refuses the first launch, so launch once more after it exits.
+        if (
+          down &&
+          readProvenProfileLockHolder(userDataPath) === null &&
+          !(await installsUpdateOnExit(userDataPath, quittingPid))
+        ) {
+          launchOrcaApp()
+        }
+        quittingPid = null
       }
       if (status && windowStatus === 'available') {
         return status
       }
     }
-    await delay(250)
+    await sleep(250)
   } while (Date.now() - startedAt < timeoutMs)
 
   throw new RuntimeClientError(
@@ -68,6 +95,15 @@ async function getStatusForOpen(
   }
 }
 
+/** Launching then would run Orca inside the folder its installer is replacing. */
+async function installsUpdateOnExit(userDataPath: string, pid: number): Promise<boolean> {
+  try {
+    return (await readFile(getQuitInstallMarkerPath(userDataPath), 'utf8')) === String(pid)
+  } catch (error) {
+    return !hasErrorCode(error, 'ENOENT')
+  }
+}
+
 async function askToOpenWindow(openWindowInBackground: OpenWindowInBackground): Promise<boolean> {
   try {
     const response = await openWindowInBackground({ timeoutMs: OPEN_WINDOW_RPC_TIMEOUT_MS })
@@ -84,5 +120,3 @@ function throwDesktopActivationBlocked(): never {
     'Orca is running headlessly and cannot open a desktop window on this runtime (for example, because it runs on its own virtual display or the persistent terminal provider is unavailable). Quit Orca normally and start the app again; do not use open -n.'
   )
 }
-
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))

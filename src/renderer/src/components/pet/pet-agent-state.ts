@@ -1,30 +1,19 @@
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   agentAttentionTurnAt,
   isAgentTurnUnacknowledged
 } from '@/attention/agent-attention-acknowledgement'
-import type { PetAgentBaseAnimation } from '../../../../shared/pets/pet-window-types'
-import {
-  resolvePetAnimationName,
-  type PetAnimationName,
-  type PetDragAnimation
-} from './pet-animation'
+import type { PetAgentBaseAnimation } from '#shared/pets/pet-window-types'
 
-export type PetAgentBaseAnimationInput = {
+type PetAgentBaseAnimationInput = {
   entries: Iterable<AgentStatusEntry>
   acknowledgedAgentsByPaneKey: Record<string, number>
   now: number
   staleAfterMs: number
 }
 
-export type PetAnimationInput = PetAgentBaseAnimationInput & {
-  dragging: boolean
-  dragAnimation: PetDragAnimation
-  hovering: boolean
-}
-
-export function selectPetAgentBaseAnimation({
+function selectPetAgentBaseAnimation({
   entries,
   acknowledgedAgentsByPaneKey,
   now,
@@ -63,25 +52,7 @@ export function selectPetAgentBaseAnimation({
   return 'idle'
 }
 
-export function selectPetAnimationName({
-  entries,
-  acknowledgedAgentsByPaneKey,
-  dragging,
-  dragAnimation,
-  hovering,
-  now,
-  staleAfterMs
-}: PetAnimationInput): PetAnimationName {
-  const base = selectPetAgentBaseAnimation({
-    entries,
-    acknowledgedAgentsByPaneKey,
-    now,
-    staleAfterMs
-  })
-  return resolvePetAnimationName(base, { dragging, dragAnimation, hovering })
-}
-
-export type PetBaseAnimationStoreSlice = {
+type PetBaseAnimationStoreSlice = {
   agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry>
   acknowledgedAgentsByPaneKey: Record<string, number>
   agentStatusEpoch: number

@@ -11,7 +11,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import {
   buildWorkspaceCleanupPickRows,
@@ -31,7 +31,7 @@ import { WorkspaceCleanupSkeletonRows } from './workspace-cleanup-dialog-notices
 import { WorkspaceCleanupPickFooter } from './workspace-cleanup-pick-footer'
 
 /** Never saved: the dialog always opens on All, oldest first, with an empty search. */
-export type WorkspaceCleanupPickView = {
+type WorkspaceCleanupPickView = {
   preset: WorkspaceCleanupPreset
   query: string
   newestFirst: boolean

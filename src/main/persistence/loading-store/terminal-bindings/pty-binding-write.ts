@@ -1,23 +1,22 @@
 // Write one PTY binding into the Store's partition as a new session, restorable if the disk write fails.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { freezePublishedWorkspaceSession } from '../../restoring-sessions/published-workspace-session-freeze'
 import type { DurableProfileStateMutation, StoreRuntimeState } from '../store-runtime-state'
 import type {
   resolveHostId,
   SessionHostPartitionOperations
 } from '../workspace-sessions/session-host-partitions'
-import { bumpPtyBindingGeneration } from './pty-binding-generations'
 import type { PersistPtyBindingArgs } from './pty-binding-persistence'
 import { applyPtyBinding } from './pty-binding-session-update'
 import { rollbackFailedPtyBinding } from './pty-binding-write-rollback'
 
 export function markPtyBindingSessionDirty(
-  runtime: Pick<StoreRuntimeState, 'dirtyProfileStateDomains'>,
+  runtime: Pick<StoreRuntimeState, 'changes'>,
   hostId: ReturnType<typeof resolveHostId>
 ): void {
-  runtime.dirtyProfileStateDomains?.add(
+  runtime.changes.markDomains(
     hostId === LOCAL_EXECUTION_HOST_ID ? 'workspaceSession' : 'workspaceSessionsByHostId'
   )
 }
@@ -44,7 +43,7 @@ export function writePtyBinding(
     runtime,
     sessions
   }: {
-    runtime: Pick<StoreRuntimeState, 'state' | 'dirtyProfileStateDomains' | 'ptyBindingGenerations'>
+    runtime: Pick<StoreRuntimeState, 'state' | 'changes' | 'ptyBindingGenerations'>
     sessions: Pick<SessionHostPartitionOperations, 'getWorkspaceSession'>
   },
   args: PersistPtyBindingArgs,
@@ -59,7 +58,7 @@ export function writePtyBinding(
   const { session: bound, workspaces } = applyPtyBinding(args, session, bindingWorktreeId, paneKey)
   try {
     publishPtyBindingSession(runtime, resolvedHostId, bound)
-    bumpPtyBindingGeneration(runtime, resolvedHostId, args.leafId)
+    runtime.ptyBindingGenerations.bump(resolvedHostId, args.leafId)
     markPtyBindingSessionDirty(runtime, resolvedHostId)
   } catch (error) {
     publishPtyBindingSession(runtime, resolvedHostId, session)
@@ -79,7 +78,7 @@ export function writePtyBinding(
       )
       if (rolledBack !== current) {
         publishPtyBindingSession(runtime, resolvedHostId, rolledBack)
-        bumpPtyBindingGeneration(runtime, resolvedHostId, args.leafId)
+        runtime.ptyBindingGenerations.bump(resolvedHostId, args.leafId)
       }
     }
   }

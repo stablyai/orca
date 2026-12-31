@@ -1,8 +1,8 @@
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
-import type { GitHubPRReadChannel } from '../../../shared/github/github-ipc-channels'
-import type { GitHubReactionContent } from '../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GitHubPRReadChannel } from '#shared/github/github-ipc-channels'
+import type { GitHubReactionContent } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { getPRCheckDetails } from '../../github/client/check/get-pr-check-details'
 import { getPRChecks } from '../../github/client/check/get-pr-checks'
 import { getPRComments } from '../../github/client/fetch/get-pr-comments'
@@ -15,7 +15,7 @@ import {
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId,
   readGitHubRepoUnlessWslStopped
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 
 export function registerGitHubPRReadHandlers(
   store: Store,
@@ -25,7 +25,7 @@ export function registerGitHubPRReadHandlers(
     'gh:repoSlug': (_event, args: { repoPath: string; wakeWslDistro?: boolean }) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
-      // Chat link previews resolve every project's slug; only a user act may start its distro (E9).
+      // Chat link previews resolve every project's slug; only a user act may start its distro.
       return readGitHubRepoUnlessWslStopped(
         store,
         repo,

@@ -5,8 +5,8 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { journalRowSchemaVersion } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionJournalProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { journalRowSchemaVersion } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionJournalProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { JournalHostDatabase } from '../database/journal-host-database'
 
 import '../durable-rows/journal-row-schema'
@@ -16,7 +16,7 @@ import {
   publishJournalSessionEpoch,
   readJournalSessionEpoch
 } from '../durable-rows/journal-row-table'
-import type { AgentSessionJournal } from '../journal-store'
+import type { AgentSessionJournal } from '../store/journal-store'
 import type { AgentSessionJournalOptions } from '../journal-store-contracts'
 // Share one connection per test profile to match production host ownership.
 
@@ -71,7 +71,7 @@ export function createTrackedJournalOpener(
       if (fixture.legacyInputs) {
         seedLegacyTestJournal(openTestJournalHostDatabase(stateDirectory), options)
       }
-      const { openAgentSessionJournal } = await import('../journal-store-factory')
+      const { openAgentSessionJournal } = await import('../store/journal-store-factory')
       const journal = await openAgentSessionJournal({
         ...options,
         database: await openTestAgentSessionDatabase(stateDirectory)

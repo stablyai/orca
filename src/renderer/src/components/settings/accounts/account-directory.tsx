@@ -7,9 +7,12 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
+import type { useRotatingAccounts } from './use-rotating-accounts'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
-import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
+import { AccountSwitchingBehavior } from './account-switching-behavior'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import { ProviderSettings } from './provider-settings-dialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
@@ -54,12 +57,14 @@ export function AccountDirectory({
   model,
   children,
   location,
-  automaticSwitching
+  automaticSwitching,
+  rotates
 }: {
   model: AccountsPaneSectionModel
   children: ReactNode
   location?: ReactNode
   automaticSwitching: ReturnType<typeof useAutomaticAccountSwitching>
+  rotates: ReturnType<typeof useRotatingAccounts>
 }) {
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
@@ -95,26 +100,23 @@ export function AccountDirectory({
   }
   const codex = useAddAccount(model, 'codex', revealAddition)
   const claude = useAddAccount(model, 'claude', revealAddition)
-  const signIn = (id: string) =>
-    id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
-  const controls = (id: string) => {
-    const provider =
-      id === 'accounts-codex'
-        ? 'codex'
-        : id === 'accounts-claude'
-          ? 'claude'
-          : id === 'accounts-antigravity'
-            ? 'antigravity'
-            : null
-    if (!provider) {
-      return null
-    }
-    return (
-      <>
-        {provider === 'codex' ? codex.button : provider === 'claude' ? claude.button : null}
-        <ProviderSettings provider={provider} model={model} />
-      </>
+  const codexForm =
+    model.codexLoginUrl && !codex.pending ? (
+      <CodexLoginLinkNotice url={model.codexLoginUrl} />
+    ) : (
+      codex.row
     )
+  const signIn = (id: string) =>
+    id === 'accounts-codex' ? codexForm : id === 'accounts-claude' ? claude.row : null
+  const add = (id: string) =>
+    id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
+  const signInNew = (provider: 'claude' | 'codex') =>
+    provider === 'codex' ? codex.signInNew : claude.signInNew
+  const settings = (id: string) => {
+    const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
+    return provider ? (
+      <ProviderSettings provider={provider} model={model} canRotate={rotates(provider)} />
+    ) : null
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
   const filter = searchingSettings ? '' : query.trim()
@@ -158,17 +160,20 @@ export function AccountDirectory({
             />
           )}
         </h2>
-        {!model.isRemoteAccountScope && (
+        {!model.isRemoteAccountScope && model.accountRuntime.runtime === 'wsl' && (
           <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
             {model.accountRuntime.label}
           </span>
         )}
       </div>
       {location}
-      <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
+      <AccountSwitchingBehavior
+        model={model}
+        automaticSwitching={automaticSwitching}
+        rotates={rotates}
+      />
       {codex.otherHostPrompt}
       {claude.otherHostPrompt}
-      {!model.isRemoteAccountScope && !codex.pending && <CodexLoginLinkNotice />}
       {!searchingSettings && (
         <div className="flex items-center gap-2">
           <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-input/30 pl-2.5 pr-1 text-muted-foreground focus-within:ring-2 focus-within:ring-ring/50">
@@ -212,7 +217,17 @@ export function AccountDirectory({
       )}
       <AccountQuery value={filter}>
         <ProviderDirectory
-          value={{ expanded, reveal, revealAddition, all, searchingSettings, controls, signIn }}
+          value={{
+            expanded,
+            reveal,
+            revealAddition,
+            all,
+            searchingSettings,
+            settings,
+            add,
+            signInNew,
+            signIn
+          }}
         >
           <SettingsGroup bodyRef={body} className="not-has-[[data-provider-result]]:hidden">
             {children}
@@ -238,7 +253,11 @@ export function AccountDirectory({
                     }
                   }}
                 >
-                  <span className="ml-5">{t('accounts.directory.more', 'More providers')}</span>
+                  <span className="ml-5">
+                    {all
+                      ? t('sessionHistory.settings.showFewer', 'Show fewer')
+                      : t('accounts.directory.more', 'More providers')}
+                  </span>
                   <ChevronDown className="mr-6.5 motion-safe:transition-transform motion-safe:duration-200 [[aria-expanded=true]>&]:rotate-180" />
                 </Button>
               </div>

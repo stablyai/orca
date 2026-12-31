@@ -54,14 +54,14 @@ export async function fillRecoveredTurn(
   }
   if (stamps.length > 0) {
     const reply = turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId))
-    const emptyCandidate = !reply.prose.trim()
-    const supersededEmpty = emptyCandidate
+    const mayYield = record?.steered === true || !reply.prose.trim()
+    const supersededEmpty = mayYield
       ? supersededEmptyConversations(snapshot, turn.itemId, opener?.itemId)
       : undefined
-    const nonLiveMessageIds = emptyCandidate
+    const nonLiveMessageIds = mayYield
       ? nonLiveSubmissionMessageIds(snapshot.submissions)
       : undefined
-    const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(snapshot) : undefined
+    const startedMessageIds = mayYield ? startedSubmissionMessageIds(snapshot) : undefined
     await deps.fillTurn({
       sessionId,
       turnItemId: turn.itemId,

@@ -27,6 +27,7 @@ import {
   DAEMON_PROTOCOL_SOURCE_PATH,
   parseDaemonProtocolFacts
 } from '../../../config/scripts/daemon-protocol/schema-facts/daemon-protocol-facts.mjs'
+import { detachedDesktopSession } from '../../../config/scripts/test-runtime/environment/detached-desktop-session.mjs'
 
 const scriptDir = import.meta.dirname
 const repoRoot = resolve(scriptDir, '..', '..', '..')
@@ -179,12 +180,15 @@ function runIteration({ exe, fixtureDir, timeoutMs, lingerMs }) {
     mkdirSync(isolatedHome, { recursive: true })
     const env = {
       ...process.env,
+      ...detachedDesktopSession(process.env),
       ORCA_STARTUP_DIAGNOSTICS: '1',
       ORCA_E2E_USER_DATA_DIR: fixtureDir,
       HOME: isolatedHome,
       USERPROFILE: isolatedHome,
       ORCA_E2E_HOME_DIR: isolatedHome,
-      ORCA_E2E_HEADLESS: '1'
+      ORCA_E2E_HEADLESS: '1',
+      // Why: overrides an inherited ORCA_E2E_FOREGROUND or ORCA_E2E_HEADFUL, either of which would show the window.
+      ORCA_BACKGROUND_LAUNCH: '1'
     }
     delete env.CODEX_HOME
     delete env.ORCA_CODEX_HOME

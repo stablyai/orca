@@ -1,9 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, normalize, parse, resolve, win32 } from 'node:path'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { normalizeAgentSessionsDir } from '../../discovery/agent-session-directories'
-import { normalizedOmpProfile } from '../../../../shared/agent-launch/startup/omp-profile'
+import { normalizedOmpProfile } from '#shared/agent-launch/startup/omp-profile'
 
 function safeRoot(value: string): string {
   const trimmed = value.trim()
@@ -35,7 +35,7 @@ export function resolveOmpSessionsDir(
   // Orca's legacy override accepts a sessions root, agent root, or .omp root.
   const ompCodingAgentDir = readEnvironmentVariable(env, 'OMP_CODING_AGENT_DIR', platform)
   if (ompCodingAgentDir?.trim()) {
-    return safeRoot(normalizeAgentSessionsDir(ompCodingAgentDir, '.omp'))
+    return safeRoot(normalizeAgentSessionsDir(ompCodingAgentDir, '.omp', home))
   }
   const ompProfile = readEnvironmentVariable(env, 'OMP_PROFILE', platform)
   const piProfile = readEnvironmentVariable(env, 'PI_PROFILE', platform)

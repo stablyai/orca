@@ -2,19 +2,21 @@ import type {
   AgentChildWorkKind,
   AgentChildWorkOperation,
   AgentChildWorkOutcome
-} from '../../../shared/agent-status/child-work/agent-status-child-work'
+} from '#shared/agent-status/child-work/agent-status-child-work'
 import type {
   AgentChildWorkEvidence,
   AgentChildWorkLiveObservation
-} from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+} from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkWorkflow } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import {
   taskAliasId,
   taskText,
   taskUsageTotalTokens
 } from '../background-tasks/claude-background-task-frames'
+import { claudeWorkflowProgress } from './claude-workflow-progress'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from '../structured/lifecycle/claude-structured-session-event'
-import { deriveToolInputPreview } from '../../../shared/agent-hook-listener/tool-input-preview'
+import { deriveToolInputPreview } from '#shared/agent-hook-listener/tool-input-preview'
 import {
   claudeRecord,
   claudeToolResultId,
@@ -90,6 +92,7 @@ export function claudeChildWorkObservation(
     ...(facts.totalTokens !== undefined ? { totalTokens: facts.totalTokens } : {}),
     ...(operation ? { operation } : {}),
     ...(facts.lastMessage ? { lastMessage: facts.lastMessage } : {}),
+    ...(facts.workflow ? { workflow: facts.workflow } : {}),
     // Only background tasks expose a stop target.
     stoppable: task.backgrounded
   }
@@ -99,6 +102,7 @@ export type ClaudeTaskFacts = {
   toolName?: string
   lastMessage?: string
   totalTokens?: number
+  workflow?: AgentChildWorkWorkflow
 }
 
 export function claudeChildWorkOutcome(status: unknown): AgentChildWorkOutcome {
@@ -119,7 +123,9 @@ export function claudeTaskProgressFacts(message: Record<string, unknown>): Claud
   const toolName = taskText(message.last_tool_name)
   const lastMessage = taskText(message.summary)
   const totalTokens = taskUsageTotalTokens(message)
+  const workflow = claudeWorkflowProgress(message.workflow_progress)
   return {
+    ...(workflow ? { workflow } : {}),
     ...(toolName ? { toolName } : {}),
     ...(lastMessage ? { lastMessage } : {}),
     ...(totalTokens !== undefined ? { totalTokens } : {})
@@ -127,7 +133,7 @@ export function claudeTaskProgressFacts(message: Record<string, unknown>): Claud
 }
 
 /** Ownership follows the spawn call; the session agent has no child owner. */
-export function withClaudeChildWorkOwners(
+function withClaudeChildWorkOwners(
   evidence: AgentChildWorkEvidence[],
   ownerOf: ((toolUseId: string) => string | null) | undefined
 ): AgentChildWorkEvidence[] {
@@ -163,7 +169,7 @@ export function claudeSpawnResultModel(
 }
 
 /** The caller's spawn result is not the child's own tool operation. */
-export function claudeChildOperation(
+function claudeChildOperation(
   message: Record<string, unknown>,
   activityOf:
     | ((parentToolUseId: string) => { agentId: string; openTool: ClaudeToolUse | null })

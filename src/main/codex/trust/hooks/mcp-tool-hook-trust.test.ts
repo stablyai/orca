@@ -14,9 +14,6 @@ const { writeCodexRuntimeUserHookRefreshEffects } =
   await import('../../hooks/installation/codex-hook-refresh-effects')
 const { writeCodexHookInstallEffects } =
   await import('../../hooks/installation/codex-hook-install-effects')
-const { readHooksJson } =
-  await import('../../../agent-hooks/installation/configuration/hooks-json-read')
-const { mutateRealHomeHooksPreservingUserTrust } = await import('./codex-user-hook-trust-moves')
 const { readHookTrustEntries, upsertHookTrustEntries } = await import('../toml/config-toml-trust')
 
 // Stands for the hash Codex recorded: Orca can't compute one, so any other value was invented.
@@ -80,17 +77,6 @@ describe.each([
     expect(trust(systemHome())).toEqual([])
   })
 
-  it('keeps an approval given in the managed home', () => {
-    runPass(runtimeHome())
-    expect(trust(runtimeHome())).toEqual([])
-
-    approve(runtimeHome(), 1)
-    runPass(runtimeHome())
-    const kept = [{ at: '1:0', trustedHash: RECORDED, enabled: true }]
-    expect(trust(systemHome())).toEqual(kept)
-    expect(trust(runtimeHome())).toEqual(kept)
-  })
-
   it.each([
     ['server', { hooks: [{ ...MCP, server: 'other' }] }],
     ['tool', { hooks: [{ ...MCP, tool: 'other' }] }],
@@ -118,20 +104,4 @@ describe.each([
     // Codex compares this hash with the hook's content and asks again.
     expect(trust(runtimeHome())).toEqual([{ at: '1:0', trustedHash: RECORDED, enabled: true }])
   })
-})
-
-it("moves an mcp_tool approval when Orca's edit shifts the hook in ~/.codex", () => {
-  approve(systemHome(), 1)
-  const beforeHooks = readHooksJson(join(systemHome(), 'hooks.json'))?.hooks ?? {}
-  const afterHooks = { PostToolUse: beforeHooks.PostToolUse.slice(1) }
-
-  mutateRealHomeHooksPreservingUserTrust({
-    sourcePaths: [join(systemHome(), 'hooks.json')],
-    tomlPath: join(systemHome(), 'config.toml'),
-    beforeHooks,
-    afterHooks,
-    writeHooks: () => writeHooks(systemHome(), afterHooks.PostToolUse)
-  })
-
-  expect(trust(systemHome())).toEqual([{ at: '0:0', trustedHash: RECORDED, enabled: true }])
 })

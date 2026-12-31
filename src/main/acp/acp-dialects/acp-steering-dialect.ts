@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ContentBlock, InitializeResponse } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 
@@ -17,6 +17,8 @@ type SteeringSupport =
 export type AcpSessionSteering = SteeringSupport & {
   /** Starts queue-only until the running agent confirms support, for CLIs whose older versions lack it. */
   live?: true
+  /** The agent takes an injected slash command as plain text; only a prompt runs it. */
+  injectsCommandsAsText?: true
   /** Undefined when the reply proves nothing. */
   steer(
     connection: Pick<AcpStructuredConnection, 'requestExtension' | 'steerSession'>,

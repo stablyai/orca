@@ -8,13 +8,13 @@ import {
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { AgentLaunchPicker } from './AgentLaunchPicker'
 import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
-import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const level = (value: string, label: string) => ({ value, label })
 const CLAUDE_EFFORTS = [

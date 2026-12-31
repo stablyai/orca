@@ -8,18 +8,17 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import { openAgentSessionJournal } from '../../agent-session-journal/journal-store-factory'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import { openAgentSessionJournal } from '../../agent-session-journal/store/journal-store-factory'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import {
   attachParamsForRecord,
   journalIdentityFor
 } from '../acquisition/structured-agent-session-attach'
 import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-session-provider-handoff'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import '../termination/structured-agent-session-dead-generation-settlement'
 import * as pendingRepair from '../delivery/structured-agent-session-pending-gone-run-commit'
 import { repairRunningUsageLimitTurn } from '../recovery/structured-agent-session-usage-limit-chain'
 import type {
@@ -28,8 +27,8 @@ import type {
 } from './structured-agent-session-host-types'
 import { catchUpGoneRun } from './structured-agent-session-gone-run-history'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
   session: StructuredAgentSessionHostSession
@@ -43,6 +42,7 @@ export type StructuredAgentSessionConversationOpenDeps = {
     'getConversation' | 'replacedRuntime' | 'usageLimitContinueCancelReceipt'
   > &
     Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
+  onKeptAgentGone?: StructuredAgentSessionHostDeps['onKeptAgentGone']
   journalDatabase: JournalSqlDatabase
   logger: StructuredAgentSessionHostDeps['logger']
   agents?: Pick<StructuredAgentRegistry, 'registration'>
@@ -133,6 +133,15 @@ export async function openStructuredAgentSessionConversationJournal(
     expectedRuntimeFence: fence
   })
   const identity = journalIdentityFor(record, params)
+  if (record.chatMove) {
+    const journal = await openAgentSessionJournal({
+      identity,
+      database: deps.journalDatabase,
+      signal: options.signal,
+      locked: true
+    })
+    return { session: { journal, params, child: null } }
+  }
   const { store } = deps
   // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
   // reattaches, so nothing of the last run is recovered or settled here.
@@ -153,6 +162,7 @@ export async function openStructuredAgentSessionConversationJournal(
     onRecoveryFailure: ({ step, failure }) => {
       const messages = {
         'pending-unknown': 'marking pending sends unknown on open failed',
+        'dsh-tasks': 'recovering imported DSH task results failed on open',
         'hold-unsent': 'settling sends an earlier process left queued failed on open',
         'withdraw-derived': 'withdrawing replaced restart work failed on open',
         'queue-reopen': 'marking a reopened queue failed'
@@ -249,10 +259,16 @@ export async function settleGoneStructuredAgentSessionGeneration(
   session: StructuredAgentSessionHostSession
 ): Promise<pendingRepair.PendingGoneRunRepairEvidence | undefined> {
   const r = deps.store.getConversation(sessionId)
-  return r
-    ? (await settleGoneGeneration(deps, r, session.journal, { readHistory: !session.child }))
-        .pendingGoneRunRepair
-    : undefined
+  if (!r) {
+    return undefined
+  }
+  const settled = await settleGoneGeneration(deps, r, session.journal, {
+    readHistory: !session.child
+  })
+  if (!settled.incomplete && !session.child) {
+    deps.onKeptAgentGone?.(sessionId, r.currentFence, session.journal)
+  }
+  return settled.pendingGoneRunRepair
 }
 
 async function settleGoneGeneration(

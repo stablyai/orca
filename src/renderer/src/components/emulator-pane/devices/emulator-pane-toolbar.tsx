@@ -1,6 +1,6 @@
 import { STRIP_TINTED_TOOLBAR_CLASS } from '@/components/tab-group/panel/tab-group-frame'
 import type { ReactNode } from 'react'
-import { ArrowLeft, Home, PowerOff, RotateCw, Smartphone, SquareStack } from 'lucide-react'
+import { ArrowLeft, Home, PowerOff, RotateCw, SquareStack } from 'lucide-react'
 import { EmulatorDevicePicker } from './emulator-device-picker'
 import { EmulatorMoreActionsMenu, type EmulatorDeviceActions } from './emulator-more-actions-menu'
 import { Button } from '@/components/ui/button'
@@ -10,13 +10,13 @@ import type { EmulatorKeyboardControls } from '../input/emulator-keyboard-submen
 import { EmulatorFrameMenu } from '../frame/emulator-frame-menu'
 import type { EmulatorFrameSelection } from '../frame/emulator-frame-radio-group'
 import type { EmulatorPlatform } from '../session/emulator-rotation'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
-  displayName: string
   isLive: boolean
   loading: boolean
+  listingDevices: boolean
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   serverLabel: string | null
@@ -31,9 +31,9 @@ type EmulatorPaneToolbarProps = EmulatorFrameSelection & {
 }
 
 export function EmulatorPaneToolbar({
-  displayName,
   isLive,
   loading,
+  listingDevices,
   devices,
   selectedUdid,
   serverLabel,
@@ -49,113 +49,128 @@ export function EmulatorPaneToolbar({
   keyboard
 }: EmulatorPaneToolbarProps) {
   const t = useTranslate()
+  const selectedDevice = devices.find((device) => device.udid === selectedUdid)
+  const noDevices = devices.length === 0 && !isLive && !loading && !listingDevices
+  // A device already running for this workspace connects without being chosen.
+  const canConnect =
+    noDevices || loading || selectedDevice || devices.some((device) => device.state === 'Booted')
+  const showConnect = !isLive && !listingDevices && canConnect
+  const stackWhenNarrow = isLive || (showConnect && !noDevices)
   // Show preview/control connection state rather than CoreSimulator boot state.
   const statusLabel = isLive
     ? t('auto.components.emulator.pane.emulator.pane.toolbar.statusConnected', 'Connected')
-    : loading
-      ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
-      : t('auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected', 'Not connected')
-  const subtleStatus = isLive || loading
-  const statusClassName = subtleStatus
-    ? 'text-muted-foreground'
-    : 'border-border bg-muted text-muted-foreground'
+    : listingDevices
+      ? t('emulator.pane.loading', 'Loading…')
+      : loading
+        ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
+        : t(
+            'auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected',
+            'Not connected'
+          )
 
   return (
-    <div className={`@container flex items-center gap-2 px-3 py-2 ${STRIP_TINTED_TOOLBAR_CLASS}`}>
-      <Smartphone className="size-4 shrink-0 text-primary @max-sm:hidden" />
-      {/* The device picker shows the same name, so a narrow pane gives it this space. */}
-      <span className="truncate font-medium @max-xl:hidden">{displayName}</span>
-      <span
-        className={cn(
-          'shrink-0 text-[11px] @max-sm:hidden',
-          !subtleStatus && 'rounded border px-1.5 py-0.5 text-[10px]',
-          statusClassName
-        )}
-      >
+    <div
+      className={`@container flex flex-wrap items-center gap-2 px-3 py-2 ${STRIP_TINTED_TOOLBAR_CLASS}`}
+    >
+      <span className="sr-only" role="status">
         {statusLabel}
       </span>
-      <div className="flex-1 @max-sm:hidden" />
-      <EmulatorDevicePicker
-        devices={devices}
-        selectedUdid={selectedUdid}
-        serverLabel={serverLabel}
-        openOnMount={openPickerOnMount}
-        isActive={isActive}
-        onSelectDevice={onSelectDevice}
-        disabled={loading}
-      />
-      {platform === 'android' && (
-        <ToolbarIconButton
-          label={t('emulator.actions.back', 'Back')}
-          icon={<ArrowLeft className="size-3.5" />}
-          disabled={!isLive || loading}
-          onClick={() => actions.onButton('back')}
-        />
-      )}
-      <ToolbarIconButton
-        label={t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
-        icon={<Home className="size-3.5" />}
-        disabled={!isLive || loading}
-        onClick={() => actions.onButton('home')}
-      />
-      {platform === 'android' && (
-        <ToolbarIconButton
-          label={t('emulator.actions.recentApps', 'Recent apps')}
-          icon={<SquareStack className="size-3.5" />}
-          disabled={!isLive || loading}
-          onClick={() => actions.onButton('recents')}
-        />
-      )}
-      {/* Hidden buttons stay reachable in the More actions menu. */}
-      <ToolbarIconButton
-        label={t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
-        icon={<RotateCw className="size-3.5" />}
-        className={platform === 'android' ? '@max-md:hidden' : undefined}
-        disabled={!isLive || loading}
-        onClick={() => actions.onRotate()}
-      />
-      <EmulatorFrameMenu
-        frame={frame}
-        onFrameChange={onFrameChange}
-        className={isLive ? '@max-lg:hidden' : '@max-xs:hidden'}
-      />
-      {isLive ? (
-        <ToolbarIconButton
-          label={t(
-            'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
-            'Shut down emulator'
-          )}
-          icon={<PowerOff className="size-3.5 text-muted-foreground" />}
+      {!noDevices && (
+        <EmulatorDevicePicker
+          devices={devices}
+          selectedUdid={selectedUdid}
+          serverLabel={serverLabel}
+          openOnMount={openPickerOnMount}
+          isActive={isActive}
+          onSelectDevice={onSelectDevice}
           disabled={loading}
-          onClick={onShutdown}
+          listing={listingDevices}
+          variant={isLive || listingDevices || showConnect ? 'outline' : 'default'}
+          className={
+            stackWhenNarrow ? '@max-[304px]:basis-full @max-[304px]:max-w-none' : undefined
+          }
         />
-      ) : (
+      )}
+      {showConnect && (
         <Button
           type="button"
-          size="sm"
-          variant={loading ? 'ghost' : 'default'}
-          className={cn('h-7 px-2 text-xs', loading && 'text-muted-foreground')}
+          size="xs"
+          variant={loading ? 'ghost-muted' : 'default'}
+          className="h-7"
           onClick={onAttach}
-          disabled={
-            loading ||
-            devices.length === 0 ||
-            devices.find((device) => device.udid === selectedUdid)?.isAvailable === false
-          }
+          disabled={loading || selectedDevice?.isAvailable === false}
         >
           {loading
             ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
-            : t('auto.components.emulator.pane.emulator.pane.toolbar.81b3571a07', 'Connect')}
+            : noDevices
+              ? t('emulator.pane.retry', 'Retry')
+              : t('auto.components.emulator.pane.emulator.pane.toolbar.81b3571a07', 'Connect')}
         </Button>
       )}
-      {isLive && (
-        <EmulatorMoreActionsMenu
-          platform={platform}
-          disabled={loading}
-          actions={actions}
-          keyboard={keyboard}
-          frameSelection={{ frame, onFrameChange }}
-        />
-      )}
+      <div
+        className={cn(
+          'ml-auto flex shrink-0 items-center gap-2',
+          stackWhenNarrow && '@max-[304px]:ml-0'
+        )}
+      >
+        {isLive ? (
+          <>
+            {platform === 'android' && (
+              <ToolbarIconButton
+                label={t('emulator.actions.back', 'Back')}
+                icon={<ArrowLeft className="size-3.5" />}
+                disabled={loading}
+                onClick={() => actions.onButton('back')}
+              />
+            )}
+            <ToolbarIconButton
+              label={t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
+              icon={<Home className="size-3.5" />}
+              disabled={loading}
+              onClick={() => actions.onButton('home')}
+            />
+            {platform === 'android' && (
+              <ToolbarIconButton
+                label={t('emulator.actions.recentApps', 'Recent apps')}
+                icon={<SquareStack className="size-3.5" />}
+                disabled={loading}
+                onClick={() => actions.onButton('recents')}
+              />
+            )}
+            {/* Hidden buttons stay reachable in the More actions menu. */}
+            <ToolbarIconButton
+              label={t('auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a', 'Rotate')}
+              icon={<RotateCw className="size-3.5" />}
+              className={platform === 'android' ? '@max-md:hidden' : undefined}
+              disabled={loading}
+              onClick={() => actions.onRotate()}
+            />
+            <EmulatorFrameMenu
+              frame={frame}
+              onFrameChange={onFrameChange}
+              className="@max-lg:hidden"
+            />
+            <ToolbarIconButton
+              label={t(
+                'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
+                'Shut down emulator'
+              )}
+              icon={<PowerOff className="size-3.5 text-muted-foreground" />}
+              disabled={loading}
+              onClick={onShutdown}
+            />
+            <EmulatorMoreActionsMenu
+              platform={platform}
+              disabled={loading}
+              actions={actions}
+              keyboard={keyboard}
+              frameSelection={{ frame, onFrameChange }}
+            />
+          </>
+        ) : (
+          <EmulatorFrameMenu frame={frame} onFrameChange={onFrameChange} />
+        )}
+      </div>
     </div>
   )
 }

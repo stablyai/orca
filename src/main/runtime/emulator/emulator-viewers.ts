@@ -12,7 +12,7 @@ import type {
   RuntimeEmulatorCommands
 } from './runtime-emulator-commands'
 
-export type EmulatorViewer = {
+type EmulatorViewer = {
   /** The desktop that streams it; the host's own window and local callers are `host`. */
   device: string
   /** The socket it attached on, whose close ends its watch; absent for the host's own callers. */
@@ -128,6 +128,16 @@ export class EmulatorViewers {
       await this.emulatorShutdown({ worktree, managedOnly: true })
     }
     return { closedTabs }
+  }
+
+  attachedWorktrees(): string[] {
+    return this.host.getEmulatorBridge()?.attachedWorktrees() ?? []
+  }
+
+  /** Takes an id, not a selector: a deleted or archived workspace no longer resolves. */
+  async releaseRemovedWorkspace(worktreeId: string): Promise<void> {
+    this.byWorktree.delete(worktreeId)
+    await this.host.getEmulatorBridge()?.shutdownActiveManagedForWorktree(worktreeId)
   }
 
   /** The host loopback ports of the live sessions `device` attached to, which it may forward. */

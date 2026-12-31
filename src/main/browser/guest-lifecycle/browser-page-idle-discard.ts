@@ -1,12 +1,12 @@
-import { BrowserGuestPriorityIndex } from '../../../shared/browser/guest-lifecycle/browser-guest-priority-index'
+import { BrowserGuestPriorityIndex } from '#shared/browser/guest-lifecycle/browser-guest-priority-index'
 import type {
   BrowserGuestIdleDiscardToken,
   BrowserGuestVisibilityReport
-} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   readBrowserMemorySaverPolicy,
   type BrowserMemorySaverPolicy
-} from '../../../shared/browser/guest-lifecycle/browser-memory-saver'
+} from '#shared/browser/guest-lifecycle/browser-memory-saver'
 import { getSystemAwakeClock } from '../../power/awake-clock'
 import { onHostMemorySample } from '../../memory/host-memory-sample-tick'
 import { readSystemMemoryLevel, type SystemMemoryLevel } from '../../memory/system-memory-pressure'
@@ -22,7 +22,7 @@ import {
 } from '../../power/system-power-lifecycle'
 
 /** Clock injection keeps policy tests independent of wall time and shared clock heuristics. */
-export function createBrowserPageIdleDiscard(sources: {
+function createBrowserPageIdleDiscard(sources: {
   now: () => number
   awake: () => boolean
   subscribe: (changed: () => void) => () => void

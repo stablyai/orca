@@ -1,18 +1,18 @@
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   AGENT_SESSION_ORCA_STOP_PRESENTATION,
   isAgentSessionOrcaStopCause
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   agentSessionFailureWords,
   type AgentSessionFailureWordsContext
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { orcaShutdownRowClientMessageId } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { orcaShutdownRowClientMessageId } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
 type OrcaStopRowJournal = Pick<AgentSessionJournal, 'appendShutdownCut'>
@@ -69,7 +69,7 @@ export async function recordStructuredAgentSessionShutdownCut(input: {
   rowFence: number
   generation: string
   turnItemId: string | null
-  trigger: AgentSessionResumeTrigger
+  trigger: AgentSessionResumeTrigger | 'move'
   failureTextContext?: AgentSessionFailureWordsContext
   logger: StructuredAgentSessionLogger
 }): Promise<void> {
@@ -90,6 +90,9 @@ export async function recordStructuredAgentSessionShutdownCut(input: {
       turnItemId
     })
   } catch (error) {
+    if (input.trigger === 'move') {
+      throw error
+    }
     input.logger.warn('recording why a quit cut a reply failed', {
       scope: 'shutdown-cut-row',
       sessionId: input.sessionId,

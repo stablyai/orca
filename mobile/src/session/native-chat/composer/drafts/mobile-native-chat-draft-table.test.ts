@@ -1,18 +1,74 @@
-import { expect, it } from 'vitest'
-import { insertMobileDictationAway } from '../../../../dictation/mobile-dictation-away-insert'
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
 import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatDraftText,
+  returnMobileNativeChatInFlightSend,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
 import {
   answerInMobileNativeChatBox,
   readMobileNativeChatDraft
 } from './mobile-native-chat-draft-table'
+import {
+  mobileNativeChatDraftDestination,
+  readMobileNativeChatDraftInputs,
+  returnMobileNativeChatDraftAttachments,
+  updateMobileNativeChatDraftInputs
+} from './mobile-native-chat-draft-inputs'
+import {
+  beginMobileNativeChatInFlightSend,
+  countMobileNativeChatDraftImagesWithRecoverableSends,
+  settleMobileNativeChatInFlightSend
+} from '../delivery/mobile-native-chat-in-flight-sends'
+import type { MobileNativeChatSendOutcome } from '../delivery/mobile-native-chat-send'
+import { useMobileStructuredNativeChatSendBridge } from '../delivery/use-mobile-structured-native-chat-send-bridge'
+import { seedLauncherChatDraft } from '../../../../new-workspace/creation/seed-launcher-chat-draft'
+import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
+import { seedMobileCreatedChatDraft } from './mobile-created-chat-draft'
+import { readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
+import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
+
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage } =
+    await import('../../../../test-support/in-memory-async-storage')
+  return { default: createInMemoryAsyncStorage() }
+})
+
+vi.mock('../../../../device-store/device-store', () => ({
+  processDeviceStore: () => ({
+    read: async () => ({ status: 'ok', values: [null] })
+  })
+}))
 
 const chat = 'host\0workspace\0tab'
+
+it('keeps launcher prompts on their own desktop when workspace and tab IDs match', async () => {
+  expect(await seedMobileCreatedChatDraft('host-a', 'shared', 'tab', 'first')).toBe(true)
+  expect(await seedMobileCreatedChatDraft('host-b', 'shared', 'tab', 'second')).toBe(true)
+
+  expect((await readLegacySlot('orca:terminalDrafts:host-a:shared')).get('tab')?.text).toBe('first')
+  expect((await readLegacySlot('orca:terminalDrafts:host-b:shared')).get('tab')?.text).toBe(
+    'second'
+  )
+})
+
+it('does not restore a consumed handoff when the native launcher opens another chat', async () => {
+  const key = 'orca:terminalDrafts:desktop:project'
+  expect(await seedLauncherChatDraft('desktop', 'project', 'first', 'old')).toBe(true)
+  // The session has read the first handoff and will clear the slot once it commits.
+  expect(await seedLauncherChatDraft('desktop', 'project', 'second', 'new')).toBe(false)
+  expect((await readLegacySlot(key)).get('first')?.text).toBe('old')
+  await persistMirroredReadBack(key, null)
+  expect(await seedLauncherChatDraft('desktop', 'project', 'second', 'new')).toBe(true)
+  expect(await seedLauncherChatDraft('desktop', 'project', 'second', 'overwrite')).toBe(false)
+  const saved = await readLegacySlot(key)
+  expect(saved.has('first')).toBe(false)
+  expect(saved.get('second')?.text).toBe('new')
+})
 
 it('never mixes an answer with the words the chat holds', () => {
   const closeUntouched = answerInMobileNativeChatBox(chat, 'first')
@@ -48,14 +104,119 @@ it('never mixes an answer with the words the chat holds', () => {
   expect(readMobileNativeChatDraftText(chat)).toBe('to the question, spoken')
 })
 
-it("refuses a closed answer's late dictation instead of hiding it", async () => {
-  const scope = 'host\0workspace\0dictated'
-  editMobileNativeChatDraft(scope, 'to the chat')
-  const target = { field: 'chat', scope, question: 'first' } as const
-  const close = answerInMobileNativeChatBox(scope, 'first')
-  close()
-  // False sends the words to the clipboard, with a notice.
-  expect(await insertMobileDictationAway({ client: null, target }, 'spoken')).toBe(false)
-  expect(readMobileNativeChatDraft(scope, 'first')).toBeUndefined()
-  expect(readMobileNativeChatDraftText(scope)).toBe('to the chat')
+it('takes the outgoing photo before delivery and restores only that photo after a lost reply', () => {
+  const scope = 'host\0workspace\0photo-send'
+  const destination = mobileNativeChatDraftDestination(scope)
+  const sent = { id: 'sent', path: '/tmp/sent.png', previewUri: 'file:///sent.png' }
+  const next = { id: 'next', path: '/tmp/next.png', previewUri: 'file:///next.png' }
+  const imagePaths = () => readMobileNativeChatDraftInputs(scope).images.map((image) => image.path)
+  editMobileNativeChatDraft(scope, 'describe [Image #1]')
+  updateMobileNativeChatDraftInputs(destination, (draft) => ({ ...draft, images: [sent] }))
+  const editGeneration = readMobileNativeChatDraftEditGeneration(scope)
+  clearMobileNativeChatDraftForSend(destination, editGeneration, 'describe [Image #1]')
+  const id = beginMobileNativeChatInFlightSend(
+    {
+      draftKey: scope,
+      draftDestination: destination,
+      draftEditGeneration: editGeneration,
+      pendingKey: null,
+      normalizedText: 'describe [Image #1]',
+      boundary: {},
+      sentAt: 0
+    },
+    'structured',
+    'describe [Image #1]',
+    { clientMessageId: 'photo-send', intent: { carried: { images: [sent], files: [] } } }
+  )!
+  expect(readMobileNativeChatDraftText(scope)).toBe('')
+  expect(imagePaths()).toEqual([])
+
+  editMobileNativeChatDraft(scope, 'new draft [Image #1]')
+  updateMobileNativeChatDraftInputs(destination, (draft) => ({ ...draft, images: [next] }))
+  expect(returnMobileNativeChatInFlightSend(id)).toBe(true)
+  expect(readMobileNativeChatDraftText(scope)).toBe('new draft [Image #1]\n\ndescribe [Image #2]')
+  expect(imagePaths()).toEqual(['/tmp/next.png', '/tmp/sent.png'])
+  expect(returnMobileNativeChatInFlightSend(id)).toBe(false)
+  expect(imagePaths()).toEqual(['/tmp/next.png', '/tmp/sent.png'])
+})
+
+it('reserves a full pending photo batch only in its own composer until delivery settles', () => {
+  const scope = 'host\0workspace\0full-photo-send'
+  const draftDestination = mobileNativeChatDraftDestination(scope)
+  const images = Array.from({ length: 20 }, (_, index) => ({
+    id: `image-${index}`,
+    path: `/tmp/image-${index}.png`,
+    previewUri: ''
+  }))
+  updateMobileNativeChatDraftInputs(draftDestination, (draft) => ({ ...draft, images }))
+  const id = beginMobileNativeChatInFlightSend(
+    {
+      draftKey: scope,
+      draftDestination,
+      draftEditGeneration: 0,
+      pendingKey: null,
+      normalizedText: '',
+      boundary: {},
+      sentAt: 0
+    },
+    'structured',
+    '',
+    { intent: { carried: { images, files: [] } } }
+  )
+  expect(readMobileNativeChatDraftInputs(scope).images).toEqual([])
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(chat)).toBe(0)
+  returnMobileNativeChatDraftAttachments(draftDestination, images, [])
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
+  settleMobileNativeChatInFlightSend(id)
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
+  updateMobileNativeChatDraftInputs(draftDestination, (draft) => ({ ...draft, images: [] }))
+  expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(0)
+})
+
+it('returns the photos and files of a rejected send once each, after ones attached meanwhile', async () => {
+  const scope = 'host\0workspace\0rejected-send'
+  const photo = (id: string) => ({ id, path: `/tmp/${id}.png`, previewUri: '' })
+  const file = { id: 'notes', name: 'notes.txt', mime: 'text/plain', byteLength: 1, path: '/tmp/n' }
+  const reply = Promise.withResolvers<MobileNativeChatSendOutcome>()
+  let bridge!: ReturnType<typeof useMobileStructuredNativeChatSendBridge>
+  function Harness(): null {
+    const drafts = useMobileNativeChatDrafts({
+      hostId: 'host',
+      worktreeId: 'workspace',
+      tabId: 'rejected-send',
+      sessionId: 'session',
+      messages: [],
+      transcriptSettled: true
+    })
+    bridge = useMobileStructuredNativeChatSendBridge({
+      ...drafts,
+      agent: 'claude',
+      sendStructured: () => reply.promise,
+      holdUnconfirmed: () => {},
+      onSendError: () => {}
+    })
+    return null
+  }
+  let renderer!: ReturnType<typeof create>
+  await act(async () => {
+    renderer = create(createElement(Harness))
+  })
+  const carried = { images: [photo('a'), photo('b')], files: [file] }
+  editMobileNativeChatDraft(scope, 'compare [Image #2]')
+  updateMobileNativeChatDraftInputs(scope, (draft) => ({ ...draft, ...carried }))
+
+  const outcome = bridge.sendWithOutcome('compare [Image #2]', [], undefined, [], undefined, {
+    carried
+  })
+  expect(readMobileNativeChatDraftInputs(scope)).toMatchObject({ images: [], files: [] })
+  updateMobileNativeChatDraftInputs(scope, (draft) => ({ ...draft, images: [photo('c')] }))
+  reply.resolve('rejected')
+  await outcome
+
+  const { images, files } = readMobileNativeChatDraftInputs(scope)
+  expect(images.map(({ id }) => id)).toEqual(['c', 'a', 'b'])
+  expect(files).toEqual([file])
+  expect(readMobileNativeChatDraftText(scope)).toBe('compare [Image #3]')
+  act(() => renderer.unmount())
 })

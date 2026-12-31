@@ -1,8 +1,12 @@
 import type { Dirent } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import {
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
@@ -11,7 +15,8 @@ import {
   openCodeConfigMayPickModel,
   piSettingsMayPickModel
 } from './agent-project-model-config-keys'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { resolveHiddenProbeCwdAsync, withHiddenProbeCwdRecovery } from '../../lib/hidden-probe-cwd'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Project model/effort settings invalidate the account default without resolving a replacement.
 
@@ -117,14 +122,23 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
   }
 }
 
-/** Unreadable files may override defaults; absent files cannot. */
+// Parsing blocks the main process, so larger files are never parsed.
+const MAX_PROJECT_FILE_BYTES = 256 * 1024
+
+/** Unreadable or oversized files may override defaults; absent files cannot. */
 async function fileMayPickModel(
   path: string,
   mayPickModel: (text: string) => boolean
 ): Promise<boolean> {
   let text: string
   try {
-    text = await readFile(path, 'utf8')
+    const { handle, stats } = await openLocalRegularFile(path)
+    try {
+      const bytes = await readLocalFileBounded(handle, MAX_PROJECT_FILE_BYTES, stats.size)
+      text = bytes.toString('utf8')
+    } finally {
+      await handle.close()
+    }
   } catch (error) {
     return !isDefinitiveAbsence(error)
   }
@@ -193,9 +207,41 @@ export function ancestry(cwd: string): string[] {
   }
 }
 
-// Grok, Antigravity and Hermes pick models from user-level config, not project model settings.
+// These agents pick models from the account's configuration in every workspace.
 export function agentReadsProjectModelConfig(agent: string): boolean {
-  return agent !== 'grok' && agent !== 'antigravity' && agent !== 'hermes'
+  return (
+    agent !== 'grok' &&
+    agent !== 'antigravity' &&
+    agent !== 'hermes' &&
+    agent !== 'minimax-code' &&
+    agent !== 'zcode'
+  )
+}
+
+export function canVerifyAccountDefault(agent: string): boolean {
+  return !agentReadsProjectModelConfig(agent) || PROJECT_MODEL_LAYERS[agent] !== undefined
+}
+
+function dshMayLoadEnv(dir: string): Promise<boolean> {
+  return stat(join(resolve(dir), '.env')).then(
+    () => true,
+    (error: unknown) => !isDefinitiveAbsence(error)
+  )
+}
+
+// Empty workspaces can share one probe, but launching it in home could pick up an unrelated .env.
+export async function dshCatalogFolder(workspacePath?: string): Promise<string> {
+  const source = workspacePath || homedir()
+  if (await dshMayLoadEnv(source)) {
+    return source
+  }
+  const shared = await resolveHiddenProbeCwdAsync().catch(() => null)
+  if (!shared) {
+    return source
+  }
+  return withHiddenProbeCwdRecovery(shared, async (dir = shared) =>
+    (await stat(dir)).isDirectory() && !(await dshMayLoadEnv(dir)) ? dir : source
+  ).catch(() => source)
 }
 
 export async function workspaceMayOverrideDefaultModel(input: {
@@ -208,13 +254,7 @@ export async function workspaceMayOverrideDefaultModel(input: {
     return false
   }
   if (input.agent === 'dsh') {
-    // DSH layers the launch directory's .env over DSH_HOME. The probe launches in the user home.
-    const mayLoadEnv = (dir: string) =>
-      stat(join(resolve(dir), '.env')).then(
-        () => true,
-        (error: unknown) => !isDefinitiveAbsence(error)
-      )
-    return (await mayLoadEnv(input.workspacePath)) || mayLoadEnv(homedir())
+    return dshMayLoadEnv(input.workspacePath)
   }
   // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]

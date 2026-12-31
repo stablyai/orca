@@ -1,12 +1,15 @@
 // Share status-to-resume rules with main so accepted hook statuses can checkpoint panes no window opened.
 
+import {
+  managedDataProviderOf,
+  MANAGED_DATA_ACCOUNT_RESUME_ENV
+} from '../../../agent-launch/environment/managed-data-account-resume'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../agent-status/contracts/agent-status-freshness'
 import { agentVerdictFields } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
-import {
-  isResumableTuiAgent,
-  type AgentProviderSessionMetadata,
-  type SleepingAgentLaunchConfig,
-  type SleepingAgentSessionRecord
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig,
+  SleepingAgentSessionRecord
 } from '../agent-session-resume'
 import { agentProviderSessionsEqual } from './agent-provider-session-equality'
 import { getAgentResumeArgv } from '../../../agent-launch/startup/agent-resume-argv'
@@ -17,6 +20,7 @@ import {
   recoveryRecordTargetsSameSession,
   sleepingRecordsEquivalentIgnoringCaptureTime
 } from './agent-resume-record-equivalence'
+import { resumableAgentOf, savedLaunchConfigOf } from './custom-agent-resume'
 import { isCompletedPiCompatibleAgentWithLiveRecoveryRecord } from './live-resume-anchor-record'
 
 export type ResumeRecordStatus = Pick<
@@ -60,12 +64,12 @@ export function resumeRecordFromStatus(args: {
   launchConfig?: SleepingAgentLaunchConfig
   origin?: SleepingAgentSessionRecord['origin']
 }): SleepingAgentSessionRecord | null {
-  const agent = args.entry.agentType
+  const agent = resumableAgentOf(args.entry.agentType)
   if (
     args.entry.terminalResumeEligible === false ||
     args.entry.resumeRetired === true ||
     args.entry.executionHost === 'shared' ||
-    !isResumableTuiAgent(agent) ||
+    !agent ||
     !args.entry.providerSession
   ) {
     return null
@@ -74,6 +78,7 @@ export function resumeRecordFromStatus(args: {
     return null
   }
   const tab = args.tabOf?.()
+  const launchConfig = savedLaunchConfigOf(args.entry.agentType, args.launchConfig)
   return {
     paneKey: args.entry.paneKey,
     ...(tab ? { tabId: tab.id } : {}),
@@ -91,7 +96,7 @@ export function resumeRecordFromStatus(args: {
     ...(args.entry.lastAssistantMessage
       ? { lastAssistantMessage: args.entry.lastAssistantMessage }
       : {}),
-    ...(args.launchConfig ? { launchConfig: copyLaunchConfig(args.launchConfig) } : {}),
+    ...(launchConfig ? { launchConfig: copyLaunchConfig(launchConfig) } : {}),
     ...agentVerdictFields(args.entry),
     ...(args.origin ? { origin: args.origin } : {})
   }
@@ -114,25 +119,51 @@ export function statusRetainsResumableIdentity(
   status: Pick<AgentStatusEntry, 'agentType' | 'state'>,
   providerSession: AgentProviderSessionMetadata | undefined
 ): boolean {
+  const agent = resumableAgentOf(status.agentType)
   return (
     status.state === 'done' &&
-    isResumableTuiAgent(status.agentType) &&
+    agent !== null &&
     providerSession !== undefined &&
-    getAgentResumeArgv(status.agentType, providerSession) !== null
+    getAgentResumeArgv(agent, providerSession) !== null
   )
 }
 
 /** The recipe a pane's earlier record kept, when it records this status's own session. */
 export function recordLaunchConfigForStatus(
-  record: SleepingAgentSessionRecord | undefined,
+  record:
+    | Pick<SleepingAgentSessionRecord, 'agent' | 'providerSession' | 'launchConfig'>
+    | undefined,
   status: Pick<AgentStatusEntry, 'agentType' | 'providerSession'>
 ): SleepingAgentLaunchConfig | undefined {
   return record?.launchConfig &&
-    record.agent === status.agentType &&
+    record.agent === resumableAgentOf(status.agentType) &&
     status.providerSession &&
     agentProviderSessionsEqual(status.agentType, record.providerSession, status.providerSession)
     ? record.launchConfig
     : undefined
+}
+
+// The account locates the conversation even when the launch no longer proves its permissions.
+export function savedConversationAccount(
+  record: SleepingAgentSessionRecord | undefined,
+  status: Pick<AgentStatusEntry, 'agentType' | 'providerSession'>
+): SleepingAgentLaunchConfig | undefined {
+  if (!record || record.connectionId || !managedDataProviderOf(record.agent)) {
+    return
+  }
+  const id = recordLaunchConfigForStatus(record, status)?.agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV]
+  return id ? { agentArgs: '', agentEnv: { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: id } } : undefined
+}
+
+export function isAccountOnlyLaunchConfig(config: SleepingAgentLaunchConfig): boolean {
+  return (
+    !config.agentCommand &&
+    !config.agentArgs &&
+    !config.ompResumeFilePath &&
+    !config.forkParentSessionId &&
+    !!config.agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV] &&
+    Object.keys(config.agentEnv).length === 1
+  )
 }
 
 /** Checkpoint live sessions for terminal loss; finished resumable sessions retain identity but drop turn text. */
@@ -183,7 +214,11 @@ export function liveResumeRecordChange(
               effort: live.providerSession.effort,
               permissionMode: live.providerSession.permissionMode
             },
-            launchConfig: live.launchConfig ?? existing.launchConfig
+            launchConfig:
+              existing.launchConfig &&
+              (!live.launchConfig || isAccountOnlyLaunchConfig(live.launchConfig))
+                ? existing.launchConfig
+                : live.launchConfig
           }
         : live
     return recoveryRecordMatches(existing, next) ? null : { set: next }
@@ -197,7 +232,7 @@ export function liveResumeRecordChange(
     !status.providerSession &&
     status.sessionBoundary !== true &&
     status.agentType !== undefined &&
-    (existing.agent === status.agentType ||
+    (existing.agent === resumableAgentOf(status.agentType) ||
       sameOpenCodeStatusAgent(existing.agent, status.agentType)) &&
     !conversationReset
   return keeps ? null : 'clear'

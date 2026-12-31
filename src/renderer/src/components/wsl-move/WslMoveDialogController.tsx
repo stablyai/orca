@@ -1,17 +1,19 @@
-import React, { Suspense, useEffect } from 'react'
+import React, { Suspense, useEffect, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslMoveDialogStore } from './wsl-move-dialog-store'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
 import { followWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
+import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
 import { adoptWslMoveProgress } from './wsl-move-run-adoption'
 import { restoreWslMoveFocus } from './wsl-move-focus-restore'
 import { RecoverableRenderErrorBoundary } from '../error-boundaries/RecoverableRenderErrorBoundary'
-import { useConfirmationDialog } from '../dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useWslMoveQuitGuard } from './use-wsl-move-quit-guard'
 import { noteWslBridgeProjectOpened } from './wsl-bridge-opened-distros'
 
@@ -45,27 +47,44 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
     return s.activeWorktreeId ? (findWorktreeById(s, s.activeWorktreeId)?.path ?? null) : null
   })
   const activeWslDistro = activePath ? getWslDistroFromPath(activePath) : null
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const reported = useRef<{ distro: string; byUser: boolean } | null>(null)
   useEffect(() => {
-    if (activeWslDistro) {
-      void window.api.wslMove.orchestratorProjectOpened(activeWslDistro)
+    if (!activeWslDistro || !activeWorktreeId) {
+      reported.current = null
+      return
     }
-  }, [activeWslDistro])
+    const byUser = takeRecentWorkspaceSwitchWake(activeWorktreeId, 'wsl-move')
+    const last = reported.current
+    // Once per distro, and once more when the user opens a project after a restored one.
+    if (last?.distro === activeWslDistro && (last.byUser || !byUser)) {
+      return
+    }
+    reported.current = { distro: activeWslDistro, byUser }
+    void window.api.wslMove.orchestratorProjectOpened(activeWslDistro, byUser)
+  }, [activeWslDistro, activeWorktreeId])
   useEffect(() => {
     if (activePath) {
       noteWslBridgeProjectOpened(activePath)
     }
   }, [activePath])
-  // An automatic move needs this window's slept-pane bindings, as the dialog's start does.
-  useEffect(
-    () =>
-      window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {
-        void window.api.wslMove.answerOrchestratorSleptPanes(
-          requestId,
-          collectWslMoveSleptPaneBindings(useAppStore.getState())
-        )
-      }),
-    []
-  )
+  // An automatic move needs this window's slept-pane bindings, as the dialog's start does. Until the
+  // saved terminals are back, or if that failed, the page has none to name: main waits, then gives up.
+  const isRestored = useAppStoreKey('hydrationSucceeded')
+  useEffect(() => {
+    if (!isRestored) {
+      return
+    }
+    return window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {
+      let sleptPanes: ReturnType<typeof collectWslMoveSleptPaneBindings> | null = null
+      try {
+        sleptPanes = collectWslMoveSleptPaneBindings(useAppStore.getState())
+      } catch (error) {
+        console.error('[wsl-move] Could not collect the sleeping terminals', error)
+      }
+      void window.api.wslMove.answerOrchestratorSleptPanes(requestId, sleptPanes)
+    })
+  }, [isRestored])
   return open ? (
     <RecoverableRenderErrorBoundary boundaryId="modal.wsl-move" surface="modal" compact>
       <Suspense fallback={null}>

@@ -1,11 +1,8 @@
 import type { JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import {
-  botMentionsAt,
-  type BotMention
-} from '../../../../../../src/shared/bots/bot-mention-context'
-import * as botMention from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
-import { sentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { botMentionsAt, type BotMention } from '#shared/bots/turns/bot-mention-context'
+import * as botMention from '#shared/native-chat/input/composer/dom/bot-mention'
+import { sentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const IMAGE_REFERENCE_NODE = 'mobileImageReference'
 
@@ -227,7 +224,7 @@ export function promptLinesIn(
 }
 
 /** Each line's bot tokens and attached photos' `[Image #N]` as pills; code and the rest stay text. */
-export const promptLines = (text: string, imageCount: number): JSONContent[][] =>
+const promptLines = (text: string, imageCount: number): JSONContent[][] =>
   promptLinesIn(text, imageCount, 0, text.length)
 
 export const mobilePromptDocument = (text: string, imageCount = 0): JSONContent => ({

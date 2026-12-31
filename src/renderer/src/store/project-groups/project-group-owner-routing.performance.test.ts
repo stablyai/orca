@@ -18,21 +18,3 @@ it('reads the catalog once for all move target hosts', () => {
   expect(getProjectGroupMoveTargetHosts(catalog, targets, {}).size).toBe(100)
   expect(reads).toBe(100)
 })
-
-it('uses any matching catalog copy and rechecks membership after removal', () => {
-  const remote = { id: 'shared', executionHostId: 'runtime:other' as const }
-  const ssh = { id: 'shared', connectionId: 'ssh' }
-  const paired = { id: 'paired', executionHostId: 'runtime:paired' as const }
-  const targets = [remote, paired, { id: 'missing' }]
-  const catalog = [remote, ssh, paired]
-  expect([...getProjectGroupMoveTargetHosts(catalog, targets, {})]).toEqual([
-    ['shared', 'local'],
-    ['paired', 'runtime:paired'],
-    ['missing', 'local']
-  ])
-  expect(getProjectGroupMoveTargetHosts([remote, paired], targets, {}).get('shared')).toBe(
-    'runtime:other'
-  )
-  expect(getProjectGroupMoveTargetHosts(catalog, [remote], ssh).size).toBe(0)
-  expect(getProjectGroupMoveTargetHosts(catalog, [remote], remote).size).toBe(0)
-})

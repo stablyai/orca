@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useBackClaim } from '../../navigation/use-back-claim'
 
-export type MobileFilePreviewBack = {
+type MobileFilePreviewBack = {
   confirmingDiscard: boolean
   /** Returns true when it handled the request, which is what a hardware back press reads. */
   requestBack: () => boolean

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Copy, RotateCcw, X } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -8,23 +9,23 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { firstLookRows, type FirstLookRow } from '../../../../../shared/bots/bot-first-look'
-import { firstLookRowText } from '../../../../../shared/bots/bot-first-look-words'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botSetupSteps } from '../../../../../shared/bots/bot-setup-steps'
+import { firstLookRows, type FirstLookRow } from '#shared/bots/look-around/bot-first-look'
+import { firstLookRowText } from '#shared/bots/look-around/bot-first-look-words'
+import type { Bot } from '#shared/bot-types'
+import { botSetupSteps } from '#shared/bots/create/bot-setup-steps'
 import {
   nativeChatFirstScreenSignIn,
   type NativeChatFirstScreen
-} from '../../../../../shared/bots/bot-first-screen'
+} from '#shared/bots/create/bot-first-screen'
 import { useNativeChatHostSetupView } from '../../native-chat/host-access/native-chat-host-setup'
 import {
   nativeChatSignInNoticeView,
   type NativeChatSignInNoticeView
 } from '../../native-chat/host-access/native-chat-sign-in-notice'
-import { useNativeChatVisualOwner } from '../../native-chat/media/visuals/native-chat-visual-owner'
-import { useBotForChat } from '../bot-workspace'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { StepIcon } from '../../worktree-creation/WorktreeSetupSteps'
 import { NativeChatDetailsDisclosure } from '../../native-chat/messages/diagnostics/NativeChatProviderDetails'
@@ -33,14 +34,14 @@ import { useStructuredAgentSessionHostExecutionPhase } from '../../native-chat/s
 import { NativeChatInstallStrip } from '../../native-chat/host-access/NativeChatInstallStrip'
 import { NativeChatSignInStrip } from '../../native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
-import { useBotSignInWhere } from '../bot-sign-in-where'
+import { useBotSignInWhere } from '../hosts/bot-sign-in-where'
 
 function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
   switch (state) {
     case 'done':
       return <Check className="size-3.5" />
     case 'running':
-      return <LoadingSpinner className="size-3.5" />
+      return <AgentWorkingSpinner size={14} classic={<LoadingSpinner className="size-3.5" />} />
     case 'stopped':
       return <X className="size-3.5" />
   }

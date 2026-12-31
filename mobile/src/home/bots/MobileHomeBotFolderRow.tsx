@@ -7,7 +7,7 @@ import {
   CalendarDays,
   Camera,
   ChartColumn,
-  ChevronRight,
+  ChevronDown,
   ClipboardList,
   Clock,
   Cloud,
@@ -89,6 +89,7 @@ import {
 } from './home-bot-folders'
 import { BOT_LANE } from '../../bots/avatars/BotFace'
 import { BOT_RAIL_CENTER } from './MobileHomeBotListRow'
+import { pinPlaceLabel, pinRowProps, type PinnableProps } from './use-home-bot-pins'
 
 /** Desktop's folder icons, by the name it stores; project icons cover the rest. */
 const FOLDER_ICONS: Record<string, LucideIcon> = {
@@ -173,9 +174,9 @@ const FACE = 20
 const RAIL_TOP = 31 + 16 + 4
 
 /**
- * A desktop's folder in the Bots list, among the bots by its newest member's time: its icon, its name,
- * and "3 bots" with a chevron. Open, its bots hang off a thin line under it; closed, their faces sit
- * at the bottom right, where a bot's time would be.
+ * A desktop's folder in the Bots list, among the bots by its newest member's time: its icon, its
+ * name, "3 bots" below, and a trailing disclosure chevron. Open, its bots hang off a thin line
+ * under it; closed, their faces sit on the second line.
  */
 function HomeBotFolderRowComponent(
   props: HomeBotFolderSummary & {
@@ -184,13 +185,18 @@ function HomeBotFolderRowComponent(
     icon?: HomeBotFolder['icon']
     color?: HomeBotFolder['color']
     folded: boolean
+    /** Every bot it holds; `count` is how many are listed inside it. */
+    size: number
+    pinKey: string
+    place: PinnableProps['place']
+    onPin: PinnableProps['onPin']
     t: Translate
     onFoldChange: (id: string, folded: boolean) => void
   }
 ) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const { count, unread, folded, t, icon, color } = props
+  const { size: count, unread, folded, t, icon, color } = props
   const mark = icon && icon.type !== 'lucide' ? icon : null
   const line = props.hasGroup
     ? t('bots.import.folderItems', '{{count}} items', {
@@ -204,14 +210,19 @@ function HomeBotFolderRowComponent(
   const reduceMotion = useReduceMotion()
   return (
     <View style={styles.cell}>
-      <MotionView pointerEvents="none" style={[styles.rail, SWAP, { opacity: folded ? 0 : 1 }]}>
+      <MotionView
+        pointerEvents="none"
+        style={[styles.rail, SWAP, { opacity: folded || props.count === 0 ? 0 : 1 }]}
+      >
         <LineageRail depth={1} fades={false} top={RAIL_TOP} center={BOT_RAIL_CENTER} />
       </MotionView>
       <Pressable
+        {...pinRowProps(props.pinKey, props, t)}
         onPress={() => props.onFoldChange(props.id, !folded)}
         accessibilityRole="button"
         accessibilityState={{ expanded: !folded }}
         accessibilityLabel={[props.name, line, unread && t('bots.chats.unread', 'Unread')]
+          .concat(pinPlaceLabel(props.place, t) ?? [])
           .filter(Boolean)
           .join(', ')}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -240,9 +251,6 @@ function HomeBotFolderRowComponent(
             <Text numberOfLines={1} style={styles.sub}>
               {line}
             </Text>
-            <DisclosureChevron expanded={!folded} collapsedDeg={0} expandedDeg={90}>
-              <ChevronRight size={13} color={colors.textMuted} />
-            </DisclosureChevron>
             <View style={styles.fill} />
             <MotionView
               style={[
@@ -253,9 +261,19 @@ function HomeBotFolderRowComponent(
                 }
               ]}
             >
-              <FolderFaces count={count} shown={props.faces} />
+              <FolderFaces count={props.count} shown={props.faces} />
             </MotionView>
           </View>
+        </View>
+        <View
+          style={styles.chevron}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <DisclosureChevron expanded={!folded} collapsedDeg={-90} expandedDeg={0}>
+            <ChevronDown size={16} color={colors.textSecondary} strokeWidth={2.25} />
+          </DisclosureChevron>
         </View>
       </Pressable>
     </View>
@@ -317,6 +335,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   subLine: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xxs },
   sub: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   fill: { flex: 1 },
+  chevron: { flexShrink: 0 },
   // Taller than the line by a hair; pulled in so the row keeps a bot row's height.
   faces: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, marginVertical: -3 },
   // Ringed in the page, so each face reads as cut out of the one under it.

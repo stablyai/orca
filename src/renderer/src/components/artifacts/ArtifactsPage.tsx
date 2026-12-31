@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { ArtifactCollection } from './ArtifactCollection'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
@@ -68,6 +68,7 @@ export default function ArtifactsPage(): React.JSX.Element {
     nextCursor,
     loadArtifacts,
     loadMoreArtifacts,
+    retryLoad,
     removeArtifact,
     setError
   } = useArtifactPagination(authStatus, refreshAuth)
@@ -133,11 +134,7 @@ export default function ArtifactsPage(): React.JSX.Element {
   const artifactCount =
     signedIn && hasLoadedCurrentPage && !loading && !error && !nextCursor ? artifacts.length : null
   const errorNotice = error ? (
-    <ArtifactsPageErrorBanner
-      error={error}
-      loading={loading}
-      onRetry={() => void loadArtifacts()}
-    />
+    <ArtifactsPageErrorBanner error={error} loading={loading} onRetry={() => void retryLoad()} />
   ) : null
 
   return (
@@ -164,7 +161,7 @@ export default function ArtifactsPage(): React.JSX.Element {
             onOpenAccountSettings={openAccountSettings}
           />
         </>
-      ) : loading && artifacts.length === 0 ? (
+      ) : (loading || (!hasLoadedCurrentPage && !error)) && artifacts.length === 0 ? (
         <>
           {errorNotice}
           <ArtifactsPageSkeleton />
@@ -172,17 +169,19 @@ export default function ArtifactsPage(): React.JSX.Element {
       ) : artifacts.length === 0 ? (
         <>
           {errorNotice}
-          <ArtifactsPageEmptyState
-            hasMore={Boolean(nextCursor)}
-            loadingMore={loadingMore}
-            publishingBlocked={publishingBlocked}
-            publishingBlockedByTeam={publishingBlockedByTeam}
-            onLoadMore={() => void loadMoreArtifacts()}
-            onOpenArtifactsSettings={() => {
-              openSettingsTarget({ pane: 'artifacts', repoId: null })
-              openSettingsPage()
-            }}
-          />
+          {hasLoadedCurrentPage || publishingBlocked || publishingBlockedByTeam ? (
+            <ArtifactsPageEmptyState
+              hasMore={Boolean(nextCursor)}
+              loadingMore={loadingMore}
+              publishingBlocked={publishingBlocked}
+              publishingBlockedByTeam={publishingBlockedByTeam}
+              onLoadMore={() => void loadMoreArtifacts()}
+              onOpenArtifactsSettings={() => {
+                openSettingsTarget({ pane: 'artifacts', repoId: null })
+                openSettingsPage()
+              }}
+            />
+          ) : null}
         </>
       ) : (
         <ArtifactCollection

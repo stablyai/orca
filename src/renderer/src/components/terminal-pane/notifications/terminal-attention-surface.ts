@@ -7,17 +7,18 @@ import type {
   AgentAttentionSurfaceSubject,
   AgentAttentionLiveness
 } from '@/attention/agent-attention-contract'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   getPaneKeyTabId,
   hasLivePtyForNotification,
   isCurrentKnownPaneKey,
   isCurrentLivePaneKey
 } from './terminal-notification-liveness'
-import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
+import {
+  isActiveWorkspaceUncovered,
+  isTabOnScreen,
+  isWorkspaceOnScreen
+} from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
@@ -79,7 +80,7 @@ export function createTerminalAttentionSurface(
     isWorkspaceViewed: (workspaceId) =>
       !ownerWindowClosed && isWorkspaceOnScreen(state, workspaceId),
     isWorkspaceActive: (workspaceId) =>
-      !ownerWindowClosed && state.activeWorktreeId === workspaceId,
+      !ownerWindowClosed && isActiveWorkspaceUncovered(state, workspaceId),
     isWorkspaceMuted: (workspaceId) =>
       isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => resolveViewedPaneKey(state, groupId)

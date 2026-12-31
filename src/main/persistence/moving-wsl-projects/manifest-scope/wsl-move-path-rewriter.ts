@@ -4,15 +4,17 @@ import {
   wslMappedDriveFileUrlToLinux,
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
-import { decodeURIComponentOrOriginal } from '../../../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
-export type UncToLinuxRewriteOptions = {
+type UncToLinuxRewriteOptions = {
   /** Told each drive letter a rewrite mapped, so a move journals only the drives it names. */
   onMappedDrive?: (letter: string) => void
   /** The moved roots in Linux form: a folded `w:/…` key takes back their case. */
   linuxRoots?: readonly string[]
+  /** Workspace folders whose saved rows stay on this computer; their ids never change. */
+  unmovedPaths?: readonly string[]
 }
 
 export function createUncToLinuxPathRewriter(
@@ -29,12 +31,14 @@ export function createUncToLinuxPathRewriter(
     return mapped
   }
   const toLinux = (value: string): string | null =>
-    noted(
-      value,
-      (options.linuxRoots &&
-        wslMappedDriveComparisonKeyToLinux(value, distro, mappedDrives, options.linuxRoots)) ??
-        wslMoveSourcePathToLinux(value, distro, mappedDrives)
-    )
+    options.unmovedPaths?.includes(value)
+      ? null
+      : noted(
+          value,
+          (options.linuxRoots &&
+            wslMappedDriveComparisonKeyToLinux(value, distro, mappedDrives, options.linuxRoots)) ??
+            wslMoveSourcePathToLinux(value, distro, mappedDrives)
+        )
   return {
     path: (value, form) => {
       switch (form) {

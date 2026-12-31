@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import { digestSettings, digestValue } from './claude-profile-settings'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Digests of the project MCP servers last copied from the default config, by project path and name. */
 export async function readCopiedServers(record: string): Promise<Record<string, unknown>> {
@@ -15,22 +15,39 @@ export async function readCopiedServers(record: string): Promise<Record<string, 
   }
 }
 
-export async function saveCopiedServers(
-  record: string,
+/** Keeps the digests of a project whose default entry is malformed: only a missing one counts as removed. */
+export function nextCopiedServers(
   last: Record<string, unknown>,
+  source: Record<string, unknown>,
   shared: Record<string, unknown>
-): Promise<void> {
-  const next = { ...last }
+): Record<string, unknown> {
+  const { projects = {} } = source
+  const next = isPlainRecord(projects)
+    ? Object.fromEntries(
+        Object.entries(last).filter(
+          ([path]) => Object.hasOwn(projects, path) && !isPlainRecord(projects[path])
+        )
+      )
+    : { ...last }
   for (const [path, entry] of Object.entries(
     isPlainRecord(shared.projects) ? shared.projects : {}
   )) {
-    if (isPlainRecord(entry) && isPlainRecord(entry.mcpServers)) {
+    if (
+      isPlainRecord(entry) &&
+      isPlainRecord(entry.mcpServers) &&
+      Object.keys(entry.mcpServers).length > 0
+    ) {
       next[path] = digestSettings(entry.mcpServers)
-      if (Object.keys(entry.mcpServers).length === 0) {
-        delete next[path]
-      }
     }
   }
+  return next
+}
+
+export async function saveCopiedServers(
+  record: string,
+  last: Record<string, unknown>,
+  next: Record<string, unknown>
+): Promise<void> {
   const serialized = JSON.stringify(next)
   if (serialized !== JSON.stringify(last)) {
     await writePluginFileAtomically(record, `${serialized}\n`, { mode: 0o600 })

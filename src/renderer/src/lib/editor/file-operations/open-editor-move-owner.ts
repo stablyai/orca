@@ -1,13 +1,10 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import {
-  parseExecutionHostId,
-  toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getFileExplorerOperationOwnerFromState,
   type FileExplorerOwnerState
-} from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 
 /** Track server owner (null for this app) and nested SSH owner (null for server-local, undefined for unknown). */

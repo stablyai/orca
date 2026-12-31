@@ -1,20 +1,20 @@
 /** Main answers only queries in chunks hidden delivery dropped; capture ownership at ingestion. Record native Windows ConPTY at spawn to install DA1 override before bytes arrive. */
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   isHiddenPtyDeliveryGateEnabled,
   isHiddenRendererPty,
   shouldDropHiddenRendererPtyData
-} from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   visibleRendererPtys,
   visibleRendererPtySince
-} from '../../../ipc/pty/delivery/visibility-state'
+} from '../../../pty/delivery/visibility-state'
 
 // Longer than a viewer's reply round trip over a slow link.
 const HOST_PANE_REVEAL_GRACE_MS = 2_000
 
-export type TerminalModelQueryAuthoritySettings = Pick<
+type TerminalModelQueryAuthoritySettings = Pick<
   GlobalSettings,
   'terminalMainSideEffectAuthority' | 'terminalHiddenDeliveryGate' | 'terminalModelQueryAuthority'
 >

@@ -19,12 +19,12 @@ import {
   isImageMimeType,
   type AttachmentMeta
 } from './meta'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   JIRA_IMAGE_MAX_BYTES,
   JIRA_IMAGE_MAX_REFERENCES,
   type JiraMediaFormat
-} from '../../../shared/jira/jira-attachment-image'
+} from '#shared/jira/jira-attachment-image'
 import { registerAttachmentImageGrant } from './image-grants'
 
 const DOWNLOAD_CONCURRENCY = 3
@@ -215,6 +215,13 @@ export function createMediaMarkdownResolver(
   }
 
   return (attrs: JiraAdfMediaAttrs): string | null => {
+    if (attrs.href) {
+      const image = byId.get(attrs.id ?? '')
+      if (image && stats) {
+        stats.attachmentResolvedCount += 1
+      }
+      return image ? `![${escapeMarkdownAlt(image.filename)}](${image.dataUrl})` : null
+    }
     if (attrs.id) {
       const cached = resolvedByMediaId.get(attrs.id)
       if (cached) {

@@ -3,12 +3,12 @@
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import { BRIDGE_CONNECTOR_RETURN_FRAME } from '../bridge/page-lifecycle/bridge-connector-return'
 import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
 
-export type BridgeHostConnectorReturn = {
+type BridgeHostConnectorReturn = {
   readonly readReady: () => void
   readonly readClaim: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
   readonly drop: () => void

@@ -9,7 +9,7 @@ import {
   type OrcadPeerMachine
 } from '../instance-lock/orcad-lock-holder-locality'
 import { orcadDataRootIsOnLocalDisk } from '../instance-lock/orcad-data-root-locality'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type OrcadSlotPeerJudge = {
   self: OrcadPeerMachine

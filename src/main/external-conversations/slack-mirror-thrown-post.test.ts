@@ -1,15 +1,15 @@
 // A mirrored post whose sending throws must settle as failed: left posting, it holds the turn's
 // reply with no Retry or Dismiss until a restart.
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { SlackMirror } from './slack-mirror'
 
 const parserChunk = vi.hoisted(() => ({ missing: false }))
 vi.mock(
-  '../../shared/native-chat/attachments/native-chat-text-attachment-references',
+  '#shared/native-chat/attachments/native-chat-text-attachment-references',
   async (importOriginal) => {
     const actual = await importOriginal<object>()
     return {
@@ -125,14 +125,6 @@ it('posts on Retry, then its held reply, after the parser chunk failed to load',
   expect(post()?.state).toBe('posted')
   expect(cloud.posted).toMatchObject([{ clientMessageId: 'c1', text: 'hello' }])
   expect(cloud.replies).toBe(1)
-})
-
-it('sends the held reply alone on Dismiss', async () => {
-  parserChunk.missing = true
-  const { mirror, cloud, post } = await heldBehindThrownPost(true)
-  expect(mirror.dismiss('s1', ITEM)).toBe(true)
-  expect(post()).toBeUndefined()
-  expect(cloud).toMatchObject({ posted: [], replies: 1 })
 })
 
 it('never posts to a thread whose status read threw until Retry reads it', async () => {

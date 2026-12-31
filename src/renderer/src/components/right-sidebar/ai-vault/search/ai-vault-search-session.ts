@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { withAiVaultSessionCwdAliases } from '../../../../../../shared/ai-vault/scanning/ai-vault-session-cwd-aliases'
+import type { AiVaultSearchHit } from '#shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { withAiVaultSessionCwdAliases } from '#shared/ai-vault/scanning/ai-vault-session-cwd-aliases'
 import type { AiVaultPanelListMode } from '../session-list/ai-vault-session-filters'
 
 export function aiVaultSearchHitToSession(
@@ -19,20 +19,23 @@ export function aiVaultSearchHitToSession(
     sessionId: hit.sessionId,
     title: hit.title,
     cwd: hit.cwd,
+    ...(hit.movedTo === undefined ? {} : { movedTo: hit.movedTo }),
     branch: hit.branch,
     model: null,
     filePath,
     codexHome: hit.source.codexHome ?? null,
-    createdAt: null,
+    createdAt: hit.createdAt ?? null,
     updatedAt: hit.updatedAt,
     modifiedAt: timestamp,
     messageCount: hit.messageCount,
     totalTokens: 0,
     previewMessages: [],
+    previewMessagesUnread: true,
     queuedMessageCount: 0,
     subagentTranscriptCount: 0,
     resumeCommand: hit.resumeCommand ?? '',
     subagent: null,
+    subagentSource: hit.subagentSource,
     ...(hit.accountHome !== undefined
       ? { accountHome: hit.accountHome, accountWslDistro: hit.accountWslDistro }
       : {}),
@@ -41,7 +44,7 @@ export function aiVaultSearchHitToSession(
 }
 
 /** Hits carry no turns and remote hosts cannot reparse a first prompt, so borrow the scanned row's preview. */
-export function withAiVaultHistoryPreviews(
+function withAiVaultHistoryPreviews(
   hitSessions: AiVaultSession[],
   history: readonly AiVaultSession[]
 ): AiVaultSession[] {
@@ -60,6 +63,11 @@ export function withAiVaultHistoryPreviews(
     const hydrated = sameFile
       ? {
           ...withAiVaultSessionCwdAliases(hitSession, row),
+          subagentSource: row.subagentSource ?? hitSession.subagentSource,
+          // The index doesn't know where the chat last ran.
+          ...(row.latestCwd && hitSession.updatedAt === row.updatedAt
+            ? { latestCwd: row.latestCwd }
+            : {}),
           ...(row.antigravityArtifactPath
             ? { antigravityArtifactPath: row.antigravityArtifactPath }
             : {})
@@ -69,6 +77,7 @@ export function withAiVaultHistoryPreviews(
       ? {
           ...hydrated,
           previewMessages: row.previewMessages,
+          previewMessagesUnread: row.previewMessagesUnread,
           ...(row.previewMessagesTruncated ? { previewMessagesTruncated: true } : {}),
           ...(row.lastUserPrompt !== undefined ? { lastUserPrompt: row.lastUserPrompt } : {}),
           ...(row.firstUserPrompt !== undefined ? { firstUserPrompt: row.firstUserPrompt } : {})

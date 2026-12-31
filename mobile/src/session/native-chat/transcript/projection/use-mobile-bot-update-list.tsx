@@ -4,8 +4,10 @@ import { useCallback, useMemo, useContext } from 'react'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileFoldedRequestMail } from '../bot-cards/mobile-bot-request-folded-mail'
 import { View } from 'react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { RowBoundary } from '../../../../components/feedback/RowBoundary'
 import { MobileBotUpdateGroupRow } from '../messages/MobileBotUpdateGroupRow'
+import { MobileNativeChatUnreadableLine } from '../messages/MobileNativeChatUnreadableRow'
 import type { MobileNativeChatTurnDisclosureResult } from '../turn-state/mobile-native-chat-turn-disclosure-types'
 import type { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
 import { MOBILE_NATIVE_CHAT_GAP } from './mobile-native-chat-row-gaps'
@@ -17,7 +19,7 @@ import {
 import { mobileBotRowRole, mobileBotUpdateGroups } from './mobile-bot-update-groups'
 
 export function useMobileBotUpdateList(
-  { listMessages, resolveRow, presentation }: MobileNativeChatTurnDisclosureResult,
+  { listMessages, resolveRow, drawnRuns }: MobileNativeChatTurnDisclosureResult,
   renderItem: ReturnType<typeof useMobileNativeChatRowRenderer>,
   {
     keyOf,
@@ -71,7 +73,7 @@ export function useMobileBotUpdateList(
       return true
     })
     const runs = new Map<number, readonly NativeChatMessage[]>()
-    if (presentation.workRuns.heads.size) {
+    if (drawnRuns.size) {
       rows.forEach((row, index) => {
         const run = resolveRow(indices[index]!, row).workRun
         if (run) {
@@ -81,7 +83,7 @@ export function useMobileBotUpdateList(
     }
     const indexOf = new Map(listMessages.map((row, index) => [row.id, index]))
     return { indices, rows, runs, indexOf }
-  }, [groups, listMessages, targetGroup, presentation.workRuns.heads, resolveRow])
+  }, [groups, listMessages, targetGroup, drawnRuns, resolveRow])
   const resolve = useCallback(
     (index: number, row: NativeChatMessage) => resolveRow(projection?.indices[index] ?? index, row),
     [projection, resolveRow]
@@ -103,22 +105,21 @@ export function useMobileBotUpdateList(
           style={gap > 0 ? { paddingTop: gap } : undefined}
         >
           <MobileNativeChatTimeStamp fontScale={fontScale} />
-          <MobileBotUpdateGroupRow
-            group={group}
-            fontScale={fontScale}
-            renderMember={(row, stamped) => (
-              // In a sheet each update says its own time, not the group's.
-              <MobileNativeChatStampContext
-                value={
-                  stamped && row.timestamp !== null
-                    ? { from: row.timestamp, to: row.timestamp }
-                    : null
-                }
-              >
-                {renderItem({ item: row, index: projection?.indexOf.get(row.id) ?? 0 })}
-              </MobileNativeChatStampContext>
-            )}
-          />
+          <RowBoundary
+            of={[group]}
+            fallback={<MobileNativeChatUnreadableLine fontScale={fontScale} />}
+          >
+            <MobileBotUpdateGroupRow
+              group={group}
+              fontScale={fontScale}
+              renderMember={(row) => (
+                // The stamp is the group's; its sheet says each update's own time.
+                <MobileNativeChatStampContext value={null}>
+                  {renderItem({ item: row, index: projection?.indexOf.get(row.id) ?? 0 })}
+                </MobileNativeChatStampContext>
+              )}
+            />
+          </RowBoundary>
         </View>
       )
     },
@@ -139,6 +140,6 @@ export function useMobileBotUpdateList(
   return {
     list: projection
       ? { rows: projection.rows, runs: projection.runs, resolveRow: resolve, renderItem: render }
-      : { rows: listMessages, runs: presentation.workRuns.heads, resolveRow, renderItem: render }
+      : { rows: listMessages, runs: drawnRuns, resolveRow, renderItem: render }
   }
 }

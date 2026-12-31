@@ -2,12 +2,12 @@
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotHostConnectorStatus } from '@/lib/bot-catalog'
-import { orcaCloudNeedsSignIn } from '../../../../../shared/bots/host-orca-sign-in'
-import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/orca-profiles'
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 function signedOut(status: OrcaProfileAuthStatus | null): boolean {
   return status?.state === 'local' || status?.state === 'reconnect-required'

@@ -1,10 +1,4 @@
-import {
-  BrowserWindow,
-  ipcMain,
-  type IpcMainEvent,
-  type IpcMainInvokeEvent,
-  type WebContents
-} from 'electron'
+import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import {
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
@@ -12,15 +6,23 @@ import {
   BACKEND_TERMINAL_NOTIFY_CHANNELS,
   type BackendTerminalInvokeChannel,
   type BackendTerminalNotifyChannel
-} from '../../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
+import {
+  validateTerminalViewAttributes,
+  type TerminalViewAttributes
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
-import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
-import type { PtyRendererDelivery } from '../pty/session'
+import { admitResourceView } from './backend-resource-view'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { coreIpcError } from '#shared/backend/backend-document-ipc'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
+import { isPersonsAct } from './backend-repeatable-reads'
 
-export type BackendTerminalForwarder = {
+type BackendTerminalForwarder = {
   register(): void
+  readTerminalViewAttributes(): TerminalViewAttributes | undefined
+  onConnectionChanged(connected: boolean): void
   dispose(): void
 }
 
@@ -49,15 +51,18 @@ function isTrustedTerminalAttentionSender(
 }
 
 /**
- * Forwards Row 5 terminal process identity, spawn/attach, inspection, and restoration IPC channels
+ * Forwards terminal process identity, spawn/attach, inspection, and restoration IPC channels
  * from Electron main to the backend utility process behind `ORCA_DESKTOP_CORE_OWNER=backend`.
- * In-flight calls fail once when the backend dies and are never replayed.
+ * A call already sent when the backend dies fails once and is never replayed; an unsent one waits.
  */
 export function createBackendTerminalForwarder(
   backend: BackendRuntimeControlClient,
   options: BackendTerminalForwarderOptions
 ): BackendTerminalForwarder {
   const activeControllers = new Set<AbortController>()
+  let connected = false
+  let viewAttributes: TerminalViewAttributes | undefined
+  let pendingViewAttributes = false
 
   const forwardInvoke = async (
     channel: BackendTerminalInvokeChannel,
@@ -69,24 +74,8 @@ export function createBackendTerminalForwarder(
     }
     options.trackSender(event.sender)
 
-    let resourceViewVisible: boolean | undefined
-    let watchedResourceWindow: BrowserWindow | null = null
-    if (channel === 'pty:listSessions') {
-      const admission = args[1]
-      if (
-        typeof admission === 'object' &&
-        admission !== null &&
-        'resourceManagerView' in admission &&
-        admission.resourceManagerView === true
-      ) {
-        const window = BrowserWindow.fromWebContents(event.sender)
-        if (!isResourceWindowVisible(window)) {
-          throw new Error('view_not_visible')
-        }
-        resourceViewVisible = true
-        watchedResourceWindow = window
-      }
-    }
+    const watchedResourceWindow =
+      channel === 'pty:listSessions' ? admitResourceView(event.sender, args[1]) : null
 
     let isMainWindow: boolean | undefined
     if (channel === 'pty:getTerminalAttention') {
@@ -119,10 +108,11 @@ export function createBackendTerminalForwarder(
           channel,
           args,
           senderId: event.sender.id,
-          ...(resourceViewVisible !== undefined ? { resourceViewVisible } : {}),
+          ...(watchedResourceWindow ? { resourceViewVisible: true } : {}),
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
-        controller.signal
+        controller.signal,
+        { holdUntilBack: isPersonsAct(channel) }
       )
     } catch (error) {
       if (
@@ -133,7 +123,7 @@ export function createBackendTerminalForwarder(
       ) {
         throw controller.signal.reason
       }
-      throw error
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime.signal.removeEventListener('abort', abortCall)
@@ -146,6 +136,16 @@ export function createBackendTerminalForwarder(
     }
   }
 
+  const notify = (
+    channel: BackendTerminalNotifyChannel,
+    args: unknown[],
+    senderId: number
+  ): void => {
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD, { channel, args, senderId })
+      .catch(() => {})
+  }
+
   const forwardNotify = (
     channel: BackendTerminalNotifyChannel,
     event: IpcMainEvent,
@@ -155,13 +155,18 @@ export function createBackendTerminalForwarder(
       return
     }
     options.trackSender(event.sender)
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD, {
-        channel,
-        args,
-        senderId: event.sender.id
-      })
-      .catch(() => {})
+    if (channel === 'pty:terminalViewAttributes') {
+      const attributes = validateTerminalViewAttributes(args[0])
+      if (!attributes) {
+        return
+      }
+      viewAttributes = attributes
+      if (!connected) {
+        pendingViewAttributes = true
+        return
+      }
+    }
+    notify(channel, args, event.sender.id)
   }
 
   const removeHandlers = (): void => {
@@ -184,7 +189,22 @@ export function createBackendTerminalForwarder(
       }
     },
 
+    readTerminalViewAttributes() {
+      pendingViewAttributes = false
+      return viewAttributes
+    },
+
+    onConnectionChanged(next): void {
+      connected = next
+      // Only a change since bootstrap needs a separate notification.
+      if (connected && pendingViewAttributes && viewAttributes) {
+        pendingViewAttributes = false
+        notify('pty:terminalViewAttributes', [viewAttributes], 0)
+      }
+    },
+
     dispose(): void {
+      viewAttributes = undefined
       for (const controller of activeControllers) {
         controller.abort()
       }

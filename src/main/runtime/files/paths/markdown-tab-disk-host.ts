@@ -1,7 +1,7 @@
 /** Local workspaces use local disk; runtime environments use their server's file RPCs/compare-write.
  * Raw SSH routes remain unsupported instead of falling back to client paths. */
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { isBinaryBuffer } from '#shared/file-preview/binary-buffer'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   compareDiskWritePrecondition,
   diskConflictFromReadFailure,
@@ -13,12 +13,12 @@ import {
   type FileWriteDiskComparison,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../shared/file-write/file-write-disk-precondition'
-import { utf8ByteLength } from '../../../../shared/editor/markdown/mobile-markdown-document'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { assertFileMutationOwnershipCapability } from '../../../../shared/file-write/file-mutation-ownership'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/file-write/file-write-disk-precondition'
+import { utf8ByteLength } from '#shared/editor/markdown/mobile-markdown-document'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { assertFileMutationOwnershipCapability } from '#shared/file-write/file-mutation-ownership'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { readLocalRuntimeFilePrefix } from '../file-reads'
 import {
   requireLocalRuntimeFileRoute,
@@ -34,6 +34,7 @@ import type {
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
+import { isRecord } from '#shared/validation/record'
 
 type EnvironmentCall = (
   environmentId: string,
@@ -74,7 +75,8 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
     return { environmentId: null, target }
   }
   const fileIo = (
-    routeFor: (worktreeId: string, file: MarkdownFileAddress) => Promise<MarkdownFileRoute>
+    routeFor: (worktreeId: string, file: MarkdownFileAddress) => Promise<MarkdownFileRoute>,
+    forSave = false
   ): MarkdownFileIo => ({
     readFile: async (worktreeId, file, maxBytes) => {
       const route = await routeFor(worktreeId, file)
@@ -84,13 +86,15 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
           route.environmentId,
           holderOfTabList(worktreeId).home,
           file,
-          route.pairingRevision
+          route.pairingRevision,
+          forSave
         )
       }
       const { bytes, size } = await readLocalRuntimeFilePrefix(
         file.filePath,
         runtime.requireStore(),
-        maxBytes
+        maxBytes,
+        { forSave }
       )
       if (isBinaryBuffer(bytes)) {
         throw new Error('binary_file')
@@ -128,7 +132,7 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
         found.environmentId !== null
           ? { ...found, pairingRevision: await pairingRevisionOf(runtime, found.environmentId) }
           : found
-      return fileIo(async () => route)
+      return fileIo(async () => route, true)
     }
   }
 }
@@ -169,10 +173,17 @@ async function readFileOnEnvironment(
   environmentId: string,
   worktreeId: string,
   file: MarkdownFileAddress,
-  pairingRevision: number | undefined
+  pairingRevision: number | undefined,
+  forSave: boolean
 ): Promise<MarkdownDiskFile> {
   const address = { worktree: `id:${worktreeId}`, relativePath: file.relativePath }
-  const read = await callEnvironment(call, environmentId, 'files.read', address, pairingRevision)
+  const read = await callEnvironment(
+    call,
+    environmentId,
+    'files.read',
+    forSave ? { ...address, forSave } : address,
+    pairingRevision
+  )
   if (!isRecord(read) || typeof read.content !== 'string') {
     throw new Error('invalid_runtime_response')
   }
@@ -184,10 +195,6 @@ async function readFileOnEnvironment(
   const stat = await callEnvironment(call, environmentId, 'files.stat', address, pairingRevision)
   const size = isRecord(stat) && typeof stat.size === 'number' ? stat.size : 0
   return { content: read.content, byteLength: Math.max(size, cut + 1) }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** Use server compare-write when advertised; older servers require a client-side precomparison.
@@ -242,7 +249,8 @@ async function diskConflictOnServer(
   try {
     read = await pinned('files.read', {
       worktree: write.worktree,
-      relativePath: write.relativePath
+      relativePath: write.relativePath,
+      forSave: true
     })
   } catch (error) {
     return diskConflictFromReadFailure(precondition, error)

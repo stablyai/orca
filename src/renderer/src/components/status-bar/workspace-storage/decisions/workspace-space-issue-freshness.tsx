@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getWorktreeGitHubIssueRepository } from '#shared/worktree/github-issue-repository'
 import { useAppStore } from '@/store/index'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { findWorktreeReviewOwner } from '@/store/github/refresh/worktree-refresh'
@@ -16,6 +16,7 @@ export function refreshLinkedIssueForWorktree(
   if (owner && issueNumber) {
     void state.fetchIssue(owner.repo.path, issueNumber, {
       repoId: owner.repo.id,
+      repoOwnerExecutionHostId: getRepoExecutionHostId(owner.repo),
       ownerRepo: getWorktreeGitHubIssueRepository(owner.worktree)
     })
   }

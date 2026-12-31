@@ -1,8 +1,5 @@
-import type {
-  LinearCollectionMeta,
-  LinearIssueRelation
-} from '../../../../shared/linear/agent-result-types'
-import { LINEAR_RELATIONS_CAP } from '../../../../shared/linear/agent-access'
+import type { LinearCollectionMeta, LinearIssueRelation } from '#shared/linear/agent-result-types'
+import { LINEAR_RELATIONS_CAP } from '#shared/linear/agent-access'
 import type { ResolvedIssue } from './issue-context-resolution'
 import { getRequiredEntry, withLinearRead } from './issue-context-resolution'
 import { readConnectionPages } from './linear-connection-pages'
@@ -20,7 +17,7 @@ export async function readIssueRelations(
 ): Promise<{ items: LinearIssueRelation[]; meta: LinearCollectionMeta }> {
   const entry = await getRequiredEntry(resolved.workspace.id)
   const response = await readConnectionPages(LINEAR_RELATIONS_CAP, async (page) => {
-    return await withLinearRead(entry, async () => {
+    return await withLinearRead(async () => {
       const raw = await entry.client.client.rawRequest<
         RawRelationsResponse,
         Record<string, unknown>
@@ -35,7 +32,7 @@ export async function readIssueRelations(
   // Probe inverse relations even at capacity so omitted inbound rows cannot look complete.
   const inverseReadLimit = Math.max(1, remaining)
   const inverse = await readConnectionPages(inverseReadLimit, async (page) => {
-    return await withLinearRead(entry, async () => {
+    return await withLinearRead(async () => {
       const raw = await entry.client.client.rawRequest<
         RawRelationsResponse,
         Record<string, unknown>

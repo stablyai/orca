@@ -1,12 +1,12 @@
 // Whether a bot's paired server is down right now, read from the same status the bot page's outage card reads.
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { nativeChatHostOutageKind } from '@/components/native-chat/host-access/native-chat-host-outage-latch'
+import { nativeChatHostOutageKind } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { runtimeHostContactFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { runtimeHostContactFromSnapshot } from '#shared/remote-runtime/host-status/runtime-host-contact'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 
 /**
  * `reconnectable`: false for a server that refused this client or a stopped WSL distro, which

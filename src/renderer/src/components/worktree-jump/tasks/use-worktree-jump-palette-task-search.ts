@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
-import { forEachFairlyWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { forEachFairlyWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { createCmdJTaskSearchRequests } from '../../cmd-j/task-search-requests'
 import { taskResultHostLabel, taskSourceFailureLabels } from '../../cmd-j/task-source-host-label'
 import {
@@ -21,7 +21,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { isRuntimeHostKnownUnreachable } from '../../../runtime/hosts/connections/runtime-host-connection-state'
 import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { taskSearchWslRefusal } from './worktree-jump-palette-task-search-status'
@@ -77,7 +77,7 @@ export function useWorktreeJumpPaletteTaskSearch({
   const [snapshot, setSnapshot] = useState<SearchSnapshot | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
   const forceHostRecheck = useRef(false)
-  // Retry's wake rides only its own search of the refused sources; typing after it is passive (E9).
+  // Retry's wake rides only its own search of the refused sources; typing after it is passive.
   const pendingWake = useRef<{ key: string; requestIds: ReadonlySet<string> } | null>(null)
   const hostLabels = useMemo(
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
@@ -105,8 +105,9 @@ export function useWorktreeJumpPaletteTaskSearch({
     ]
   }
   const searchEnabled = visible && isCmdJTaskSearchQuery(query)
+  const typedQuery = query.trim()
   const searchKey = JSON.stringify([
-    query.trim(),
+    typedQuery,
     effectiveFilter,
     defaultHostId,
     settings?.visibleTaskProviders,
@@ -125,7 +126,7 @@ export function useWorktreeJumpPaletteTaskSearch({
   const requestKey = `${searchKey}\0${retryNonce}`
   const buildRequests = useEffectEvent((signal: AbortSignal) =>
     createCmdJTaskSearchRequests({
-      query: query.trim(),
+      query: typedQuery,
       repos,
       settings,
       accountBackedTaskSourceHostId: defaultHostId,
@@ -168,7 +169,7 @@ export function useWorktreeJumpPaletteTaskSearch({
     const snapshotNow = (): SearchSnapshot => ({
       key: requestKey,
       session,
-      results: mergeCmdJTaskSearchResults([...resultsByRequest.values()]),
+      results: mergeCmdJTaskSearchResults([...resultsByRequest.values()], typedQuery),
       pending: pending > 0,
       hasSources: requests.length > 0,
       loading: pending > 0 && loadingVisible,
@@ -244,7 +245,7 @@ export function useWorktreeJumpPaletteTaskSearch({
       clearTimeout(debounce)
       clearTimeout(loadingTimer)
     }
-  }, [searchEnabled, session, requestKey])
+  }, [searchEnabled, session, requestKey, typedQuery])
   const sessionSnapshot = snapshot?.session === session ? snapshot : null
   const current = searchEnabled && sessionSnapshot?.key === requestKey ? sessionSnapshot : null
   const githubItems = useMemo(

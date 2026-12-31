@@ -17,8 +17,10 @@ import { SESSION_DOCK_MIN_MAIN_WIDTH } from '../session-panel-host'
 import { HOST_DOCK_MIN_WIDTH } from '../../storage/preferences'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 
-/** How much of the session stays on screen, as a card at the left edge, while the sidebar is open. */
-export const SIDEBAR_PEEK = 80
+/** Minimum strip of the session card kept visible at the left edge while the sidebar is open. */
+const SIDEBAR_PEEK = 80
+/** Maximum width of the undocked sliding sidebar on wider stages (matches widest portrait phones). */
+const SIDEBAR_MAX_WIDTH = 360
 /** The docked column's width on wide screens. */
 export const SIDEBAR_DOCKED_WIDTH = 320
 const DRAG_SLOP = 10
@@ -33,6 +35,16 @@ const DRAG_CLICK_WINDOW_MS = 400
 
 function banded(progress: number): number {
   return progress <= 0 ? 0 : progress <= 1 ? progress : 2 - 1 / ((progress - 1) * RUBBER_BAND + 1)
+}
+
+export function undockedSidebarWidth(stageWidth: number): number {
+  'worklet'
+  return Math.max(Math.min(stageWidth - SIDEBAR_PEEK, SIDEBAR_MAX_WIDTH), 0)
+}
+
+function undockedSidebarPeek(stageWidth: number): number {
+  'worklet'
+  return stageWidth > 0 ? stageWidth - undockedSidebarWidth(stageWidth) : SIDEBAR_PEEK
 }
 
 /**
@@ -55,6 +67,10 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   const dragStart = useSharedValue(0)
   const reducedMotion = useReduceMotion()
   const dragEndedAtRef = useRef(0)
+  // Back takes the sidebar from a finger still down, so the rest of that drag is ignored.
+  const dragHeldRef = useRef(false)
+  // Android's edge Back swipe cancels the page's touch first, and that Back is not the sidebar's.
+  const dragCancelledRef = useRef(false)
   const openRef = useRef(open)
   useEffect(() => {
     openRef.current = open
@@ -62,6 +78,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
 
   const hide = () => setShown(false)
   const settle = (target: 0 | 1, velocity?: number) => {
+    dragCancelledRef.current = false
     setOpen(target === 1)
     if (target === 1) {
       setShown(true)
@@ -111,10 +128,15 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
     }
   }, [routeShown])
 
-  // While open, Back (Android Back, the iOS edge swipe) closes the sidebar before leaving the workspace.
+  // While any of it shows (mid-drag and closing too), Back (Android Back, the iOS edge swipe) closes
+  // the sidebar before leaving the workspace; `open` alone turns true only once a drag is released.
   useBackClaim(
-    open && !docked
+    shown && !docked
       ? () => {
+          if (dragCancelledRef.current && !openRef.current) {
+            return false
+          }
+          dragHeldRef.current = false
           settle(0)
           return true
         }
@@ -124,18 +146,28 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   // The card follows the finger 1:1 from where it was caught, and the release carries its speed.
   // One set of phases for every drag: the card (gesture handler) and the page's own swipe.
   const dragBegin = () => {
+    dragHeldRef.current = true
+    dragCancelledRef.current = false
     cancelAnimation(progress)
     dragStart.value = progress.value
     setShown(true)
   }
   const dragFollow = (translationX: number) => {
-    const travel = Math.max(width.value - SIDEBAR_PEEK, 1)
-    progress.value = banded(dragStart.value - translationX / travel)
+    if (!dragHeldRef.current) {
+      return
+    }
+    const travel = Math.max(undockedSidebarWidth(width.value), 1)
+    // A capped sidebar leaves the finger more room past open than the peek a phone has.
+    const furthest = 1 + SIDEBAR_PEEK / travel
+    progress.value = banded(Math.min(dragStart.value - translationX / travel, furthest))
   }
   const dragEnd = (velocityX: number, success: boolean) => {
     // oxlint-disable-next-line react/purity -- runs when the drag ends, never during render.
     dragEndedAtRef.current = Date.now()
-    const travel = Math.max(width.value - SIDEBAR_PEEK, 1)
+    if (!dragHeldRef.current) {
+      return
+    }
+    const travel = Math.max(undockedSidebarWidth(width.value), 1)
     const velocity = -velocityX / travel
     const projected = progress.value + velocity * RELEASE_PROJECTION_S
     const target: 0 | 1 = !success
@@ -153,6 +185,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
       triggerEdgeBump()
     }
     settle(target, velocity)
+    dragCancelledRef.current = !success
   }
   const dragHandlersRef = useRef({ begin: dragBegin, follow: dragFollow, end: dragEnd })
   useEffect(() => {
@@ -196,6 +229,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
     shown,
     progress,
     width,
+    peekWidth: undockedSidebarPeek(stageWidth),
     reducedMotion,
     toggle,
     close,

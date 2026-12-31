@@ -1,85 +1,99 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getNextSidebarResizeWidth, useSidebarResize } from '@/hooks/useSidebarResize'
+import { useBotsListedOrPending } from '@/lib/bot-catalog'
+import { readBotsListedOrPending } from '@/lib/bot-catalog-snapshot'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import {
-  SIDEBAR_BOTS_MIN_HEIGHT,
-  SIDEBAR_THREADS_MIN_HEIGHT,
-  computeSidebarBotsMaxHeight
-} from '../../../../shared/sidebar-bots-height'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { SIDEBAR_BOTS_MIN_HEIGHT, SIDEBAR_THREADS_MIN_HEIGHT } from '#shared/sidebar-bots-height'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  PROJECTS_KEPT_HEIGHT,
+  botsSection,
+  isSectionOpen,
+  measureBotsMaxHeightBesideProjects,
+  measureSidebarBotsMaxHeight,
+  renderedHeight,
+  sectionMinimum,
+  siblingSection,
+  threadsSection,
+  visibleProjectsList
+} from './sidebar-section-measurements'
 
 // The hook's numeric size; 0 renders the class's default 40% cap.
 const DEFAULT_CAP = 0
-const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]:not(.hidden)'
 const SIZED_ATTRIBUTE = 'data-sidebar-section-sized'
-
-function renderedHeight(element: HTMLElement): number {
-  return element.getBoundingClientRect().height
-}
-
-function sectionMinimum(section: HTMLElement): number {
-  return Math.max(
-    SIDEBAR_BOTS_MIN_HEIGHT,
-    Number.parseFloat(getComputedStyle(section).minHeight) || 0
-  )
-}
-
-function visibleProjectsList(section: HTMLElement): HTMLElement | null {
-  return section.parentElement?.querySelector<HTMLElement>(PROJECTS_LIST_SELECTOR) ?? null
-}
-
-/** The other resizable section: Threads for Bots, Bots for Threads. */
-function siblingSection(section: HTMLElement): HTMLElement | null {
-  const other = section.hasAttribute('data-sidebar-threads-split') ? 'bots' : 'threads'
-  return (
-    section.parentElement?.querySelector<HTMLElement>(`:scope > [data-sidebar-${other}-split]`) ??
-    null
-  )
-}
-
-/** A folded section has no seam. */
-function isOpen(section: HTMLElement): boolean {
-  return section.isConnected && section.querySelector(':scope > [role=separator]') !== null
-}
-
-/** Tallest a section may be dragged right now, from the live height its neighbors can give up. */
-export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
-  const list = visibleProjectsList(section)
-  const sibling = siblingSection(section)
-  const siblingSpare = sibling ? renderedHeight(sibling) - sectionMinimum(sibling) : 0
-  if (!list && section.hasAttribute('data-sidebar-threads-split')) {
-    const siblings = Array.from(section.parentElement?.children ?? [])
-    const bottom = Math.max(...siblings.map((child) => child.getBoundingClientRect().bottom))
-    // Spare height sits in the auto margin above Threads, or below the last section.
-    const free =
-      (Number.parseFloat(getComputedStyle(section).marginTop) || 0) +
-      Math.max(0, (section.parentElement?.getBoundingClientRect().bottom ?? bottom) - bottom)
-    return computeSidebarBotsMaxHeight(renderedHeight(section), free, siblingSpare)
-  }
-  const viewport = section.parentElement
-  // In a short window part of the list is already scrolled out of view, so it is not free.
-  const overflow = viewport ? viewport.scrollHeight - viewport.clientHeight : 0
-  return computeSidebarBotsMaxHeight(
-    renderedHeight(section),
-    list ? renderedHeight(list) - overflow : Infinity,
-    siblingSpare
-  )
-}
+const KEEPS_PROJECTS_ATTRIBUTE = 'data-sidebar-threads-keeps-projects'
+const BOTS_KEEPS_PROJECTS_ATTRIBUTE = 'data-sidebar-bots-keeps-projects'
 
 const SPLIT_SELECTOR = '[data-sidebar-bots-split]'
 const SEARCH_HOLD_ATTRIBUTE = 'data-bots-search-hold'
 
-function applyBotsCap(section: HTMLElement, size: number): void {
+function isThreads(section: HTMLElement): boolean {
+  return section.hasAttribute('data-sidebar-threads-split')
+}
+
+/** An empty Bots section takes only its header, and the main window's height is only a maximum in a
+ *  window that lists fewer bots. */
+function botsMayBeExact(): boolean {
+  return readBotsListedOrPending() && !isSecondarySidebarWindow()
+}
+
+function savedBotsHeightIsExact(): boolean {
+  return useAppStore.getState().sidebarBotsHeightIsExact && botsMayBeExact()
+}
+
+/** Threads always takes its saved height. A Bots height may only be a maximum. */
+function savedHeightIsExact(section: HTMLElement): boolean {
+  return isThreads(section) || savedBotsHeightIsExact()
+}
+
+/** Whether the section takes the height the user is dragging it to, even with fewer rows. */
+function resizedHeightIsExact(section: HTMLElement): boolean {
+  return isThreads(section) || (visibleProjectsList(section) !== null && botsMayBeExact())
+}
+
+function measureResizeMaxHeight(section: HTMLElement): number {
+  return !isThreads(section) && resizedHeightIsExact(section)
+    ? measureBotsMaxHeightBesideProjects(section)
+    : measureSidebarBotsMaxHeight(section)
+}
+
+/** Whether Bots keeps the height a resize ends with: only if the Projects list still has its rows.
+ *  A Threads resize can't make a maximum exact. */
+function endedBotsHeightIsExact(section: HTMLElement): boolean {
+  const list = visibleProjectsList(section)
+  const mayBeExact = isThreads(section) ? savedBotsHeightIsExact() : botsMayBeExact()
+  return list !== null && mayBeExact && renderedHeight(list) >= PROJECTS_KEPT_HEIGHT
+}
+
+/** An exact size is taken even by a section with fewer rows; any other is only a maximum. */
+function applyBotsCap(section: HTMLElement, size: number, exact: boolean): void {
   const height = size > DEFAULT_CAP ? `${size}px` : ''
   section.style.maxHeight = height
   section.toggleAttribute(SIZED_ATTRIBUTE, height !== '')
-  if (section.hasAttribute('data-sidebar-threads-split')) {
-    section.style.flexBasis = height
-  }
+  section.style.flexBasis = exact ? height : ''
+}
+
+/** Threads sized with Projects out of view leaves its list three rows, until a resize with both in view. */
+function syncKeepsProjects(section: HTMLElement): void {
+  const threads = threadsSection(section)
+  threads?.toggleAttribute(
+    KEEPS_PROJECTS_ATTRIBUTE,
+    isSectionOpen(threads) && useAppStore.getState().sidebarThreadsSizedWithoutProjects
+  )
+}
+
+/** Bots taller than its rows leaves the Projects list three rows. */
+function syncBotsKeepsProjects(section: HTMLElement): void {
+  const bots = botsSection(section)
+  bots?.toggleAttribute(
+    BOTS_KEEPS_PROJECTS_ATTRIBUTE,
+    isSectionOpen(bots) && bots.hasAttribute(SIZED_ATTRIBUTE) && savedHeightIsExact(bots)
+  )
 }
 
 /** The other open section during a resize, and the height it is held to until the end. */
@@ -90,7 +104,7 @@ type ResizeStart = { height: number; hold: string; sibling: HeldSibling | null }
 
 function openSibling(section: HTMLElement): HTMLElement | null {
   const sibling = visibleProjectsList(section) && siblingSection(section)
-  return sibling && isOpen(sibling) ? sibling : null
+  return sibling && isSectionOpen(sibling) ? sibling : null
 }
 
 function startUserResize(section: HTMLElement): ResizeStart {
@@ -108,9 +122,12 @@ function applySavedCap(section: HTMLElement | undefined): void {
     return
   }
   const { sidebarBotsHeight, sidebarThreadsHeight } = useAppStore.getState()
-  const threads = section.hasAttribute('data-sidebar-threads-split')
-  const saved = threads ? sidebarThreadsHeight : sidebarBotsHeight
-  applyBotsCap(section, (isOpen(section) && saved) || DEFAULT_CAP)
+  const saved = isThreads(section) ? sidebarThreadsHeight : sidebarBotsHeight
+  applyBotsCap(
+    section,
+    (isSectionOpen(section) && saved) || DEFAULT_CAP,
+    savedHeightIsExact(section)
+  )
 }
 
 /** What a section would take if nothing squeezed it. */
@@ -123,11 +140,13 @@ function unsqueezedHeight(section: HTMLElement): number {
 
 /** A resize the user is making while search holds the height moves the hold with it. */
 function applyUserResize(section: HTMLElement, size: number, { sibling }: ResizeStart): void {
-  applyBotsCap(section, size)
+  applyBotsCap(section, size, resizedHeightIsExact(section))
   // Until the resize ends only the neighbors give way: Projects first, then the other section.
   section.style.flexShrink = visibleProjectsList(section) ? '0' : ''
+  threadsSection(section)?.removeAttribute(KEEPS_PROJECTS_ATTRIBUTE)
+  botsSection(section)?.removeAttribute(BOTS_KEEPS_PROJECTS_ATTRIBUTE)
   if (sibling && openSibling(section) === sibling.section) {
-    applyBotsCap(sibling.section, sibling.height)
+    applyBotsCap(sibling.section, sibling.height, true)
   }
   if (size > DEFAULT_CAP && section.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
     section.style.height = `${size}px`
@@ -159,7 +178,11 @@ function fitUserResize(section: HTMLElement, size: number, start: ResizeStart): 
 
 /** Ends the holds. Returns the height to save for the other section if the resize squeezed it, or if
  *  it would now grow and move the split. */
-function endUserResize(section: HTMLElement, moved: boolean): number | undefined {
+function endUserResize(
+  section: HTMLElement,
+  moved: boolean,
+  botsExact: boolean
+): number | undefined {
   const sibling = openSibling(section)
   if (!sibling) {
     section.style.flexShrink = ''
@@ -176,7 +199,7 @@ function endUserResize(section: HTMLElement, moved: boolean): number | undefined
   }
   // Rounding up would push the resized section back by a pixel.
   const height = Math.floor(shown)
-  applyBotsCap(sibling, height)
+  applyBotsCap(sibling, height, isThreads(sibling) || botsExact)
   return height
 }
 
@@ -196,15 +219,19 @@ export function holdSidebarBotsHeightForSearch(inside: Element): () => void {
   }
 }
 
-/** Holds the Projects list. It keeps about three rows until the user sizes a section, which may take them all. */
+/** Holds the Projects list. It keeps about three rows until the user sizes a section with it in view,
+ *  which may take them all. */
 export function SidebarProjectsListSlot({
   botsShown,
   collapsed = false,
+  covered = false,
   children
 }: {
   botsShown: boolean
   /** Hidden, not unmounted, so the list keeps its scroll and open dialogs. */
   collapsed?: boolean
+  /** The tour's example is drawn in the list's place. */
+  covered?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -212,8 +239,13 @@ export function SidebarProjectsListSlot({
       data-sidebar-projects-list=""
       className={cn(
         'flex min-h-0 flex-1 flex-col',
+        covered && 'relative [&>:not([data-sidebar-view-example])]:invisible',
         botsShown &&
           '[[data-sidebar-content-viewport]:not(:has(>[data-sidebar-section-sized]))>&]:min-h-30',
+        botsShown &&
+          '[[data-sidebar-content-viewport]:has(>[data-sidebar-threads-keeps-projects])>&]:min-h-30',
+        botsShown &&
+          '[[data-sidebar-content-viewport]:has(>[data-sidebar-bots-keeps-projects])>&]:min-h-30',
         collapsed && 'hidden'
       )}
     >
@@ -278,19 +310,32 @@ export function SidebarSectionSplit({
   const threads = section === 'threads'
   const fillsSidebar = projectsCollapsed && !collapsed
   const cap = collapsed || fillsSidebar ? DEFAULT_CAP : (savedHeight ?? DEFAULT_CAP)
+  const sizedWithoutProjects = useAppStoreKey('sidebarThreadsSizedWithoutProjects')
+  const botsListed = useBotsListedOrPending()
+  const botsHeightIsExact = useAppStoreKey('sidebarBotsHeightIsExact') && botsListed
   const resizeDirection = projectsFirst ? -1 : 1
   // Set from drag start until the drag ends: only then do applied sizes move the search hold.
   const dragRef = useRef<ResizeStart | null>(null)
 
   // Removed mid-drag: the other section must not stay held.
-  useEffect(() => () => applySavedCap(dragRef.current?.sibling?.section), [])
+  useEffect(
+    () => () => {
+      const held = dragRef.current?.sibling?.section
+      if (held) {
+        applySavedCap(held)
+        syncKeepsProjects(held)
+        syncBotsKeepsProjects(held)
+      }
+    },
+    []
+  )
 
   // Stable without the React Compiler too: a new callback would drop the other section's hold on this one.
   const applyRenderedSize = useCallback(
     (section: HTMLElement, size: number): void =>
       dragRef.current
         ? applyUserResize(section, size, dragRef.current)
-        : applyBotsCap(section, size),
+        : applyBotsCap(section, size, savedHeightIsExact(section)),
     []
   )
 
@@ -307,7 +352,7 @@ export function SidebarSectionSplit({
       dragRef.current = startUserResize(section)
       return dragRef.current.height
     },
-    measureMaxSize: measureSidebarBotsMaxHeight,
+    measureMaxSize: measureResizeMaxHeight,
     applyRenderedSize,
     onResizeEnd: (movedTo) => {
       const start = dragRef.current
@@ -337,10 +382,17 @@ export function SidebarSectionSplit({
     if (!openSibling(resized)) {
       applySavedCap(start.sibling?.section)
     }
-    const siblingHeight = endUserResize(resized, moved)
+    const botsExact = endedBotsHeightIsExact(resized)
+    if (moved && height !== null && !threads) {
+      // Before the other section is measured: Bots back at its rows no longer squeezes it.
+      applyBotsCap(resized, height, botsExact)
+    }
+    const siblingHeight = endUserResize(resized, moved, botsExact)
     if (!moved || height === null) {
       // Nothing moved, or the search floor hid it: put back the saved cap and the opening hold.
-      applyBotsCap(resized, cap)
+      applyBotsCap(resized, cap, savedHeightIsExact(resized))
+      syncKeepsProjects(resized)
+      syncBotsKeepsProjects(resized)
       if (searching) {
         resized.style.height = start.hold
       }
@@ -349,28 +401,50 @@ export function SidebarSectionSplit({
     if (searching) {
       resized.style.height = `${height}px`
     }
-    appStoreActions.setSidebarSectionHeights(
-      threads ? { threads: height, bots: siblingHeight } : { bots: height, threads: siblingHeight }
-    )
+    // Folded Threads keeps the answer it has: this resize did not size it.
+    const besideSibling = openSibling(resized) !== null
+    const sizedThreads = threads || besideSibling
+    appStoreActions.setSidebarSectionHeights({
+      ...(threads
+        ? { threads: height, bots: siblingHeight }
+        : { bots: height, threads: siblingHeight }),
+      // Threads dragged over the Projects rows ends an exact Bots height, or the rows would push it back.
+      botsHeightIsExact:
+        threads && siblingHeight === undefined && (botsExact || !besideSibling)
+          ? undefined
+          : botsExact,
+      threadsSizedWithoutProjects: sizedThreads ? !visibleProjectsList(resized) : undefined
+    })
+    syncKeepsProjects(resized)
     if (collapsed || fillsSidebar) {
       // Folded, or left to fill the sidebar, mid-drag: the height is for later.
-      applyBotsCap(resized, cap)
+      applyBotsCap(resized, cap, savedHeightIsExact(resized))
     }
+    syncBotsKeepsProjects(resized)
   }
 
   useLayoutEffect(() => {
     // Folding an unsized section leaves its cap at 0, so the hook would not clear another drag's hold.
     if (containerRef.current && !dragRef.current) {
-      applyBotsCap(containerRef.current, cap)
+      applyBotsCap(containerRef.current, cap, savedHeightIsExact(containerRef.current))
+      if (threads) {
+        syncKeepsProjects(containerRef.current)
+      } else {
+        syncBotsKeepsProjects(containerRef.current)
+      }
     }
-  }, [cap, collapsed, fillsSidebar, containerRef])
+  }, [cap, collapsed, fillsSidebar, threads, sizedWithoutProjects, botsHeightIsExact, containerRef])
 
   const startResize = useCallback(
     (event: React.MouseEvent) => {
       // The drag overlay covers the handle after the first press, so onDoubleClick never fires.
       if (event.detail >= 2) {
         event.preventDefault()
-        appStoreActions.setSidebarSectionHeights({ [section]: null })
+        appStoreActions.setSidebarSectionHeights(
+          section === 'threads'
+            ? { threads: null, threadsSizedWithoutProjects: false }
+            : { bots: null, botsHeightIsExact: false }
+        )
         return
       }
       onResizeStart(event)
@@ -389,10 +463,12 @@ export function SidebarSectionSplit({
       data-sidebar-threads-split={threads ? '' : undefined}
       className={cn(
         'relative flex min-h-12 flex-col border-worktree-sidebar-section-divider pb-2',
-        threads && !collapsed && 'min-h-28',
+        threads && !collapsed && 'min-h-34',
         threads && projectsFirst && 'mt-auto',
         !hideDivider && (projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b'),
         'has-[>:where([role=status]:not(:empty))]:min-h-22',
+        // `:where` lets the search floors below win.
+        '[&:where([data-sidebar-bots-keeps-projects])]:min-h-22',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',
         fillsSidebar ? 'flex-1' : threads ? 'max-h-[35%]' : 'max-h-[40%]'
       )}
@@ -440,7 +516,7 @@ export function SidebarSectionSplit({
               startWidth: start.height,
               deltaSign: resizeDirection,
               minWidth: sectionMinimum(section),
-              maxWidth: measureSidebarBotsMaxHeight(section)
+              maxWidth: measureResizeMaxHeight(section)
             })
             if (nextHeight === start.height) {
               return

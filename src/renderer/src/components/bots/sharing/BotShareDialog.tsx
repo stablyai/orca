@@ -6,11 +6,11 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import { botShareFlagLabel } from './bot-share-flags'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
 import type { BotShareContext, BotSharePage } from './bot-share-pages'
 import { BotShareListPage } from './BotShareLists'
 import { pageTitle } from './BotShareOverview'
@@ -25,7 +25,7 @@ const UPDATED_AT: Intl.DateTimeFormatOptions = {
   minute: '2-digit'
 }
 
-export function SkeletonBar({ width }: { width: number }): React.JSX.Element {
+function SkeletonBar({ width }: { width: number }): React.JSX.Element {
   return <span className="inline-block h-[9px] rounded bg-foreground/10" style={{ width }} />
 }
 

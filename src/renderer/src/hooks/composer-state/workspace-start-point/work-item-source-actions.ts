@@ -1,40 +1,24 @@
-import type { ComposerModel } from '../composer-model'
-
-type WorkItemSourceActionsInput = Pick<
-  ComposerModel,
-  | 'branchAutoNameRef'
-  | 'lastAutoNameRef'
-  | 'name'
-  | 'repoId'
-  | 'reuseEligibleBranch'
-  | 'setBaseBranch'
-  | 'setBaseBranchNamesWorkspace'
-  | 'setBranchNameOverride'
-  | 'setBranchIntent'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setName'
-  | 'setPushTarget'
-  | 'setReuseEligibleBranch'
-  | 'setReuseSelectedBranch'
-  | 'setStartFromResetHint'
-  | 'smartSourceSelectionRef'
-  | 'worktreesByRepo'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
+import { useAppStore } from '@/store/index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   resolveComposerBranchPick,
   getComposerRepoWorktreeBranches
-} from '../../../../../shared/new-workspace/composer-branch-selection'
+} from '#shared/new-workspace/composer-branch-selection'
 
-export function useWorkItemSourceActions(input: WorkItemSourceActionsInput) {
+export function useWorkItemSourceActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const { repoId } = groups.runtimeTargetSelection
+  const { name, setName } = groups.sourceContextState
   const {
-    branchAutoNameRef,
-    lastAutoNameRef,
-    name,
-    repoId,
     reuseEligibleBranch,
     setBaseBranch,
     setBaseBranchNamesWorkspace,
@@ -43,24 +27,23 @@ export function useWorkItemSourceActions(input: WorkItemSourceActionsInput) {
     setBranchNameOverridePreservesNameEdits,
     setCompareBaseRef,
     setForkPushWarning,
-    setName,
     setPushTarget,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
-    setStartFromResetHint,
-    smartSourceSelectionRef,
-    worktreesByRepo
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
 
   const handleSmartBranchSelect = useCallback(
     (refName: string, localBranchName: string): void => {
       smartSourceSelectionRef.current = null
+      const worktrees = selectWorktreesByRepo(useAppStore.getState())[repoId] ?? []
       const selection = resolveComposerBranchPick({
         refName,
         localBranchName,
         currentName: name,
         lastAutoName: lastAutoNameRef.current,
-        worktreeBranches: getComposerRepoWorktreeBranches(worktreesByRepo[repoId] ?? [], repoId)
+        worktreeBranches: getComposerRepoWorktreeBranches(worktrees, repoId)
       })
       setBaseBranch(selection.baseBranch)
       setBaseBranchNamesWorkspace(true)
@@ -85,7 +68,6 @@ export function useWorkItemSourceActions(input: WorkItemSourceActionsInput) {
     },
     [
       name,
-      worktreesByRepo,
       repoId,
       branchAutoNameRef,
       lastAutoNameRef,

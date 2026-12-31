@@ -1,6 +1,6 @@
 import type { CodexAppServerServerRequest } from '../codex-app-server-connection-types'
 import { readCodexSubagentAnnouncements } from '../../structured/background-work/codex-subagent-activity'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type CodexSharedServerFrame =
   | { kind: 'notification'; method: string; params: unknown; replayed?: boolean }

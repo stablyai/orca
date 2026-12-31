@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
 import { resolveGeneratedFields } from './pull-request-generation-auto-submit'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   PullRequestFieldRevisions,
   PullRequestGenerationContext,
@@ -10,7 +11,7 @@ import type {
   PullRequestGenerationSlice
 } from './pull-request-generation-state'
 
-export function getPullRequestGenerationWorktreeKey(
+function getPullRequestGenerationWorktreeKey(
   worktreeId: string | null | undefined,
   worktreePath: string | null | undefined
 ): string | null {
@@ -24,18 +25,20 @@ export function getPullRequestGenerationRecordKey({
   worktreeId,
   worktreePath,
   repoId,
-  branch
+  branch,
+  ownerHostId
 }: {
   worktreeId: string | null | undefined
   worktreePath: string | null | undefined
   repoId: string | null | undefined
   branch: string | null | undefined
+  ownerHostId?: ExecutionHostId | null
 }): string | null {
   const worktreeKey = getPullRequestGenerationWorktreeKey(worktreeId, worktreePath)
   if (!worktreeKey || !repoId || !branch) {
     return null
   }
-  return JSON.stringify([repoId, worktreeKey, branch])
+  return JSON.stringify([repoId, worktreeKey, branch, ownerHostId ?? ''])
 }
 
 export function shouldHydratePullRequestGenerationResult({
@@ -85,18 +88,14 @@ export function createRunningPullRequestGenerationRecord(
   }
 }
 
-export function recordPullRequestGenerationEdits(
-  record: PullRequestGenerationRecord | null,
+type EditedFields = NonNullable<PullRequestGenerationRecord['editedFields']>
+
+/** `edited` with each field that has a newer revision; null when none has. */
+export function withLaterPullRequestFieldEdits(
+  edited: EditedFields,
   fields: PullRequestGenerationFields,
   revisions: PullRequestFieldRevisions
-): PullRequestGenerationRecord | null {
-  if (!record || record.status !== 'running' || !record.autoSubmit) {
-    return null
-  }
-  const edited = record.editedFields ?? {
-    fields: record.seed,
-    revisions: record.seedFieldRevisions
-  }
+): EditedFields | null {
   const next = { fields: { ...edited.fields }, revisions: { ...edited.revisions } }
   let changed = false
   for (const field of ['base', 'title', 'body', 'draft'] as const) {
@@ -111,7 +110,23 @@ export function recordPullRequestGenerationEdits(
     next.revisions[field] = revisions[field]
     changed = true
   }
-  return changed ? { ...record, editedFields: next } : null
+  return changed ? next : null
+}
+
+export function recordPullRequestGenerationEdits(
+  record: PullRequestGenerationRecord | null,
+  fields: PullRequestGenerationFields,
+  revisions: PullRequestFieldRevisions
+): PullRequestGenerationRecord | null {
+  if (!record || record.status !== 'running' || !record.autoSubmit) {
+    return null
+  }
+  const editedFields = withLaterPullRequestFieldEdits(
+    record.editedFields ?? { fields: record.seed, revisions: record.seedFieldRevisions },
+    fields,
+    revisions
+  )
+  return editedFields ? { ...record, editedFields } : null
 }
 
 export function resolvePullRequestGenerationSuccess({

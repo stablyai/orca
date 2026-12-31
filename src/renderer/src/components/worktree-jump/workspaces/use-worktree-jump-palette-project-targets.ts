@@ -1,5 +1,5 @@
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
-import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMemo } from 'react'
@@ -84,12 +84,13 @@ export function useWorktreeJumpPaletteProjectTargets({
         ids.add(repo.id)
       }
     }
-    for (const repoId of buildImportedWorktreesCardCandidates({
+    for (const { repo } of buildImportedWorktreesCardCandidates({
       repos,
+      allRepos: repos,
       detectedWorktreesByRepo,
       visibilityDefaultsByHost: worktreeVisibilityDefaultsByHost
-    }).keys()) {
-      ids.add(repoId)
+    }).values()) {
+      ids.add(repo.id)
     }
     for (const creation of Object.values(pendingWorktreeCreations)) {
       ids.add(creation.request.repoId)

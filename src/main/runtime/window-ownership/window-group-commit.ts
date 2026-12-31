@@ -1,7 +1,7 @@
 // The commit of a tab or group move: quiesce the moved tabs, then claims, holders and the layout write in one task.
 
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WindowClaimMutationResult } from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -10,17 +10,17 @@ import {
   type WindowOwnershipView,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
-import { landingCommand } from '../../../shared/window-ownership/window-group-layout-moves'
-import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
-import { EDITOR_KINDS } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-workspace-move'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+} from '#shared/window-ownership/window-claims'
+import { ownerOfGroup } from '#shared/window-ownership/window-group-claims'
+import { landingCommand } from '#shared/window-ownership/window-group-layout-moves'
+import type { TransferReason } from '#shared/window-ownership/window-ownership-contracts'
+import { EDITOR_KINDS } from '#shared/workspace-layout/editor-tabs/workspace-layout-group-files'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import { commitOwnershipTransferSync } from './window-ownership-commit'
 import { ownershipLevelsOf, pruneMissingGroupClaims } from './window-group-ownership'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
@@ -31,6 +31,7 @@ export {
   finishHeld,
   quiesceTabs,
   reportQuiesceTabsFailure,
+  reportTabsMoveFailure,
   type GroupTransferContext,
   type HeldInput,
   type QuiesceTabsFailure

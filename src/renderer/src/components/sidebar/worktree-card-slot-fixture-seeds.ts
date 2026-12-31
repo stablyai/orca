@@ -1,15 +1,15 @@
 import { useAppStore } from '@/store'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { clearHeldBrowserPagePrompts } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedReviewInfo,
   HostedReviewState
-} from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import * as agentExpansion from './workspace-card/activity/worktree-card-agents-expansion-state'
 import { getWorktreeReviewCacheKeys } from './workspace-card/review/worktree-card-pr-derivation'
 
@@ -80,11 +80,13 @@ export function seedWorkspaces(seeds: readonly WorkspaceSeed[], now: number): vo
   const ptyIdsByTabId: Record<string, string[]> = {}
   for (const seed of seeds) {
     // Each agent gets a tab, plus a plain shell focused earlier, so the leading icon has layers.
-    const shellTabId = `${seed.id}-shell`
+    // A folder workspace key has a colon, which a tab ID may not.
+    const tabScope = seed.id.replaceAll(':', '-')
+    const shellTabId = `${tabScope}-shell`
     unifiedTabsByWorktree[seed.id] = [
       ...seed.agents.map((agent, index): Tab => ({
-        id: `${seed.id}-tab-${index}`,
-        entityId: `${seed.id}-tab-${index}`,
+        id: `${tabScope}-tab-${index}`,
+        entityId: `${tabScope}-tab-${index}`,
         groupId: `${seed.id}-group`,
         worktreeId: seed.id,
         contentType: 'terminal',
@@ -110,7 +112,7 @@ export function seedWorkspaces(seeds: readonly WorkspaceSeed[], now: number): vo
       }
     ]
     tabsByWorktree[seed.id] = seed.agents.map((agent, index) => {
-      const tabId = `${seed.id}-tab-${index}`
+      const tabId = `${tabScope}-tab-${index}`
       const paneKey = `${tabId}:00000000-0000-4000-8000-00000000000${index}`
       agentStatusByPaneKey[paneKey] = {
         state: agent.state,

@@ -1,48 +1,35 @@
 // @vitest-environment happy-dom
 
-import type { DroppableContainer, SensorProps, UniqueIdentifier } from '@dnd-kit/core'
+import type { SensorProps } from '@dnd-kit/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installTabDragMissedEndListeners } from './tab-drag-missed-end-listeners'
 import { TabDragPointerSensor, type TabDragPointerSensorOptions } from './tab-drag-pointer-sensor'
 
-class EmptyDroppableContainers extends Map<UniqueIdentifier, DroppableContainer> {
-  override get(id: UniqueIdentifier | null | undefined): DroppableContainer | undefined {
-    return id == null ? undefined : super.get(id)
-  }
+const MOUSE = { pointerId: 1, pointerType: 'mouse' }
+const TOUCH = { pointerId: 2, pointerType: 'touch' }
+const PEN = { pointerId: 3, pointerType: 'pen' }
 
-  toArray(): DroppableContainer[] {
-    return []
-  }
-
-  getEnabled(): DroppableContainer[] {
-    return []
-  }
-
-  getNodeFor(): HTMLElement | undefined {
-    return undefined
-  }
+function dispatchPointer(type: string, clientX: number, buttons: number, pointer = MOUSE): Event {
+  const event = new PointerEvent(type, {
+    ...pointer,
+    clientX,
+    clientY: 20,
+    buttons,
+    isPrimary: true
+  })
+  document.dispatchEvent(event)
+  return event
 }
 
-function createSensorProps(target: EventTarget): {
-  props: SensorProps<TabDragPointerSensorOptions>
-  onStart: ReturnType<typeof vi.fn>
-  onEnd: ReturnType<typeof vi.fn>
-  onCancel: ReturnType<typeof vi.fn>
-  onAbort: ReturnType<typeof vi.fn>
-} {
-  const onStart = vi.fn()
-  const onEnd = vi.fn()
-  const onCancel = vi.fn()
-  const onAbort = vi.fn()
-  const event = new PointerEvent('pointerdown', { clientX: 10, clientY: 10, isPrimary: true })
-  Object.defineProperty(event, 'target', { value: target })
+function startDrag() {
+  const event = dispatchPointer('pointerdown', 100, 1)
+  const ref = { current: null }
   const props: SensorProps<TabDragPointerSensorOptions> = {
     active: 'tab-1',
     activeNode: {
       id: 'tab-1',
       key: 'tab-1',
-      node: { current: null },
-      activatorNode: { current: null },
+      node: ref,
+      activatorNode: ref,
       data: { current: undefined }
     },
     event,
@@ -57,167 +44,86 @@ function createSensorProps(target: EventTarget): {
         draggingNode: null,
         draggingNodeRect: null,
         droppableRects: new Map(),
-        droppableContainers: new EmptyDroppableContainers(),
+        droppableContainers: Object.assign(new Map(), {
+          toArray: () => [],
+          getEnabled: () => [],
+          getNodeFor: () => undefined
+        }),
         over: null,
         scrollableAncestors: [],
         scrollAdjustedTranslate: null
       }
     },
-    options: {},
-    onStart,
+    options: { activationConstraint: { distance: 12 } },
+    onStart: vi.fn(),
     onPending: vi.fn(),
     onMove: vi.fn(),
-    onEnd,
-    onCancel,
-    onAbort
+    onEnd: vi.fn(),
+    onCancel: vi.fn(),
+    onAbort: vi.fn()
   }
-  return { props, onStart, onEnd, onCancel, onAbort }
+  new TabDragPointerSensor(props)
+  dispatchPointer('pointermove', 125, 1)
+  dispatchPointer('pointermove', 130, 1)
+  expect(props.onStart).toHaveBeenCalledTimes(1)
+  return props
 }
 
-describe('TabDragPointerSensor and installTabDragMissedEndListeners guest focus guards', () => {
-  let webview: HTMLElement
-  let button: HTMLButtonElement
-  let releaseMissedEnd: (() => void) | null = null
-
+// A drag that outlives its release moves the tab into a split on the next click.
+describe('TabDragPointerSensor lost release', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    webview = document.createElement('webview')
-    webview.tabIndex = 0
-    button = document.createElement('button')
-    document.body.append(webview, button)
   })
 
   afterEach(() => {
-    releaseMissedEnd?.()
-    releaseMissedEnd = null
-    webview.remove()
-    button.remove()
+    vi.runAllTimers()
     vi.useRealTimers()
   })
 
-  it('forgives the single guest-to-embedder focus handoff when a drag starts with a webview focused', () => {
-    webview.focus()
-    expect(document.activeElement?.tagName).toBe('WEBVIEW')
-
-    const { props, onStart, onEnd, onCancel } = createSensorProps(button)
-    const onMissedEnd = vi.fn()
-    new TabDragPointerSensor(props)
-    releaseMissedEnd = installTabDragMissedEndListeners(onMissedEnd)
-    expect(onStart).toHaveBeenCalledTimes(1)
-
-    window.dispatchEvent(new FocusEvent('focus'))
-    vi.runAllTimers()
-    expect(onCancel).not.toHaveBeenCalled()
-    expect(onMissedEnd).not.toHaveBeenCalled()
-
-    document.dispatchEvent(new PointerEvent('pointerup', { clientX: 40, clientY: 10 }))
-    expect(onEnd).toHaveBeenCalledTimes(1)
-    expect(onCancel).not.toHaveBeenCalled()
-  })
-
-  it('recovers from a mid-drag webview blur by blurring the guest and forgiving the paired focus', () => {
-    button.focus()
-    const { props, onEnd, onCancel } = createSensorProps(button)
-    const onMissedEnd = vi.fn()
-    new TabDragPointerSensor(props)
-    releaseMissedEnd = installTabDragMissedEndListeners(onMissedEnd)
-
-    webview.focus()
-    expect(document.activeElement).toBe(webview)
-
-    window.dispatchEvent(new FocusEvent('blur'))
-    expect(document.activeElement).not.toBe(webview)
-    window.dispatchEvent(new FocusEvent('focus'))
-    vi.runAllTimers()
-
-    expect(onCancel).not.toHaveBeenCalled()
-    expect(onMissedEnd).not.toHaveBeenCalled()
-
-    document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60, clientY: 10 }))
-    expect(onEnd).toHaveBeenCalledTimes(1)
-  })
-
-  it('cancels on a real window blur after a prior guest bounce and on a second unexpected focus', () => {
-    // 1. Real window blur after a prior guest-focus bounce cancels both sensor and missed-end.
-    button.focus()
-    const first = createSensorProps(button)
-    const onMissedEnd1 = vi.fn()
-    new TabDragPointerSensor(first.props)
-    releaseMissedEnd = installTabDragMissedEndListeners(onMissedEnd1)
-
-    webview.focus()
-    window.dispatchEvent(new FocusEvent('blur'))
-    window.dispatchEvent(new FocusEvent('focus'))
-    vi.runAllTimers()
-    expect(first.onCancel).not.toHaveBeenCalled()
-    expect(onMissedEnd1).not.toHaveBeenCalled()
-
-    // Real app switch blur (activeElement is no longer WEBVIEW).
-    window.dispatchEvent(new FocusEvent('blur'))
-    vi.runAllTimers()
-    expect(first.onCancel).toHaveBeenCalledTimes(1)
-    expect(onMissedEnd1).toHaveBeenCalledTimes(1)
-    releaseMissedEnd()
-    releaseMissedEnd = null
-
-    // 2. Second unexpected window focus after the initial guest handoff cancels both.
-    webview.focus()
-    const second = createSensorProps(button)
-    const onMissedEnd2 = vi.fn()
-    new TabDragPointerSensor(second.props)
-    releaseMissedEnd = installTabDragMissedEndListeners(onMissedEnd2)
-
-    window.dispatchEvent(new FocusEvent('focus'))
-    vi.runAllTimers()
-    expect(second.onCancel).not.toHaveBeenCalled()
-    expect(onMissedEnd2).not.toHaveBeenCalled()
-
-    window.dispatchEvent(new FocusEvent('focus'))
-    vi.runAllTimers()
-    expect(second.onCancel).toHaveBeenCalledTimes(1)
-    expect(onMissedEnd2).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('TabDragPointerSensor button state', () => {
-  function pressTab() {
-    const sensor = createSensorProps(document.body)
-    Object.defineProperty(sensor.props.event, 'timeStamp', { value: 0 })
-    sensor.props.options = { activationConstraint: { distance: 12 } }
-    new TabDragPointerSensor(sensor.props)
-    return sensor
-  }
-
-  function moveTo(clientX: number, timeStamp: number, buttons: number): void {
-    const event = new PointerEvent('pointermove', { clientX, clientY: 10, buttons })
-    Object.defineProperty(event, 'timeStamp', { value: timeStamp })
-    document.dispatchEvent(event)
-  }
-
-  it('never starts a drag from a press whose release was missed', () => {
-    const { onStart, onEnd, onCancel, onAbort } = pressTab()
-    moveTo(60, 20, 0)
-    moveTo(70, 30, 0)
-    expect(onCancel).not.toHaveBeenCalled()
-
-    moveTo(80, 60, 0)
-    moveTo(90, 70, 1)
-    document.dispatchEvent(new PointerEvent('pointerup', { clientX: 90, clientY: 10 }))
-
-    expect(onStart).not.toHaveBeenCalled()
-    expect(onEnd).not.toHaveBeenCalled()
-    expect(onAbort).toHaveBeenCalledTimes(1)
+  it('cancels when no release follows a buttonless move', () => {
+    const { onEnd, onCancel } = startDrag()
+    dispatchPointer('pointermove', 160, 0)
+    vi.advanceTimersByTime(100)
+    dispatchPointer('pointerup', 180, 0)
     expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onEnd).not.toHaveBeenCalled()
   })
 
-  it('still drops a drag whose last move reports no button', () => {
-    const { onStart, onEnd, onCancel } = pressTab()
-    moveTo(60, 60, 1)
-    expect(onStart).toHaveBeenCalledTimes(1)
+  it('cancels on the next press instead of dropping on its release', () => {
+    const { onEnd, onCancel } = startDrag()
+    dispatchPointer('pointerdown', 200, 1)
+    dispatchPointer('pointerup', 200, 0)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onEnd).not.toHaveBeenCalled()
+  })
 
-    moveTo(70, 70, 0)
-    document.dispatchEvent(new PointerEvent('pointerup', { clientX: 70, clientY: 10 }))
+  it('drops at the last position when the release follows a buttonless move', () => {
+    const { onMove, onEnd, onCancel } = startDrag()
+    dispatchPointer('pointermove', 165, 0)
+    dispatchPointer('pointerup', 165, 0)
+    expect(onMove).toHaveBeenLastCalledWith({ x: 165, y: 20 })
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(onCancel).not.toHaveBeenCalled()
+  })
 
+  it('ignores a touch while the mouse holds the tab', () => {
+    const { onMove, onEnd, onCancel } = startDrag()
+    dispatchPointer('pointerdown', 400, 1, TOUCH)
+    dispatchPointer('pointermove', 420, 1, TOUCH)
+    dispatchPointer('pointerup', 420, 0, TOUCH)
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onEnd).not.toHaveBeenCalled()
+
+    dispatchPointer('pointerup', 130, 0)
+    expect(onEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows a held mouse whose motion WSLg reports as a pen', () => {
+    const { onMove, onEnd, onCancel } = startDrag()
+    dispatchPointer('pointermove', 160, 1, PEN)
+    expect(onMove).toHaveBeenLastCalledWith({ x: 160, y: 20 })
+    dispatchPointer('pointerup', 160, 0)
     expect(onEnd).toHaveBeenCalledTimes(1)
     expect(onCancel).not.toHaveBeenCalled()
   })

@@ -1,3 +1,4 @@
+import { BrowserError } from '../../browser-error'
 import { FOCUS_GUARD_UNAVAILABLE, USER_COMPOSING } from '../../cdp/input/agent-input-focus-refusals'
 import { isAgentBrowserStaleRefError } from '../protocol/agent-browser-batch-command'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
@@ -31,10 +32,14 @@ export function isCdpProxyRejectedError(message: string): boolean {
   return /websocket connect failed\b.*\b40[34]\b/i.test(message)
 }
 
-export function pageUnavailableMessageForSession(sessionName: string): string {
+function pageUnavailableMessageForSession(sessionName: string): string {
   const prefix = ORCA_TAB_SESSION_PREFIX
   const browserPageId = sessionName.startsWith(prefix) ? sessionName.slice(prefix.length) : null
   return browserPageId
     ? `Browser page ${browserPageId} is no longer available`
     : 'Browser tab is no longer available'
+}
+
+export function pageUnavailableError(sessionName: string): BrowserError {
+  return new BrowserError('browser_tab_not_found', pageUnavailableMessageForSession(sessionName))
 }

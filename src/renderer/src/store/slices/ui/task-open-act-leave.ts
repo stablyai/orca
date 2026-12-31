@@ -3,7 +3,7 @@ import type { AppState } from '../../types'
 
 /**
  * Leaving Tasks ends its entry and its item open, even ones the page never mounted to spend, so a
- * later show without a user act reads passively (E9). Call once from the store's state creator.
+ * later show without a user act reads passively. Call once from the store's state creator.
  */
 export function installTaskOpenActLeaveSpend(
   api: Pick<ChunkedStoreApi<AppState>, 'setState' | 'subscribeKeys'>

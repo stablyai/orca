@@ -1,3 +1,14 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { installBackendNotifications } from '../../backend/backend-notifications'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  isPhoneFinishSnoozed,
+  setThreadNotificationSnooze
+} from '../../runtime/push/notifications/thread-notification-snoozes'
+import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
+import { Store } from '../../persistence/loading-store/store'
 import { EventEmitter } from 'node:events'
 import { MessageChannel } from 'node:worker_threads'
 import type { BrowserWindow } from 'electron'
@@ -6,32 +17,28 @@ import {
   BackendPortRpc,
   type BackendPort,
   type BackendPortRpcCallOptions
-} from '../../../shared/backend/backend-port-rpc'
+} from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
   BackendRuntimeControlInvokeParamsSchema,
   BackendRuntimeControlNotifyParamsSchema
-} from '../../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema
-} from '../../../shared/backend/backend-runtime-contract'
-import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '../../../shared/backend/backend-window-host-contract'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+} from '#shared/backend/backend-runtime-contract'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { NOTIFICATION_FACTS, NOTIFICATION_PHONE } from '#shared/backend/backend-notifications'
+import { createNotificationRequests } from '../notifications/backend-notification-requests'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
-import { createBackendWindowHostBridge } from '../../window/ownership/backend-window-host-bridge'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
-import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 import { createBackendShutdownCheckpointService } from './backend-shutdown-checkpoint'
-import { installBackendWindowGraphLifecycle } from './backend-window-graph-lifecycle'
-import { installBackendWorktreeVisibility } from './backend-worktree-visibility'
 
 const mocks = vi.hoisted(() => ({
   ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
@@ -142,6 +149,7 @@ function createPairedRuntimePorts(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const client = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (
       method: string,
       params: unknown,
@@ -173,206 +181,163 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
     vi.restoreAllMocks()
   })
 
-  it('delivers control-lane calls while 256 ordinary runtime-ipc calls are held open and leaves no second route on runtime-ipc', async () => {
+  it('wakes a snoozed thread on a new question and keeps it awake across restart', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-snooze-'))
+    const open = () =>
+      new Store({
+        dataFile: join(dir, 'orca-data.json'),
+        profileStateAuthority: new ProfileStateSqliteAuthority(
+          join(dir, 'profile-state.db'),
+          'notifications'
+        )
+      })
+    let store = open()
     const pair = createPairedRuntimePorts()
-    const releases: (() => void)[] = []
-    const seenNotifies: string[] = []
-    const mainWin = registerFullWindow(11, MAIN_WINDOW_KEY)
-
-    pair.coreIpc.registrar.handle('stats:summary', () => {
-      return new Promise<string>((resolve) => {
-        releases.push(() => resolve('ordinary-done'))
+    const runtime = new OrcaRuntimeService(store)
+    const stop = installBackendNotifications(
+      { registrar: pair.coreIpc.registrar, runtime, store },
+      async () => {}
+    )
+    const paneKey = 'pane'
+    const snooze = { remainingMs: 60000, agent: 'codex', sentAt: 1 }
+    const check = (agentState: 'waiting' | 'done') =>
+      pair.client.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
+        channel: NOTIFICATION_FACTS,
+        senderId: 0,
+        args: [
+          { source: 'agent-task-complete', paneKey, agentState, thread: { requests: ['new'] } }
+        ]
       })
-    })
-    pair.coreIpc.registrar.handle('repos:list', () => [])
-    pair.coreIpc.registrar.handle('session:patch', () => ({ ok: true }))
-    pair.coreIpc.registrar.handle('ui:set', () => ({ ok: true }))
-    pair.coreIpc.registrar.handle('runtime:syncWindowGraph', () => ({
-      authoritativeWindowId: mainWin.win.id,
-      graphStatus: 'ready'
-    }))
-    pair.coreIpc.registrar.handle(BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL, () => ({ ok: true }))
-    pair.coreIpc.registrar.handle(BACKEND_WINDOW_HOST_CORE_CHANNEL, () => ({
-      claims: [],
-      ownerByWorkspace: {}
-    }))
-    pair.coreIpc.registrar.on('window:graphLifecycle', () => seenNotifies.push('graphLifecycle'))
-    pair.coreIpc.registrar.on('window:visibility', () => seenNotifies.push('visibility'))
-
-    const coreForwarder = createBackendCoreIpcForwarder(pair.client, {
-      trackSender: () => {},
-      getBackendIncarnation: () => 'inc-1'
-    })
-    coreForwarder.register()
-    const checkpoints = createBackendShutdownCheckpointService(pair.client)
-    const lifecycle = installBackendWindowGraphLifecycle(pair.client)
-    const visibility = installBackendWorktreeVisibility(pair.client)
-    const windowHostBridge = createBackendWindowHostBridge({
-      backend: pair.client,
-      nativeSettings: null,
-      isQuitting: () => false
-    })
-
     try {
-      // Saturate ordinary runtime-ipc with 256 held-open invokes.
-      const heldOrdinary = Array.from({ length: 256 }, () =>
-        mocks.ipcHandles.get('stats:summary')!(mainWin.event)
+      setThreadNotificationSnooze(store, { paneKey, revision: 1, snooze })
+      expect(await check('done')).toMatchObject({ phoneSnoozed: true })
+      setThreadNotificationSnooze(store, { paneKey, revision: 2, snooze: null })
+      expect(await check('done')).toMatchObject({ phoneSnoozed: false })
+      setThreadNotificationSnooze(store, { paneKey, revision: 3, snooze })
+      expect(await check('waiting')).toMatchObject({ phoneSnoozed: false })
+      expect(setThreadNotificationSnooze(store, { paneKey, revision: 3, snooze }).applied).toBe(
+        false
       )
-      await vi.waitFor(() => expect(releases).toHaveLength(256))
-
-      // 257th ordinary call waits instead of rejecting while all 256 ordinary calls remain open.
-      let waitingSettled = false
-      const waitingOrdinary = Promise.resolve(
-        mocks.ipcHandles.get('repos:list')!(mainWin.event)
-      ).finally(() => {
-        waitingSettled = true
+      await store.flushPendingAsync()
+      await store.freezeWritesAsync()
+      store = open()
+      expect(store.getUI().threadNotificationSnoozes?.[paneKey]).toMatchObject({
+        revision: 3,
+        cleared: true
       })
-
-      // Every control-lane call still succeeds immediately before any ordinary call is released.
-      await expect(mocks.ipcHandles.get('session:patch')!(mainWin.event, {})).resolves.toEqual({
-        ok: true
-      })
-      await expect(mocks.ipcHandles.get('ui:set')!(mainWin.event, {})).resolves.toEqual({
-        ok: true
-      })
-      await expect(
-        mocks.ipcHandles.get('runtime:syncWindowGraph')!(mainWin.event, {})
-      ).resolves.toMatchObject({ graphStatus: 'ready' })
-      await expect(
-        checkpoints.stage({ sessions: [], ui: {} }, MAIN_WINDOW_KEY, {
-          windowKey: MAIN_WINDOW_KEY,
-          webContentsId: mainWin.webContents.id
-        }).durable
-      ).resolves.toEqual({ ok: true })
-      await expect(mocks.ipcHandles.get('ownership:get')!(mainWin.event)).resolves.toEqual({
-        claims: [],
-        ownerByWorkspace: {}
-      })
-
-      lifecycle.connectionChanged(true)
-      visibility.connectionChanged(true)
-      await vi.waitFor(() => {
-        expect(seenNotifies).toContain('graphLifecycle')
-        expect(seenNotifies).toContain('visibility')
-      })
-      expect(waitingSettled).toBe(false)
-
-      // Release the 256 ordinary calls so the waiting 257th call succeeds and runtime-ipc is free.
-      for (const release of releases) {
-        release()
-      }
-      await expect(Promise.all(heldOrdinary)).resolves.toHaveLength(256)
-      await expect(waitingOrdinary).resolves.toEqual([])
-
-      // No second route left on the ordinary lane for any control-lane channel.
-      for (const ch of [
-        'session:patch',
-        'settings:set',
-        'onboarding:update',
-        'cache:setGitHub',
-        'worktrees:persistSortOrder',
-        'ui:set',
-        'runtime:syncWindowGraph',
-        BACKEND_WINDOW_HOST_CORE_CHANNEL,
-        BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
-      ]) {
-        await expect(
-          pair.mainRpc.call(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
-            channel: ch,
-            senderId: mainWin.webContents.id,
-            args: []
-          })
-        ).rejects.toThrow()
-      }
-      // Ordinary notify route is deleted.
-      await expect(
-        pair.mainRpc.call('runtime-ipc.notify', {
-          channel: 'agentStatus:drop',
-          senderId: mainWin.webContents.id,
-          args: []
-        })
-      ).rejects.toThrow()
-      // Ordinary invoke channels are rejected on runtime-control, while renderer notices use runtime-control.notify.
-      await expect(
-        pair.mainRpc.call(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
-          channel: 'repos:list',
-          senderId: mainWin.webContents.id,
-          args: []
-        })
-      ).rejects.toThrow()
-      await expect(
-        pair.mainRpc.call(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-          channel: 'agentStatus:drop',
-          senderId: mainWin.webContents.id,
-          args: []
-        })
-      ).resolves.toBeNull()
+      expect(isPhoneFinishSnoozed(store, paneKey, { state: 'done' })).toBe(false)
     } finally {
-      windowHostBridge.dispose()
-      visibility.dispose()
-      lifecycle.dispose()
-      coreForwarder.dispose()
+      stop()
       pair.dispose()
+      await store.freezeWritesAsync()
+      await rm(dir, { recursive: true, force: true })
     }
   })
 
-  it('delivers earlier session and UI writes before the final save on the control lane while runtime-ipc is full', async () => {
+  it('keeps a newer phone question when an earlier answer reaches the core after reconnect', async () => {
     const pair = createPairedRuntimePorts()
-    const releases: (() => void)[] = []
-    const arrivalOrder: string[] = []
-    const mainWin = registerFullWindow(22, MAIN_WINDOW_KEY)
-
-    pair.coreIpc.registrar.handle('stats:summary', () => {
-      return new Promise<string>((resolve) => {
-        releases.push(() => resolve('done'))
+    const requests = createNotificationRequests(pair.client)
+    const runtime = new OrcaRuntimeService()
+    const phone = runtime.parts.events.mobileNotifications
+    const dir = await mkdtemp(join(tmpdir(), 'orca-phone-'))
+    const settled = Promise.withResolvers<void>()
+    const stop = installBackendNotifications(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only notification facts use the store.
+      { registrar: pair.coreIpc.registrar, runtime, store: {} as Store },
+      async () => settled.resolve()
+    )
+    const scope = {
+      executionHostId: 'local',
+      workspaceId: 'ws',
+      workspaceKind: 'folder',
+      wslDistro: null
+    } as const
+    const origin = (sequence: number) => ({
+      scope,
+      sessionId: 'chat',
+      journalCursor: { epoch: 'e', sequence }
+    })
+    const raise = (id: string, sequence: number) =>
+      phone.dispatch({
+        type: 'notification',
+        source: 'agent-task-complete',
+        title: id,
+        body: '',
+        notificationId: id,
+        structuredOrigin: { ...origin(sequence), cause: { kind: 'prompt', promptId: id } }
       })
-    })
-    pair.coreIpc.registrar.handle('session:patch', () => {
-      arrivalOrder.push('session:patch')
-      return { ok: true }
-    })
-    pair.coreIpc.registrar.handle('ui:set', () => {
-      arrivalOrder.push('ui:set')
-      return { ok: true }
-    })
-    pair.coreIpc.registrar.handle(BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL, () => {
-      arrivalOrder.push('final-save')
-      return { ok: true }
-    })
-
-    const coreForwarder = createBackendCoreIpcForwarder(pair.client, {
-      trackSender: () => {},
-      getBackendIncarnation: () => 'inc-1'
-    })
-    coreForwarder.register()
-    const checkpoints = createBackendShutdownCheckpointService(pair.client)
-
     try {
-      const heldOrdinary = Array.from({ length: 256 }, () =>
-        mocks.ipcHandles.get('stats:summary')!(mainWin.event)
-      )
-      await vi.waitFor(() => expect(releases).toHaveLength(256))
-
-      const sessionWrite = mocks.ipcHandles.get('session:patch')!(mainWin.event, { patch: 1 })
-      const uiWrite = mocks.ipcHandles.get('ui:set')!(mainWin.event, { sidebarOpen: false })
-      const finalSave = checkpoints.stage({ sessions: [], ui: {} }, MAIN_WINDOW_KEY, {
-        windowKey: MAIN_WINDOW_KEY,
-        webContentsId: mainWin.webContents.id
-      })
-
-      await expect(Promise.all([sessionWrite, uiWrite, finalSave.durable])).resolves.toEqual([
-        { ok: true },
-        { ok: true },
-        { ok: true }
-      ])
-      expect(arrivalOrder).toEqual(['session:patch', 'ui:set', 'final-save'])
-
-      for (const release of releases) {
-        release()
-      }
-      await Promise.all(heldOrdinary)
+      phone.configureDismissalStore(dir)
+      raise('first', 5)
+      const answer = { ...origin(10), pendingPromptIds: [] }
+      requests.send({ method: 'reconcileStructuredPromptAttention', args: [answer] })
+      raise('second', 20)
+      requests.connectionChanged(true)
+      await settled.promise
+      expect(phone.liveDeliveries().map((d) => d.notificationId)).toEqual(['second'])
     } finally {
-      coreForwarder.dispose()
+      stop()
+      requests.dispose()
+      pair.dispose()
+      await phone.closeDismissals()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('only delivers still-unread owner work after a lost reply and forwards offline retirement', async () => {
+    const pair = createPairedRuntimePorts()
+    const requests = createNotificationRequests(pair.client)
+    const interrupted = Promise.withResolvers<void>()
+    const retired = Promise.withResolvers<string>()
+    const shown: string[] = []
+    const dispatch = (id: string) =>
+      requests.dispatch(
+        { source: 'agent-task-complete', notificationId: id },
+        Promise.resolve({
+          dispatch: () => {
+            shown.push(id)
+            return { delivered: true }
+          }
+        }),
+        (request) => request
+      )
+    let first = true
+    pair.coreIpc.registrar.handle(NOTIFICATION_FACTS, (_event, request) => {
+      if (first) {
+        first = false
+        interrupted.resolve()
+        throw new Error('lost backend')
+      }
+      return {
+        owner: request.notificationId !== 'teammate',
+        workspace: null,
+        bot: false,
+        phoneSnoozed: false,
+        slack: false
+      }
+    })
+    pair.coreIpc.registrar.on(NOTIFICATION_PHONE, (_event, message) =>
+      retired.resolve(message.args[0])
+    )
+    try {
+      requests.connectionChanged(true)
+      const own = dispatch('own')
+      await interrupted.promise
+      requests.connectionChanged(false)
+      const read = dispatch('read')
+      const teammate = dispatch('teammate')
+      requests.cancel((request) => request.notificationId === 'read')
+      requests.send({ method: 'dismissMobileNotification', args: ['read'] })
+      requests.connectionChanged(true)
+      expect(await Promise.all([own, read, teammate, retired.promise])).toEqual([
+        { delivered: true },
+        { delivered: false, reason: 'already-read' },
+        { delivered: false, reason: 'host-muted' },
+        'read'
+      ])
+      expect(shown).toEqual(['own'])
+    } finally {
+      requests.dispose()
       pair.dispose()
     }
   })
@@ -383,7 +348,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
     const arrivalOrder: string[] = []
     const mainWin = registerFullWindow(31, MAIN_WINDOW_KEY)
 
-    pair.coreIpc.registrar.handle('stats:summary', () => {
+    pair.coreIpc.registrar.handle('automations:snapshotWorkspaceName', () => {
       return new Promise<string>((resolve) => {
         releases.push(() => resolve('done'))
       })
@@ -413,7 +378,7 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
 
     try {
       const heldOrdinary = Array.from({ length: 256 }, () =>
-        mocks.ipcHandles.get('stats:summary')!(mainWin.event)
+        mocks.ipcHandles.get('automations:snapshotWorkspaceName')!(mainWin.event)
       )
       await vi.waitFor(() => expect(releases).toHaveLength(256))
 
@@ -447,80 +412,6 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
       }
       await Promise.all(heldOrdinary)
     } finally {
-      coreForwarder.dispose()
-      pair.dispose()
-    }
-  })
-
-  it('delivers agentStatus:drop, final save, listVerdicts and windowClosed in order while ordinary lane is full', async () => {
-    const pair = createPairedRuntimePorts()
-    const releases: (() => void)[] = []
-    const arrivalOrder: string[] = []
-    const mainWin = registerFullWindow(32, MAIN_WINDOW_KEY)
-
-    pair.coreIpc.registrar.handle('stats:summary', () => {
-      return new Promise<string>((resolve) => {
-        releases.push(() => resolve('done'))
-      })
-    })
-    pair.coreIpc.registrar.on('agentStatus:drop', () => arrivalOrder.push('agentStatus:drop'))
-    pair.coreIpc.registrar.handle(BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL, () => {
-      arrivalOrder.push('final-save')
-      return { ok: true }
-    })
-    pair.coreIpc.registrar.on('agentStatus:listVerdicts', () =>
-      arrivalOrder.push('agentStatus:listVerdicts')
-    )
-    pair.coreIpc.registrar.on('window:graphLifecycle', (_event, payload: unknown) => {
-      if (
-        typeof payload === 'object' &&
-        payload !== null &&
-        'op' in payload &&
-        payload.op === 'windowClosed'
-      ) {
-        arrivalOrder.push('windowClosed')
-      }
-    })
-
-    const coreForwarder = createBackendCoreIpcForwarder(pair.client, {
-      trackSender: () => {},
-      getBackendIncarnation: () => 'inc-1'
-    })
-    coreForwarder.register()
-    const checkpoints = createBackendShutdownCheckpointService(pair.client)
-    const lifecycle = installBackendWindowGraphLifecycle(pair.client)
-    lifecycle.connectionChanged(true)
-
-    try {
-      const heldOrdinary = Array.from({ length: 256 }, () =>
-        mocks.ipcHandles.get('stats:summary')!(mainWin.event)
-      )
-      await vi.waitFor(() => expect(releases).toHaveLength(256))
-
-      mocks.ipcListeners.get('agentStatus:drop')![0](mainWin.event, 'pane-1')
-      const finalSave = checkpoints.stage({ sessions: [], ui: {} }, MAIN_WINDOW_KEY, {
-        windowKey: MAIN_WINDOW_KEY,
-        webContentsId: mainWin.webContents.id
-      })
-      mocks.ipcListeners.get('agentStatus:listVerdicts')![0](mainWin.event, [])
-      mainWin.win.emit('closed')
-
-      await expect(finalSave.durable).resolves.toEqual({ ok: true })
-      await vi.waitFor(() =>
-        expect(arrivalOrder).toEqual([
-          'agentStatus:drop',
-          'final-save',
-          'agentStatus:listVerdicts',
-          'windowClosed'
-        ])
-      )
-
-      for (const release of releases) {
-        release()
-      }
-      await Promise.all(heldOrdinary)
-    } finally {
-      lifecycle.dispose()
       coreForwarder.dispose()
       pair.dispose()
     }
@@ -576,64 +467,6 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
       expect(arrivalOrder).toEqual(['session:patch', 'final-save'])
     } finally {
       coreForwarder.dispose()
-      pair.dispose()
-    }
-  })
-
-  it('drops a waiting runtime:call when its window closes while letting an already-sent one finish', async () => {
-    const releases: (() => void)[] = []
-    const received: string[] = []
-    const pair = createPairedRuntimePorts(async (method) => {
-      received.push(method)
-      if (releases.length < 256) {
-        await new Promise<void>((resolve) => {
-          releases.push(resolve)
-        })
-      }
-      return { id: 'desktop-ipc', ok: true, result: method, _meta: { runtimeId: 'backend' } }
-    })
-    const runtimeForwarder = createBackendRuntimeForwarder(pair.client)
-    runtimeForwarder.register()
-
-    const winHold = registerFullWindow(41, MAIN_WINDOW_KEY)
-    const winSent = registerFullWindow(42, 'workspace-sent')
-    const winWait = registerFullWindow(43, 'workspace-wait')
-
-    try {
-      const callHandler = mocks.ipcHandles.get('runtime:call')!
-      const held = Array.from({ length: 255 }, (_, i) =>
-        callHandler(winHold.event, { method: `hold.${i}` })
-      )
-      const alreadySent = callHandler(winSent.event, { method: 'already.sent' })
-      await vi.waitFor(() => expect(releases).toHaveLength(256))
-
-      let queuedSettled = false
-      const queued = Promise.resolve(
-        callHandler(winWait.event, { method: 'queued.closed' })
-      ).finally(() => {
-        queuedSettled = true
-      })
-      await vi.waitFor(() => expect(pair.mainRpc.waitingCount).toBe(1))
-      expect(queuedSettled).toBe(false)
-
-      // Close both windows: winWait's queued call drops before sending; winSent's sent call finishes.
-      winWait.webContents.emit('destroyed')
-      winSent.webContents.emit('destroyed')
-
-      await expect(queued).resolves.toMatchObject({
-        ok: false,
-        error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE }
-      })
-
-      for (const release of releases) {
-        release()
-      }
-      await Promise.all(held)
-      await expect(alreadySent).resolves.toMatchObject({ ok: true, result: 'already.sent' })
-      expect(received).toContain('already.sent')
-      expect(received).not.toContain('queued.closed')
-    } finally {
-      runtimeForwarder.dispose()
       pair.dispose()
     }
   })

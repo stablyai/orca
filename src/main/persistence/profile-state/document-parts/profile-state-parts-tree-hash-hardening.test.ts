@@ -25,7 +25,6 @@ import {
   serializePartsTreeUncached
 } from './profile-state-parts-tree-uncached.test-fixture'
 import { planNestedAppendOrdinals } from './profile-state-parts-tree-nested-append'
-import { hashPartsTree } from './profile-state-parts-tree-storage'
 
 afterEach(() => {
   forgetCommittedProfileStateDomains()
@@ -75,7 +74,7 @@ function randomLeafPayload(rng: () => number, step: number): string {
   })
 }
 
-describe('parts-tree chunk hash cache hardening (H2)', () => {
+describe('parts-tree chunk hash cache hardening', () => {
   it('seeded random differential test: incremental chunk hash matches full uncached hash across updates, appends, tail/interior removes, reorders, and leaf-to-container transitions', () => {
     const rng = mulberry32(0x2026_1208)
     let totalReusedChunks = 0
@@ -317,7 +316,6 @@ describe('parts-tree chunk hash cache hardening (H2)', () => {
         const serializedHash = hashProfileStatePayload(serializePartsTreeUncached(root))
         expect(incremental.contentHash).toBe(uncached)
         expect(incremental.contentHash).toBe(serializedHash)
-        expect(incremental.contentHash).toBe(hashPartsTree(root))
         checkpoints = incremental.checkpoints
         totalReusedChunks += incremental.reusedChunkBuffers
       }

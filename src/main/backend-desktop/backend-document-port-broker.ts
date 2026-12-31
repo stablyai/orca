@@ -14,7 +14,7 @@ import {
   type BackendDocumentAdmission,
   type BackendDocumentRetirement,
   type BackendPortDelivery
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import { admitBackendPortRequest } from './backend-desktop-capabilities'
 
 type RetirementReason = BackendDocumentRetirement['reason']
@@ -27,6 +27,7 @@ export type BackendDocument = {
   id: string
   terminalAdmitted?: boolean
   identity: Identity
+  retired: AbortController
   isCurrent(): boolean
   retire(reason?: RetirementReason): void
 }
@@ -50,7 +51,9 @@ export type BackendDocumentPortBrokerDeps = {
   isDesiredRunning: () => boolean
   tracksTerminalWindows?: boolean
   onActivity: () => void
+  openDocument?: (sender: WebContents) => Promise<string>
   onDocumentRetired: (documentId: string, reason: RetirementReason) => void
+  untilBack?: (signal: AbortSignal) => Promise<void> | null
   acquireReady: (purpose: BackendConnectionPurpose) => {
     ready: Promise<void> | null
     child: UtilityProcess | null
@@ -85,8 +88,13 @@ export class BackendDocumentPortBroker {
     return this.documents.has(contentsId)
   }
 
-  retireContents(contentsId: number): void {
-    this.documents.get(contentsId)?.retire()
+  retireContents(contentsId: number, reason?: RetirementReason): void {
+    const current = this.documents.get(contentsId)
+    if (current) {
+      current.retire(reason)
+    } else if (reason === 'closed') {
+      this.closeObservers.get(contentsId)?.(true)
+    }
   }
 
   retireAll(): void {
@@ -134,22 +142,27 @@ export class BackendDocumentPortBroker {
     purpose: unknown
   ): Promise<string> {
     const admitted = this.admitRequest(event, token, purpose)
-    const { sender, senderFrame, role, webContentsId, windowKey, trust } = admitted
+    const { sender, senderFrame, role, kind, windowId, webContentsId, windowKey, trust } = admitted
     this.deps.onActivity()
     const document = this.trackDocument(sender, senderFrame, {
       token: admitted.token,
-      identity: { role, webContentsId, windowKey, trust },
+      identity: { role, kind, windowId, webContentsId, windowKey, trust },
       isRegistered: admitted.isRegistered
     })
     if (!this.deps.isDesiredRunning()) {
       document.retire()
       throw new Error('Orca is shutting down.')
     }
+    const back = this.deps.untilBack?.(document.retired.signal)
+    if (back) {
+      await back
+    }
     const { ready, child } = this.deps.acquireReady(admitted.purpose)
     if (!ready) {
       throw new Error('Usage is unavailable. Try refreshing the usage view.')
     }
-    await ready
+    const [documentId] = await Promise.all([this.deps.openDocument?.(sender), ready])
+    document.identity.documentId = documentId
     const incarnation = this.deps.getIncarnation()
     if (
       this.documents.get(sender.id) !== document ||
@@ -190,6 +203,7 @@ export class BackendDocumentPortBroker {
       frameToken,
       ...admission,
       id: randomUUID(),
+      retired: new AbortController(),
       isCurrent,
       retire: () => {}
     }
@@ -202,6 +216,7 @@ export class BackendDocumentPortBroker {
         return
       }
       this.documents.delete(contents.id)
+      document.retired.abort()
       contents.off('did-frame-navigate', onFrameNavigate)
       contents.off('did-navigate', replaced)
       contents.off('did-fail-load', onReplacementCheck)

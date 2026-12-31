@@ -1,9 +1,13 @@
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import type { GitRemoteIdentity } from '../../../src/shared/git/remotes/git-remote-identity'
-import type { ProviderCheckSummary } from '../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../src/shared/github/repositories/repository-identity'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
+import type {
+  GitHubPRMergeMethodSettings,
+  ProviderCheckSummary
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { HostedReviewDecision } from '../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewDecision } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 export type RepoSummary = {
   id: string
@@ -42,37 +46,26 @@ export type GitHubWorkItem = {
   repoId: string
   repoName: string
   prRepo?: GitHubOwnerRepo
+  apiHost?: string
   reviewDecision?: string | null
   reviewRequests?: GitHubAssignableUser[]
-  latestReviews?: GitHubPRReviewSummary[]
   checksSummary?: ProviderCheckSummary
   mergeable?: GitHubPRMergeableState
   mergeStateStatus?: string | null
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  mergeMethodSettings?: GitHubPRMergeMethodSettings
+  namedBySearch?: boolean
 }
 
-export type GitHubAssignableUser = {
+type GitHubAssignableUser = {
   login: string
   name?: string | null
   avatarUrl?: string | null
 }
 
-export type GitHubPRReviewSummary = {
-  login: string
-  state?: string | null
-  avatarUrl?: string | null
-}
-
-export type GitHubPRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
-
-export type GitHubPRReviewerRow = {
-  login: string
-  name?: string | null
-  avatarUrl?: string | null
-  stateLabel: string
-}
+type GitHubPRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
 
 export type GitHubRepoSources = {
   issues: GitHubOwnerRepo | null
@@ -100,7 +93,7 @@ export type GitLabWorkItem = {
   branchName?: string
   baseRefName?: string
   isCrossRepository?: boolean
-  projectRef?: { host: string; path: string }
+  projectRef?: GitLabProjectRef
   checksSummary?: ProviderCheckSummary
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
   reviewDecision?: HostedReviewDecision
@@ -123,17 +116,11 @@ export type GitLabTodo = {
   state?: 'pending' | 'done'
 }
 
-export type GitPushTarget = {
-  remoteName: string
-  branchName: string
-  remoteUrl?: string
-}
-
 export type SetupDecision = 'inherit' | 'run' | 'skip'
 
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
 
-export type LinearProject = {
+type LinearProject = {
   id: string
   name: string
   url?: string
@@ -152,6 +139,7 @@ export type LinearState = {
   name: string
   type: string
   color?: string
+  position?: number
 }
 
 export type LinearTeam = {
@@ -171,9 +159,15 @@ export type DetailComment = {
   // True when the host's gh/glab account wrote it; older hosts send it only for GitHub GraphQL reads.
   viewerDidAuthor?: boolean
   body: string
+  /** Signed addresses of its private pictures, by the address in the text. */
+  bodyImageUrls?: Record<string, string>
   createdAt?: string
+  /** Written here and not yet confirmed by the computer. */
+  sending?: boolean
+  /** When this phone heard that its own comment was saved. */
+  savedAt?: number
   url?: string
-  // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content. The legacy emoji map is not the wire vocabulary.
+  // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content.
   reactions?: Array<{
     content?: string
     count: number
@@ -187,32 +181,11 @@ export type DetailComment = {
   hiddenReason?: string
 }
 
-// Unknown viewed states must reach equality checks unchanged; status stays closed because it round-trips to host validation.
-export type GitHubDetailFile = {
-  path: string
-  oldPath?: string
-  status?: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed' | 'unchanged'
-  additions?: number
-  deletions?: number
-  isBinary?: boolean
-  viewerViewedState?: string
-}
-
 export type GitHubDetailCheck = {
   name: string
   status: string
   conclusion?: string | null
   url?: string | null
-}
-
-// Consumers guard every field; too-large flags are absent when a side was not skipped.
-export type GitHubPRFileContents = {
-  original?: string
-  modified?: string
-  originalIsBinary?: boolean
-  modifiedIsBinary?: boolean
-  originalTooLarge?: boolean
-  modifiedTooLarge?: boolean
 }
 
 export type DetailPayload =
@@ -221,17 +194,14 @@ export type DetailPayload =
       targetKey?: string
       body: string
       bodyUnavailable?: boolean
+      imageUrls?: Record<string, string>
       comments: DetailComment[]
+      commentsLoaded?: boolean
       labels: string[]
       assignees: string[]
-      reviewDecision?: string | null
-      reviewRequests: GitHubAssignableUser[]
-      latestReviews: GitHubPRReviewSummary[]
       headSha?: string
-      baseSha?: string
-      pullRequestId?: string
+      mergeMethodSettings?: GitHubPRMergeMethodSettings
       checks: GitHubDetailCheck[]
-      files: GitHubDetailFile[]
     }
   | {
       provider: 'gitlab'
@@ -239,6 +209,7 @@ export type DetailPayload =
       comments: DetailComment[]
       labels: string[]
       assignees: string[]
+      headSha?: string
       pipelineJobs: {
         id?: number
         name: string
@@ -252,7 +223,9 @@ export type DetailPayload =
   | {
       provider: 'linear'
       description: string
+      imageUrls?: Record<string, string>
       comments: DetailComment[]
+      commentsLoaded?: false
       labels: string[]
       assignee?: string
       project?: LinearProject
@@ -262,14 +235,13 @@ export type DetailPayload =
       provider: 'jira'
       description: string
       comments: DetailComment[]
+      commentsLoaded?: false
       labels: string[]
       assignee?: string
       projectName: string
       issueTypeName: string
       priorityName?: string
     }
-
-export type GitHubDetailPayload = Extract<DetailPayload, { provider: 'github' }>
 
 export function detailPayloadBody(payload: DetailPayload): string {
   return payload.provider === 'linear' || payload.provider === 'jira'

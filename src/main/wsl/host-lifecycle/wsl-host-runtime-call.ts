@@ -1,8 +1,10 @@
-/** E9 for runtime calls: a poll or fetch reaches a WSL host only without booting its distro. */
+/** Runtime calls: a poll or fetch reaches a WSL host only without booting its distro. */
 import { assertWslHostRunAllowed, wslHostRuntimeCallGuard } from './wsl-host-gate'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
+import { noteWslHostFailure } from './wsl-host-failure-note'
 import {
+  notConnectedYetFailure,
   rethrowRetryable,
   retryableConnectFailure,
   settlingConnectFailure
@@ -10,26 +12,27 @@ import {
 import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError
-} from '../orcad/wsl-orcad-connection-errors'
+} from '../orcad/connection/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { wslHostNotConnectedMessage, wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
+import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import {
   wslHostConnectByHandMessage,
   wslHostStoppedMessage
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { admitConnectToPendingHost } from './wsl-host-removal'
 import {
   takeWslHostSwitchOffStateRead,
   wslHostFirstConnectRefused
 } from './wsl-host-switch-off-gate'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import {
+  idleStopEndedTerminals,
   isWslHostIdleStopped,
   pendingWslHostWake,
   wakeWslHostAfterIdleStop
 } from './wsl-host-idle-stop'
 import { recheckStoppedWslDistros, wasRunningReadCached } from './wsl-stopped-distro-recheck'
-import { RUNTIME_IDLE_STOPPED_MESSAGE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 export type WslHostRuntimeCallPort = {
   record: WslHostDeploymentRecord | null
@@ -73,7 +76,7 @@ export async function ensureWslHostForRuntimeCall(
   // Before the connected-host early return: with the bridge offline, off means no host serves.
   const switchedOff = wslHostSwitchedOffRefusal(deps)
   if (switchedOff) {
-    throw new Error(switchedOff.message)
+    throw noteWslHostFailure(new Error(switchedOff.message), 'switched_off')
   }
   if (isWslHostIdleStopped(environmentId)) {
     return wakeIdleStoppedHost(record, port)
@@ -85,9 +88,12 @@ export async function ensureWslHostForRuntimeCall(
   }
   const readAt = performance.now()
   let reachability = await connector.reachability(record.distro, environmentId)
-  // A user's call: a list cached since a stop cannot see a start from a Windows shell.
+  // A user's call: a list cached since a stop cannot see a start from a Windows shell, and a failed
+  // one says nothing.
   const recheck = deps.recheckStoppedDistros ?? recheckStoppedWslDistros
-  if (reachability === 'stopped' && port.wake && (await recheck(wasRunningReadCached(readAt)))) {
+  const outdated =
+    reachability === 'unavailable' || (reachability === 'stopped' && wasRunningReadCached(readAt))
+  if (port.wake && (await recheck(outdated))) {
     reachability = await connector.reachability(record.distro, environmentId)
   }
   if (reachability === 'available') {
@@ -119,7 +125,7 @@ export async function ensureWslHostForRuntimeCall(
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
   if (reachability !== 'unreachable' || nothingOpen) {
-    throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
+    throw notConnectedYetFailure(record.distro)
   }
   if (connector.isSettling(record.distro)) {
     throw settlingConnectFailure(record.distro)
@@ -130,7 +136,7 @@ export async function ensureWslHostForRuntimeCall(
 }
 
 /**
- * The connect's own running re-check refused (E9): the call gets the verdict a read before it would
+ * The connect's own running re-check refused: the call gets the verdict a read before it would
  * have given, so a stop parks the host and its panes offer Start, never the gate's internal words.
  */
 async function refuseAfterNoBootConnect(
@@ -159,7 +165,7 @@ async function refuseAfterNoBootConnect(
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
   // A stop note that proved no stop: retryable, so the pane recovers once liveness re-readies it.
-  // Each retry is another no-boot call (E9).
+  // Each retry is another no-boot call.
   throw settlingConnectFailure(record.distro)
 }
 
@@ -182,6 +188,12 @@ async function refuseFirstConnect(
     : wslHostRuntimeCallGuard(wslHostConnectByHandMessage(distro), 'unavailable')
 }
 
+function idleStopRefusal(environmentId: string): Error {
+  return wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle', {
+    terminalsGone: idleStopEndedTerminals(environmentId)
+  })
+}
+
 /** Orca stopped this host idle (#46567): only a user's call wakes it, booting the distro if needed. */
 async function wakeIdleStoppedHost(
   record: WslHostDeploymentRecord,
@@ -191,9 +203,12 @@ async function wakeIdleStoppedHost(
   if (!port.wake) {
     const pending = port.background ? null : pendingWslHostWake(environmentId)
     if (!pending) {
-      throw wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle')
+      throw idleStopRefusal(environmentId)
     }
-    return pending
+    // The wake's own caller hears why it failed; one that only joined waits for the next wake.
+    return pending.catch((error: unknown) => {
+      throw isWslHostIdleStopped(environmentId) ? idleStopRefusal(environmentId) : error
+    })
   }
   assertWslHostRunAllowed(port.deps, port.removing, environmentId)
   await admitConnectToPendingHost(port.deps.userDataPath(), record, false)

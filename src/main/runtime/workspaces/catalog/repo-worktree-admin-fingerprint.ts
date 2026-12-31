@@ -22,12 +22,14 @@ import {
 import {
   decodeTrimmedUtf8Buffer,
   joinLeafPath
-} from '../../../ipc/worktrees/creation/packed-refs-parser'
+} from '../../../git/refs/resolution/packed-refs-parser'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { distroKeptStopped } from '../../../git/worktrees/catalog/worktree-stopped-distro'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
 const FIELD_SEPARATOR = '\u0000'
 const MISSING = '-'
+const NOT_CHECKED = '?'
 
 // Bound per-repo filesystem probes through the shared background semaphore so large repos cannot saturate libuv.
 const LINKED_WORKTREE_PROBE_CONCURRENCY = BACKGROUND_WORKTREE_FS_CONCURRENCY
@@ -38,16 +40,21 @@ const MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES = 512
 const inFlightAdminFingerprintProbes = new Map<string, Promise<WorktreeAdminProbeResult>>()
 const lastFingerprintUnknownWarnAt = new Map<string, number>()
 
+// Allow one primary row in addition to the linked worktrees.
+export function skipsOversizedAdminProbe(previous?: WorktreeCatalogObservation): boolean {
+  return (
+    previous?.adminFingerprint === null &&
+    previous.outcome.kind === 'rows' &&
+    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
+  )
+}
+
 /** Local-admin verifier shared by desktop and runtime catalog readers of one repo. */
 export function createLocalAdminFingerprintVerifier(
   repo: Pick<Repo, 'id' | 'path'>,
   previous?: WorktreeCatalogObservation
 ): WorktreeCatalogVerifier {
-  // Allow one primary row. If Git reports a smaller catalog, the next read can fingerprint it again.
-  const skipProbe =
-    previous?.adminFingerprint === null &&
-    previous.outcome.kind === 'rows' &&
-    previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
+  const skipProbe = skipsOversizedAdminProbe(previous)
   return {
     get ceilingMs(): number {
       return staggeredReconcileCeilingMs(repo.id)
@@ -180,7 +187,7 @@ async function readLinkedWorktreeStamp(
   const locked = await readFileStamp(joinLeafPath(entryDir, 'locked'))
   // Deleting a worktree directory outside Orca flips its `prunable` row without touching the admin dir.
   const worktreeExists = gitdirTarget
-    ? await readExistenceStamp(path.dirname(gitdirTarget))
+    ? await readLinkedCheckoutStamp(path.dirname(gitdirTarget))
     : MISSING
   // Reftable keeps a linked HEAD in its own stack (HEAD file is a fixed stub); every update renames tables.
   const worktreeRefs = reftable
@@ -295,6 +302,13 @@ async function readFileStamp(filePath: string): Promise<string> {
     }
     throw err
   }
+}
+
+/** Looking into a stopped distro would boot it; the stamp changes once it runs, so a real scan follows. */
+async function readLinkedCheckoutStamp(checkoutPath: string): Promise<string> {
+  return (await distroKeptStopped(checkoutPath))
+    ? NOT_CHECKED
+    : await readExistenceStamp(checkoutPath)
 }
 
 async function readExistenceStamp(targetPath: string): Promise<string> {

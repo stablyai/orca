@@ -1,10 +1,10 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
-import { openDirectory } from '../../../shared/open-directory'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { openDirectory } from '#shared/open-directory'
 import { FISH_SNIPPET_SUFFIX } from '../../pty/shell-startup/shell-startup-env'
 import {
   collectFootprintCandidates,
@@ -16,7 +16,7 @@ import {
 import { scanText, type LocalAgentHookFootprint } from './local-agent-hook-footprint-markers'
 import { createStartupAssignmentChecker } from './local-agent-hook-footprint-startup'
 import type { PluginHookLocations } from './plugin-hook-directories'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type { LocalAgentHookFootprint }
 export type LocalAgentHookFootprintOptions = {
@@ -25,6 +25,7 @@ export type LocalAgentHookFootprintOptions = {
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   timeoutMs?: number
+  onTimeout?: () => void
 }
 type TextScanner = (text: string) => LocalAgentHookFootprint
 
@@ -225,12 +226,14 @@ export async function readLocalAgentHookFootprint(
 ): Promise<LocalAgentHookFootprint> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_DEADLINE_MS
   if (timeoutMs <= 0) {
+    options.onTimeout?.()
     return 'unknown'
   }
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<'unknown'>((resolve) => {
     timer = setTimeout(() => {
+      options.onTimeout?.()
       controller.abort()
       resolve('unknown')
     }, timeoutMs)

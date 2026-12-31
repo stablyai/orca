@@ -1,13 +1,9 @@
-import type {
-  JiraConnectionStatus,
-  JiraProject,
-  JiraSiteSelection
-} from '../../../../shared/jira/jira-types'
+import type { JiraConnectionStatus, JiraProject, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/concurrency/abort-signal-reason'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
   captureRuntimeEnvironmentRequestRevision,
@@ -146,7 +142,7 @@ export async function jiraListProjectsForTarget(
   const params = siteId ? { siteId } : undefined
   const read = (
     target.kind === 'environment'
-      ? callRuntimeRpc<JiraProject[]>(target, 'jira.listProjects', params, { timeoutMs: 30_000 })
+      ? callRuntimeRpc(target, 'jira.listProjects', params, { timeoutMs: 30_000 })
       : window.api.jira.listProjects(params)
   ).finally(() => {
     siteReads.delete(siteKey)

@@ -1,23 +1,26 @@
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
-import { withEffectiveSharedCodexServersSetting } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { readSettingsWithRuntimeEnvironmentPreference } from '../../runtime/environments/catalog/runtime-environment-preference'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
-import { registerSharedSettingsHandlers, settingsChangedPayload } from './shared-settings-handlers'
+import {
+  deliverAgentHookSettingsEditNotice,
+  registerSharedAgentHookSettingsHandlers,
+  registerSharedSettingsHandlers,
+  settingsChangedPayload,
+  windowSettings
+} from './shared-settings-handlers'
 import {
   onSettingsFileApplied,
   onSettingsFileStatusChanged,
   readSettingsFileStatus
 } from '../../settings-file/settings-file-ipc'
 import { settingsFileFor } from '../../settings-file/settings-file-startup'
-import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -39,7 +42,7 @@ export function registerSettingsHandlers(
     }
   })
 
-  managedAgentHookEvents.on('changed', () => {
+  registerSharedAgentHookSettingsHandlers(store, ipcMain, () => {
     for (const window of BrowserWindow.getAllWindows()) {
       try {
         window.webContents.send('agentHooks:changed')
@@ -84,9 +87,7 @@ export function registerSettingsHandlers(
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   registerSettingsGetSyncHandler(async () =>
-    withEffectiveSharedCodexServersSetting(
-      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-    )
+    windowSettings(await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot()))
   )
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
@@ -113,19 +114,12 @@ export function registerSettingsHandlers(
         applySideEffects: applySettingsUpdateSideEffects
       }
     )
-    if (hookResult) {
-      const { noteAgentHookSettingsEdit } =
-        await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
-      const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
-      const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
-      void hookResult.then((statuses) =>
-        finish(statuses, (next) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
-          }
-        })
-      )
-    }
+    await deliverAgentHookSettingsEditNotice(store, event.sender, {
+      sanitizedArgs,
+      before,
+      result,
+      hookResult
+    })
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)
@@ -160,18 +154,6 @@ export function registerSettingsHandlers(
     // Covers folders whose file watch does not report edits, such as network homes.
     app.on('browser-window-focus', () => void settingsFile.refresh().catch(() => {}))
   }
-
-  ipcMain.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
-    const { setAgentHookRow } =
-      await import('../../agent-hooks/installation/agent-hook-enable-result')
-    return setAgentHookRow(store, args)
-  })
-
-  ipcMain.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {
-    const { readAgentHookRows } =
-      await import('../../agent-hooks/installation/agent-hook-enable-result')
-    return readAgentHookRows(store, agents)
-  })
 
   ipcMain.handle('settings:listFonts', async () => {
     const { listSystemFontFamilies } = await import('../../window/desktop-integration/system-fonts')

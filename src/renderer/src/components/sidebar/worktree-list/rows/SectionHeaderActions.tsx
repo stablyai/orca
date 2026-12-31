@@ -1,11 +1,8 @@
 import type React from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspacePathStatus } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import {
-  isSingleHostProjectHeader,
-  type GroupHeaderRow
-} from '../../../../../../shared/sidebar-list/row-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspacePathStatus } from '#shared/folder-workspaces/folder-workspace-path-status'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { isSingleHostProjectHeader, type GroupHeaderRow } from '#shared/sidebar-list/row-types'
 import { isFolderWorkspaceCreateDisabled } from './FolderPathStatusIndicator'
 import {
   ProjectGroupCreateWorkspaceButton,
@@ -65,6 +62,7 @@ export function SectionHeaderActions({
       {row.repo && ctx.groupBy === 'repo' ? (
         <RepoHeaderRepoButtons
           repo={row.repo}
+          iconRepo={row.iconRepo}
           hostRepos={row.hostRepos}
           label={label}
           pinHost={isSingleHostProjectHeader(row)}

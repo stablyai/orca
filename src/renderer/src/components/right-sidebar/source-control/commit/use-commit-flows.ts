@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
 import { useCallback, useEffect, useRef } from 'react'
 import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import type { SourceControlPanelFoundation } from '../panel/use-panel-foundation'
@@ -38,6 +38,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     refreshGitHistoryRef,
     remoteStatus,
     remoteStatusForActions,
+    reviewPushTarget,
     setCommitMessageGenerationRecord,
     syncBranch,
     unresolvedConflicts,
@@ -162,7 +163,6 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     displayedUpstream: remoteStatusForActions ?? remoteStatus,
     head,
     activeRepoTarget,
-    activeWorktree,
     activeWorktreeId,
     branchName,
     effectiveBaseRef,
@@ -176,6 +176,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     refreshActiveGitStatusAfterMutation,
     refreshBranchCompareRef,
     refreshGitHistoryRef,
+    reviewPushTarget,
     syncBranch,
     worktreePath
   })
@@ -238,7 +239,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
   return {
     handleCommit,
     handleCompleteMerge,
-    ...commitMessageGeneration,
+    commitMessageGeneration,
     ...createPrIntentCommitMessage,
     runRemoteAction,
     runCompoundCommitAction,

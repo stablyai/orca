@@ -11,6 +11,7 @@ import { SessionRepaintNudge } from './session-repaint-nudge'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { JobTerminationOutcome } from '../../windows/windows-pty-job'
 import { assertSessionInputOpen } from './session-input-path'
+import { isGitForWindowsBashLauncherPathAsync } from '../../pty/shell-startup/git-bash'
 
 export abstract class SessionProcessInspection {
   abstract readonly sessionId: string
@@ -99,6 +100,19 @@ export abstract class SessionProcessInspection {
     )
   }
 
+  /** Only a shell that never sent an OSC 133 mark: any other may be running a mouse program inside its own process. */
+  async confirmMouseTrackingStale(): Promise<boolean> {
+    const { shellPath } = this
+    return (
+      !!shellPath &&
+      !this.recoveryBarrier.shellMarksSeen &&
+      // Git Bash sends no marks, and its idle proof cannot exclude a running bash script.
+      !(await isGitForWindowsBashLauncherPathAsync(shellPath)) &&
+      ((await this.subprocess.confirmShellForeground?.('idle')) ?? false) &&
+      !this.recoveryBarrier.shellMarksSeen
+    )
+  }
+
   getCommandActivity(
     afterMs: number
   ): TerminalShellRecoveryBarrier['commandActivity'] | 'input_since_capture' {
@@ -131,9 +145,9 @@ export abstract class SessionProcessInspection {
     this._lastActivityAt = Date.now()
   }
 
-  protected writeInput(data: string): void {
+  protected writeInput(data: string): void | false {
     this.noteInputWritten()
-    this.subprocess.write(data)
+    return this.subprocess.write(data)
   }
 
   /** Set by the shell-ready barrier: a held startup command counts as pending input. */

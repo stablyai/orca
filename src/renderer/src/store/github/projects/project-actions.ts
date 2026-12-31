@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { GetProjectViewTableResult } from '../../../../../shared/github/projects/project-result-types'
+import type { GetProjectViewTableResult } from '#shared/github/projects/project-result-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import {
   projectViewCacheKey,
@@ -17,6 +17,7 @@ import {
   releaseProviderRequestSlot as releaseWorkItemSlot
 } from '../requests/request-coordination'
 import { createProjectFieldActions } from './project-field-mutations'
+import { createProjectFieldWriteActivity } from './project-field-write-activity'
 
 export const createProjectActions = (
   set: AppStoreSet,
@@ -24,8 +25,13 @@ export const createProjectActions = (
 ): Pick<
   GitHubSlice,
   'fetchProjectViewTable' | 'updateProjectFieldValue' | 'clearProjectFieldValue'
-> => ({
-  fetchProjectViewTable: async (target, args, options) => {
+> => {
+  const fieldWrites = createProjectFieldWriteActivity()
+  const fetchProjectViewTable: GitHubSlice['fetchProjectViewTable'] = async (
+    target,
+    args,
+    options
+  ) => {
     const sourceScope = projectViewSourceScope(target)
     const requestKey = projectViewRequestKey(args, sourceScope)
 
@@ -68,26 +74,45 @@ export const createProjectActions = (
 
     const requestId = nextProviderRequestId()
     const request = (async (): Promise<GetProjectViewTableResult> => {
-      await acquireWorkItemSlot()
+      const { activity, release } = fieldWrites.retain(sourceScope, {
+        ownerType: args.ownerType,
+        owner: args.owner,
+        number: args.projectNumber,
+        host: args.host
+      })
       try {
-        const envelope =
-          target.kind === 'environment'
-            ? await callRuntimeRpc<GetProjectViewTableResult>(
-                target,
-                'github.project.viewTable',
-                args,
-                { timeoutMs: 60_000 }
-              )
-            : await window.api.gh.getProjectViewTable(args)
+        let envelope: GetProjectViewTableResult
+        for (;;) {
+          if (activity.pending.size > 0) {
+            await Promise.all(activity.pending)
+            continue
+          }
+          const revision = activity.revision
+          await acquireWorkItemSlot()
+          try {
+            if (revision !== activity.revision) {
+              continue
+            }
+            envelope =
+              target.kind === 'environment'
+                ? await callRuntimeRpc(target, 'github.project.viewTable', args, {
+                    timeoutMs: 60_000
+                  })
+                : await window.api.gh.getProjectViewTable(args)
+          } finally {
+            releaseWorkItemSlot()
+          }
+          if (!ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
+            return envelope
+          }
+          // A table read can contain values from before a save, even if its reply arrives later.
+          if (revision === activity.revision) {
+            break
+          }
+        }
         if (envelope.ok) {
           // Board rows are partial and unversioned: they can only ask task records to verify.
           get().githubTaskCache.observeProject(envelope.data, target)
-        }
-        // Bounded waits may overlap stronger requests; late non-OK results must not overwrite their newer data/errors.
-        if (!ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
-          return envelope
-        }
-        if (envelope.ok) {
           const table = envelope.data
           const key = projectViewCacheKey(
             table.project.ownerType,
@@ -129,7 +154,7 @@ export const createProjectActions = (
           }
         }
       } finally {
-        releaseWorkItemSlot()
+        release()
       }
     })().finally(() => {
       if (ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
@@ -143,7 +168,6 @@ export const createProjectActions = (
       force: Boolean(options?.force)
     })
     return request
-  },
-
-  ...createProjectFieldActions(set, get)
-})
+  }
+  return { fetchProjectViewTable, ...createProjectFieldActions(set, get, fieldWrites) }
+}

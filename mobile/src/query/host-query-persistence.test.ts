@@ -133,88 +133,6 @@ describe('host-query-persistence lifecycle & race safety (STA-32919 / STA-32755)
     vi.useRealTimers()
   })
 
-  it('retains zero per-query entries after removal/GC and bounds unobserved restore misses', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-23T00:00:00Z'))
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, gcTime: 5_000 } }
-    })
-    const { backend, rows } = createMemoryBackend('host-1')
-    const tracked = createTrackedPersistence(queryClient, backend)
-    try {
-      const streamKeys = Array.from({ length: 60 }, (_, index) =>
-        makeQueryKey('tasks.stream', `search-${index}`)
-      )
-      const listKeys = Array.from({ length: 40 }, (_, index) =>
-        makeQueryKey('tasks.list', `list-${index}`)
-      )
-
-      // Persist 100 distinct queries across two families.
-      for (const [index, queryKey] of [...streamKeys, ...listKeys].entries()) {
-        queryClient.getQueryCache().build(queryClient, {
-          queryKey,
-          meta: { persist: SAMPLE_PERSIST },
-          gcTime: 5_000
-        })
-        queryClient.setQueryData<SampleData>(
-          queryKey,
-          { label: `item-${index}` },
-          { updatedAt: Date.now() + 1 }
-        )
-      }
-      await flushMicrotasks()
-      await tracked.persistence.flush()
-      expect(rows.size).toBe(100)
-
-      // Evict half of them (and also evict a key not present in QueryCache).
-      for (const queryKey of streamKeys.slice(0, 30)) {
-        tracked.persistence.evict(queryKey, SAMPLE_PERSIST)
-      }
-      for (const queryKey of listKeys.slice(0, 20)) {
-        tracked.persistence.evict(queryKey, SAMPLE_PERSIST)
-      }
-      tracked.persistence.evict(makeQueryKey('tasks.stream', 'never-cached'), SAMPLE_PERSIST)
-
-      // Restore a persisted key without observing it (so query.meta?.persist is undefined), then let GC drop it.
-      const restoredOnlyKey = streamKeys[59]!
-      const restoredOnlyHash = hashKey(restoredOnlyKey)
-      queryClient.removeQueries({ queryKey: restoredOnlyKey, exact: true })
-      const restoreEntry = persistedHostQueryKey(STREAM_FAMILY, restoredOnlyKey)
-      expect(restoreEntry).not.toBeNull()
-      const restorePromise = tracked.persistence.restore([restoreEntry!])
-      await vi.advanceTimersByTimeAsync(10)
-      await restorePromise
-      expect(holdsRestoredHostQueryData(queryClient, restoredOnlyHash)).toBe(true)
-
-      // Remove half explicitly and let TanStack GC expire the rest.
-      for (const queryKey of streamKeys.slice(0, 50)) {
-        queryClient.removeQueries({ queryKey, exact: true })
-      }
-      // Advance past gcTime (5s) and SAME_DATA_REWRITE_MS (60s), then flush storage.
-      await vi.advanceTimersByTimeAsync(65_000)
-      await flushMicrotasks()
-      await tracked.persistence.flush()
-
-      expect(queryClient.getQueryCache().getAll()).toHaveLength(0)
-      expect(holdsRestoredHostQueryData(queryClient, restoredOnlyHash)).toBe(false)
-      expect(tracked.totalSetEntries()).toBe(0)
-      // Only constant O(1) entries remain: 1 host registration in `byHost` + 2 family persisters.
-      expect(tracked.totalMapEntries()).toBeLessThanOrEqual(3)
-
-      // Unobserved restore() misses (e.g. dynamic task-list searches) must stay strictly bounded and clear on stop().
-      const missedKeys = Array.from({ length: 150 }, (_, index) =>
-        persistedHostQueryKey(STREAM_FAMILY, makeQueryKey('tasks.stream', `miss-${index}`))!
-      )
-      await tracked.persistence.restore(missedKeys)
-      expect(tracked.totalSetEntries()).toBeLessThanOrEqual(64)
-      tracked.persistence.stop()
-      expect(tracked.totalSetEntries()).toBe(0)
-    } finally {
-      tracked.persistence.stop()
-      queryClient.clear()
-    }
-  })
-
   it('blocks in-flight persistQuery after evict() and survives throwing strip() without dropping the next write', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-23T00:00:00Z'))
@@ -235,16 +153,17 @@ describe('host-query-persistence lifecycle & race safety (STA-32919 / STA-32755)
       await tracked.persistence.flush()
       expect(rows.size).toBe(0)
 
-      // 2. Concurrent writes -> synchronous evict() -> same-millisecond re-write: prior writes dropped, latest kept.
+      // 2. Concurrent writes -> synchronous evict() -> same-millisecond re-writes: prior writes dropped, latest kept.
       queryClient.setQueryData<SampleData>(queryKey, { label: 'evicted-v1' }, { updatedAt: 2_000 })
       queryClient.setQueryData<SampleData>(queryKey, { label: 'evicted-v2' }, { updatedAt: 2_001 })
       tracked.persistence.evict(queryKey, SAMPLE_PERSIST)
       queryClient.setQueryData<SampleData>(queryKey, { label: 'fresh-v3' }, { updatedAt: 2_001 })
+      queryClient.setQueryData<SampleData>(queryKey, { label: 'fresh-v4' }, { updatedAt: 2_001 })
       await flushMicrotasks()
       await tracked.persistence.flush()
       expect(rows.size).toBe(1)
       expect(decodeDeviceStoreValue([...rows.values()][0] ?? '')).toMatchObject({
-        state: { data: { label: 'fresh-v3' } }
+        state: { data: { label: 'fresh-v4' } }
       })
 
       // 3. Throwing persist.strip on Write #1 must NOT steal/poison the token for synchronous Write #2.

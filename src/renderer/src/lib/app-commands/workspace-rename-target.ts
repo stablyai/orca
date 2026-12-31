@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { SidebarRevealTarget } from '../../../../shared/sidebar-list/sidebar-reveal-target'
+import type { SidebarRevealTarget } from '#shared/sidebar-list/sidebar-reveal-target'
 
 /** Why Rename worktree can't act on what is in front, or null when it can. A bot's worker line is a
  *  worktree and renames in the Bots section; a bot's or group's page is its home, which isn't one. */

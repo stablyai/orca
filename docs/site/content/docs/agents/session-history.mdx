@@ -9,15 +9,17 @@ Orca scans the on-disk session transcripts that supported agent CLIs leave behin
 
 ## Threads view
 
-For a list of agent conversations across workspaces in the left sidebar, enable **Threads view** under **Settings → Experimental**. Start a thread from Home or choose a workspace, then move finished conversations to **Done**. Threads view is experimental. For searchable on-disk transcripts and resume commands, use Agent Session History below.
+Turn on **Settings → Experimental → Unified sidebar** to see threads and workspaces together in the left sidebar. It is on by default for new users. Switch between **Threads** and **Workspaces** views in the sidebar. From **New**, start a chat with an agent or bot without choosing a project, or choose a host and project first.
+
+Right-click a thread to **Snooze** it for a preset or custom time, or choose **Mark as done** when it has finished. You can wake a snoozed thread or mark a done thread as not done. You can also delete a thread without a project. Threads are experimental; for searchable on-disk transcripts and resume commands, use Agent Session History below.
 
 ## Open the panel
 
 Open the right sidebar and switch to the **Agents** tab. The panel header reads "Agent Session History".
 
-The header shows a count like `12 shown · 47 recent` and a search box. Type to filter by session title, working directory, branch, model, or preview text from the conversation.
+The header shows a count like `12/47` and a search box. Type to filter by session title, working directory, branch, model, or preview text from the conversation.
 
-Session History can also search indexed transcripts from other connected computers and paired Orca Servers. Turn on **Search inside sessions** for the computers you want under **Settings → Session History** (or use **Enable on all computers**). Orca shows a host-scope notice when a computer is offline or has not granted indexing access. Searchable data stays on each computer; the local panel still lets you browse sessions that have not been added to the index.
+Session History can also search indexed transcripts from other connected computers and paired Orca Servers. Turn on **Search inside sessions** for the computers you want under **Settings → Agent Session Search** (or use **Enable everywhere**). Orca shows a host-scope notice when a computer is offline or has not granted indexing access. Searchable data stays on each computer; the local panel still lets you browse sessions that have not been added to the index.
 
 For scripts and terminal workflows, use [`orca search`](/docs/cli/reference#session-search) to query the same index without opening the panel.
 
@@ -39,7 +41,7 @@ The view-options menu (next to the search box) controls which agents are scanned
 - **Group** — `Project`, `Folder` (one heading per `cwd`), or `Agent` (one heading per CLI).
 - **Hide empty sessions** — drop sessions with zero recorded messages.
 
-Use the sort control above the session list to order browsing by **Last updated** or **Created**. When you search, that control offers **Most relevant** or **Newest** instead. Equally relevant matches show the newer session first. Your search sort is remembered separately from the browsing sort. If a search reaches its scan limit, choose **Show more** below the results to search further back.
+Use the sort control above the session list to order browsing by **Last updated** or **Created**. When you search, that control offers **Most relevant** or **Newest** instead. Equally relevant matches show the newer session first. Your search sort is remembered separately from the browsing sort. If a search reaches its scan limit, choose **Load more matches** below the results to search further back.
 
 ## Resume a session
 
@@ -53,14 +55,14 @@ Click a session row to open its details: working directory, branch, model, messa
 
   Droid and Kimi terminal sessions can also use **Resume in New Chat**; the chat resumes in the session's original folder. Hermes terminal sessions can use **Resume in New Chat** in their original workspace and profile. See [Hermes Chat requirements](/docs/agents/native-chat#structured-chat).
 
-- **Copy resume command** — copies the same shell command to the clipboard for use in an external terminal.
-- **Copy session ID** / **Copy log path** — for scripting or attaching transcripts to bug reports.
-- **Open log** / **Reveal log** — open the raw transcript file in Orca, or jump to it in your OS file manager.
-- **Open cwd** — open the session's working directory as a workspace.
+- **Copy Resume Command** — copies the same shell command to the clipboard for use in an external terminal.
+- **Copy Session ID** / **Copy Log Path** — for scripting or attaching transcripts to bug reports.
+- **Open Log** / **Reveal Log** — open the raw transcript file in Orca, or jump to it in your OS file manager.
+- **Open Working Directory** — show the session's working directory in your OS file manager.
 
 <Callout title="Resume needs a local workspace">
   Resume runs the agent CLI on the machine where Orca is rendering. If you're connected to a remote
-  workspace, switch back to a local one (or use **Copy resume command** and run it on the remote
+  workspace, switch back to a local one (or use **Copy Resume Command** and run it on the remote
   yourself) before clicking **Resume**.
 </Callout>
 

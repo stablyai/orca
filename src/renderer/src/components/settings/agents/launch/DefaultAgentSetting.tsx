@@ -3,7 +3,7 @@ import { Sparkles, Terminal } from 'lucide-react'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   Select,
   SelectContent,
@@ -19,9 +19,9 @@ import {
   resolveDefaultAgentSelectOptions,
   selectValueToDefaultTuiAgent
 } from './default-agent-select-value'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type DefaultAgentSettingProps = {
+type DefaultAgentSettingProps = {
   value: GlobalSettings['defaultTuiAgent'] | undefined
   loading?: boolean
   agents: readonly AgentCatalogEntry[]

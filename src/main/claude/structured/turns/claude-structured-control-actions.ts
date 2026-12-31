@@ -1,16 +1,17 @@
 import { claudeRelayOpenWork } from '../../relay/claude-relay-markers'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
-import type { AgentChildWorkStopAcknowledgement } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+import type { AgentChildWorkStopAcknowledgement } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import {
   isClaudeElicitationReply,
   type ClaudePromptClaim,
   type ClaudePromptReply
 } from '../permissions/claude-prompt-registry'
 import {
+  claudeLeftUnanswered,
   ClaudeControlRequestError,
   ClaudeControlRequestTimeoutError
 } from '../../sdk-transport/claude-agent-sdk-control-requests'
-import { providerDiagnosticOf } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { providerDiagnosticOf } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
@@ -142,11 +143,24 @@ export async function stopClaudeBackgroundTasks(
     if (!(await isCurrent())) {
       break
     }
+    const task = session.childWork.taskInvocations.get(taskId)
+    const requested = task?.stopRequested
+    if (task) {
+      task.stopRequested = true
+    }
     try {
       await session.connection.stopTask(taskId, { timeoutMs })
       cancelled = true
       acknowledge({ taskId })
     } catch (error) {
+      if (
+        task &&
+        !requested &&
+        error instanceof ClaudeControlRequestError &&
+        !claudeLeftUnanswered(error)
+      ) {
+        delete task.stopRequested
+      }
       if (error instanceof ClaudeControlRequestTimeoutError) {
         throw error
       }
@@ -219,6 +233,14 @@ export function claudeBackgroundTaskStops(sessions: ReadonlyMap<string, ClaudeSe
             keptClaudeAgentRelay(session.connection)?.sparesTasks !== false
         }
       : undefined
+  }
+}
+
+/** The adapter's `awaitsSchedule`: a prompt due soon, or at any time, that only this process can start. */
+export function claudeAwaitsScheduleOf(sessions: ReadonlyMap<string, ClaudeSession>) {
+  return (sessionId: string, now: number, anyTime = false): boolean => {
+    const schedules = sessions.get(sessionId)?.schedules
+    return !!(anyTime ? schedules?.mayStillFire(now) : schedules?.dueSoon(now))
   }
 }
 

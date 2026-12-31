@@ -15,7 +15,7 @@ import {
 } from '../../ssh/file-transfer/sftp/sftp-stream-late-error'
 import { isSftpHandshakeCorruption } from '../../ssh/file-transfer/sftp/sftp-handshake-corruption'
 import { explainRemoteInstallWriteFailure, localTreeBytes } from './remote-install-out-of-space'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type RemoteInstallTransferOptions = {
   signal?: AbortSignal
@@ -74,7 +74,7 @@ export async function writeRemoteInstallFile(
 type SftpExecFallbackReason = 'sftp-unavailable' | 'sftp-sandboxed'
 
 /** Retry via exec stdin only on definitive SFTP refusal; uncertain transfers must surface. */
-export function classifySftpFailureForExecFallback(error: unknown): SftpExecFallbackReason | null {
+function classifySftpFailureForExecFallback(error: unknown): SftpExecFallbackReason | null {
   if (!(error instanceof Error) || isUnconfirmedSshCommandTermination(error)) {
     return null
   }

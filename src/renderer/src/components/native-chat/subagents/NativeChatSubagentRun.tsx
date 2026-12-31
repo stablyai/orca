@@ -1,23 +1,25 @@
+import { useContext } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
-import { nativeChatSubagentGroupHeader } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
-import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { nativeChatSubagentGroupHeader } from '#shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
+import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryDetail,
   subagentEntryRunsOn,
   subagentGivenName,
   subagentRoleLabel
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import type {
   NativeChatSubagentEntry,
   NativeChatSubagentGroupBlock
-} from '../../../../../shared/native-chat/native-chat-types'
-import { formatNativeChatDuration } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+} from '#shared/native-chat/native-chat-types'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
+import { NativeChatHostClockOffsetContext } from '../conversation/turns/native-chat-host-clock-context'
 import {
   sayNativeChatSubagentGroupTranslated as say,
   sayNativeChatSubagentGroupWith,
@@ -37,7 +39,9 @@ export function SubagentElapsed({
 }): React.JSX.Element {
   const t = useTranslate()
   const now = useNow(1_000, counting)
-  const end = counting ? now : (settledAt ?? now)
+  // Both ends in the host's time, whose clock can differ from this one.
+  const hostNow = now - useContext(NativeChatHostClockOffsetContext)
+  const end = counting ? hostNow : (settledAt ?? hostNow)
   return <>{formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000), t)}</>
 }
 
@@ -93,6 +97,7 @@ function NativeChatSubagentRow({
       cutTitle={name}
       onOpen={onOpen ? () => onOpen(agent.id) : undefined}
       chevronInline
+      timestamp={agent.startedAt ?? null}
       disclosureKey={disclosureKey}
       details={
         details ? (

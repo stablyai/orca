@@ -7,14 +7,16 @@ import { ipcMain, type WebContents } from 'electron'
 import type {
   WslMovePendingRendererRewrite,
   WslMoveRecordStoreRewrittenResult
-} from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
 import type {
   WslMovePreview,
   WslMoveRefusal,
   WslMoveResult,
   WslMoveUnfinished
-} from '../../../shared/wsl-move/wsl-move-driver-types'
-import { parseWslMoveRequest } from '../../../shared/wsl-move/wsl-move-request'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import { parseWslMoveRequest } from '#shared/wsl-move/wsl-move-request'
 import {
   listPendingWslMoveRendererRewrites,
   recordWslMoveRendererStoreRewritten
@@ -28,6 +30,10 @@ import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+import { notingLeftBehind } from './wsl-move-left-behind-hold'
+import { wslMoveLeavesProjects } from './wsl-move-leaves-projects'
+import { holdingForOpenWork, notingUserMove } from './wsl-move-user-failed-hold'
+import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { readWslBridgeDistroRegistrations } from '../../wsl/discovery/wsl-bridge-distro-registrations'
 
@@ -40,7 +46,7 @@ import {
 
 type WslHostsSetting = Parameters<typeof wslHostsOptedIn>[0]
 
-export const WSL_MOVE_HANDLER_CHANNELS = [
+const WSL_MOVE_HANDLER_CHANNELS = [
   'wslMove:listPendingRendererRewrites',
   'wslMove:recordStoreRewritten',
   'wslMove:preview',
@@ -126,9 +132,20 @@ function registerWslMoveDriverHandlers(
     'wslMove:preview',
     async (event: RendererEvent, request: unknown): Promise<WslMovePreview> => {
       const parsed = parseWslMoveRequest(request)
-      return (
-        refuseNewMove(event) ??
-        (parsed && driverDeps ? previewWslMove(driverDeps(), parsed) : invalidRequest())
+      const refused = refuseNewMove(event)
+      if (refused || !parsed || !driverDeps) {
+        return refused ?? invalidRequest()
+      }
+      const preview = await notingUserMove(parsed.distro, false, () =>
+        runTrackedWslMovePreview(parsed.distro, 'user', () => previewWslMove(driverDeps(), parsed))
+      )
+      if (!wslMoveLeavesProjects(parsed.distro, preview)) {
+        currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
+      }
+      notingLeftBehind(parsed.distro, preview)
+      return offerReplacedDistro(
+        parsed.distro,
+        await holdingForOpenWork(parsed.distro, preview, recordOf(parsed.distro))
       )
     }
   )
@@ -140,14 +157,21 @@ function registerWslMoveDriverHandlers(
       if (refused || !parsed || !driverDeps) {
         return refused ?? invalidRequest()
       }
-      const result = await runTrackedWslMove(driverDeps(), 'user', (deps) =>
-        moveProjectsToWslHost(deps, parsed)
+      const result = await notingUserMove(parsed.distro, true, () =>
+        runTrackedWslMove(driverDeps(), 'user', (deps) => moveProjectsToWslHost(deps, parsed))
       )
+      notingLeftBehind(parsed.distro, result)
       // A move from a project's menu bypasses the orchestrator, which must still watch for its distro being replaced.
       if (result.outcome === 'moved') {
-        currentWslMoveOrchestrator()?.userMoveCommitted(parsed.distro)
+        currentWslMoveOrchestrator()?.userMoveEnded(parsed.distro, {
+          migrationId: result.migrationId,
+          all: !wslMoveLeavesProjects(parsed.distro, result)
+        })
       }
-      return result
+      return offerReplacedDistro(
+        parsed.distro,
+        await holdingForOpenWork(parsed.distro, result, recordOf(parsed.distro))
+      )
     }
   )
   ipcMain.handle('wslMove:listUnfinished', (): WslMoveUnfinished[] =>
@@ -175,6 +199,24 @@ function registerWslMoveDriverHandlers(
       typeof distro === 'string' &&
       cancelWslMove(distro)
   )
+}
+
+function recordOf(distro: string): WslMoveOrchestratorRecord | undefined {
+  const key = wslMoveJournalKey(distro)
+  return currentWslMoveOrchestrator()
+    ?.list()
+    .find((record) => wslMoveJournalKey(record.distro) === key)
+}
+
+/** The dialog says why it refused; the host's row must then show Move to host. */
+function offerReplacedDistro<T extends WslMovePreview | WslMoveResult>(
+  distro: string,
+  result: T
+): T {
+  if (result.outcome === 'refused' && result.code === 'wsl_move_distro_replaced') {
+    currentWslMoveOrchestrator()?.userMoveEnded(distro, 'distro-replaced')
+  }
+  return result
 }
 
 function invalidRequest(): WslMoveRefusal {

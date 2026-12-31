@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 // A warning a send receipt carries when its mail went somewhere other than asked, or not all of it went.
 export type SendRecipientWarning = {
   code:
@@ -23,5 +25,8 @@ export type SendReceipt = <T extends object>(
 
 /** Adds the send's warnings, as they stand when the receipt is made. */
 export function withRecipientWarnings(warnings: SendRecipientWarning[]): SendReceipt {
-  return (receipt) => (warnings.length > 0 ? { ...receipt, warnings } : receipt)
+  return (receipt) =>
+    warnings.length > 0
+      ? ({ ...receipt, warnings } satisfies AddedReplyField<OrchestrationSendResult, 'warnings'>)
+      : receipt
 }

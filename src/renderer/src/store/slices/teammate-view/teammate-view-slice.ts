@@ -2,7 +2,7 @@
 // always opens the owner's own workspace.
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type TeammateViewReturnTarget = {
   worktreeId: string

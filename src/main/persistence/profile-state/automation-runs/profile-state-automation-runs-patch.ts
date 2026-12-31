@@ -2,12 +2,14 @@ import { createHash } from 'node:crypto'
 import type Database from '../../../sqlite/sync-database'
 import { ProfileStateDocumentCorruptionError } from '../documents/profile-state-document-validation'
 import {
-  AUTOMATION_RUNS_ABSENT,
   AUTOMATION_RUNS_ARRAY,
   AUTOMATION_RUNS_DOCUMENT,
   AUTOMATION_RUNS_DOMAIN,
-  AUTOMATION_RUNS_NULL,
   PROFILE_STATE_AUTOMATION_RUNS_TABLE,
+  type AutomationRunIdentity,
+  type AutomationRunsMeta,
+  type AutomationRunsPresence,
+  type NormalizedAutomationRunRow,
   type ProfileStateAutomationRunsPatch
 } from './profile-state-automation-runs-model'
 import { readCurrentAutomationRunsState } from './profile-state-automation-runs-storage'
@@ -20,6 +22,7 @@ import {
   validateAutomationRunsPatchEntries
 } from './profile-state-automation-runs-patch-codec'
 import {
+  AutomationRunsHashWriter,
   buildAppendsOnlyPreparation,
   checkpointStride,
   findReusableCheckpointIndex,
@@ -31,69 +34,55 @@ import {
   takeCommittedAutomationRunsCheckpoints,
   unchangedAutomationRunsPatch,
   type AutomationRunsHashCheckpoint,
+  type CommittedAutomationRunsCheckpoints,
   type PreparedAutomationRunsPatch,
   type ShiftedRunOrdinal,
   type UpdatedRunRow
 } from './profile-state-automation-runs-patch-apply'
 
 export {
-  PROFILE_STATE_AUTOMATION_RUNS_PATCH_FALLBACK_CODE,
-  automationRunsPatchFallbackError,
-  isAutomationRunsPatchFallbackError,
-  isEmptyProfileStateAutomationRunsPatch,
-  isProfileStateAutomationRunsPatch,
-  serializeAutomationRunsPatch
-} from './profile-state-automation-runs-patch-codec'
-export {
   applyProfileStateAutomationRunsPatch,
   forgetCommittedAutomationRunsCheckpoints,
-  rememberCommittedAutomationRunsCheckpoints,
-  type CommittedAutomationRunsCheckpoints,
-  type PreparedAutomationRunsPatch
+  rememberCommittedAutomationRunsCheckpoints
 } from './profile-state-automation-runs-patch-apply'
 
-/**
- * Prepare a per-run-id SQLite patch.
- * Any row read back from SQLite is verified against `current.contentHash` before committing a new
- * aggregate hash, preventing corrupted stored history from being legitimized.
- */
-export function prepareProfileStateAutomationRunsPatch(
+type ValidatedPatch = ReturnType<typeof validateAutomationRunsPatchEntries>
+
+function corruptRunsError(reason: string): ProfileStateDocumentCorruptionError {
+  return new ProfileStateDocumentCorruptionError(
+    `Normalized automationRuns ${reason}`,
+    AUTOMATION_RUNS_DOMAIN
+  )
+}
+
+/** Only appends fit, and only when no complete document is stored; the rest needs a full rewrite. */
+function assertPatchFitsEmptyStorage(
   db: Database.Database,
-  patch: ProfileStateAutomationRunsPatch,
-  domainVersion: number,
-  now: () => number,
-  actualRevision: number
-): PreparedAutomationRunsPatch {
-  const { deleteSet, updateMap, appends } = validateAutomationRunsPatchEntries(patch)
-  const current = readCurrentAutomationRunsState(db, actualRevision)
-
-  if (deleteSet.size === 0 && updateMap.size === 0 && appends.length === 0) {
-    return unchangedAutomationRunsPatch(current.contentHash, 0, [], domainVersion, now)
-  }
-
-  if (current.presence !== AUTOMATION_RUNS_ARRAY) {
-    if (current.presence === AUTOMATION_RUNS_DOCUMENT) {
-      const storedDoc = db
-        .prepare('SELECT 1 FROM profile_state_documents WHERE domain = ?')
-        .get(AUTOMATION_RUNS_DOMAIN)
-      if (storedDoc !== undefined) {
-        throw automationRunsPatchFallbackError('Automation runs are stored as a complete document')
-      }
-    } else if (
-      current.presence === AUTOMATION_RUNS_ABSENT ||
-      current.presence === AUTOMATION_RUNS_NULL
-    ) {
-      assertNoNormalizedAutomationRuns(db)
+  presence: AutomationRunsPresence,
+  { deleteSet, updateMap }: ValidatedPatch
+): void {
+  if (presence === AUTOMATION_RUNS_DOCUMENT) {
+    const storedDoc = db
+      .prepare('SELECT 1 FROM profile_state_documents WHERE domain = ?')
+      .get(AUTOMATION_RUNS_DOMAIN)
+    if (storedDoc !== undefined) {
+      throw automationRunsPatchFallbackError('Automation runs are stored as a complete document')
     }
-    if (deleteSet.size > 0 || updateMap.size > 0) {
-      throw automationRunsPatchFallbackError(
-        'Automation runs patch references rows that do not exist in normalized storage'
-      )
-    }
-    forgetCommittedAutomationRunsCheckpoints(db)
-    return buildAppendsOnlyPreparation(appends, domainVersion, now)
+  } else {
+    assertNoNormalizedAutomationRuns(db)
   }
+  if (deleteSet.size > 0 || updateMap.size > 0) {
+    throw automationRunsPatchFallbackError(
+      'Automation runs patch references rows that do not exist in normalized storage'
+    )
+  }
+}
 
+/** The stored rows the patch names. Throws when a target is missing or an append already exists. */
+function matchPatchTargets(
+  db: Database.Database,
+  { deleteSet, updateMap, appends }: ValidatedPatch
+): Map<string, AutomationRunIdentity> {
   const lookupIds = [...new Set([...deleteSet, ...updateMap.keys(), ...appends.map((e) => e.id)])]
   const matched = lookupRunIdentitiesById(db, lookupIds)
   for (const id of deleteSet) {
@@ -110,29 +99,120 @@ export function prepareProfileStateAutomationRunsPatch(
       )
     }
   }
-  for (const entry of appends) {
-    if (matched.has(entry.id) && !deleteSet.has(entry.id)) {
+  for (const { id } of appends) {
+    if (matched.has(id) && !deleteSet.has(id)) {
       throw automationRunsPatchFallbackError(
-        `Automation runs patch append target already exists: ${entry.id}`
+        `Automation runs patch append target already exists: ${id}`
       )
     }
   }
+  return matched
+}
 
+/** Empties the cache and returns its checkpoints if they still describe the stored rows. */
+function takeValidCheckpoints(
+  db: Database.Database,
+  current: AutomationRunsMeta
+): CommittedAutomationRunsCheckpoints | undefined {
   const cached = takeCommittedAutomationRunsCheckpoints(db)
-  const isWarm =
-    cached !== undefined &&
+  return cached !== undefined &&
     cached.revision === current.revision &&
     cached.contentHash === current.contentHash &&
     matchesCachedAutomationRunsOrdinalBounds(db, cached.rowCount)
+    ? cached
+    : undefined
+}
 
-  if (
-    isWarm &&
+function checkpointsBeforeFirstChange(
+  checkpoints: readonly AutomationRunsHashCheckpoint[],
+  { deleteSet, updateMap }: ValidatedPatch,
+  matched: ReadonlyMap<string, AutomationRunIdentity>
+): readonly AutomationRunsHashCheckpoint[] {
+  let firstChanged = Infinity
+  for (const id of [...deleteSet, ...updateMap.keys()]) {
+    firstChanged = Math.min(firstChanged, matched.get(id)!.ordinal)
+  }
+  return checkpoints.slice(0, findReusableCheckpointIndex(checkpoints, firstChanged) + 1)
+}
+
+/** The stored rows after `resumeFrom`. Read to the end before trusting any: the hash check comes last. */
+function* readVerifiedRows(
+  db: Database.Database,
+  current: AutomationRunsMeta,
+  rowCount: number,
+  resumeFrom: AutomationRunsHashCheckpoint | undefined
+): Generator<NormalizedAutomationRunRow> {
+  const hash = resumeFrom ? resumeFrom.hash.copy() : createHash('sha256').update('[')
+  let expectedOrdinal = resumeFrom ? resumeFrom.ordinal + 1 : 0
+  const seenIds = resumeFrom ? undefined : new Set<string>()
+  const select = `SELECT run_id, ordinal, payload, content_hash, revision, updated_at
+           FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}`
+  const rows = resumeFrom
+    ? db.prepare(`${select} WHERE ordinal > ? ORDER BY ordinal`).iterate(resumeFrom.ordinal)
+    : db.prepare(`${select} ORDER BY ordinal`).iterate()
+
+  for (const row of rows) {
+    const parsed = parseNormalizedAutomationRunRow(row)
+    if (parsed.ordinal !== expectedOrdinal || seenIds?.has(parsed.id)) {
+      throw corruptRunsError('ordering is corrupt')
+    }
+    if (
+      parsed.revision > current.revision ||
+      (parsed.revision === current.revision && parsed.updatedAt !== current.updatedAt)
+    ) {
+      throw corruptRunsError('row metadata is inconsistent')
+    }
+    seenIds?.add(parsed.id)
+    if (expectedOrdinal > 0) {
+      hash.update(',')
+    }
+    hash.update(parsed.payload, 'utf8')
+    expectedOrdinal++
+    yield parsed
+  }
+
+  if (expectedOrdinal !== rowCount) {
+    throw corruptRunsError('ordering is corrupt')
+  }
+  if (hash.update(']').digest('hex') !== current.contentHash) {
+    throw corruptRunsError('aggregate hash mismatch')
+  }
+}
+
+/**
+ * Prepare a per-run-id SQLite patch.
+ * Any row read back from SQLite is verified against `current.contentHash` before committing a new
+ * aggregate hash, preventing corrupted stored history from being legitimized.
+ */
+export function prepareProfileStateAutomationRunsPatch(
+  db: Database.Database,
+  patch: ProfileStateAutomationRunsPatch,
+  domainVersion: number,
+  now: () => number,
+  actualRevision: number
+): PreparedAutomationRunsPatch {
+  const validated = validateAutomationRunsPatchEntries(patch)
+  const { deleteSet, updateMap, appends } = validated
+  const current = readCurrentAutomationRunsState(db, actualRevision)
+
+  if (deleteSet.size === 0 && updateMap.size === 0 && appends.length === 0) {
+    return unchangedAutomationRunsPatch(current.contentHash, 0, [], domainVersion, now)
+  }
+  if (current.presence !== AUTOMATION_RUNS_ARRAY) {
+    assertPatchFitsEmptyStorage(db, current.presence, validated)
+    forgetCommittedAutomationRunsCheckpoints(db)
+    return buildAppendsOnlyPreparation(appends, domainVersion, now)
+  }
+
+  const matched = matchPatchTargets(db, validated)
+  const cached = takeValidCheckpoints(db, current)
+  const rewritesSameContent =
     deleteSet.size === 0 &&
     appends.length === 0 &&
     [...updateMap.values()].every(
       (entry) => matched.get(entry.id)!.contentHash === entry.contentHash
     )
-  ) {
+  if (cached && rewritesSameContent) {
     rememberCommittedAutomationRunsCheckpoints(db, cached)
     return unchangedAutomationRunsPatch(
       current.contentHash,
@@ -143,186 +223,70 @@ export function prepareProfileStateAutomationRunsPatch(
     )
   }
 
-  let minAffectedOrdinal = Infinity
-  for (const id of deleteSet) {
-    minAffectedOrdinal = Math.min(minAffectedOrdinal, matched.get(id)!.ordinal)
-  }
-  for (const id of updateMap.keys()) {
-    minAffectedOrdinal = Math.min(minAffectedOrdinal, matched.get(id)!.ordinal)
-  }
-  if (minAffectedOrdinal === Infinity && isWarm) {
-    minAffectedOrdinal = cached.rowCount
-  }
+  const reused = cached ? checkpointsBeforeFirstChange(cached.checkpoints, validated, matched) : []
+  const storedRowCount = cached ? cached.rowCount : readAutomationRunsRowCount(db)
+  const nextRowCount = storedRowCount - deleteSet.size + appends.length
+  const writer = new AutomationRunsHashWriter(checkpointStride(Math.max(nextRowCount, 1)), reused)
 
-  const resumeIndex = isWarm
-    ? findReusableCheckpointIndex(cached.checkpoints, minAffectedOrdinal)
-    : -1
-  const resumeFrom = resumeIndex >= 0 ? cached!.checkpoints[resumeIndex] : undefined
-  const existingRowCount = isWarm ? cached.rowCount : readAutomationRunsRowCount(db)
-  const stride = checkpointStride(Math.max(existingRowCount - deleteSet.size + appends.length, 1))
-
-  const baseHash = resumeFrom ? resumeFrom.hash.copy() : createHash('sha256').update('[')
-  const nextHash = resumeFrom ? resumeFrom.hash.copy() : createHash('sha256').update('[')
-  // Keep only checkpoints aligned to the current power-of-2 stride so trailing checkpoints drop and growth thins.
-  const checkpoints: AutomationRunsHashCheckpoint[] = resumeFrom
-    ? cached!.checkpoints
-        .slice(0, resumeIndex + 1)
-        .filter((checkpoint) => (checkpoint.ordinal + 1) % stride === 0)
-    : []
-
-  const startOrdinal = resumeFrom ? resumeFrom.ordinal + 1 : 0
-  let expectedInputOrdinal = startOrdinal
-  let outputIndex = startOrdinal
   const updates: UpdatedRunRow[] = []
   const shiftedOrdinals: ShiftedRunOrdinal[] = []
-  const seenIds = resumeFrom ? undefined : new Set<string>()
-
-  const rows = resumeFrom
-    ? db
-        .prepare(
-          `SELECT run_id, ordinal, payload, content_hash, revision, updated_at
-           FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} WHERE ordinal > ? ORDER BY ordinal`
-        )
-        .iterate(resumeFrom.ordinal)
-    : db
-        .prepare(
-          `SELECT run_id, ordinal, payload, content_hash, revision, updated_at
-           FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} ORDER BY ordinal`
-        )
-        .iterate()
-
-  for (const row of rows) {
-    const parsed = parseNormalizedAutomationRunRow(row)
-    if (parsed.ordinal !== expectedInputOrdinal || seenIds?.has(parsed.id)) {
-      throw new ProfileStateDocumentCorruptionError(
-        'Normalized automationRuns ordering is corrupt',
-        AUTOMATION_RUNS_DOMAIN
-      )
-    }
-    if (
-      parsed.revision > current.revision ||
-      (parsed.revision === current.revision && parsed.updatedAt !== current.updatedAt)
-    ) {
-      throw new ProfileStateDocumentCorruptionError(
-        'Normalized automationRuns row metadata is inconsistent',
-        AUTOMATION_RUNS_DOMAIN
-      )
-    }
-    seenIds?.add(parsed.id)
-    if (expectedInputOrdinal > 0) {
-      baseHash.update(',')
-    }
-    baseHash.update(parsed.payload, 'utf8')
-    expectedInputOrdinal++
-
-    if (deleteSet.has(parsed.id)) {
+  for (const stored of readVerifiedRows(db, current, storedRowCount, reused.at(-1))) {
+    if (deleteSet.has(stored.id)) {
       continue
     }
-
-    const updated = updateMap.get(parsed.id)
-    const payload = updated ? updated.payload : parsed.payload
-    const contentHash = updated ? updated.contentHash : parsed.contentHash
-    if (outputIndex > 0) {
-      nextHash.update(',')
+    const { id, payload, contentHash } = updateMap.get(stored.id) ?? stored
+    const ordinal = writer.add(payload)
+    if (contentHash !== stored.contentHash) {
+      updates.push({ id, ordinal, payload, contentHash })
+    } else if (ordinal !== stored.ordinal) {
+      shiftedOrdinals.push({ id, ordinal })
     }
-    nextHash.update(payload, 'utf8')
-
-    if (updated && contentHash !== parsed.contentHash) {
-      updates.push({ id: parsed.id, ordinal: outputIndex, payload, contentHash })
-    } else if (outputIndex !== parsed.ordinal) {
-      shiftedOrdinals.push({ id: parsed.id, ordinal: outputIndex })
-    }
-
-    if ((outputIndex + 1) % stride === 0) {
-      checkpoints.push({ ordinal: outputIndex, hash: nextHash.copy() })
-    }
-    outputIndex++
-  }
-
-  if (expectedInputOrdinal !== existingRowCount) {
-    throw new ProfileStateDocumentCorruptionError(
-      'Normalized automationRuns ordering is corrupt',
-      AUTOMATION_RUNS_DOMAIN
-    )
-  }
-  if (baseHash.update(']').digest('hex') !== current.contentHash) {
-    throw new ProfileStateDocumentCorruptionError(
-      'Normalized automationRuns aggregate hash mismatch',
-      AUTOMATION_RUNS_DOMAIN
-    )
   }
 
   const deletesToApply = new Set(deleteSet)
   const inserts: UpdatedRunRow[] = []
   for (const entry of appends) {
-    if (outputIndex > 0) {
-      nextHash.update(',')
+    const row = { ...entry, ordinal: writer.add(entry.payload) }
+    if (!deleteSet.has(entry.id)) {
+      inserts.push(row)
+      continue
     }
-    nextHash.update(entry.payload, 'utf8')
-    const existingDeleted = deleteSet.has(entry.id) ? matched.get(entry.id) : undefined
-    if (
-      existingDeleted !== undefined &&
-      existingDeleted.ordinal === outputIndex &&
-      existingDeleted.contentHash === entry.contentHash
-    ) {
-      // Identical delete+reappend at the same ordinal leaves the row and its metadata untouched.
-      deletesToApply.delete(entry.id)
-    } else if (existingDeleted !== undefined) {
-      deletesToApply.delete(entry.id)
-      updates.push({
-        id: entry.id,
-        ordinal: outputIndex,
-        payload: entry.payload,
-        contentHash: entry.contentHash
-      })
-    } else {
-      inserts.push({
-        id: entry.id,
-        ordinal: outputIndex,
-        payload: entry.payload,
-        contentHash: entry.contentHash
-      })
+    // Deleted and added again: keep its row, and leave it alone when nothing about it changed.
+    deletesToApply.delete(entry.id)
+    const stored = matched.get(entry.id)!
+    if (stored.ordinal !== row.ordinal || stored.contentHash !== row.contentHash) {
+      updates.push(row)
     }
-    if ((outputIndex + 1) % stride === 0) {
-      checkpoints.push({ ordinal: outputIndex, hash: nextHash.copy() })
-    }
-    outputIndex++
   }
 
-  if (outputIndex > 0 && checkpoints.at(-1)?.ordinal !== outputIndex - 1) {
-    checkpoints.push({ ordinal: outputIndex - 1, hash: nextHash.copy() })
-  }
-
-  const finalContentHash = nextHash.update(']').digest('hex')
+  const next = writer.finish()
   const changed =
     deletesToApply.size > 0 ||
     updates.length > 0 ||
     shiftedOrdinals.length > 0 ||
     inserts.length > 0 ||
-    finalContentHash !== current.contentHash
-
+    next.contentHash !== current.contentHash
   if (!changed) {
     rememberCommittedAutomationRunsCheckpoints(db, {
       revision: current.revision,
       contentHash: current.contentHash,
-      rowCount: outputIndex,
-      checkpoints
+      rowCount: next.rowCount,
+      checkpoints: next.checkpoints
     })
   }
 
+  const [deletedId] = deletesToApply
   return {
     kind: 'patch',
     changed,
     deletes: [...deletesToApply],
-    ...(deleteSet.size === 1 && deletesToApply.size === 1
-      ? { singleDeletedOrdinal: matched.get([...deletesToApply][0]!)?.ordinal }
+    ...(deleteSet.size === 1 && deletedId !== undefined
+      ? { singleDeletedOrdinal: matched.get(deletedId)?.ordinal }
       : {}),
     updates,
     shiftedOrdinals,
     inserts,
-    contentHash: finalContentHash,
-    rowCount: outputIndex,
-    checkpoints,
+    ...next,
     domainVersion,
     now
   }

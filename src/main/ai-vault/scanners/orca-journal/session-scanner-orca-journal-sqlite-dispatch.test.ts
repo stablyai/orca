@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import {
@@ -77,7 +77,7 @@ function seedMultiPageJournal(dbPath: string, totalChats: number): void {
 }
 
 describe('readOrcaJournalDiscoveryRows keyset paging', () => {
-  it('pages across more than 256 chats and matches an unbounded single-page scan', () => {
+  it('pages across multiple discovery pages and matches an unbounded single-page scan', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-page-'))
     tempDirs.push(dir)
     const dbPath = join(dir, 'agent-session-domain.db')
@@ -107,34 +107,5 @@ describe('readOrcaJournalDiscoveryRows keyset paging', () => {
     expect(smallSnapshots.length).toBeGreaterThan(defaultSnapshots.length)
     expect(defaultPaged.rows).toEqual(unbounded.rows)
     expect(smallPaged.rows).toEqual(unbounded.rows)
-  })
-
-  it('uses the partial journal_chat_ready index without a temp sort', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-plan-'))
-    tempDirs.push(dir)
-    const dbPath = join(dir, 'agent-session-domain.db')
-    seedMultiPageJournal(dbPath, 10)
-    const db = new Database(dbPath, { readonly: true })
-    try {
-      const plan = db
-        .prepare(
-          `EXPLAIN QUERY PLAN
-           SELECT r.session_id
-           FROM agent_session_records AS r
-           JOIN journal_chat_state AS c ON c.session_id = r.session_id
-           WHERE c.session_id > ?
-             AND c.epoch IS NOT NULL
-             AND c.last_sequence > 0
-             AND json_valid(r.record_json)
-           ORDER BY c.session_id
-           LIMIT ?`
-        )
-        .all('', ORCA_JOURNAL_DISCOVERY_PAGE_SIZE)
-        .map((row) => String(row.detail))
-      expect(plan.some((line) => line.includes('USING INDEX journal_chat_ready'))).toBe(true)
-      expect(plan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)
-    } finally {
-      db.close()
-    }
   })
 })

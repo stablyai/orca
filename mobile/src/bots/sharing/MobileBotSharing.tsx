@@ -2,8 +2,7 @@
 // Stop sharing and Manage links go. The desktop's BotSharingGroup and BotSharingPage.
 import { useState, type ReactNode } from 'react'
 import { Link, Link2, RefreshCw, RotateCw, Share2 } from 'lucide-react-native'
-import type { BotOwnedShare } from '../../../../src/shared/bots/bot-share-status'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
+import type { BotOwnedShare } from '../../../../src/shared/bots/sharing/bot-share-status'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -26,7 +25,9 @@ import { stopPhoneBotShare } from './bot-share-operations'
 import { MobileBotShareFlow } from './MobileBotShareFlow'
 import { MobileSharedLinks } from './MobileSharedLinks'
 import { usePhoneBotShareLink, type PhoneShareLinkRead } from './use-phone-bot-share-link'
+import { failToast } from '../../components/feedback/fail-toast'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type SettingsContext = {
   client: RpcClient | null
@@ -293,7 +294,7 @@ function SharingPage(props: {
               key="share"
               leading={
                 read.kind === 'loading' ? (
-                  <LoadingSpinner size={18} color={colors.textMuted} />
+                  <WaitSpinner color={colors.textMuted} />
                 ) : (
                   <Share2 size={18} color={colors.accentBlue} />
                 )
@@ -387,7 +388,7 @@ function StopConfirm(props: {
           },
           (cause: unknown) => {
             setStopping(false)
-            props.showToast(botShareErrorMessage(cause), 2400)
+            failToast(props.showToast, botShareErrorMessage(cause), 2400)
           }
         )
       }}

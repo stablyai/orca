@@ -1,6 +1,6 @@
 import { specPaths, type CommandSpec } from './command-spec'
-import { levenshtein } from '../../shared/text/edit-distance'
-import { isTerminalHandle } from '../../shared/terminal/terminal-handle-prefix'
+import { levenshtein } from '#shared/text/edit-distance'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 const SUGGESTION_THRESHOLD = 3
@@ -49,7 +49,7 @@ function intendsDestruction(inputToken: string, verbs: Set<string> | undefined):
   return false
 }
 
-export type CommandErrorData = {
+type CommandErrorData = {
   suggestions: string[]
   nextSteps: string[]
 }
@@ -130,7 +130,7 @@ export function unknownCommandData(specs: CommandSpec[], commandPath: string[]):
   return { suggestions, nextSteps }
 }
 
-export type FlagErrorData = {
+type FlagErrorData = {
   validFlags: string[]
   suggestions: string[]
   nextSteps: string[]
@@ -144,7 +144,11 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
   const scored: { label: string; distance: number }[] = []
   for (const candidate of validFlags) {
     if (Math.abs(flag.length - candidate.length) <= SUGGESTION_THRESHOLD) {
-      scored.push({ label: candidate, distance: levenshtein(flag, candidate) })
+      const distance = levenshtein(flag, candidate)
+      // Rewriting the whole typed word is not a typo.
+      if (distance < flag.length || candidate.startsWith(flag)) {
+        scored.push({ label: candidate, distance })
+      }
     }
   }
   const ranked = rankByDistance(scored)
@@ -153,9 +157,24 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
     : ranked
 }
 
-export function unknownFlagData(flag: string, validFlags: string[]): FlagErrorData {
+// Flags borrowed from sibling commands can be closer in spelling to unrelated switches.
+const FLAG_ALTERNATIVES = new Map([
+  ['repo list --on', 'environment'],
+  ['worktree ps --on', 'environment'],
+  ['bot item done --comment', 'note']
+])
+
+export function unknownFlagData(
+  flag: string,
+  validFlags: string[],
+  command: string
+): FlagErrorData {
   const sortedValid = [...validFlags].sort((a, b) => a.localeCompare(b))
-  const suggestions = suggestFlags(flag, sortedValid)
+  const alternative = FLAG_ALTERNATIVES.get(`${command} --${flag}`)
+  const suggestions =
+    alternative && validFlags.includes(alternative)
+      ? [alternative]
+      : suggestFlags(flag, sortedValid)
   const nextSteps: string[] = []
   if (suggestions.length > 0) {
     nextSteps.push(`Did you mean: ${suggestions.map((name) => `--${name}`).join(', ')}`)

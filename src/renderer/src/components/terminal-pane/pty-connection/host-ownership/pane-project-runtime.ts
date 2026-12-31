@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { getCachedLocalProjectRuntimeWslContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type { resolveTerminalPaneOwnerContext } from '../../host-state/terminal-pane-owner-context'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -28,8 +28,11 @@ export type PaneProjectRuntime = {
   projectRuntime: ProjectExecutionRuntimeResolution | undefined
 }
 
+type PaneProjectRuntimeSession = PaneProjectRuntime &
+  Pick<ConnectPanePtySession, 'deps' | 'ownerContext'>
+
 export function bindPaneProjectRuntime(
-  session: ConnectPanePtySession,
+  session: PaneProjectRuntimeSession,
   initialState: AppState
 ): void {
   session.projectRuntime = resolvePaneProjectRuntime(

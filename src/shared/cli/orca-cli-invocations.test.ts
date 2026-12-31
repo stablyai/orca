@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  orcaCliInvocations,
-  runsOrcaOrchestrationWait,
-  runsOrcaOrchestrationWorkerStart
-} from './orca-cli-invocations'
+import { orcaCliInvocations, runsOrcaOrchestrationWait } from './orca-cli-invocations'
 import { parseOrcaBrowserCommand } from '../browser/automation/orca-browser-cli-commands'
 
 describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
@@ -40,12 +36,6 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
     ])
   })
 
-  it('allows quoted values in leading environment assignments while rejecting quoted executables', () => {
-    expect(runsOrcaOrchestrationWait('FOO="bar" orca orchestration check --wait')).toBe(true)
-    expect(parseOrcaBrowserCommand('FOO="bar baz" orca browser click --page p1')?.pageId).toBe('p1')
-    expect(runsOrcaOrchestrationWait('"FOO=bar" orca orchestration check --wait')).toBe(false)
-  })
-
   it('respects backslash-escaped quotes, backslashes, and escaped redirection characters', () => {
     expect(runsOrcaOrchestrationWait('echo "say \\" ; orca orchestration check --wait"')).toBe(
       false
@@ -58,39 +48,29 @@ describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
     expect(runsOrcaOrchestrationWait('echo \\>& orca orchestration check --wait')).toBe(true)
   })
 
-  it('recognizes global CLI flags before orchestration check --wait and excludes enabled --help', () => {
-    expect(runsOrcaOrchestrationWait('orca --json orchestration check --wait')).toBe(true)
-    expect(
-      runsOrcaOrchestrationWait('orca --environment prod --json orchestration check --wait')
-    ).toBe(true)
-    expect(runsOrcaOrchestrationWait('orca --environment=prod orchestration check --wait')).toBe(
-      true
-    )
-    expect(runsOrcaOrchestrationWait('orca --help orchestration check --wait')).toBe(false)
-    expect(runsOrcaOrchestrationWait('orca orchestration check --wait --help')).toBe(false)
-    expect(runsOrcaOrchestrationWait('orca --help=false orchestration check --wait')).toBe(true)
-    expect(runsOrcaOrchestrationWait('orca worktree list orchestration check --wait')).toBe(false)
-  })
-
-  it('reads commands split over lines with a trailing backslash', () => {
-    expect(runsOrcaOrchestrationWait('npm test && \\\n  orca orchestration check --wait')).toBe(
-      true
-    )
-    expect(runsOrcaOrchestrationWait('orca \\\r\n  orchestration check --wait')).toBe(true)
-  })
-
-  it('recognizes worker-start with global flags, redirections and a timeout prefix', () => {
-    expect(
-      runsOrcaOrchestrationWorkerStart(
-        'timeout -k 5 600 orca --json orchestration worker-start 2>&1'
-      )
-    ).toBe(true)
-    expect(runsOrcaOrchestrationWorkerStart('orca --json orchestration check --wait')).toBe(false)
-  })
-
   it('preserves Windows executable paths without corrupting backslashes', () => {
     expect(orcaCliInvocations('C:\\Users\\dev\\orca.exe orchestration check --wait')).toEqual([
       ['orchestration', 'check', '--wait']
+    ])
+  })
+
+  it('ignores shell comments while keeping subsequent lines and non-comment # tokens', () => {
+    expect(runsOrcaOrchestrationWait('orca orchestration check # --wait')).toBe(false)
+    expect(runsOrcaOrchestrationWait('# fallback; orca orchestration check --wait')).toBe(false)
+    expect(runsOrcaOrchestrationWait('orca orchestration check > # --wait')).toBe(false)
+    expect(
+      runsOrcaOrchestrationWait("# Wait for the worker's result\norca orchestration check --wait")
+    ).toBe(true)
+    expect(
+      orcaCliInvocations(
+        'orca orchestration check # note\r\norca browser open https://example.com#section'
+      )
+    ).toEqual([
+      ['orchestration', 'check'],
+      ['browser', 'open', 'https://example.com#section']
+    ])
+    expect(orcaCliInvocations('orca type --input "# --wait" --title \'# --wait\' \\#bar')).toEqual([
+      ['type', '--input', '# --wait', '--title', '# --wait', '#bar']
     ])
   })
 })

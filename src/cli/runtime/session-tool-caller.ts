@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
+import { hasStructuredSessionMarker } from '#shared/agent-launch/environment/structured-session-marker'
 import {
   CALLER_IDENTITY_ENV,
   ORCA_ACP_DIRECT_MCP_AGENT_ENV,
@@ -11,11 +11,12 @@ import {
   SHARED_TOOL_PROCESS_CLI_ENV,
   SHARED_TOOL_PROCESS_SESSION_FILES,
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { RuntimeClient } from './client'
-import { resolveHermesActiveProfileHome } from '../../shared/hermes/hermes-active-profile-home'
-import { errorMessage } from '../../shared/errors/error-message'
+import { resolveHermesActiveProfileHome } from '#shared/hermes/hermes-active-profile-home'
+import { errorMessage } from '#shared/errors/error-message'
 import { RuntimeClientError } from './connection/types'
+import { isRecord } from '#shared/validation/record'
 
 const SESSION_ID_RE = new RegExp(`^${SHARED_TOOL_PROCESS_SESSION_ID_PATTERN}$`)
 
@@ -162,10 +163,6 @@ function safeJson(text: string): unknown {
   } catch {
     return null
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readNonEmptyString(value: unknown): string | null {

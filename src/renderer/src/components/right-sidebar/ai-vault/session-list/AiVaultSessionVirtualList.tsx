@@ -2,11 +2,8 @@ import { SubagentExpansionProvider } from './ai-vault-subagent-expansion'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import type {
-  AiVaultScope,
-  AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import type { AiVaultScope, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultResumeStartup } from '#shared/ai-vault/resume/ai-vault-resume-startup'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -24,18 +21,19 @@ import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-orig
 import type {
   AiVaultSessionResumeActions,
   AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
-import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
+import type { AiVaultSessionWorktreeInfo } from '#shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
   extractVaultVirtualRowIndexes,
   getVaultStickyHeaderIndexes,
   VAULT_GROUP_HEADER_ROW_HEIGHT,
+  VAULT_LIST_EDGE_PADDING,
   VAULT_SESSION_ROW_HEIGHT
 } from './ai-vault-virtual-rows'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
 import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
 import { AiVaultSessionListViewport } from './AiVaultSessionListViewport'
-import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchHit } from '#shared/ai-vault/search/ai-vault-search-types'
 import {
   resolveAiVaultSessionRowChatActions,
   type AiVaultSessionRowChatActions
@@ -67,6 +65,7 @@ export function AiVaultSessionVirtualList({
   filteredSessionsCount,
   noAgentsSelected,
   error,
+  blockedReason = null,
   vaultScope,
   buildResumeStartup,
   getOriginalPaneTarget,
@@ -112,6 +111,8 @@ export function AiVaultSessionVirtualList({
   filteredSessionsCount: number
   noAgentsSelected: boolean
   error: string | null
+  /** Why the scan could not list anything, so an empty list does not read as no sessions. */
+  blockedReason?: string | null
   vaultScope: AiVaultScope
   buildResumeStartup: (session: AiVaultSession, worktreeId?: string | null) => AiVaultResumeStartup
   getOriginalPaneTarget: (session: AiVaultSession) => AiVaultOriginalPaneTarget | null
@@ -192,6 +193,8 @@ export function AiVaultSessionVirtualList({
           : VAULT_SESSION_ROW_HEIGHT
     },
     overscan: VAULT_ROW_OVERSCAN,
+    paddingStart: stickyHeaderIndexes.length > 0 ? 0 : VAULT_LIST_EDGE_PADDING,
+    paddingEnd: VAULT_LIST_EDGE_PADDING,
     // Why: the pinned group header covers the list's top, so a row scrolled into view stops below it.
     scrollPaddingStart: stickyHeaderIndexes.length > 0 ? VAULT_GROUP_HEADER_ROW_HEIGHT : 0,
     // Keep the active group header mounted so CSS sticky survives row virtualization.
@@ -337,10 +340,13 @@ export function AiVaultSessionVirtualList({
 
         {!loading && sessionsCount === 0 && !error ? (
           <EmptyState
-            title={t(
-              'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
-              'No agent sessions found'
-            )}
+            title={
+              blockedReason ||
+              t(
+                'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
+                'No agent sessions found'
+              )
+            }
           />
         ) : null}
 

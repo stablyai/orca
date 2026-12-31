@@ -3,14 +3,16 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import type { RemintedWorkerReporter } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
-type ActiveDispatch = NonNullable<ReturnType<OrchestrationDb['getActiveDispatchForIdentity']>>
+type ActiveDispatch = NonNullable<
+  ReturnType<OrchestrationDb['dispatchLookup']['getActiveDispatchForIdentity']>
+>
 type RemoteAttachment = NonNullable<
-  ReturnType<OrchestrationDb['findActiveRemoteAttachmentForPane']>
+  ReturnType<OrchestrationDb['remoteStops']['findActiveRemoteAttachmentForPane']>
 >
 
 export type WorkerMailboxCheckInput = {

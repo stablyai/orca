@@ -1,11 +1,8 @@
-import type {
-  SshConnectionState,
-  SshTarget
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 import { Checkbox } from '../../../ui/checkbox'
 import { VirtualizedList } from '../../../ui/virtualized-list'
 import { useSettingsContentScrollElement } from '../../page/settings-content-scroll-element'
@@ -30,7 +27,7 @@ type SshTargetListProps = {
   selection: SshTargetSelection
   onConnect: (targetId: string) => void | Promise<void>
   onDisconnect: (targetId: string) => void | Promise<void>
-  onTest: (targetId: string) => Promise<void>
+  onTest: (target: SshTarget) => Promise<void>
   onEdit: (target: SshTarget) => void
   onRemove: (target: SshTarget) => void
   onServerChanged: () => void
@@ -49,7 +46,7 @@ const SSH_TARGET_ROW_ESTIMATE_PX = 52
 const NOT_LIST_CONTEXT = '[role="dialog"], [role="alertdialog"], [role="menu"], pre, textarea'
 
 /** Scope host select-all to list controls; React portal bubbling must not steal text selection in dialogs/menus/details. */
-export function isListOwnSelectAllTarget(list: Element, target: EventTarget | null): boolean {
+function isListOwnSelectAllTarget(list: Element, target: EventTarget | null): boolean {
   if (!(target instanceof Element) || !list.contains(target)) {
     return false
   }

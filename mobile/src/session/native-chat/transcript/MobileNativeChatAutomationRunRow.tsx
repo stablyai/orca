@@ -1,8 +1,8 @@
 import { useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
-import type { AutomationRunMessage } from '../../../../../src/shared/automations/automation-run-message'
-import { automationRunInstructions } from '../../../../../src/shared/automations/automation-run-message'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
+import { automationRunInstructions } from '#shared/automations/automation-run-message'
 import {
   automationRunAccess,
   automationRunEventCopyText,
@@ -14,16 +14,16 @@ import {
   type AutomationRunResend,
   type AutomationRunRowState,
   type AutomationRunWording
-} from '../../../../../src/shared/automations/automation-run-row-words'
+} from '#shared/automations/automation-run-row-words'
 import {
   mergedRunFailures,
   type MergedRunFailure
-} from '../../../../../src/shared/native-chat/transcript/events/native-chat-event-plan'
-import { botAutomationWhenParts } from '../../../../../src/shared/bots/bot-automation-when'
+} from '#shared/native-chat/transcript/events/native-chat-event-plan'
+import { botAutomationWhenParts } from '#shared/bots/automations/bot-automation-when'
 import { formatAutomationScheduleDescriptor } from '../../../automations/automation-schedule-label'
 import { MobileSourceCopyButton } from '../../../components/code-presentation/MobileSourceCopyButton'
-import { automationRunMark } from '../../../../../src/shared/automations/automation-chat-row'
-import { typography } from '../../../theme/mobile-theme'
+import { automationRunMark } from '#shared/automations/automation-chat-row'
+import { pressedStyle, typography } from '../../../theme/mobile-theme'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { MobileAutomationRunInstructions } from './MobileAutomationRunInstructions'
 import {
@@ -31,7 +31,7 @@ import {
   stylesSheet as chatStylesSheet
 } from './messages/mobile-native-chat-message-styles'
 import { mobileNativeChatRowId } from './viewport/mobile-native-chat-reading-place'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { stylesSheet } from './mobile-automation-run-row-styles'
 import { MobileNativeChatBotIdentityContext } from '../mobile-native-chat-bot-identity'
 import { mobileAgentSessionRefusalText } from '../agent-session/mobile-agent-session-refusal-text'
@@ -55,7 +55,7 @@ export function useMobileAutomationRowWording(
     const schedule = botAutomationWhenParts(automation).find((part) => part.kind === 'schedule')
     return {
       say: sayAutomationRunEnglish,
-      formatTime: (at) => mobileAutomationWordingTime(at),
+      formatTime: (at) => mobileAutomationWordingTime(at, locale),
       schedule:
         schedule?.kind === 'schedule'
           ? formatAutomationScheduleDescriptor(schedule.schedule, t, locale)
@@ -115,7 +115,7 @@ export function MobileAutomationRunMessage({
 
 /** An automation's run on one line: its name, "Ran · <trigger>" or that it couldn't start, and the time.
  *  Opens to its error, instructions, the event and Send again. */
-export function MobileNativeChatAutomationRunRow({
+function MobileNativeChatAutomationRunRow({
   messageId,
   run,
   state,
@@ -229,7 +229,11 @@ export function MobileNativeChatAutomationRunRow({
             </>
           ) : null}
           {openAutomation ? (
-            <Pressable accessibilityRole="link" onPress={openAutomation} style={styles.linkRow}>
+            <Pressable
+              accessibilityRole="link"
+              onPress={openAutomation}
+              style={({ pressed }) => [styles.linkRow, pressed && pressedStyle]}
+            >
               <Text style={[styles.link, meta]}>{say('openAutomation')}</Text>
             </Pressable>
           ) : null}
@@ -239,7 +243,7 @@ export function MobileNativeChatAutomationRunRow({
             <Pressable
               accessibilityRole="link"
               onPress={() => openExternalLink(link.url)}
-              style={styles.linkRow}
+              style={({ pressed }) => [styles.linkRow, pressed && pressedStyle]}
             >
               <Text style={[styles.link, meta]}>{link.label}</Text>
               <ArrowUpRight size={12} color={colors.textSecondary} />

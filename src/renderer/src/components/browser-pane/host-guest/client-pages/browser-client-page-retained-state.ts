@@ -1,4 +1,4 @@
-import type { BrowserClientPageRendererIdentity } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
 export type BrowserClientRetainedRendererPage = {
   key: string
@@ -7,7 +7,6 @@ export type BrowserClientRetainedRendererPage = {
   webview: Electron.WebviewTag
   status: 'attaching' | 'attached' | 'retiring'
   webContentsId: number | null
-  metadataRevision: number
   attachmentObserved: boolean
   visibleAttachment: { container: HTMLElement; stopTrackingViewport: () => void } | null
   mount: Promise<{ webContentsId: number }>

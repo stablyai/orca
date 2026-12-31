@@ -1,7 +1,7 @@
 import { hasActiveTraceSink, startSpan, withSpan, type ActiveSpan } from './tracer'
 import { getGitOperationCause } from './git-operation-cause'
 import { resolveGitAdmissionTier } from '../git/command-runner/admission/git-operation-executor'
-import type { GitAdmissionTier } from '../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 
 const GIT_ACTION_NAMES: Record<string, readonly string[]> = {
   worktree: ['list', 'add', 'remove', 'move', 'prune', 'lock', 'unlock', 'repair'],
@@ -242,15 +242,7 @@ function addGitAttributes(span: ActiveSpan, meta: GitSpanArgs): void {
   }
 }
 
-export function _resetGitSpanSamplingForTests(): void {
-  gitSamplingBuckets.clear()
-}
-
-export function _gitSpanSamplingBucketCountForTests(): number {
-  return gitSamplingBuckets.size
-}
-
-export type GitSpanArgs = {
+type GitSpanArgs = {
   readonly args: readonly string[]
   readonly cwd?: string
   readonly admissionTier?: GitAdmissionTier

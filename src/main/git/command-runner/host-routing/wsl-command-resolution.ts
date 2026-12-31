@@ -8,16 +8,16 @@ import {
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { getDefaultWslDistro, listWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
-import type { WslUncPathInfo as WslPathInfo } from '../../../../shared/file-access/wsl-paths'
+import type { WslUncPathInfo as WslPathInfo } from '#shared/file-access/wsl-paths'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs,
   buildWslLoginShellCommand,
   type WslCapturedLoginShellCommand
-} from '../../../../shared/shell/wsl/wsl-login-shell-command'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
-import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
-import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
+} from '#shared/shell/wsl/wsl-login-shell-command'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { UNTRANSLATED_GIT_OUTPUT_ENV } from '#shared/git/commands/git-output-locale'
+import { withWindowsLongPathGitArgs } from '#shared/git/compatibility/windows-long-path-git-args'
 import type { WslGitReadEnvironment } from './wsl-git-read-environment'
 import {
   createWslProcessGroupTermination,
@@ -152,7 +152,7 @@ export function resolveCommand(
     return { binary: command, command, args, cwd, wsl: null, wslMode: null }
   }
 
-  // Every Git/gh/glab run in an offline bridge project stops here, user act or not (slice 10):
+  // Every Git/gh/glab run in an offline bridge project stops here, user act or not:
   // a UNC cwd or a drive letter mapped into the distro, the same decision as the access gate.
   assertWslBridgePathOnline(cwd)
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.

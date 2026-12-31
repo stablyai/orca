@@ -4,7 +4,7 @@ import type {
   SshConnectionState,
   SshConnectionStatus,
   SshTarget
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Checkbox } from '../../../ui/checkbox'
@@ -15,7 +15,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
-import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
 import type { SshTargetBusyAction } from './ssh-target-action-state'
 import { sshIdentityFileName } from './ssh-target-list-model'
@@ -84,7 +83,7 @@ type SshTargetCardProps = {
   onSelectClick?: (targetId: string, shiftKey: boolean) => void
   onConnect: (targetId: string) => void | Promise<void>
   onDisconnect: (targetId: string) => void | Promise<void>
-  onTest: (targetId: string) => Promise<void>
+  onTest: (target: SshTarget) => Promise<void>
   onEdit: (target: SshTarget) => void
   onRemove: (targetId: string) => void
   onServerChanged?: () => void
@@ -226,8 +225,8 @@ export function SshTargetCard({
 
       <div className="min-w-0 grow basis-52">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="min-w-0 max-w-full text-sm font-medium">
-            <TruncatedSidebarLabel text={target.label} tooltipSide="top" tooltipSideOffset={4} />
+          <span className="min-w-0 max-w-full text-sm font-medium wrap-anywhere">
+            {target.label}
           </span>
           {servedByOrcaServer ? (
             <Badge variant="hostContext" className="self-center">
@@ -288,7 +287,7 @@ export function SshTargetCard({
                 status === 'connected' ||
                 isConnectingSshStatus(status)
               }
-              onSelect={() => void onTest(target.id)}
+              onSelect={() => void onTest(target)}
             >
               <PlugZap />
               {t('auto.components.settings.SshTargetCard.testConnection', 'Test connection')}

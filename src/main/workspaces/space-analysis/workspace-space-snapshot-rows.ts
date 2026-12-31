@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
-import { isSyntheticOtherWorkspaceSpaceItem } from '../../../shared/workspace-disk-space/workspace-space-compaction'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { isSyntheticOtherWorkspaceSpaceItem } from '#shared/workspace-disk-space/workspace-space-compaction'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceWorktree
-} from '../../../shared/workspace-disk-space/workspace-space-types'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const WORKSPACE_SPACE_SNAPSHOT_VERSION = 2
 
@@ -25,7 +25,7 @@ function analysisRepoKey(entry: { repoId: string; executionHostId?: ExecutionHos
   return JSON.stringify([entry.executionHostId, entry.repoId])
 }
 
-export function isPersistableWorktreeRow(value: unknown): value is WorkspaceSpaceWorktree {
+function isPersistableWorktreeRow(value: unknown): value is WorkspaceSpaceWorktree {
   return (
     isPlainRecord(value) &&
     typeof value.worktreeId === 'string' &&

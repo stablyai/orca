@@ -1,4 +1,4 @@
-import { broadcastToAllWindows, hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
+import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import {
   deferUntilWslDistroRunning,
   readConfirmedRunningWslDistros
@@ -7,9 +7,9 @@ import {
   armWslDeferredRunningRecheck,
   forgetWslDeferredRecheckDistro
 } from '../../wsl/discovery/wsl-deferred-running-recheck'
+import { broadcastWslDistroRunning } from '../../wsl/discovery/wsl-distro-running-broadcast'
 import { isWslDistroKnownUnregistered } from '../../wsl/discovery/wsl-distro-registration-check'
 
-export const PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL = 'preflight:wslDistroRunning'
 /** Prefix of every deferral that tells renderers a distro runs, so they re-ask what it refused. */
 export const RENDERER_REASK_DEFERRAL_PREFIX = 'renderer-reask:'
 /**
@@ -32,19 +32,6 @@ type RendererReask = {
 
 // Keyed by distro and the deferral key, the same identity the gate keeps one task under.
 const reasks = new Map<string, RendererReask>()
-const pendingBroadcasts = new Set<string>()
-
-function broadcastWslDistroRunning(distro: string): void {
-  // Several re-asks for one distro drain together: one signal makes every renderer re-read once.
-  if (pendingBroadcasts.has(distro)) {
-    return
-  }
-  pendingBroadcasts.add(distro)
-  queueMicrotask(() => {
-    pendingBroadcasts.delete(distro)
-    broadcastToAllWindows(PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, distro)
-  })
-}
 
 function drop(id: string): void {
   reasks.get(id)?.cancel()
@@ -103,7 +90,7 @@ function reaskId(distro: string, key: string): string {
   return `${distro.trim().toLowerCase()}\0${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
 }
 
-/** Tells renderers once `distro` runs, so they re-ask a background read it refused (E9). */
+/** Tells renderers once `distro` runs, so they re-ask a background read it refused. */
 export function broadcastWhenWslDistroRunning(
   distro: string,
   key: string,

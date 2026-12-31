@@ -1,10 +1,6 @@
 import { useMemo } from 'react'
-import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import {
-  botItemActivityAt,
-  isBotItemSnoozed,
-  type BotItem
-} from '../../../src/shared/bots/bot-items'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import { botItemActivityAt, isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
 import type { ActivityBotRow } from '../activity/activity-entries'
 import {
   botsWithClears,
@@ -12,7 +8,7 @@ import {
   useActivityItemClears
 } from '../activity/activity-item-clears'
 import { useActivityBotItems } from '../activity/use-activity-bot-items'
-import { rowNeedsYou, type AgentListRow } from '../agents/agent-list-rows'
+import type { AgentListRow } from '../agents/agent-list-rows'
 import { itemQuestionLine } from '../bots/items/MobileBotItemRow'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -34,6 +30,9 @@ export type FeedAsk =
 // One line each on Feed, so a glance holds them; Activity and the Bots tab read the rest.
 export const FEED_ASKS_SHOWN = 3
 const EMPTY_UNFETCHED_ITEMS: ReadonlyMap<string, number> = new Map()
+const NONE_AWAY: ReadonlySet<string> = new Set()
+
+const newestFirst = (a: FeedAsk, b: FeedAsk): number => b.at - a.at || (a.key < b.key ? -1 : 1)
 
 /**
  * Everything waiting on you, newest first: chats stopped on a permission or a question, bot items that
@@ -42,8 +41,11 @@ const EMPTY_UNFETCHED_ITEMS: ReadonlyMap<string, number> = new Map()
  * `maxItemBots: null` reads every waiting bot (used while the Bots tab is active).
  */
 export function useFeedAsks(input: {
+  /** The agents that wait. */
   agents: readonly AgentListRow[]
   bots: readonly HomeBotRow[]
+  /** Computers Home gave up reaching: what waited there is listed apart and never counted. */
+  away?: ReadonlySet<string>
   clients: readonly { hostId: string; client: RpcClient }[]
   active: boolean
   now: number
@@ -51,6 +53,7 @@ export function useFeedAsks(input: {
   maxItemBots?: number | null
 }): {
   asks: readonly FeedAsk[]
+  awayAsks: readonly FeedAsk[]
   askingBotIds: ReadonlySet<string>
   unfetchedAsks: number
   unfetchedBots: number
@@ -72,32 +75,34 @@ export function useFeedAsks(input: {
     null,
     itemsOptions
   )
-  const { agents, now } = input
+  const { agents, now, away = NONE_AWAY } = input
   const listed = useMemo(() => {
     const asks: FeedAsk[] = []
+    const awayAsks: FeedAsk[] = []
+    const listFor = (hostId: string) => (away.has(hostId) ? awayAsks : asks)
     for (const row of agents) {
-      if (rowNeedsYou(row)) {
-        const ask = feedAskLine(row.entry.agent, t)
-        asks.push({ kind: 'agent', key: row.key, at: row.timeAt, row, ask })
-      }
+      const ask = feedAskLine(row.entry.agent, t)
+      listFor(row.hostId).push({ kind: 'agent', key: row.key, at: row.timeAt, row, ask })
     }
     for (const bot of askingBots) {
+      const list = listFor(bot.pairedHostId)
       for (const item of itemsByBot.get(bot.key) ?? []) {
         // An item set to Needs you without a question still waits; its title says what on.
         const question = itemQuestionLine(item, t) || item.title
         if (!isBotItemSnoozed(item, now) && !isActivityItemCleared(clears, bot, item)) {
           const key = `${bot.key}\nitem:${item.uid}`
-          asks.push({ kind: 'item', key, at: botItemActivityAt(item, now), bot, item, question })
+          list.push({ kind: 'item', key, at: botItemActivityAt(item, now), bot, item, question })
         }
       }
       for (const request of bot.accessRequests ?? []) {
         if (request.expiresAt > now) {
           const key = `${bot.key}\naccess:${request.requestId}`
-          asks.push({ kind: 'access', key, at: request.createdAt, bot, request })
+          list.push({ kind: 'access', key, at: request.createdAt, bot, request })
         }
       }
     }
-    asks.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1))
+    asks.sort(newestFirst)
+    awayAsks.sort(newestFirst)
     const askingBotIds = new Set(
       asks.flatMap((ask) =>
         ask.kind === 'agent' ? (ask.row.entry.bot ? [ask.row.entry.bot.id] : []) : [ask.bot.bot.id]
@@ -110,7 +115,7 @@ export function useFeedAsks(input: {
       const count = bot.itemsNeedingYou ?? 0
       // Any bot whose items have not landed yet (past cap, loading, failed, or idle) keeps its count
       // and orange ring, matching useActivityBotCount without badge or face flicker.
-      if (count > 0 && itemsByBot.get(bot.key) === undefined) {
+      if (count > 0 && !away.has(bot.pairedHostId) && itemsByBot.get(bot.key) === undefined) {
         unfetchedAsks += count
         unfetchedItemsByBot ??= new Map()
         unfetchedItemsByBot.set(bot.key, count)
@@ -122,11 +127,12 @@ export function useFeedAsks(input: {
     }
     return {
       asks,
+      awayAsks,
       askingBotIds,
       unfetchedAsks,
       unfetchedBots,
       unfetchedItemsByBot: unfetchedItemsByBot ?? EMPTY_UNFETCHED_ITEMS
     }
-  }, [agents, askingBots, itemsByBot, clears, now, t])
+  }, [agents, askingBots, itemsByBot, away, clears, now, t])
   return { ...listed, loading }
 }

@@ -1,17 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import {
-  captureRunAgentTurn,
-  judgeHeldRunTurn,
-  runAgentTurn,
-  type AutomationRunAgentEvidence
-} from './automation-run-agent-evidence'
+import { expect, it } from 'vitest'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AutomationRunAgentEvidence } from './automation-run-agent-evidence'
 import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { awaitTerminalOutcome } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
 
 const SENT_AT = 1_000_000
-const HELD_MS = 30_000
 
 function makeRun(): AutomationRun {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observation reads only these fields.
@@ -35,77 +29,6 @@ function makeEvidence(
   }
 }
 
-describe('automation run observation for monitoring turns', () => {
-  it('measures held duration from mainAgent.stateStartedAt rather than row.stateStartedAt', () => {
-    const run = makeRun()
-    const evidence = makeEvidence([
-      {
-        state: 'working',
-        workingMode: 'monitoring',
-        // Combined working state started long ago, but mainAgent only finished 5s ago.
-        stateStartedAt: SENT_AT - 60_000,
-        mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1_000 }
-      }
-    ])
-
-    expect(judgeHeldRunTurn(evidence, run, SENT_AT, SENT_AT + 6_000, HELD_MS)).toBeNull()
-    expect(judgeHeldRunTurn(evidence, run, SENT_AT, SENT_AT + 1_000 + HELD_MS, HELD_MS)).toEqual({
-      kind: 'completed'
-    })
-  })
-
-  it('fails as interrupted when a monitoring turn ended in cancellation', () => {
-    const run = makeRun()
-    const evidence = makeEvidence(
-      [
-        {
-          state: 'working',
-          workingMode: 'monitoring',
-          stateStartedAt: SENT_AT - 5_000,
-          mainAgent: { state: 'done', outcome: 'cancellation', stateStartedAt: SENT_AT + 1_000 }
-        }
-      ],
-      { [SENT_AT + 1_000]: 'partial answer' }
-    )
-
-    expect(judgeHeldRunTurn(evidence, run, SENT_AT, SENT_AT + 1_000 + HELD_MS, HELD_MS)).toEqual({
-      kind: 'failed',
-      error: 'The agent was interrupted before it finished this run.',
-      errorCode: 'agentInterrupted'
-    })
-    expect(runAgentTurn(evidence, run, SENT_AT)).toEqual({
-      doneAt: SENT_AT + 1_000,
-      interrupted: true,
-      reply: { text: 'partial answer', truncated: false }
-    })
-  })
-})
-
-it('keeps the newest finished turn when its row clears before an older login failure', () => {
-  const rows = [
-    {
-      agentType: 'claude',
-      state: 'done',
-      stateStartedAt: SENT_AT + 1,
-      mainAgent: {
-        state: 'done',
-        stateStartedAt: SENT_AT + 1,
-        outcome: 'failure',
-        failure: { error: 'authentication_failed', message: 'Not logged in · Please run /login' }
-      }
-    },
-    { state: 'done', stateStartedAt: SENT_AT + 2, lastAssistantMessage: 'Finished' }
-  ] satisfies Parameters<typeof makeEvidence>[0]
-  const watch = captureRunAgentTurn(makeEvidence(rows), makeRun(), SENT_AT)
-  rows.pop()
-  expect(watch.turn()).toEqual({
-    doneAt: SENT_AT + 2,
-    interrupted: false,
-    reply: { text: 'Finished', truncated: true }
-  })
-  watch.stop()
-})
-
 it("settles a terminal run by how its agent's last turn ended", async () => {
   type Rows = Parameters<typeof makeEvidence>[0]
   const ended = (at: number, mainAgent: Partial<NonNullable<Rows[number]['mainAgent']>>): Rows => [
@@ -119,10 +42,12 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
   const settle = (evidence: AutomationRunAgentEvidence) =>
     createRuntimeAutomationRunTerminalObserver(
       {
-        getTerminalHandleForPaneKey: () => 'term-1',
-        waitForTerminal: async () => ({ satisfied: true }),
-        readTerminal: async () => ({ tail: ['screen'] }),
-        canOpenRunTerminals: () => true
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal: async () => ({ satisfied: true }) },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
       },
       evidence
     ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
@@ -172,42 +97,63 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
   })
 })
 
-it('does not complete a switched run before its restarted agent reports', async () => {
-  const stop = new AbortController()
-  let rows: Parameters<typeof makeEvidence>[0] = [
+it('blocks a signed-out Claude run unless the account switch continues it', async () => {
+  type Rows = Parameters<typeof makeEvidence>[0]
+  const turn = (at: number, mainAgent: Partial<NonNullable<Rows[number]['mainAgent']>>): Rows => [
     {
       agentType: 'claude',
       state: 'done',
-      stateStartedAt: SENT_AT + 1,
-      mainAgent: {
-        state: 'done',
-        stateStartedAt: SENT_AT + 1,
-        outcome: 'failure',
-        failure: { error: 'rate_limit' }
-      }
+      stateStartedAt: at,
+      mainAgent: { state: 'done', stateStartedAt: at, ...mainAgent }
     }
   ]
-  const observer = createRuntimeAutomationRunTerminalObserver(
-    {
-      getTerminalHandleForPaneKey: () => 'term-2',
-      waitForTerminal: async () => ({ satisfied: true }),
-      readTerminal: async () => ({ tail: ['screen'] }),
-      canOpenRunTerminals: () => true
-    },
-    {
-      ...makeEvidence([]),
-      getAgentStatusRowsForPane: () => rows,
-      awaitLimitSwitch: async () => {
-        rows = []
-        return { outcome: 'moved', continued: true }
+  const authFailure = (message: string) =>
+    turn(SENT_AT + 1, {
+      outcome: 'failure',
+      failure: { error: 'authentication_failed', message }
+    })
+  const settle = (
+    evidence: AutomationRunAgentEvidence,
+    waitForTerminal = async () => ({ satisfied: true })
+  ) =>
+    createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
       },
-      agentCommandsForRun: () => {
-        stop.abort()
-        return ['claude']
-      }
+      evidence
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  const expired = authFailure('Login expired \u00b7 Please run /login')
+
+  expect(await settle(makeEvidence(expired))).toMatchObject({
+    status: 'dispatch_failed',
+    blockedReason: 'agent-sign-in-prompt'
+  })
+  const exited = Object.assign(new Error('terminal_exited'), {
+    terminalExitCause: { kind: 'exited', exitCode: 1 }
+  })
+  expect(
+    await settle(makeEvidence(expired), async () => {
+      throw exited
+    })
+  ).toMatchObject({ status: 'dispatch_failed', blockedReason: 'agent-sign-in-prompt' })
+  // An unconfirmed gateway 401 stays a provider error.
+  expect(
+    await settle(makeEvidence(authFailure('API Error: 401 custom gateway rejected key')))
+  ).toMatchObject({ status: 'dispatch_failed', errorCode: 'agentStoppedOnError' })
+
+  let rows = expired
+  const switched: AutomationRunAgentEvidence = {
+    ...makeEvidence([]),
+    getAgentStatusRowsForPane: () => rows,
+    awaitLimitSwitch: async () => {
+      rows = turn(SENT_AT + 2, { outcome: 'success' })
+      return { outcome: 'moved', continued: true }
     }
-  )
-  await expect(
-    observer.observeCompletion('term-1', { signal: stop.signal, run: makeRun() })
-  ).rejects.toThrow('request_aborted')
+  }
+  expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
 })

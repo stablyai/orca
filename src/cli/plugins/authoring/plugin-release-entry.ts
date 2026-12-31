@@ -4,7 +4,7 @@ import {
 } from '../../../main/plugins/catalog/plugin-catalog-release-entry'
 import type { PluginValidationReport } from './plugin-folder-validation'
 
-export type PluginReleaseEntryResult = PluginCatalogReleaseReport & {
+type PluginReleaseEntryResult = PluginCatalogReleaseReport & {
   path: string
   pluginKey?: string
 }

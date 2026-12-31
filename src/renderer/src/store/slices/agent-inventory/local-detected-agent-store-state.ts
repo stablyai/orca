@@ -2,11 +2,13 @@ import type { AppState } from '../../types'
 import type {
   PathSource,
   ShellHydrationFailureReason
-} from '../../../../../shared/shell/launch/shell-path-hydration-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/shell/launch/shell-path-hydration-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 /** `wakeWslDistro`: a user act (a click, a runtime choice) that may start a stopped WSL distro. */
 export type LocalAgentRefreshOptions = { wakeWslDistro?: boolean; userInitiated?: boolean }
+
+export type DetectedAgentWake = Pick<LocalAgentRefreshOptions, 'wakeWslDistro'>
 
 export type LocalAgentInventoryLifecycle = {
   detectPromises: Map<string, Promise<TuiAgent[]>>
@@ -56,7 +58,11 @@ export type LocalDetectedAgentState = {
   ensureNativeDetectedAgents: () => Promise<TuiAgent[]>
   /** Re-reads this computer's own agents; under WSL the workspace refresh does not reach them. */
   refreshNativeDetectedAgents: () => Promise<TuiAgent[]>
-  ensureDetectedAgents: (worktreeId?: string | null) => Promise<TuiAgent[]>
+  /** `wakeWslDistro`: only a click that needs the answer; it may start a stopped distro. */
+  ensureDetectedAgents: (
+    worktreeId?: string | null,
+    options?: DetectedAgentWake
+  ) => Promise<TuiAgent[]>
   /** Why the focused (or given) workspace's last agent probe was refused by the WSL gate, if it was. */
   readLocalAgentInventoryRefusal: (worktreeId?: string | null) => 'stopped' | 'unverifiable' | null
   refreshDetectedAgents: (

@@ -4,10 +4,10 @@ import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-wor
 import { useReviewerInput } from '@/components/github/use-reviewer-input'
 import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { ReviewersPanelSurface } from './reviewers-panel-surface'
 import { removeReviewers, requestReviewers } from './submit-reviewer-mutation'
 import { useReviewRequestDraft } from './use-review-request-draft'
@@ -30,8 +30,13 @@ export function useReviewersPanel({
   onReviewersRequested,
   onMutated,
   ownerTarget,
-  surface
-}: ReviewersPanelInput & { ownerTarget: RuntimeClientTarget; surface: ReviewersPanelSurface }) {
+  surface,
+  announce
+}: ReviewersPanelInput & {
+  ownerTarget: RuntimeClientTarget
+  surface: ReviewersPanelSurface
+  announce: (message: string) => void
+}) {
   const [open, setOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const { reviewerInput, setReviewerInput, reviewerField, setReviewerError } = useReviewerInput()
@@ -82,7 +87,7 @@ export function useReviewersPanel({
   const metadataByPath = useRepoAssignees(
     open && !reviewRepo ? repoPath : null,
     open && !reviewRepo ? item.repoId : null,
-    // Read only while the popover the user opened is open: a user act (E9).
+    // Read only while the popover the user opened is open, so it may start a stopped WSL distro.
     { target: ownerTarget, wakeWslDistro: true }
   )
   const metadata = reviewRepo ? metadataBySlug : metadataByPath
@@ -114,7 +119,8 @@ export function useReviewersPanel({
     setReviewerInput,
     setReviewerError,
     onReviewersRequested,
-    onMutated
+    onMutated,
+    announce
   }
 
   return {

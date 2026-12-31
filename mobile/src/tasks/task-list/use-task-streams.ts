@@ -1,6 +1,7 @@
 import { hashKey, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { githubSearchFieldText } from '../screen/github-task-search-field'
@@ -12,13 +13,11 @@ import { type ActiveTaskStreamEntry, useTaskStreamCacheSync } from './task-strea
 import { githubQueryStateBucket, type HostedTaskStateBucket } from './task-stream-state-match'
 import { useStreamFailures } from './task-stream-failures'
 import { useTaskStreamPagination } from './use-task-stream-pagination'
-import { useTabSettled } from './use-tab-settled'
 import { useTaskSources } from './use-task-sources'
 import { useTaskStreamServerReposSync } from './use-task-stream-server-repos-sync'
 import {
   activeTaskStreamEntries,
   combineHeldTaskStreams,
-  mergeGitHubRepoSources,
   persistedTaskStreamKeys,
   serializedTaskStreams,
   taskStreamQueryOptions,
@@ -70,7 +69,11 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
 
   const held = useQueries({
     queries: taskStreamQueryOptions(hostId, streams),
-    combine: combineHeldTaskStreams
+    combine: useCallback(
+      (results: Parameters<typeof combineHeldTaskStreams>[0]) =>
+        combineHeldTaskStreams(results, model.githubRepoSources),
+      [model.githubRepoSources]
+    )
   })
   useEffect(() => {
     void restoreStoredHostQueries(queryClient, persistedTaskStreamKeys(hostId, streams)).catch(
@@ -210,10 +213,12 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
             const read = entry.start()
             reads.set(entry.key, read)
             const failure = await read
+            const dropped = failure !== '' && (await failedWithConnection(client))
             if (reads.get(entry.key) === read) {
               reads.delete(entry.key)
-              // A read that a newer one or a mutation replaced has nothing to say.
+              // A read that a newer one or a mutation replaced, or a drop cut short, has nothing to say.
               if (
+                !dropped &&
                 getStreamInvalidationEpoch(entry.provider, entry.gitlabView, entry.key) ===
                   entry.startedEpoch &&
                 clientRef.current === client
@@ -259,7 +264,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       readStreamsRef.current ? readStreamsRef.current(options) : Promise.resolve(),
     []
   )
-  const { effectiveRepoKey, lastServerRepoSyncRef } = useTaskStreamServerReposSync(
+  const { lastServerRepoSyncRef } = useTaskStreamServerReposSync(
     model,
     queryClient,
     readStreams,
@@ -281,21 +286,10 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     () => streams.map((stream, index) => ({ ...stream, items: held.rows[index] ?? [] })),
     [held.rows, streams]
   )
-  const githubRepoSources = useMemo(
-    () => mergeGitHubRepoSources(model.githubRepoSources, held.githubRepoSources),
-    [held.githubRepoSources, model.githubRepoSources]
-  )
   const failureOf = (stream: TaskStream): string | undefined =>
     failures[hashKey(taskStreamKey(hostId, stream.params))]
   const settled =
     ready && streams.every((stream, index) => held.rows[index] !== undefined || failureOf(stream))
-  const streamsSettled = useTabSettled({
-    tabKey: `${hostId}\n${tasksView}\n${taskState}\n${tasksView === 'for-you' ? '' : searchText}\n${effectiveRepoKey}`,
-    live: taskStateHydrated,
-    settled,
-    hasRows: model.items.length > 0 || held.rows.some((rows) => rows && rows.length > 0)
-  })
-
   return {
     ...model,
     ...pagination.model,
@@ -304,11 +298,15 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     /** Whether the tab lists GitHub's own pages; For you and a hidden GitHub don't. */
     listsGitHub:
       tasksView === 'board' || (tasksView !== 'for-you' && shownSources.includes('github')),
-    githubRepoSources,
+    githubRepoSources: held.githubRepoSources,
     searchText,
     streamRows,
-    streamsSettled: tasksView === 'board' || streamsSettled,
+    /** Every source has rows or an error, so a tab with none is empty rather than unread. */
+    streamsSettled: tasksView === 'board' || settled,
     streamsReading: reading,
+    githubStreamFailed: streams.some(
+      (stream) => stream.provider === 'github' && failureOf(stream) !== undefined
+    ),
     streamNotice: pagination.streamLoadMoreNotice || (streams.map(failureOf).find(Boolean) ?? ''),
     lastServerRepoSyncRef,
     refreshTaskStreams,

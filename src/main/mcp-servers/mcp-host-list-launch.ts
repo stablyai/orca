@@ -18,8 +18,8 @@ import {
   botToolsPath,
   readBotToolsSnapshot,
   type BotToolsSnapshot
-} from '../bots/bot-tools-file'
-import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
+} from '../bots/tools/bot-tools-file'
+import type { BotToolEntry } from '../bots/tools/bot-tool-entry-extras'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { sharedIds, type McpLaunchServers } from './mcp-shared-process-servers'
 import { isFileMissing } from '../../shared/errors/errno-code'

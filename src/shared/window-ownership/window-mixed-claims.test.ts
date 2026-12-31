@@ -82,7 +82,7 @@ describe('mixed sidebar window codec and restore', () => {
     ).toBeNull()
   })
 
-  it('restores mixed windows in K1 bot tier and survives partial pruning by re-deriving kind and activeWorkspace', () => {
+  it('restores mixed windows in the bot tier and survives partial pruning by re-deriving kind and activeWorkspace', () => {
     const bot1 = botClaim('bot-1', 'b1')
     const bot2 = botClaim('bot-2', 'b2')
     const ws1 = wsClaim('repoA::/w1', 'i1')

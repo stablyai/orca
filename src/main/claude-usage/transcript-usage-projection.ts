@@ -21,8 +21,10 @@ import {
 import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-integrity'
 import { isValidDeferredTokenMax, serializeDeferredTokenMaxima } from './deferred-token-maxima'
 
-/** Bump when a change to projected rows needs saved files reparsed (v3: cross-file duplicate maxima). */
-export const CLAUDE_USAGE_PROJECTION_VERSION = 3
+/** Bump when a change to projected rows needs saved files reparsed (v5: tokens per model). */
+export const CLAUDE_USAGE_PROJECTION_VERSION = 5
+/** v4 rows only lack that split, so a file is read again only once it grows. Drop on the next bump. */
+export const CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION = 4
 
 function retainEncounterOrder(
   order: Map<string, string[]>,
@@ -90,6 +92,7 @@ function maxTurnTokens(
 export async function projectClaudeUsageScanFile(
   read: ClaudeUsageScanFile,
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,
+  timeZone: string,
   claimKey: (key: string) => boolean,
   previous?: ClaudeUsagePersistedFile,
   deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>
@@ -169,8 +172,33 @@ export async function projectClaudeUsageScanFile(
   mergeClaudeDailyAggregates(daily, appended.dailyAggregates)
   retainEncounterOrder(order, attributed)
   const deferredTokenMaxima = serializeDeferredTokenMaxima(deferredMap)
+  const ownedCheckpoint = read.checkpoint ? owned.finish() : null
+  const parseResumeState: ClaudeUsagePersistedFile['parseResumeState'] =
+    read.checkpoint && ownedCheckpoint
+      ? {
+          parsedBytes: read.checkpoint.parsedBytes,
+          boundaryDigest: read.checkpoint.boundaryDigest,
+          headDigest: read.checkpoint.headDigest,
+          physicalFileId: read.checkpoint.physicalFileId,
+          lineCount: read.committedLineCount,
+          ownedTokenMaxima: ownedCheckpoint.ownedTokenMaxima,
+          projections: ownedCheckpoint.projections,
+          encounterOrder: [...order].map(([sessionId, projectKeys]) => ({
+            sessionId,
+            projectKeys
+          })),
+          projectionIntegrity: undefined
+        }
+      : null
   const projected: ClaudeUsagePersistedFile = {
-    ...read.processedFile,
+    path: read.processedFile.path,
+    mtimeMs: read.processedFile.mtimeMs,
+    size: read.processedFile.size,
+    lineCount: read.processedFile.lineCount,
+    ...(read.processedFile.physicalFileId !== undefined
+      ? { physicalFileId: read.processedFile.physicalFileId }
+      : {}),
+    ...(read.processedFile.ctimeMs !== undefined ? { ctimeMs: read.processedFile.ctimeMs } : {}),
     sessions: finalizeClaudeSessions(restoreEncounterOrder(sessions, order)),
     dailyAggregates: [...daily.values()].sort((a, b) =>
       a.day === b.day ? a.projectLabel.localeCompare(b.projectLabel) : a.day.localeCompare(b.day)
@@ -182,17 +210,11 @@ export async function projectClaudeUsageScanFile(
       ? { appliedDeferredMaxima: serializeDeferredTokenMaxima(deferredMaxima) }
       : {}),
     projectionVersion: CLAUDE_USAGE_PROJECTION_VERSION,
-    parseResumeState: read.checkpoint
-      ? {
-          ...read.checkpoint,
-          lineCount: read.committedLineCount,
-          ...owned.finish(),
-          encounterOrder: [...order].map(([sessionId, projectKeys]) => ({ sessionId, projectKeys }))
-        }
-      : null
+    projectionTimeZone: timeZone,
+    parseResumeState
   }
-  if (projected.parseResumeState) {
-    projected.parseResumeState.projectionIntegrity = buildClaudeUsageProjectionIntegrity(projected)
+  if (parseResumeState) {
+    parseResumeState.projectionIntegrity = buildClaudeUsageProjectionIntegrity(projected)
   }
   return projected
 }

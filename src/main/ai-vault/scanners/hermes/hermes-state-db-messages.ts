@@ -1,4 +1,4 @@
-import type { AiVaultSessionPreviewMessage } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionPreviewMessage } from '#shared/ai-vault/contracts/ai-vault-types'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { timestampIso } from '../../parsing/session-scanner-accumulator'
 import { parseJsonObject } from '../../parsing/session-json-object'
@@ -32,16 +32,54 @@ export type MessageIdentity = {
   session_id: string
 }
 
+/** One logical displayed row after compaction-generation folding, carrying stable and folded IDs. */
+type DisplayedMessageIdentity = MessageIdentity & {
+  /** Earliest row identity folded into this display slot, stable across compaction carries. */
+  stableId?: string
+  /** Other distinct `${session_id}:${id}` identities folded into this display slot. */
+  aliasIds?: readonly string[]
+}
+
 export type MessageRow = {
   id: number
   session_id: string
   role: string
   content: string | null
   content_truncated: number
+  compressed_summary: number
   tool_calls: string | null
   tool_call_id: string | null
   reasoning: string | null
   timestamp: number
+}
+
+// Hermes may put the real message on either side of its model-only handoff.
+// Respect the stored flag and paragraph boundaries. A prompt can quote these markers.
+const SUMMARY_END =
+  '\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
+const PRIOR_START = '[PRIOR CONTEXT — for reference only; not a new message]\n'
+const PRIOR_END = '\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT '
+const REPLAY =
+  '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]\n'
+const CONTINUE =
+  'Continue from the compressed conversation context above. This marker exists because no human user turn was available.'
+
+// Extract the live text inside SQLite. Even a short request can come after a
+// summary longer than the preview or native transcript's entire text budget.
+const SUMMARY_TEXT = `CASE
+  WHEN instr(m.content, '[CONTEXT ') = 1 AND instr(m.content, '${SUMMARY_END}') > 0
+    THEN ltrim(substr(m.content, instr(m.content, '${SUMMARY_END}') + ${SUMMARY_END.length}), char(10))
+  WHEN instr(m.content, '${PRIOR_START}') = 1 AND instr(m.content, '${PRIOR_END}') > 0
+    THEN substr(m.content, ${PRIOR_START.length + 1}, instr(m.content, '${PRIOR_END}') - ${PRIOR_START.length + 1})
+  ELSE m.content END`
+
+function visibleSummaryClause(schema: HermesSchema): string {
+  if (!schema.messages.has('_compressed_summary')) {
+    return ''
+  }
+  // Count only visible turns, but retain calls even if the summary was their only text.
+  const noCalls = schema.messages.has('tool_calls') ? 'AND m.tool_calls IS NULL' : ''
+  return `AND CASE WHEN m._compressed_summary = 1 ${noCalls} THEN (${SUMMARY_TEXT}) <> '' ELSE 1 END`
 }
 
 function modelOnlyClause(schema: HermesSchema): string {
@@ -65,6 +103,7 @@ export function readMessageIdentities(
       ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'}
     FROM messages m
     WHERE m.session_id = ? AND m.role IN ('user', 'assistant', 'tool') ${modelOnlyClause(schema)}
+      ${visibleSummaryClause(schema)}
     ORDER BY m.id`)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query projects every MessageIdentity column.
   return conversation.segments.flatMap((segment) => statement.all(segment.id) as MessageIdentity[])
@@ -74,13 +113,13 @@ function shownCopy(current: MessageIdentity | null, next: MessageIdentity): Mess
   if (!current) {
     return next
   }
-  // A compacted tool result paints as its archived original, never a later shortened copy
-  // (hermes_state_compaction_display.not_a_later_tool_copy_sql).
+  // A shortened copy can leave the full result archived or live in a parent session.
   if (
     current.role === 'tool' &&
-    current.active === 0 &&
-    current.compacted === 1 &&
-    next.active === 1 &&
+    next.role === 'tool' &&
+    current.message_uid &&
+    current.message_uid === next.message_uid &&
+    (current.compacted === 1 || current.timestamp === next.timestamp) &&
     (next.display_order ?? 0) > (current.display_order ?? 0)
   ) {
     return current
@@ -91,8 +130,15 @@ function shownCopy(current: MessageIdentity | null, next: MessageIdentity): Mess
 /** Hermes' display projection (hermes_state_messages.py `_dedupe_display_generations`): one message
  *  per display slot or message_uid, painted as its live copy, and hidden when its newest copy was
  *  rewound, so a rewind in a compression continuation never brings back the parent's copy. */
-export function displayedMessages(identities: readonly MessageIdentity[]): MessageIdentity[] {
-  const groups: { shown: MessageIdentity | null; newestRemoved: boolean }[] = []
+export function displayedMessages(
+  identities: readonly MessageIdentity[]
+): DisplayedMessageIdentity[] {
+  const groups: {
+    first: MessageIdentity
+    shown: MessageIdentity | null
+    newestRemoved: boolean
+    foldedIds?: Set<string>
+  }[] = []
   const groupOf = new Map<string, number>()
   for (const row of identities) {
     const removed = row.active === 0 && row.compacted === 0
@@ -107,16 +153,36 @@ export function displayedMessages(identities: readonly MessageIdentity[]): Messa
     let index = keys.map((key) => groupOf.get(key)).find((found) => found !== undefined)
     if (index === undefined) {
       index = groups.length
-      groups.push({ shown: null, newestRemoved: false })
+      groups.push({ first: row, shown: null, newestRemoved: false })
     }
     keys.forEach((key) => groupOf.set(key, index))
     const group = groups[index]
+    if (row.id !== group.first.id || row.session_id !== group.first.session_id) {
+      ;(group.foldedIds ??= new Set()).add(`${row.session_id}:${row.id}`)
+    }
     group.newestRemoved = removed
     if (!removed) {
       group.shown = shownCopy(group.shown, row)
     }
   }
-  return groups.flatMap((group) => (group.shown && !group.newestRemoved ? [group.shown] : []))
+  return groups.flatMap((group) => {
+    if (!group.shown || group.newestRemoved) {
+      return []
+    }
+    const stableId = `${group.first.session_id}:${group.first.id}`
+    const aliasIds = group.foldedIds?.size ? [...group.foldedIds] : undefined
+    const idChanged =
+      group.first.id !== group.shown.id || group.first.session_id !== group.shown.session_id
+    return [
+      !idChanged && !aliasIds
+        ? group.shown
+        : {
+            ...group.shown,
+            ...(idChanged ? { stableId } : {}),
+            ...(aliasIds ? { aliasIds } : {})
+          }
+    ]
+  })
 }
 
 function bodyColumns(
@@ -128,21 +194,27 @@ function bodyColumns(
   const reasoning = ['reasoning_content', 'reasoning'].filter(has).map((column) => `m.${column}`)
   const reasoningColumn =
     reasoning.length > 1 ? `COALESCE(${reasoning.join(', ')})` : (reasoning[0] ?? 'NULL')
+  const text = has('_compressed_summary')
+    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
+    : 'm.content'
   const plainContent = !full
-    ? `CAST(substr(CAST(m.content AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
+    ? `CAST(substr(CAST(${text} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
     : textChars
-      ? `substr(m.content, 1, ${textChars})`
-      : 'm.content'
+      ? `substr(${text}, 1, ${textChars})`
+      : text
   return [
     'm.id',
     'm.session_id',
     'm.role',
     'm.timestamp',
+    has('_compressed_summary')
+      ? 'm._compressed_summary AS compressed_summary'
+      : '0 AS compressed_summary',
     // Multimodal content is JSON whose text a cut would lose; only plain text is cut.
     `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_CONTENT} ELSE ${plainContent} END AS content`,
     full
       ? '0 AS content_truncated'
-      : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(m.content AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
+      : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
     tools && has('tool_calls') ? 'm.tool_calls' : 'NULL AS tool_calls',
     tools && has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     `${textChars && reasoning.length > 0 ? `substr(${reasoningColumn}, 1, ${textChars})` : reasoningColumn} AS reasoning`
@@ -171,11 +243,58 @@ export function* readMessageBodies(
     const byId = new Map(found.map((row) => [row.id, row]))
     for (const row of batch) {
       const body = byId.get(row.id)
+      if (body?.role === 'user') {
+        if (body.content === CONTINUE) {
+          continue
+        }
+        if (body.content?.startsWith(REPLAY)) {
+          body.content = body.content.slice(REPLAY.length)
+        } else if (body.content?.startsWith(`${CONTINUE}\n`)) {
+          body.content = body.content.slice(CONTINUE.length).replace(/^\n+/, '')
+        }
+      }
       if (body) {
         yield body
       }
     }
   }
+}
+
+// For a multipart request Hermes inserts whole text parts around the existing
+// text and images. Do not treat a quoted marker inside a part as a boundary.
+function displayedParts(row: MessageRow, parts: unknown[]): unknown[] {
+  if (row.compressed_summary) {
+    const first = asRecord(parts[0])?.text
+    if (
+      typeof first === 'string' &&
+      first.startsWith('[CONTEXT ') &&
+      first.endsWith(`${SUMMARY_END}\n\n`)
+    ) {
+      parts = parts.slice(1)
+    } else if (first === PRIOR_START) {
+      // Hermes can restate the request in a part of its own after the summary.
+      const summary = parts.findLastIndex((part) => {
+        const text = asRecord(part)?.text
+        return typeof text === 'string' && text.startsWith(PRIOR_END) && text.endsWith(SUMMARY_END)
+      })
+      parts = summary > 0 ? parts.slice(1, summary) : parts
+    }
+  }
+  return row.role === 'user' ? withoutReplayHeader(parts) : parts
+}
+
+function withoutReplayHeader(parts: unknown[]): unknown[] {
+  const index = parts.findIndex((part) => {
+    const text = asRecord(part)?.text
+    return typeof text === 'string' && text.trim() !== ''
+  })
+  const part = asRecord(parts[index])
+  const text = typeof part?.text === 'string' ? part.text.trimStart() : ''
+  if (!text.startsWith(REPLAY)) {
+    return parts
+  }
+  const request = text.slice(REPLAY.length)
+  return parts.toSpliced(index, 1, ...(request ? [{ ...part, text: request }] : []))
 }
 
 export function decodedContent(row: MessageRow): unknown {
@@ -185,7 +304,7 @@ export function decodedContent(row: MessageRow): unknown {
   }
   try {
     const parts: unknown = JSON.parse(content.slice(CONTENT_JSON_PREFIX.length))
-    return parts
+    return Array.isArray(parts) ? displayedParts(row, parts) : parts
   } catch {
     // A cut multimodal preview is not JSON any more; it has no text to show.
     return row.content_truncated ? null : content

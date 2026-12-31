@@ -1,11 +1,14 @@
+import {
+  journalTaskCall,
+  journalTaskList
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   nativeChatTaskListTool,
-  normalizeNativeChatTaskList,
   type NativeChatTaskList
 } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
-import type { JournalSqlScope } from './journal-sql-scope'
+import type { JournalSqlScope } from './chat-reads/journal-sql-scope'
 
 // A turn rarely runs more tools than this after it last wrote its plan; past it the plan reads as none.
 const NEWEST_TOOL_CALLS = 300
@@ -84,15 +87,15 @@ export function readJournalDomainLatestTaskList(scope: JournalSqlScope): NativeC
       break
     }
     count++
-    const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
+    const { body, itemId } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
     if (body.kind !== 'tool-call') {
       continue
     }
     if (body.state === 'failed') {
-      sawFailedPlan ||= nativeChatTaskListTool(body.name) !== null
+      sawFailedPlan ||= nativeChatTaskListTool(journalTaskCall(itemId, body).name) !== null
       continue
     }
-    const list = normalizeNativeChatTaskList(body.name, body.input)
+    const list = journalTaskList(itemId, body)
     if (!list || (body.state === 'running' && list.tasks.length === 0)) {
       continue
     }

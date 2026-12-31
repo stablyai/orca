@@ -2,7 +2,7 @@ import {
   isDaemonRestartInFlight,
   settledDaemonRestart
 } from '../daemon/providers/lifecycle/daemon-restart-state'
-import { assertProviderSpawnAllowed } from '../startup/quit/host-shutdown-state'
+import { assertProviderSpawnAllowed } from '../host/host-shutdown-state'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { orcadProviderSpawnAdmission } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'

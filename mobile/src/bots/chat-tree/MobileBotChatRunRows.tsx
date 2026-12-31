@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup } from '../../components/list/ListGroup'
+import { MovingRows } from '../../components/list/moving-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -12,7 +13,7 @@ import {
   botChatOlderRunsLabel,
   botChatRunKeys,
   type BotChatSearchHit
-} from '../../../../src/shared/bots/bot-chat-tree-view'
+} from '#shared/bots/chat-tree/bot-chat-tree-view'
 
 export function MobileBotChatRunRows({
   hits,
@@ -56,11 +57,13 @@ export function MobileBotChatRunRows({
             <ChevronDown size={14} color={colors.textMuted} />
           </DisclosureChevron>
         </Pressable>
-        {open ? (
-          <View style={styles.runs}>
-            {olderRuns.chats.map((run) => renderHit({ chat: run, matches: null }, true))}
-          </View>
-        ) : null}
+        <MovingRows taps>
+          {open ? (
+            <View key="runs" style={styles.runs}>
+              {olderRuns.chats.map((run) => renderHit({ chat: run, matches: null }, true))}
+            </View>
+          ) : null}
+        </MovingRows>
       </Fragment>
     )
   })

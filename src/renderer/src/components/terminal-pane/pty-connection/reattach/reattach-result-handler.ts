@@ -4,10 +4,10 @@ import {
   captureTerminalLaunchContext,
   type TerminalLaunchContext
 } from '../startup/terminal-launch-result-policy'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import type { PtyBufferSnapshot, PtyConnectResult } from '../../pty-transport/pty-transport-types'
-import { warnTerminalLifecycleAnomaly } from '../../layout/reconciliation/terminal-lifecycle-diagnostics'
+import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 // Inspect stale-account state only after a concrete PTY attaches.
 import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import { useAppStore } from '@/store/index'
@@ -21,6 +21,7 @@ import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types
 
 import { runStructuralReattachAfterWebgl } from '../deferred-webgl-connect-wait'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAttachAttempt, PanePtyIdentity } from '../pane-session-field-groups'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import { createReattachPayloadHandlers } from './apply-reattach-payload'
@@ -32,48 +33,37 @@ import {
 import {
   classifyParkRevealSnapshot,
   type ParkRevealNoHostImageReason,
-  type ParkRevealRetryLedger
+  type ParkRevealRetryLedger,
+  type ParkRevealSnapshotVerdictMembers
 } from '../output-restore/park-reveal-snapshot-verdict'
 
 type ReattachResultSession = ReattachPayloadSession &
+  PaneAttachAttempt &
+  PanePtyIdentity &
+  ParkRevealSnapshotVerdictMembers &
   Pick<
     ConnectPanePtySession,
-    | 'agentCompletionCoordinator'
-    | 'buildColdRestoreAgentResumeStartup'
-    | 'discardAgentPreReadyDraft'
-    | 'mainStartAttach'
-    | 'runtimeEnvironmentId'
-    | 'activePanePtyBinding'
-    | 'activePanePtyBindingBoundAt'
-    | 'cacheKey'
-    | 'deps'
-    | 'disposed'
-    | 'handleReattachResult'
-    | 'mountFollowsTerminalPark'
-    | 'noteBoundProcessIncarnation'
-    | 'registerEffectiveLaunchConfig'
-    | 'cancelSavedResumeStartup'
-    | 'registerPaneSerializerFor'
-    | 'registerSideEffectFactConsumerForPty'
-    | 'remotePtyIncarnationId'
-    | 'reportPanePtyVisibility'
-    | 'retryUnverifiableParkRevealSnapshot'
-    | 'sampleVisiblePaneForegroundAgent'
-    | 'warnParkRevealNoHostImage'
-    | 'scheduleReattachIdleAgentCursorReset'
-    | 'serializeHiddenOutputSnapshot'
-    | 'settlePaneAttachAttempt'
-    | 'setPanePtyFitBinding'
-    | 'startFreshColdRestoreAgentResume'
-    | 'structuralReplayCoordinator'
     | 'syncPanePtyLayoutBinding'
-    | 'clearExitedPanePtyLayoutBinding'
+    | 'handledExitPtyId'
+    | 'startFreshColdRestoreAgentResume'
+    | 'setPanePtyFitBinding'
+    | 'activePanePtyBindingBoundAt'
+    | 'discardAgentPreReadyDraft'
+    | 'reportPanePtyVisibility'
+    | 'registerSideEffectFactConsumerForPty'
     | 'syncHiddenRendererPtyDelivery'
-    | 'transportStreamGeneration'
+    | 'agentCompletionCoordinator'
+    | 'sampleVisiblePaneForegroundAgent'
+    | 'mountFollowsTerminalPark'
+    | 'serializeHiddenOutputSnapshot'
+    | 'scheduleReattachIdleAgentCursorReset'
+    | 'mainLaunchFacts'
+    | 'applyInitialAgentStatus'
+    | 'hiddenRestore'
   >
 
-export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): void {
-  const session: ReattachResultSession = sessionBag
+export function bindHandleReattachResult(sessionBag: ReattachResultSession): void {
+  const session = sessionBag
   session.handleReattachResult = async (
     result: PtyConnectResult | string | void,
     staleSessionId?: string | null,
@@ -110,6 +100,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     }
     if (connectResult?.exitedBeforeAttach) {
       // Why: the transport already delivered the dead session's final frame + exit; treat as terminal state, not a failed reattach.
+      session.deps.onPaneStartedRef?.current?.(session.pane.id)
       return true
     }
 
@@ -204,6 +195,10 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       return false
     }
     session.setPanePtyFitBinding(ptyId)
+    if (session.handledExitPtyId === ptyId) {
+      // Why: a new process can reuse this id, and its own exit must be handled too.
+      session.handledExitPtyId = null
+    }
     // Commit session identity before replay can admit queued spawn callbacks.
     session.activePanePtyBinding = ptyId
     session.activePanePtyBindingBoundAt = performance.now()
@@ -294,16 +289,15 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       reattachPayloadApplied: !shouldApplyStructuralPayload,
       skippedAltFrameCaptureCols: null
     }
-    const { applyReattachPayload, fitAfterReattachRestore } = createReattachPayloadHandlers(
-      session,
-      reattachPayload
-    )
+    const { applyReattachPayload, fitAfterReattachRestore, restoreImagesAfterPresent } =
+      createReattachPayloadHandlers(session, reattachPayload)
     if (shouldApplyStructuralPayload) {
       await runStructuralReattachAfterWebgl(
         sessionBag,
         reattachPayload,
         applyReattachPayload,
-        fitAfterReattachRestore
+        fitAfterReattachRestore,
+        restoreImagesAfterPresent
       )
     } else {
       await applyReattachPayload()

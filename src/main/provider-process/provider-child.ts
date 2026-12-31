@@ -3,6 +3,7 @@ import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_pr
 import type { Readable, Writable } from 'node:stream'
 import type { EventEmitter } from 'node:events'
 import { constants } from 'node:os'
+import type { ProviderGroupIdentity } from './provider-group-orphan-guard'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 
 export type ProviderInputAtExit = 'watcher-lost' | 'open' | 'closed'
@@ -22,12 +23,19 @@ export type ProviderChild = Pick<
   EventEmitter & {
     /** Actual CLI writer, which differs from the root on the compatibility path. */
     readonly writerPid?: number
+    /** Process rows proven before the CLI ran; its leader is the CLI writer. */
+    readonly ownership?: { readonly identity: ProviderGroupIdentity }
     /** The launcher's owner-pipe watcher, beside the CLI on the direct path. */
     readonly watcherPid?: number
     /** Bounded Linux scope discovery before the supervised owner starts. */
     readonly ownerScopeReady?: Promise<void>
-    waitForClaudeRefresh?: () => Promise<void> | undefined
+    waitForClaudeRefresh?: (
+      interrupt?: () => void,
+      placement?: 'direct' | 'relayed'
+    ) => Promise<void> | undefined
     ready?: Promise<void>
+    /** The scope failed before the gate opened, so the CLI never ran. */
+    readonly scopeFailed?: boolean
     /** Group observation is independent of the real leader's outcome. */
     readonly groupVerdict?: DescendantTreeVerdict
     /** The CLI ran, but its real exit code or signal could not be recovered. */

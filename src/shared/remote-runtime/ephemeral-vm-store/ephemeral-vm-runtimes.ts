@@ -7,7 +7,7 @@ import {
 } from '../ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { EphemeralVmFailure } from '../ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
-export const EphemeralVmRuntimeStatusSchema = lazyZodSchema(() =>
+const EphemeralVmRuntimeStatusSchema = lazyZodSchema(() =>
   z.enum([
     'provisioning',
     'running',
@@ -23,15 +23,13 @@ export const EphemeralVmRuntimeStatusSchema = lazyZodSchema(() =>
 
 export type EphemeralVmRuntimeStatus = z.infer<typeof EphemeralVmRuntimeStatusSchema>
 
-export const EphemeralVmCleanupStatusSchema = lazyZodSchema(() =>
+const EphemeralVmCleanupStatusSchema = lazyZodSchema(() =>
   z.enum(['not_started', 'disabled', 'running', 'succeeded', 'failed'])
 )
 
-export type EphemeralVmCleanupStatus = z.infer<typeof EphemeralVmCleanupStatusSchema>
+type EphemeralVmCleanupStatus = z.infer<typeof EphemeralVmCleanupStatusSchema>
 
-export const EphemeralVmRuntimeConnectionModeSchema = lazyZodSchema(() =>
-  z.enum(['orca-server', 'ssh'])
-)
+const EphemeralVmRuntimeConnectionModeSchema = lazyZodSchema(() => z.enum(['orca-server', 'ssh']))
 
 const EphemeralVmRuntimeRecipeSchema = lazyZodSchema(() =>
   z
@@ -89,6 +87,13 @@ export type EphemeralVmCleanupOwner = {
   workspaceId: string
   /** Null when the VM's saved server has been replaced and must be left alone. */
   pairingRevision: number | null
+}
+
+/** Present when a cleanup follows a workspace deletion: the VM stays unless proven empty. */
+export type EphemeralVmWorkspaceDeletion = {
+  workspaceId: string
+  /** Another workspace the desktop shows on the VM, for when the VM's own list cannot be read. */
+  lastSeenWorkspaceId?: string
 }
 
 export type EphemeralVmProvisionedRuntimeRecord = EphemeralVmRuntimeRecord & {

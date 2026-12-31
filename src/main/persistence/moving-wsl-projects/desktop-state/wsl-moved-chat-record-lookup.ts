@@ -1,13 +1,10 @@
 // Synchronous reads of the moved-chat record for runtime paths that once found a moved project by its retained row.
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import {
-  toWslDistroUncPath,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { toWslDistroUncPath, type WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   isLocalWslMoveRow,
   isWslMoveFenceReadable,
@@ -114,7 +111,7 @@ export function addRecordedWslMovedRepoIds(ids: Set<string>): void {
  * The recorded moved project `ref` names once its retained local row is gone; null while that row
  * exists, so every reader keeps resolving through the row exactly as before.
  */
-export function rowlessWslMovedProject(
+function rowlessWslMovedProject(
   store: WslMovedChatRowStore | null | undefined,
   ref: WslMoveProjectRef | null
 ): WslMovedProject | null {
@@ -130,7 +127,7 @@ export function rowlessWslMovedProject(
 /**
  * `rowlessWslMovedProject` for a workspace key or worktree id, as session readers hold them. A
  * worktree must sit at a path this computer reached the project by (UNC on the recorded distro, or
- * a drive the move mapped to it):
+ * a drive the move mapped to it) or a Windows folder the move took:
  * the host's own workspaces share the repo id but carry its Linux paths.
  */
 export function rowlessWslMovedProjectForWorkspace(
@@ -142,12 +139,13 @@ export function rowlessWslMovedProjectForWorkspace(
     return project
   }
   const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+  const fence = readableWslMoveFence()
   const distro = worktreePath
     ? parseWslUncPath(
-        toWslDistroUncPath(
-          worktreePath,
-          readableWslMoveFence()?.hostMappedDrives.get(project.id) ?? []
-        )
+        toWslDistroUncPath(worktreePath, [
+          ...(fence?.hostMappedDrives.get(project.id) ?? []),
+          ...(fence?.hostDriveFolders.get(project.id) ?? [])
+        ])
       )?.distro
     : undefined
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
@@ -211,7 +209,7 @@ export function driveStillLeadsTo(path: string, sharePath: string, share: string
 export function liveRepoIdsWithRowlessWslMoved(
   store: WslMovedChatRowStore | null | undefined
 ): Set<string> | null {
-  const repos = store?.getRepos?.()
+  const repos = store?.getRepos()
   if (!repos || !canProveRepoIdsNotWslMoved()) {
     return null
   }
