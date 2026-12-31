@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeAll, expect, it, vi } from 'vitest'
 import { createWebUiApi } from '@/web/preload-api/preferences/web-ui-api'
-import { UiUpdate } from '../../../../src/shared/rpc-contract/client-ui/client-ui-params'
-import type { TaskResumeState as State } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import { UiUpdate } from '#shared/rpc-contract/client-ui/client-ui-params'
+import type { TaskResumeState as State } from '#shared/ui-chrome/ui-chrome-types'
 import * as release from '../release-checkouts/release-checkout'
 
 const callRuntimeResult = vi.hoisted(() => vi.fn())
