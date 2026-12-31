@@ -6,10 +6,12 @@ import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-n
 import { runWslProcess, type WslResult } from '../../../wsl/execution/wsl-runner'
 import { usageReadError } from '../../service/target-usage-read-error'
 import { stoppedWslUsageReason } from '../../../wsl/discovery/wsl-stopped-usage-read'
+import { CURSOR_LOGIN_SKEW_MS } from './grok-auth'
 import { fetchGrokRateLimits } from './grok-fetcher'
 import {
   grokRefusedPlanUsage,
   grokRejectedUsageCommand,
+  grokSignInExpiredResult,
   grokUsageResult,
   parseGrokCliUsageStdout
 } from './grok-usage-result'
@@ -18,12 +20,14 @@ const SIGNED_OUT = 'signed-out'
 const SIGNED_IN = 'signed-in'
 const NO_CLI = 'no-cli'
 const NO_USAGE_COMMAND = 'no-usage-command'
+const SIGN_IN_EXPIRED = 'sign-in-expired'
 const WSL_USAGE_TIMEOUT_MS = 25_000
 const MAX_OUTPUT_BYTES = 64 * 1024
 
 // Why check --help first: a Grok CLI without `usage` would take the word as a prompt and start a session.
 // Why skip /mnt/<drive>: a Windows Grok on the interop PATH would report the Windows account.
 // Why no CLI without `timeout`: ending wsl.exe can leave a hung Grok running in the distro.
+// Why the expiry check: Grok 2.x, unlike 1.x, renews and rewrites a lapsing Cursor login; a UTC date compares as text.
 export const GROK_WSL_USAGE_SCRIPT = `
 if ! grep -q '"key"' "\${GROK_HOME:-$HOME/.grok}/auth.json" 2>/dev/null; then
   echo ${SIGNED_OUT}
@@ -61,6 +65,25 @@ if ! printf '%s\\n' "$help" | (
   echo ${NO_USAGE_COMMAND}
   exit 0
 fi
+auth=$(cat "\${GROK_HOME:-$HOME/.grok}/auth.json") || exit 1
+case "$auth" in *'"cursor::session"'*)
+  login=\${auth#*'"cursor::session"'}
+  login=\${login%%\\}*}
+  expires=\${login#*'"expires_at"'}
+  expires=\${expires#*\\"}
+  expires=\${expires%%\\"*}
+  case "$expires" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z | [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*+00:00) ;;
+    *) expires= ;;
+  esac
+  soon=$(date -u -d "@$(($(date +%s) + ${CURSOR_LOGIN_SKEW_MS / 1000}))" +%Y-%m-%dT%H:%M:%S)
+  if [ -z "$soon" ] || ! [ "$expires" \\> "$soon" ]; then
+    case "$(timeout -s KILL 5 "$grok" --version 2>/dev/null </dev/null)" in
+      'grok 1.'*) ;;
+      *) echo ${SIGN_IN_EXPIRED}; exit 0 ;;
+    esac
+  fi ;;
+esac
 timeout -s KILL 15 "$grok" usage --json </dev/null
 `
 
@@ -84,6 +107,9 @@ export function parseGrokWslUsage(
   }
   if (result.environmentResolved && output === NO_USAGE_COMMAND) {
     return grokUsageResult('unavailable', null, { unsupportedUsage: true })
+  }
+  if (output === SIGN_IN_EXPIRED) {
+    return grokSignInExpiredResult({ source: 'cli' })
   }
   if (result.code && !result.timedOut) {
     const failure = `${result.stderr}\n${output}`

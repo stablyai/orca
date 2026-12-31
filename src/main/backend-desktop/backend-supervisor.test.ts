@@ -352,6 +352,25 @@ function emitRuntimeReady(child: EventEmitter, incarnation: string): void {
   })
 }
 
+type PortRequest = { id: string; method: string; params: { senderId?: number; args: unknown[] } }
+
+function onPortRequest(
+  child: (typeof state.children)[number],
+  receive: (request: PortRequest, reply: (id: string, runtimeId: string) => void) => void
+): void {
+  const port = child.posted[0].ports[0]
+  if (!isBootstrapPort(port)) {
+    throw new Error('Missing bootstrap port')
+  }
+  const reply = (id: string, runtimeId: string): void =>
+    port.postMessage({ id, ok: true, result: null, _meta: { runtimeId } })
+  port.on('message', ({ data }: { data: PortRequest }) => {
+    if (data.method) {
+      receive(data, reply)
+    }
+  })
+}
+
 async function stopSupervisorWithFakeTimers(supervisor: BackendSupervisor): Promise<void> {
   const stopPromise = supervisor.stop()
   await vi.advanceTimersByTimeAsync(20_000)
@@ -499,6 +518,75 @@ describe('BackendSupervisor runtime role state machine', () => {
     await stopSupervisorWithFakeTimers(supervisor)
   })
 
+  it('sends a change held in an outage once and in order, and never repeats one already sent', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime' })
+    const requests: string[] = []
+    const ready = (index: number): void => {
+      const child = state.children[index]
+      const port = child.posted[0].ports[0]
+      if (!isBootstrapPort(port)) {
+        throw new Error('Missing bootstrap port')
+      }
+      port.on('message', ({ data }: { data: { method?: string } }) => {
+        if (data.method) {
+          requests.push(`${index}:${data.method}`)
+        }
+      })
+      emitRuntimeReady(child, `inc-${index}`)
+    }
+    const change = (method: string) =>
+      expect(
+        supervisor.callRuntimeControl(method, {}, undefined, { holdUntilBack: true })
+      ).rejects.toThrow(/disconnected/)
+    ready(0)
+    const sent = change('sent')
+    await vi.advanceTimersByTimeAsync(0)
+    state.children[0].emit('exit', 1)
+    const first = change('first')
+    await vi.advanceTimersByTimeAsync(500)
+    state.children[1].emit('exit', 1)
+    const second = change('second')
+    await sent
+    await vi.advanceTimersByTimeAsync(1_000)
+    ready(2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(requests).toEqual(['0:sent', '2:first', '2:second'])
+
+    state.children[2].emit('exit', 1)
+    await Promise.all([first, second])
+    const expired = change('expired')
+    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.advanceTimersByTimeAsync(18_000)
+    await expired
+    await change('refused while the next core starts')
+    ready(3)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(requests).toHaveLength(3)
+    await stopSupervisorWithFakeTimers(supervisor)
+  })
+
+  it('sends a change again after a lost answer only if the core answers it from its record', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime' })
+    const seen: string[][] = [[], []]
+    const start = (index: number): void => {
+      onPortRequest(state.children[index], ({ method }) => seen[index].push(method))
+      emitRuntimeReady(state.children[index], `inc-${index}`)
+    }
+    const change = (method: string, sendAgain: boolean) =>
+      supervisor.callRuntimeControl(method, {}, undefined, { holdUntilBack: true, sendAgain })
+    start(0)
+    const once = expect(change('once', false)).rejects.toThrow(/disconnected/)
+    const recorded = expect(change('recorded', true)).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(0)
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(500)
+    start(1)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(seen).toEqual([['once', 'recorded'], ['recorded']])
+    await stopSupervisorWithFakeTimers(supervisor)
+    await Promise.all([once, recorded])
+  })
+
   it('restores workers without a window on replacement even if the first child died before ready', async () => {
     const supervisor = new BackendSupervisor(emptyStore, {
       role: 'runtime',
@@ -568,12 +656,10 @@ describe('BackendSupervisor runtime role state machine', () => {
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the registered sender identity is used here.
     registerAppWindow(window as unknown as BrowserWindow, { kind: 'main', restore: 'none' })
-    const request = state.ipcHandlers.get(BACKEND_PORT_REQUEST)!(
-      { sender, senderFrame: sender.mainFrame },
-      token
-    )
+    const request = expect(
+      state.ipcHandlers.get(BACKEND_PORT_REQUEST)!({ sender, senderFrame: sender.mainFrame }, token)
+    ).rejects.toThrow(/disconnected/)
     expect(state.children).toHaveLength(4)
-    await expect(request).rejects.toThrow(/disconnected/)
     await expect(supervisor.callRuntimeControl('runtime-call.dispatch', {})).rejects.toThrow(
       /disconnected/
     )
@@ -590,6 +676,7 @@ describe('BackendSupervisor runtime role state machine', () => {
       expect(supervisor.getConnectionState().unavailable).toBe(false)
       child.emit('exit', 1)
     }
+    await request
 
     const restartPromise = supervisor.restart()
     expect(state.children).toHaveLength(10)

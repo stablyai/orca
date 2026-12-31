@@ -8,6 +8,7 @@ import type {
 } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { ActionRecipeDraftValue } from '../source-control-ai-action-recipe-draft'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { Repo } from '#shared/repository/repo-types'
 
 export type TextModelChange = (
   choice: SourceControlAiModelChoice | undefined,
@@ -19,7 +20,8 @@ export type TextActionPickerProps = {
   actionId: AiActionId
   agent: TuiAgent | 'custom' | null
   source?: SourceControlAiSettings
-  repoId?: string
+  /** The selected host's row, on a repository card. */
+  repo?: Repo
   repoAi?: RepoSourceControlAiOverrides
   /** Paired remote host environment ID when editing that host's global text action (#72122). */
   remoteEnvironmentId?: string
