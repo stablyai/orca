@@ -2,8 +2,8 @@ import type {
   DiffReviewScope,
   MobileDiffReviewFileState,
   MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
-import { isRecord } from '../../../../../src/shared/validation/record'
+} from '#shared/file-review/diff-comment-types'
+import { isRecord } from '#shared/validation/record'
 
 export type MobileDiffReviewFileDescriptor = {
   key: string

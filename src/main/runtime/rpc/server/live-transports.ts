@@ -1,4 +1,4 @@
-import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RuntimeTransportMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RpcTransport } from '../transport'
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
 

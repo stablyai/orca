@@ -1,5 +1,5 @@
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { unrefTimer } from '../../../../shared/timers/unref-timer'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import {
   UTILITY_WORKER_HOST_PAUSED,
   type HostedWorkerThread

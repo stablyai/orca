@@ -1,4 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import {
   buildChatAppCommandSpecs,
   CHAT_TEXT_FILE_NOTE,
@@ -15,6 +16,22 @@ const TO_PERSON =
   'Pass a person ref from `orca lark find @name` (lark:<appId>:user:<openId>) to DM them directly.'
 const OWN_ONLY =
   "Feishu / Lark only allows this on messages this bot posted itself; anyone else's message is refused."
+
+const LARK_EXTRA_SPECS: CommandSpec[] = [
+  {
+    path: ['lark', 'pin'],
+    summary: 'Pin a Feishu / Lark message to its chat, or unpin it, as this bot',
+    usage: 'orca lark pin <message> [--remove] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'remove'],
+    positionalArgs: ['ref'],
+    notes: [
+      AS_BOT,
+      'A message is a ref from `orca lark read` or `post` that ends in the message id, such as lark:cli_a1b2:oc_c3d4::om_e5f6; a group or person name is not enough.',
+      'Pinning one already pinned, or unpinning one that is not, is not an error.',
+      'A group can let only its owner and admins pin, and one with people from outside the company may take no pins from a bot.'
+    ]
+  }
+]
 
 export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
   source: 'lark',
@@ -45,7 +62,9 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
     post: {
       booleanFlags: ['plain'],
       summary: 'Post a message in a Feishu / Lark group, thread, or DM as this bot',
-      usage: 'orca lark post <place|@person> [--plain] (<text> | --text-file <path|->) [--json]',
+      usage:
+        'orca lark post <place|@person> (<text> | --text-file <path|->) [--plain | --everyone] [--json]',
+      extraFlags: ['everyone'],
       notes: [
         AS_BOT,
         PLACE,
@@ -53,6 +72,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
         '--plain sends a copyable text message instead of a card. Markdown stays literal. Keep it within 24 KiB including the JSON wrapper. Oversize messages are refused, never attached.',
         'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, @all, and tags in code, `>` quotes or link text stay plain text.',
+        '--everyone puts @All in front and notifies the whole group: use it only when all of them need to see it. Nothing in the text does that. A group can allow it only for its owner and admins; then nothing is posted.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
         CHAT_TEXT_FILE_NOTE
       ]
@@ -87,5 +107,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       usage: 'orca lark delete <message> [--json]',
       notes: [AS_BOT, PLACE, OWN_ONLY]
     }
-  }
+  },
+  extraSpecs: LARK_EXTRA_SPECS,
+  extraSpecsBefore: 'edit'
 })

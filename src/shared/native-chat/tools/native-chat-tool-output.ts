@@ -9,7 +9,8 @@ import {
 } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { formatBytes } from '../../text/format-bytes'
 import type { NativeChatToolResultBlock } from '../native-chat-types'
-import { MAX_TOOL_DETAIL_LENGTH } from './native-chat-tool-summary'
+import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { MAX_TOOL_DETAIL_LENGTH, truncateToolDetail } from './native-chat-tool-summary'
 
 export const NATIVE_CHAT_TOOL_OUTPUT_COPY = {
   partial: 'Showing {{shown}} of {{total}}.'
@@ -100,6 +101,21 @@ export function nativeChatToolFullPayload(
     return body.output ?? null
   }
   return body?.kind === 'diff' ? body.patch : null
+}
+
+/** The line that stands where a shortened output's rest is missing. */
+export const NATIVE_CHAT_CUT_OUTPUT = /\n… \(\d+ bytes\)$/
+
+/** What a command's closed-up output shows: its end, or its start where only that is here. */
+export function nativeChatCommandOutputPreview(output: string): { text: string; atEnd: boolean } {
+  const atEnd = !NATIVE_CHAT_CUT_OUTPUT.test(output)
+  return {
+    atEnd,
+    text:
+      atEnd && output.length > MAX_TOOL_DETAIL_LENGTH
+        ? `…${sliceTailAtCodeUnitLimit(output, MAX_TOOL_DETAIL_LENGTH)}`
+        : truncateToolDetail(output)
+  }
 }
 
 /** Host-held output always offers "Show full output"; inline output only while it is cut. */

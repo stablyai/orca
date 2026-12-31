@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { Terminal } from '@xterm/headless'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
-import { activateOrcaTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
+import { activateOrcaTerminalUnicodeProvider } from '#shared/terminal/appearance/terminal-unicode-provider'
 
 type Cell = {
   content: number

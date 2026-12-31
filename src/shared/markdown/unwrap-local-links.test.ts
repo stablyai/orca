@@ -317,6 +317,12 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('`[stay](/Users/x/a.pdf)\\` and [](</Users/x/report.pdf>)')).toBe(
       '`[stay](/Users/x/a.pdf)\\` and report.pdf'
     )
+    expect(unwrapLocalLinks('\\``[stay](/Users/x/a.pdf)` and [out](/Users/x/b.pdf)')).toBe(
+      '\\``[stay](/Users/x/a.pdf)` and out'
+    )
+    expect(unwrapLocalLinks('\\```[stay](/Users/x/a.pdf)`` and [out](/Users/x/b.pdf)')).toBe(
+      '\\```[stay](/Users/x/a.pdf)`` and out'
+    )
   })
 
   it('unwraps sandbox:/ links and autolinks without leaking host paths', () => {

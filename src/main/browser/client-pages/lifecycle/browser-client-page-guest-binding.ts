@@ -3,7 +3,7 @@ import type { BrowserRoutePageGuestIdentity } from '../../routing/guest-authorit
 import { resolveTabRegistrationWaiters } from '../../guest-lifecycle/browser-tab-registration-wait'
 import { announceRegisteredBrowserExtensionTabIfLoaded } from '../../extensions/browser-extension-runtime-hooks'
 
-export type BrowserClientPageGuestBindingInput = {
+type BrowserClientPageGuestBindingInput = {
   registration: BrowserRoutePageGuestIdentity
   browserProfileId: string
 }

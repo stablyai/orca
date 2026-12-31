@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { Image as ImageIcon, Maximize, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { type JSX, Suspense, type SyntheticEvent, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
@@ -17,6 +17,7 @@ import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
 import { useSvgObjectUrl } from './use-svg-object-url'
+import { decodedBase64Length } from './local-image-blob-decode'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildImageDataUri } from '../../../../../shared/file-preview/image-data-uri'
 import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
@@ -106,7 +107,7 @@ export default function ImageViewer({
     if (src && byteSize === undefined) {
       return ''
     }
-    return formatBytesOneDecimal(byteSize ?? Math.floor((cleanedContent.length * 3) / 4))
+    return formatBytesOneDecimal(byteSize ?? decodedBase64Length(cleanedContent))
   }, [byteSize, cleanedContent, src, svgMarkup])
 
   if (isPdf) {
@@ -288,7 +289,7 @@ function FilledImage({
             disabled={panZoom.isFitted}
             title={t('auto.components.editor.ImageViewer.fitToView', 'Fit to view')}
           >
-            <RotateCcw size={14} />
+            <Maximize size={14} />
           </button>
           <button
             type="button"

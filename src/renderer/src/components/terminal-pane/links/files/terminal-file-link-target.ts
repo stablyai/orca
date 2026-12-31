@@ -4,13 +4,13 @@ import {
   resolveTerminalFileLink,
   type ParsedTerminalFileLink,
   type ResolvedTerminalFileLink
-} from '../../../../../../shared/terminal/links/terminal-links'
+} from '#shared/terminal/links/terminal-links'
 import {
   normalizeAbsolutePath,
   normalizeWindowsHostMsysCwd
-} from '../../../../../../shared/file-links/file-link-path-normalization'
-import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+} from '#shared/file-links/file-link-path-normalization'
+import { toWindowsHostDrivePath } from '#shared/file-links/file-uri-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import {
   getTerminalFileContext,

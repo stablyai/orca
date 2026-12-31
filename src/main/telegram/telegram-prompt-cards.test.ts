@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { BotSchema } from '../../shared/bot-types'
+import { BotSchema } from '#shared/bot-types'
 import { ConnectorAsker } from '#shared/connector-asker-contract'
 import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
   ConversationSnapshot
@@ -339,7 +339,7 @@ it('never rewrites a settled Telegram card on double tap, two people, or after O
   })
   await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
   await h.tap('Edit summary')
-  expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow in Orca'])
+  expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow · Answered in Orca'])
 })
 
 const TOO_OLD = {

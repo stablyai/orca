@@ -1,5 +1,5 @@
 import type { LoadBookkeeping } from './native-chat-composer-draft-load'
-import type { AgentPickerRetainedSetup } from '../../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+import type { AgentPickerRetainedSetup } from '#shared/agent-launch/picker/agent-launch-picker-authority'
 import {
   currentDraftScope,
   captureLaunchDraftDestination,
@@ -7,7 +7,7 @@ import {
   nativeChatLaunchPromptDraftOwner,
   retainLaunchDraftSource
 } from './native-chat-launch-draft-source'
-import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-picker'
 
 import { sameNativeChatComposerDraftDocument } from './native-chat-composer-draft-comparison'
 import type { NativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
@@ -154,6 +154,25 @@ export const load: LoadBookkeeping = {
   editedBeforeLoad: new Set(),
   appendsBeforeLoad: new Map(),
   deletionsBeforeLoad: []
+}
+
+let draftInventoryVersion = 0
+const draftInventoryListeners = new Set<() => void>()
+
+export function subscribeToNativeChatComposerDraftInventory(listener: () => void): () => void {
+  draftInventoryListeners.add(listener)
+  return () => {
+    draftInventoryListeners.delete(listener)
+  }
+}
+
+export function getNativeChatComposerDraftInventoryVersion(): number {
+  return draftInventoryVersion
+}
+
+export function notifyNativeChatComposerDraftInventory(): void {
+  draftInventoryVersion += 1
+  draftInventoryListeners.forEach((listener) => listener())
 }
 
 let lastSavedAt = 0

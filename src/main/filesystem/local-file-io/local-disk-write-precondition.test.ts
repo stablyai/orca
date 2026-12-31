@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { build } from 'esbuild'
 import { afterEach, expect, it } from 'vitest'
-import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
 const directories: string[] = []

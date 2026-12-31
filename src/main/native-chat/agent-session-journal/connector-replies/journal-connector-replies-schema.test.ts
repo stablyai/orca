@@ -49,8 +49,6 @@ it('reads a row an older build left as the older quiet rule, and records new row
 it('keeps plain Feishu replies and card replies distinct across restart and duplicate delivery', () => {
   dir = mkdtempSync(join(tmpdir(), 'orca-lark-replies-'))
   const path = join(dir, 'journal.db')
-  const db = new Database(path)
-  ensureJournalConnectorRepliesSchema(db)
   const row = {
     account: 'lark:cli_1',
     sessionId: 'chat-1',
@@ -58,10 +56,15 @@ it('keeps plain Feishu replies and card replies distinct across restart and dupl
     prose: '**pickup code** 004',
     filledAt: 10
   }
-  enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'a', larkPlain: true })
-  enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'a' })
-  enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'b' })
-  db.close()
+  const db = new Database(path)
+  try {
+    ensureJournalConnectorRepliesSchema(db)
+    enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'a', larkPlain: true })
+    enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'a' })
+    enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'b' })
+  } finally {
+    db.close()
+  }
   const reopened = new Database(path)
   try {
     const page = readOwedJournalConnectorReplies(reopened, row.account, null, 10)

@@ -29,7 +29,7 @@ type App = {
 const fresh = vi.hoisted(() => (): App => ({
   signInKey: 'me',
   account: { account: { email: 'alex@example.com' } },
-  computers: { list: null, problem: null },
+  computers: { list: null, known: null, problem: null },
   path: 'lan',
   rejected: false,
   refusedByRelay: false,
@@ -140,6 +140,7 @@ const list = (...computers: ReturnType<typeof listed>[]): PhoneComputersState =>
     complete: true,
     settled: true
   },
+  known: null,
   problem: null
 })
 const scanned: HomeComputer = {
@@ -259,7 +260,7 @@ it.each([
 
 it('pairs anew on Reconnect only a computer from the sign-in that refuses the phone', async () => {
   const { useHomeReconnect } = await import('../../home/use-home-computer-actions')
-  let reconnect: ReturnType<typeof useHomeReconnect> = null
+  let reconnect: ReturnType<typeof useHomeReconnect> | null = null
   const Home = ({ host }: { host: HomeComputer }) => ((reconnect = useHomeReconnect([host])), null)
   const tap = async (host: HomeComputer) => {
     await draw(Home, { host })

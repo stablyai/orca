@@ -1,6 +1,6 @@
 // Connectors' rows: the shared list's entries (the desktop's BotConnectorsSection rows), each with the
 // status the owner acts on, as the phone's reads give it.
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
 import { Fragment, type ReactNode } from 'react'
 import { Blocks } from 'lucide-react-native'
 import {
@@ -10,22 +10,23 @@ import {
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  botPluginAccounts,
   botTeamsCompanies,
   botTelegramBots
-} from '../../../../src/shared/bot-types'
+} from '#shared/bot-types'
 import {
   botConnectorEntries,
   botToolAppSignsIn,
   type BotConnectorEntry
-} from '../../../../src/shared/bots/connectors/bot-connector-entries'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
-import type { BotAccessConnector } from '../../../../src/shared/bots/access/bot-access-reach'
-import { botConnectorTitleLine } from '../../../../src/shared/bots/connectors/bot-connector-titles'
-import type { BotToolProblem } from '../../../../src/shared/bot-tools'
+} from '#shared/bots/connectors/bot-connector-entries'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import type { BotAccessConnector } from '#shared/bots/access/bot-access-reach'
+import { botConnectorTitleLine } from '#shared/bots/connectors/bot-connector-titles'
+import type { BotToolProblem } from '#shared/bot-tools'
 import type { PhoneOwnTool } from '../tools/bot-tool-operations'
-import type { IMessageCard } from '../../../../src/shared/connector-imessage-contract'
-import type { ConnectorGitHubState } from '../../../../src/shared/connector-bot-github-contract'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+import type { IMessageCard } from '#shared/connector-imessage-contract'
+import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobilePalette } from '../../theme/mobile-theme'
@@ -39,7 +40,7 @@ import type { TeammateConnection } from './use-teammate-connection'
 import { slackRowFace } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import type { PhoneLinearView } from './use-phone-connector-account'
-import { botMcpAppLine } from '../../../../src/shared/bots/connectors/bot-app-lines'
+import { botMcpAppLine } from '#shared/bots/connectors/bot-app-lines'
 import { AppLogoMark } from './MobileBotAddConnector'
 
 const ICON = 20
@@ -61,6 +62,7 @@ export function connectorNames(bot: PhoneBot, hasHooks: boolean, t: Translate): 
     teams: botTeamsCompanies(bot).map(() => CONNECTOR_SOURCE_NAMES.teams),
     telegram: botTelegramBots(bot).map(() => CONNECTOR_SOURCE_NAMES.telegram),
     lark: botLarkApps(bot).map(botLarkServiceName),
+    plugin: botPluginAccounts(bot).map(({ appName }) => appName),
     github: bot.github ? [BOT_CONNECTOR_NAMES.github] : []
   }
   return [
@@ -80,7 +82,7 @@ export function githubOrgsOf(
   )
 }
 
-export type ConnectorRowsInput = {
+type ConnectorRowsInput = {
   bot: PhoneBot
   slack: PhoneSlackView
   linear: PhoneLinearView
@@ -297,6 +299,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
       case 'discord':
       case 'telegram':
       case 'lark':
+      case 'plugin':
       case 'teams':
         rows.push(
           <ListRow

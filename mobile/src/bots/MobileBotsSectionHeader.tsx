@@ -1,7 +1,7 @@
 import { useRef, type RefObject } from 'react'
 import { ActivityIndicator, Platform, Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown, Plus } from 'lucide-react-native'
-import { summarizeBotPreview } from '../../../src/shared/bots/sidebar/bot-collapsed-preview'
+import { summarizeBotPreview } from '#shared/bots/sidebar/bot-collapsed-preview'
 import type {
   BotsListEndLine,
   Section,
@@ -14,7 +14,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SectionHeader } from '../components/list/ListGroup'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
-import { agentRowStateDecaysAfter } from '../../../src/shared/agent-status/presentation/agent-row-decay-state'
+import { agentRowStateDecaysAfter } from '#shared/agent-status/presentation/agent-row-decay-state'
 import { useSharedNowSnapshot } from '../hooks/use-now'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'

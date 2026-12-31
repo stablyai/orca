@@ -19,7 +19,7 @@ import {
   imageReferenceInsertion,
   imageReferenceToken,
   withoutImageReference
-} from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+} from '#shared/native-chat/attachments/native-chat-image-reference'
 import { withoutImageReferenceNodes } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 /** A chip for each image after the selection, or after the draft when the editor takes no input. */

@@ -1,5 +1,5 @@
 // The notes a bot chat's turn carries beside its files, and the one on items nothing runs for.
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { parseBotItemEventId } from '#shared/bots/items/bot-items'
 import type { BotIdleItemInChat } from '../chats/bot-active-work'
 

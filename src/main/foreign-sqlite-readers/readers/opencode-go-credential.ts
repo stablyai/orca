@@ -4,7 +4,7 @@ import {
   parseOpenCodeGoStoredCredential,
   type OpenCodeGoStoredCredential
 } from '../opencode-go-credential-result'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const GO_INTEGRATION_ID = 'opencode-go'
 const CONSOLE_INTEGRATION_ID = 'opencode'
