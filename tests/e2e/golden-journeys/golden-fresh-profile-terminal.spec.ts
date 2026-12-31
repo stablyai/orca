@@ -248,6 +248,7 @@ for (const arm of ['control', 'treatment'] as const) {
       expect(telemetry?.onboardingAgentSurfaceCohort).toBe(arm)
       const chat = modal.getByRole('radio', { name: /^Chat\b/ })
       await expect(chat).toHaveAttribute('aria-checked', 'true')
+      await expect(modal).toBeFocused()
       const surfaceBefore = await orcaPage.evaluate(
         async () => (await window.api.settings.get()).agentDefaultSurface
       )
@@ -271,6 +272,13 @@ for (const arm of ['control', 'treatment'] as const) {
         await expect(modal.getByRole('button', { name: 'Set up later' })).toBeFocused()
         await orcaPage.keyboard.press('Tab')
         await expect(modal.getByRole('button', { name: /^Continue\b/ })).toBeFocused()
+        // Tab wraps inside, and cancelling a nested dialog gives focus back.
+        const language = modal.getByRole('button', { name: /^Language\b/ })
+        await orcaPage.keyboard.press('Tab')
+        await expect(language).toBeFocused()
+        await orcaPage.keyboard.press('Escape')
+        await orcaPage.getByRole('button', { name: 'No, keep going' }).click()
+        await expect(language).toBeFocused()
         await assertPreferenceWriteFailure(orcaPage)
         await chooseOnboardingAgentSurface(orcaPage, 'chat')
         expect(

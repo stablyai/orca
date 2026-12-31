@@ -1,7 +1,10 @@
 import { OnboardingLanguageSwitcher } from './OnboardingLanguageSwitcher'
 import { useOnboardingLanguageOffer } from './use-onboarding-language-offer'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { FocusScope, useComposedRefs } from 'radix-ui/internal'
+import { currentFocusTarget, returnFocusFromBody } from '@/components/languages/focus-return'
 import { cn } from '@/lib/class-names'
+import { subscribeOverlayCloses } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import {
   getScreenSubmitModifierLabel,
@@ -34,6 +37,14 @@ import { OnboardingStepper } from './OnboardingStepper'
 type OnboardingFlowProps = {
   onboarding: OnboardingState
   onOnboardingChange: (state: OnboardingState) => void
+}
+
+/** A menu that opened the setup is gone when it closes, so return to that menu's button. */
+function openerOutsideMenus(opener: HTMLElement | null): HTMLElement | null {
+  const menu = opener?.closest('[role="menu"]')
+  return menu
+    ? openerOutsideMenus(document.getElementById(menu.getAttribute('aria-labelledby') ?? ''))
+    : opener
 }
 
 export default function OnboardingFlow({
@@ -125,6 +136,27 @@ export default function OnboardingFlow({
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [requestSkipConfirmation, skipConfirmOpen, languagePickerOpen])
 
+  const rootRef = useRef<HTMLDivElement>(null)
+  const scopeRef = useComposedRefs(flow.setLifecycleRootRef, rootRef)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const lastFocusRef = useRef<HTMLElement | null>(null)
+  useEffect(
+    () =>
+      // Dialogs without a trigger leave focus on the body.
+      subscribeOverlayCloses(() => {
+        returnFocusFromBody(lastFocusRef.current)
+        returnFocusFromBody(rootRef.current)
+      }),
+    []
+  )
+  useEffect(() => {
+    if (busyLabel) {
+      // The focused button is now disabled, and Radix cannot return focus to it.
+      rootRef.current?.focus({ preventScroll: true })
+    }
+  }, [busyLabel])
+  useEffect(() => () => returnFocusFromBody(openerRef.current), [])
+
   if (waitingForSettings) {
     return <OnboardingLanguageLoading />
   }
@@ -146,15 +178,28 @@ export default function OnboardingFlow({
           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
         />
 
-        <section
-          ref={flow.setLifecycleRootRef}
+        <FocusScope.Root
+          ref={scopeRef}
+          trapped
+          loop
+          onMountAutoFocus={(event) => {
+            event.preventDefault()
+            openerRef.current = openerOutsideMenus(currentFocusTarget()) ?? openerRef.current
+            rootRef.current?.focus({ preventScroll: true })
+          }}
+          onUnmountAutoFocus={(event) => event.preventDefault()}
+          onFocus={(event) => {
+            if (event.currentTarget.contains(event.target)) {
+              lastFocusRef.current = event.target
+            }
+          }}
           role="dialog"
           aria-label={t('auto.components.onboarding.OnboardingFlow.277ba45540', 'Orca onboarding')}
           aria-modal="true"
           data-onboarding-modal
           className={cn(
             'relative flex h-[calc(100vh-2rem)] max-h-[960px] min-h-0 w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)] transition-[max-width] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-            'max-w-[1100px]'
+            'max-w-[1100px] outline-none'
           )}
         >
           <div className="relative flex h-full min-h-0 flex-col px-6 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-9 [@media(max-height:620px)]:py-4">
@@ -267,7 +312,7 @@ export default function OnboardingFlow({
               onPrimary={() => void flow.next()}
             />
           </div>
-        </section>
+        </FocusScope.Root>
         <OnboardingSkipConfirmationDialog
           open={skipConfirmOpen}
           onOpenChange={setSkipConfirmOpen}
