@@ -241,7 +241,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       return findInStructuredAgentSession(
         await host.journalReads(sessionId),
         sessionId,
-        input,
+        { ...input, agent: host.reads.sessionAgent(sessionId) },
         ctx.signal
       )
     }

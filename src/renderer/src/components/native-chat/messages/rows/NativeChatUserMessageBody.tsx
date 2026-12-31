@@ -11,7 +11,7 @@ import {
   NativeChatTextAttachments
 } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
-import { parseCodexQuestionReplies } from './native-chat-codex-question-replies'
+import type { CodexQuestionReply } from '#shared/native-chat/transcript/messages/native-chat-codex-question-replies'
 import { nativeChatAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 
@@ -23,7 +23,7 @@ export function NativeChatUserMessageBody({
   prose,
   replyQuote,
   markdown,
-  codexTranscript,
+  replies,
   drawnMarkdown,
   structuredAttachments = false,
   runtimeContext,
@@ -34,7 +34,7 @@ export function NativeChatUserMessageBody({
   prose?: NativeChatBlock[]
   replyQuote?: ReactNode
   markdown: string
-  codexTranscript?: boolean
+  replies?: readonly CodexQuestionReply[] | null
   /** A Slack message's drawn form; copy and folding keep `markdown`. */
   drawnMarkdown?: string
   structuredAttachments?: boolean
@@ -43,11 +43,6 @@ export function NativeChatUserMessageBody({
   onRefolded?: () => void
 }): React.JSX.Element {
   const content = drawnMarkdown ?? markdown
-  const replies = useMemo(
-    () =>
-      codexTranscript && drawnMarkdown === undefined ? parseCodexQuestionReplies(markdown) : null,
-    [codexTranscript, drawnMarkdown, markdown]
-  )
   // A launch prompt is text only, so its images arrive as `@` paths.
   const drawsImages = !replies && structuredAttachments && runtimeContext !== undefined
   const imagePaths = useMemo(
@@ -75,9 +70,9 @@ export function NativeChatUserMessageBody({
   }, [imagePaths, prose])
   const imageCount =
     blocks?.reduce((count, block) => (block.type === 'image-ref' ? count + 1 : count), 0) ?? 0
-  const renderText = (text: string) => (
+  const renderText = (text: string, rowKey = messageId) => (
     <NativeChatMarkdown
-      rowKey={messageId}
+      rowKey={rowKey}
       data-native-chat-find-entry={messageId}
       content={text}
       imageCount={imageCount && text.includes('[Image #') ? imageCount : 0}
@@ -126,7 +121,7 @@ export function NativeChatUserMessageBody({
                   >
                     {question}
                   </blockquote>
-                  {renderText(answer)}
+                  {renderText(answer, JSON.stringify([messageId, key]))}
                 </div>
               )
             )}

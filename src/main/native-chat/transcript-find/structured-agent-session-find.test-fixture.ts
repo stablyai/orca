@@ -73,12 +73,12 @@ export function findJournal() {
       }
       return result
     },
-    findTexts: async (itemIds, foldedQuery, foldSearchVariants) => {
-      const result = await point({ kind: 'find-texts', itemIds, foldedQuery, foldSearchVariants })
+    findTexts: async (input) => {
+      const result = await point({ kind: 'find-texts', ...input })
       if (result.kind !== 'find-texts') {
         throw new Error(result.kind)
       }
-      textReads.push(...itemIds.slice(0, result.consumed))
+      textReads.push(...input.itemIds.slice(0, result.consumed))
       for (const entry of result.texts) {
         if ('count' in entry) {
           countReads.push(entry.itemId)

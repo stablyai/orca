@@ -30,3 +30,35 @@ it('keeps host occurrences aligned with text ranges when clients use different I
     journal.db.close()
   }
 })
+
+it('counts visible Codex questions and answers without matching hidden reply fields', async () => {
+  const journal = findJournal()
+  try {
+    const text = `<send_user_message_question_reply>
+[{"questionItemId":"q1","question":"Keep **literal**?","answer":"Run **both**"},{"question":"Branch?","answer":"release"}]
+</send_user_message_question_reply>`
+    journal.say(1, 'user', text)
+    const count = async (query: string, agent = 'codex') => {
+      const result = await findInStructuredAgentSession(journal.reads, 'reply-find', {
+        query,
+        agent
+      })
+      return result.totalMatches
+    }
+    expect(await count('send_user_message_question_reply')).toBe(0)
+    expect(await count('questionItemId')).toBe(0)
+    expect(await count('answer')).toBe(0)
+    expect(await count('**literal**')).toBe(1)
+    expect(await count('**both**')).toBe(0)
+    expect(await count('both')).toBe(1)
+    expect(await count('bothBranch')).toBe(0)
+    expect(await count('release')).toBe(1)
+    expect(await count('answer', 'claude')).toBe(2)
+
+    journal.say(2, 'assistant', text)
+    journal.say(3, 'user', text.replace('"release"', 'null'))
+    expect(await count('answer')).toBe(4)
+  } finally {
+    journal.db.close()
+  }
+})

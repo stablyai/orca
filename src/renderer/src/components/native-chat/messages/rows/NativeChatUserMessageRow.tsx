@@ -1,4 +1,5 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
+import { codexQuestionRepliesForMessage } from '#shared/native-chat/transcript/messages/native-chat-codex-question-replies'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -123,7 +124,7 @@ function PendingUserBubbleContent({
 
 export function NativeChatUserMessageRow({
   message,
-  codexTranscript,
+  isCodex,
   markdown,
   prose,
   rowRef,
@@ -135,7 +136,7 @@ export function NativeChatUserMessageRow({
   deliveryNotice
 }: {
   message: NativeChatMessage
-  codexTranscript?: boolean
+  isCodex?: boolean
   markdown: string
   prose: ReturnType<typeof deriveNativeChatRowContent>['prose']
   rowRef: React.RefObject<HTMLDivElement | null>
@@ -161,6 +162,10 @@ export function NativeChatUserMessageRow({
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   // A Slack message draws its markup; copy keeps `markdown`, its readable form.
   const drawn = message.drawnMarkdown
+  const replies = useMemo(
+    () => (isCodex ? codexQuestionRepliesForMessage(message) : null),
+    [isCodex, message]
+  )
   if (folded && !unfoldedForFind) {
     return <div ref={rowRef} hidden />
   }
@@ -241,9 +246,7 @@ export function NativeChatUserMessageRow({
             <NativeChatUserMessageBody
               messageId={message.id}
               markdown={shownMarkdown}
-              codexTranscript={
-                codexTranscript && !message.asker && !replyQuote && message.blocks.length === 1
-              }
+              replies={replies}
               drawnMarkdown={drawn}
               structuredAttachments={structuredAttachments}
               runtimeContext={runtimeContext}

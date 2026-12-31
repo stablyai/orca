@@ -5,6 +5,7 @@ import type { Nodes } from 'hast'
 import type { Root } from 'mdast'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
+import { codexQuestionRepliesForMessage } from '../transcript/messages/native-chat-codex-question-replies'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { nativeChatBotMessageCardOf } from '../bot-cards/native-chat-bot-card-kind'
 import {
@@ -75,6 +76,24 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
   return text.trim() ? text : null
 }
 
+/** Each quoted question is one plain text run. Each answer starts a separate Markdown document. */
+export function nativeChatMessageFindText(
+  message: NativeChatMessage,
+  agent: string | null
+): string {
+  const source = nativeChatFindSource(message)
+  if (source === null) {
+    return ''
+  }
+  const replies = agent === 'codex' ? codexQuestionRepliesForMessage(message) : null
+  if (replies) {
+    return replies
+      .flatMap(({ question, answer }) => [question, nativeChatFindText(answer, false)])
+      .join(NATIVE_CHAT_FIND_SEGMENT_BREAK)
+  }
+  return nativeChatFindText(source, message.drawnMarkdown !== undefined)
+}
+
 function isMath(node: Nodes): boolean {
   const className = node.type === 'element' ? node.properties.className : undefined
   return Array.isArray(className) && className.some((name) => MATH_CLASS_NAMES.has(String(name)))
@@ -122,7 +141,7 @@ function plainFindText(markdown: string): string | null {
 
 /** The text runs drawn by the transcript, with the same breaks between matches; `slackMessage` when
  *  `markdown` is a Slack message's drawn form. */
-export function nativeChatFindText(markdown: string, slackMessage: boolean): string {
+function nativeChatFindText(markdown: string, slackMessage: boolean): string {
   const plain = plainFindText(markdown)
   if (plain !== null) {
     return replaceChatEmojiShortcodes(plain)

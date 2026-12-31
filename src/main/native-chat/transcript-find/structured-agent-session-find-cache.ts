@@ -30,7 +30,8 @@ type QueryCounts = {
 }
 
 type FindCache = {
-  sessionId: string
+  key: string
+  agent: string | null
   epoch?: string
   texts: BoundedMap<string, FindText>
   counts: BoundedMap<string, QueryCounts>
@@ -47,11 +48,17 @@ const recentTextCaches = new BoundedMap<string, FindCache['texts']>({
   onEvict: (texts) => texts.clear()
 })
 
-export function holdFindCache(sessionId: string): { cache: FindCache; release: () => void } {
-  let cache = caches.get(sessionId)
+export function holdFindCache(
+  sessionId: string,
+  agent: string | null
+): { cache: FindCache; release: () => void } {
+  // A provider switch can change the displayed text without revising a stored message.
+  const key = JSON.stringify([sessionId, agent])
+  let cache = caches.get(key)
   if (!cache) {
     cache = {
-      sessionId,
+      key,
+      agent,
       texts: new BoundedMap({
         maxEntries: 100_000,
         maxBytes: 32 * 2 ** 20,
@@ -61,10 +68,10 @@ export function holdFindCache(sessionId: string): { cache: FindCache; release: (
       reading: new Map(),
       holds: 0
     }
-    caches.set(sessionId, cache)
+    caches.set(key, cache)
   }
   const held = cache
-  recentTextCaches.set(sessionId, held.texts)
+  recentTextCaches.set(key, held.texts)
   clearTimeout(held.idle)
   held.holds++
   return {
@@ -72,8 +79,8 @@ export function holdFindCache(sessionId: string): { cache: FindCache; release: (
     release: () => {
       if (--held.holds === 0) {
         held.idle = setTimeout(() => {
-          recentTextCaches.delete(sessionId)
-          caches.delete(sessionId)
+          recentTextCaches.delete(key)
+          caches.delete(key)
         }, IDLE_MS)
         unrefTimer(held.idle)
       }
@@ -247,9 +254,12 @@ async function loadChunkTexts(
   const { signal } = reading.controller
   try {
     const result = await reads.findTexts(
-      missing.map(({ row }) => row.itemId),
-      foldedQuery,
-      variants,
+      {
+        itemIds: missing.map(({ row }) => row.itemId),
+        foldedQuery,
+        foldSearchVariants: variants,
+        agent: cache.agent
+      },
       signal
     )
     signal.throwIfAborted()
@@ -261,7 +271,7 @@ async function loadChunkTexts(
     const cachePage =
       result.epoch === epoch &&
       cache.epoch === epoch &&
-      recentTextCaches.get(cache.sessionId) === cache.texts
+      recentTextCaches.get(cache.key) === cache.texts
     for (const { key, row } of missing.slice(0, result.consumed)) {
       const found = result.epoch === epoch ? byId.get(row.itemId) : undefined
       if (found?.revision !== row.revision) {

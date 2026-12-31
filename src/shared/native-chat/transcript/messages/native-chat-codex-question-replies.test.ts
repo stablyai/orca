@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { parseCodexQuestionReplies } from './native-chat-codex-question-replies'
+import { codexQuestionRepliesForMessage } from './native-chat-codex-question-replies'
 
 const open = '<send_user_message_question_reply>'
 const close = '</send_user_message_question_reply>'
 
-describe('parseCodexQuestionReplies', () => {
+function replies(text: string) {
+  return codexQuestionRepliesForMessage({
+    id: 'reply',
+    role: 'user',
+    source: 'transcript',
+    timestamp: null,
+    blocks: [{ type: 'text', text }]
+  })
+}
+
+describe('codexQuestionRepliesForMessage', () => {
   it('keeps each Codex question paired with its exact answer, in order', () => {
     const text = String.raw`${open}
 [{"questionItemId":"[\"request_user_input_async\",\"call_demo\",0]","question":"Branch?","answer":"Use \"stable\"."},{"question":"Tests?\nWhich ones?","answer":"Unit\nthen integration"}]
 ${close}`
-    expect(parseCodexQuestionReplies(text)).toEqual([
+    expect(replies(text)).toEqual([
       { question: 'Branch?', answer: 'Use "stable".' },
       { question: 'Tests?\nWhich ones?', answer: 'Unit\nthen integration' }
     ])
@@ -28,7 +38,7 @@ ${close}`
       `${open}[${item},{"question":"Tests?","answer":false}]${close}`,
       `${open}[${item},{"question":"Tests?","answer":" "}]${close}`
     ]) {
-      expect(parseCodexQuestionReplies(text)).toBeNull()
+      expect(replies(text)).toBeNull()
     }
   })
 })

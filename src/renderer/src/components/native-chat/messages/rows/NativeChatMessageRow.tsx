@@ -377,9 +377,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
     return (
       <NativeChatUserMessageRow
         message={message}
-        codexTranscript={
-          hostAgentName === TUI_AGENT_DISPLAY_NAMES.codex && message.source === 'transcript'
-        }
+        isCodex={hostAgentName === TUI_AGENT_DISPLAY_NAMES.codex}
         markdown={markdown}
         prose={prose}
         rowRef={rowRef}

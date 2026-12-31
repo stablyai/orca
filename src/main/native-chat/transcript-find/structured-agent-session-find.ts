@@ -168,10 +168,10 @@ function firstFrom(rows: readonly JournalFindRow[], anchor: number | undefined):
 export async function findInStructuredAgentSession(
   reads: JournalSqlFindReads,
   sessionId: string,
-  input: NativeChatFindInput,
+  input: NativeChatFindInput & { agent?: string | null },
   signal?: AbortSignal
 ): Promise<NativeChatFindResult> {
-  const { cache, release } = holdFindCache(sessionId)
+  const { cache, release } = holdFindCache(sessionId, input.agent ?? null)
   let opened: Awaited<ReturnType<typeof openFindRows>> | undefined
   try {
     opened = await openFindRows(reads, cache, signal)
