@@ -7319,8 +7319,8 @@
             "copyTerminalId": "Terminal-ID kopieren",
             "2cf85a6a55": "Bereichs-ID kopieren",
             "06c2b0f043": "Bereichsgrößen angleichen",
-            "98bccf4fa2": "Terminal nach unten teilen",
-            "20e565d865": "Terminal nach rechts teilen",
+            "98bccf4fa2": "Bereich nach unten teilen",
+            "20e565d865": "Bereich nach rechts teilen",
             "8a7ddb8b8a": "Agentensitzung abzweigen…",
             "0a82b0608c": "Schnellbefehl hinzufügen…",
             "9528a65ef8": "Keine Schnellbefehle",
@@ -7730,8 +7730,8 @@
             "20baa43c05": "Keine",
             "60f958ec75": "Tab anheften",
             "417722e9c2": "Tab lösen",
-            "splitTerminalRight": "Terminal nach rechts teilen",
-            "splitTerminalDown": "Terminal nach unten teilen"
+            "splitTerminalRight": "Bereich nach rechts teilen",
+            "splitTerminalDown": "Bereich nach unten teilen"
           },
           "TabBar": {
             "b1a132357f": "Neuen Tab erstellen",
@@ -19795,8 +19795,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Denkt nach…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Terminal nach unten teilen",
-            "e370fa8c2b": "Terminal nach rechts teilen",
+            "ca2cfbf188": "Bereich nach unten teilen",
+            "e370fa8c2b": "Bereich nach rechts teilen",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Edit",
             "0d93c298a7": "throw src/auth",
@@ -30819,8 +30819,8 @@
       "terminalToggleNativeChat": "Zwischen Chat-Oberfläche und Terminal wechseln",
       "terminalClosePane": "Aktiven Bereich schließen",
       "terminalCopySessionId": "Sitzungs-ID kopieren",
-      "terminalSplitRight": "Terminal nach rechts teilen",
-      "terminalSplitDown": "Terminal nach unten teilen",
+      "terminalSplitRight": "Bereich nach rechts teilen",
+      "terminalSplitDown": "Bereich nach unten teilen",
       "terminalSwitchInputSource": "Eingabequelle / Sprache wechseln (nativ)",
       "newAgentTab": "Neuen Tab für {{agent}} öffnen",
       "tabNewBrowserSplitRight": "Neuer Browser-Tab in rechter Teilung",
