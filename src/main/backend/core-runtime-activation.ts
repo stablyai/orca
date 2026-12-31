@@ -122,6 +122,9 @@ export async function activateBackendRuntime(
   registerCleanup(() => stopOrcadAgentListeners(agentHookServer))
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
+  // Registered before the final save, so it waits after it; the account cleanup already began the stop.
+  let stopSignIns: (() => Promise<void>) | undefined
+  registerCleanup(() => stopSignIns?.())
   registerCleanup(profileShutdown.finalize)
   registerCleanup(({ reason }) => stopOrcadWatchersAndChats(disposeWatcherProcessAndWait, reason))
   // An update's download, staging and collection must not outlive the host that started them.
@@ -269,6 +272,7 @@ export async function activateBackendRuntime(
         accountLaunch: createAccounts(),
         desktopTerminal: host.desktopTerminal
       }
+  stopSignIns = accountLaunch?.stopSignIns
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
