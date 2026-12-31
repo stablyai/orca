@@ -399,3 +399,12 @@ it('leaves an unfinished clipboard write whose end was lost', () => {
 
   expect(output.continueWith('\x1b[c', { data: '\x1b[c' })).toBe(LEAVE_SEQUENCE)
 })
+
+it('takes signals out of output that the pane dropped before newer ones', () => {
+  const output = new PaneUnwrittenOutput()
+  output.noteArrival('remote:host@@pty', 1, OLD_FOLDER, { seq: OLD_FOLDER.length })
+  const { arrivedSeq } = output
+  const covered = output.takeCovered(99, {}, [{ data: LEAVE_SEQUENCE + FOLDER, arrivedSeq }])
+
+  expect(covered.text).toBe(LEAVE_SEQUENCE + OLD_FOLDER + FOLDER)
+})

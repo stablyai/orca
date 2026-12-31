@@ -39,6 +39,7 @@ export type CoveredOutputOptions = {
 export type WaitingOutput = {
   data: string
   seq?: number
+  arrivedSeq?: number
   imagesBefore?: number
   meta?: PtyDataMeta
 }
@@ -203,6 +204,12 @@ export class PaneUnwrittenOutput {
     for (const chunk of waiting) {
       const chunkSeq = chunk.seq ?? chunk.meta?.seq
       if (chunkSeq === undefined) {
+        // The pane can have dropped output from before it.
+        this.readCovered(
+          Math.min(endSeq, (chunk.meta ?? chunk).arrivedSeq ?? 0),
+          hasColors,
+          signals
+        )
         signals.push(...takeStandInSignals(chunk))
       } else if (chunkSeq <= endSeq) {
         this.readCovered(chunkSeq, hasColors, signals)

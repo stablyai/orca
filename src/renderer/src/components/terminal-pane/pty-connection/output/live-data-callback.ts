@@ -134,7 +134,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     const ptyId = session.transport.getPtyId()
     if (meta && !meta.isNoted) {
       session.unwrittenOutput.noteArrival(ptyId, streamGeneration, data, meta)
-      meta = { ...meta, isNoted: true }
+      meta = { ...meta, isNoted: true, arrivedSeq: session.unwrittenOutput.arrivedSeq }
     }
     if (session.reattachDeferral.active) {
       const ackCredit = takeCurrentTerminalDeliveryCredit()
