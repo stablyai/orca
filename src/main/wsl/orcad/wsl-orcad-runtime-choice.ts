@@ -19,7 +19,7 @@ import { leaveSilentBunServer } from '../../managed-server/lifecycle/orcad-manag
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 
-export type WslOrcadRuntimeChoice = {
+type WslOrcadRuntimeChoice = {
   /** The Node server this app bundles. */
   bundled: string
   /** What this connect should leave running. */

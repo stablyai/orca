@@ -13,7 +13,7 @@ import {
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { WslProjectNeedsHostError } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
@@ -38,8 +38,10 @@ export type ProjectFolderAdmission = {
   /** `path` as `folder` is spelled now. */
   respell: (path: string) => string
   /** A project saved through a distro at this drive path; only for a folder picked that way. */
-  savedThroughWsl: (windowsPath: string) => Repo | undefined
+  savedThroughWsl: (windowsPath: string, kind?: RepoKind) => Repo | undefined
 }
+
+type RepoKind = 'git' | 'folder'
 
 type ProjectCatalog = { getRepos(): readonly Repo[] }
 
@@ -58,9 +60,14 @@ function folderKey(path: string): string {
 }
 
 /** Saved under both spellings, the one that still opens wins. */
-function findSavedProject(store: ProjectCatalog, path: string): Repo | undefined {
+function findSavedProject(store: ProjectCatalog, path: string, kind?: RepoKind): Repo | undefined {
   const key = folderKey(path)
-  const saved = store.getRepos().filter((repo) => !isOnSsh(repo) && folderKey(repo.path) === key)
+  const saved = store
+    .getRepos()
+    .filter(
+      (repo) =>
+        (!kind || getRepoKind(repo) === kind) && !isOnSsh(repo) && folderKey(repo.path) === key
+    )
   return saved.find((repo) => !bridgeDistroOf(repo.path)) ?? saved[0]
 }
 
@@ -109,7 +116,7 @@ async function admitNewFolder(
   return {
     folder: drivePath,
     respell: (path) => drivePathOf(path) ?? win32.join(drivePath, win32.relative(folder, path)),
-    savedThroughWsl: (windowsPath) => findSavedProject(store, windowsPath)
+    savedThroughWsl: (windowsPath, kind) => findSavedProject(store, windowsPath, kind)
   }
 }
 
