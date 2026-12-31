@@ -31,6 +31,7 @@ export type PreparedBrowserHistoryEntry = {
   /** The host as visited, www. kept, for queries typed with www. */
   lowerRawHost: string
   webHostname: string
+  lowerRootSuffix: string
   /** The address as displayed, without its scheme or www., for typing its visible prefix. */
   lowerDisplayUrl: string
   /** The address without its scheme, www. kept, for www. queries that include a path. */
@@ -85,6 +86,7 @@ export function prepareBrowserHistoryEntries(
   }
   const prepared = entries.map((entry) => {
     const parsed = parseHistoryUrl(entry.url)
+    const isWeb = parsed?.protocol === 'http:' || parsed?.protocol === 'https:'
     const lowerRawHost = parsed?.host.toLowerCase() ?? ''
     const lowerUrl = foldSearchText(entry.url)
     const lowerSchemeLessUrl = lowerUrl.replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
@@ -94,8 +96,12 @@ export function prepareBrowserHistoryEntries(
       lowerTitle: foldSearchText(entry.title),
       lowerHost: stripWww(lowerRawHost),
       lowerRawHost,
-      webHostname:
-        parsed?.protocol === 'http:' || parsed?.protocol === 'https:' ? parsed.hostname : '',
+      webHostname: isWeb ? parsed.hostname : '',
+      // The displayed root URL omits both the slash and an empty query before a fragment.
+      lowerRootSuffix:
+        isWeb && parsed.pathname === '/' && (parsed.search || parsed.hash)
+          ? foldSearchText(parsed.search + parsed.hash)
+          : '',
       lowerDisplayUrl: stripWww(lowerSchemeLessUrl),
       lowerSchemeLessUrl,
       frecencyBase: Math.min(entry.visitCount, MAX_VISIT_COUNT_BONUS)
@@ -180,7 +186,6 @@ function matchesFieldSubstring(
 function matchTier(
   prepared: PreparedBrowserHistoryEntry,
   query: ComposedSearchQuery,
-  rootQuery: ComposedSearchQuery | null,
   queryHasWww: boolean,
   includeUrlTail: boolean
 ): BrowserHistoryMatchTier | null {
@@ -195,9 +200,10 @@ function matchTier(
     (hasHost && matchesFieldPrefix(prepared, hostField, query)) ||
     matchesFieldPrefix(prepared, 'lowerUrl', query) ||
     matchesFieldPrefix(prepared, visibleUrlField, query) ||
-    (rootQuery !== null &&
-      prepared.webHostname !== '' &&
-      matchesFieldPrefix(prepared, visibleUrlField, rootQuery))
+    (prepared.lowerRootSuffix !== '' &&
+      hasHost &&
+      query.lower.startsWith(prepared[hostField]) &&
+      prepared.lowerRootSuffix.startsWith(query.lower.slice(prepared[hostField].length)))
   ) {
     return 'host-prefix'
   }
@@ -229,11 +235,9 @@ export function matchBrowserHistory({
     return NO_MATCHES
   }
   const queryHasWww = foldedQuery.lower.startsWith('www.')
-  const withRoot = foldedQuery.lower.replace(/^([^/?#\s]+)(?=[?#])/, '$1/')
-  const rootQuery = withRoot === foldedQuery.lower ? null : toComposedSearchQuery(withRoot)
   const matches: BrowserHistoryMatch[] = []
   for (const candidate of prepared) {
-    const tier = matchTier(candidate, foldedQuery, rootQuery, queryHasWww, includeUrlTail)
+    const tier = matchTier(candidate, foldedQuery, queryHasWww, includeUrlTail)
     if (tier === null) {
       continue
     }
