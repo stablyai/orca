@@ -8,7 +8,7 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
-import * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import * as AiVault from '#shared/ai-vault/contracts/ai-vault-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
 import { useAgentHistoryWorkspaceContext } from './use-agent-history-workspace-context'
 import { useRefreshHint } from '../query/refresh-hint'
@@ -47,10 +47,11 @@ import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { AgentHistoryHandoffDrawer } from './AgentHistoryHandoffSheet'
 import { useAgentHistoryHandoff } from './use-agent-history-handoff'
-import { latestSessionConversationTurn } from '../../../src/shared/ai-vault/session-display/ai-vault-session-display'
-import { blockingAiVaultScanIssue } from '../../../src/shared/ai-vault/scanning/ai-vault-scan-issue-state'
+import { latestSessionConversationTurn } from '#shared/ai-vault/session-display/ai-vault-session-display'
+import { blockingAiVaultScanIssue } from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { useAgentHistorySessionResume } from './use-agent-history-session-resume'
 import { useThemedStyles } from '../theme/themed-styles'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export type MobileAgentSessionHistoryPanelProps = {
   hostId: string
@@ -220,7 +221,7 @@ function MobileAgentSessionHistoryPanelContent({
           bottomInset={searchBarHeight}
         />
       ) : (
-        <>
+        <LoadedContent fill>
           {/* One notice at most: why the list is empty, what just happened, what waits, what the scan found. */}
           <AgentHistoryResumeNotice
             message={scanBlocked ? null : resumeMessage}
@@ -263,6 +264,7 @@ function MobileAgentSessionHistoryPanelContent({
           ) : (
             <MobileAgentSessionHistoryList
               sections={sections}
+              searching={query.trim() !== ''}
               activeWorktreePath={activeWorktreePath}
               refreshing={refreshing}
               showCurrentWorktreeBadges={shouldShowMobileCurrentWorktreeBadge(scope)}
@@ -277,7 +279,7 @@ function MobileAgentSessionHistoryPanelContent({
             />
           )}
           <SearchScroll query={query} list={list} />
-        </>
+        </LoadedContent>
       )}
       {/* Outside the states, so a scope picked in its sheet keeps the sheet while that scope loads or fails. */}
       {screenState.kind === 'unsupported' ? null : (

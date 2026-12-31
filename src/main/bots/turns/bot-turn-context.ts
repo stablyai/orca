@@ -34,6 +34,8 @@ import {
   createBotTurnEndWait,
   launchedBotTurnGiven,
   mergeBotTurnContextKeys,
+  noteBotPromptUpdates,
+  openedBotPrompt,
   rewoundBotTurnFiles,
   runningBotTurn
 } from './bot-turn-given'
@@ -190,7 +192,7 @@ export function createBotTurnContext(
     }
     const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
     const said = text.filter(Boolean)
-    if (said.length === 0 && !unanswered) {
+    if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
       return withOrcaRules(sessionId, entry, held, null, id)
     }
     const plan: TurnPlan = {
@@ -198,6 +200,7 @@ export function createBotTurnContext(
       ...(home.note ? { note: home.note } : {}),
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {
+        noteBotPromptUpdates(entry, home.carried)
         if (!lists || !isCurrent()) {
           return undefined
         }
@@ -207,6 +210,7 @@ export function createBotTurnContext(
       given: withNoteGiven(unanswered, () => {
         // Even when stale: the receipt is written either way, and must be taken back with the send.
         carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
+        noteBotPromptUpdates(entry, home.carried)
         if (!isCurrent()) {
           return
         }
@@ -272,11 +276,12 @@ export function createBotTurnContext(
         : null
     },
     providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
-    compacted: (sessionId, held) => {
+    openedInstructions: (id, prompt) => update(id, openedBotPrompt(given.get(id), prompt)),
+    compacted: (sessionId, held, liveContext) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
       const entry = given.get(sessionId)
       if (entry) {
-        update(sessionId, clearedBotTurnFiles(entry))
+        update(sessionId, clearedBotTurnFiles(entry, liveContext))
       } else if (held) {
         heldAtRest.set(sessionId, held)
       }

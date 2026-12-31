@@ -1,3 +1,4 @@
+import { glassSurface } from '../../components/glass/glass-surface'
 import { useEffect, useState } from 'react'
 import { AccessibilityInfo, Platform, Pressable, Text, View, type ViewStyle } from 'react-native'
 import { Check, ChevronUp, TriangleAlert, X } from 'lucide-react-native'
@@ -17,7 +18,7 @@ import {
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
-import { MobileNativeChatControlSwap } from '../../session/native-chat/input/mobile-native-chat-control-swap'
+import { ControlSwap } from '../../components/motion/ControlSwap'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -342,7 +343,7 @@ function StateMark({ kind }: { kind: StateKind }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.indicator}>
-      <MobileNativeChatControlSwap swapKey={kind} icon>
+      <ControlSwap swapKey={kind} icon>
         {kind === 'failed' ? (
           <TriangleAlert size={18} color={colors.statusRed} strokeWidth={2} />
         ) : (
@@ -353,7 +354,7 @@ function StateMark({ kind }: { kind: StateKind }) {
             ) : null}
           </View>
         )}
-      </MobileNativeChatControlSwap>
+      </ControlSwap>
     </View>
   )
 }
@@ -384,14 +385,14 @@ const MARK = {
 } as const
 const ACTION_PADDING = (32 - type.buttonCompact.lineHeight) / 2
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   pill: {
     height: SENT_PILL_HEIGHT,
     maxWidth: 320,
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.sheetGroup,
+    ...glassSurface('control', scheme, { backgroundColor: colors.sheetGroup }),
     borderRadius: radii.pill
   },
   // A finger's height without a taller pill: the page ignores hitSlop, so it is real height.

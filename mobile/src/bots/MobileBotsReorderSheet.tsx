@@ -7,11 +7,8 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue
 } from 'react-native-reanimated'
-import {
-  sortBotsBySidebarOrder,
-  type BotHomeOwner
-} from '../../../src/shared/bots/workspaces/bot-homes'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { sortBotsBySidebarOrder, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
+import { errorMessage } from '#shared/errors/error-message'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import {
@@ -184,7 +181,7 @@ function Content({
     <View style={styles.root}>
       <SheetHeader
         title={t('bots.section.reorderTitle', 'Reorder bots')}
-        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
       />
       <Animated.ScrollView
         ref={scrollRef}

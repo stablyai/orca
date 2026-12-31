@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 
 // No ok member means the host’s legacy unstructured success.
 export type GitHubPrMutationStatus =

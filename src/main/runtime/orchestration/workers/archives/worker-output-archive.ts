@@ -69,10 +69,7 @@ export function isWorkerOutputReference(
   return archive.content.startsWith('{"version":3,') || archive.content === '{"version":3}'
 }
 
-export type WorkerOutputArchiveStatus = Extract<
-  WorkerTerminalArchiveStatus,
-  'captured' | 'unavailable'
->
+type WorkerOutputArchiveStatus = Extract<WorkerTerminalArchiveStatus, 'captured' | 'unavailable'>
 
 export type WorkerOutputArchiveCapture = {
   kind: WorkerTerminalArchiveKind

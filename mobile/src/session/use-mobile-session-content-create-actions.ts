@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { WorkspacePeerContext } from '../navigation/workspace-peer-route'
 import { useContext, useLayoutEffect, useRef } from 'react'
-import { createNonSecureContextUuid as createBrowserPageId } from '../../../src/shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserPageId } from '#shared/identifiers/non-secure-context-uuid'
 import { isBlankBrowserUrl, normalizeBrowserUrl } from '../browser/pane-view/browser-url'
 import { markNewBrowserTabForAddressFocus } from '../browser/pane-view/new-browser-tab-address-focus'
 import {
@@ -19,6 +19,7 @@ import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import { dropPendingTab } from './tabs/pending-new-tab'
+import { failToast } from '../components/feedback/fail-toast'
 
 const PENDING_BROWSER_FOCUS_TIMEOUT_MS = 15_000
 
@@ -149,7 +150,7 @@ export function useMobileSessionContentCreateActions(
               'Failed to create markdown note'
             )
       setCreateError(message)
-      showToast(message, 1800)
+      failToast(showToast, message, 1800)
     } finally {
       setCreatingMarkdown(false)
     }
@@ -166,7 +167,8 @@ export function useMobileSessionContentCreateActions(
     }
     // Read capability via ref so pre-probe taps and old callbacks see the current host facts.
     if (browserScreencastSupportedRef.current !== true) {
-      showToast(
+      failToast(
+        showToast,
         translate(
           'session.useContentCreateActions.browserStreamingUnavailable',
           "This host can't stream browser tabs"
@@ -180,7 +182,7 @@ export function useMobileSessionContentCreateActions(
     if (!url) {
       const message = translate('session.useContentCreateActions.invalidUrl', 'Enter a valid URL')
       setCreateError(message)
-      showToast(message, 1400)
+      failToast(showToast, message, 1400)
       return false
     }
 
@@ -310,7 +312,7 @@ export function useMobileSessionContentCreateActions(
               'Failed to create browser'
             )
       setCreateError(message)
-      showToast(message, 1800)
+      failToast(showToast, message, 1800)
       return false
     } finally {
       creatingPageIdRef.current = null
@@ -335,7 +337,8 @@ export function useMobileSessionContentCreateActions(
 
   async function handleBrowserHardReload(tab: Extract<MobileSessionTab, { type: 'browser' }>) {
     if (!client || !tab.browserPageId || tab.browserPageId === creatingPageIdRef.current) {
-      showToast(
+      failToast(
+        showToast,
         translate(
           'session.useContentCreateActions.browserUnavailable',
           'Browser page is not available yet.'
@@ -360,7 +363,7 @@ export function useMobileSessionContentCreateActions(
               'session.useContentCreateActions.browserCommandFailed',
               'Browser command failed'
             )
-      showToast(message, 1600)
+      failToast(showToast, message, 1600)
     }
   }
   return {

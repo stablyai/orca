@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
 import { BottomDrawerModalHost } from '../../../components/bottom-drawer/bottom-drawer-modal-host'

@@ -31,7 +31,7 @@ export class WorktreePreparationLockOwnershipError extends Error {
   }
 }
 
-export function resolveWorktreePreparationLockPath(
+function resolveWorktreePreparationLockPath(
   worktreePath: string,
   rawLockPath: string,
   rawCommonDir: string,

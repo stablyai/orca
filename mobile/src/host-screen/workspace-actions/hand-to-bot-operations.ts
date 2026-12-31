@@ -1,14 +1,11 @@
 // Hand to bot… on the phone: the desktop's move under the bot's home, then bots.takeOver, through the
 // shared sequence that puts the workspace back when the bot can't take it.
 import * as z from 'zod'
-import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
-import {
-  handOverWorkspace,
-  type HandOverOutcome
-} from '../../../../src/shared/bots/work/hand-over-workspace'
-import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { handOverWorkspace, type HandOverOutcome } from '#shared/bots/work/hand-over-workspace'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ListedBot } from '../../bots/core/host-bots-operations'
 import { translate } from '../../i18n/mobile-i18n'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'

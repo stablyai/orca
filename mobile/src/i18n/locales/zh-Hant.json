@@ -189,7 +189,6 @@
       "invalidPairingCode": "配對碼無效，請從電腦複製後重新貼上",
       "invalidQrCode": "無效的 Orca QR Code",
       "openSettings": "開啟設定",
-      "pairingFailed": "配對失敗：{{error}}",
       "pasteCodeMessage": "複製電腦上 QR Code 下方顯示的配對碼。",
       "pasteCodePlaceholder": "orca://pair?code=... 或貼上配對碼",
       "pasteCodeTitle": "貼上配對碼",
@@ -258,7 +257,6 @@
       "predictiveEchoStyle": "預測文字樣式"
     },
     "pairing": {
-      "connectTimedOut": "你的電腦在 {{seconds}} 秒內沒有回應。",
       "codeExpired": "此配對碼已過期或已被使用。請在電腦上顯示新的配對碼。",
       "noAnswer": "你的電腦沒有回應。請確認電腦未進入睡眠且已開啟 Orca，然後再試一次。",
       "looking": "正在尋找你的電腦…",
@@ -3218,7 +3216,8 @@
     },
     "emptyState": {
       "connectComputer": "連線至你的電腦",
-      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。"
+      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。",
+      "getOrca": "電腦上還沒有 Orca？前往 orca.dev 取得"
     },
     "automationsTab": {
       "connectDesktop": "請連線 {{desktop}}，才能檢視及執行自動化。",
@@ -3267,6 +3266,12 @@
       "more": "更多",
       "activity": "活動",
       "sessions": "討論串"
+    },
+    "tabBar": {
+      "workspaces": "工作區",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成品"
     },
     "usage": {
       "active": "使用中",
@@ -4701,7 +4706,6 @@
     "quickCommandRow": {
       "copyCommand": "複製 {{label}}",
       "copyFailed": "無法複製",
-      "deleteCommand": "刪除 {{label}}",
       "editCommand": "編輯 {{label}}",
       "nothingToCopy": "無可複製內容",
       "runCommand": "執行 {{label}}"
@@ -4794,8 +4798,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "清除終端機",
       "rename": "重新命名",
-      "switchToDesktop": "切換為桌面模式",
-      "switchToPhone": "切換為手機模式"
+      "useDesktopWidth": "使用桌面寬度",
+      "fitToPhone": "符合手機寬度"
     },
     "terminalLiveInputStatus": {
       "listening": "正在聆聽",
@@ -5176,9 +5180,9 @@
       "stopWorking": "{{title}} 仍在工作中。關閉分頁會將其停止。",
       "stopConfirm": "停止並關閉",
       "olderCount": "較舊的 {{count}} 個",
-      "closeFinished_other": "關閉 {{count}} 個已完成的分頁",
+      "closeFinished": "關閉已完成",
+      "tabs": "分頁",
       "closeFinishedTitle_other": "要關閉 {{count}} 個已完成的分頁嗎？",
-      "closeFinished_one": "關閉 {{count}} 個已完成的分頁",
       "closeFinishedTitle_one": "要關閉 {{count}} 個已完成的分頁嗎？"
     },
     "tabMenu": {
@@ -5979,7 +5983,7 @@
       "openCodeInvalidEvents": "OpenCode 傳回無效的 JSON 事件。",
       "outputTooLarge": "{{label}} CLI 命令產生過多輸出。請檢查代理程式的 CLI 設定，然後再試一次。",
       "planAgentUnsupported": "代理程式「{{agent}}」不支援 AI 提交訊息。",
-      "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git → AI 提交訊息」中新增。",
+      "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git 與審查 → 原始碼控制 AI 預設值」中新增。",
       "planModelUnavailable": "模型「{{model}}」無法用於 {{label}}。",
       "planModelWithoutThinking": "模型「{{model}}」不支援設定思考強度。",
       "planThinkingLevelInvalid": "思考強度「{{level}}」不適用於 {{model}}。",
@@ -6153,6 +6157,7 @@
       "orderBy": "排序依據",
       "title": "篩選與顯示",
       "done": "完成",
+      "reset": "重設",
       "repositories": "存放庫",
       "sort": "排序",
       "project": "專案",
@@ -6265,17 +6270,11 @@
       "browseProjects": "瀏覽專案",
       "chooseProject": "選擇 GitHub 專案",
       "currentIteration": "目前",
-      "emptyField": "空白",
-      "issueSubtitle": "議題 · {{repository}}{{number}}",
-      "itemSubtitle": "專案項目 · {{repository}}{{number}}",
       "items": "項目",
-      "moreFields_one": "+{{count}} 個欄位",
-      "moreFields_other": "+{{count}} 個欄位",
       "loading": "正在載入專案…",
       "noMatches": "沒有符合的專案項目。",
       "noField": "無 {{field}}",
       "noItems": "沒有專案項目",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "另有 {{count}} 個"
     },
     "githubProjectPickers": {
@@ -6413,42 +6412,17 @@
       "viewNumber": "檢視 #{{number}}",
       "viewOrder": "檢視順序"
     },
-    "projectComments": {
-      "comments_one": "{{count}} 則留言",
-      "comments_other": "{{count}} 則留言",
-      "discussion": "討論",
-      "noComments": "沒有留言。",
-      "resolvedCommentBy": "{{author}} 的留言（已解決）",
-      "resolvedThreadBy": "{{author}} 的討論串（已解決）",
-      "show": "顯示"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} 尚未新增至 Orca。請先從桌面版應用程式新增此存放庫，再重新整理行動版的「任務」頁面。",
-      "closeItem": "關閉項目",
-      "copyGitHubLink": "複製 GitHub 連結",
       "copyRepository": "複製存放庫名稱",
-      "createWorkspace": "建立工作區",
       "draftIssue": "草稿議題",
       "issue": "議題",
-      "mergePullRequest": "合併 PR",
-      "mergeRepositoryRequirement": "必須先將此存放庫新增至 Orca，才能合併。",
       "openInGitHub": "在 GitHub 中開啟",
-      "projectItem": "專案項目",
-      "projectSubtitle": "GitHub 專案 · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "重新開啟項目",
       "repositoryNotInOrca": "存放庫不在 Orca 中",
-      "status": "狀態",
-      "type": "類型",
-      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。",
       "notInOrca": "不在 Orca 中",
       "cloneTo": "複製到 {{host}}",
       "chooseItsFolder": "選擇其資料夾…"
-    },
-    "projectMetadataEditors": {
-      "description": "描述",
-      "noDescription": "沒有描述。",
-      "title": "標題"
     },
     "providerPickers": {
       "allRepositories": "所有存放庫",
@@ -6633,13 +6607,9 @@
       "addProjectFailed": "新增專案失敗。",
       "addRepoBeforeCreateWorkspace": "建立工作區前，請先將該專案項目的存放庫新增至 Orca。",
       "expectedProjectUrlOrOwnerNumber": "請輸入專案 URL 或 owner/number。",
-      "itemNotEditableOnMobile": "此專案項目無法從行動版編輯。",
       "loadProjectViewFailed": "載入專案檢視失敗",
-      "mergePullRequestFailed": "合併 PR 失敗",
       "noSupportedViews": "此專案沒有支援的檢視。",
       "selectProjectFailed": "選擇專案失敗",
-      "updateGitHubItemFailed": "更新 GitHub 項目失敗",
-      "updateItemFailed": "更新項目失敗",
       "updateStatusFailed": "更新狀態失敗"
     },
     "workspaceCreationErrors": {
@@ -10305,7 +10275,6 @@
       "backToBots": "返回 Bots",
       "newChat": "新聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
     "newAgentChatUnavailable": "無法使用",
@@ -10694,7 +10663,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "無法檢查成品分享狀態。請再試一次以檢查這台電腦。",
     "openError": "無法開啟連結",
     "back": "返回成品",
     "phone": "使用手機版面",

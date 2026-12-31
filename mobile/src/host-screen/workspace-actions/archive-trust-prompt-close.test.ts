@@ -70,6 +70,7 @@ vi.mock('react-native-reanimated', async () => {
 vi.mock('react-native-gesture-handler', () => {
   const pan = () => {
     const gesture = {
+      enabled: () => gesture,
       activeOffsetY: () => gesture,
       simultaneousWithExternalGesture: () => gesture,
       onBegin: (begin: unknown) => Object.assign(gesture, { begin }),
@@ -84,7 +85,18 @@ vi.mock('react-native-gesture-handler', () => {
     GestureHandlerRootView: 'GestureHandlerRootView'
   }
 })
-vi.mock('lucide-react-native', () => ({ Check: 'Check' }))
+vi.mock('lucide-react-native', () => ({
+  ArrowUp: 'ArrowUp',
+  Check: 'Check',
+  ChevronDown: 'ChevronDown',
+  ChevronLeft: 'ChevronLeft',
+  ChevronRight: 'ChevronRight',
+  ChevronsUpDown: 'ChevronsUpDown',
+  Play: 'Play',
+  RotateCcw: 'RotateCcw',
+  ShieldCheck: 'ShieldCheck',
+  X: 'X'
+}))
 vi.mock('../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
 vi.mock('../../layout/responsive-layout', () => ({
   useResponsiveLayout: () => ({ isWideLayout: false, modalMaxWidth: 0 })
