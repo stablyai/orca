@@ -10,6 +10,8 @@ import {
   journalPayload,
   journalToolPayload
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
@@ -99,7 +101,11 @@ export function piRpcExtensionErrorNotice(
     body: {
       kind: 'status',
       tone: 'warning',
-      text: `Extension "${String(extensionPath)}" error: ${String(error)}`.slice(0, 1024)
+      // Without it, the row folds away once the turn ends.
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      text: stripAnsiEscapeSequences(
+        `Extension "${String(extensionPath)}" error: ${String(error)}`
+      ).slice(0, 1024)
     }
   }
 }
