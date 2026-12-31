@@ -163,10 +163,60 @@ const OPENCODE_MARKERS: ProviderRelayWorkMarker[] = [
   }
 ]
 
+const ARKLOOP_TASK_STATUS: [string, 'start' | 'end'][] = [
+  ['queued', 'start'],
+  ['running', 'start'],
+  ['succeeded', 'end'],
+  ['failed', 'end'],
+  ['cancelled', 'end'],
+  ['unknown', 'end']
+]
+
+const ARKLOOP_MARKERS: ProviderRelayWorkMarker[] = [
+  ...both('ark-loop/session/child_update').flatMap((name) =>
+    OPENCODE_CHILD_STATUS.map(([status, effect]) => ({
+      group: 'subagent',
+      name,
+      effect,
+      when: [
+        { path: ['params', 'type'], is: 'status' },
+        { path: ['params', 'status'], is: status }
+      ],
+      key: [[['params', 'childSessionId']]]
+    }))
+  ),
+  ...both('ark-loop/session/background_task').flatMap((name) =>
+    ARKLOOP_TASK_STATUS.map(([state, effect]) => ({
+      group: 'task',
+      name,
+      effect,
+      when: [{ path: ['params', 'state'], is: state }],
+      key: [[['params', 'taskId']]]
+    }))
+  ),
+  ...both('ark-loop/session/agent_turn').flatMap((name) => [
+    {
+      group: 'turn',
+      name,
+      effect: 'start' as const,
+      when: [{ path: ['params', 'type'], is: 'started' }],
+      key: [[['params', 'turnId']]]
+    },
+    {
+      group: 'turn',
+      name,
+      effect: 'end' as const,
+      when: [{ path: ['params', 'type'], is: 'ended' }],
+      key: [[['params', 'turnId']]]
+    }
+  ])
+]
+
 const DIALECT_MARKERS = new Map<string, ProviderRelayWorkMarker[]>([
   ['grok', GROK_MARKERS],
   ['opencode', OPENCODE_MARKERS],
-  ['opencode2', OPENCODE_MARKERS]
+  ['opencode2', OPENCODE_MARKERS],
+  ['arkloop', ARKLOOP_MARKERS]
 ])
 
 /**

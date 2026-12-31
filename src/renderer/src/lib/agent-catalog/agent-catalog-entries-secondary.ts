@@ -160,6 +160,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'arkloop',
+      label: translate('auto.lib.agent.catalog.arkloop_label', 'ArkLoop'),
+      cmd: 'arkloop',
+      homepageUrl: 'https://www.volcengine.com/product/ark'
     }
   ]
 }

@@ -177,6 +177,10 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     agent: 'zcode',
     loginCommand: ['zcode', 'login'],
     installCommand: 'npm install -g zcode-app-cli'
+  },
+  {
+    agent: 'arkloop',
+    loginCommand: ['arkloop', 'login']
   }
 ] as const
 

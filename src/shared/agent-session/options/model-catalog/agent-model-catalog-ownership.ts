@@ -30,7 +30,8 @@ export function expiresAgentModelListing(agent: string): boolean {
     agent === 'claude' ||
     agent === 'codex' ||
     agent === 'pi' ||
-    agent === 'zcode'
+    agent === 'zcode' ||
+    agent === 'arkloop'
   )
 }
 
@@ -49,7 +50,8 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'devin' ||
     agent === 'kimi' ||
     agent === 'copilot' ||
-    agent === 'goose'
+    agent === 'goose' ||
+    agent === 'arkloop'
   )
 }
 

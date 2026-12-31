@@ -61,6 +61,7 @@ import { DEVIN_LAUNCH_SPEC } from '../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../codebuddy/codebuddy-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../qoder-cn/qoder-cn-acp-launch-spec'
+import { ARKLOOP_LAUNCH_SPEC } from '../arkloop/arkloop-acp-launch-spec'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { customAcpLaunchSpecFor } from '../acp/launch/custom-acp-launch-registry'
 import {
@@ -243,7 +244,8 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   DEVIN_LAUNCH_SPEC,
   CODEBUDDY_LAUNCH_SPEC,
   DSH_LAUNCH_SPEC,
-  QODER_CN_LAUNCH_SPEC
+  QODER_CN_LAUNCH_SPEC,
+  ARKLOOP_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {

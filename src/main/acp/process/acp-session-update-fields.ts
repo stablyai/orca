@@ -16,7 +16,9 @@ export const ACP_SESSION_UPDATE_METHODS = new Set([
 const ACP_UPDATE_METHODS = new Set([
   ...ACP_SESSION_UPDATE_METHODS,
   'opencode/session/child_update',
-  '_opencode/session/child_update'
+  '_opencode/session/child_update',
+  'ark-loop/session/child_update',
+  '_ark-loop/session/child_update'
 ])
 
 const ENVELOPE_SCAN_CHARS = 4096
