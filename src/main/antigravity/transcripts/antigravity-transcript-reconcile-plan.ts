@@ -1,7 +1,14 @@
 // Plans crash-safe catch-up commits for Antigravity transcript drift: removals first, then additions.
 
-import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { acpNamedTextKey } from '../../acp/timeline/acp-turn-messages'
+import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
@@ -11,13 +18,18 @@ import { createHistoryCatchUpBatches } from '../../native-chat/agent-session-wir
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import { buildAntigravityReconcileInsertMutations } from './antigravity-imported-turn-record'
 import type { AntigravityJournalView } from './antigravity-transcript-journal-view'
-import { digestAntigravityText } from './antigravity-transcript-prompt-digests'
+import {
+  digestAntigravityText,
+  extractAntigravityMessageText
+} from './antigravity-transcript-prompt-digests'
 import {
   planAntigravityRewind,
   type AntigravityRewindPlan
 } from './antigravity-transcript-rewind-plan'
 import {
   antigravityRewindIsConfirmed,
+  type AntigravityJournalTurn,
+  type DecodedAntigravityStep,
   type AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
 
@@ -60,6 +72,126 @@ function needsContinuedOutsideDivider({
     matchedPrefix > 0 &&
     journalTurns[matchedPrefix - 1]?.importedOnly === true
   return hasKeptRows && !continuesImportedTurn
+}
+
+type DiscardRow = { itemId: string; revision: number }
+type DiscardInput = Omit<
+  AntigravityReconcilePlanInput,
+  'isFullTranscript' | 'signal' | 'preservedTurnItemIds'
+> & {
+  settledTurnItemId?: string
+}
+
+async function nativeDiscardRows(
+  input: DiscardInput,
+  turn: AntigravityJournalTurn,
+  step: DecodedAntigravityStep
+): Promise<DiscardRow[]> {
+  const { sessionId, providerSessionId, baseline, settledTurnItemId } = input
+  const scheme = createLegacyProviderTimelineIdentityScheme({ agent: 'antigravity', sessionId })
+  const messageId = step.recordId.replace('step:', 'step-')
+  const read = async (channel: 'assistant' | 'reasoning') => {
+    const key = agentJournalItemKey(
+      scheme.item({
+        namespace: providerSessionId,
+        thread: providerSessionId,
+        family: 'item',
+        key: { source: 'provider', value: acpNamedTextKey(messageId, channel) }
+      })
+    )
+    const row = await input.history.reads.item(key)
+    input.check()
+    if (
+      row?.itemId !== key ||
+      row.body.kind !== 'message' ||
+      row.body.role !== channel ||
+      row.turnScope?.kind !== 'turn' ||
+      !isRootAgentJournalItem(row) ||
+      !turn.turnItemIds.has(row.turnScope.turnItemId) ||
+      (settledTurnItemId && row.turnScope.turnItemId !== settledTurnItemId) ||
+      row.sequence <= baseline.contextFloorSequence ||
+      (baseline.conversationFloorPosition &&
+        compareAgentJournalItems(row, baseline.conversationFloorPosition) <= 0)
+    ) {
+      return null
+    }
+    return {
+      itemId: row.itemId,
+      revision: row.revision,
+      body: row.body,
+      turnItemId: row.turnScope.turnItemId
+    }
+  }
+  const reply = await read('assistant')
+  if (!reply) {
+    return []
+  }
+  // Rewinds can reuse step numbers. Never remove a different answer under the same key.
+  const { text, hasNonText } = extractAntigravityMessageText(reply.body)
+  if (hasNonText || !text || text !== step.fullText) {
+    return []
+  }
+  const rows: DiscardRow[] = [reply]
+  const reasoning = await read('reasoning')
+  if (reasoning?.turnItemId === reply.turnItemId) {
+    rows.push(reasoning)
+  }
+  const boundary = baseline.replyBoundaries?.get(reply.itemId)
+  if (boundary) {
+    rows.push(boundary)
+  }
+  return rows
+}
+
+/** A retry changes one step inside a kept turn, so a whole-turn rewind would lose native rows. */
+export async function planDiscardedAttempts(input: DiscardInput): Promise<HistoryCatchUpPlan[]> {
+  const { baseline, providerSessionId, matchedPrefix, settledTurnItemId } = input
+  const batches = createHistoryCatchUpBatches(() => {})
+  for (let index = 0; index < matchedPrefix; index++) {
+    const discarded = input.transcriptTurns[index]!.discarded
+    if (!discarded) {
+      continue
+    }
+    const turn = baseline.journalTurns[index]!
+    if (settledTurnItemId && (turn.importedOnly || !turn.turnItemIds.has(settledTurnItemId))) {
+      continue
+    }
+    for (const step of discarded) {
+      input.check()
+      if (turn.importedOnly) {
+        const identity = {
+          provider: 'legacy',
+          agent: 'antigravity',
+          sessionId: providerSessionId,
+          recordId: step.recordId
+        } as const
+        const canonicalItemId = agentJournalItemKey(identity)
+        const kept = baseline.keptStepRevisions.get(canonicalItemId)
+        if (kept?.bodyDigest === step.bodyDigest) {
+          batches.revise(
+            { kind: 'tombstone', identity },
+            { canonicalItemId, revision: kept.revision }
+          )
+        }
+      } else {
+        const rows = await nativeDiscardRows(input, turn, step)
+        if (!rows.length) {
+          continue
+        }
+        batches.pushGroup(
+          rows.map(({ itemId, revision }) => ({
+            mutation: { kind: 'tombstone', identity: parseAgentJournalItemKey(itemId)! },
+            expected: { canonicalItemId: itemId, revision }
+          }))
+        )
+      }
+      await batches.pause()
+    }
+  }
+  const { epoch, sequence } = baseline.physicalCursor
+  return batches.size
+    ? batches.finish('antigravity-transcript-discard', [epoch, sequence, providerSessionId])
+    : []
 }
 
 /** Adds the transcript's turns past the common ones, in order. */
@@ -135,8 +267,9 @@ export async function planAntigravityReconcileBatches(
     if (rewind.kind === 'cooldown') {
       return rewind
     }
+    const discarded = input.isFullTranscript ? await planDiscardedAttempts(input) : []
     const additions = await planTranscriptAdditions(input, rewind.removedKeys)
-    return { kind: 'plans', plans: [...rewind.plans, ...additions] }
+    return { kind: 'plans', plans: [...discarded, ...rewind.plans, ...additions] }
   } catch (error) {
     if (error instanceof Error && error.message === 'too-large') {
       return { kind: 'cooldown', reason: 'plan-too-large' }

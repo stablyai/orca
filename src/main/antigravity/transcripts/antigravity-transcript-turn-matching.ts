@@ -35,11 +35,13 @@ export type DecodedAntigravityStep = {
   observedAt?: number
   /** True when this assistant step followed a SYSTEM_MESSAGE wakeup and must not join the user's owner turn. */
   afterSystemMessage?: true
+  discarded?: true
 }
 
 export type AntigravityTranscriptTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
+  discarded?: DecodedAntigravityStep[]
   hasAssistText: boolean
   fullAssistDigest: string | null
   boundedAssistDigest: string | null

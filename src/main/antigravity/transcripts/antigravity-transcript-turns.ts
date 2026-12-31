@@ -277,6 +277,12 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
+  const previous = overlay.limitedStep
+  overlay.limitedStep = undefined
+  if (previous && antigravityDecoder.antigravityDiscardsStep(parsedRecord, previous.index)) {
+    turnOverlay.recordTranscriptStep(overlay, { ...previous.step, discarded: true })
+    return null
+  }
   if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
     turnOverlay.recordTranscriptSystemMessage(overlay)
     return null
@@ -327,5 +333,9 @@ function applyTranscriptLine(
     (altFullText?.length ?? 0)
   overlay.heapBytes += serializedBytes + 2 * (textLen + step.recordId.length) + 256
   turnOverlay.recordTranscriptStep(overlay, step)
+  const index = antigravityDecoder.antigravityLimitedStep(parsedRecord)
+  if (index !== undefined) {
+    overlay.limitedStep = { index, step }
+  }
   return null
 }

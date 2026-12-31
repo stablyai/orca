@@ -1,7 +1,9 @@
 // Reconciles an at-rest Antigravity chat journal against agy's transcript on disk when the
 // conversation was rewound or continued externally (e.g. via `agy -r`), preserving untouched turns.
 
+import { dirname } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AcpSettledTurnHistory } from '../../acp/launch/acp-launch-observers'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { runHistoryCatchUp } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
@@ -16,9 +18,13 @@ import {
   storeReconcileCooldown,
   storeReconcileSuccess
 } from './antigravity-transcript-reconcile-cache'
-import { planAntigravityReconcileBatches } from './antigravity-transcript-reconcile-plan'
+import {
+  planAntigravityReconcileBatches,
+  planDiscardedAttempts
+} from './antigravity-transcript-reconcile-plan'
 import {
   findAntigravityTranscriptSource,
+  probeAntigravityLogsDir,
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
@@ -27,6 +33,71 @@ import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 // The host's at-rest scheduler holds the read permit and keeps one flight per chat.
 const TOTAL_DEADLINE_MS = 10_000
+
+/** A kept ACP process owns the journal. Only retract its just-settled step, never rewind or import. */
+export async function reconcileAntigravityDiscardedReplies(
+  input: AcpSettledTurnHistory,
+  providerSessionId: string,
+  transcriptPath: string
+): Promise<void> {
+  const { sessionId } = input
+  await runHistoryCatchUp({
+    agentName: 'Antigravity',
+    scope: 'antigravity-discarded-reply',
+    sessionId,
+    sink: input.sink,
+    assertCurrent: input.assertCurrent,
+    timeoutMs: TOTAL_DEADLINE_MS,
+    readView: (history, signal) =>
+      readAntigravityJournalView({
+        sessionId,
+        providerSessionId,
+        hasPriorConversation: false,
+        history,
+        signal
+      }),
+    prepare: async ({ view, history, signal, check, yieldTurn }) => {
+      const found = await probeAntigravityLogsDir(
+        dirname(transcriptPath),
+        providerSessionId,
+        true,
+        true,
+        signal
+      )
+      if (found?.kind !== 'found') {
+        return null
+      }
+      const { source } = found
+      const read = await readAntigravityTranscriptTurns({ source, signal, check, yieldTurn })
+      if (!read.ok || !read.turns.some((turn) => turn.discarded?.length)) {
+        return null
+      }
+      const baseline = await view()
+      const { scope } = await history.reads.namedTurn(input.turnId)
+      if (!scope || baseline.hasActiveWork || baseline.tooLarge) {
+        return null
+      }
+      const matched = matchAntigravityTranscript(baseline.journalTurns, read.turns)
+      if (matched.alignmentBudgetExceeded) {
+        return null
+      }
+      const plans = await planDiscardedAttempts({
+        sessionId,
+        providerSessionId,
+        baseline: { ...baseline, journalTurns: matched.journalTurns },
+        transcriptTurns: read.turns,
+        matchedPrefix: matched.matchedPrefix,
+        history,
+        check,
+        settledTurnItemId: scope.turnItemId
+      })
+      return plans.length &&
+        (await revalidateAntigravitySourceStamp(source, signal)) === source.stamp
+        ? plans
+        : null
+    }
+  })
+}
 
 async function isSourceStillCurrent(
   record: StructuredAgentSessionGoneRun['record'],
@@ -235,7 +306,8 @@ async function runReconcile(
         if (
           matchedPrefix === journalTurns.length &&
           matchedPrefix === read.turns.length &&
-          normalizePlans.length === 0
+          normalizePlans.length === 0 &&
+          !read.turns.some((turn) => turn.discarded?.length)
         ) {
           cacheOutcome = 'ok'
           return null

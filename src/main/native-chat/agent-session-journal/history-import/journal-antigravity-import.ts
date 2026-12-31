@@ -3,6 +3,8 @@ import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { createAntigravityImportCollector } from '../../../antigravity/transcripts/antigravity-imported-turn-record'
 import {
+  antigravityDiscardsStep,
+  antigravityLimitedStep,
   decodeAntigravityTranscriptRecord,
   isAntigravitySystemMessageRecord
 } from '../../transcript-decoding/transcript-line-decoders-antigravity'
@@ -71,11 +73,22 @@ export async function prepareAntigravityImport(
   try {
     const collector = createAntigravityImportCollector(sessionId, retainedBytes)
     let decoded = 0
+    const keep = (item: JournalReplacementItem) => {
+      collector.recordItem(item)
+      decoded++
+    }
+    let pending: { step: number; item: JournalReplacementItem } | undefined
     const { consumedBytes, salvaged } = await readLegacyImportTranscript(
       { filePath, codex: false, signal },
       (line) => {
         signal?.throwIfAborted()
         const record = parseJsonObject(line)
+        if (pending) {
+          if (!record || !antigravityDiscardsStep(record, pending.step)) {
+            keep(pending.item)
+          }
+          pending = undefined
+        }
         if (!record) {
           return null
         }
@@ -87,22 +100,28 @@ export async function prepareAntigravityImport(
         if (!entry) {
           return null
         }
-        decoded++
-        collector.recordItem(
-          replacementItem(
-            entry.message,
-            {
-              provider: 'legacy',
-              agent: 'antigravity',
-              sessionId,
-              recordId: entry.recordId
-            },
-            limits
-          )
+        const item = replacementItem(
+          entry.message,
+          {
+            provider: 'legacy',
+            agent: 'antigravity',
+            sessionId,
+            recordId: entry.recordId
+          },
+          limits
         )
+        const step = antigravityLimitedStep(record)
+        if (step === undefined) {
+          keep(item)
+        } else {
+          pending = { step, item }
+        }
         return null
       }
     )
+    if (pending) {
+      keep(pending.item)
+    }
     prepared = {
       ok: true,
       items: collector.items(),

@@ -3,7 +3,11 @@ import type { StructuredAgentSessionReadingControl } from '../../native-chat/age
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpLoadHistory } from '../history/acp-history-replay'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
-import type { AcpChildSessionObserver, AcpTurnRetryObserver } from '../launch/acp-launch-observers'
+import type {
+  AcpChildSessionObserver,
+  AcpTurnRetryObserver,
+  AcpSettledTurnHistory
+} from '../launch/acp-launch-observers'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import { ACP_SUBSTANTIVE_UPDATES } from '../timeline/acp-session-update'
@@ -76,6 +80,7 @@ export class AcpSessionLaneSlot {
   }
 
   open(input: {
+    settledHistory?: Pick<AcpSettledTurnHistory, 'sessionId' | 'sink'>
     setActivity?: ProviderTimelineSink['setActivity']
     pid?: number
     launch: LaneSlotLaunch
@@ -165,6 +170,17 @@ export class AcpSessionLaneSlot {
         this.retryObserverTurnId = observer ? turnId : null
         if (observer) {
           void lane.whenTurnLeaves(turnId).then(() => {
+            if (this.lane === lane && lane.openTurnId === null && input.settledHistory) {
+              void observer?.settled?.({
+                ...input.settledHistory,
+                turnId,
+                assertCurrent: () => {
+                  if (this.lane !== lane || lane.openTurnId !== null) {
+                    throw new Error('ACP session changed')
+                  }
+                }
+              })
+            }
             if (this.retryObserver === observer) {
               this.disposeRetryObserver()
             }
@@ -204,7 +220,12 @@ export class AcpSessionLaneSlot {
         notification.sessionId === this.lane?.translator.providerSessionId &&
         isRetryProgressUpdate(notification.update)
       ) {
-        this.retryObserver.progress()
+        const { update } = notification
+        this.retryObserver.progress(
+          update.sessionUpdate === 'agent_message_chunk'
+            ? (update.messageId ?? undefined)
+            : undefined
+        )
       }
     }
     return isReplay

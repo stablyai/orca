@@ -18,6 +18,7 @@ type RawTurn = {
 type SeenLoc = { turnIndex: number; assistantIndex?: number }
 
 type TranscriptCounters = {
+  limitedStep?: { index: number; step: DecodedAntigravityStep }
   retainedBytes: number
   heapBytes: number
   rawBytes: number
@@ -51,6 +52,7 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
     patchedTurns: new Map(),
     appendedTurns: [],
     addedRecordIds: new Map(),
+    limitedStep: state.limitedStep,
     retainedBytes: state.retainedBytes,
     heapBytes: state.heapBytes,
     rawBytes: state.rawBytes,
@@ -154,6 +156,7 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
       base.seenRecordIds.set(id, loc)
     }
   }
+  base.limitedStep = overlay.limitedStep
   base.retainedBytes = overlay.retainedBytes
   base.heapBytes = overlay.heapBytes
   base.rawBytes = overlay.rawBytes
@@ -175,20 +178,27 @@ export function materializeTranscriptTurns(
       continue
     }
     if (!turn.finalized) {
+      const assistants = turn.assistants.filter((step) => !step.discarded)
+      const discarded = turn.assistants.filter((step) => step.discarded)
       const join = (pick: (e: DecodedAntigravityStep) => string) =>
-        normalizeAntigravityText(turn.assistants.map(pick).filter(Boolean).join('\n'))
+        normalizeAntigravityText(assistants.map(pick).filter(Boolean).join('\n'))
       const fullAssist = join((e) => e.fullText)
       const boundedAssist = join((e) => e.boundedText)
       turn.finalized = {
         user: turn.user,
-        assistants: [...turn.assistants],
+        assistants,
+        ...(discarded.length ? { discarded } : {}),
         hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
         fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
         boundedAssistDigest: boundedAssist.length > 0 ? digestAntigravityText(boundedAssist) : null
       }
     }
     // Detach the returned turn and assistants array so callers cannot mutate cached state.
-    turns.push({ ...turn.finalized, assistants: [...turn.finalized.assistants] })
+    turns.push({
+      ...turn.finalized,
+      assistants: [...turn.finalized.assistants],
+      ...(turn.finalized.discarded ? { discarded: [...turn.finalized.discarded] } : {})
+    })
   }
   return turns
 }

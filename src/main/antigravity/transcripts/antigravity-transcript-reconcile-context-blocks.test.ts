@@ -1,7 +1,9 @@
+import { appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody,
   type AgentJournalMessageItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -15,6 +17,9 @@ import { legacyItemBody } from '../../native-chat/agent-session-journal/history-
 import { prepareAntigravityImport } from '../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { HISTORY_CATCH_UP_MAX_IMPORT_BYTES } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+import { agentSessionReplyBoundaryBody } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
+import { observeAntigravityTurnRetries } from './antigravity-turn-retries'
 
 afterEach(cleanupAntigravityReconcileHarnesses)
 
@@ -64,6 +69,169 @@ const seedTurn = (
     toolCall: { id: `t${turnIndex}`, name: toolName },
     turnIndex
   })
+
+const limited = (step: number | string, content: string) =>
+  JSON.stringify({
+    step_index: step,
+    source: 'MODEL',
+    type: 'PLANNER_RESPONSE',
+    status: 'ERROR',
+    error: 'response exceeded the output token limit',
+    content
+  })
+const discard = (step: number | string) =>
+  JSON.stringify({
+    step_index: step,
+    source: 'SYSTEM',
+    type: 'ERROR_MESSAGE',
+    status: 'DONE',
+    error:
+      'A response attempt was discarded because its combined reasoning and output exceeded the output token limit\nPlease keep your reasoning and response shorter\nRetries remaining: 2'
+  })
+
+it.each(['settled', 'reopened'])(
+  'withdraws only the discarded Antigravity step in a %s chat',
+  async (state) => {
+    const sessionId = `native-retry-${state}`
+    const harness = await setupAntigravityReconcileHarness(sessionId)
+    const live = await harness.openForWrite()
+    const { turnItem } = await seedTurn(
+      live,
+      sessionId,
+      1,
+      'List the colors',
+      'Checking.',
+      'read_file'
+    )
+    const scope = { fence: 1, turnScope: { kind: 'turn' as const, turnItemId: turnItem.itemId } }
+    const row = (key: string) => ({
+      provider: 'legacy' as const,
+      agent: 'antigravity' as const,
+      sessionId,
+      recordId: `item:p:${TEST_PROVIDER_SESSION_ID}:${TEST_PROVIDER_SESSION_ID}/${encodeURIComponent(key)}`
+    })
+    const write = (step: number, role: 'assistant' | 'reasoning', text: string) =>
+      live.appendItem(
+        row(`message:["step-${step}","${role}"]`),
+        {
+          kind: 'message',
+          role,
+          blocks: [{ type: 'text', text }]
+        },
+        scope
+      )
+    const reused = await write(1, 'assistant', 'Earlier response')
+    await write(3, 'reasoning', 'Drafting')
+    await write(3, 'assistant', 'Blue')
+    await live.appendItem(
+      row('reply-boundary:["prompt:op-1",1]'),
+      {
+        kind: 'status',
+        ...agentSessionReplyBoundaryBody()
+      },
+      scope
+    )
+    const retry = await write(5, 'assistant', 'Blue')
+    const before = live.cursor()
+
+    const lines = [
+      userLine(0, 'List the colors'),
+      limited(1, 'Different text'),
+      discard(2),
+      limited(3, 'Blue')
+    ]
+    const tail = `${discard(4)}\n${replyLine(5, 'Blue')}\n`
+    await harness.writeTranscript(lines)
+    if (state === 'settled') {
+      const observer = observeAntigravityTurnRetries({
+        launch: { args: ['--gemini-dir', harness.geminiHome], env: {} },
+        providerSessionId: TEST_PROVIDER_SESSION_ID,
+        now: () => TEST_NOW,
+        publish: () => {}
+      })!
+      observer.progress('step-3')
+      await appendFile(join(harness.logsDir, 'transcript.jsonl'), `${lines.join('\n')}\n${tail}`)
+      const history = {
+        sessionId,
+        sink: createAtRestHistorySink({ journal: live, record: { currentFence: 1 } }),
+        turnId: `p:${TEST_PROVIDER_SESSION_ID}:prompt:op-1`,
+        assertCurrent: () => {}
+      }
+      try {
+        await observer.settled?.(history)
+        expect(live.cursor()).toEqual(before)
+        await appendFile(harness.transcriptPath, tail)
+        await observer.settled?.({ ...history, turnId: 'other-turn' })
+        expect(live.cursor()).toEqual(before)
+        await observer.settled?.(history)
+        expect((await harness.readItems(live)).map((item) => item.itemId).slice(-2)).toEqual([
+          reused.itemId,
+          retry.itemId
+        ])
+      } finally {
+        observer.dispose()
+      }
+    }
+    await live.close()
+    const opened = await harness.openAtRest()
+    if (state === 'reopened') {
+      expect(opened.journal.cursor()).toEqual(before)
+      await appendFile(harness.transcriptPath, tail)
+      await harness.refreshAtRest(opened)
+    }
+    const kept = await harness.readItems(opened.journal)
+    expect(
+      kept.map((item) => (item.body.kind === 'message' ? item.body.role : item.body.kind))
+    ).toEqual(['user', 'turn', 'tool-call', 'assistant', 'assistant', 'assistant'])
+    expect(kept.slice(-2).map((item) => item.itemId)).toEqual([reused.itemId, retry.itemId])
+    const after = opened.journal.cursor()
+    await harness.refreshAtRest(opened)
+    expect(opened.journal.cursor()).toEqual(after)
+  }
+)
+
+it('omits discarded Antigravity attempts on import without losing other partial replies', async () => {
+  const harness = await setupAntigravityReconcileHarness('import-retry')
+  const lines = [
+    userLine(0, 'List the colors'),
+    replyLine(1, 'Checking.'),
+    discard(2),
+    limited('3', 'Draft'),
+    discard('4'),
+    replyLine(5, 'Blue'),
+    userLine(6, 'List the shapes'),
+    limited(7, 'Triangle'),
+    discard(9),
+    limited(10, 'Circle')
+  ]
+  await harness.writeTranscript(lines)
+  const imported = await prepareAntigravityImport(
+    TEST_PROVIDER_SESSION_ID,
+    { filePath: harness.transcriptPath },
+    LEGACY_IMPORT_BLOCK_LIMITS,
+    HISTORY_CATCH_UP_MAX_IMPORT_BYTES
+  )
+  const replies = (items: readonly { body: AgentJournalItemBody }[]) =>
+    items.flatMap(({ body }) =>
+      body.kind === 'message' && body.role === 'assistant'
+        ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+        : []
+    )
+  const expected = ['Checking.', 'Blue', 'Triangle', 'Circle']
+  expect(imported.ok && replies(imported.items)).toEqual(expected)
+  const opened = await harness.openAtRest()
+  expect(replies(await harness.readItems(opened.journal))).toEqual(expected)
+
+  // A later native turn protects the earlier import from a whole-turn rewind.
+  const sessionId = 'prior-import'
+  const prior = await setupAntigravityReconcileHarness(sessionId)
+  await prior.writeTranscript(lines.filter((line) => line !== discard('4')))
+  const chat = await prior.openAtRest()
+  await seedTurn(chat.journal, sessionId, 1, 'Next', 'Done', 'list_files')
+  await prior.writeTranscript([...lines, userLine(11, 'Next'), replyLine(12, 'Done')], 1)
+  await prior.refreshAtRest(chat)
+  expect(replies(await prior.readItems(chat.journal))).toEqual([...expected, 'Done'])
+})
 
 it('preserves pre-#60026 glued Orca context turns, strips prefixes on import, and stays aligned with raw native prompts', async () => {
   const sessionId = 'session-60491-glued-and-import-cleanup'

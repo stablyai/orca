@@ -8,6 +8,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { isAgentSessionReplyBoundaryFrame } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
@@ -53,6 +54,7 @@ export type AntigravityJournalView = {
   queuedSubmissionIds: ReadonlySet<string>
   journalTurns: readonly AntigravityJournalTurn[]
   keptStepRevisions: ReadonlyMap<string, { revision: number; bodyDigest: string }>
+  replyBoundaries?: ReadonlyMap<string, { itemId: string; revision: number }>
 }
 
 export async function readAntigravityJournalView(input: {
@@ -93,6 +95,8 @@ export async function readAntigravityJournalView(input: {
       const rootItems: CompactRootJournalItem[] = []
       const turnsWithProviderOutput = new Set<string>()
       const keptStepRevisions = new Map<string, { revision: number; bodyDigest: string }>()
+      const replyBoundaries = new Map<string, { itemId: string; revision: number }>()
+      let lastReply: { itemId: string; turnItemId: string } | undefined
       let priorBoundaryPosition: PositionedJournalItem | null = null
       let visitedRows = 0
       let retainedTextBytes = 0
@@ -113,6 +117,8 @@ export async function readAntigravityJournalView(input: {
             if (sequence <= contextFloorSequence) {
               return
             }
+            const previous = lastReply
+            lastReply = undefined
             if (
               body.kind === 'status' &&
               body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
@@ -127,6 +133,24 @@ export async function readAntigravityJournalView(input: {
               return
             }
             const parsedId = parseAgentJournalItemKey(item.itemId)
+            if (item.turnScope?.kind === 'turn') {
+              if (body.kind === 'message' && body.role === 'assistant') {
+                lastReply = { itemId: item.itemId, turnItemId: item.turnScope.turnItemId }
+              } else if (
+                previous?.turnItemId === item.turnScope.turnItemId &&
+                body.kind === 'status' &&
+                isAgentSessionReplyBoundaryFrame(body.providerFrame) &&
+                parsedId?.provider === 'legacy' &&
+                parsedId.agent === 'antigravity' &&
+                parsedId.sessionId === input.sessionId &&
+                parsedId.recordId.startsWith(`item:${namespacePrefix}`)
+              ) {
+                replyBoundaries.set(previous.itemId, {
+                  itemId: item.itemId,
+                  revision: item.revision
+                })
+              }
+            }
             const legacyKind = antigravityLegacyRecordKind(parsedId, input.providerSessionId)
             const ownLegacyStep = legacyKind === 'step'
             const ownLegacyTurn = legacyKind === 'turn'
@@ -304,7 +328,8 @@ export async function readAntigravityJournalView(input: {
         conversationFloorPosition,
         queuedSubmissionIds,
         journalTurns,
-        keptStepRevisions
+        keptStepRevisions,
+        replyBoundaries
       }
     },
     input.signal

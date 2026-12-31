@@ -4,6 +4,35 @@ import { stripAntigravityOrcaContextPrefix } from '#shared/agent-session/view/me
 import { extractString } from '#shared/text/trimmed-string'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 
+function stepIndex(record: Record<string, unknown>): number | undefined {
+  const raw = record.step_index
+  const index = typeof raw === 'string' && /^(0|[1-9]\d*)$/.test(raw) ? Number(raw) : raw
+  return typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 ? index : undefined
+}
+
+export function antigravityLimitedStep(record: Record<string, unknown>): number | undefined {
+  return record.source === 'MODEL' &&
+    record.type === 'PLANNER_RESPONSE' &&
+    record.status === 'ERROR' &&
+    record.error === 'response exceeded the output token limit'
+    ? stepIndex(record)
+    : undefined
+}
+
+// A terminal error can still contain useful partial output. Only agy's next system step can retract it.
+export function antigravityDiscardsStep(record: Record<string, unknown>, step: number): boolean {
+  return (
+    record.source === 'SYSTEM' &&
+    record.type === 'ERROR_MESSAGE' &&
+    record.status === 'DONE' &&
+    stepIndex(record) === step + 1 &&
+    typeof record.error === 'string' &&
+    /^A response attempt was discarded because its combined reasoning and output exceeded the output token limit(?:\r?\n|$)/.test(
+      record.error
+    )
+  )
+}
+
 export function isAntigravitySystemMessageRecord(record: Record<string, unknown>): boolean {
   return extractString(record.type) === 'SYSTEM_MESSAGE'
 }

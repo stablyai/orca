@@ -114,7 +114,7 @@ export async function revalidateAntigravitySourceStamp(
   return computeFilesStamp(source.files, signal)
 }
 
-async function probeLogsDir(
+export async function probeAntigravityLogsDir(
   logs: string,
   providerSessionId: string,
   isFullTranscript: boolean,
@@ -211,7 +211,7 @@ export async function findAntigravityTranscriptSource(
   // before falling back, and never let a compact source override an oversized full transcript.
   let oversizedFull: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null = null
   for (const [index, logs] of logDirs.entries()) {
-    const result = await probeLogsDir(logs, providerSessionId, true, index === 0, signal)
+    const result = await probeAntigravityLogsDir(logs, providerSessionId, true, index === 0, signal)
     if (result?.kind === 'found') {
       return result
     }
@@ -225,7 +225,7 @@ export async function findAntigravityTranscriptSource(
   let oversizedCompact: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null =
     null
   for (const logs of logDirs) {
-    const result = await probeLogsDir(logs, providerSessionId, false, false, signal)
+    const result = await probeAntigravityLogsDir(logs, providerSessionId, false, false, signal)
     if (result?.kind === 'found') {
       return result
     }

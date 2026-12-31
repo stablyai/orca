@@ -1,9 +1,19 @@
 import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
+
+export type AcpSettledTurnHistory = {
+  sessionId: string
+  turnId: string
+  sink: StructuredAgentSessionEventSink
+  assertCurrent: () => void
+}
 
 export type AcpTurnRetryObserver = {
   /** Clears any visible retry hint after live substantive output arrives from the root session. */
-  progress(): void
+  progress(assistantMessageId?: string): void
+  /** Confirm discarded attempts after the turn's last text flush has been admitted. */
+  settled?(history: AcpSettledTurnHistory): Promise<void>
   dispose(): void
 }
 

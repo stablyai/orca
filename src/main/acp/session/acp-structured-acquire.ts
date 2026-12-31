@@ -219,6 +219,7 @@ export async function acquireAcpStructuredSession(input: {
         )
     })
     slot.open({
+      settledHistory: events && { sessionId, sink: events },
       setActivity: acquire.launch?.location.wslDistro ? undefined : sink.setActivity,
       pid: connection.pid,
       launch: spawnedLaunch,
