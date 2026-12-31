@@ -1,11 +1,17 @@
 import { expect, it } from 'vitest'
-import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '../../agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalRenderItem,
   AgentJournalStatusItem
-} from '#shared/agent-session/journal/agent-session-journal-types'
-import { projectBotGroupTranscript } from './bot-group-reconnects'
+} from '../../agent-session/journal/agent-session-journal-types'
+import { createStructuredQuestionProjection } from '../../native-chat/transcript/messages/structured-agent-question-projection'
+import { withLatestBotGroupReconnects } from './bot-group-reconnects'
+
+const transcript = createStructuredQuestionProjection()
+const shown = (items: AgentJournalRenderItem[]) =>
+  withLatestBotGroupReconnects(transcript.messages(items), items, 'codex')
+const shownIds = (items: AgentJournalRenderItem[]) => shown(items).map((row) => row.id)
 
 const payload = { head: '{}', byteLength: 2, digest: '', truncated: false }
 const fallback: AgentJournalStatusItem = {
@@ -48,11 +54,9 @@ it('keeps the newest Codex diagnostic in a continuous run without concealing the
     ...cycle,
     { kind: 'status', tone: 'error', text: 'request timed out' }
   ])
-  const live = projectBotGroupTranscript(items.slice(0, 3), 'codex')
-  expect(live.messages.map((row) => row.id)).toEqual(['2'])
-  const saved = projectBotGroupTranscript(items, 'codex')
-  expect(saved.messages.map((row) => row.id)).toEqual(['14', '15'])
-  expect(saved.messages[0]?.blocks[0]).toMatchObject({
+  expect(shownIds(items.slice(0, 3))).toEqual(['2'])
+  expect(shownIds(items)).toEqual(['14', '15'])
+  expect(shown(items)[0]?.blocks[0]).toMatchObject({
     text: fallback.text,
     providerFrame: fallback.providerFrame
   })
@@ -76,17 +80,5 @@ it('keeps lookalikes separate and never attributes a fallback to another run, ag
   items[3]!.agentId = 'child'
   items[5]!.attempt = 2
   items[7]!.turnScope = { kind: 'turn', turnItemId: 'second' }
-  const result = projectBotGroupTranscript(items, 'codex')
-  expect(result.messages.map((row) => row.id)).toEqual([
-    '0',
-    '2',
-    '3',
-    '4',
-    '5',
-    '6',
-    '7',
-    '8',
-    '9',
-    '11'
-  ])
+  expect(shownIds(items)).toEqual(['0', '2', '3', '4', '5', '6', '7', '8', '9', '11'])
 })

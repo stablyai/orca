@@ -1,8 +1,7 @@
-import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { isNativeChatProviderRetryRow } from '#shared/native-chat/transcript/notices/native-chat-provider-retry-runs'
-import { desktopStructuredTranscript } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
+import { agentJournalItemSubagentId } from '../../agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
+import type { NativeChatMessage } from '../../native-chat/native-chat-types'
+import { isNativeChatProviderRetryRow } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
 
 function reconnectStep(message: NativeChatMessage): 'retry' | 'fallback' | null {
   const block = message.blocks.length === 1 ? message.blocks[0] : undefined
@@ -39,16 +38,19 @@ function reconnectStep(message: NativeChatMessage): 'retry' | 'fallback' | null 
 }
 
 // Group turns have no separate live retry line. Keep the newest card and its original Details.
-export function projectBotGroupTranscript(items: readonly AgentJournalRenderItem[], agent: string) {
-  const transcript = desktopStructuredTranscript.transcript(items)
-  if (agent !== 'codex' || !transcript.messages.some(isNativeChatProviderRetryRow)) {
-    return transcript
+export function withLatestBotGroupReconnects(
+  rows: readonly NativeChatMessage[],
+  items: readonly AgentJournalRenderItem[],
+  agent: string
+): readonly NativeChatMessage[] {
+  if (agent !== 'codex' || !rows.some(isNativeChatProviderRetryRow)) {
+    return rows
   }
 
   const scopes = new Map(items.map((item) => [item.itemId, item.turnScope]))
   const messages: NativeChatMessage[] = []
   let inRun = false
-  for (const message of transcript.messages) {
+  for (const message of rows) {
     const step = reconnectStep(message)
     const previous = messages.at(-1)
     if (inRun && step && previous) {
@@ -68,5 +70,5 @@ export function projectBotGroupTranscript(items: readonly AgentJournalRenderItem
     messages.push(message)
     inRun = step === 'retry'
   }
-  return { ...transcript, messages }
+  return messages
 }

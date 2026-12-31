@@ -49,6 +49,7 @@ import {
   isBotGroupLimitRow
 } from '../../../src/shared/bots/groups/bot-group-limit-line'
 import { isQuietBotGroupWake } from '../../../src/shared/bots/groups/bot-group-quiet-wake'
+import { withLatestBotGroupReconnects } from '#shared/bots/groups/bot-group-reconnects'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
 import {
@@ -152,13 +153,14 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   const { working, settled } = header
   const limit = botGroupLimitTurn(items)
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
-  const rawMessages = useMemo(
-    () =>
-      transcript
-        .messages(items.filter((item) => !isBotGroupLimitRow(item)))
-        .filter((message) => message.role !== 'user'),
-    [items]
-  )
+  const rawMessages = useMemo(() => {
+    const shownItems = items.filter((item) => !isBotGroupLimitRow(item))
+    return withLatestBotGroupReconnects(
+      transcript.messages(shownItems),
+      shownItems,
+      turn.agent
+    ).filter((message) => message.role !== 'user')
+  }, [items, turn.agent])
   const fullContent = useMobileNativeChatMessageDetail(rawMessages, source)
   const messages = useMemo(
     () => foldMobileNativeChatMessages(fullContent.messages, turn.agent),
