@@ -8,6 +8,7 @@ import { getEffectiveHooksFromConfig } from '../../workspace-hooks/effective-hoo
 import { readHooksFileAsync, runHook } from '../../workspace-hooks/hooks'
 import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
 import type { HookRuntimeTarget } from '../../workspace-hooks/hook-runtime-target'
+import { isWorktreePathMissing } from './worktree-removal-safety'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
@@ -40,11 +41,14 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   }
   const file = await readHooksFileAsync(repo.path)
   const hooks = getEffectiveHooksFromConfig(repo, file.hooks)
-  assertApprovedArchiveScript(repo, file, args.approvedArchiveHash)
+  const hookCwd = args.workspacePath || repo.path
+  // An unreadable file does not matter once the workspace's folder is gone.
+  if (!file.unreadable || !(await isWorktreePathMissing(hookCwd))) {
+    assertApprovedArchiveScript(repo, file, args.approvedArchiveHash)
+  }
   if (!hooks?.scripts.archive) {
     return undefined
   }
-  const hookCwd = args.workspacePath || repo.path
   const result = await runHook('archive', hookCwd, repo, repo.path, args.runtimeTarget(), {
     identity: {
       worktreeId: args.worktreeId,
