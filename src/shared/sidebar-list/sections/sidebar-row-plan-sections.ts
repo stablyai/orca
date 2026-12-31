@@ -39,7 +39,7 @@ export function buildSidebarOccurrenceSections(args: {
   prGroupOf: SidebarPRGroupReader
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectIndex: ProjectGroupingIndex | null
-  placeholderRepoIds: ReadonlySet<string>
+  placeholderRepos: ReadonlyMap<string, Repo>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
@@ -61,7 +61,7 @@ export function buildSidebarOccurrenceSections(args: {
     prGroupOf,
     workspaceStatuses,
     projectIndex,
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingByRepo,
@@ -88,7 +88,7 @@ export function buildSidebarOccurrenceSections(args: {
           doneLaneOrder: args.doneLaneOrder,
           projectIndex,
           displayRootByIdentity: folderBound?.groupingRootByIdentity ?? displayRootByIdentity,
-          placeholderRepoIds,
+          placeholderRepos,
           importedWorktreesByRepo,
           newExternalWorktreesInboxByRepo,
           pendingByRepo,
