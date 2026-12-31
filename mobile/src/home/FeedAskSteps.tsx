@@ -69,7 +69,7 @@ export function FeedAskSteps({
   const beside = useShownBeside()
   const focused = useAppScreenFocused()
   const first = asks.find(canOpen)
-  // Once each time the phone is opened, and only for what waits then: nothing opens by itself later, or after Back.
+  // Once each time the phone is opened, when Feed is first in view and only for what waits then; never while Feed is up, or after Back.
   const settled = useRef(false)
   const attempt = useRef(0)
   const open = useEffectEvent((key: string) => {
