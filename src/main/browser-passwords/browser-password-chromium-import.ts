@@ -44,8 +44,8 @@ type RawLogin = {
   username: string
   encryptedPassword: Buffer
   createdAt: number | undefined
-  /** When the password last changed; 0 when Chrome has no usable time for it. */
-  modifiedAt: number
+  /** Chrome time (microseconds) of the last password change; 0 when there is no usable time. */
+  modifiedAt: bigint
 }
 
 type ReadLoginsResult =
@@ -61,12 +61,12 @@ function toEpochMs(chromeTime: unknown): number | undefined {
 }
 
 /** Falls back to the creation time, as Chrome's own schema migration and sync do. */
-function passwordModifiedAt(dateModified: unknown, dateCreated: unknown, now: number): number {
+function passwordModifiedAt(dateModified: unknown, dateCreated: unknown, now: number): bigint {
   // A future time is a clock error and must not win every comparison.
-  const usable = [dateModified, dateCreated]
-    .map(toEpochMs)
-    .find((ms) => ms !== undefined && ms <= now)
-  return usable ?? 0
+  const usable = [dateModified, dateCreated].find(
+    (time): time is bigint => typeof time === 'bigint' && (toEpochMs(time) ?? Infinity) <= now
+  )
+  return usable ?? 0n
 }
 
 function readLoginRows(databasePath: string): RawLogin[] {
@@ -151,8 +151,8 @@ function decryptLogins(
   logins: readonly RawLogin[],
   key: EncryptionKeyResult | null
 ): { rows: BrowserPasswordImportRow[]; undecryptable: number } {
-  const newest = new Map<string, { row: BrowserPasswordImportRow; modifiedAt: number }>()
-  const undecryptableModifiedAt = new Map<string, number>()
+  const newest = new Map<string, { row: BrowserPasswordImportRow; modifiedAt: bigint }>()
+  const undecryptableModifiedAt = new Map<string, bigint>()
   let undecryptable = 0
   for (const login of logins) {
     const version = cookieEncryptionVersion(login.encryptedPassword)
@@ -164,10 +164,9 @@ function decryptLogins(
     const identity = JSON.stringify([origin, login.username])
     if (!decrypted) {
       undecryptable += 1
-      undecryptableModifiedAt.set(
-        identity,
-        Math.max(login.modifiedAt, undecryptableModifiedAt.get(identity) ?? 0)
-      )
+      if (login.modifiedAt > (undecryptableModifiedAt.get(identity) ?? 0n)) {
+        undecryptableModifiedAt.set(identity, login.modifiedAt)
+      }
       continue
     }
     const password = decrypted.toString('utf8')
@@ -176,7 +175,9 @@ function decryptLogins(
       origin && password ? identity : JSON.stringify([login.originUrl, login.username, password])
     const current = newest.get(candidateKey)
     if (current?.row.password === password) {
-      current.modifiedAt = Math.max(current.modifiedAt, login.modifiedAt)
+      if (login.modifiedAt > current.modifiedAt) {
+        current.modifiedAt = login.modifiedAt
+      }
       continue
     }
     if (current && current.modifiedAt >= login.modifiedAt) {
@@ -194,7 +195,7 @@ function decryptLogins(
   }
   // Saving a password older than the undecryptable one would make the later CSV import a conflict.
   const rows = [...newest]
-    .filter(([id, { modifiedAt }]) => modifiedAt >= (undecryptableModifiedAt.get(id) ?? 0))
+    .filter(([id, { modifiedAt }]) => modifiedAt >= (undecryptableModifiedAt.get(id) ?? 0n))
     .map(([, { row }]) => row)
   return { rows, undecryptable }
 }

@@ -13,7 +13,8 @@ const SIGNUP = 'https://shop.example/signup'
 // Chrome timestamps: microseconds since 1601.
 const CREATED = 13_200_000_000_000_000n
 const EARLIER = 13_300_000_000_000_000n
-const LATER = 13_400_000_000_000_000n
+// One microsecond apart: comparing in milliseconds would call it a tie.
+const LATER = EARLIER + 1n
 
 type Login = [url: string, username: string, password: Buffer, modified: bigint]
 
