@@ -2,6 +2,7 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-status'
 import { titleAfterConfirmedShell } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
+import { recordLaunchExitCode } from '../launch/launch-evidence'
 import type { PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
 import { ShellCommandMarks } from './shell-command-marks'
 
@@ -69,8 +70,12 @@ export class ShellCommandFinishes {
     }
     // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
     void workers.recheckHookAgentPresenceForPty(ptyId)
-    orchestration.retirePtyAgentLaunchAuthority(ptyId, true)
     const pty = records.ptysById.get(ptyId)
+    const launchBefore = pty?.launchEvidence
+    orchestration.retirePtyAgentLaunchAuthority(ptyId, true)
+    if (pty) {
+      recordLaunchExitCode(pty, launchBefore, exitCode, startedAt !== undefined)
+    }
     const tracker = output.titleTrackers.get(ptyId)
     if (tracker) {
       tracker.lastCommandFinishSequence = records.nextTitleObservationSequence()
