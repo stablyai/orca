@@ -100,9 +100,16 @@ export class CdpPageInputCommands {
     this.reply(
       client,
       clientId,
-      this.queueInput(client, async () =>
-        this.responder.isActiveClient(client) ? await this.dispatch(method, params, sessionId) : {}
-      )
+      this.queueInput(client, async () => {
+        if (!this.responder.isActiveClient(client)) {
+          return {}
+        }
+        const result = await this.dispatch(method, params, sessionId)
+        if (method === 'Input.dispatchMouseEvent' && !sessionId) {
+          moveCdpPointer(cdpPointerStateFor(this.webContents, 'agent'), params)
+        }
+        return result
+      })
     )
     return true
   }
@@ -115,7 +122,6 @@ export class CdpPageInputCommands {
     // Frame sessions use frame-local points, so only root-session pointers are shown.
     if (method === 'Input.dispatchMouseEvent' && !sessionId) {
       await this.showAgentPointer(params)
-      moveCdpPointer(cdpPointerStateFor(this.webContents, 'agent'), params)
     }
     if (method === 'Input.dispatchKeyEvent' && !sessionId) {
       return await dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
