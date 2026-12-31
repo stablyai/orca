@@ -133,6 +133,7 @@ export const BOT_FAILURE_COPY = {
   deleteChatsUnavailable: "Orca can't open this bot's chats right now, so nothing was deleted.",
   deleteWorkerRunning:
     "A worker this bot didn't start is still running in its folder. Stop the worker, then delete the bot.",
+  deleteSharedWorkspace: "Another bot uses this bot's workspace, so it can't be deleted.",
   deleteTrashFailed: "Couldn't move {{path}} to the Trash. The bot and its chats are still here.",
   deleteRecycleBinFailed:
     "Couldn't move {{path}} to the Recycle Bin. The bot and its chats are still here.",
