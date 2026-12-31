@@ -2340,6 +2340,10 @@
     },
     "projects": {
       "showCheckouts": "{{name}} のチェックアウトを表示",
+      "thisComputer": "このコンピュータ",
+      "machineCheckoutCount": "{{name}}（{{count}}）",
+      "moreMachines": "ほか {{count}} 台",
+      "checkoutsOnMachines": "チェックアウト {{count}} 件: {{machines}}",
       "scripts": "スクリプト",
       "overviewDescription": "プロジェクトを選択して、リポジトリ、シークレット、フック、ワークスペースの既定値を編集します。"
     },
@@ -2590,19 +2594,6 @@
           "repack": "repack",
           "maintenance": "メンテナンス",
           "disk": "ディスク"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "ターミナルのローカルネットワーク接続を維持",
-        "description": "Orca のアップデートやクラッシュの後に、この Mac のターミナルがローカルネットワークに接続できなくなるのを防ぎます。",
-        "copy": "オフの場合、Orca のアップデートやターミナルサービスのクラッシュの後に、この Mac のターミナルがローカルネットワークに接続できなくなることがあります（「No route to host」）。オン・オフの変更は、ターミナルサービスを再起動すると適用されます。再起動すると実行中のセッションは終了します。Orca を終了するだけでは適用されません。",
-        "restartBanner": "変更を適用するには、ターミナルサービスを再起動してください。実行中のセッションは終了します。",
-        "restart": "ターミナルを再起動",
-        "kw": {
-          "localNetwork": "ローカルネットワーク",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "ターミナル"
         }
       },
       "unifiedSidebar": {
@@ -5380,7 +5371,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub はまだこの PR のマージステータスを計算中です",
+              "a80132573b": "GitHub はこの PR をマージできるか確認しています。再確認するには更新してください。",
               "f958920f3a": "確認中",
               "9bd983ce8f": "GitHub によると、この PR はマージ可能ですが、チェックはまだ実行中です",
               "4e2507176b": "保留中のチェック",
@@ -17542,9 +17533,9 @@
                   "queueConfirm_other": "{{count}} 件の PR をキューに入れる",
                   "mergeDescription_other": "{{included}}GitHub は {{method}} を使用して {{count}} 件の PR をアトミックにマージします。いずれかをマージできない場合、どの PR もマージされません。",
                   "mergeConfirm_other": "{{count}} 件の PR をマージ",
-                  "queueDescription_one": "{{included}}GitHub が {{count}} 件のプルリクエストをまとめてマージキューに追加します。キューはマージ方法を選択し、別のグループに分けてマージする場合があります。",
+                  "queueDescription_one": "{{included}}GitHub が {{count}} 件の PR をまとめてマージキューに追加します。キューはマージ方法を選択し、別のグループに分けてマージする場合があります。",
                   "queueConfirm_one": "{{count}} 件の PR をキューに追加",
-                  "mergeDescription_one": "{{included}}GitHub が {{method}} を使用して {{count}} 件のプルリクエストをアトミックにマージします。マージできない場合は、いずれもマージされません。",
+                  "mergeDescription_one": "{{included}}GitHub が {{method}} を使用して {{count}} 件の PR をアトミックにマージします。マージできない場合は、いずれもマージされません。",
                   "mergeConfirm_one": "{{count}} 件の PR をマージ"
                 },
                 "merge": {
@@ -22487,6 +22478,7 @@
         "waitForBackgroundTasks": "バックグラウンドタスクが終わるまでお待ちください。",
         "messagesUnsettled": "以前に送信したメッセージはまだ確認されていません。",
         "settleEarlierMessage": "以前のメッセージが届くまで待つか、再試行してください。",
+        "botPaused": "このボットは一時停止中です。",
         "queueTooLarge": "キューで待機中のテキストが多すぎます。",
         "shrinkQueue": "キュー内のメッセージを削除するか、送信されるまで待ってから、もう一度お試しください。",
         "messageTooLarge": "1 件のメッセージの上限である 256 KB を超えています。",
@@ -24031,7 +24023,7 @@
         "one": "{{name}} を作成しました",
         "hide": "作成した PR を表示しない",
         "hidden": "Orca は今後作成した PR を表示しません",
-        "many_one": "{{count}} 件のプルリクエストを開きました",
+        "many_one": "{{count}} 件の PR を開きました",
         "many_other": "{{count}} 件の PR を作成しました"
       },
       "splitRight": "右に分割",
@@ -24377,7 +24369,8 @@
         "rewindStays": "Slack にすでにあるメッセージはそのまま残ります。",
         "switch": "このチャットを Slack に投稿",
         "tooltipOff": "あなたのメッセージは Orca 内にとどまります",
-        "tooltipOn": "あなたのメッセージと {{bot}} の返信がこの Slack スレッドにも投稿されます"
+        "tooltipOn": "あなたのメッセージと {{bot}} の返信がこの Slack スレッドにも投稿されます",
+        "changeFailed": "Slack への投稿設定を変更できませんでした。もう一度お試しください。"
       },
       "typedBy": {
         "anotherComputer": "別のコンピュータ",
@@ -24782,6 +24775,14 @@
       "movedProjectChat": {
         "text": "このプロジェクトは {{distro}} ホストに移動したため、新規チャットはそこで開始されます。",
         "open": "そこで新規チャット"
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} をインストール中",
+        "terminal": "ターミナルでインストールします。",
+        "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
+        "website": "{{agent}} のウェブサイトを開きます。",
+        "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
+        "checkCommand": "設定 › Agent の「コマンド」を確認してください"
       }
     },
     "tab": {
@@ -24886,7 +24887,7 @@
           "botWorkActiveBlocker": "ボットの作業が進行中",
           "botWorkspaceSharedBlocker": "ボットが必要としています",
           "botStorageUnverifiedBlocker": "ボットの状態が未確認",
-          "openPrBlocker": "オープンなプルリクエスト",
+          "openPrBlocker": "オープンな PR",
           "wslStoppedBlocker": "WSL ディストリビューションを利用できません"
         },
         "confirm": {
@@ -25221,7 +25222,7 @@
         "idleStopSearchTimeout": "タイムアウト",
         "idleStopSearchKeepAlive": "キープアライブ",
         "idleStopNever": "停止しない",
-        "openedPullRequestsTitle": "開いたプルリクエスト",
+        "openedPullRequestsTitle": "開いた PR",
         "openedPullRequestsCopy": "各ターンで作成した PR を、タイトルと行数とともに表示します。",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "プルリクエストカード",
@@ -29454,6 +29455,7 @@
       "taskUnavailable": "Orca はすべてのリポジトリを確認できませんでした。不足しているチェックアウトを元のパスに復元してから再試行してください。"
     },
     "archiveTrust": {
+      "changedKept": "アーカイブスクリプトは実行されませんでした。承認後に orca.yaml が変更されました。ワークスペースは保持されています。新しいスクリプトを確認するには、もう一度削除してください。",
       "deletedApproveTitle": "{{repo}} のアーカイブスクリプトを承認しますか？",
       "deletedApproveBody": "ワークスペースはスクリプトを実行せずに削除されました。承認すると、今後ワークスペースを削除する際にこのスクリプトを実行できるようになります。<repo/> を信頼できる場合にのみ承認してください。",
       "inspectionFailed": "承認に必要な orca.yaml を読み込めませんでした。",
@@ -31458,6 +31460,7 @@
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
       "mailSenderNotConfirmed": "新着メールがこのルールに一致しましたが、Orca は Gmail の確認結果から送信者を確認できなかったため、スキップしました。",
       "chatMoveInProgress": "このチャットは移動中です。メッセージは送信されませんでした。",
+      "gitIndexLocked": "Git の index.lock ファイルがこのワークスペースをブロックしているため、Orca はこの実行をスキップしました。Git の処理が終わるまでお待ちください。ここで Git コマンドが実行されていない場合は、このファイルを削除して、もう一度お試しください。ファイルの場所は、このワークスペースで次のコマンドを実行すると確認できます: git rev-parse --git-path index.lock",
       "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
@@ -34145,6 +34148,7 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
+        "workspaceLimit": "このボットはすでに上限の {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除してから、もう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "signedOut": "Slack に接続するには Orca Cloud にサインインしてください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
@@ -35404,12 +35408,6 @@
       "itemsReadOnly": "この Orca は、項目を最後に変更した Orca より古いバージョンです。編集するには Orca を更新してください。",
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
       "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
-    },
-    "lookAroundEvery": {
-      "every4h": "8:00〜20:00 の 4 時間ごと",
-      "every2h": "8:00〜20:00 の 2 時間ごと",
-      "twiceDaily": "1 日 2 回、8:00 と 13:00",
-      "mornings": "毎朝 8:00"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
@@ -37708,6 +37706,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "送信するには、元のコンピュータでのチャットに戻るか、bot へのメンションを削除してください。",
     "searchingFor": "「{{query}}」を検索中…",
     "chatWith": "{{name}} とチャット",
     "messageContact": "{{name}} にメッセージ",
@@ -37845,10 +37844,20 @@
     "description": "同じホスト上のワークスペースを選択してください。"
   },
   "pullRequestSidebar": {
+    "changes": "変更点",
     "checksPassed": "{{count}} 件成功",
+    "couldNotLoadChanges": "変更されたファイルを読み込めませんでした",
     "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "loadingChangedFiles": "変更されたファイルを読み込み中",
     "loadingChecks": "チェックを読み込み中",
+    "noChangedFiles": "変更されたファイルはありません",
     "noChecksYet": "チェックはまだありません",
-    "openOnProvider": "{{provider}} で開く"
+    "openOnProvider": "{{provider}} で開く",
+    "retry": "再試行",
+    "statusChangeFailed": "ステータスを変更できませんでした",
+    "statusRefreshFailed": "ステータスを更新できませんでした",
+    "writePermissionDenied": "この {{review}} を変更する権限がありません。",
+    "writeUnreachable": "{{host}} に接続できません。",
+    "writeFailureDetails": "詳細"
   }
 }

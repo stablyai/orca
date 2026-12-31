@@ -1,6 +1,7 @@
 import { afterWritesDrained, disposeTermObservers } from './write-queue'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { paintBottomRowBackdrop } from '../viewport/bottom-row-backdrop'
+import { followNewestRows } from '../viewport/desktop-grid-pan'
 import { reportScrolledUp, updateScrollIndicator } from '../viewport/viewport-transform'
 import type { TerminalDocumentScope } from '../document-scope'
 import { observeRowMoves } from '../selection/selection-state-and-eviction'
@@ -66,6 +67,7 @@ function flushObserverVisualSync(scope: TerminalDocumentScope, sync: ObserverVis
     repositionOverlay(scope)
   }
   if (needsBackdrop) {
+    followNewestRows(scope)
     paintBottomRowBackdrop(scope)
   }
 }

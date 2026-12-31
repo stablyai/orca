@@ -109,6 +109,12 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
           if (task.result != null) {
             lines.push(`  Result: ${task.result.replace(/\r?\n/g, '\n    ')}`)
           }
+          if (task.failed_attempt_status) {
+            const reason = task.last_failure
+              ? `: ${task.last_failure.replace(/\r?\n/g, '\n    ')}`
+              : ''
+            lines.push(`  Last attempt: ${task.failed_attempt_status}${reason}`)
+          }
           return escapeTerminalControlCharacters(lines.join('\n'))
         })
         .join('\n')

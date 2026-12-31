@@ -9,7 +9,7 @@ import {
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
 import type { QuestionPartyReads } from './question-party-facts'
 import {
-  chatAwaitsPerson,
+  chatMayAnswerAfterPerson,
   chatTurnRunning,
   type ChatStateReader,
   type ObservedChatStateReader
@@ -57,7 +57,14 @@ export function installQuestionReconciler(
         if (!state) {
           return null
         }
-        return chatAwaitsPerson(state) ? 'awaits-person' : chatTurnRunning(state)
+        if (chatMayAnswerAfterPerson(state)) {
+          return 'awaits-person'
+        }
+        if (chatTurnRunning(state)) {
+          return true
+        }
+        const last = state.latestRequest
+        return last?.turnState === 'completed' && last.outcome === 'success' ? false : null
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))

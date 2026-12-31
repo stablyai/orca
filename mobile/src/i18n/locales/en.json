@@ -290,16 +290,19 @@
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
       "unreachable": "Couldn't reach your computer. Try again.",
+      "stillLoading": "Orca on your computer is still loading. Try again in a moment.",
       "denied": "Your computer didn’t give Orca permission for this.",
       "exists": "Something with this name already exists.",
       "missing": "This is no longer on your computer.",
-      "diskFull": "Your computer’s disk is full."
+      "diskFull": "Your computer’s disk is full.",
+      "needsUpdate": "Update Orca on your computer to use this."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
       "waiting": "Waiting for your computer",
       "reconnect": "Reconnect",
-      "nothingChanged": "Can’t reach your computer. Nothing was changed."
+      "nothingChanged": "Can’t reach your computer. Nothing was changed.",
+      "mayHaveGoneThrough": "The connection dropped. This may still have gone through, so check before you try again."
     },
     "noMatch": {
       "title": "No matches",
@@ -504,6 +507,7 @@
       "keyRow": "Key row",
       "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
       "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
+      "leaveAppNeedsNewerOrca": "Changing this needs a newer version.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -593,6 +597,7 @@
     },
     "usage": {
       "percentLeft": "{{value}}% left",
+      "resetsIn": "Resets in {{duration}}",
       "noBalanceReported": "No balance reported",
       "insufficientBalance": "Insufficient balance for API calls",
       "currencyBalance": "Balance ({{currency}})",
@@ -1374,7 +1379,7 @@
       "tryAgain": "Try again",
       "connectToDownload": "Connect to this host to download the latest app",
       "openingWorkspace": "Opening workspace",
-      "checkingHost": "Checking host",
+      "checkingHost": "Checking computer",
       "downloadingLatestApp": "Downloading the latest app",
       "downloadProgressFromHost": "from {{host}} · {{progress}}",
       "sameBuildFailed": "Your computer is still serving the same app build. Update Orca on your computer or check diagnostics.",
@@ -1625,7 +1630,7 @@
       "moveDown": "Move down"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Checking host compatibility"
+      "checkingCompatibility": "Checking computer"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Dismiss notice"
@@ -1704,6 +1709,7 @@
       "addFileNote": "Add File Note",
       "pullRequest": "Pull Request",
       "discardChanges": "Discard changes",
+      "rangeGone": "These lines have changed. Close this and pick them again. Your note is kept.",
       "rangeLine": "Line {{line}}",
       "rangeLines": "Lines {{startLine}}–{{line}}",
       "rangePlaceholder": "What should change here?",
@@ -2007,16 +2013,16 @@
       "blankTerminal": "Blank terminal"
     },
     "useCodexResetCreditAction": {
-      "hostAccount": "{{identity}} on the host",
-      "hostAccountConfirmMessage": "This spends one earned reset for {{identity}} on the host and immediately resets eligible rate-limit windows.",
-      "hostSelectedAccount": "the selected managed account on the host",
-      "hostSelectedAccountConfirmMessage": "This spends one earned reset for the selected managed account on the host and immediately resets eligible rate-limit windows.",
+      "hostAccount": "{{identity}} on your computer",
+      "hostAccountConfirmMessage": "This spends one earned reset for {{identity}} on your computer and immediately resets eligible rate-limit windows.",
+      "hostSelectedAccount": "the selected managed account on your computer",
+      "hostSelectedAccountConfirmMessage": "This spends one earned reset for the selected managed account on your computer and immediately resets eligible rate-limit windows.",
       "wslAccount": "{{identity}} on WSL {{distro}}",
       "wslAccountConfirmMessage": "This spends one earned reset for {{identity}} on WSL {{distro}} and immediately resets eligible rate-limit windows.",
       "wslSelectedAccount": "the selected managed account on WSL {{distro}}",
       "wslSelectedAccountConfirmMessage": "This spends one earned reset for the selected managed account on WSL {{distro}} and immediately resets eligible rate-limit windows.",
       "detailsChanged": "Reset details changed",
-      "detailsChangedMessage": "The account or reset offer changed before the host contacted Codex. Review the updated details, then confirm again.",
+      "detailsChangedMessage": "The account or reset offer changed before your computer contacted Codex. Review the updated details, then confirm again.",
       "resetFailed": "Could not reset rate limits",
       "confirmTitle": "Use a rate-limit reset?"
     },
@@ -2183,7 +2189,8 @@
         "copyText": "Copy text",
         "reasonEmpty": "There was nothing to post.",
         "reasonTooLong": "The message is too long for Slack.",
-        "reasonFile": "A file is too large for Slack."
+        "reasonFile": "A file is too large for Slack.",
+        "changeFailed": "Couldn't change Slack posting. Try again."
       },
       "dismissDeliveryNotice": "Dismiss",
       "typedBy": {
@@ -3051,6 +3058,7 @@
     "unsavedEditsOffer": {
       "unsavedFrom": "Unsaved edits from {{time}}",
       "changedSince": "Changed on desktop since your edits from {{time}}",
+      "closedSince": "No longer open on your computer. Your edits from {{time}} are only here.",
       "discard": "Discard",
       "restore": "Restore",
       "copyMyEdits": "Copy my edits"
@@ -3208,9 +3216,9 @@
       "cli": "CLI",
       "cliOnly": "CLI only",
       "chatOnly": "Chat only",
-      "saveChangesTo": "Save changes to {{name}}?",
-      "saveChangesToNotes": "Save changes to {{count}} notes?",
-      "editsOnPhone": "Your edits are only on this phone.",
+      "saveChanges": "Save changes?",
+      "editsToNoteOnPhone": "Your edits to {{name}} are only on this phone.",
+      "editsToNotesOnPhone": "Your edits to {{count}} notes are only on this phone.",
       "saveAll": "Save all",
       "dontSave": "Don’t save",
       "discardChanges": "Discard changes",
@@ -3862,6 +3870,7 @@
       "clearAfterSending": "Your earlier message is still being sent. Run /clear once it has gone.",
       "compactAfterSending": "Your earlier message is still being sent. Run /compact once it has gone.",
       "pendingWork": "Wait for pending work and messages to finish before using this command.",
+      "botPaused": "This bot is paused.",
       "queueTooLarge": "Too much text is waiting in the queue.",
       "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
       "messageTooLarge": "It is over the 256 KB limit for one message.",
@@ -3959,7 +3968,7 @@
     },
     "presentation": {
       "loadingTabs": "Loading tabs",
-      "tapToRetry": "{{status}} — tap to retry"
+      "tapToRetry": "{{status}} · Retry"
     },
     "documentReaders": {
       "markdownFailed": "Couldn't load markdown",
@@ -4005,6 +4014,9 @@
       "stopWaiting": "{{title}} is waiting for you. Closing the tab stops it.",
       "stopWorking": "{{title}} is still working. Closing the tab stops it.",
       "stopConfirm": "Stop and close",
+      "unsentTitle": "Close this chat?",
+      "unsent": "You have a message in {{title}} that you haven't sent. Closing the tab deletes it.",
+      "unsentToo": "Anything you haven't sent is deleted.",
       "olderCount": "{{count}} older",
       "closeFinished": "Close finished",
       "tabs": "Tabs",
@@ -4049,6 +4061,7 @@
       "failed": "Couldn't continue in chat. {{detail}}",
       "failedAfterClose": "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
       "otherJob": "{{process}} is running in this terminal. Quit it, then continue in chat.",
+      "unsent": "You have a message here that you haven't sent. Send or clear it, then continue in chat.",
       "terminalChanged": "This terminal changed while Orca checked it. Try again.",
       "tryAgain": "Try again.",
       "unavailable": "{{agent}} chats aren't available on this computer.",
@@ -6175,7 +6188,13 @@
     "sent": {
       "ready": "Ready",
       "unconfirmed": "Couldn’t confirm the workspace",
+      "unconfirmedStart": "Couldn’t confirm it started",
       "title": "New workspaces",
+      "titleChats": "New chats",
+      "titleMixed": "New workspaces and chats",
+      "readyOf": "{{ready}} of {{total}} ready",
+      "severalNeedAttention_one": "{{count}} needs attention",
+      "severalNeedAttention_other": "{{count}} need attention",
       "creatingSeveral_one": "Creating {{count}} workspace…",
       "creatingSeveral_other": "Creating {{count}} workspaces…",
       "someReady": "{{ready}} of {{total}} workspaces ready",
@@ -6331,7 +6350,7 @@
       "changeStatus": "Change Status",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
-      "statesFailed": "Couldn't load states. Reopen to try again."
+      "statesFailed": "Couldn't load states."
     },
     "githubProjectList": {
       "chooseProject": "Choose a GitHub project",
@@ -8705,6 +8724,7 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
+        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
@@ -9551,7 +9571,6 @@
       "backToBots": "Back to bots",
       "newChat": "New chat",
       "yourChats": "Your chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconnecting to {{owner}}’s computer…"
     },
     "upcoming": {
@@ -9697,7 +9716,7 @@
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "Enter a valid time zone, such as America/Los_Angeles.",
       "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "Missed-run grace must be zero or a positive number of minutes.",
       "precheckTimeoutRange": "Precheck timeout must be between 1 and {{maximum}} seconds.",
-      "outcomeUnknown": "The host may have applied this action. Refresh to check before trying again.",
+      "outcomeUnknown": "Your computer may have done this. Refresh to check before trying again.",
       "ownerChanged": "This automation's host changed. Reload it before continuing.",
       "targetRemoved": "This automation's SSH host was removed, so it cannot run. Delete it or re-add that host.",
       "fencingRequired": "This automation is pinned to an SSH host, so the request must name the host it expects.",
@@ -9705,8 +9724,8 @@
       "agentDiscoveryUnavailable": "Agent discovery is unavailable for this project host. Saved agent choices are preserved.",
       "agentVerificationUnavailable": "This host cannot verify agents for this project. Update the host and try again.",
       "hostUnavailable": "Automations are unavailable on this host. Update Orca on that host and reconnect.",
-      "hostUnreachable": "Could not reach this host. Reconnect, then refresh to check its current state.",
-      "actionFailed": "Could not complete this action on the host. Refresh and try again.",
+      "hostUnreachable": "Couldn't reach your computer. Reconnect, then refresh to check.",
+      "actionFailed": "Couldn't do this on your computer. Refresh and try again.",
       "pending": "Pending",
       "starting": "Starting",
       "skippedPrecheck": "Skipped · precheck",
@@ -9824,6 +9843,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
