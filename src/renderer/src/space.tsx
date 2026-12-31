@@ -21,6 +21,8 @@ import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root
 import { I18nProvider } from './i18n/I18nProvider'
 import { hasInFlightWorkspaceSpaceScan } from './store/slices/workspace-cleanup/workspace-space'
 import { useAppStore } from './store/index'
+import { sanitizeTrustedOrcaHooks } from './store/slices/ui/ui-slice-hydration-sanitizers'
+import { readTrustBeforeEachPrompt } from './runtime/repo-hooks/hook-trust-prompt-queue'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
@@ -30,6 +32,11 @@ const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 // Why before settings arrive: the window otherwise paints without a light or dark mode.
 applyDocumentTheme('system', { disableTransitions: false })
+readTrustBeforeEachPrompt(async () => {
+  // A failed read counts as no approval, so the question is asked.
+  const ui = await window.api.ui.get().catch(() => null)
+  useAppStore.setState({ trustedOrcaHooks: sanitizeTrustedOrcaHooks(ui?.trustedOrcaHooks) })
+})
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()

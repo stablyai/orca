@@ -14,8 +14,16 @@ const HOOK_SKIPPED_WARNING_TOAST_MS = 15_000
 // Serialize the singleton modal callback so overlapping worktree actions cannot replace it.
 let trustPromptChain: Promise<unknown> = Promise.resolve()
 
+let readSavedTrust: (() => Promise<void>) | null = null
+
+/** For a window whose store does not follow the saved approvals: `read` runs before each decision. */
+export function readTrustBeforeEachPrompt(read: () => Promise<void>): void {
+  readSavedTrust = read
+}
+
 export function enqueueTrustPrompt<T>(task: () => Promise<T>): Promise<T> {
-  const next = trustPromptChain.then(task, task)
+  const run = (): Promise<T> => (readSavedTrust ? readSavedTrust().then(task) : task())
+  const next = trustPromptChain.then(run, run)
   trustPromptChain = next.catch(() => undefined)
   return next
 }
