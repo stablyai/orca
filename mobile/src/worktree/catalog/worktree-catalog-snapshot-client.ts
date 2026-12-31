@@ -48,11 +48,11 @@ export function isWorktreeCatalogRow(row: unknown): row is Worktree {
 const isText = (value: unknown): boolean => value == null || typeof value === 'string'
 
 const AGENT_TEXTS = [
+  'parentPaneKey',
   'agentType',
   'conversationName',
   'displayName',
   'taskTitle',
-  'prompt',
   'toolName',
   'toolInput',
   'lastAssistantMessage'
@@ -66,6 +66,7 @@ function isReadableAgent(agent: unknown): boolean {
   const { thread } = agent
   return (
     typeof agent.paneKey === 'string' &&
+    typeof agent.prompt === 'string' &&
     AGENT_TEXTS.every((key) => isText(agent[key])) &&
     (thread == null || (isRecord(thread) && typeof thread.id === 'string' && isText(thread.title)))
   )

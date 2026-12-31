@@ -146,7 +146,12 @@ function ComputerRowSheets(
   return mounted ? (
     <HostStatusGatesContext.Provider value={gates}>
       <Suspense fallback={null}>
-        <RowSheets {...props} paused={paused} onOpenChange={onShowChange} />
+        <RowSheets
+          {...props}
+          asked={asked && !gates.statusPending}
+          paused={paused}
+          onOpenChange={onShowChange}
+        />
       </Suspense>
     </HostStatusGatesContext.Provider>
   ) : null

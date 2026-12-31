@@ -4,6 +4,7 @@ import { lostWriteText } from '../../query/offline-refusal'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { HostScreenState } from '../use-host-screen-state'
 import type { WorktreeKeptCertainty } from './worktree-remove-request'
 
 export type WorktreeDeleteFailure = {
@@ -46,7 +47,7 @@ function keptMessage(kept: WorktreeKeptCertainty): string {
 /** Desktop's failure toast for a delete: held until dismissed, since a refreshed list proves nothing about why. */
 export function useWorktreeDeleteFailure(
   client: RpcClient | null,
-  onLostReply: (words: string) => void
+  { clientRef, setActionError }: Pick<HostScreenState, 'clientRef' | 'setActionError'>
 ) {
   const [failure, setFailure] = useState<WorktreeDeleteFailure | null>(null)
   const reportDeleteFailure = useCallback(
@@ -54,7 +55,9 @@ export function useWorktreeDeleteFailure(
       // It proves nothing: the host may have deleted it, so its listing decides and no failure is claimed.
       const lost = lostWriteText(cause)
       if (lost !== null) {
-        onLostReply(lost)
+        if (desktopClient === clientRef.current) {
+          setActionError(lost)
+        }
         return
       }
       const reason = deleteFailureReason(cause)
@@ -62,7 +65,7 @@ export function useWorktreeDeleteFailure(
         setFailure({ desktopClient, item, kept: false, ...reason })
       }
     },
-    [onLostReply]
+    [clientRef, setActionError]
   )
   const reportWorktreeKept = useCallback(
     (desktopClient: RpcClient, item: Worktree, kept: WorktreeKeptCertainty) =>
