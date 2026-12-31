@@ -326,6 +326,10 @@ export function createBotActiveWorkReader() {
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         snoozed,
+        awakeLive:
+          (working.counts.working ?? 0) +
+          (working.counts.waiting ?? 0) +
+          (working.counts.needs_you ?? 0),
         now: startedAt,
         statusEvents: working.statusEvents,
         staleDays,

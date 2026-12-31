@@ -99,6 +99,7 @@ export function botActiveWorkSection(
     unread = 0,
     unreadPlanned = 0,
     snoozed = 0,
+    awakeLive = 0,
     now = Date.now(),
     statusEvents,
     staleDays = BOT_ITEM_DEFAULT_STALE_DAYS,
@@ -109,6 +110,8 @@ export function botActiveWorkSection(
     unreadPlanned?: number
     /** Open items hidden until later. */
     snoozed?: number
+    /** Items counted as in progress, waiting or needing the owner, not snoozed. */
+    awakeLive?: number
     now?: number
     /** Each In progress item's newest status event, by uid. */
     statusEvents?: Readonly<Record<string, number>>
@@ -199,6 +202,9 @@ export function botActiveWorkSection(
     ...stalePlanned.map((item) => itemRow(item, 'planned'))
   ]
   if (rows.length === 0 && unread === 0) {
+    if (awakeLive > 0) {
+      throw new Error('a live item changed status while the items were read')
+    }
     const plans = quietPlanned + unreadPlanned
     const open = [plans > 0 && `${plans} planned`, snoozed > 0 && `${snoozed} snoozed`]
       .filter(Boolean)
