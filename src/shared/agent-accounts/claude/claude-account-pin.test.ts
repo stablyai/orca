@@ -8,6 +8,9 @@ import {
   getPosixClaudeShellFunction
 } from '../../shell/launch/agents/claude-shell-function'
 import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
+import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
+import { savedLaunchConfigOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
   applyClaudeAccountPinEnv,
@@ -417,4 +420,32 @@ describe('a pinned terminal in Windows shells', () => {
       ).toEqual([`${configDir}|--resume s`, `${configDir}|`])
     }
   )
+})
+
+it('keeps a custom Claude agent on its pinned account after its launch is saved and resumed', () => {
+  const pin = encodeClaudeAccountPin({ kind: 'config-dir', configDir: '/pinned/claude-a' })
+  syncCustomCliProcessConfigs([
+    { id: 'opus', name: 'Opus', command: 'claude', args: [], env: {}, hookPreset: 'claude-hooks' }
+  ])
+  try {
+    const saved = savedLaunchConfigOf('opus', {
+      agentArgs: '',
+      agentEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: pin, ANTHROPIC_MODEL: 'opus' }
+    })
+    expect(saved?.agentEnv).toEqual({
+      ORCA_CUSTOM_CLI_AGENT_ID: 'opus',
+      [CLAUDE_ACCOUNT_PIN_ENV]: pin
+    })
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 's' },
+      cmdOverrides: {},
+      platform: 'linux',
+      agentEnv: saved?.agentEnv
+    })
+    expect(resumed?.env).toMatchObject({ [CLAUDE_ACCOUNT_PIN_ENV]: pin })
+    expect(resumed?.launchConfig.agentEnv).toMatchObject({ [CLAUDE_ACCOUNT_PIN_ENV]: pin })
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
 })

@@ -23,6 +23,7 @@ import {
   encodeClaudeAccountPin
 } from '#shared/agent-accounts/claude/claude-account-pin'
 import { carriesClaudeEnvLogin } from '#shared/agent-accounts/claude/claude-profile-routing'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type {
   ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
@@ -175,7 +176,11 @@ export class ClaudeSessionAccountMoves {
           // Until a hook names it, a Claude in front may be a new conversation started in the pane.
           !this.panes
             .statusRowsOf(args.paneKey)
-            .some((row) => row.agentType === 'claude' && !row.providerSessionOnly)
+            .some(
+              (row) =>
+                conversationAgentOf(row.agentType, row.harness) === 'claude' &&
+                !row.providerSessionOnly
+            )
         ) {
           refusal = 'busy'
         }
