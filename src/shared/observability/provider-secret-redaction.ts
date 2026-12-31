@@ -2,7 +2,7 @@ import {
   findCredentialAssignmentSpans,
   isShortPasswordName
 } from './credential-assignment-redaction'
-import { findEnvironmentLines } from './environment-line-redaction'
+import { findEnvironmentLines, type EnvironmentLine } from './environment-line-redaction'
 import { findSecretKeySpans, replaceSecretKeys, SECRET_KEY_KINDS } from './secret-key-shapes'
 import { findServerPathSpans } from './server-path-redaction'
 import {
@@ -142,11 +142,13 @@ export function redactProviderAndKnownSecrets(
     spans.push({ start, end: match.index + match[0].length - 1, mask: '[redacted]' })
   }
   if (assignments) {
-    spans.push(...findCredentialAssignmentSpans(input))
+    const credentials = findCredentialAssignmentSpans(input)
+    spans.push(...credentials)
     // A remembered label such as DB_PASS would otherwise hide its value from the later short-password pass.
     spans.push(...findCredentialAssignmentSpans(input, isShortPasswordName))
     for (const line of findEnvironmentLines(input)) {
-      spans.push({ start: line.valueStart, end: line.end, mask: '[redacted:env-value]' })
+      const end = quotedCredentialEnd(input, line, credentials) ?? line.end
+      spans.push({ start: line.valueStart, end, mask: '[redacted:env-value]' })
     }
   }
   for (const match of input.matchAll(STANDALONE_BEARER)) {
@@ -160,6 +162,26 @@ export function redactProviderAndKnownSecrets(
     spans.push(...findServerPathSpans(input))
   }
   return replaceMergedSpans(input, spans)
+}
+
+// The log fields that may follow a closed credential quote, as the environment pass keeps them.
+const LOG_FIELDS_TO_LINE_END = /(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$/my
+
+/** Where a quoted credential value ends when log fields follow it on its line, so they stay. */
+function quotedCredentialEnd(
+  input: string,
+  line: EnvironmentLine,
+  credentials: readonly RedactionSpan[]
+): number | undefined {
+  if (!/^\\?["']/.test(input.slice(line.valueStart, line.valueStart + 2))) {
+    return undefined
+  }
+  const field = credentials.find(({ start }) => start === line.valueStart)
+  if (!field || field.end >= line.end) {
+    return undefined
+  }
+  LOG_FIELDS_TO_LINE_END.lastIndex = field.end
+  return LOG_FIELDS_TO_LINE_END.test(input) ? field.end : undefined
 }
 
 /** Masks remembered values a later pass's rewrite rebuilt from a mask and the text beside it. */
