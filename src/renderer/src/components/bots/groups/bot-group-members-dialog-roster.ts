@@ -7,7 +7,6 @@ import {
   savedRemoteMemberBot
 } from '../../../../../shared/bots/groups/bot-group-roster'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -71,22 +70,21 @@ export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | unde
   return unlisted.length === 0 ? [...bots] : [...bots, ...unlisted]
 }
 
-/** The members this dialog can change, by host-qualified key, local ones first as saved. */
+/** The group's members by host-qualified key, local ones first as saved, then remote ones. */
 export function groupMemberKeys(group: BotGroup): string[] {
-  const here = group.hostId === LOCAL_EXECUTION_HOST_ID
   return [
     ...group.members.map((member) => botRefKey({ hostId: group.hostId, id: member.botId })),
-    ...(here ? (group.remoteMembers ?? []).map(remoteMemberRefKey) : [])
+    ...(group.remoteMembers ?? []).map(remoteMemberRefKey)
   ]
 }
 
-/** The members another computer's room holds from other computers, this one included: shown ticked
- *  here, changed only there. `computer` names the one of a bot no computer listed here has. */
+/** The members `group`, a room on another computer, holds from other computers, this one included:
+ *  shown ticked here, changed only there. `computer` names the one of a bot no listed computer has. */
 export function membersChangedElsewhere(
   group: BotGroup | undefined,
   bots: readonly Bot[]
 ): { bot: Bot; computer?: string }[] {
-  if (!group || group.hostId === LOCAL_EXECUTION_HOST_ID) {
+  if (!group) {
     return []
   }
   return (group.remoteMembers ?? []).map((member) => {

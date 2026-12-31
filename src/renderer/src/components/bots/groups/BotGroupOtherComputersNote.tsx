@@ -1,24 +1,26 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId
 } from '#shared/execution-host/execution-host'
-import {
-  lastVerifiedRuntimeStatus,
-  type RuntimeEnvironmentStatus
-} from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { resolveDesktopWindowStatus } from '#shared/remote-runtime/session-graph/cli-app-status-projection'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 
-function hasNoWindow(entry: RuntimeEnvironmentStatus | undefined): boolean {
-  const status = lastVerifiedRuntimeStatus(entry)
-  return status !== null && resolveDesktopWindowStatus(status) === 'blocked'
+function hasOpenWindow(entry: RuntimeEnvironmentStatus | undefined): boolean {
+  const status = entry?.status
+  return (
+    !!status &&
+    runtimeHostConnectionStateForEntry(entry) === 'connected' &&
+    resolveDesktopWindowStatus(status) === 'available'
+  )
 }
 
-/** Why other computers' bots can't change here. Only a room's own Orca window adds them, so a server
- *  without one keeps to its own bots. */
+/** Other computers' bots join a room only in its own Orca window, so that computer is named only
+ *  while it says it has one open. */
 export function BotGroupOtherComputersNote({
   id,
   group
@@ -29,20 +31,23 @@ export function BotGroupOtherComputersNote({
   const t = useTranslate()
   const hostId = group?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const parsed = parseRoutableExecutionHostId(hostId)
+  const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
   const host = useBotComputerLabel(hostId)
-  const noWindow = useRuntimeHostStatusSelector(
-    parsed?.kind === 'runtime' ? parsed.environmentId : null,
-    hasNoWindow
-  )
+  const openWindow = useRuntimeHostStatusSelector(environmentId, hasOpenWindow)
+  // An unnamed computer's label is its id.
+  const named = host && host !== environmentId && host !== hostId
   return (
-    <p id={id} className="mt-2 text-xs text-muted-foreground">
-      {host && !noWindow
+    <p id={id} className="mt-2 text-xs [overflow-wrap:anywhere] text-muted-foreground">
+      {named && openWindow
         ? t(
             'bots.groups.addOnGroupComputer',
             'To add bots from other computers, open this group in Orca on {{host}}.',
             { host }
           )
-        : t('bots.groups.sameComputer', 'Bots in a group must be on the same computer.')}
+        : t(
+            'bots.groups.otherComputersNotHere',
+            "Bots from other computers can't be added from here."
+          )}
     </p>
   )
 }

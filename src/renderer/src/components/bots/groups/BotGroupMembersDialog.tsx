@@ -78,7 +78,12 @@ export function BotGroupMembersDialog({
   // A room on this computer can also hold bots on paired computers; a paired server's room holds
   // only that server's bots. A paired web window's bots all live on its one server.
   const canMix = !isPairedWebClientWindow() && (!group || group.hostId === LOCAL_EXECUTION_HOST_ID)
-  const fixed = useMemo(() => membersChangedElsewhere(group, listedBots), [group, listedBots])
+  // Seen from this desktop, another computer's room; a paired web window has only its server's.
+  const roomElsewhere = canMix || isPairedWebClientWindow() ? undefined : group
+  const fixed = useMemo(
+    () => membersChangedElsewhere(roomElsewhere, listedBots),
+    [roomElsewhere, listedBots]
+  )
   // A remote member whose computer isn't listed now still shows: in a room here, so it can be removed.
   const allBots = useMemo(
     () =>
@@ -91,7 +96,11 @@ export function BotGroupMembersDialog({
     () => !isPairedWebClientWindow() && new Set(allBots.map((bot) => bot.hostId)).size > 1,
     [allBots]
   )
-  const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
+  const savedKeys = useMemo(
+    () =>
+      group ? groupMemberKeys(roomElsewhere ? { ...group, remoteMembers: undefined } : group) : [],
+    [group, roomElsewhere]
+  )
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const [name, setName] = useState(group?.name ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.

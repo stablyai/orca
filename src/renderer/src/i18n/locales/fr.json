@@ -34950,7 +34950,7 @@
       "filter": "Filtrer les bots",
       "pickTwo": "Sélectionnez au moins 2 bots",
       "addOnGroupComputer": "Pour ajouter des bots d’autres ordinateurs, ouvrez ce groupe dans Orca sur {{host}}.",
-      "sameComputer": "Les bots d’un groupe doivent être sur le même ordinateur.",
+      "otherComputersNotHere": "Il est impossible d’ajouter des bots d’autres ordinateurs depuis ici.",
       "pairedComputersOnly": "Les groupes ne peuvent ajouter que des bots provenant d’ordinateurs associés.",
       "relayedWslUnsupported": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "needsLocalBot": "Ce groupe a besoin d’au moins un bot sur cet ordinateur.",
