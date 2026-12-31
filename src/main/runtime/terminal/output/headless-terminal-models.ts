@@ -191,8 +191,7 @@ export class HeadlessTerminalModels {
     }
   }
 
-  // Public: desktop-initiated clears (ipc/pty.ts) must also drop this mobile
-  // mirror or a resubscribing mobile client resurrects the cleared scrollback.
+  // The desktop's own clear calls this too, or a phone that resubscribes brings the scrollback back.
   async clear(ptyId: string): Promise<void> {
     const state = this.live.get(ptyId)
     if (!state) {

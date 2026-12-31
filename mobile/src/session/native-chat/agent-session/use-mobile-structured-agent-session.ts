@@ -261,6 +261,7 @@ export function useMobileStructuredAgentSession(
     session: {
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
+      askers: state.askers,
       status,
       transcriptLoading: status === 'loading' || savedAt !== null,
       ...useMobileStructuredReadError(state, sessionState.retryRead),

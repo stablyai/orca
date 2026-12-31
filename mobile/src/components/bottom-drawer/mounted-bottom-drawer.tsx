@@ -25,6 +25,7 @@ import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset
 import { bottomDrawerKeyboardFollow } from './bottom-drawer-keyboard-follow'
 import { SHEET_FLOAT_GAP, spaceUnderSheet } from './bottom-drawer-constants'
 import { AutoHeight } from '../motion/AutoHeight'
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import {
   bottomDrawerOffset,
   bottomDrawerScrim,
@@ -53,6 +54,7 @@ import {
   subscribeSoftKeyboard
 } from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
+import { stretchDoubleTap } from '../../platform/repeat-tap'
 import {
   hideDrawer,
   showDrawer,
@@ -215,6 +217,8 @@ export function MountedBottomDrawer({
     // Both directions run from wherever the sheet is, so a reopen mid-close never jumps.
     if (visible) {
       scrollOffsetY.value = 0
+      // The sheet is still passing under the finger that opened it.
+      stretchDoubleTap(SECOND_TAP_MS)
       showDrawer(motion)
     } else {
       if (!onLeave && dismissKeyboardOnHideRef.current) {
