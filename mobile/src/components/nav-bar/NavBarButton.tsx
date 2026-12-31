@@ -137,6 +137,17 @@ export function NavBarButton({
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityHint={accessibilityHint}
+      // A screen reader can't hold a button; it finds the same thing in the actions menu.
+      accessibilityActions={
+        onLongPress && accessibilityHint
+          ? [{ name: 'longpress', label: accessibilityHint }]
+          : undefined
+      }
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') {
+          onLongPress?.()
+        }
+      }}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}

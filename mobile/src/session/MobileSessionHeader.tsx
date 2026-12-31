@@ -57,6 +57,7 @@ import { useCachedHostWorktrees } from './tabs/use-cached-host-worktrees'
 import { SessionThreadsButton } from './threads/SessionThreadsButton'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
+import { useNavRail } from '../layout/nav-rail'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 
@@ -224,6 +225,8 @@ export function MobileSessionHeader({
     setHeaderMoreActionsTarget({ scopeKey, tabId: activeSessionTab?.id ?? null })
   }
   const revealSidebar = useHostSidebarReveal()
+  // The side strip starts with Back on every screen.
+  const inRail = useNavRail()
   const besideHostList = useContext(RouteBesideHostListContext)
   const showsBack = !besideHostList || canReturnToChat || chatReturn.canReturn
   const topChrome = useTopChromeSpace()
@@ -265,26 +268,26 @@ export function MobileSessionHeader({
     workerLabel === 'header'
       ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
       : tabStatus
+  const reveal = revealSidebar ? (
+    <NavBarButton
+      accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
+      icon={PanelLeftOpen}
+      onPress={press(revealSidebar)}
+    />
+  ) : null
+  const back = showsBack ? (
+    <NavBarButton
+      accessibilityLabel={
+        canReturnToChat ? t('session.header.backToChat', 'Back to chat') : t('common.back', 'Back')
+      }
+      icon={ChevronLeft}
+      onPress={press(handleBack)}
+    />
+  ) : null
   const leading = (
     <>
-      {revealSidebar ? (
-        <NavBarButton
-          accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
-          icon={PanelLeftOpen}
-          onPress={press(revealSidebar)}
-        />
-      ) : null}
-      {showsBack ? (
-        <NavBarButton
-          accessibilityLabel={
-            canReturnToChat
-              ? t('session.header.backToChat', 'Back to chat')
-              : t('common.back', 'Back')
-          }
-          icon={ChevronLeft}
-          onPress={press(handleBack)}
-        />
-      ) : null}
+      {inRail ? back : reveal}
+      {inRail ? reveal : back}
       {!routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null}
     </>
   )
