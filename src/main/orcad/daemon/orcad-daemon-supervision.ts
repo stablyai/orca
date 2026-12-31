@@ -72,7 +72,7 @@ async function reconnectInstalledDaemon(
   if (!spawner || getDaemonProvider() !== provider) {
     return
   }
-  await spawner.ensureRunning(signal, undefined, undefined, {
+  const endpoint = await spawner.ensureRunning(signal, undefined, undefined, {
     adoptOnly: true,
     clearHandleOnAdmit: true
   })
@@ -81,7 +81,9 @@ async function reconnectInstalledDaemon(
     if (signal.aborted || getDaemonProvider() !== provider) {
       return
     }
-    await provider.getCurrentAdapter().establishLifecycleLease()
+    const adapter = provider.getCurrentAdapter()
+    adapter.followSocket(endpoint.socketPath)
+    await adapter.establishLifecycleLease()
     if (!signal.aborted && getDaemonProvider() === provider) {
       await provider.reconnectCurrentDaemon(!handle?.mode)
     }

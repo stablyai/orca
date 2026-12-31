@@ -15,7 +15,10 @@ import type { ReplacementPreflightOptions } from './daemon-spawner-types'
 export type { DaemonLaunchPolicy } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
 import * as preflightGuard from './daemon-preflight-guard'
-import { waitForUnattributedObservedExit } from './daemon-guard-liveness'
+import {
+  canLaunchAfterPreservedExit,
+  waitForUnattributedObservedExit
+} from './daemon-guard-liveness'
 import * as staleReplacement from './daemon-stale-replacement'
 export const reclaimPreviousBootDaemonPid = staleReplacement.reclaimPreviousBootDaemonPid
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
@@ -158,7 +161,12 @@ export async function prepareDaemonReplacement(
   if (options.adoptOnly) {
     if (
       !adoptionIdentity &&
-      (await preflightGuard.canLaunchAfterPreservedExit(socketPath, pidPath, incumbent?.pid)) &&
+      (await canLaunchAfterPreservedExit(
+        { socketPath, tokenPath, pidPath },
+        incumbent,
+        mayReplace,
+        options.signal
+      )) &&
       mayReplace()
     ) {
       return null

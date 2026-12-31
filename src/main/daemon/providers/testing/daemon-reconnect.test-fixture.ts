@@ -12,6 +12,7 @@ import {
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonServer } from '../../server/daemon-server'
+import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { getDaemonProvider } from '../lifecycle/daemon-provider-state'
 import {
   createRecordingMockSubprocess,
@@ -86,6 +87,10 @@ export async function checkPreservedReconnect(state: 'unavailable' | 'degraded' 
     const startup = sessionId ? 'unavailable' : state
     await expect(startOrcadDaemon()).resolves.toMatchObject({ state: startup })
     const installed = getDaemonProvider()
+    if (state === 'degraded' && installed instanceof DegradedDaemonPtyProvider) {
+      // The preserved daemon is reachable only at the endpoint returned on adoption.
+      installed.getCurrentAdapter().followSocket(join(dir, 'stale.sock'))
+    }
     const pending = getLocalPtyProvider().spawn({ ...size, cwd: dir, sessionId })
     expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(false)
     if (!sessionId) {

@@ -6,10 +6,7 @@ import {
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
-import {
-  isDaemonProcessConfirmedExited,
-  isTargetDaemonProcessExited
-} from './daemon-endpoint-exit-wait'
+import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
 import { launchedDaemonHandle, type LaunchedDaemonChild } from './daemon-launched-child'
 import { cleanupFailedChildLease } from './daemon-failed-child-lease'
 import type { DaemonProcessHandle } from './daemon-spawner'
@@ -181,18 +178,6 @@ export function mayReplacePreflightIncumbent(
     !!options.restartOwner &&
     !!incumbent &&
     sameEndpointIdentity(options.restartOwner, incumbent)
-  )
-}
-
-/** A reconnect can launch after exit, but must never stop an incumbent that lost its socket. */
-export async function canLaunchAfterPreservedExit(
-  socketPath: string,
-  pidPath: string,
-  pid?: number
-): Promise<boolean> {
-  return (
-    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath)) &&
-    (await isDaemonProcessConfirmedExited(pidPath, pid))
   )
 }
 

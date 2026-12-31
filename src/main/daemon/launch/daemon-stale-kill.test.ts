@@ -12,6 +12,7 @@ import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as evidence from '../endpoint/identity/daemon-incarnation-evidence'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import type * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
@@ -103,9 +104,24 @@ it('allows a reconnect to replace an exited daemon only after a conclusive endpo
     expect(readFileSync(pidPath, 'utf8')).toBe(record)
     probe.mockRestore()
     const live = { ...owner, pid: process.pid }
+    using identity = vi.spyOn(evidence, 'probeDaemonProcessIdentity').mockResolvedValue({
+      state: 'present',
+      reason: 'linux_identity_match',
+      evidenceSources: ['endpoint_identity']
+    })
     writeFileSync(pidPath, JSON.stringify(live))
     await expect(prepare(live)).resolves.toBe(kept)
     expect(readFileSync(pidPath, 'utf8')).toBe(JSON.stringify(live))
+    // Same live PID, different process: the stale record must no longer block recovery.
+    identity.mockResolvedValue({
+      state: 'gone',
+      reason: 'linux_start_ticks_mismatch',
+      evidenceSources: ['linux_proc_stat'],
+      exactIncarnation: { identity: live }
+    })
+    await expect(prepare(live)).resolves.toBeNull()
+    expect(existsSync(pidPath)).toBe(false)
+    identity.mockRestore()
     writeFileSync(pidPath, record)
     await expect(prepare()).resolves.toBeNull()
     expect(existsSync(pidPath)).toBe(false)

@@ -5,9 +5,11 @@ import {
 } from '../endpoint/identity/daemon-endpoint-incarnation'
 import * as incarnationEvidence from '../endpoint/identity/daemon-incarnation-evidence'
 import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
+import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
+import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { assertNoLiveGuardBeforeSpawn } from './daemon-preflight-guard'
 import { isTargetDaemonProcessExited } from './daemon-process-exit-probe'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
@@ -214,6 +216,7 @@ async function settleLaunchGuardsBeforeSpawn(params: {
   socketPath: string
   tokenPath: string
   signal?: AbortSignal
+  preserveLive?: boolean
   graceMs?: number
 }): Promise<DaemonPidOwner[]> {
   const settled: DaemonPidOwner[] = []
@@ -228,7 +231,7 @@ async function settleLaunchGuardsBeforeSpawn(params: {
       break
     }
     let liveness = await inspectGuardOwnerLiveness(guard, socketPath, tokenPath)
-    while (liveness !== 'exited') {
+    while (liveness !== 'exited' && !(params.preserveLive && liveness === 'live')) {
       params.signal?.throwIfAborted()
       // Time may resolve an unprovable owner only while nothing can be serving on the endpoint.
       if (!endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))) {
@@ -251,6 +254,43 @@ async function settleLaunchGuardsBeforeSpawn(params: {
     params.onIncumbentReplaced?.(guard, { confirmedAbsentOnly: true })
   }
   return settled
+}
+
+/** Reconnect may release a recycled PID, but must not stop an owner that lost its socket. */
+export async function canLaunchAfterPreservedExit(
+  paths: { socketPath: string; tokenPath: string; pidPath: string },
+  incumbent: DaemonPidOwner | null,
+  mayReplace: () => boolean,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const endpointDead = async () =>
+    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(paths.socketPath))
+  if (!(await endpointDead())) {
+    return false
+  }
+  if (!incumbent) {
+    return isPidFileMissing(paths.pidPath)
+  }
+  try {
+    await settleLaunchGuardsBeforeSpawn({
+      ...paths,
+      getKnownOwner: () => incumbent,
+      preserveLive: true,
+      signal
+    })
+  } catch (error) {
+    if (error instanceof DaemonEndpointOwnershipError) {
+      return false
+    }
+    throw error
+  }
+  if (!(await endpointDead()) || !mayReplace()) {
+    return false
+  }
+  return claimAndUnlinkDaemonPidFile(paths.pidPath, (contents) => {
+    const owner = parseDaemonPidOwner(contents)
+    return !!owner && sameEndpointIdentity(owner, incumbent)
+  })
 }
 
 /** Async settlement for the owners known before a spawn, plus the synchronous last-instant recheck. */
