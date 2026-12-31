@@ -134,8 +134,12 @@ export function dispatchTerminalShortcutAction(
     })
     return
   }
-  // A held scroll key keeps scrolling; its repeats must not reach the terminal program.
-  if (event.repeat && action.type !== 'scrollViewport') {
+  if (event.repeat) {
+    if (action.type === 'scrollViewport') {
+      // Repeats of a held scroll key must not reach the terminal program.
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
     return
   }
   if (action.type === 'toggleSearch') {
