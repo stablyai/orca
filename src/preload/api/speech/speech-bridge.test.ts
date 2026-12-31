@@ -1,13 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
-import { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_DELIVERY,
   BACKEND_PORT_REQUEST
 } from '#shared/backend/backend-service-constants'
-import { isDocumentInvokeChannel } from '#shared/backend/backend-document-ipc'
 import type * as DesktopCoreOwnerSwitch from '#shared/backend/desktop-core-owner-switch'
-import { adaptRendererPort } from '../../backend/acquire-backend-port'
 
 vi.mock('#shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
   ...(await importOriginal<typeof DesktopCoreOwnerSwitch>()),
@@ -27,34 +24,40 @@ it('finishes with the last sound even when stop races the initial document conne
   })
   vi.doMock('electron', () => ({ ipcRenderer: ipc }))
   const audio: number[] = []
-  const core = new BackendPortRpc(adaptRendererPort(port2), 'core', async (_, request) => {
-    if (
-      !request ||
-      typeof request !== 'object' ||
-      !('channel' in request) ||
-      !isDocumentInvokeChannel(request.channel) ||
-      !('args' in request) ||
-      !Array.isArray(request.args)
-    ) {
-      throw new Error('Not a document call')
+  const ended = Promise.withResolvers<void>()
+  port2.onmessage = async ({ data, ports }) => {
+    if (!data.method) {
+      return
     }
-    if (request.channel === 'speech:stopDictation') {
-      return audio.slice()
+    const reply = (result: unknown): void =>
+      port2.postMessage({ id: data.id, ok: true, result, _meta: { runtimeId: 'core' } })
+    if (data.params.channel === 'speech:startDictation' && ports.length === 1) {
+      const [input] = ports
+      input.onmessage = (event) => {
+        if (event.data.type === 'end') {
+          input.close()
+          ended.resolve()
+        } else {
+          audio.push(...event.data.samples)
+        }
+      }
+      reply({ directAudio: true })
+    } else if (data.params.channel === 'speech:stopDictation') {
+      await ended.promise
+      reply(audio)
+    } else {
+      reply(null)
     }
-    const [bytes] = request.args
-    if (request.channel === 'speech:feedAudio' && bytes instanceof Uint8Array) {
-      audio.push(...new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4))
-    }
-    return false
-  })
+  }
   try {
     const { speechApi } = await import('./speech-bridge')
+    await speechApi.startDictation('whisper-tiny', undefined, 'desktop')
     const feed = speechApi.feedAudio(new Float32Array([0.25, -0.5]), 16000)
     const stop = speechApi.stopDictation()
     await expect(Promise.all([feed, stop])).resolves.toEqual([false, [0.25, -0.5]])
   } finally {
     port1.close()
-    core.close()
+    port2.close()
     vi.doUnmock('electron')
   }
 })

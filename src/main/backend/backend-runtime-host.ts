@@ -293,7 +293,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         setNetworkProxySettingsSource(() => store.getSettings())
         registerCleanup(() => setNetworkProxySettingsSource(null))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
-        httpClient = installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal)
+        httpClient = installBackendHttpClient(
+          store,
+          callHost,
+          args.desktopRequest,
+          abortSignal,
+          control
+        )
         registerCleanup(httpClient.dispose)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
@@ -371,7 +377,18 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
+    terminal: withServerStreams(
+      terminalDirect,
+      documentLifecycle,
+      runtime,
+      store,
+      callHost,
+      (sender, args) => {
+        void coreIpcHost
+          .invoke({ channel: 'speech:feedAudio', senderId: sender.id, args }, abortSignal, sender)
+          .catch(() => {})
+      }
+    ),
     async invokeControl(method, params, signal, binding, ports) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
@@ -407,10 +424,18 @@ export async function startDesktopBackendRuntimeHost(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         if (
           process.parentPort &&
-          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) || ports?.length)
+          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) ||
+            invoke.channel === 'speech:startDictation' ||
+            invoke.channel === 'speech:stopDictation' ||
+            invoke.channel === 'speech:cancelDictation' ||
+            invoke.channel === 'speech:feedAudio')
         ) {
           const owner = binding && documentLifecycle.deviceSender(binding)
-          if (!owner) {
+          if (
+            !owner ||
+            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+            invoke.channel === 'speech:feedAudio'
+          ) {
             throw new Error('The document has ended.')
           }
           return coreIpcHost.invoke(invoke, signal, owner, ports)

@@ -3,7 +3,7 @@ import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
 export type BackendStreamFrame = {
-  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
+  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server' | 'speech'
   c: string
   p?: unknown
   bytes?: number
@@ -105,6 +105,20 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     }
   }
   switch (value.t) {
+    case 'speech':
+      return (
+        direction === 'toBackend' &&
+        value.c === 'speech:feedAudio' &&
+        'p' in value &&
+        Array.isArray(value.p) &&
+        value.p.length === 3 &&
+        value.p[0] instanceof Uint8Array &&
+        value.p[0].buffer.byteLength <= 8 * 1024 * 1024 &&
+        value.p[0].byteLength % 4 === 0 &&
+        value.p[0].byteOffset % 4 === 0 &&
+        value.p[1] === 16000 &&
+        typeof value.p[2] === 'string'
+      )
     case 'server':
       return (
         'p' in value &&

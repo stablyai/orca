@@ -6,11 +6,7 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { dictationTermsFor } from '#shared/speech/dictation/dictation-dictionary'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
 import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
-import {
-  getCatalogModel,
-  SPEECH_MODEL_CATALOG,
-  suggestHostSpeechModel
-} from '../speech/model-catalog'
+import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
@@ -165,6 +161,8 @@ export function registerSpeechHandlers(
   const getDesktopOwner = (senderId: number, sessionId: string): string =>
     `desktop:${senderId}:${retiredDocumentCounts.get(senderId) ?? 0}:${sessionId}`
 
+  let nextRun = 0
+  const runs = new Map<string, { owner: string; close: () => void; streaming: boolean }>()
   const dictationListeners = new Map<number, { owner: string; cleanup: () => void }>()
 
   // The preload posts a session's audio port just before its start, on the same ordered pipe.
@@ -179,10 +177,20 @@ export function registerSpeechHandlers(
 
   ipc.handle(
     'speech:startDictation',
-    async (event, modelId: string, context?: DictationContext, sessionId = 'desktop') => {
+    async (
+      event: IpcMainInvokeEvent & { ports?: MessagePortMain[] },
+      modelId: string,
+      context?: DictationContext,
+      sessionId = 'desktop'
+    ) => {
       const senderId = event.sender.id
-      const owner = getDesktopOwner(senderId, sessionId)
-      const audioPort = pendingAudioPorts.get(owner)
+      const key = getDesktopOwner(senderId, sessionId)
+      const backend = isDesktopCoreOwnerBackend() && !!event.ports
+      if (backend && runs.has(key)) {
+        throw new Error('dictation_canceled')
+      }
+      const owner = backend ? `${key}:${++nextRun}` : key
+      const audioPort = backend ? event.ports?.pop() : pendingAudioPorts.get(owner)
       pendingAudioPorts.delete(owner)
       let directAudio = false
       const { sender } = event
@@ -199,12 +207,19 @@ export function registerSpeechHandlers(
           retiredDocumentCounts.set(senderId, (retiredDocumentCounts.get(senderId) ?? 0) + 1)
         }
         rendererRetired = true
+        pendingPermissions.delete(owner)
         cleanupSessionListener()
         void getSpeechSttService(store)
           .stopDictation(owner, { discard: true })
           .catch(() => {})
       }
       const cleanupSessionListener = (): void => {
+        if (runs.get(key)?.owner === owner) {
+          runs.delete(key)
+          if (!directAudio) {
+            audioPort?.close()
+          }
+        }
         sessionListenerRemoved = true
         rendererLifetime.dispose()
         if (dictationListeners.get(senderId)?.cleanup === cleanupSessionListener) {
@@ -212,6 +227,10 @@ export function registerSpeechHandlers(
         }
       }
       rendererLifetime.signal.addEventListener('abort', cleanupOnRendererGone, { once: true })
+      const run = { owner, close: cleanupSessionListener, streaming: false }
+      if (backend) {
+        runs.set(key, run)
+      }
 
       try {
         // macOS can return silent microphone streams without TCC permission; request it before capture.
@@ -239,11 +258,15 @@ export function registerSpeechHandlers(
             if (msg.type === 'ready') {
               sessionReady = true
             }
-            if (rendererRetired || sender.isDestroyed()) {
+            if (rendererRetired || sender.isDestroyed() || (backend && runs.get(key) !== run)) {
               return
             }
             switch (msg.type) {
               case 'ready':
+                if (backend && audioPort) {
+                  directAudio = getSpeechSttService(store).attachAudioPort(owner, audioPort)
+                  run.streaming = !directAudio
+                }
                 sender.send('speech:ready', { sessionId })
                 break
               case 'partial':
@@ -276,7 +299,11 @@ export function registerSpeechHandlers(
           dictationTextSettingsFor(store.getSettings())
         )
         // Coalesced starts install no sink; only an accepted start supersedes the close hook.
-        if (sessionReady) {
+        if (backend) {
+          if (!sessionReady || runs.get(key) !== run) {
+            throw new Error('dictation_canceled')
+          }
+        } else if (sessionReady) {
           directAudio =
             audioPort !== undefined && getSpeechSttService(store).attachAudioPort(owner, audioPort)
           dictationListeners.get(senderId)?.cleanup()
@@ -286,13 +313,7 @@ export function registerSpeechHandlers(
         } else {
           cleanupSessionListener()
         }
-        return {
-          directAudio,
-          streamAudio:
-            sessionReady &&
-            isDesktopCoreOwnerBackend() &&
-            getCatalogModel(modelId)?.provider === 'local'
-        }
+        return { directAudio }
       } catch (err) {
         cleanupSessionListener()
         throw err
@@ -309,21 +330,32 @@ export function registerSpeechHandlers(
     async (_event, buffer: Uint8Array, sampleRate: number, sessionId = 'desktop') => {
       // Preload sends bytes because contextBridge/IPC can zero Float32Array data.
       const samples = new Float32Array(buffer.buffer, buffer.byteOffset, buffer.byteLength / 4)
-      return getSpeechSttService(store).feedAudio(
-        samples,
-        sampleRate,
-        getDesktopOwner(_event.sender.id, sessionId)
-      )
+      const key = getDesktopOwner(_event.sender.id, sessionId)
+      const run = runs.get(key)
+      if (run && !run.streaming) {
+        return false
+      }
+      const limit = getSpeechSttService(store).feedAudio(samples, sampleRate, run?.owner ?? key)
+      if (run && limit) {
+        _event.sender.send('speech:audioLimit', { sessionId })
+      }
+      return limit
     }
   )
 
   const handleStop =
     (discard: boolean) =>
     async (event: IpcMainInvokeEvent, sessionId = 'desktop'): Promise<void> => {
-      const owner = getDesktopOwner(event.sender.id, sessionId)
+      const key = getDesktopOwner(event.sender.id, sessionId)
+      const run = runs.get(key)
+      const owner = run?.owner ?? key
+      if (discard) {
+        run?.close()
+      }
       pendingPermissions.delete(owner)
       const listener = dictationListeners.get(event.sender.id)
       await getSpeechSttService(store).stopDictation(owner, { discard })
+      run?.close()
       if (listener?.owner === owner) {
         listener.cleanup()
       }

@@ -1,3 +1,5 @@
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import { backendSpeechSpawner } from './backend-speech-worker'
 import { setSpeechServiceFactoriesLoader } from '../speech/speech-runtime-service'
 import { stopSpeechBeforeExit } from '../startup/quit/speech-quit-shutdown'
 import type { RelayNetwork } from '../orcad/orcad-relay'
@@ -65,7 +67,8 @@ export function installBackendHttpClient(
   store: Store,
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>,
   request: ElectronRequestFactory | undefined,
-  lifetime: AbortSignal
+  lifetime: AbortSignal,
+  control: BackendPortRpc
 ): { dispose: () => Promise<void>; relayNetwork?: RelayNetwork } {
   const proxy = createSavedProxyApplication(
     async ({ httpProxyUrl, httpProxyBypassRules }) =>
@@ -79,21 +82,34 @@ export function installBackendHttpClient(
   })
   setSpeechServiceFactoriesLoader(async () => {
     const [
-      { orcadSpeechServiceFactories },
+      { SttService },
+      { createSttGpuPolicy },
+      { spawnSttWorkerWithCpuFallback },
       { ModelManager },
       { electronSpeechDownloadRequest },
       locale
     ] = await Promise.all([
-      import('../orcad/host-runtime/orcad-speech-services'),
+      import('../speech/stt-service'),
+      import('../speech/stt-gpu-failure-marker'),
+      import('../speech/stt-worker-cpu-fallback'),
       import('../speech/model-manager'),
       import('../host/electron-speech-download-request'),
       callHost({ op: 'speechLocale' })
     ])
     if (!request) {
-      return orcadSpeechServiceFactories
+      return (await import('../orcad/host-runtime/orcad-speech-services'))
+        .orcadSpeechServiceFactories
     }
+    const spawn = backendSpeechSpawner(control)
     return {
-      ...orcadSpeechServiceFactories,
+      createSttService(models, gpuEnabled) {
+        const gpu = createSttGpuPolicy(models.getModelsDir(), gpuEnabled)
+        return new SttService(
+          models,
+          () => spawnSttWorkerWithCpuFallback(spawn, gpu),
+          () => spawn({ cpuOnly: false })
+        )
+      },
       getSystemLocale: () => String(locale),
       createModelManager: (dir) =>
         new ModelManager(

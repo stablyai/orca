@@ -186,7 +186,8 @@ export function withServerStreams(
   pages: BackendDocumentSenderLifecycle,
   runtime: OrcaRuntimeService,
   store: Store,
-  callHost: BackendSshOptions['callHost']
+  callHost: BackendSshOptions['callHost'],
+  feedSpeech: (sender: Electron.WebContents, args: unknown[]) => void
 ): Required<BackendDocumentDirect> {
   const deps = serverSubscriptionDependencies(store, (id) =>
     runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(id)
@@ -217,6 +218,11 @@ export function withServerStreams(
     onStream(binding, frame) {
       if (frame.t === 'receipt') {
         pages.delivery(binding)?.confirm(frame.p)
+      } else if (frame.t === 'speech') {
+        const sender = pages.deviceSender(binding)
+        if (sender && Array.isArray(frame.p)) {
+          feedSpeech(sender, frame.p)
+        }
       } else if (
         frame.c === 'terminalPreview:serverFrame' ||
         frame.c === 'terminalPreview:serverClose'

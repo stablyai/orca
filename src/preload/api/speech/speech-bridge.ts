@@ -1,9 +1,12 @@
 import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
 import type { DictationCleanupResult } from '#shared/speech/dictation/dictation-cleanup'
 import { ipcRenderer } from 'electron'
+import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '#shared/backend/backend-document-ipc'
 import { coreIpc, subscribeCore } from '../core-ipc'
 import {
   backendUsageTransport,
+  callDocument,
+  onStream,
   dispatchStream,
   documentIpcEnabled,
   sendStream
@@ -27,13 +30,30 @@ import type { PreloadApi } from '../../api-types'
 // On-device sessions get a port to the speech process, so their audio skips main.
 const audioPorts = new Map<string, MessagePort>()
 
-const recordings = new Map<string, boolean>()
+type Recording = {
+  port: MessagePort
+  ready: boolean
+  sealed: boolean
+  limit: boolean
+  off: () => void
+}
+const recordings = new Map<string, Recording>()
+function retire(sessionId: string, run = recordings.get(sessionId)): void {
+  if (run && recordings.get(sessionId) === run) {
+    recordings.delete(sessionId)
+    run.off()
+    run.port.close()
+    audioPorts.delete(sessionId)
+  }
+}
 if (documentIpcEnabled) {
   backendUsageTransport.onConnectionChanged((connected) => {
     if (!connected) {
-      for (const sessionId of recordings.keys()) {
-        recordings.delete(sessionId)
-        dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+      for (const [sessionId, run] of recordings) {
+        retire(sessionId, run)
+        if (run.ready) {
+          dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+        }
       }
     }
   })
@@ -68,17 +88,56 @@ export const speechApi = {
     context: DictationContext | undefined,
     sessionId: string
   ): Promise<void> => {
-    if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND) {
-      recordings.set(sessionId, false)
+    if (documentIpcEnabled) {
+      if (recordings.has(sessionId)) {
+        throw new Error('dictation_canceled')
+      }
+      const { port1, port2 } = new MessageChannel()
+      const run: Recording = {
+        port: port1,
+        ready: false,
+        sealed: false,
+        limit: false,
+        off: onStream('speech:audioLimit', (args) => {
+          if (Array.isArray(args) && args[0]?.sessionId === sessionId) {
+            run.limit = true
+          }
+        })
+      }
+      recordings.set(sessionId, run)
       try {
-        const result = await coreIpc.invoke('speech:startDictation', modelId, context, sessionId)
-        if (documentIpcEnabled && result?.streamAudio && recordings.has(sessionId)) {
-          recordings.set(sessionId, true)
+        const result = await callDocument(
+          BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+          {
+            channel: 'speech:startDictation',
+            args: [modelId, context, sessionId]
+          },
+          undefined,
+          port2
+        )
+        if (recordings.get(sessionId) !== run) {
+          throw new Error('dictation_canceled')
+        }
+        run.ready = true
+        if (
+          result &&
+          typeof result === 'object' &&
+          'directAudio' in result &&
+          result.directAudio === true
+        ) {
+          audioPorts.set(sessionId, port1)
+        } else {
+          port1.close()
         }
       } catch (error) {
-        recordings.delete(sessionId)
+        port2.close()
+        retire(sessionId, run)
         throw error
       }
+      return
+    }
+    if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND) {
+      await coreIpc.invoke('speech:startDictation', modelId, context, sessionId)
       return
     }
     const { port1, port2 } = new MessageChannel()
@@ -114,15 +173,19 @@ export const speechApi = {
     }
     // A byte view preserves sample bytes across the contextBridge/IPC boundary.
     const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength)
-    // Use the same ordered document port as stop. Cloud uploads need the limit reply.
-    if (
-      recordings.get(sessionId) &&
-      sendStream({
-        t: 'speech',
-        c: 'speech:feedAudio',
-        p: [bytes, sampleRate, sessionId]
-      })
-    ) {
+    if (documentIpcEnabled) {
+      const run = recordings.get(sessionId)
+      if (!run?.ready || run.sealed) {
+        return Promise.resolve(false)
+      }
+      if (run.limit) {
+        run.limit = false
+        return Promise.resolve(true)
+      }
+      if (!sendStream({ t: 'speech', c: 'speech:feedAudio', p: [bytes, sampleRate, sessionId] })) {
+        retire(sessionId, run)
+        dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+      }
       return Promise.resolve(false)
     }
     return coreIpc.invoke('speech:feedAudio', bytes, sampleRate, sessionId)
@@ -135,12 +198,18 @@ export const speechApi = {
       port.postMessage({ type: 'end' } satisfies SpeechAudioPortMessage)
       port.close()
     }
-    return coreIpc
-      .invoke('speech:stopDictation', sessionId)
-      .finally(() => recordings.delete(sessionId))
+    const run = recordings.get(sessionId)
+    if (run) {
+      run.sealed = true
+    }
+    return coreIpc.invoke('speech:stopDictation', sessionId).finally(() => {
+      if (run) {
+        retire(sessionId, run)
+      }
+    })
   },
   cancelDictation: (sessionId: string): Promise<void> => {
-    recordings.delete(sessionId)
+    retire(sessionId)
     audioPorts.get(sessionId)?.close()
     audioPorts.delete(sessionId)
     return coreIpc.invoke('speech:cancelDictation', sessionId)
@@ -166,12 +235,12 @@ export const speechApi = {
     subscribeCore('speech:ready', callback),
   onStopped: (callback: (data: SpeechLifecycleEvent) => void) =>
     subscribeCore<SpeechLifecycleEvent>('speech:stopped', (data) => {
-      recordings.delete(data.sessionId)
+      retire(data.sessionId)
       callback(data)
     }),
   onError: (callback: (data: SpeechErrorEvent) => void) =>
     subscribeCore<SpeechErrorEvent>('speech:error', (data) => {
-      recordings.delete(data.sessionId)
+      retire(data.sessionId)
       callback(data)
     })
 } satisfies PreloadApi['speech']

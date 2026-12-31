@@ -48,6 +48,7 @@ export const SPEECH_IPC_CHANNELS = [
 ] as const
 
 export const SPEECH_PUSH_CHANNELS = [
+  'speech:audioLimit',
   'speech:ready',
   'speech:partial',
   'speech:final',
@@ -59,7 +60,6 @@ export const SPEECH_PUSH_CHANNELS = [
 
 const invokes = new Set<string>([
   'speech:startDictation',
-  'speech:feedAudio',
   'speech:stopDictation',
   'speech:cancelDictation',
   ...BACKEND_EMULATOR_INVOKES,
