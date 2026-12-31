@@ -38,7 +38,7 @@ export type WslMovedRowPurgeStore = Pick<
     projects: 'purgeWslMovedRows'
   }> & { getSettings(): { telemetry?: { installId?: string } } }
 
-export type WslMovedRowPurgePassOptions = {
+type WslMovedRowPurgePassOptions = {
   userDataPath: string
   store: WslMovedRowPurgeStore
   flushTimeoutMs: number

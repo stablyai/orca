@@ -54,7 +54,7 @@ function useTerminalAppTheme(selected: boolean, requestedDark: boolean): Termina
   )
 }
 
-export type AppThemePaintState = {
+type AppThemePaintState = {
   theme: GlobalSettings['theme'] | undefined
   dark: boolean
   requestedDark: boolean

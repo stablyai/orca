@@ -7,7 +7,7 @@ import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup
 import { resolvePaneProjectRuntime } from '../pty-connection/host-ownership/pane-project-runtime'
 import { resolveTerminalPaneOwnerContext } from './terminal-pane-owner-context'
 
-export type PaneClaudeTarget = { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
+type PaneClaudeTarget = { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
 
 /** The runtime a pane's shell runs in; null when unknown, non-local or an unnamed WSL distro. */
 export function paneClaudeTarget(tabId: string): PaneClaudeTarget | null {

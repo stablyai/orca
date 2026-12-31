@@ -26,7 +26,7 @@ function relativeIndex(length: number, index: number): number {
 }
 
 // Array.from, not slice: the built-ins fill holes with undefined instead of keeping them.
-export const arrayPolyfills = {
+const arrayPolyfills = {
   toSorted<T>(this: T[], compare?: (a: T, b: T) => number): T[] {
     return Array.from(this).sort(compare)
   },
@@ -74,7 +74,7 @@ function keysOf<T>(other: SetLike<T>): T[] {
   return keys
 }
 
-export const setPolyfills = {
+const setPolyfills = {
   union<T>(this: Set<T>, other: SetLike<T>): Set<T> {
     const result = new Set(this)
     for (const value of keysOf(other)) {
@@ -135,14 +135,11 @@ export const setPolyfills = {
   }
 }
 
-export function mapGroupBy<K, T>(
-  items: Iterable<T>,
-  keyOf: (item: T, index: number) => K
-): Grouped<K, T> {
+function mapGroupBy<K, T>(items: Iterable<T>, keyOf: (item: T, index: number) => K): Grouped<K, T> {
   return groupInto(items, keyOf)
 }
 
-export function objectGroupBy<T>(
+function objectGroupBy<T>(
   items: Iterable<T>,
   keyOf: (item: T, index: number) => PropertyKey
 ): Partial<Record<PropertyKey, T[]>> {
@@ -158,7 +155,7 @@ export function objectGroupBy<T>(
   return result
 }
 
-export function promiseWithResolvers<T>(): {
+function promiseWithResolvers<T>(): {
   promise: Promise<T>
   resolve: (value: T | PromiseLike<T>) => void
   reject: (reason?: unknown) => void
@@ -172,7 +169,7 @@ export function promiseWithResolvers<T>(): {
   return { promise, resolve, reject }
 }
 
-export function urlCanParse(url: string | URL, base?: string | URL): boolean {
+function urlCanParse(url: string | URL, base?: string | URL): boolean {
   try {
     new URL(url, base)
     return true

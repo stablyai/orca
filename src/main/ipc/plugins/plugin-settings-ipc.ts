@@ -1,7 +1,7 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
 import type { PluginService } from '../../plugins/plugin-service'
 import {
   readPluginDeclaredSettings,

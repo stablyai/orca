@@ -92,11 +92,11 @@ function dropClosedThreadFolders(
     }
     const session = store?.getWorkspaceSession('local')
     if (
-      isThreadFolder(scope.folderWorkspaceId, summary.path) ||
-      (isLegacyThreadHomeFolder(summary.path) &&
-        !hasSavedTabs(session, id) &&
-        !session?.openFilesByWorktree?.[id]?.length &&
-        !tabs.mobileSessionTabsByWorktree.get(id)?.tabs.length)
+      (isThreadFolder(scope.folderWorkspaceId, summary.path) ||
+        isLegacyThreadHomeFolder(summary.path)) &&
+      !hasSavedTabs(session, id) &&
+      !session?.openFilesByWorktree?.[id]?.length &&
+      !tabs.mobileSessionTabsByWorktree.get(id)?.tabs.length
     ) {
       summaries.delete(key)
     }

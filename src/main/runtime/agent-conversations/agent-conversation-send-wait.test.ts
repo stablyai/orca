@@ -235,6 +235,19 @@ it('two same-text sends behind a live turn each end with their own turn', async 
   expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
 })
 
+it('a plain send stays behind messages held by a failed turn', async () => {
+  const { send, rig: current } = await start()
+  const person = await liveTurn(current, 'person-turn')
+  const held = receiptOf(await send(REQUEST_A, '/compact'))
+  await writeTurn(current, person, 'person-turn', 'completed', 'failure')
+
+  const later = receiptOf(await send(REQUEST_B, 'continue'))
+  expect((await current.drafts()).map((card) => card.messageId)).toEqual([
+    held.chat.operationId,
+    later.chat.operationId
+  ])
+})
+
 it('an edited card never completes as the message that was sent', async () => {
   const { send, agentWait, rig: current } = await start()
   await liveTurn(current, 'person-turn')

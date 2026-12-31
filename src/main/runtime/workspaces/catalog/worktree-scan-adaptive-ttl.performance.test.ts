@@ -3,8 +3,8 @@
 // adaptive TTL through the real listDetectedGitWorktrees entry point while keeping small repos at 5s
 // and explicit invalidations immediate.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import * as admin from './repo-worktree-admin-fingerprint'
 

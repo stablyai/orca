@@ -3,7 +3,7 @@ import type { DetectedWorktree, Worktree } from '#shared/worktree/types'
 
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
-export type WorktreeMetaUpdateGuard = (worktree: Worktree | DetectedWorktree | undefined) => boolean
+type WorktreeMetaUpdateGuard = (worktree: Worktree | DetectedWorktree | undefined) => boolean
 
 export type WorktreeMetaUpdateOptions = {
   /** Required to mutate one row when the legacy locator exists on multiple hosts. */

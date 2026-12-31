@@ -97,7 +97,7 @@ export function doctorEphemeralVmRecipe(args: {
   return buildDoctorResult(args.recipeId, args.repoPath, checks)
 }
 
-export function firstRecipeCommandToken(command: string): string | null {
+function firstRecipeCommandToken(command: string): string | null {
   const trimmed = command.trim()
   if (!trimmed) {
     return null
