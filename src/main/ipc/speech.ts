@@ -156,6 +156,14 @@ export function registerSpeechHandlers(
     })
   })
 
+  return registerDictationHandlers(store, ipc, requestMicrophone)
+}
+
+function registerDictationHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar,
+  requestMicrophone: () => Promise<unknown>
+): (event: IpcMainEvent, sessionId: string) => void {
   // Renderer run ids restart per document; a retired document's owner must not be reused by its successor.
   const retiredDocumentCounts = new Map<number, number>()
   const getDesktopOwner = (senderId: number, sessionId: string): string =>
