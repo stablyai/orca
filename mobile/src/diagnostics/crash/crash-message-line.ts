@@ -75,8 +75,11 @@ export function crashMessageLine(message: unknown, errorName: unknown = ''): str
 }
 
 // MetricKit can append a process description containing "domain:10", which resembles a host and port.
+// Keep documented Apple SIGKILL codes (hex or decimal) across system namespaces: watchdog
+// (0x8badf00d), file lock (0xdead10cc), user force-quit (0xdeadfa11), insecure drawing
+// (0x2bad45ec), CallKit failure (0xbaadca11), and thermal shutdown (0xc00010ff).
 const IOS_TERMINATION =
-  /^Namespace (?:FRONTBOARD|SPRINGBOARD|RUNNINGBOARD), Code (?:0x8badf00d|0xdead10cc)\b/i
+  /^Namespace (?:FRONTBOARD|SPRINGBOARD|RUNNINGBOARD), Code (?:0x8badf00d|2343432205|0xdead10cc|3735883980|0xdeadfa11|3735943697|0x2bad45ec|732775916|0xbaadca11|3131951633|0xc00010ff|3221229823)\b/i
 
 export function iosTerminationReasonLine(reason: unknown, errorName: unknown): string | undefined {
   const line = crashMessageLine(reason, errorName)

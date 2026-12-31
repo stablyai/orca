@@ -6,6 +6,7 @@ import {
   isHostPreparedAiVaultHandoff
 } from '../contracts/ai-vault-session-handoff'
 import { aiVaultSessionLogFilePath } from '../session-display/ai-vault-session-log-resource'
+import { aiVaultHandOffFolder } from './ai-vault-moved-folder'
 import { isCursorAcpSessionRow } from '../session-display/cursor-acp-session-path'
 
 export function canContinueAiVaultSessionInNewSession(
@@ -28,7 +29,7 @@ export type AiVaultContinuationSession = Pick<
   AiVaultSession,
   'agent' | 'title' | 'cwd' | 'filePath' | 'lastUserPrompt'
 > &
-  Partial<Pick<AiVaultSession, 'messageCount' | 'previewMessagesUnread'>> & {
+  Partial<Pick<AiVaultSession, 'messageCount' | 'movedTo' | 'previewMessagesUnread'>> & {
     previewMessages: readonly Pick<AiVaultSessionPreviewMessage, 'role' | 'text'>[]
   }
 
@@ -45,12 +46,13 @@ export function prepareAiVaultSessionContinuation(
   }
 ): AgentSessionContinuationRequest {
   const { session, targetWorktreeId, targetWorkspacePath } = args
+  const folder = aiVaultHandOffFolder(session)
   return {
     source: {
       capturedText: previewTranscript(session),
       sourceAgent: isTuiAgent(session.agent) ? session.agent : null,
       sourceTitle: session.title,
-      sourceWorkingDirectory: session.cwd,
+      sourceWorkingDirectory: folder.named,
       transcriptPath: args.savedTranscriptPath ?? vaultTranscriptPath(session),
       // Use provider-authenticated prompts; preview user entries may contain tool results or injected skills.
       lastPrompt: session.lastUserPrompt ?? null,
@@ -59,7 +61,7 @@ export function prepareAiVaultSessionContinuation(
     worktreeId: targetWorktreeId,
     workspacePath: targetWorkspacePath,
     // Preserve recorded cwd even when the original worktree selection is gone.
-    initialCwd: session.cwd || targetWorkspacePath,
+    initialCwd: folder.start || targetWorkspacePath,
     launchSource: 'sidebar'
   }
 }
