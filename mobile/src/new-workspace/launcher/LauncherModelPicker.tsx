@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import type { SessionOptionDescriptor } from '../../../../src/shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'

@@ -14,7 +14,7 @@ import {
   type StyleProp,
   type TextStyle
 } from 'react-native'
-import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
 import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
 import { renderTable } from './mobile-markdown-table'
@@ -23,7 +23,7 @@ import {
   mobileMarkdownVisualPlaceholderIndex
 } from './mobile-markdown-visual-lines'
 import { MobileMarkdownBotCard } from './MobileMarkdownBotCard'
-import type { NativeChatDirectiveBotCard } from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import {
   openMarkdownHref,
   renderInline,

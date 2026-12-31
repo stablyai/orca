@@ -2438,6 +2438,7 @@
       "onlyForBot": "僅適用於 {{name}}",
       "permissionDefaultTooltipTeamDisabled": "你的團隊已關閉「{{configured}}」，因此 bot 會以「{{mode}}」模式啟動。",
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
+      "soulEditKept": "你的編輯已保留。請重新開啟「靈魂」以儲存。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
       "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天和群組會在下一則訊息時更新。",

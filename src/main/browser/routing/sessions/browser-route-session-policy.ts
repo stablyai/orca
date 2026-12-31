@@ -11,7 +11,7 @@ import type { BrowserClientHostViewer as BrowserRouteViewer } from '#shared/brow
  * `*` bypasses everything, the later `<-loopback>` takes loopback and link-local back out of that
  * bypass, and the CIDRs return link-local to it, as in t3code's LoopbackTunnel.ts:586-599.
  */
-export function browserRouteProxyBypassRules(viewer: BrowserRouteViewer): string {
+function browserRouteProxyBypassRules(viewer: BrowserRouteViewer): string {
   return viewer === 'teammate' ? '*,<-loopback>,169.254.0.0/16,fe80::/10' : '<-loopback>'
 }
 

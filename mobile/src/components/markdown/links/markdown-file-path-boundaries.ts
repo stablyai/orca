@@ -1,4 +1,4 @@
-import { PROSE_LINE_RANGE_END } from '../../../../../src/shared/file-links/file-link-location'
+import { PROSE_LINE_RANGE_END } from '#shared/file-links/file-link-location'
 
 // Scripts written without word spaces (plus shared kana marks ー, ゙, ゚) where prose glues directly to paths.
 const UNSPACED_SCRIPT_SOURCE =

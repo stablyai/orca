@@ -28,7 +28,7 @@ import { MobileSwitch } from '../components/controls/MobileSwitch'
 import {
   dictationShortcutMode,
   dictationShortcutModeSettings
-} from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
+} from '#shared/speech/dictation/dictation-shortcut-mode'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { VoiceComputersUnreachable, VoiceSettingsReadFailure } from './voice-settings-unavailable'
 import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'

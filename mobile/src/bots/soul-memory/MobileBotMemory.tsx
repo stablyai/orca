@@ -3,7 +3,7 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Text, View } from 'react-native'
 import { FileText, History, Pencil, Plus, Trash2 } from 'lucide-react-native'
-import { botMemoryFactLine } from '../../../../src/shared/bot-memory-fact-line'
+import { botMemoryFactLine } from '#shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -11,8 +11,8 @@ import {
   countBotMemoryLines,
   findBotMemoryFact,
   parseBotMemoryFacts
-} from '../../../../src/shared/bot-memory-lines'
-import { botMemoryFactHasWords } from '../../../../src/shared/bot-memory-quick-add'
+} from '#shared/bot-memory-lines'
+import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import {

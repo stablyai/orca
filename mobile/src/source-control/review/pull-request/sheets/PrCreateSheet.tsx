@@ -15,9 +15,9 @@ import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import {
   hostedReviewBaseLabel,
   normalizeHostedReviewHeadRef
-} from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
-import { hostedReviewProviderSupportsDraft } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewProviderSupportsDraft } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hostedReviewCopy,
   mobileHostedReviewCreateIntentProgressMessage
