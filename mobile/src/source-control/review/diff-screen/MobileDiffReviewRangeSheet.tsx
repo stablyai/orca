@@ -92,7 +92,7 @@ export function MobileDiffReviewRangeSheet({
               }
               return posted
             })
-        : controller.sendRange(range, placed, targets ?? undefined)
+        : controller.sendRange(range, targets ?? undefined)
     void sent
       .then((result) => {
         if (result.ok) {
