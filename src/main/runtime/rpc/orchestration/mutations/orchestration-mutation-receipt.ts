@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { isTerminalPromptMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalPromptMutation } from '#shared/orchestration/orchestration-rpc-contract'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../orchestration/addressing/orchestration-caller-identity'
 

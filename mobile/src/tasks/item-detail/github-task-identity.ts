@@ -4,7 +4,7 @@ import {
   githubWorkItemTargetKey,
   resolveGitHubWorkItemTarget,
   matchesGitHubWorkItemTarget
-} from '../../../../src/shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 
 export function githubTaskKey(source: GitHubWorkItem): string {
   const target = resolveGitHubWorkItemTarget(source)

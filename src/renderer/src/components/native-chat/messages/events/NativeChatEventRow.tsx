@@ -6,7 +6,7 @@ import { isSidebarLabelTruncated } from '@/components/ui/truncated-sidebar-label
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import type { WorkerActivityBadge } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+import type { WorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel
@@ -27,7 +27,7 @@ const REVEAL_OPACITY =
   'transition-opacity can-hover:opacity-0 group-hover/event-row:opacity-100 group-has-[:focus-visible]/event-row:opacity-100'
 const REVEAL_POINTER =
   'can-hover:pointer-events-none group-hover/event-row:pointer-events-auto group-has-[:focus-visible]/event-row:pointer-events-auto'
-export const NATIVE_CHAT_EVENT_ROW_REVEAL = `${REVEAL_OPACITY} ${REVEAL_POINTER}`
+const NATIVE_CHAT_EVENT_ROW_REVEAL = `${REVEAL_OPACITY} ${REVEAL_POINTER}`
 
 export type NativeChatEventBadge =
   | WorkerActivityBadge

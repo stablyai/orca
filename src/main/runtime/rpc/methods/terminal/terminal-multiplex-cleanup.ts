@@ -1,4 +1,4 @@
-import { RESET_AFTER_BYTE_GAP } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { RESET_AFTER_BYTE_GAP } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { beginExitDrain } from './terminal-multiplex-exit-drain'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'

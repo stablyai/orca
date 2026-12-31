@@ -6,9 +6,9 @@ import {
   paneStartOwner,
   whenPaneStartOwnerSettles
 } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { PaneAttachReply } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { errorMessage } from '#shared/errors/error-message'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { onPaneAttachMiss, type MainPaneAttachMissSession } from './main-pane-attach-miss'

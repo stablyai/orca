@@ -2,7 +2,7 @@
 // server (its HTTP address, through Orca's relay when Orca holds the sign-in, or its command). A
 // server that's off for the session answers as one with no tools and stays up, so the agent never
 // shows it failing. Each message is forwarded as it arrives: the agent's stdio may cross WSL interop.
-import type { McpServerConnection } from '../../../shared/mcp-servers/mcp-servers'
+import type { McpServerConnection } from '#shared/mcp-servers/mcp-servers'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { HttpBridge, type Connect } from './mcp-http-bridge'
 import { waitForShutdown } from './mcp-http-bridge-protocol'

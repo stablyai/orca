@@ -5,8 +5,8 @@ import { vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 
 export const testState: {
   userDataDir: string

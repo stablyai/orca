@@ -31,7 +31,7 @@ describe('explicitRefSourceOf URL host matching', () => {
 
   const account = 'plugin:acme.my-app/my-app//Team notes'
   const titles = ['plugin: auth', 'plugin:releases', account, `${account}: draft`]
-  titles.push(`${account}:room:group/extra`)
+  titles.push(`${account}:room:group/extra`, `${account}:draft:workspace`)
   const places = [`${account}:room%3A1:group`, `${account}:workspace`]
   afterEach(() => vi.unstubAllGlobals())
 

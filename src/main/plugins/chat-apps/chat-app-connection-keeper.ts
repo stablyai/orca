@@ -24,7 +24,12 @@ import {
   type ChatAppLineStatus,
   type ChatAppRefusal
 } from './chat-app-line'
-import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-plugin-slot'
+import {
+  chatAppStaysOn,
+  logChatApp,
+  onChatAppPluginsChanged,
+  runningChatApp
+} from './chat-app-plugin-slot'
 
 /** Whoever types a name waits for it. */
 const SEARCH_MS = 5_000
@@ -148,6 +153,17 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       const { login: _login, halted: _halted, leaving: _leaving, ...shown } = record
       return { ...shown, ...status, listedId: id }
     })
+  }
+
+  /** Whether an account of a bot's record is connected or connects again without its owner. */
+  staysOn(id: string): boolean {
+    return this.list().some(
+      ({ listedId: listed, state, pluginKey, app }) =>
+        listed === id &&
+        (state === 'connected' ||
+          (['connecting', 'waiting', 'plugin-stopped'].includes(state) &&
+            chatAppStaysOn(pluginKey, app)))
+    )
   }
 
   accounts(): ConnectorPluginAccount[] {
@@ -342,6 +358,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     await this.forgetLost(id)
   }
 
+  /** The account whose login of now was saved with this signal; one with a newer login stays. */
+  takeBack(signal: AbortSignal): Promise<void> {
+    return this.remove((row) => this.lines.get(row.account)?.provenBy === signal)
+  }
+
   async forgetBot(botId: string): Promise<void> {
     const bot = this.deps.bot(botId)
     await this.remove((row) => row.botId === botId)
@@ -443,7 +464,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         if (!account) {
           throw new Error('it is not known yet whose message this is')
         }
-        await this.deps.inbox.received(account, message, () => this.claim(record, message))
+        const isHere = () => {
+          const row = this.deps.store.rows[record.account]
+          return row !== undefined && !row.leaving
+        }
+        await this.deps.inbox.received(account, message, () => this.claim(record, message), isHere)
       },
       moved: async (record, from, to) => {
         const id = listedId(record)

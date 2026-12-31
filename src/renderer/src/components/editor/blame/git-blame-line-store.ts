@@ -1,6 +1,6 @@
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
-import type { GitBlameCommit } from '../../../../../shared/git/blame/git-blame-types'
+import type { GitBlameCommit } from '#shared/git/blame/git-blame-types'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 
 export type LineBlame = { kind: 'commit'; commit: GitBlameCommit } | { kind: 'uncommitted' }

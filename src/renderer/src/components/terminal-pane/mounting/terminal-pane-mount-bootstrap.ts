@@ -3,7 +3,7 @@ import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
 import type { TerminalPaneIssueCommandSplit } from './terminal-pane-lifecycle-types'
 import { splitPaneWithOneShotStartup } from '../layout/split/pane-split-startup'
 
-export type BootstrapSplitManager = Pick<
+type BootstrapSplitManager = Pick<
   PaneManager,
   'getActivePane' | 'getPanes' | 'setActivePane' | 'splitPane'
 >

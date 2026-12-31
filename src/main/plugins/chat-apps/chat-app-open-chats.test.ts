@@ -123,6 +123,7 @@ async function startOrca(growsAt: number, buttons: number) {
       tell = listener
       return () => undefined
     },
+    compacting: () => [],
     linkedChat: () => null,
     promptShown: () => undefined,
     receipts: {
@@ -226,7 +227,8 @@ async function startOrca(growsAt: number, buttons: number) {
           replyTo: { id: to },
           ...more
         },
-        async () => false
+        async () => false,
+        () => true
       )
   }
 }
@@ -377,7 +379,8 @@ it('keeps such a chat closed after a restart, whatever closed it', async () => {
   // The owner hears it once the account is connected.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: nothing is sent here.
   first.outbox.connected(ACCOUNT, {} as never)
-  await expect.poll(() => first.told).toHaveLength(3)
+  const all = ['never seen', 'said', 'told'].map((id) => `chatClosed:${ID}:${id}`)
+  await expect.poll(() => first.told.toSorted()).toEqual(all)
   first.outbox.connected(ACCOUNT, {} as never)
   // Without waiting for the disk: it is there already.
   const { state, outbox } = await start()
@@ -386,6 +389,8 @@ it('keeps such a chat closed after a restart, whatever closed it', async () => {
     expect(state.isWith(ID, id, 'noor')).toBe(false)
     expect(state.moved(ID, 'room', id)).toBe(false)
   }
+  // Once each, also over the second connection.
+  expect(first.told).toHaveLength(3)
   expect(state.moved(ID, 'room', 'room:2')).toBe(true)
   expect(await outbox.closes(ID, { id: 'open', kind: 'direct' })).toBe(false)
   // Also one that begins when Orca remembers no more groups.

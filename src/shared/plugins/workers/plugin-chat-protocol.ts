@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isRecord } from '../../validation/record'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isSafeDisplayText, toSafeDisplayLine } from '../../text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
@@ -64,7 +65,7 @@ const MOST_TAGS = 100
 const MOST_FORWARDED = 100
 export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
-export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
+const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const HISTORY_TEXT_MAX_LENGTH = 2_000
 const MOST_EARLIER = 100
 const MOST_FOUND = 50
@@ -342,7 +343,9 @@ const sendResultSchema = lazyZodSchema(() =>
         .catch(undefined),
       chats: found(() => toldPlaceSchema)
         .optional()
-        .catch(undefined)
+        .catch(undefined),
+      /** More groups were found than `chats` has: too many, or one that Orca could not read. */
+      isCut: z.literal(true).optional().catch(undefined)
     }),
     z.object({ kind: z.literal('later'), afterMs: time().optional().catch(undefined) }),
     z.object({
@@ -360,8 +363,15 @@ export type ChatSendResult = z.infer<typeof sendResultSchema>
 export type ChatDone = Exclude<ChatSendResult, { kind: 'moved' }>
 
 export function readChatSendResult(answer: unknown): ChatSendResult {
-  const parsed = sendResultSchema.safeParse(answer)
-  return parsed.success ? parsed.data : { kind: 'unknown' }
+  const { data } = sendResultSchema.safeParse(answer)
+  if (data?.kind !== 'done') {
+    return data ?? { kind: 'unknown' }
+  }
+  const told = isRecord(answer) ? answer.chats : undefined
+  const isWhole =
+    told === undefined ||
+    (Array.isArray(told) && told.length < MOST_FOUND && told.length === data.chats?.length)
+  return isWhole ? data : { ...data, isCut: true }
 }
 
 /** `id`: at most 40 plain characters. */
