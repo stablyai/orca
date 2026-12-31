@@ -78,13 +78,14 @@ export async function launchAutomationChatAgent(
       throw error
     }
     console.error('[automations] chat launch failed:', error)
-    // A refusal before commit reaches here as the cause of its surface error.
-    const refused = error instanceof AgentLaunchSurfaceUnavailableError ? error.cause : error
+    const refusal =
+      error instanceof AgentLaunchSurfaceUnavailableError ||
+      error instanceof AgentLaunchStructuredSessionRefusedError
+        ? error.refusal
+        : undefined
     throw new AutomationRunLaunchError({
       error: `${tuiAgentDisplayName(request.automation.agentId) ?? 'The agent'} could not confirm this run's prompt. Open its workspace before running again.`,
-      ...(refused instanceof AgentLaunchStructuredSessionRefusedError
-        ? { errorCode: wireRefusalFailureCode(refused.refusal) }
-        : {})
+      ...(refusal ? { errorCode: wireRefusalFailureCode(refusal) } : {})
     })
   }
 }
