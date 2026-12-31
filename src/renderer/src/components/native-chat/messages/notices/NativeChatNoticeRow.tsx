@@ -101,36 +101,6 @@ function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
   )
 }
 
-function joinedRestartView(
-  block: NativeChatTextBlock,
-  context: {
-    agentName?: string
-    hostLabel: string | null
-    remoteHost: boolean
-    t: ReturnType<typeof useTranslate>
-  }
-): { detail: string; block: NativeChatTextBlock } | undefined {
-  const failure = block.orcaStop ? joinedRestartFailure(block) : undefined
-  if (!failure) {
-    return undefined
-  }
-  return {
-    detail: agentSessionRestartFailureDetails(
-      readWholeAgentSessionFailureFact(failure.failure),
-      {
-        agentName: context.agentName,
-        hostName: structuredAgentSessionHostPlace(context.remoteHost, context.hostLabel, context.t)
-      },
-      sayAgentSessionFailureTranslated,
-      sayAgentSessionStartNoticeTranslated
-    ),
-    block:
-      failure.providerFrame && !block.providerFrame
-        ? { ...block, providerFrame: failure.providerFrame }
-        : block
-  }
-}
-
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -357,7 +327,7 @@ export function NativeChatNoticeRow({
   if (tooOld) {
     return <NativeChatModelCliTooOldCard tooOld={tooOld} />
   }
-  const restartJoined = joinedRestartView(block, { agentName, hostLabel, remoteHost, t })
+  const restartFailure = orcaStop ? joinedRestartFailure(block) : undefined
   const stopWords = orcaStop
     ? nativeChatOrcaStopWords(
         { cause: orcaStop.cause, continued: isContinuedStop(block) },
@@ -378,7 +348,14 @@ export function NativeChatNoticeRow({
     t
   })
   const text = stopWords ? stopWords.title : (hostCopyStatusRowText(block, t) ?? failureNotice.text)
-  const failureDetail = restartJoined ? restartJoined.detail : failureNotice.details
+  const failureDetail = restartFailure
+    ? agentSessionRestartFailureDetails(
+        readWholeAgentSessionFailureFact(restartFailure),
+        { agentName, hostName: structuredAgentSessionHostPlace(remoteHost, hostLabel, t) },
+        sayAgentSessionFailureTranslated,
+        sayAgentSessionStartNoticeTranslated
+      )
+    : failureNotice.details
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
   // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.
@@ -394,13 +371,12 @@ export function NativeChatNoticeRow({
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
   const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = stopWords
-    ? restartJoined
+    ? restartFailure
       ? 'error'
       : 'notice'
     : look.kind === 'line'
       ? look.tone
       : null
-  const detailsBlock = restartJoined ? restartJoined.block : block
   if (tone === 'notice' && block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
     return (
       // The clear border keeps its icon and words in the boxed notice's columns.
@@ -411,9 +387,9 @@ export function NativeChatNoticeRow({
     )
   }
   const details =
-    detailsBlock.providerFrame || detail ? (
+    block.providerFrame || detail ? (
       <Details.ProviderFrameRow
-        block={detailsBlock}
+        block={block}
         detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
         revealChevronOnHover
@@ -446,7 +422,7 @@ export function NativeChatNoticeRow({
       plainRow
     ) : (
       <NativeChatProblemNotice
-        block={detailsBlock}
+        block={block}
         agentName={agentName}
         tone={tone}
         words={stopWords ?? text}

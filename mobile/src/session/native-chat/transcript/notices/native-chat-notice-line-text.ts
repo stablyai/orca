@@ -21,7 +21,7 @@ import {
   joinedRestartFailure
 } from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
 import { nativeChatOrcaStopRowText } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
-import { joinSentences } from '#shared/text/sentence-joining'
+import { joinSentences, sentenceStop } from '#shared/text/sentence-joining'
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import { TIDY_UP_OFF_NOTE_COPY } from '#shared/bots/look-around/bot-look-around-off-note'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
@@ -72,7 +72,7 @@ export function noticeWords(
     return {
       text: noticeLineText(notice, names, t, undefined),
       details: agentSessionRestartFailureDetails(
-        readWholeAgentSessionFailureFact(restartFailure.failure),
+        readWholeAgentSessionFailureFact(restartFailure),
         { agentName: names.agentName, hostName },
         say,
         mobileAgentSessionStartNoticeSay(t)
@@ -128,14 +128,28 @@ function noticeLineText(
   }
   if (notice.orcaStop) {
     const stopSay = nativeChatOrcaStopSay(t)
+    const { cause } = notice.orcaStop
+    const continueAvailable = names.continuation?.continueAvailable === true
+    if (joinedRestartFailure(notice) && (cause === 'quit' || cause === 'crash')) {
+      const title = t('chat.orcaStop.titleInterrupted', 'Response interrupted')
+      const machine = names.hostName ?? stopSay('unnamedServer')
+      const detail =
+        cause === 'crash'
+          ? t('chat.orcaStop.detailRestarted', 'The app restarted on {{machine}}.', { machine })
+          : names.hostName
+            ? t('chat.orcaStop.detailClosed', 'The app was closed on {{machine}}.', { machine })
+            : t('chat.orcaStop.detailStopped', 'The app stopped on {{machine}}.', { machine })
+      return joinSentences([
+        `${title}${sentenceStop(title)}`,
+        detail,
+        ...(continueAvailable ? [] : [stopSay('canContinue')])
+      ])
+    }
     const continued = isContinuedStop(notice)
     const stopped = nativeChatOrcaStopRowText(
-      notice.orcaStop.cause,
+      cause,
       names.hostName ?? stopSay('unnamedServer'),
-      {
-        continueAvailable: continued || names.continuation?.continueAvailable === true,
-        remoteHost: true
-      },
+      { continueAvailable: continued || continueAvailable, remoteHost: true },
       stopSay
     )
     return continued

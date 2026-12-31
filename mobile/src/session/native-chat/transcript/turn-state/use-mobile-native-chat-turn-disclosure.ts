@@ -23,8 +23,16 @@ import { NATIVE_CHAT_STREAMING_ID } from '#shared/native-chat/transcript/streami
 import { mobileNativeChatFooterGap } from '../projection/mobile-native-chat-row-gaps'
 import { mobileNativeChatTurnLineSideProps } from './mobile-native-chat-turn-line-sides'
 import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
-import { nativeChatRowsInDrawOrder } from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
+import {
+  nativeChatRevisedRowsInDrawOrder,
+  nativeChatRowsInDrawOrder
+} from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { withJoinedRestartRows } from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
+import {
+  projectionBesideStreamedText,
+  rowsBesideStreamedText
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { linkMobileStreamedTail } from '../projection/use-mobile-native-chat-transient-data'
 import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
@@ -59,20 +67,30 @@ export function useMobileNativeChatTurnDisclosure({
   readerAway = false,
   showsTurnDiffs = true
 }: MobileNativeChatTurnDisclosureInput): MobileNativeChatTurnDisclosureResult {
+  linkMobileStreamedTail(messages)
+  const structure = projectionBesideStreamedText(messages)
+  const items = turnJournal ? rowsBesideStreamedText(turnJournal.items) : undefined
+  const submissions = turnJournal?.submissions
+  const latestTurn = turnJournal?.latestTurn
+  const working = turnJournal?.working
+  const membership = useMemo(() => {
+    if (!enabled) {
+      return null
+    }
+    const next = nativeChatTurnMembership(
+      structure,
+      items ? { items, submissions: submissions ?? [], latestTurn, working } : null
+    )
+    return { ...next, turnKeys: nativeChatRowsInDrawOrder(next.turnKeys, next.drawOrder) }
+  }, [enabled, structure, items, submissions, latestTurn, working])
   const {
     ordered,
-    rows: sourceRows,
     turnKeys,
-    liveTurnKey,
-    unresolvedRowIds,
-    partialTurnKey
+    rows: sourceRows
   } = useMemo(() => {
-    const membership = enabled ? nativeChatTurnMembership(messages, turnJournal) : null
-    const rawTurnKeys = membership
-      ? nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder)
-      : NO_TURN_KEYS
+    const rawTurnKeys = membership ? membership.turnKeys : NO_TURN_KEYS
     const rawOrdered = membership
-      ? nativeChatRowsInDrawOrder(messages, membership.drawOrder)
+      ? nativeChatRevisedRowsInDrawOrder(messages, membership.drawOrder)
       : messages
     const joined = enabled
       ? withJoinedRestartRows({ messages: rawOrdered, turnKeys: rawTurnKeys })
@@ -80,17 +98,15 @@ export function useMobileNativeChatTurnDisclosure({
     noteMobileNativeChatSetupRowsSubset(joined.messages, messages)
     return {
       ordered: joined.messages,
+      turnKeys: joined.turnKeys,
       rows: foldBotTurnNotes(
         joined.messages,
         joined.turnKeys,
         isWorking ? membership?.liveTurnKey : undefined
-      ),
-      turnKeys: joined.turnKeys,
-      liveTurnKey: membership?.liveTurnKey,
-      partialTurnKey: membership?.partialTurnKey,
-      unresolvedRowIds: membership?.unresolvedRowIds
+      )
     }
-  }, [enabled, isWorking, messages, turnJournal])
+  }, [enabled, isWorking, membership, messages])
+  const { liveTurnKey, partialTurnKey, unresolvedRowIds } = membership ?? {}
   const turnStatuses = useMobileNativeChatTurnStatus({
     turnKeys,
     liveTurnKey,

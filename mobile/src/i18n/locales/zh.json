@@ -683,7 +683,11 @@
       "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
       "remote": "此回复进行期间，{{machine}} 上的应用已停止",
       "unnamedServer": "远程服务器",
-      "update": "此回复进行期间，{{machine}} 上的应用为更新而重新启动"
+      "update": "此回复进行期间，{{machine}} 上的应用为更新而重新启动",
+      "titleInterrupted": "回复已中断",
+      "detailClosed": "应用已在 {{machine}} 上关闭",
+      "detailStopped": "应用已在 {{machine}} 上停止",
+      "detailRestarted": "应用已在 {{machine}} 上重启"
     },
     "interruptedContinue": {
       "failed": "无法继续此聊天。请重试，或发送一条消息",

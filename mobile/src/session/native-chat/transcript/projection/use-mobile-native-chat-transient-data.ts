@@ -7,6 +7,63 @@ import {
 } from './mobile-native-chat-render-data'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { orderNativeChatDisplayMessages } from '#shared/native-chat/transcript/messages/native-chat-message-order'
+import {
+  noteRevisedInPlace,
+  revisedInPlace
+} from '#shared/agent-session/view/revised-in-place-lists'
+import {
+  noteStreamedTextProjection,
+  projectionBesideStreamedText
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { mobileNativeChatRowTail } from './mobile-native-chat-row-tail'
+
+/** Propagate structural text-only tail revisions so turn keys and restart join hold across streamed edits. */
+export function linkMobileStreamedTail(messages: readonly NativeChatMessage[]): void {
+  const tail = mobileNativeChatRowTail(messages)
+  const from = tail?.scope === 'all' ? tail.from.deref() : undefined
+  if (
+    !from ||
+    from.length !== messages.length ||
+    tail!.kept >= messages.length ||
+    (revisedInPlace(messages) && projectionBesideStreamedText(messages) !== messages)
+  ) {
+    return
+  }
+  const at: number[] = []
+  for (let i = tail!.kept; i < messages.length; i += 1) {
+    const a = from[i]!
+    const b = messages[i]!
+    if (a === b) {
+      continue
+    }
+    const textOnly =
+      a.id === b.id &&
+      a.role === b.role &&
+      (b.role === 'assistant' || b.role === 'reasoning') &&
+      a.turnItemId === b.turnItemId &&
+      a.unsent === b.unsent &&
+      a.state === b.state &&
+      a.blocks.length === b.blocks.length &&
+      a.blocks.every(
+        (x, j) =>
+          x === b.blocks[j] ||
+          (x.type === 'text' &&
+            b.blocks[j]?.type === 'text' &&
+            x.presentation === b.blocks[j].presentation &&
+            x.tone === b.blocks[j].tone &&
+            x.orcaStop === b.blocks[j].orcaStop &&
+            x.failure === b.blocks[j].failure)
+      )
+    if (!textOnly) {
+      return
+    }
+    at.push(i)
+  }
+  if (at.length > 0) {
+    noteRevisedInPlace(messages, from, at)
+    noteStreamedTextProjection(messages, from)
+  }
+}
 
 type Input = Parameters<typeof buildMobileNativeChatTransientData>[0]
 type Preview = { urls: readonly string[]; row: NativeChatMessage }
@@ -32,7 +89,7 @@ function sameUrls(
   )
 }
 
-function projectMobileNativeChatTransientData(
+export function projectMobileNativeChatTransientData(
   input: Input,
   before?: MobileNativeChatTransientProjection
 ): MobileNativeChatTransientProjection {
@@ -107,6 +164,27 @@ function projectMobileNativeChatTransientData(
   if (result !== before?.data && result !== input.folded) {
     // Preview wrapping only replaces user rows, so system Google setup cards match input.folded.
     noteMobileNativeChatSetupRowsTail(result, input.folded, input.folded.length)
+    const at =
+      before &&
+      result.length === before.data.length &&
+      folded === input.folded &&
+      folded === before.input.folded &&
+      stream &&
+      before.stream &&
+      stream !== before.stream &&
+      input.pending.length === before.input.pending.length
+        ? result.indexOf(stream, folded.length)
+        : -1
+    if (
+      at >= folded.length &&
+      before!.data[at] === before!.stream &&
+      result
+        .slice(folded.length)
+        .every((r, o) => folded.length + o === at || r === before!.data[folded.length + o])
+    ) {
+      noteRevisedInPlace(result, before!.data, [at])
+      noteStreamedTextProjection(result, before!.data)
+    }
   }
   return {
     input,

@@ -106,34 +106,33 @@ export function refusedRestartContinuation(
   )
 }
 
-function refusedRestartCandidatesOf(
-  submissions: readonly AgentJournalCardSubmission[],
-  enabled: boolean | undefined
-): Map<string, AgentJournalCardSubmission> | undefined {
-  if (!enabled) {
-    return undefined
-  }
-  let map: Map<string, AgentJournalCardSubmission> | undefined
+function classifyTurnSinceRequestSubmissions(
+  submissions: readonly (AgentJournalCardSubmission & Pick<AgentJournalSubmission, 'origin'>)[],
+  ignoreUnconfirmedPending: boolean,
+  collectRefusedRestarts: boolean
+) {
+  const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
+  let refusedRestartCandidates: Map<string, AgentJournalCardSubmission> | undefined
   for (const submission of submissions) {
-    if (submission.dispatchState === 'rejected' && !refusedUsageLimitContinue(submission)) {
-      map ??= new Map()
-      map.set(agentJournalSubmissionKey(submission.clientMessageId), submission)
+    if (
+      refusedUsageLimitContinue(submission) ||
+      (ignoreUnconfirmedPending &&
+        (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'))
+    ) {
+      ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
+    } else if (
+      collectRefusedRestarts &&
+      submission.origin === 'host' &&
+      submission.dispatchState === 'rejected'
+    ) {
+      refusedRestartCandidates ??= new Map()
+      refusedRestartCandidates.set(
+        agentJournalSubmissionKey(submission.clientMessageId),
+        submission
+      )
     }
   }
-  return map
-}
-
-function skipRefusedRestartRow(
-  item: AgentJournalRenderItem,
-  candidates: ReadonlyMap<string, AgentJournalCardSubmission> | undefined,
-  onRefused: ((clientMessageId: string) => void) | undefined
-): boolean {
-  const candidate = candidates?.get(item.itemId)
-  if (!candidate || !refusedRestartContinuation(candidate, item.body)) {
-    return false
-  }
-  onRefused?.(candidate.clientMessageId)
-  return true
+  return { ignoredSubmissionIds, refusedRestartCandidates }
 }
 
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
@@ -155,9 +154,7 @@ export function latestNativeChatTurnSinceRequest(
     countCommandTurns?: boolean
     /** The host's newest turn record: a long turn's own row can predate the loaded tail. */
     latestTurn?: AgentSessionLatestTurn | null
-    /** Skip proven-unwritten refused restart continuations (Orca-stop cut only). */
-    skipRefusedRestartContinuations?: boolean
-    /** Invoked newest-first for each skipped refused restart continuation. */
+    /** Opt-in for Orca-stop cut: skips proven-unwritten refused restart continuations, invoked newest-first. */
     onRefusedRestartContinuation?: (clientMessageId: string) => void
   }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
@@ -168,20 +165,12 @@ export function latestNativeChatTurnSinceRequest(
   ) {
     return null
   }
+  const onRefusedRestart = options?.onRefusedRestartContinuation
   const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
-  const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
-  for (const submission of submissions) {
-    if (
-      refusedUsageLimitContinue(submission) ||
-      (ignoreUnconfirmedPending &&
-        (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'))
-    ) {
-      ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
-    }
-  }
-  const refusedRestartCandidates = refusedRestartCandidatesOf(
+  const { ignoredSubmissionIds, refusedRestartCandidates } = classifyTurnSinceRequestSubmissions(
     submissions,
-    options?.skipRefusedRestartContinuations
+    ignoreUnconfirmedPending,
+    onRefusedRestart !== undefined
   )
   let skipReports: boolean | undefined
   let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
@@ -201,9 +190,9 @@ export function latestNativeChatTurnSinceRequest(
       continue
     }
     if (item.body.kind === 'message' && item.body.role === 'user') {
-      if (
-        skipRefusedRestartRow(item, refusedRestartCandidates, options?.onRefusedRestartContinuation)
-      ) {
+      const refused = refusedRestartCandidates?.get(item.itemId)
+      if (refused && refusedRestartContinuation(refused, item.body)) {
+        onRefusedRestart?.(refused.clientMessageId)
         continue
       }
       return null
@@ -340,7 +329,6 @@ export function latestNativeChatOrcaStopCut(
     },
     {
       latestTurn,
-      skipRefusedRestartContinuations: true,
       onRefusedRestartContinuation: (id) => {
         refusedContinuationId ??= id
       }

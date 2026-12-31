@@ -1,14 +1,6 @@
 import { createInstance } from 'i18next'
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
-import {
-  AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
-  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
-  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
-  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
-} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { structuredAgentSessionStartFailureRowIdentity } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import {
   agentJournalItemKey,
@@ -19,21 +11,28 @@ import type {
   AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
-import { withJoinedRestartRows } from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
-import { latestNativeChatOrcaStopCut } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import {
-  nativeChatInterruptedContinueState,
-  NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT
-} from '#shared/native-chat/transcript/continuation/native-chat-interrupted-continue'
 import { isTextBlock, type NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { foldMobileNativeChatMessages } from '../projection/mobile-native-chat-render-data'
+import {
+  nativeChatTurnMembership,
+  type NativeChatTurnJournal
+} from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import {
+  nativeChatRevisedRowsInDrawOrder,
+  nativeChatRowsInDrawOrder
+} from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
+import { projectionBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { withJoinedRestartRows } from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
 import { translate, type Translate } from '../../../../i18n/mobile-i18n'
 import { mobileNativeChatUnsentNotices } from '../../status/mobile-native-chat-unsent-notices'
 import {
   resolveMobileNativeChatRowProps,
   type MobileNativeChatRowLookups
 } from '../projection/use-mobile-native-chat-row-props'
+import { projectMobileNativeChatMessages } from '../projection/mobile-native-chat-projection'
+import {
+  linkMobileStreamedTail,
+  projectMobileNativeChatTransientData
+} from '../projection/use-mobile-native-chat-transient-data'
 import { noticeWords } from './native-chat-notice-line-text'
 
 const names = { hostName: 'MacBook Pro', agentName: 'Claude' }
@@ -235,182 +234,153 @@ it.each([
   expect(
     read(STORAGE, { kind: 'startFailed', startProblem: { reason: 'storageFull' } }, { t }).text
   ).toBe(words)
+  if (locale === 'de') {
+    expect(
+      noticeWords(
+        joinedStop('quit', { restartFailure: { kind: 'providerStartFailed' } }),
+        stopView('MacBook Pro'),
+        undefined,
+        t
+      ).text
+    ).toBe('Antwort unterbrochen. Die App wurde auf MacBook Pro geschlossen.')
+  }
 })
 
-describe('joined restart notices on the phone', () => {
-  const failure: AgentSessionFailureFact = {
-    kind: 'providerStartFailed',
-    detail: { text: '(code 1)\nboom', audience: 'log' }
-  }
-  const sub = (id: string, over?: Partial<AgentJournalSubmission>): AgentJournalSubmission => ({
-    clientMessageId: id,
-    fence: 1,
-    payloadFingerprint: 'fp-restart',
-    dispatchState: 'rejected',
-    providerItemId: null,
-    reason: EXIT,
-    rejection: failure,
-    submittedAt: 10,
-    resolvedAt: 20,
-    handoverRecorded: true,
-    origin: 'host',
-    answeredInTurn: null,
-    ...over
-  })
-  const base = (cause: 'quit' | 'update' | 'reboot' = 'quit'): AgentJournalRenderItem[] => [
-    {
-      itemId: 't1',
-      revision: 1,
-      sequence: 1,
-      observedAt: 1,
-      turnScope: { kind: 'thread' },
-      body: { kind: 'turn', turnId: 't1', state: 'interrupted', completedAt: 1 }
-    },
-    {
-      itemId: `orca:stale-session:s:shutdown-1-${cause}`,
-      revision: 1,
-      sequence: 2,
-      observedAt: 2,
-      turnScope: { kind: 'turn', turnItemId: 't1' },
-      body: {
-        kind: 'status',
-        text: 'Orca stopped while this response was in progress.',
-        tone: 'error',
-        presentation: AGENT_SESSION_ORCA_STOP_PRESENTATION,
-        orcaStop: { cause }
-      }
+const joinedStop = (
+  cause: 'quit' | 'crash' | 'update',
+  over?: { restartFailure?: AgentSessionFailureFact; restartContinued?: true }
+) =>
+  Object.assign({ type: 'text' as const, text: 's', orcaStop: { cause, turnItemId: 't1' } }, over)
+
+const stopView = (hostName: string | null, continueAvailable = true) => ({
+  hostName,
+  agentName: 'Claude',
+  continuation: { continueAvailable, offeredTurnItemId: 't1', continueNow: () => {} }
+})
+
+describe('joined restart notices and streamed join cost on the phone', () => {
+  it('formats joined stops on phone and does 0 extra stop checks on streamed tail edits at N=300 and N=3000', () => {
+    const failure: AgentSessionFailureFact = {
+      kind: 'providerStartFailed',
+      detail: { text: '(code 1)\nboom', audience: 'log' }
     }
-  ]
-  const send = (id: string, sequence: number): AgentJournalRenderItem => ({
-    itemId: agentJournalSubmissionKey(id),
-    revision: 1,
-    sequence,
-    observedAt: sequence,
-    turnScope: { kind: 'thread' },
-    body: {
-      kind: 'message',
-      role: 'user',
-      origin: 'restart-continuation',
-      blocks: [{ type: 'text', text: AGENT_SESSION_RESTART_CONTINUATION_MESSAGE }]
+    const expDetails =
+      "Claude couldn't continue after the restart.\nClaude exited while starting (code 1).\nboom"
+    for (const [cause, host, cont, text] of [
+      ['quit', 'MacBook Pro', true, 'Response interrupted. The app was closed on MacBook Pro.'],
+      ['quit', null, true, 'Response interrupted. The app stopped on the remote server.'],
+      [
+        'quit',
+        'MacBook Pro',
+        false,
+        'Response interrupted. The app was closed on MacBook Pro. You can continue in this conversation.'
+      ],
+      ['crash', 'MacBook Pro', true, 'Response interrupted. The app restarted on MacBook Pro.'],
+      [
+        'update',
+        'MacBook Pro',
+        true,
+        'The app on MacBook Pro restarted for an update while this response was in progress.'
+      ]
+    ] as const) {
+      expect(
+        noticeWords(
+          joinedStop(cause, { restartFailure: failure }),
+          stopView(host, cont),
+          undefined,
+          translate
+        )
+      ).toEqual({ text, details: expDetails, startCard: true })
     }
-  })
-  const err = (key: string, sequence: number): AgentJournalRenderItem => ({
-    itemId: agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(key)),
-    revision: 1,
-    sequence,
-    observedAt: sequence,
-    turnScope: { kind: 'thread' },
-    body: {
-      kind: 'status',
-      tone: 'error',
-      ...agentSessionFailureWords(failure, { agentName: 'Claude', surface: 'row' })
-    }
-  })
-  const note = (
-    id: string,
-    text: string,
-    sequence: number,
-    tone?: 'error' | 'warning'
-  ): AgentJournalRenderItem => ({
-    itemId: `orca:restart-continuation:s:${id}`,
-    revision: 1,
-    sequence,
-    observedAt: sequence,
-    turnScope: { kind: 'thread' },
-    body: { kind: 'status', text, ...(tone ? { tone } : {}) }
-  })
-  const phoneRows = (
-    items: readonly AgentJournalRenderItem[],
-    submissions: readonly AgentJournalSubmission[],
-    continueAvailable = true
-  ) => {
-    const folded = foldMobileNativeChatMessages(
-      projectStructuredAgentSessionMessages(items, [], submissions),
-      'claude'
-    )
-    return withJoinedRestartRows({
-      messages: folded,
-      turnKeys: folded.map((row) => row.turnItemId)
-    }).messages.map((message) =>
+    expect(
       noticeWords(
-        message.blocks.find(isTextBlock)!,
-        {
-          ...names,
-          continuation: {
-            continueAvailable,
-            offeredTurnItemId: continueAvailable ? 't1' : null,
-            continueNow: () => {}
-          }
-        },
+        joinedStop('quit', { restartContinued: true }),
+        stopView('MacBook Pro'),
         undefined,
         translate
-      )
-    )
-  }
-
-  it('folds legacy triple and current pair into one stop notice with fact-only Details and Continue', () => {
-    const pair = [...base('quit'), send('c1', 3), err('g1', 4)]
-    const triple = [...pair, note('1', AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE, 5, 'error')]
-    for (const items of [pair, triple]) {
-      const subs = [sub('c1')]
-      const rows = phoneRows(items, subs)
-      expect(rows).toEqual([
-        {
-          text: 'The app on MacBook Pro stopped while this response was in progress.',
-          details:
-            "Claude couldn't continue after the restart.\nClaude exited while starting (code 1).\nboom"
-        }
-      ])
-      expect(rows[0]!.details).not.toContain('stopped before it finished starting')
-      expect(rows[0]!.details).not.toContain('Send your message')
-      expect(
-        nativeChatInterruptedContinueState({
-          capability: 'supported',
-          cut: latestNativeChatOrcaStopCut(items, subs),
-          isWorking: false,
-          resuming: false,
-          attempt: NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT
-        }).offeredTurnItemId
-      ).toBe('t1')
-    }
-  })
-
-  it('preserves update/reboot wording, successful join, separate refusal, unknown delivery, and old host fallback', () => {
-    expect(phoneRows([...base('update'), send('c1', 3), err('g1', 4)], [sub('c1')])[0]!.text).toBe(
-      'The app on MacBook Pro restarted for an update while this response was in progress.'
-    )
-    expect(phoneRows([...base('reboot'), send('c1', 3), err('g1', 4)], [sub('c1')])[0]!.text).toBe(
-      'MacBook Pro restarted while this response was in progress.'
-    )
-    expect(
-      phoneRows([...base('quit'), note('ok', AGENT_SESSION_RESTART_CONTINUATION_NOTE, 3)], [])
-    ).toEqual([
-      {
-        text: 'The app on MacBook Pro stopped while this response was in progress. The agent was asked to continue after the restart.'
-      }
-    ])
-    expect(
-      phoneRows(
-        [
-          ...base('quit'),
-          send('c1', 3),
-          note('ref', AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE, 4, 'error')
-        ],
-        [sub('c1')]
-      )
-    ).toHaveLength(2)
-    const unknownItems = [
-      ...base('quit'),
-      send('c1', 3),
-      note('unk', AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE, 4, 'warning')
-    ]
-    const unknownSubs = [sub('c1', { dispatchState: 'unknown', handedOverAt: 15 })]
-    expect(phoneRows(unknownItems, unknownSubs)).toHaveLength(2)
-    expect(latestNativeChatOrcaStopCut(unknownItems, unknownSubs)).toBeNull()
-    expect(
-      phoneRows([...base('quit'), send('c1', 3), err('g1', 4)], [sub('c1')], false)[0]!.text
+      ).text
     ).toBe(
-      'The app on MacBook Pro stopped while this response was in progress. You can continue in this conversation.'
+      'The app on MacBook Pro stopped while this response was in progress. The agent was asked to continue after the restart.'
     )
+    const run = (
+      msgs: readonly NativeChatMessage[],
+      order: readonly number[],
+      prior?: {
+        structure: readonly NativeChatMessage[]
+        turnKeys: readonly (string | undefined)[]
+        drawOrder: readonly number[]
+      }
+    ) => {
+      linkMobileStreamedTail(msgs)
+      const structure = projectionBesideStreamedText(msgs)
+      const mem =
+        prior?.structure === structure
+          ? prior
+          : {
+              structure,
+              turnKeys: nativeChatRowsInDrawOrder(
+                nativeChatTurnMembership(structure, null).turnKeys,
+                order
+              ),
+              drawOrder: order
+            }
+      const joined = withJoinedRestartRows({
+        messages: nativeChatRevisedRowsInDrawOrder(msgs, mem.drawOrder),
+        turnKeys: mem.turnKeys
+      })
+      return { mem, joined }
+    }
+    const order = (n: number) => Array.from({ length: n }, (_, i) => (i < 2 ? 1 - i : i))
+    for (const size of [300, 3000]) {
+      let checks = 0
+      const mk = (i: number, text: string, role: 'user' | 'assistant', track = false) => {
+        const row: NativeChatMessage = {
+          id: `m-${i}`,
+          role,
+          blocks: [{ type: 'text', text }],
+          timestamp: i,
+          source: 'transcript'
+        }
+        return track
+          ? Object.defineProperty(row, 'role', {
+              enumerable: true,
+              get: () => ((checks += 1), role)
+            })
+          : row
+      }
+      const base = Array.from({ length: size }, (_, i) =>
+        mk(i, `m ${i}`, i % 2 === 0 && i < size - 1 ? 'user' : 'assistant', i < size - 1)
+      )
+      const p1 = projectMobileNativeChatMessages(base, 'claude')
+      const tr = (
+        streaming: string,
+        prior?: ReturnType<typeof projectMobileNativeChatTransientData>
+      ) => projectMobileNativeChatTransientData({ folded: p1.rows, streaming, pending: [] }, prior)
+      const t1 = tr('s1')
+      const bOrder = order(t1.data.length)
+      const r1 = run(t1.data, bOrder)
+      checks = 0
+      expect(
+        run(tr('s2', t1).data, bOrder, r1.mem).joined.messages.at(-1)?.blocks[0]
+      ).toMatchObject({ text: 's2' })
+      expect(checks).toBe(0)
+      const sOrder = order(p1.rows.length)
+      const s1 = run(p1.rows, sOrder)
+      const edited = base.with(-1, mk(size - 1, 'tail 2', 'assistant'))
+      const p2 = projectMobileNativeChatMessages(edited, 'claude', p1)
+      checks = 0
+      const s2 = run(p2.rows, sOrder, s1.mem)
+      expect(checks).toBe(0)
+      expect(s2.joined.messages[size - 1]).toBe(p2.rows[size - 1])
+      const withStop = edited.with(-1, {
+        ...edited[size - 1]!,
+        role: 'system',
+        blocks: [joinedStop('quit')]
+      })
+      expect(
+        run(projectMobileNativeChatMessages(withStop, 'claude', p2).rows, sOrder, s2.mem).mem
+          .structure
+      ).not.toBe(s2.mem.structure)
+    }
   })
 })

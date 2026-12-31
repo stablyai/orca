@@ -355,7 +355,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   unsent?: true
   /** On a failed start's row: the id of the unsent message above it. */
   answersUnsent?: string
-  /** On a failed start's row: the rejected restart continuation it answered. */
+  /** On a failed restart's status row: the hidden host continuation it answers. */
   answersRestartContinuation?: string
   /** This client's send, made while the chat read Stopping, that the host has not recorded yet. */
   sentWhileStopping?: true

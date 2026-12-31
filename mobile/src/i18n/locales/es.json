@@ -764,7 +764,11 @@
       "rebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso.",
       "remote": "La aplicación en {{machine}} se detuvo mientras esta respuesta estaba en curso.",
       "unnamedServer": "el servidor remoto",
-      "update": "La aplicación en {{machine}} se reinició para actualizarse mientras esta respuesta estaba en curso."
+      "update": "La aplicación en {{machine}} se reinició para actualizarse mientras esta respuesta estaba en curso.",
+      "titleInterrupted": "Respuesta interrumpida",
+      "detailClosed": "La aplicación se cerró en {{machine}}.",
+      "detailStopped": "La aplicación se detuvo en {{machine}}.",
+      "detailRestarted": "La aplicación se reinició en {{machine}}."
     },
     "interruptedContinue": {
       "failed": "No se pudo continuar este chat. Inténtalo de nuevo o envía un mensaje.",

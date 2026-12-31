@@ -10,7 +10,8 @@ import type {
 } from '../journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
-  agentJournalSubmissionKey
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
 } from '../journal/agent-session-journal-item-key'
 import { selectAgentSessionCurrentRequests } from '../requests/agent-session-current-requests'
 import {
@@ -30,11 +31,15 @@ import {
   isStructuredAgentSessionStartFailureRow,
   structuredAgentSessionStartFailureRowIdentity
 } from '../failures/structured-agent-session-start-failure-row-key'
+import { readWholeAgentSessionFailureFact } from '../failures/agent-session-failure'
 import { readAgentSessionOrcaStop } from '../lifecycle/stopping/agent-session-orca-stop'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE,
-  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
+  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
+  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
 } from '../lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../journal/agent-session-turn-notice'
 import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
 import { isCrossProviderHarnessSwitchStatus } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
@@ -147,114 +152,153 @@ function startFailureRowsAfter(
   return rows
 }
 
-function isRejectedRestartContinuationSend(
-  body: Extract<AgentJournalRenderItem['body'], { kind: 'message' }>,
-  sub: AgentJournalSubmission | undefined
-): sub is AgentJournalSubmission {
-  return (
-    body.origin === 'restart-continuation' &&
-    !body.command &&
-    sub?.dispatchState === 'rejected' &&
-    sub.origin !== 'client' &&
-    !sub.answeredInTurn &&
-    !dispatchWasWithdrawn(sub) &&
-    !agentJournalSubmissionReturnedToCard(sub)
+const canonicalJson = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.keys(x)
+            .sort()
+            .map((k) => [k, Reflect.get(x, k)])
+        )
+      : x
   )
-}
+
+const inRestartScope = (scope: AgentJournalRenderItem['turnScope'], stopTurnId: string) =>
+  scope?.kind === 'thread' || (scope?.kind === 'turn' && scope.turnItemId === stopTurnId)
 
 function matchesRestartStartFailure(
   item: AgentJournalRenderItem,
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'status' }>,
   stopTurnId: string,
-  clientMessageId: string,
-  keyedSend: ReadonlyMap<string, string>
+  sub: AgentJournalSubmission,
+  byId: ReadonlyMap<string, AgentJournalSubmission>
 ): boolean {
-  return (
-    isStructuredAgentSessionStartFailureRow(item.itemId) &&
-    item.turnScope?.kind !== 'unknown' &&
-    (item.turnScope?.kind !== 'turn' ||
-      stopTurnId === '' ||
-      item.turnScope.turnItemId === stopTurnId) &&
-    (keyedSend.get(item.itemId) ?? clientMessageId) === clientMessageId
-  )
+  const id = parseAgentJournalItemKey(item.itemId)
+  const key =
+    id?.provider === 'orca' && id.clientMessageId.startsWith('start-failure:')
+      ? id.clientMessageId.slice('start-failure:'.length)
+      : undefined
+  if (!key || !inRestartScope(item.turnScope, stopTurnId)) {
+    return false
+  }
+  const exact =
+    item.itemId ===
+    agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(sub.clientMessageId))
+  if (!exact && byId.has(agentJournalSubmissionKey(key))) {
+    return false
+  }
+  const rowFact = readWholeAgentSessionFailureFact(body.failure)
+  const subFact = readWholeAgentSessionFailureFact(sub.rejection)
+  const same = Boolean(rowFact && subFact && canonicalJson(rowFact) === canonicalJson(subFact))
+  // Generation fallback requires positive fact evidence from both the row and the submission.
+  return exact ? !rowFact || !subFact || same : same
 }
 
-function restartStopBoundaryTurnId(item: AgentJournalRenderItem): string | undefined {
-  if (item.body.kind !== 'status') {
-    return undefined
+type RestartTrackState = {
+  stopTurnId?: string
+  attempt?: {
+    itemId: string
+    sub: AgentJournalSubmission
+    failureId?: string
+    noteId?: string
+    ambiguous?: boolean
   }
-  const stop = readAgentSessionOrcaStop(item.body.orcaStop)
-  if (!stop || stop.cause === 'move') {
-    return undefined
-  }
-  return item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : ''
+  matches?: Map<string, string>
 }
 
-/** Start-failure rows answering a rejected restart continuation after a non-move stop.
- *  Stops at new work, incompatible scope, mismatched start keys, or multiple failures for one attempt. */
-function restartStartFailureRows(
-  items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[],
-  submissionsByItemId: ReadonlyMap<string, AgentJournalSubmission>
-): Map<string, string> | undefined {
-  const keyedSend = new Map(
-    submissions.map((s) => [
-      agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(s.clientMessageId)),
-      s.clientMessageId
-    ])
-  )
-  const rows = new Map<string, string>()
-  let stopTurnId: string | undefined
-  let attempt: { itemId: string; clientMessageId: string; failureId?: string } | undefined
-  const reset = () => {
-    stopTurnId = undefined
-    attempt = undefined
-  }
-  for (const item of items) {
-    const { body } = item
-    if (
-      isAgentSessionContextClear(body) ||
-      isCrossProviderHarnessSwitchStatus(body) ||
-      (readAgentJournalTurn(body) && isRootAgentJournalItem(item))
-    ) {
-      reset()
-    } else if (body.kind === 'status') {
-      if (readAgentSessionOrcaStop(body.orcaStop)) {
-        stopTurnId = restartStopBoundaryTurnId(item)
-        attempt = undefined
-      } else if (
-        body.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE ||
-        body.text === AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
-      ) {
-        reset()
-      } else if (
-        stopTurnId !== undefined &&
-        attempt !== undefined &&
-        matchesRestartStartFailure(item, stopTurnId, attempt.clientMessageId, keyedSend)
-      ) {
-        if (attempt.failureId !== undefined) {
-          rows.delete(attempt.failureId)
-          attempt = undefined
-        } else {
-          attempt.failureId = item.itemId
-          rows.set(item.itemId, attempt.itemId)
-        }
-      }
-    } else if (body.kind === 'message' && body.role === 'user' && isRootAgentJournalItem(item)) {
-      const sub = submissionsByItemId.get(item.itemId)
-      if (stopTurnId !== undefined && isRejectedRestartContinuationSend(body, sub)) {
-        attempt = { itemId: item.itemId, clientMessageId: sub.clientMessageId }
-      } else {
-        reset()
-      }
-    } else if (isRootAgentJournalItem(item)) {
-      const inTurn =
-        stopTurnId && item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === stopTurnId
-      if (!inTurn) {
-        reset()
+const isRestartRefusedStatus = (
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'status' }>
+) =>
+  (body.text === AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE ||
+    body.text === AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE) &&
+  !body.failure &&
+  !body.orcaStop &&
+  !body.providerFrame &&
+  (!body.tone || body.tone === 'error' || body.tone === 'warning') &&
+  (!body.presentation || body.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION)
+
+const isEligibleRestartAttempt = (
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'message' }>,
+  sub: AgentJournalSubmission | undefined
+): sub is AgentJournalSubmission =>
+  body.origin === 'restart-continuation' &&
+  !body.command &&
+  sub?.dispatchState === 'rejected' &&
+  sub.origin === 'host' &&
+  !sub.answeredInTurn &&
+  !dispatchWasWithdrawn(sub) &&
+  !agentJournalSubmissionReturnedToCard(sub)
+
+function trackRestartAttemptItem(
+  state: RestartTrackState,
+  item: AgentJournalRenderItem | null,
+  byId: ReadonlyMap<string, AgentJournalSubmission>,
+  replaced: ReadonlySet<string> | ReadonlyMap<string, string>
+): void {
+  const commit = (clearStop = false) => {
+    const a = state.attempt
+    if (a && !a.ambiguous && a.failureId !== undefined && !replaced.has(a.failureId)) {
+      ;(state.matches ??= new Map()).set(a.failureId, a.itemId)
+      if (a.noteId !== undefined) {
+        state.matches.set(a.noteId, a.itemId)
       }
     }
+    state.attempt = undefined
+    if (clearStop) {
+      state.stopTurnId = undefined
+    }
   }
-  return rows.size > 0 ? rows : undefined
+  if (!item) {
+    commit()
+    return
+  }
+  const { body } = item
+  if (
+    isAgentSessionContextClear(body) ||
+    isCrossProviderHarnessSwitchStatus(body) ||
+    (readAgentJournalTurn(body) && isRootAgentJournalItem(item))
+  ) {
+    commit(true)
+  } else if (body.kind === 'status') {
+    const stop = readAgentSessionOrcaStop(body.orcaStop)
+    if (stop) {
+      commit()
+      state.stopTurnId =
+        stop.cause !== 'move' && item.turnScope?.kind === 'turn'
+          ? item.turnScope.turnItemId
+          : undefined
+    } else if (
+      body.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE ||
+      body.text === AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
+    ) {
+      commit(true)
+    } else if (state.stopTurnId && state.attempt && !state.attempt.ambiguous) {
+      if (isRestartRefusedStatus(body) && inRestartScope(item.turnScope, state.stopTurnId)) {
+        state.attempt.ambiguous ||= state.attempt.noteId !== undefined
+        state.attempt.noteId ??= item.itemId
+      } else if (
+        isStructuredAgentSessionStartFailureRow(item.itemId) &&
+        matchesRestartStartFailure(item, body, state.stopTurnId, state.attempt.sub, byId)
+      ) {
+        state.attempt.ambiguous ||= state.attempt.failureId !== undefined
+        state.attempt.failureId ??= item.itemId
+      }
+    }
+  } else if (body.kind === 'message' && body.role === 'user' && isRootAgentJournalItem(item)) {
+    const sub = byId.get(item.itemId)
+    const eligible = state.stopTurnId !== undefined && isEligibleRestartAttempt(body, sub)
+    commit(!eligible)
+    state.attempt = eligible ? { itemId: item.itemId, sub } : undefined
+  } else if (
+    isRootAgentJournalItem(item) &&
+    !(
+      state.stopTurnId &&
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === state.stopTurnId
+    )
+  ) {
+    commit(true)
+  }
 }
 
 /** Start-failure rows hidden because a later resend replaced the rejected send they answered. */
@@ -293,6 +337,7 @@ export type StructuredAgentSessionMessageRows = {
   conversationEnd: number
   hasStoppedSends: boolean
   hasUnreadSteers: boolean
+  hasRejectedSubmissions: boolean
 }
 
 export function projectStructuredAgentSessionMessageRows(
@@ -335,9 +380,16 @@ export function projectStructuredAgentSessionMessageRows(
     .filter((itemId) => inPlace.has(itemId))
   const unsentFailures =
     unsentByPerson.length > 0 ? startFailureRowsAfter(items, new Set(unsentByPerson)) : undefined
+  const submissionsByItemId = new Map(
+    submissions.map((submission) => [
+      agentJournalSubmissionKey(submission.clientMessageId),
+      submission
+    ])
+  )
   const visibleItems: AgentJournalRenderItem[] = []
   const unsentItems: AgentJournalRenderItem[] = []
   let pairDshResults = false
+  const restartState: Parameters<typeof trackRestartAttemptItem>[0] = {}
   for (const item of items) {
     if (inPlace.has(item.itemId)) {
       unsentItems.push(item)
@@ -345,21 +397,20 @@ export function projectStructuredAgentSessionMessageRows(
       visibleItems.push(item)
       pairDshResults ||= needsDshResultPairing(item)
     }
+    if (rejected.size > 0) {
+      trackRestartAttemptItem(restartState, item, submissionsByItemId, replacedFailures)
+    }
   }
+  if (rejected.size > 0) {
+    trackRestartAttemptItem(restartState, null, submissionsByItemId, replacedFailures)
+  }
+  const restartFailures = restartState.matches
   if (pairDshResults) {
     reconcileDshTaskFailures(visibleItems)
   }
   const journalled = new Set(
     optimistic.length > 0 ? visibleItems.map((item) => item.itemId) : undefined
   )
-  const submissionsByItemId = new Map(
-    submissions.map((submission) => [
-      agentJournalSubmissionKey(submission.clientMessageId),
-      submission
-    ])
-  )
-  const restartFailures =
-    rejected.size > 0 ? restartStartFailureRows(items, submissions, submissionsByItemId) : undefined
   const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
   const clearedNotes = clearedAutomationResultIds(visibleItems)
   const delivered: NativeChatMessage[] = []
@@ -429,7 +480,8 @@ export function projectStructuredAgentSessionMessageRows(
     output,
     conversationEnd: placed.length,
     hasStoppedSends: stoppedBeforeStart.size > 0,
-    hasUnreadSteers: unreadSteers.size > 0
+    hasUnreadSteers: unreadSteers.size > 0,
+    hasRejectedSubmissions: rejected.size > 0
   }
 }
 
@@ -487,14 +539,6 @@ function withFailureOrStopMark(
   if (answersRestartContinuation !== undefined) {
     return { ...row, answersRestartContinuation }
   }
-  return withNotAnswered(row, submission)
-}
-
-/** A steer a Stop or a close cut off before the agent read it; other marker values are ignored. */
-function withNotAnswered(
-  row: NativeChatMessage,
-  submission: AgentJournalSubmission | undefined
-): NativeChatMessage {
   const notAnswered = submission?.dispatchState === 'accepted' ? submission.notAnswered : undefined
   return notAnswered === 'stop' || notAnswered === 'close' ? { ...row, notAnswered } : row
 }
