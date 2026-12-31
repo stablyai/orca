@@ -1,7 +1,9 @@
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import type { Worktree } from '../../worktree/types'
+import { isWorktreeHidden } from '#shared/worktree/visibility/hidden-worktrees'
 
-/** The feed's workspaces by id, by host identity (unarchived only) and by project, in one pass. */
+/** The feed's workspaces by id, by host identity (lineage ancestors: neither archived nor hidden) and
+ *  by project, in one pass. */
 export function indexFeedWorktrees(worktrees: readonly Worktree[]) {
   const worktreeMap = new Map<string, Worktree>()
   const ancestorByIdentity = new Map<string, Worktree>()
@@ -10,7 +12,7 @@ export function indexFeedWorktrees(worktrees: readonly Worktree[]) {
     if (!worktreeMap.has(worktree.id)) {
       worktreeMap.set(worktree.id, worktree)
     }
-    if (!worktree.isArchived) {
+    if (!worktree.isArchived && !isWorktreeHidden(worktree)) {
       ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
     }
     const repoWorktrees = worktreesByRepo[worktree.repoId]

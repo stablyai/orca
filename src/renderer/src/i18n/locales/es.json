@@ -28978,6 +28978,22 @@
       "keywordShow": "mostrar",
       "keywordUnhide": "volver a mostrar"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "Ocultar de la barra lateral",
+      "hidden": "{{name}} oculto",
+      "hiddenDescription": "Sus terminales y agentes siguen ejecutándose. Puedes volver a mostrarlo al final de la lista de proyectos.",
+      "undo": "Deshacer",
+      "hideFailed": "No se pudo ocultar {{name}}.",
+      "showFailed": "No se pudo volver a mostrar {{name}}.",
+      "undoGone": "{{name}} se eliminó de Orca.",
+      "sectionTitle_one": "Ocultando {{count}} espacio de trabajo",
+      "sectionTitle_other": "Ocultando {{count}} espacios de trabajo",
+      "sectionTitle_many": "Ocultando {{count}} espacios de trabajo",
+      "listLabel": "Espacios de trabajo ocultos",
+      "show": "Mostrar",
+      "showAriaLabel": "Mostrar {{name}} en la barra lateral",
+      "selectionName": "Espacios de trabajo seleccionados ({{count}})"
+    },
     "cardSlot": {
       "needsYouLabel": "Esperándote",
       "failedLabel": "El último turno falló",

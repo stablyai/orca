@@ -28336,6 +28336,22 @@
       "keywordShow": "afficher",
       "keywordUnhide": "réafficher"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "Masquer de la barre latérale",
+      "hidden": "{{name}} masqué",
+      "hiddenDescription": "Ses terminaux et agents continuent de fonctionner. Vous pouvez le réafficher en bas de la liste des projets.",
+      "undo": "Annuler",
+      "hideFailed": "Impossible de masquer {{name}}.",
+      "showFailed": "Impossible de réafficher {{name}}.",
+      "undoGone": "{{name}} a été retiré d’Orca.",
+      "sectionTitle_one": "{{count}} espace de travail masqué",
+      "sectionTitle_other": "{{count}} espaces de travail masqués",
+      "sectionTitle_many": "{{count}} espaces de travail masqués",
+      "listLabel": "Espaces de travail masqués",
+      "show": "Afficher",
+      "showAriaLabel": "Afficher {{name}} dans la barre latérale",
+      "selectionName": "Espaces de travail sélectionnés ({{count}})"
+    },
     "cardSlot": {
       "needsYouLabel": "Vous attend",
       "failedLabel": "Le dernier tour a échoué",

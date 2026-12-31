@@ -24,12 +24,13 @@ import {
 } from './desktop-sidebar-feed'
 import { createListenerSet } from '#shared/collections/listener-set'
 
-// The row fields a sidebar drag, pin or rename writes, named alike in metadata and main's rows.
+// The row fields a sidebar drag, pin, hide or rename writes, named alike in metadata and main's rows.
 const ROW_WRITE_FIELDS = [
   'manualOrder',
   'workspaceStatus',
   'isPinned',
   'isArchived',
+  'hiddenAt',
   'isUnread',
   'displayName'
 ] as const satisfies readonly (keyof WorktreeMeta &

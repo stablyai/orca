@@ -360,6 +360,21 @@
       "keywordShow": "göster",
       "keywordUnhide": "gizlemeyi kaldır"
     },
+    "hiddenWorktrees": {
+      "hideFromSidebar": "Kenar çubuğundan gizle",
+      "hidden": "{{name}} gizlendi",
+      "hiddenDescription": "Terminalleri ve ajanları çalışmaya devam eder. Proje listesinin en altından çalışma alanını yeniden gösterebilirsiniz.",
+      "undo": "Geri al",
+      "hideFailed": "{{name}} gizlenemedi.",
+      "showFailed": "{{name}} yeniden gösterilemedi.",
+      "undoGone": "{{name}} Orca’dan kaldırıldı.",
+      "sectionTitle_one": "{{count}} çalışma alanı gizleniyor",
+      "sectionTitle_other": "{{count}} çalışma alanı gizleniyor",
+      "listLabel": "Gizli çalışma alanları",
+      "show": "Göster",
+      "showAriaLabel": "{{name}} öğesini kenar çubuğunda göster",
+      "selectionName": "Seçili çalışma alanları ({{count}})"
+    },
     "cardSlot": {
       "needYouCount": "{{count}} sizi bekliyor",
       "needsYou": "Sizi bekliyor",

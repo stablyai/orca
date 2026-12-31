@@ -78,10 +78,12 @@ export function selectVisibleSidebarWorktrees({
       ? filterRepoIds.filter((id) => !facts.isProjectHidden(id))
       : filterRepoIds
   const selectedRepoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
-  // Hidden projects are no filter: neither a reveal nor a child's lineage brings their rows back;
-  // only a folder workspace or a shown folder project's row above them lists them.
-  const ancestorByIdentity = withoutExcludedAncestors(everyAncestorByIdentity, (_, row) =>
-    facts.isInHiddenProject(row)
+  // Hidden projects and hidden workspaces are no filter: neither a reveal nor a child's lineage
+  // brings their rows back; only a folder workspace or a shown folder project's row above a hidden
+  // project lists its rows.
+  const ancestorByIdentity = withoutExcludedAncestors(
+    everyAncestorByIdentity,
+    (_, row) => facts.isInHiddenProject(row) || facts.isHiddenWorktree(row)
   )
 
   let all = filterWorkspaceRows(rows, filters, facts)

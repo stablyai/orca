@@ -17,6 +17,7 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
+import { WorktreeHideMenuItem } from './WorktreeHideMenuItem'
 import { WorktreeWindowMenuItems } from './WorktreeWindowMenuItems'
 import { WorktreeBatchWindowMenuItems } from './WorktreeBatchWindowMenuItems'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
@@ -224,6 +225,12 @@ export function WorktreeContextMenuPopup({
                     </DropdownMenuItem>
                   )}
                 </>
+              )}
+              {isThreadHome ? null : (
+                <WorktreeHideMenuItem
+                  worktrees={activeContextWorktrees}
+                  disabled={deletingContext}
+                />
               )}
               {isThreadHome ? null : (
                 <WorktreeStatusMenuItems

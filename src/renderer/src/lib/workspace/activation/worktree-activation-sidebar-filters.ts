@@ -10,6 +10,7 @@ import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/pr
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
+import { isWorktreeHidden } from '#shared/worktree/visibility/hidden-worktrees'
 
 /** Hiding is no filter: opening such a workspace leaves the sidebar's filters and the project hidden. */
 export function isWorktreeInHiddenProject(wt: Pick<Worktree, 'repoId' | 'hostId'>): boolean {
@@ -20,6 +21,11 @@ export function isWorktreeInHiddenProject(wt: Pick<Worktree, 'repoId' | 'hostId'
     readRuntimeStatuses(),
     getIndexedRepoMap(state.repos)
   ).hiddenProjects.isRowHidden(wt)
+}
+
+/** No sidebar card to reveal: the worktree itself is hidden, or its project is. */
+export function isWorktreeHiddenFromSidebar(wt: Worktree): boolean {
+  return isWorktreeHidden(wt) || isWorktreeInHiddenProject(wt)
 }
 
 /** Lifts the workspace-list filters hiding an activated worktree; its reveal needs the card rendered, else it silently no-ops. */

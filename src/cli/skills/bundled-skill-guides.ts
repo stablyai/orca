@@ -322,7 +322,7 @@ const ORCA_CLI_MARKDOWN = [
   "ORCA worktree set --worktree active --comment '<status>' --json",
   "```",
   "",
-  "`--workspace-status` takes `todo`, `in-progress`, `in-review`, `completed` or a custom id. `--unread` asks for a person's attention and `--read` clears it. If an update fails, carry on, unless the user asked for it.",
+  "`--workspace-status` takes `todo`, `in-progress`, `in-review`, `completed` or a custom id. `--unread` asks for a person's attention and `--read` clears it. `--hide` takes the workspace out of the user's sidebar and `--unhide` lists it again; use them only when the user asks, since the checkout and terminals keep running either way. If an update fails, carry on, unless the user asked for it.",
   "",
   "## Terminals",
   "",

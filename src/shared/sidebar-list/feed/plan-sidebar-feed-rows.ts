@@ -23,6 +23,7 @@ import {
   indexHiddenProjects,
   NO_HIDDEN_PROJECTS
 } from '../../project/catalog/hidden-projects'
+import { isWorktreeHidden } from '../../worktree/visibility/hidden-worktrees'
 import {
   buildFeedHostOptions,
   feedPairedDeviceIdsByEnvironment,
@@ -163,6 +164,7 @@ export function planSidebarFeedRows(
     facts: {
       isArchived: (worktree) => worktree.isArchived,
       ...hiddenProjectRowFacts(hiddenProjects),
+      isHiddenWorktree: isWorktreeHidden,
       isFolderWorkspace: () => false,
       repoId: (worktree) => worktree.repoId,
       hostId: (worktree) => feedWorktreeHostId(index, worktree, defaultHostId),

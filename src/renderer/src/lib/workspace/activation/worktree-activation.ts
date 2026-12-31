@@ -23,7 +23,7 @@ import {
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import {
-  isWorktreeInHiddenProject,
+  isWorktreeHiddenFromSidebar,
   liftSidebarFiltersHidingWorktree
 } from './worktree-activation-sidebar-filters'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -133,7 +133,7 @@ function revealInWorkspaceList(
     state.setSidebarBody('workspaces')
   }
   // No sidebar card to reveal; lifting filters for it would only discard the user's.
-  if (isWorktreeInHiddenProject(worktree)) {
+  if (isWorktreeHiddenFromSidebar(worktree)) {
     return
   }
   if (opts.clearSidebarFilters !== false) {

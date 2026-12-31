@@ -33,6 +33,7 @@ function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: 
     a.repoId === b.repoId &&
     a.path === b.path &&
     a.isArchived === b.isArchived &&
+    a.hiddenAt === b.hiddenAt &&
     a.removing === b.removing &&
     a.removalRecorded === b.removalRecorded &&
     a.isMainWorktree === b.isMainWorktree &&
