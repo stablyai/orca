@@ -9,7 +9,7 @@ export type KeyedTrailingEdgeCoalescer = {
   dispose: () => void
 }
 
-export type KeyedTrailingEdgeCoalescerOptions = {
+type KeyedTrailingEdgeCoalescerOptions = {
   flushMs: number
   maxWaitMs: number
 }

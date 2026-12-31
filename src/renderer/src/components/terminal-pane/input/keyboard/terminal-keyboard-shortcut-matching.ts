@@ -33,7 +33,7 @@ export type SearchState = {
   regex: boolean
   isOpen?: boolean
 }
-export type SearchNavigationDirection = 'next' | 'previous'
+type SearchNavigationDirection = 'next' | 'previous'
 
 export function matchSearchNavigate(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,

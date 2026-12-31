@@ -28,3 +28,9 @@ it('tells two sends with the same text apart by payload, and a retry of either s
     '["turn:1","bot-1","handoff","95f1d31bf112874031d21b7d2cf2300ef49585412a21d34ef520feea09936de8",null]'
   )
 })
+
+it('tells two sends with the same text apart by their item', () => {
+  const key = (itemUid?: string) => botRequestSendKey('turn:1', bot, null, 'handoff', text, itemUid)
+  expect(new Set([key(), key('item-1'), key('item-2')]).size).toBe(3)
+  expect(key('item-1')).toBe(key('item-1'))
+})

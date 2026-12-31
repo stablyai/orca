@@ -14,12 +14,12 @@ import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { tailscaleHostOfEndpoint } from '../../../../../../../shared/remote-runtime/remote-runtime-tailscale-hint'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { tailscaleHostOfEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import {
   fallbackRemoteServerName,
   type RemoteRuntimeRecoveryCause

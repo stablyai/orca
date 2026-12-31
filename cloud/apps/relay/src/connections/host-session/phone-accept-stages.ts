@@ -1,5 +1,5 @@
 import type WebSocket from 'ws'
-import type { RelayClientAcceptStage } from '../../observability/relay-observability.js'
+import type { RelayClientAcceptStage } from '../../observability/relay-runtime-observer.js'
 import type { PendingHostDataReservation } from '../relay-connection-ledger.js'
 import type { HostSessionContext } from './host-session-context.js'
 import type { ClientAcceptTiming } from './session-connections.js'

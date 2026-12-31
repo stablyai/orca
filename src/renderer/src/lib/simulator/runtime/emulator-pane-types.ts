@@ -1,5 +1,5 @@
 import { SIMULATOR_DEFAULT_TAB_LABEL } from '@/lib/simulator/tabs/simulator-tab-label'
-import type { EmulatorSelectionRequired } from '../../../../../shared/emulator/emulator-opening-preferences'
+import type { EmulatorSelectionRequired } from '#shared/emulator/emulator-opening-preferences'
 
 export type SimulatorDeviceRow = {
   name: string

@@ -1,14 +1,14 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import {
   buildNestedRepoScanTelemetry,
   createNestedRepoTelemetryAttemptId,
   type NestedRepoTelemetryRuntimeKind
-} from '../../../../../../shared/telemetry/nested-repo-telemetry'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/telemetry/nested-repo-telemetry'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { NestedRepoScanResult } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
 import { createNestedRepoScanId } from './add-repo-dialog-types'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
@@ -16,16 +16,16 @@ import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   wslHostWindowsDriveRefusalForLinuxPath,
   wslHostWindowsDriveRefusalForPickedPath,
   type WslHostWindowsDriveRefusal
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { withoutStrayTrailingSpaceOnHost } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
-import { withoutPastedWindowsPathWrapping } from '../../../../../../shared/file-access/typed-wsl-host-path'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { runWithFinally } from '@/lib/run-with-finally'

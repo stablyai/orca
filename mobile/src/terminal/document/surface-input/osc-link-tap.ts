@@ -9,16 +9,17 @@ import type {
   TerminalDocumentTerminal,
   TerminalOscLinkService
 } from '../document-terminal-shape'
-import type { TerminalOscLinkRange } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
-import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import { classifyTerminalOscLinkTarget } from '../../../../../src/shared/terminal/links/terminal-osc-link-target'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
+import { NAMED_RELATIVE_FOLDER_PATTERN } from '#shared/terminal/links/terminal-file-link-detection-ranges'
+import { classifyTerminalOscLinkTarget } from '#shared/terminal/links/terminal-osc-link-target'
 
-export type TerminalOscLinkTarget =
+type TerminalOscLinkTarget =
   | { kind: 'url'; url: string }
   | { kind: 'file'; fileTap: ParsedFileLinkLocation }
 
 // OSC 8 labels may hide the URL; probe guarded xterm internals and fall through when unavailable.
-export function oscLinkService(scope: TerminalDocumentScope): TerminalOscLinkService | null {
+function oscLinkService(scope: TerminalDocumentScope): TerminalOscLinkService | null {
   try {
     const core = scope.term && scope.term._core
     if (!core) {
@@ -122,7 +123,7 @@ export function oscLinkAtViewportPoint(
   return null
 }
 
-export function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | null {
+function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | null {
   if (typeof uri !== 'string') {
     return null
   }
@@ -134,7 +135,7 @@ export function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | nul
   const fileTap =
     target?.kind === 'file-url'
       ? { pathText: target.target.filePath, line: target.target.line, column: target.target.column }
-      : target?.kind === 'path'
+      : target?.kind === 'path' && !NAMED_RELATIVE_FOLDER_PATTERN.test(target.link.pathText)
         ? { pathText: target.link.pathText, line: target.link.line, column: target.link.column }
         : null
   return fileTap ? { kind: 'file', fileTap } : null

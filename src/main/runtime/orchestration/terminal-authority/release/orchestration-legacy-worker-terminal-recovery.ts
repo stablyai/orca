@@ -7,7 +7,7 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { LegacyWorkerTerminalRecoveryRow } from '../../db/orchestration-records'
 import { WORKER_SETTLED_STATES } from './worker-terminal-ownership'
 
-export type LegacyWorkerTerminalRecoveryCandidate = {
+type LegacyWorkerTerminalRecoveryCandidate = {
   dispatchId: string
   dispatchStatus: LegacyWorkerTerminalRecoveryRow['dispatch_status']
   contractVersion: number

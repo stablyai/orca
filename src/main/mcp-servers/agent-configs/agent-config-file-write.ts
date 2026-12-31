@@ -17,11 +17,11 @@ import {
   writeFile,
   type FileHandle
 } from 'node:fs/promises'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { isBlankFileContent } from '../../../shared/file-content/blank-file-content'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { isBlankFileContent } from '#shared/file-content/blank-file-content'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { linkWithoutReplacing } from '../../filesystem/link-without-replacing'
 import { isReplaceableReadOnlyBackup } from '../../filesystem/rolling-file-backup'

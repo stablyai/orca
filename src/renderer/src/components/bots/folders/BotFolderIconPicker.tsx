@@ -5,13 +5,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { softMarkColors } from '../../../../../shared/repository/appearance/repo-badge-color'
+import { softMarkColors } from '#shared/repository/appearance/repo-badge-color'
 import { BotFolderColorRow } from './BotFolderColorRow'
-import {
-  sanitizeRepoMonogramText,
-  sanitizeRepoIcon
-} from '../../../../../shared/repository/appearance/repo-icon'
-import { suggestRepoMonogram } from '../../../../../shared/repository/appearance/repo-monogram'
+import { sanitizeRepoMonogramText, sanitizeRepoIcon } from '#shared/repository/appearance/repo-icon'
+import { suggestRepoMonogram } from '#shared/repository/appearance/repo-monogram'
 import { PICKER_CONTENT_CLASS, PICKER_SCROLL_CLASS } from '@/components/ui/picker-scroll-class'
 import { FolderGlyph, folderTint, getFolderIcons } from './BotFolderMenu'
 import type { BotFolder, FolderIcon } from './bot-sidebar-folders'

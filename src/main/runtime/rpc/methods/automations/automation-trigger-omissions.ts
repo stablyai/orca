@@ -7,6 +7,7 @@ import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { cloudEventRules } from '../../../../../shared/bot-event-sources'
 import { onceClaimed } from '../../../../../shared/automation-once'
 import { isLocalChatTrigger } from '#shared/automation-event-triggers'
+import { whyNotAsThem } from '../../../../bots/turns/bot-read-for'
 import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 
 /** Waits whose one run has started: each is deleted once that run finishes, not waiting meanwhile. */
@@ -16,13 +17,13 @@ export function firedWaits(
   },
   automations: readonly Automation[]
 ): string[] {
-  const waits = automations.filter((automation) => automation.once).map(({ id }) => id)
+  const waits = automations.filter((automation) => automation.once)
   if (waits.length === 0) {
     return []
   }
   try {
-    const runs = runtime.parts.commands.automations.listRunsByAutomation(waits)
-    return waits.filter((id) => onceClaimed(runs.get(id) ?? []))
+    const runs = runtime.parts.commands.automations.listRunsByAutomation(waits.map(({ id }) => id))
+    return waits.filter((wait) => onceClaimed(wait, runs.get(wait.id) ?? [])).map(({ id }) => id)
   } catch {
     // Unreadable run history must not fail the list; its waits read as before.
     return []
@@ -79,7 +80,7 @@ export async function triggerOmissions(
   }
 }
 
-/** Why a just saved rule may never hear its messages; what the chat app can't say stays unsaid. */
+/** Why a just saved rule may never hear its messages, or its runs not read as whom they are for; what the chat app can't say stays unsaid. */
 export async function hearingNotes(
   { runtime, caller }: RpcContext,
   { id, enabled, bot: target, on }: Automation
@@ -97,7 +98,11 @@ export async function hearingNotes(
         })
       )
     : []
-  const said = [...new Set(notes.flatMap((note) => note ?? []))]
+  const whom = target?.isFor
+  // In a chat's own conversation its app may still know them.
+  const passedOn =
+    target?.runsIn === 'new' && whom?.kind === 'person' && whom.relayed ? [whyNotAsThem(whom)] : []
+  const said = [...new Set([...passedOn, ...notes.flatMap((note) => note ?? [])])]
   return said.length
     ? ({ hearingNotes: { [id]: said.join('\n') } } satisfies AddedReplyField<
         RpcResultByMethod['automation.create'],

@@ -1,5 +1,5 @@
 import type { SmartWorkspaceNameSelection } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 
 /** Naming source and base ref are independent, except PR/MR/branch selections already carry their own base. */
 export function shouldShowComposerBaseRefPicker(args: {

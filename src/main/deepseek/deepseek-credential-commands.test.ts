@@ -3,7 +3,7 @@ import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 

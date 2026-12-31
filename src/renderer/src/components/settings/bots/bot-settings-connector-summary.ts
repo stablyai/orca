@@ -3,8 +3,8 @@ import { botDiscordErrorMessage } from '@/components/bots/discord/bot-discord-co
 import { slackWorkspaces } from '@/components/bots/slack/SlackWorkspacesSettings'
 import { translate } from '@/i18n/i18n'
 import type { BotDiscordView } from '@/lib/bot-discord-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_DISCORD_OFF } from '../../../../../shared/connector-bot-discord-contract'
+import type { Bot } from '#shared/bot-types'
+import { BOT_DISCORD_OFF } from '#shared/connector-bot-discord-contract'
 
 export function connectorSummary(
   id: Exclude<BotConnector['id'], 'discord'>,

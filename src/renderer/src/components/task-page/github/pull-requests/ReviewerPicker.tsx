@@ -6,8 +6,8 @@ import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { PopoverContent } from '@/components/ui/popover'
 
-import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   ReviewerPickerList,
   ReviewerPickerRowContent

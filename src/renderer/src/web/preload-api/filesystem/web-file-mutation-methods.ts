@@ -1,10 +1,10 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   SshConnectionState,
   SshMutationExpectation
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import type { Worktree } from '#shared/worktree/types'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { isRuntimeFileWriteRefusal } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeFileSnapshot } from '../../../runtime/files/reads/runtime-file-range-client'
@@ -12,7 +12,7 @@ import {
   pagedTextFileResult,
   readFileInChunks
 } from '../../../runtime/files/reads/runtime-paged-file-read'
-import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
+import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
 import {
   compareDiskWritePrecondition,
   diskConflictFromReadFailure,
@@ -25,7 +25,7 @@ import {
   type FileWriteDiskPrecondition,
   type FileWriteResult,
   type LocalFileRenameResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { translate } from '@/i18n/i18n'
 
 function sshOwnerChangedMessage(): string {

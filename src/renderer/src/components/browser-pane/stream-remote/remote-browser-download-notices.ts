@@ -1,10 +1,10 @@
 import { toast } from 'sonner'
-import type { BrowserScreencastDownloadResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { BrowserScreencastDownloadResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { formatBrowserRemoteDownloadMessage } from '../navigate/browser-download-destination-toast'
 import { offerRemoteBrowserDownloadCopy } from './remote-browser-download-copy'
 import {

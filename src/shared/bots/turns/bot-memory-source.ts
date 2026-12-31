@@ -4,7 +4,7 @@ import type { AgentJournalCursor } from '../../agent-session/journal/agent-sessi
 import type { AgentJournalItemBody } from '../../agent-session/journal/agent-session-journal-types'
 import { isOwnerSourcedBotItemMail } from '../items/bot-item-owner'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
-import { CONNECTOR_SOURCE_NAMES } from '../../connectors/external-conversation-link'
+import { connectorSourceName } from '../../connectors/external-conversation-link'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** After a sequence, or after a saved position while the chat is still in its epoch. */
@@ -14,7 +14,7 @@ const MAX_LABEL_LENGTH = 200
 const MAX_URL_LENGTH = 300
 /** A label shows 200 characters and each place, and each person of a place, adds at least one
  *  after cleaning: a 201st place or a place's 201st person starts past them. */
-export const BOT_MEMORY_SOURCES_SHOWN = MAX_LABEL_LENGTH
+const BOT_MEMORY_SOURCES_SHOWN = MAX_LABEL_LENGTH
 
 /** A chat's outside sources, small enough to cross from the journal worker whatever the chat holds:
  *  places in first-seen order with their people, and up to two links (one is shown, two none). */
@@ -57,7 +57,7 @@ function shown(raw: string): string {
 const shownUrl = (url: string): string => url.slice(0, MAX_URL_LENGTH + 1)
 
 function askerSource(asker: ConnectorMessageAsker): OutsideSource {
-  const app = CONNECTOR_SOURCE_NAMES[asker.source]
+  const app = connectorSourceName(asker)
   // A Slack channel id reads as noise; the link names the place.
   const place = asker.source === 'slack' ? app : `${app} ${asker.place.id}`
   return { place, person: asker.name ?? asker.userId, ...(asker.url ? { url: asker.url } : {}) }

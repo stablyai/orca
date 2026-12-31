@@ -10,6 +10,7 @@ import {
   type CustomAcpAgentPermissionModes
 } from '#shared/acp/custom-acp-agents'
 import { isValidCustomAcpHttpsUrl } from '#shared/acp/custom-acp-agent-icon'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { Translate } from '@/i18n/use-translate'
 
 export type CustomAcpAgentFormState = {
@@ -121,11 +122,13 @@ export function parseCustomAcpAgentForm(
   derivedId: string,
   otherIds: readonly string[],
   t: Translate,
+  platform: NodeJS.Platform,
   initial?: CustomAcpAgentConfig | null
 ): { ok: true; data: CustomAcpAgentConfig } | { ok: false; error: string } {
   const name = form.name.trim()
   const id = derivedId
-  const command = form.command.trim()
+  // Compared with the saved command below, so read it the way the schema saves it.
+  const command = withoutPastedWindowsPathWrapping(form.command).trim()
   if (!name) {
     return {
       ok: false,
@@ -200,13 +203,20 @@ export function parseCustomAcpAgentForm(
     }
   }
 
-  const fullAccessArgs = parseCustomAcpArgsText(form.fullAccessArgsText)
-  const loginCommand = parseCustomAcpArgsText(form.loginCommandText)
-  const args = parseCustomAcpArgsText(form.argsText)
+  const fullAccessArgs = parseCustomAcpArgsText(form.fullAccessArgsText, platform)
+  const loginCommand = parseCustomAcpArgsText(form.loginCommandText, platform)
+  const args = parseCustomAcpArgsText(form.argsText, platform)
   const keepRegistry =
     initial?.registry &&
     initial.command === command &&
     JSON.stringify(initial.args) === JSON.stringify(args)
+  const reg = keepRegistry ? initial?.registry : undefined
+  const registry = reg && {
+    id: reg.id,
+    version: reg.version,
+    distribution: reg.distribution,
+    ...(reg.icon !== undefined ? { icon: reg.icon } : {})
+  }
   const preserveEmbeddedIcon =
     !iconUrlInput &&
     initial?.iconUrl &&
@@ -225,7 +235,7 @@ export function parseCustomAcpAgentForm(
     ...(loginCommand.length > 0 ? { loginCommand } : {}),
     ...(effectiveIconUrl ? { iconUrl: effectiveIconUrl } : {}),
     ...(effectiveIconUrl && effectiveIconMonochrome ? { iconMonochrome: true } : {}),
-    ...(keepRegistry ? { registry: initial.registry } : {})
+    ...(registry ? { registry } : {})
   })
   if (!parsed.success) {
     return {

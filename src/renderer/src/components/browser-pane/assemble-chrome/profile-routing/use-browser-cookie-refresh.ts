@@ -17,7 +17,7 @@ import {
   tryStartCookieRefresh
 } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { emitBrowserCookieRefreshToast } from '@/lib/browser/cookies/browser-cookie-refresh-toast'
-import type { BrowserCookieRefreshSource } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
+import type { BrowserCookieRefreshSource } from '#shared/browser/cookies/browser-cookie-refresh'
 
 export function useIsCookieRefreshActive(route: BrowserCookieRefreshRoute): boolean {
   const key = cookieRefreshRouteKey(route)

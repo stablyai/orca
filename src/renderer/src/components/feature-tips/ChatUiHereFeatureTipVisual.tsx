@@ -22,13 +22,7 @@ import {
 } from './FeatureTipChatCard'
 
 /** A row that takes no height until it appears, so the transcript grows from its end. */
-export function FeatureTipRevealRow({
-  on,
-  children
-}: {
-  on: boolean
-  children: ReactNode
-}): JSX.Element {
+function FeatureTipRevealRow({ on, children }: { on: boolean; children: ReactNode }): JSX.Element {
   return (
     <div
       data-on={on}
@@ -158,7 +152,7 @@ function Transcript({ copy, frame }: { copy: ChatDemoCopy; frame: ChatDemoFrame 
 }
 
 /** The animated chat miniature used by the tip dialog. */
-export function ChatUiDemoCard({
+function ChatUiDemoCard({
   loop = true,
   className
 }: {

@@ -10,6 +10,10 @@ on:
         description: Build without official-channel telemetry constants
         type: boolean
         default: false
+      page_version:
+        description: The build's version when package.json does not hold it; phones move only to a page with a newer one
+        type: string
+        default: ''
       runner:
         type: string
         default: ubuntu-24.04
@@ -166,13 +170,14 @@ jobs:
             pnpm run build:mobile-web
           fi
 
-      # Phones let only a signed page draw their Home and Settings. The key is passed by release builds alone;
-      # ed25519 signs the same bytes the same way, so the desktop's page and the server's stay identical.
+      # Phones let only a signed page draw their Home and Settings. Only releases and adhoc builds of main pass the key;
+      # ed25519 signs the same bytes the same way, so a release's desktop page and its server's stay identical.
       - name: Sign the mobile page
-        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs') != ''
+        if: steps.source.outputs.supported == 'true' && hashFiles('config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs') != ''
         shell: bash
         env:
           ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS }}
+          ORCA_MOBILE_PAGE_VERSION: ${{ inputs.page_version }}
         run: |
           if [ -z "$ORCA_MOBILE_PAGE_SIGNING_KEYS" ]; then
             echo 'No page signing key for this build; its page stays unsigned.'
@@ -209,3 +214,45 @@ jobs:
           if-no-files-found: error
 
       - wait: [windows-titlebar, mobile-session]
+
+  # Beside the longer bundle job, so releases never wait for it. Only Linux can record; every platform uses the list.
+  runtime-order:
+    runs-on: ${{ inputs.runner }}
+    # Steps carry the limits: a job that hits its own is cancelled, not failed, and callers then skip the release build.
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 2
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      # Older refs build with their committed list.
+      - name: Check that this ref can record
+        id: source
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "supported=$(grep -q 'record-order:' .github/actions/build-bun-aot-runtime-asset/action.yml && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/install-node-dependencies
+        if: steps.source.outputs.supported == 'true'
+        timeout-minutes: 1
+        with:
+          native-runtime: none
+          defer-workspace-build: 'true'
+
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        if: steps.source.outputs.supported == 'true'
+        timeout-minutes: 2
+        with:
+          record-order: 'true'
+
+      - uses: actions/upload-artifact@v7
+        if: steps.source.outputs.supported == 'true'
+        timeout-minutes: 1
+        with:
+          name: orca-runtime-order-${{ steps.source.outputs.sha }}
+          path: .build/orca-runtime-order/
+          retention-days: 7
+          if-no-files-found: error

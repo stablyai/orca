@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { getFileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-operation-owner'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { fileExplorerRefreshConcurrency } from './file-explorer-refresh-concurrency'

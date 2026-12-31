@@ -1,15 +1,15 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRowAttribution,
   AgentJournalStatusItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   CODEX_MODEL_REROUTE_FRAME_KIND,
   readCodexModelReroute
-} from '../../../../shared/native-chat/transcript/notices/codex-model-reroute'
-import { CODEX_PLAN_UPDATED_FRAME_KIND } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
+} from '#shared/native-chat/transcript/notices/codex-model-reroute'
+import { CODEX_PLAN_UPDATED_FRAME_KIND } from '#shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import {

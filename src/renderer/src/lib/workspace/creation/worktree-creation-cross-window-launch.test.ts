@@ -20,9 +20,9 @@ import {
 import type {
   OwnershipWorktreeCreationLaunchPayload,
   OwnershipWorktreeCreationPreparePayload
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,

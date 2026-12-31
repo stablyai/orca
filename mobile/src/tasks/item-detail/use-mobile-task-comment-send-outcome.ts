@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
+import { triggerError } from '../../platform/haptics/haptics'
 import { taskItemIdentity } from './github-task-identity'
+import { settleOwnComment } from './kept-task-detail'
+import type { GitlabGithubStatusActionsModel } from './use-mobile-tasks-gitlab-github-status-actions'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
-import type { DetailComment, DetailPayload } from '../mobile-tasks-provider-detail-types'
+import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 
@@ -46,16 +49,46 @@ export function sameCommentText(a: string, b: string): boolean {
 }
 
 // A lost reply or a connection handover cannot prove the host did not post; only a refusal can.
-export function isCommentSendUnconfirmed(error: unknown): boolean {
+function isCommentSendUnconfirmed(error: unknown): boolean {
   return isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error)
 }
 
-export function useMobileTaskCommentSendOutcome(model: {
-  actionItem: ActionableTaskItem | null
-  detailPayload: DetailPayload | null
-  requestDetailRefresh: () => void
-}) {
-  const { actionItem, detailPayload, requestDetailRefresh } = model
+// While a comment is on its way its draft is still saved, with what is typed meanwhile under it.
+const draftWhilePosting = (body: string, typed: string) => (typed ? `${body}\n\n${typed}` : body)
+
+function typedAfter(body: string, draft: string): string {
+  return draft.startsWith(`${body}\n\n`) ? draft.slice(body.length + 2) : ''
+}
+
+type CommentSendModel = Pick<
+  GitlabGithubStatusActionsModel,
+  | 'actionItem'
+  | 'claimPublication'
+  | 'clearErrors'
+  | 'detailPayload'
+  | 'itemCommentDraft'
+  | 'requestDetailRefresh'
+  | 'setError'
+  | 'setItemCommentDraft'
+  | 'setItemDetail'
+  | 'tryBeginMutation'
+>
+
+/** Sends the open item's comment. It shows in the discussion at once; one that fails goes back in the box. */
+export function useMobileTaskCommentSend(model: CommentSendModel) {
+  const {
+    actionItem,
+    claimPublication,
+    clearErrors,
+    detailPayload,
+    itemCommentDraft,
+    requestDetailRefresh,
+    setError,
+    setItemCommentDraft,
+    setItemDetail,
+    tryBeginMutation
+  } = model
+  const [posting, setPosting] = useState<{ item: string; body: string } | null>(null)
   const [outcome, setOutcome] = useState<CommentSendOutcome | null>(null)
   const openItem = itemIdentity(actionItem)
   const conversationType =
@@ -93,17 +126,8 @@ export function useMobileTaskCommentSendOutcome(model: {
     }
   }, [conversationType, detailPayload, openItem, outcome])
 
-  const beginCommentSend = useCallback((item: ActionableTaskItem): CommentSend => {
-    setOutcome(null)
-    return {
-      item: itemIdentity(item) ?? '',
-      priorIds: new Set(threadRef.current?.comments.map((comment) => String(comment.id))),
-      startedAt: Date.now()
-    }
-  }, [])
-
   // The reconnect reload may come from gh's read cache; ask for a fresh thread so a posted comment shows.
-  const holdUnconfirmedCommentSend = useCallback(
+  const holdUnconfirmed = useCallback(
     (send: CommentSend, postedBody: string, clearDraft: () => void) => {
       setOutcome({
         item: send.item,
@@ -113,36 +137,102 @@ export function useMobileTaskCommentSendOutcome(model: {
         ),
         unconfirmed: { send, postedBody, clearDraft }
       })
-      requestDetailRefresh()
-    },
-    [requestDetailRefresh]
-  )
-
-  // Reopening the item read its thread before this send landed; read it again so the comment shows.
-  const refreshIfReopened = useCallback(
-    (send: CommentSend) => {
-      if (openItemRef.current === send.item) {
+      // Not while another item is open: it would reload. With none open, the next one opened is read fresh.
+      if (openItemRef.current === null || openItemRef.current === send.item) {
         requestDetailRefresh()
       }
     },
     [requestDetailRefresh]
   )
 
-  const noteCommentNotSent = useCallback(
-    (send: CommentSend) =>
-      setOutcome({
-        item: send.item,
-        notice: translate('tasks.commentSend.failed', 'Not sent. Try sending it again.'),
-        unconfirmed: null
-      }),
-    []
+  const sendComment = useCallback(
+    async (
+      item: ActionableTaskItem,
+      write: (body: string) => Promise<Partial<DetailComment> | undefined>
+    ): Promise<void> => {
+      const body = itemCommentDraft.trim()
+      const finish = body ? tryBeginMutation() : null
+      if (!finish) {
+        return
+      }
+      clearErrors(item)
+      setOutcome(null)
+      const send: CommentSend = {
+        item: taskItemIdentity(item),
+        priorIds: new Set(threadRef.current?.comments.map((comment) => String(comment.id))),
+        startedAt: Date.now()
+      }
+      const isCurrent = claimPublication(item)
+      const clearDraft = () =>
+        setItemCommentDraft((current) =>
+          current.trim() === body ? '' : typedAfter(body, current) || current
+        )
+      const own: DetailComment = {
+        id: `local-${send.startedAt}`,
+        body,
+        createdAt: new Date(send.startedAt).toISOString(),
+        author: translate('bots.items.activity.you', 'You')
+      }
+      setPosting({ item: send.item, body })
+      setItemDetail(
+        item,
+        (kept) => kept && { ...kept, comments: [...kept.comments, { ...own, sending: true }] }
+      )
+      try {
+        const reply = await write(body)
+        const saved = { ...own, ...reply, savedAt: Date.now() }
+        clearDraft()
+        setItemDetail(item, (kept) => settleOwnComment(kept, String(own.id), saved))
+        // Without its id, only a fresh read can tell it from a copy already listed.
+        if (reply?.id === undefined && openItemRef.current === send.item) {
+          requestDetailRefresh()
+        }
+      } catch (err) {
+        setItemDetail(item, (kept) => settleOwnComment(kept, String(own.id)))
+        if (isCommentSendUnconfirmed(err)) {
+          holdUnconfirmed(send, body, clearDraft)
+        } else if (!isCurrent()) {
+          setOutcome({
+            item: send.item,
+            notice: translate('tasks.commentSend.failed', 'Not sent. Try sending it again.'),
+            unconfirmed: null
+          })
+        }
+        if (!isCurrent()) {
+          return
+        }
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment'),
+          item
+        )
+      } finally {
+        setPosting(null)
+        finish()
+      }
+    },
+    [
+      claimPublication,
+      clearErrors,
+      holdUnconfirmed,
+      itemCommentDraft,
+      requestDetailRefresh,
+      setError,
+      setItemCommentDraft,
+      setItemDetail,
+      tryBeginMutation
+    ]
   )
 
+  const postingBody = posting?.item === openItem ? posting?.body : undefined
   return {
     commentSendNotice: outcome && outcome.item === openItem ? outcome.notice : null,
-    beginCommentSend,
-    holdUnconfirmedCommentSend,
-    refreshIfReopened,
-    noteCommentNotSent
+    itemCommentText:
+      postingBody === undefined ? itemCommentDraft : typedAfter(postingBody, itemCommentDraft),
+    setItemCommentText: (text: string) =>
+      setItemCommentDraft(postingBody === undefined ? text : draftWhilePosting(postingBody, text)),
+    sendComment
   }
 }

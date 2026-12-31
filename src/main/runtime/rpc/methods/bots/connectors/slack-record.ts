@@ -5,7 +5,14 @@ import {
   type BotSlackResult,
   type ConnectorBotSlackStateResponse
 } from '#shared/connector-bot-slack-contract'
-import { botSlackApps, type Bot, type BotSlackApp, type BotSlackLink } from '#shared/bot-types'
+import {
+  BOT_MAX_CONNECTOR_WORKSPACES,
+  botSlackApps,
+  type Bot,
+  type BotSlackApp,
+  type BotSlackLink
+} from '#shared/bot-types'
+import { slackRows } from '#shared/bots/connectors/bot-slack-setup-teams'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 
@@ -16,7 +23,21 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
     : [...apps, set]
 }
 
-export type SlackRecordChange =
+/** Whether `teamId` is new to the bot and past what the cloud is told of; one waiting for approval counts. */
+export function pastSlackLimit(
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
+  botId: string,
+  teamId: string
+): boolean {
+  const bot = runtime.parts.bots.records.list().find((saved) => saved.id === botId)
+  if (!bot || botSlackApps(bot).some((app) => app.teamId === teamId)) {
+    return false
+  }
+  const others = slackRows(bot).teamIds.filter((id) => id !== teamId)
+  return others.length >= BOT_MAX_CONNECTOR_WORKSPACES
+}
+
+type SlackRecordChange =
   | { set: BotSlackApp }
   | { pending: string; accountChanged: () => boolean }
   /** `before`: the bot as it was when the state was asked for. */

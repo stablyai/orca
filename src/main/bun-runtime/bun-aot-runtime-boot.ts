@@ -23,7 +23,7 @@ import {
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
 
-export type BunAotLifecycleAction =
+type BunAotLifecycleAction =
   | 'download_started'
   | 'download_stalled'
   | 'download_cancelled'
@@ -123,7 +123,7 @@ export async function clearBunAotDisabledAfterFailureMarker(
   })
 }
 
-export function createStallTimer(
+function createStallTimer(
   timeoutMs: number,
   onStall: () => void
 ): { arm: () => void; clear: () => void } {

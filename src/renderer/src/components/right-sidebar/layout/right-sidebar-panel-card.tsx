@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
-import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
 
 /** The right sidebar's content surface: a flat --sidebar fill below the header row, with no gap or rounded corners.
  *  The open sidebar's 1px left seam comes from main.css; a side activity strip gets a 1px seam here. */

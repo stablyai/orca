@@ -1,5 +1,5 @@
 import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
-import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
@@ -7,12 +7,12 @@ import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+} from '#shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { TerminalFileContext } from './terminal-file-path-mapping'
 
-export type LinkedFileEditorTarget = {
+type LinkedFileEditorTarget = {
   worktreeId: string
   executionHostId: ExecutionHostId
   relativePath: string

@@ -9,8 +9,8 @@ import {
   singleSelectChipColors
 } from '../cells/project-cell-chip-colors'
 import { formatRoadmapSpan } from './roadmap-tick-format'
-import type { RoadmapSpan } from '../../../../../shared/github/projects/project-roadmap-timeline'
-import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
+import type { RoadmapSpan } from '#shared/github/projects/project-roadmap-timeline'
+import type { GitHubProjectRow } from '#shared/github/projects/project-types'
 
 const MIN_BAR_WIDTH_PX = 24
 

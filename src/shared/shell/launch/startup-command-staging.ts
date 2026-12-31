@@ -14,10 +14,10 @@ import { errorMessage } from '../../errors/error-message'
 export const STAGED_STARTUP_COMMAND_PREFIX = 'orca-launch-'
 
 /** Which delivery ran for a spawn's typed startup line, decided by the host that owns the PTY. */
-export type StartupLineDelivery = 'typed' | 'staged' | 'typed-after-stage-failed'
+type StartupLineDelivery = 'typed' | 'staged' | 'typed-after-stage-failed'
 
 /** Age past which a staged script is a crash leftover rather than another host's in-flight launch. */
-export const STAGED_STARTUP_COMMAND_STALE_MS = 60 * 60 * 1000
+const STAGED_STARTUP_COMMAND_STALE_MS = 60 * 60 * 1000
 
 export type StartupCommandStaging = {
   /** Typed command or short staged-script invocation. */

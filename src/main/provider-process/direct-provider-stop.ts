@@ -4,7 +4,7 @@ import {
   type ProviderSpawnSpec
 } from './provider-process-supervisor'
 
-export type ProviderControlCommand = 'stdin-end' | 'term' | 'reap' | 'leader-exit'
+type ProviderControlCommand = 'stdin-end' | 'term' | 'reap' | 'leader-exit'
 
 /** The native watcher owns deadlines; this runtime backs up a stalled watcher and stands in for a lost one. */
 export class DirectProviderStop {

@@ -1,12 +1,12 @@
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSessionTabCloseReason,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MobileSessionTabCloseOutcome } from './mobile-session-tab-close-outcome'
 import {
   delegatedMobileSessionTabClose,
@@ -16,7 +16,7 @@ import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 
 export type MobileSessionLifecycleCloseHost = {
   tabs: ReadonlyMap<string, RuntimeSyncedTab>

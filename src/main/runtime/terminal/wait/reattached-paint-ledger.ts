@@ -17,7 +17,7 @@ import {
 
 /** One terminal at quit: its process incarnation, the daemon's output count when its command's
  *  paint was attributed, and the agent then in front when a launch, title or mail recorded it. */
-export type ReattachedPaintEntry = {
+type ReattachedPaintEntry = {
   incarnationId: string
   sequence: number
   agent?: string
@@ -69,7 +69,7 @@ function parseLedger(text: string): Map<string, ReattachedPaintEntry> {
   )
 }
 
-export class ReattachedPaintLedger {
+class ReattachedPaintLedger {
   private loaded: Promise<Map<string, ReattachedPaintEntry>> | null = null
 
   constructor(private readonly path: string) {}
@@ -135,7 +135,7 @@ export function retainedFrameIsProven(
 }
 
 /** What the ledger reads off a terminal's runtime record. */
-export type PaintLedgerPty = TerminalCommandPaintRecord & {
+type PaintLedgerPty = TerminalCommandPaintRecord & {
   connected: boolean
   incarnationId: string | null
   foregroundAgent: TerminalAgent | null

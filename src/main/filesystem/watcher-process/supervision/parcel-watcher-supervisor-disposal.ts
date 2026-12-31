@@ -12,7 +12,7 @@ import {
 import { watcherHostFailure } from '../parcel-watcher-process-failure'
 import type { WatcherRecoveryBindings } from './parcel-watcher-child-recovery'
 
-export type DisposeWatcherSupervisorResult = {
+type DisposeWatcherSupervisorResult = {
   canaryDir: null
   barrier: Promise<void> | null
 }

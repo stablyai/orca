@@ -9,7 +9,7 @@ import {
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 
-export type HomeHostConnectionProjectionEntry = {
+type HomeHostConnectionProjectionEntry = {
   hostId: string
   path: MobileConnectionPath
   pendingPath: MobileConnectionPath | null

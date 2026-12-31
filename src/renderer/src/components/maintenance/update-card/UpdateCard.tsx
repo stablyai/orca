@@ -98,26 +98,29 @@ export function UpdateCard(): React.JSX.Element | null {
     return () => window.clearTimeout(timer)
   }, [shouldAutoDismissLatest])
   const installRequestPending = useRef(false)
-  const requestInstall = useCallback((target: RetainedUpdateTarget | null): void => {
-    if (installRequestPending.current) {
-      return
-    }
-    installRequestPending.current = true
-    setInstallFailure(null)
-    void window.api.updater
-      .quitAndInstall()
-      .catch((error: unknown) => {
-        if (target) {
-          setInstallFailure({
-            target,
-            message: readIpcErrorDetail(error) ?? String(error)
-          })
-        }
-      })
-      .finally(() => {
-        installRequestPending.current = false
-      })
-  }, [])
+  const requestInstall = useCallback(
+    (target: RetainedUpdateTarget | null, options?: { afterDownload: true }): void => {
+      if (installRequestPending.current) {
+        return
+      }
+      installRequestPending.current = true
+      setInstallFailure(null)
+      void window.api.updater
+        .quitAndInstall(options)
+        .catch((error: unknown) => {
+          if (target) {
+            setInstallFailure({
+              target,
+              message: readIpcErrorDetail(error) ?? String(error)
+            })
+          }
+        })
+        .finally(() => {
+          installRequestPending.current = false
+        })
+    },
+    []
+  )
   useEffect(() => {
     // macOS may still finish this download later; that must not restart Orca unasked.
     if (status.state === 'error' && status.messageCode === 'macStagingTimeout') {
@@ -133,7 +136,7 @@ export function UpdateCard(): React.JSX.Element | null {
       !status.requiredByTeam &&
       !isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)
     ) {
-      requestInstall(installTarget)
+      requestInstall(installTarget, { afterDownload: true })
     }
   }, [status, installTarget, requestInstall])
 

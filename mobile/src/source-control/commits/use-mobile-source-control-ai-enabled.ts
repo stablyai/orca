@@ -3,9 +3,9 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
-import { normalizeRepoSourceControlAiOverrides } from '../../../../src/shared/source-control/ai/settings/source-control-ai-repo-settings'
+} from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { normalizeRepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-repo-settings'
 import { useHostQuery } from '../../query/host-query'
 import {
   hostRepoCatalogQuery,

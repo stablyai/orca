@@ -6,6 +6,7 @@ import {
   isPaneOwnerRecoveryError,
   isWslLoginCheckTimeout
 } from '../errors/terminal-error-display'
+import { useRetrySilentServicePanes } from '../errors/use-retry-silent-service-panes'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
@@ -22,7 +23,7 @@ import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-b
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 const TerminalSearch = lazy(() => import('@/components/terminal-pane/search/TerminalSearch'))
 const AgentSessionContinuationDialog = lazy(() =>
@@ -109,6 +110,10 @@ export function TerminalPaneLazyOverlays({
   } = dialogs
   const { sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage } = errors
   const { dismissTerminalError, onPtyErrorClearedRef } = ptyCallbacks
+  useRetrySilentServicePanes({
+    paneTransportsRef,
+    terminalErrorsByPaneId: errors.terminalErrorsByPaneId
+  })
   const { saveQuickCommand } = quickCommands
   const { openDiskSpaceAnalyzer } = startupActions
   const { handleRequestClosePane } = closeActions
@@ -198,6 +203,7 @@ export function TerminalPaneLazyOverlays({
       isActive &&
       !showSshReconnectOverlay &&
       !errorReplacedByStartCard &&
+      !visibleTerminalError.accountRefusal &&
       activePane
         ? createPortal(
             <Suspense fallback={null}>
@@ -249,28 +255,28 @@ export function TerminalPaneLazyOverlays({
           />
         </Suspense>
       )}
-      {activePane?.container &&
-        (searchOpen || hasOpenedSearch) &&
-        createPortal(
-          <Suspense fallback={null}>
-            <TerminalSearch
-              isOpen={searchOpen}
-              onClose={() => {
-                // Before the bar unmounts its focused control, which would drop focus on <body>.
+      {(searchOpen || hasOpenedSearch) && (
+        <Suspense fallback={null}>
+          <TerminalSearch
+            container={activePane?.container ?? null}
+            isOpen={searchOpen}
+            onClose={() => {
+              // Before the bar unmounts its focused control, which would drop focus on <body>.
+              if (activePane) {
                 focusPanePreservingOverlays(activePane)
-                setSearchOpen(false)
-              }}
-              searchAddon={
-                searchOpen
-                  ? (activePane.searchAddon ?? null)
-                  : (activePane.getLoadedSearchAddon?.() ?? null)
               }
-              searchStateRef={searchStateRef}
-              inputRef={searchInputRef}
-            />
-          </Suspense>,
-          activePane.container
-        )}
+              setSearchOpen(false)
+            }}
+            searchAddon={
+              searchOpen
+                ? (activePane?.searchAddon ?? null)
+                : (activePane?.getLoadedSearchAddon?.() ?? null)
+            }
+            searchStateRef={searchStateRef}
+            inputRef={searchInputRef}
+          />
+        </Suspense>
+      )}
       {terminalManager && terminalLinkActionRequest && (
         <Suspense fallback={null}>
           <LinkActionPopover

@@ -1,4 +1,4 @@
-import { frameTextZoom } from '../../platform/web-document/frame-text-zoom'
+import { pageTextZoom } from '../../platform/web-document/frame-text-zoom'
 import type { TerminalDocumentCore, TerminalDocumentTerminal } from './document-terminal-shape'
 
 // Android WebView's text zoom follows the system font size and scales DOM font-size and line-height,
@@ -21,7 +21,7 @@ type UnzoomableTerminal = Pick<TerminalDocumentTerminal, 'onRender'> & {
 }
 
 // CSS zoom takes over only where dividing out the text zoom would fall under the minimum font size.
-export function terminalTextUnzoom(
+function terminalTextUnzoom(
   fontPx: number,
   cellHeightPx: number,
   textZoom: number
@@ -43,12 +43,9 @@ export function unzoomedBoxPx(px: number) {
   return `calc(${px}px / var(--orca-unzoomed-zoom, 1))`
 }
 
-export function pageTextZoom(document: Document) {
-  const probe = document.createElement('span')
-  document.body.appendChild(probe)
-  const zoom = frameTextZoom(probe)
-  probe.remove()
-  return zoom
+// A terminal's CSS drops the page's own text scale; what is left is the WebView's zoom, which CSS can't drop.
+export function terminalTextZoom(document: Document) {
+  return pageTextZoom(document, '100%')
 }
 
 // xterm repaints every row after a font or cell change, so a render is where a new size first shows.

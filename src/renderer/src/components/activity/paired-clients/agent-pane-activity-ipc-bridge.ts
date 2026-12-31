@@ -1,4 +1,4 @@
-import type { AgentPaneActivityReply } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentPaneActivityReply } from '#shared/agent-status/presentation/agent-list-status'
 
 export function registerAgentPaneActivityIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(

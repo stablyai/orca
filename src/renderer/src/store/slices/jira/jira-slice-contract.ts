@@ -7,19 +7,19 @@ import type {
   JiraIssueListFilters,
   JiraSiteSelection,
   JiraViewer
-} from '../../../../../shared/jira/jira-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/jira/jira-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
-export type JiraReadOptions = {
+type JiraReadOptions = {
   sourceContext?: TaskSourceContext | null
   siteId?: JiraSiteSelection | null
 }
 
-export type JiraCollectionReadOptions = JiraReadOptions & {
+type JiraCollectionReadOptions = JiraReadOptions & {
   force?: boolean
   filters?: JiraIssueListFilters
 }
-export type JiraSearchOptions = JiraCollectionReadOptions & {
+type JiraSearchOptions = JiraCollectionReadOptions & {
   signal?: AbortSignal
   rejectCredentialError?: boolean
 }
@@ -28,7 +28,7 @@ export type JiraPatchOptions = {
   siteId?: string | null
   contextKey?: string
 }
-export type JiraIssueSummaryLookupOptions = { force?: boolean; signal?: AbortSignal }
+type JiraIssueSummaryLookupOptions = { force?: boolean; signal?: AbortSignal }
 
 export type JiraSlice = {
   jiraStatus: JiraConnectionStatus

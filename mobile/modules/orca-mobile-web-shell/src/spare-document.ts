@@ -43,8 +43,7 @@ export async function discardSpareDocument(): Promise<void> {
   await spareModule()?.discardSpareDocument?.()
 }
 
-// The app is ready to be seen. Only a launch that started a page natively has a cover to lift; it answers
-// with where the user tapped a picture of Home meanwhile, in points.
+// Lifts the launch cover. Only a picture of Home can return a tap.
 export async function liftLaunchCover(): Promise<{ x: number; y: number } | null> {
   return (await spareModule()?.liftLaunchCover?.()) ?? null
 }
@@ -59,7 +58,7 @@ export function keepLaunchPicture(): void {
   spareModule()?.keepLaunchPicture?.()
 }
 
-export type LaunchPageNote = {
+type LaunchPageNote = {
   readonly directory: string
   /** The app's answer to the page, under a session id of its own, so the page can draw before this code runs. */
   readonly init?: unknown

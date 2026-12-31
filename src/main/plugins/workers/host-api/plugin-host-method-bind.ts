@@ -12,7 +12,7 @@ export type PluginHostMethodContext = {
   scope: PluginHostCallScope
 }
 
-export type PreparedPluginHostCall =
+type PreparedPluginHostCall =
   | { ok: false; issue: string }
   | {
       ok: true

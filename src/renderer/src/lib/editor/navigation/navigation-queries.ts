@@ -1,3 +1,5 @@
+import { findCommonJsExport } from './commonjs-module-member'
+import { findDeclaringFilePaths } from './definition-candidate-ranking'
 import { scanSameFileDefinitions } from './same-file-definition-scan'
 import { readModuleExports } from './ecmascript-module-exports'
 import {
@@ -13,6 +15,7 @@ import {
 import { findDefinitionsInText, findPythonReexportAlias } from './tree-sitter-runtime'
 
 export const queries = {
+  findCommonJsExport,
   scanSameFileDefinitions,
   collectDocumentHighlightsForSymbol,
   findDocumentHighlightAtPosition,
@@ -22,7 +25,8 @@ export const queries = {
   isIdentifierAtPosition,
   findDefinitionsInText,
   findPythonReexportAlias,
-  readModuleExports
+  readModuleExports,
+  findDeclaringFilePaths
 }
 
 export type QueryName = keyof typeof queries

@@ -8,7 +8,7 @@ export type SessionRestoredBannerReason = 'restored' | 'resume-unavailable'
 
 export type SessionRestoredBannerPaneReasons = ReadonlyMap<number, SessionRestoredBannerReason>
 
-export type SessionRestoredBannerStartup =
+type SessionRestoredBannerStartup =
   | {
       showSessionRestoredBanner?: boolean
     }
@@ -51,7 +51,7 @@ export function pruneSessionRestoredBannerPaneIds(
   return new Map([...paneReasons].filter(([paneId]) => livePaneIds.has(paneId)))
 }
 
-export function getSessionRestoredBannerDismissPaneId(
+function getSessionRestoredBannerDismissPaneId(
   event: SessionRestoredBannerDismissEvent,
   panes: readonly SessionRestoredBannerPane[]
 ): number | null {
