@@ -1,4 +1,4 @@
-import type { JournalReopenFloor } from './queued-message-pause-marks'
+import type { JournalReopenFloor, ReleasedLimit } from './queued-message-pause-marks'
 import type { JournalCurrentWorkAuthority } from '../status/journal-observer-read'
 import {
   selectJournalEligibleQueueCard,
@@ -35,7 +35,7 @@ import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 /** Host-memory facts a queue read needs, sent as data like the writer's facts. */
 export type JournalSqlQueueFacts = {
   reopenFloor: JournalReopenFloor | null
-  releasedMailTurn?: string
+  releasedMailTurn?: ReleasedLimit
   mail?: JournalMailCustody
 }
 

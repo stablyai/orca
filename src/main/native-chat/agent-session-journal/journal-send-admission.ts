@@ -15,6 +15,8 @@ export type JournalSendAdmission = {
   queueOnly?: true
   /** A scripted follow-up waits behind failed-turn holds; a typed recovery can go first. */
   queueBehindFailure?: true
+  /** An automation run in a chat whose limit wait the host will end; a closed or sleeping one never is. */
+  waitsForLimit?: true
   /** Nobody chose a model for this message: queued, it runs on the chat's model at delivery. */
   followsChatModel?: true
   continuationOfTurnItemId?: string

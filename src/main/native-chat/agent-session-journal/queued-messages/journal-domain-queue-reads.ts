@@ -5,6 +5,7 @@ import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import { compareQueuedRows } from '../input-order/journal-queued-row-index'
 import { deriveQueuePauses, type DerivedQueuePause } from './queued-message-pause'
 import { journalUserStopInForce, type JournalReopenFloor } from './queued-message-pause-marks'
+import type { ReleasedLimit } from './queued-message-pause-marks'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
   readJournalDomainQueueRow,
@@ -133,7 +134,7 @@ export function readJournalDomainQueuePauses(
   target: Target,
   reopenFloor: JournalReopenFloor | null,
   rows = readJournalDomainLiveQueueRows(db, target),
-  releasedMailTurn?: string
+  releasedMailTurn?: ReleasedLimit
 ): DerivedQueuePause[] {
   const cards = rows
     .map(({ card }) => card)

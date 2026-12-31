@@ -5,6 +5,7 @@ import {
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type Database from '../../../sqlite/sync-database'
 import type { JournalQueuePauseMarks, JournalReopenFloor } from './queued-message-pause-marks'
+import type { ReleasedLimit } from './queued-message-pause-marks'
 import {
   createQueuePauseContext,
   failureHoldsMail,
@@ -67,7 +68,7 @@ export function readJournalDomainQueuePauseContext(
   target: Target,
   reopenFloor: JournalReopenFloor | null,
   messageIds: readonly string[],
-  releasedMailTurn?: string,
+  releasedMailTurn?: ReleasedLimit,
   snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> }
 ): QueuePauseContext {
   const prefix = [target.sessionId, target.epoch] as const
@@ -142,14 +143,12 @@ export function readJournalDomainQueuePauseContext(
   )
 }
 
-const MAIL_ONLY = '\0mail'
-export const mailOnlyReleasedTurn = (turnItemId: string): string => `${turnItemId}${MAIL_ONLY}`
 const releasesSend = (
-  releasedMailTurn: string | undefined,
+  releasedMailTurn: ReleasedLimit | undefined,
   body: { from?: AgentMessageSource; origin?: string }
 ) =>
   isOrchestrationMessage(body.from) ||
-  (body.origin === 'automation-run' && !releasedMailTurn?.endsWith(MAIL_ONLY))
+  (body.origin === 'automation-run' && !releasedMailTurn?.mailOnly)
 
 /** A failed turn holds mail at its own usage limit. Auto-continue skips command turns and resumes the
  *  chat's cut, so a command turn that hit a usage limit holds mail only while the chat's cut stands. */
@@ -158,7 +157,7 @@ function failedTurnLimitFacts(
   target: Target,
   turnItemId: string,
   commandTurn: boolean,
-  releasedMailTurn?: string
+  releasedMailTurn?: ReleasedLimit
 ): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitCarriesOn'> & {
   released?: true
   eventsRun?: true
@@ -172,8 +171,7 @@ function failedTurnLimitFacts(
   }
   const seat = isBotGroupMemberSession(target.sessionId)
   const cut = commandTurn || seat ? readJournalSqlUsageLimitCut(status) : null
-  const mailOnly = releasedMailTurn?.endsWith(MAIL_ONLY) === true
-  const turn = mailOnly ? releasedMailTurn!.slice(0, -MAIL_ONLY.length) : releasedMailTurn
+  const turn = releasedMailTurn?.turnItemId
   // A command may have hit a later limit than the request the host released.
   const released = commandTurn
     ? !!cut && cut.turnItemId === turn && cut.resetsAt === limit.resetsAt
@@ -182,7 +180,9 @@ function failedTurnLimitFacts(
     failedAtUsageLimit: true,
     limitAwaitsContinue: !released && (!commandTurn || !!cut),
     limitCarriesOn: cut?.resetsAt !== undefined || (seat && hasPendingJournalSubmission(status, 0)),
-    ...(released ? { released: true, ...(!mailOnly ? { eventsRun: true } : {}) } : {})
+    ...(released
+      ? { released: true, ...(!releasedMailTurn?.mailOnly ? { eventsRun: true } : {}) }
+      : {})
   }
 }
 
@@ -191,7 +191,7 @@ export function protectDraftsOnOrchestrationRelease(
   db: Database.Database,
   target: Target,
   sequence: number,
-  { releasedMailTurn }: { releasedMailTurn?: string },
+  { releasedMailTurn }: { releasedMailTurn?: ReleasedLimit },
   body: { from?: AgentMessageSource; origin?: string }
 ): void {
   if (!releasedMailTurn || !releasesSend(releasedMailTurn, body)) {
@@ -249,19 +249,28 @@ export function extendDraftMailHold(
 export function journalFailureHoldsSend(
   db: Database.Database,
   target: Target,
-  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string },
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: ReleasedLimit },
   body: { from?: AgentMessageSource; origin?: string }
 ): boolean {
   const released = releasesSend(facts.releasedMailTurn, body)
     ? facts
     : { reopenFloor: facts.reopenFloor }
-  return journalFailureHoldsMail(db, target, released)
+  if (!journalFailureHoldsMail(db, target, released)) {
+    return false
+  }
+  if (body.origin !== 'automation-run') {
+    return true
+  }
+  const cut = readJournalSqlUsageLimitCut(
+    new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch))
+  )
+  return cut?.resetsAt !== undefined || cut?.turnEndedAt !== undefined
 }
 
 export function journalFailureHoldsMail(
   db: Database.Database,
   target: Target,
-  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string }
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: ReleasedLimit }
 ): boolean {
   return readJournalDomainQueuePauseContext(
     db,
@@ -276,7 +285,7 @@ export function journalFailureHoldsMail(
 export function journalRoomPostWaits(
   db: Database.Database,
   target: Target,
-  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string }
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: ReleasedLimit }
 ): boolean {
   return (
     isBotGroupMemberSession(target.sessionId) &&

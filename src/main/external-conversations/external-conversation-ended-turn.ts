@@ -35,6 +35,7 @@ import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
   continuedMessages?: AgentJournalRenderItem[]
+  continuedByHand?: true
   originOpener?: AgentJournalRenderItem | null
   /** The openers of the other turns whose background work the same reply answers. */
   otherOriginOpeners?: (AgentJournalRenderItem | null | undefined)[]
@@ -113,7 +114,7 @@ async function continuedMessages(
       return manual &&
         (turn.opener.body.kind !== 'message' || turn.opener.body.origin !== 'automation-run')
         ? undefined
-        : turn.messages
+        : { messages: turn.messages, manual }
     }
     if (turn.messages.length !== 1) {
       return
@@ -184,7 +185,8 @@ export async function endedTurn(
     ...(failure ? { failure } : {}),
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
-    ...(continued ? { continuedMessages: continued } : {}),
+    ...(continued ? { continuedMessages: continued.messages } : {}),
+    ...(continued?.manual ? { continuedByHand: true as const } : {}),
     ...(originOpener === undefined ? {} : { originOpener }),
     ...(otherOriginOpeners.length ? { otherOriginOpeners } : {}),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),

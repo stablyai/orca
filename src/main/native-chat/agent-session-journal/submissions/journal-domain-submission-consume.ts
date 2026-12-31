@@ -1,4 +1,5 @@
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
+import type { ReleasedLimit } from '../queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from '../database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type Database from '../../../sqlite/sync-database'
@@ -42,7 +43,7 @@ type JournalDomainQueueSelection = {
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
   queueBehindFailure?: true
-  releasedMailTurn?: string
+  releasedMailTurn?: ReleasedLimit
   mail?: JournalMailCustody
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
   mailOnly?: boolean

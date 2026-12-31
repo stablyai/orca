@@ -1,4 +1,5 @@
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
+import type { ReleasedLimit } from '../queued-messages/queued-message-pause-marks'
 import type {
   JournalSqlQueueFacts,
   JournalSqlQueueRead,
@@ -83,14 +84,14 @@ type JournalSqlQueuePick =
 export class SqlJournalQueuedMessages {
   /** Read-only custody for each sender's mail or Task; the host installs its orchestration owner once. */
   messageOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
-  mailRelease?: { turnItemId: string; current: () => boolean }
+  mailRelease?: { limit: ReleasedLimit; current: () => boolean }
 
-  get releasedMailTurn(): string | undefined {
+  get releasedMailTurn(): ReleasedLimit | undefined {
     // A blocked claim needs a fresh wake even if the same turn clears again before the sweep.
     if (this.mailRelease && !this.mailRelease.current()) {
       this.mailRelease = undefined
     }
-    return this.mailRelease?.turnItemId
+    return this.mailRelease?.limit
   }
 
   readonly editLeases: SqlQueuedMessageEditLeases

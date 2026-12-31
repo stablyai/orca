@@ -1,3 +1,4 @@
+import { isUsageLimitChatOpen } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { botHome } from '#shared/bots/chats/bot-home-of'
@@ -64,7 +65,9 @@ export async function earlierRunWaitsInChat(
     const card = await queuedMessages.get(messageId)
     if (card?.state === 'waiting') {
       const pauses = (await queuedMessages.pauses()).filter(
-        (pause) => !failureHoldsMail(pause) && !(pause.released && !pause.eventsRun)
+        (pause) =>
+          !isUsageLimitChatOpen(host.deps.store, sessionId) ||
+          (!failureHoldsMail(pause) && !(pause.released && !pause.eventsRun))
       )
       return card.holdReason === null && !queuePauseHolding(pauses, card)
     }

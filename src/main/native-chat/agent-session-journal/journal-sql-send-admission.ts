@@ -172,7 +172,7 @@ export function applyJournalSqlSendAdmission(
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     queue ||=
-      (operation.fromAgent || input.body.origin === 'automation-run') &&
+      (operation.fromAgent || operation.waitsForLimit === true) &&
       journalFailureHoldsSend(db, scope, facts, input.body)
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {

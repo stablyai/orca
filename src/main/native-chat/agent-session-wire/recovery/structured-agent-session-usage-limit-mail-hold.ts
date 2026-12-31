@@ -1,5 +1,5 @@
 import { wakeStructuredMailQueue } from '../../../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission'
-import { mailOnlyReleasedTurn } from '../../agent-session-journal/queued-messages/journal-domain-queue-pauses'
+import { isDeepStrictEqual } from 'node:util'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { AUTO_CONTINUE_GRACE_MS } from '#shared/bots/core/bot-usage-limit-stop'
@@ -117,7 +117,7 @@ export function createUsageLimitMailHold(
       }
       const only = mailOnly
       return {
-        turnItemId: only ? mailOnlyReleasedTurn(cut.turnItemId) : cut.turnItemId,
+        limit: { turnItemId: cut.turnItemId, ...(only ? { mailOnly: true as const } : {}) },
         current: () => current() && mailOnly === only
       }
     }
@@ -144,7 +144,7 @@ export function createUsageLimitMailHold(
         const queue = liveSession.journal.queuedMessages
         const previous = queue.releasedMailTurn
         queue.mailRelease = release()
-        if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
+        if (!isDeepStrictEqual(previous, queue.mailRelease?.limit) && queue.waitingCount() !== 0) {
           host.queued.refresh(id)
           // The limit's end is the only news that comes for mail a restart holds behind it.
           if (
@@ -184,7 +184,7 @@ export function createUsageLimitMailHold(
         }
         return undefined
       }
-      if (previous === next.turnItemId || queue.waitingCount() === 0) {
+      if (isDeepStrictEqual(previous, next.limit) || queue.waitingCount() === 0) {
         queue.mailRelease = next
         return undefined
       }

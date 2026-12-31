@@ -17,7 +17,8 @@ import {
   foldJournalQueuePauseMark,
   journalManualStop,
   type JournalQueuePauseMarks,
-  type JournalReopenFloor
+  type JournalReopenFloor,
+  type ReleasedLimit
 } from '../queued-messages/queued-message-pause-marks'
 import { journalRowBase } from './journal-row-builders'
 import { assertJournalFence } from './journal-write-guards'
@@ -79,7 +80,7 @@ export function applyJournalDomainControlCommand(
   facts: {
     stopSettle?: JournalStopSettleFact
     reopenFloor?: JournalReopenFloor | null
-    releasedMailTurn?: string
+    releasedMailTurn?: ReleasedLimit
   },
   savedAt: number
 ): JournalDomainControlCommit {

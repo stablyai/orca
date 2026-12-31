@@ -478,3 +478,67 @@ it('releases automation runs on a hand-picked account once the reset passes with
   expect(current.dispatch.mock.calls.slice(from)).toHaveLength(1)
   expect(await j.queuedMessages.get(ev1)).toMatchObject({ state: 'dispatched' })
 })
+
+it('does not hold an automation event in a closed chat', async () => {
+  const { current, fence } = await manualPickChat({})
+  await current.host.tabs.setSessionTabVisibility(SESSION, false)
+  const sent = await current.send('ev-closed', undefined, {
+    internal: true,
+    origin: 'automation-run',
+    fence: fence()
+  }).result
+  expect(sent).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+})
+
+it('does not hold an automation event in a sleeping workspace', async () => {
+  const { current, fence, waits } = await manualPickChat({})
+  waits.asleep = true
+  const sent = await current.send('ev-asleep', undefined, {
+    internal: true,
+    origin: 'automation-run',
+    fence: fence()
+  }).result
+  expect(sent).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+})
+
+it('does not skip later chat-schedule slots once the limited chat tab is closed', async () => {
+  const { current, host, journal } = await manualPickChat({})
+  setStructuredAgentSessionHost(host)
+  try {
+    const slot1 = {
+      id: 'run-slot-closed',
+      trigger: 'scheduled' as const,
+      status: 'dispatched' as const,
+      createdAt: NOW + 600,
+      chatSessionId: SESSION
+    }
+    await (
+      await journal()
+    ).queuedMessages.insert({
+      messageId: automationRunOperationId(slot1, 'run-message'),
+      body: { ...hostTestMessage('slot 1'), origin: 'automation-run' },
+      unattended: true,
+      deliveryMode: 'queue'
+    })
+    await current.host.tabs.setSessionTabVisibility(SESSION, false)
+    expect(
+      await earlierRunWaitsInChat(
+        { listAutomationRuns: () => [slot1] } as never,
+        { id: 'auto-1', bot: { runsIn: 'chat', chat: { sessionId: SESSION } } } as never,
+        {} as never
+      )
+    ).toBe(false)
+  } finally {
+    setStructuredAgentSessionHost(null)
+  }
+})
+
+it('does not hold an automation event behind a usage limit with neither reset nor end time', async () => {
+  const { current, fence } = await manualPickChat({ reset: null, endUnknown: true })
+  const sent = await current.send('ev-no-times', undefined, {
+    internal: true,
+    origin: 'automation-run',
+    fence: fence()
+  }).result
+  expect(sent).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+})

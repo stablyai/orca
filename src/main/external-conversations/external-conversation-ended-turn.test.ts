@@ -209,100 +209,113 @@ describe('a background follow-up whose connector origin accepted a steer', () =>
   })
 })
 
-describe('Slack-adopted automation event after manual Continue', () => {
-  it.each(['dispatched', 'completed', 'dispatch_failed'] as const)(
-    'posts when the run is %s and refuses only an already-failed run',
-    async (status) => {
-      const r = createReportContinuationRig()
-      const event = {
-        source: 'slack' as const,
-        event: 'message',
-        occurredAt: REPORT_NOW,
-        conversation: THREAD
-      }
-      const runRow = {
-        id: 'run',
-        status: 'dispatched',
-        chatSessionId: SESSION_ID,
-        resultsTo: 'thread',
+describe('Slack-adopted automation event after Continue', () => {
+  async function runSlackEventContinue(
+    origin: 'client' | 'host',
+    status: 'dispatched' | 'completed' | 'dispatch_failed'
+  ) {
+    const r = createReportContinuationRig()
+    const event = {
+      source: 'slack' as const,
+      event: 'message',
+      occurredAt: REPORT_NOW,
+      conversation: THREAD
+    }
+    const runRow = {
+      id: 'run',
+      status: 'dispatched',
+      chatSessionId: SESSION_ID,
+      resultsTo: 'thread',
+      trigger: 'event',
+      event
+    }
+    const body: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'user',
+      origin: 'automation-run',
+      blocks: [{ type: 'text', text: 'hello' }],
+      automationRun: {
+        runId: 'run',
         trigger: 'event',
+        instructionsLength: 5,
+        automation: {
+          id: 'auto',
+          name: 'Watch',
+          enabled: true,
+          updatedAt: REPORT_NOW,
+          nextRunAt: REPORT_NOW,
+          dtstart: REPORT_NOW,
+          rrule: '',
+          workspaceId: WORKTREE_ID,
+          bot: { botId: 'agent-example' }
+        },
         event
       }
-      const body: AgentJournalMessageItem = {
-        kind: 'message',
-        role: 'user',
-        origin: 'automation-run',
-        blocks: [{ type: 'text', text: 'hello' }],
-        automationRun: {
-          runId: 'run',
-          trigger: 'event',
-          instructionsLength: 5,
-          automation: {
-            id: 'auto',
-            name: 'Watch',
-            enabled: true,
-            updatedAt: REPORT_NOW,
-            nextRunAt: REPORT_NOW,
-            dtstart: REPORT_NOW,
-            rrule: '',
-            workspaceId: WORKTREE_ID,
-            bot: { botId: 'agent-example' }
-          },
-          event
-        }
-      }
-      Object.assign(r.store, { getAutomationRunsSnapshot: () => [runRow] })
-      r.seam().adoptRun(
-        THREAD,
-        { worktreeId: WORKTREE_ID, sessionId: SESSION_ID, agent: 'antigravity', bot: LINK.bot },
-        'Watch'
-      )
-      const opener = r.admitMessage('owner', body)
-      r.startTurn(opener, REPORT_NOW)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the pause notice is read.
-      setStructuredAgentSessionHost({
-        usageLimitContinue: { noticeAt: async () => RESETS_AT }
-      } as never)
-      try {
-        await r.endTurn({
-          turnItemId: 't1',
-          opener,
-          outcome: 'failure',
-          at: REPORT_NOW + 1000,
-          usageLimit: true
-        })
-        const c = await usageLimitContinueMutation({
-          sessionId: SESSION_ID,
-          cut: { turnItemId: 't1', resetsAt: RESETS_AT },
-          at: REPORT_NOW + 1100,
-          expectedRuntimeFence: 1
-        })
-        const next = r.admitMessage(c.envelope.clientOperationId, c.body, {
-          origin: 'client',
-          continuesTurnItemId: c.usageLimitContinuationOfTurnItemId
-        })
-        r.startTurn(next, REPORT_NOW + 1200)
-        runRow.status = status
-        await r.endTurn({
-          turnItemId: 't2',
-          opener: next,
-          outcome: 'success',
-          at: REPORT_NOW + 1500,
-          assistantText: 'answer'
-        })
-        if (status === 'dispatch_failed') {
-          expect(r.postedThreadReplies().turnEndedMessages).toEqual([])
-        } else {
-          expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
-            { stopReason: 'failure', resumes: true },
-            { stopReason: 'success', lastAssistantMessage: 'answer' }
-          ])
-          expect(r.postedThreadReplies().turnEndedMessages).toEqual(['answer'])
-        }
-      } finally {
-        setStructuredAgentSessionHost(null)
-        r.cleanup()
+    }
+    Object.assign(r.store, { getAutomationRunsSnapshot: () => [runRow] })
+    r.seam().adoptRun(
+      THREAD,
+      { worktreeId: WORKTREE_ID, sessionId: SESSION_ID, agent: 'antigravity', bot: LINK.bot },
+      'Watch'
+    )
+    const opener = r.admitMessage('owner', body)
+    r.startTurn(opener, REPORT_NOW)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the pause notice is read.
+    setStructuredAgentSessionHost({
+      usageLimitContinue: { noticeAt: async () => RESETS_AT }
+    } as never)
+    try {
+      await r.endTurn({
+        turnItemId: 't1',
+        opener,
+        outcome: 'failure',
+        at: REPORT_NOW + 1000,
+        usageLimit: true
+      })
+      const c = await usageLimitContinueMutation({
+        sessionId: SESSION_ID,
+        cut: { turnItemId: 't1', resetsAt: RESETS_AT },
+        at: REPORT_NOW + 1100,
+        expectedRuntimeFence: 1
+      })
+      const next = r.admitMessage(c.envelope.clientOperationId, c.body, {
+        origin,
+        continuesTurnItemId: c.usageLimitContinuationOfTurnItemId
+      })
+      r.startTurn(next, REPORT_NOW + 1200)
+      runRow.status = status
+      await r.endTurn({
+        turnItemId: 't2',
+        opener: next,
+        outcome: 'success',
+        at: REPORT_NOW + 1500,
+        assistantText: 'answer'
+      })
+      return r.postedThreadReplies()
+    } finally {
+      setStructuredAgentSessionHost(null)
+      r.cleanup()
+    }
+  }
+
+  it.each(['dispatched', 'completed', 'dispatch_failed'] as const)(
+    'posts on manual Continue when the run is %s and refuses only an already-failed run',
+    async (status) => {
+      const posted = await runSlackEventContinue('client', status)
+      if (status === 'dispatch_failed') {
+        expect(posted.turnEndedMessages).toEqual([])
+      } else {
+        expect(posted.turnEndedEvents).toMatchObject([
+          { stopReason: 'failure', resumes: true },
+          { stopReason: 'success', lastAssistantMessage: 'answer' }
+        ])
+        expect(posted.turnEndedMessages).toEqual(['answer'])
       }
     }
   )
+
+  it('posts on automatic host Continue even when the run is already dispatch_failed', async () => {
+    const posted = await runSlackEventContinue('host', 'dispatch_failed')
+    expect(posted.turnEndedMessages).toEqual(['answer'])
+  })
 })

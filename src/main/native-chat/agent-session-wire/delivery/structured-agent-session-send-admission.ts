@@ -1,3 +1,7 @@
+import {
+  isUsageLimitChatOpen,
+  usageLimitAsleep
+} from '../recovery/structured-agent-session-usage-limit-disposition'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -246,6 +250,11 @@ export async function admitStructuredAgentSessionSend(
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(params.queueBehindFailure ? { queueBehindFailure: true } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
+        ...(params.body.origin === 'automation-run' &&
+        isUsageLimitChatOpen(context.deps.store, ctx.sessionId) &&
+        !usageLimitAsleep(context.deps.usageLimitAutoContinue, record ?? null)
+          ? { waitsForLimit: true as const }
+          : {}),
         ...(!fromPerson && !params.options && !params.selection ? { followsChatModel: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
