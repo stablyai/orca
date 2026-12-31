@@ -25,6 +25,7 @@ import { openQuestionsOf, waitingAskOf } from './bot-item-waiting-ask-keep'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import {
+  botItemDescriptionSnippets,
   readBotItemViewRows,
   readOwnerShowRows,
   type BotItemOwnerShowQuery,
@@ -332,16 +333,18 @@ export class BotItemsReads {
     waitingAsk: (item: BotItemRecord) => number | null = (item) =>
       this.transactions.waitingAsk(item)
   ): BotItemViewRows {
-    return readBotItemViewRows(
+    const rows = readBotItemViewRows(
       this.db,
       uids,
       waitingAsk,
       withWaitingAsks,
       viewer,
       this.canMutateSchema,
-      includeLinks,
-      includeDescriptionSnippets
+      includeLinks
     )
+    return includeDescriptionSnippets
+      ? { ...rows, descriptionSnippets: botItemDescriptionSnippets(rows.items) }
+      : rows
   }
 
   /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */

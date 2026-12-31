@@ -57,7 +57,7 @@ export async function botItemViewsFromRows(
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
     const { madeBy } = item
     const ownerName = nameOf(item.ownerBotId)
-    const descriptionSnippet = rows.descriptionSnippets[item.uid]
+    const descriptionSnippet = rows.descriptionSnippets?.[item.uid]
     return {
       uid: item.uid,
       number: item.number,
