@@ -7188,7 +7188,9 @@
       "letBotReactHelp": "每个结果都会开启一个新回合，让 {{name}} 据此采取行动",
       "time": "时间",
       "minute": "分钟",
-      "runs": "运行设置"
+      "runs": "运行设置",
+      "changedSinceTyped": "你输入之后，已保存的文本发生了更改。保存会将其替换。",
+      "useStoredText": "使用已保存的文本"
     },
     "botEvents": {
       "label": "事件",

@@ -7194,7 +7194,9 @@
       "letBotReactHelp": "Her sonuç yeni bir sohbet turu başlatır; böylece {{name}} sonuca göre işlem yapabilir.",
       "time": "Saat",
       "minute": "Dakika",
-      "runs": "Çalıştırmalar"
+      "runs": "Çalıştırmalar",
+      "changedSinceTyped": "Bunu yazdığınızdan beri kayıtlı metin değişti. Kaydederseniz onun yerini alır.",
+      "useStoredText": "Kayıtlı metni kullan"
     },
     "botEvents": {
       "label": "Olay",

@@ -7434,7 +7434,9 @@
       "letBotReactHelp": "Chaque résultat lance un tour pour que {{name}} puisse agir en conséquence.",
       "time": "Heure",
       "minute": "Minute",
-      "runs": "Exécution"
+      "runs": "Exécution",
+      "changedSinceTyped": "Le texte enregistré a changé depuis votre saisie. L’enregistrement le remplacera.",
+      "useStoredText": "Utiliser le texte enregistré"
     },
     "botEvents": {
       "label": "Événements",

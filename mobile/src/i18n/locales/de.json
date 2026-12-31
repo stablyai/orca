@@ -7264,7 +7264,9 @@
       "letBotReactHelp": "Jedes Ergebnis startet einen Durchgang, damit {{name}} darauf reagieren kann.",
       "time": "Uhrzeit",
       "minute": "Minute",
-      "runs": "Ausführung"
+      "runs": "Ausführung",
+      "changedSinceTyped": "Der gespeicherte Text wurde geändert, seit du das eingegeben hast. Beim Speichern wird er ersetzt.",
+      "useStoredText": "Gespeicherten Text verwenden"
     },
     "botEvents": {
       "label": "Ereignisse",
