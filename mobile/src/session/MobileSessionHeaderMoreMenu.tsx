@@ -115,28 +115,27 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
     sessionTabs
   })
   const { closeActions, stopConfirm } = useHeaderClose(controller, tabs, menu.visible)
+  const [closingMenu, setClosingMenu] = useState<{
+    tab: MobileSessionTab | null
+    mediaRow: ActionSheetAction | null
+  } | null>(null)
   useEffect(() => {
     if (menu.stale) {
+      setClosingMenu(null)
       setHeaderMoreActionsTarget(null)
     }
   }, [menu.stale, setHeaderMoreActionsTarget])
-  // Hold the last open tab across the close fade so rows stay stable while fading out.
-  const [renderedTab, setRenderedTab] = useState<MobileSessionTab | null>(null)
-  const [closingMedia, setClosingMedia] = useState<ActionSheetAction | null>(null)
-  if (menu.visible && (renderedTab !== menu.tab || closingMedia)) {
-    setRenderedTab(menu.tab)
-    setClosingMedia(null)
-  }
-  const menuTab = menu.visible ? menu.tab : renderedTab
   const workspaceOnPairedHost = executionHost === undefined
   const media = useSessionMediaAction(controller, menu.tab, scopeKey)
-  const mediaRow = menu.visible ? media.action : closingMedia
+  const fading = !menu.visible && !menu.stale ? closingMenu : null
+  const menuTab = fading ? fading.tab : menu.tab
+  const mediaRow = fading ? fading.mediaRow : media.action
   const closeMenu = () => {
-    // Back and backdrop dismissal need the row during the fade, without retaining the file or action.
-    if (media.action) {
-      const { id, label, icon, disabled } = media.action
-      setClosingMedia({ id, label, icon, disabled, onPress: () => {} })
-    }
+    // Keep rows stable through the fade without retaining the media action or image bytes.
+    setClosingMenu({
+      tab: menu.tab,
+      mediaRow: media.action ? { ...media.action, onPress: () => {} } : null
+    })
     setHeaderMoreActionsTarget(null)
   }
   // Hosts that can't take a phone's rename leave the row out.
