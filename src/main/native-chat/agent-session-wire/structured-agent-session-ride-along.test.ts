@@ -414,7 +414,12 @@ const REFUSALS: [string, NativeChatImageRefBlock, Dispatch][] = [
     missing,
     (input) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before any other member is read.
-      dispatchPiRpcMessage({ shrinksImages: true } as never, input, { warn: () => {} }, () => true)
+      dispatchPiRpcMessage(
+        { shrinksImages: true } as never,
+        input,
+        { warn: () => {}, error: () => {} },
+        () => true
+      )
   ],
   [
     // ACP names a missing file in words instead; it refuses a picture it has no file for.
@@ -430,7 +435,10 @@ const REFUSALS: [string, NativeChatImageRefBlock, Dispatch][] = [
     }
   ]
 ]
-const takes: Dispatch = async () => ({ state: 'accepted', providerIdentity: null })
+const takes: Dispatch = async ({ clientMessageId }) => ({
+  state: 'accepted',
+  providerIdentity: { provider: 'orca', clientMessageId: `taken:${clientMessageId}` }
+})
 
 // Otherwise the result is lost: it counts as read by an agent that never got it.
 it.each(REFUSALS)(
