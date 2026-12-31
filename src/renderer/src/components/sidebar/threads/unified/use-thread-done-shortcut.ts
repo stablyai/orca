@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -16,6 +17,8 @@ import { plainTerminalKey } from './plain-terminal-threads'
 import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
 
 const ACTION = 'thread.markAsDone'
+// The list and host see the same keydown. The reader counts each event once.
+const doubleTap = createKeyboardDoubleTapReader()
 
 // The list may be folded or paused. Check the focused surface against the live front tab.
 function activeThread(target: Element): string | undefined {
@@ -61,19 +64,24 @@ export function handleThreadDoneShortcut(
 ): void {
   const { target } = event
   const { keybindings, settings, activeModal } = useAppStore.getState()
+  if (!keybindings?.[ACTION]?.length) {
+    return
+  }
+  const detected = doubleTap.readKeyDown(event)
+  const input = detected ? { doubleTapModifier: detected.modifier } : event
   if (
-    !keybindings?.[ACTION]?.length ||
     event.defaultPrevented ||
     event.isComposing ||
     event.key === 'Process' ||
     event.getModifierState('AltGraph') ||
     activeModal !== 'none' ||
     !(target instanceof Element) ||
-    !keybindingMatchesAction(ACTION, event, getShortcutPlatform(), keybindings, {
+    !keybindingMatchesAction(ACTION, input, getShortcutPlatform(), keybindings, {
       context: getKeybindingContext(target),
       terminalShortcutPolicy: settings?.terminalShortcutPolicy
     }) ||
     textFieldClaimsActionKey(event, ACTION) ||
+    document.querySelector('[data-shortcut-recorder-active]') ||
     isEventTargetInsideFloatingWorkspacePanel(target) ||
     hasVisibleOverlay()
   ) {
@@ -104,7 +112,19 @@ export function handleThreadDoneShortcut(
 export function useActiveThreadDoneShortcut(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => handleThreadDoneShortcut(event)
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (useAppStore.getState().keybindings?.[ACTION]?.length) {
+        doubleTap.readKeyUp(event)
+      }
+    }
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    addAppKeyListener('keyup', onKeyUp)
+    window.addEventListener('blur', doubleTap.reset)
+    return () => {
+      removeAppKeyListener('keydown', onKeyDown)
+      removeAppKeyListener('keyup', onKeyUp)
+      window.removeEventListener('blur', doubleTap.reset)
+      doubleTap.reset()
+    }
   }, [])
 }

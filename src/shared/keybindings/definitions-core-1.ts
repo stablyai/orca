@@ -67,6 +67,7 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     title: 'Mark Thread as Done',
     group: 'Global',
     scope: 'global',
+    conflictGroups: ['global', 'tabs', 'terminal', 'chat'],
     searchKeywords: ['shortcut', 'sidebar', 'thread', 'done', 'archive'],
     defaultBindings: platformBindings([]),
     runsInChatPrompt: true
