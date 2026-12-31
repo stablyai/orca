@@ -122,7 +122,8 @@
     },
     "resume": {
       "hostConnectionChanged": "主机连接已变化，请重试恢复",
-      "metadataFailed": "无法加载工作区元数据。"
+      "metadataFailed": "无法加载工作区元数据。",
+      "oldFolder": "此会话曾在 {{folder}} 中运行，其工作区之后可能已移动。要恢复，请使用电脑上的 Orca。"
     },
     "interrupted": {
       "failed": "无法恢复已中断的聊天",

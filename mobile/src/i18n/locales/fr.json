@@ -196,7 +196,8 @@
     },
     "resume": {
       "hostConnectionChanged": "La connexion à l'hôte a changé. Réessayez de reprendre la discussion.",
-      "metadataFailed": "Impossible de charger les métadonnées de l'espace de travail."
+      "metadataFailed": "Impossible de charger les métadonnées de l'espace de travail.",
+      "oldFolder": "Ce fil s’est déroulé dans {{folder}}, et son espace de travail a peut-être été déplacé depuis. Pour le reprendre, utilisez Orca sur votre ordinateur."
     },
     "interrupted": {
       "failed": "Impossible de reprendre les chats interrompus.",
