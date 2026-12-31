@@ -32,7 +32,6 @@ import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-s
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
-  CODEX_MESSAGE_CONTROL_KEYS,
   compileCodexMessageOptions,
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
@@ -63,19 +62,16 @@ export function readCodexMessageSteeringInputs(
   ) {
     return { kind: 'codex-unavailable' }
   }
-  const defaults: Record<string, string> = {}
-  for (const key of [...CODEX_MESSAGE_CONTROL_KEYS, 'fastMode']) {
-    const value = session.options.get(key)
-    if (value !== undefined) {
-      defaults[key] = value
-    }
-  }
+  const { defaults, active, activeInput, models, configuredDaybreak } =
+    captureCodexMessageCompilerInputs(session)
   return {
     kind: 'codex',
     compiler: {
       defaults,
-      active: { ...session.appliedTurnOptions },
-      activeInput: { ...session.appliedTurnInputOptions }
+      active,
+      activeInput,
+      models,
+      ...(configuredDaybreak === true ? { configuredDaybreak: true } : {})
     },
     ...(session.writingAnswer ? { writingAnswer: true as const } : {}),
     sleepingUntil: session.sleepingUntil

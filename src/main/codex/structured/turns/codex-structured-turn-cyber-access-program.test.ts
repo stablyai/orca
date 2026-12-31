@@ -110,6 +110,25 @@ it('sends an authorized cyberAccessProgram on turn/start and falls back to stand
   })
   expect(s2[0]?.params?.cyberAccessProgram).toBe('standard')
   expect(Object.fromEntries(h2.options)).toEqual(switched)
+  expect(h2.appliedTurnInputOptions?.cyberAccessProgram).toBe('standard')
+  const switchedSteering = {
+    kind: 'codex',
+    compiler: captureCodexMessageCompilerInputs(h2)
+  } as const
+  expect(
+    structuredMessageSteeringOptionsDiffer(switchedSteering, {
+      model: 'gpt-6.3-astra',
+      cyberAccessProgram: 'standard'
+    })
+  ).toBe(false)
+  expect(structuredMessageSteeringOptionsDiffer(switchedSteering, switched)).toBe(false)
+  expect(structuredMessageSteeringOptionsDiffer(switchedSteering, undefined)).toBe(false)
+  expect(
+    codexRunningTurnOptions(switchedSteering, {
+      model: 'gpt-6.3-astra',
+      cyberAccessProgram: 'standard'
+    })
+  ).toMatchObject({ cyberAccessProgram: 'standard' })
 })
 
 it('forces standard on unsupported models when config.toml enables daybreak globally, and omits otherwise', async () => {

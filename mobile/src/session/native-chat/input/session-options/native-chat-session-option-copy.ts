@@ -12,6 +12,16 @@ export function mobileNativeChatSessionOptionSay(t: Translate): NativeChatSessio
         return t('chat.sessionOptionCopy.fastMode', 'Fast mode')
       case 'speed':
         return t('chat.sessionOptionCopy.speed', 'Speed')
+      case 'cyberAccessProgram':
+        return t('chat.sessionOptionCopy.cyberAccessProgram', 'Daybreak')
+      case 'daybreakBlue':
+        return t('chat.sessionOptionCopy.daybreakBlue', 'Daybreak Blue')
+      case 'daybreakRed':
+        return t('chat.sessionOptionCopy.daybreakRed', 'Daybreak Red')
+      case 'daybreakBlueShort':
+        return t('chat.sessionOptionCopy.daybreakBlueShort', 'Blue')
+      case 'daybreakRedShort':
+        return t('chat.sessionOptionCopy.daybreakRedShort', 'Red')
       case 'thinking':
         return t('chat.sessionOptionCopy.thinking', 'Thinking')
       case 'standard':

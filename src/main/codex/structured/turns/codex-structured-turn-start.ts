@@ -271,8 +271,12 @@ export async function startCodexTurn(
     ...requested,
     ...(replacementEffort ? { effort: replacementEffort } : {})
   }
+  const appliedInputChoices =
+    requested.cyberAccessProgram !== undefined
+      ? { ...inputChoices, cyberAccessProgram: requested.cyberAccessProgram }
+      : inputChoices
   host.appliedTurnInputOptions = codexMessageInputOptions(
-    inputChoices,
+    appliedInputChoices,
     {
       serviceTier: 'default',
       ...requestControls,

@@ -45,7 +45,8 @@ export type StructuredMessageSteeringInputs =
   | { kind: 'codex-unavailable' }
   | {
       kind: 'codex'
-      compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
+      compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'> &
+        Partial<Pick<CodexMessageCompilerInputs, 'models' | 'configuredDaybreak'>>
       /** A steer now would cut off the answer the model is writing. */
       writingAnswer?: true
       /** When the model's latest sleep ends, or ended. */
@@ -174,6 +175,29 @@ export function codexMessageInputOptions(
   return next
 }
 
+function effectiveSteeringCyberAccessProgram(
+  compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'> &
+    Partial<Pick<CodexMessageCompilerInputs, 'models' | 'configuredDaybreak'>>,
+  choices: Readonly<Record<string, string | undefined>>
+): string | undefined {
+  const modelId = choices.model ?? compiler.active.model ?? compiler.activeInput.model
+  const model = compiler.models?.find((entry) => entry.id === modelId)
+  const program = choices.cyberAccessProgram
+  if (program !== undefined) {
+    return model?.cyberAccessPrograms !== undefined
+      ? effectiveCyberAccessProgram({ program, modelPrograms: model.cyberAccessPrograms })
+      : program
+  }
+  if (
+    compiler.configuredDaybreak === true &&
+    model?.cyberAccessPrograms !== undefined &&
+    model.cyberAccessPrograms.length === 0
+  ) {
+    return STANDARD_CYBER_ACCESS_PROGRAM
+  }
+  return undefined
+}
+
 /** The running turn's own settings, for a message whose sender chose none. Null when Plan mode,
  *  approval mode, or cyber access program differs: they decide what the agent may do, so they are never set aside. */
 export function codexRunningTurnOptions(
@@ -185,10 +209,14 @@ export function codexRunningTurnOptions(
   }
   const { activeInput, defaults } = input.compiler
   const requested = options ?? defaults
+  const activeProgram = effectiveSteeringCyberAccessProgram(input.compiler, activeInput)
+  const requestedProgram =
+    requested.cyberAccessProgram !== undefined
+      ? effectiveSteeringCyberAccessProgram(input.compiler, requested)
+      : undefined
   if (
     (requested.interactionMode ?? 'default') !== (activeInput.interactionMode ?? 'default') ||
-    (requested.cyberAccessProgram !== undefined &&
-      requested.cyberAccessProgram !== activeInput.cyberAccessProgram)
+    (requestedProgram !== undefined && requestedProgram !== activeProgram)
   ) {
     return null
   }
@@ -211,9 +239,11 @@ export function structuredMessageSteeringOptionsDiffer(
     active,
     input.compiler.active
   )
+  const activeProgram = effectiveSteeringCyberAccessProgram(input.compiler, active)
+  const nextProgram = effectiveSteeringCyberAccessProgram(input.compiler, next)
   return CODEX_MESSAGE_CONTROL_KEYS.some((key) =>
     key === 'cyberAccessProgram'
-      ? next[key] !== undefined && next[key] !== active[key]
+      ? nextProgram !== undefined && nextProgram !== activeProgram
       : active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]
   )
 }
