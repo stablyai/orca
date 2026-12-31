@@ -1,4 +1,7 @@
+import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
+import { stopQuitService } from '../startup/quit/quit-service-stop'
 import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
+import { toggleAppearanceSetting } from '../persistence/applying-settings/toggle-appearance-setting'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
   BackendDesktopCoreCallSchema,
@@ -11,6 +14,7 @@ import {
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -32,6 +36,7 @@ type BackendDesktopCoreResult =
   | ApproveUncHostResult
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
+  | BotDeepLinkOutcome
   | boolean
   | Record<string, unknown>
   | null
@@ -49,10 +54,20 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         throw new Error('Backend desktop core calls are disposed.')
       }
       const req = BackendDesktopCoreCallSchema.parse(raw)
+      if (req.call === 'toggleAppearance') {
+        toggleAppearanceSetting(store, req.args.key)
+        return true
+      }
       if (req.call === 'authorizeLocalPath') {
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
+      }
+      if (req.call === 'prestageBunAotRuntime') {
+        const { prestageBunAotRuntimeForUpdate } =
+          await import('../bun-runtime/bun-aot-runtime-lifecycle')
+        void prestageBunAotRuntimeForUpdate(req.args.version)
+        return true
       }
       if (req.call === 'trustFloatingDirectory') {
         const { trustFloatingWorkspaceDirectory } =
@@ -69,10 +84,18 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         }
         return true
       }
+      if (req.call === 'openBotDeepLink') {
+        const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
+        return openBotDeepLink(store, req.args, runtime)
+      }
       if (req.call === 'restoreTerminals') {
         const { restoreTerminalsForWindow } =
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
         await restoreTerminalsForWindow(runtime, req.args.step)
+        return true
+      }
+      if (req.call === 'recordSystemSessionEnd') {
+        await recordAgentSessionRuntimeEndAsync('quit')
         return true
       }
       if (req.call === 'flushDiagnostics') {
@@ -80,6 +103,8 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         return flushCoreDiagnostics(req.cutoffMs)
       }
       if (req.call === 'settleCloudSessions') {
+        const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
+        stopQuitService('hook status persistence', () => agentHookServer.flushStatusPersistSync())
         const { settleCloudSessions } =
           await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
         await settleCloudSessions()
