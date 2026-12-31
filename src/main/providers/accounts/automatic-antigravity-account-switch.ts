@@ -100,17 +100,7 @@ export async function switchAntigravityAfterLimit(
       boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) =>
         e === SWITCH_BOUNDED_TIMEOUT ? input.stop?.('timeout') : Promise.reject(e)
       )
-    const readSnapshot = () =>
-      bound(
-        service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
-          readAgySwitchBackups(
-            await store.read(),
-            parseCredential,
-            readPausedAccountIds(settings, 'antigravity'),
-            deps.now()
-          )
-        )
-      )
+    const readSnapshot = () => bound(readSwitchSnapshot(service, settings, deps.now))
     const initial = await readSnapshot()
     const env = initial && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
     if (!initial || !env || !stillValid()) {
@@ -201,14 +191,21 @@ export async function switchAntigravityAfterLimit(
         const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
         settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
         const latest = await readSnapshot()
-        if (!latest || latest.selectedAccountId !== source || !current()) {
+        const snapshotStillApplies = () =>
+          latest ? latest.selectedAccountId === source : deps.now() >= deadlineAt
+        if (!current() || !snapshotStillApplies()) {
           return run.settle(input.stop?.('person_or_newer_work'))
         }
-        snapshot = latest
-        now = deps.now()
-        pickCandidate = picker(snapshot)
-        resolution = search()
-        reread = classifyReread(checked.ok, resolution)
+        if (latest) {
+          snapshot = latest
+          now = deps.now()
+          pickCandidate = picker(snapshot)
+          resolution = search()
+          reread = classifyReread(checked.ok, resolution)
+        } else {
+          // Keep the first answer when the account queue outlasts the deadline.
+          reread = 'timeout'
+        }
       }
       if (!resolution || !stillValid()) {
         return run.settle(input.stop?.('person_or_newer_work'))
@@ -310,6 +307,21 @@ export async function switchAntigravityAfterLimit(
     input.stop?.('source_unknown')
     return run.settle(reasons.length ? { reasons, reread } : undefined)
   })
+}
+
+function readSwitchSnapshot(
+  service: Awaited<ReturnType<typeof getAntigravityAccountService>>,
+  settings: AccountSwitchSettings,
+  now: () => number
+) {
+  return service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
+    readAgySwitchBackups(
+      await store.read(),
+      parseCredential,
+      readPausedAccountIds(settings, 'antigravity'),
+      now()
+    )
+  )
 }
 
 async function recheckBlockedAccounts(

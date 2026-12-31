@@ -42,6 +42,7 @@ const recheckCases = [
   'room',
   'removed',
   'timeout',
+  'terminal-timeout',
   'menu',
   'terminal-menu',
   'full',
@@ -56,10 +57,12 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
     const root = mkdtempSync(join(tmpdir(), 'agy-last-check-'))
     installFakeAppEnvironment({ getPath: () => root })
     vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+    const timeout = mode.endsWith('timeout')
     const finish = Promise.withResolvers<void>()
     try {
       const h = await createAgyHarness(root, {
         withRateLimits: true,
+        now: timeout ? () => Date.now() : undefined,
         accounts: [
           storedAccount('a', SOURCE),
           storedAccount('b', DESTINATION),
@@ -117,8 +120,8 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async ({ id }) => {
         seen.push(id)
         entered.resolve()
-        if (mode === 'timeout') {
-          await finish.promise
+        if (timeout) {
+          await h.service.runPromptFreeUsageOp(() => finish.promise)
         }
         if ((mode === 'menu' || mode === 'terminal-menu') && id === 'c') {
           menu = h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen()
@@ -178,30 +181,29 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
         }
       }
       const chatCut = await h.makeCut('limit', 'a', 'gemini-4-neon-high')
-      const cut =
-        mode === 'terminal-menu'
-          ? {
-              ...chatCut,
-              record: undefined,
-              sourceProof: { kind: 'managed' as const, accountId: 'a' },
-              launchedAccountId: 'a',
-              subject: {
-                kind: 'terminal' as const,
-                paneKey: 'p',
-                ptyId: 'q',
-                model: 'gemini-4-neon-high',
-                resumes: true
-              }
+      const cut = mode.startsWith('terminal-')
+        ? {
+            ...chatCut,
+            record: undefined,
+            sourceProof: { kind: 'managed' as const, accountId: 'a' },
+            launchedAccountId: 'a',
+            subject: {
+              kind: 'terminal' as const,
+              paneKey: 'p',
+              ptyId: 'q',
+              model: 'gemini-4-neon-high',
+              resumes: true
             }
-          : chatCut
-      if (mode === 'timeout') {
+          }
+        : chatCut
+      if (timeout) {
         vi.useFakeTimers({ now: NOW })
       }
       const attempt = h.runSwitch([cut])
       await Promise.race([entered.promise, attempt])
       const pass = h.rateLimits!['parts'].antigravity.inactive.pass
-      if (mode === 'timeout') {
-        await vi.advanceTimersByTimeAsync(10000)
+      if (timeout) {
+        await vi.advanceTimersByTimeAsync(15_000)
       }
       const result = await attempt
       finish.resolve()
@@ -231,8 +233,8 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
         })
       } else {
         expect(result).toMatchObject({
-          reread: mode === 'timeout' ? 'timeout' : 'no_help',
-          reasons: [expect.anything()]
+          reread: timeout ? 'timeout' : 'no_help',
+          reasons: [timeout ? { reason: 'all-cooling-down' } : expect.anything()]
         })
       }
       expect(seen).toEqual(
@@ -244,7 +246,7 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
               ? ['c', 'b']
               : ['c']
       )
-      if (mode === 'timeout') {
+      if (timeout) {
         expect(h.vault().accounts.find((a) => a.id === 'c')?.usage?.[0].rateLimits.updatedAt).toBe(
           NOW
         )
