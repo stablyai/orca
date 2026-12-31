@@ -247,6 +247,10 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const stored = requireStoredBot(store, botId)
+      // Saving writes its folder again, which may be in the Trash by now.
+      if (stored.deleting) {
+        throw new Error('bot_not_found')
+      }
       const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {

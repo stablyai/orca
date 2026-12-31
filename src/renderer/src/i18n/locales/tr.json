@@ -34240,6 +34240,7 @@
       "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok.",
       "deleteChatsUnavailable": "Orca şu anda bu botun sohbetlerini açamıyor, bu yüzden hiçbir şey silinmedi.",
       "deleteWorkerRunning": "Klasöründe bu botun başlatmadığı bir worker hâlâ çalışıyor. Önce worker’ı durdurun, sonra botu silin.",
+      "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
       "deleteTrashFailed": "{{path}} Çöp Sepeti’ne taşınamadı. Bot ve sohbetleri hâlâ burada.",
       "deleteRecycleBinFailed": "{{path}} Geri Dönüşüm Kutusu’na taşınamadı. Bot ve sohbetleri hâlâ burada.",
       "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."

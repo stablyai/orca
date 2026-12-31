@@ -9559,6 +9559,7 @@
       "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。",
       "deleteChatsUnavailable": "Orca 目前无法打开这个机器人的聊天，因此没有删除任何内容",
       "deleteWorkerRunning": "它的文件夹中仍有一个不是由这个机器人启动的 worker 在运行。请先停止该 worker，再删除机器人",
+      "deleteSharedWorkspace": "另一个机器人正在使用这个机器人的工作区，因此无法删除",
       "deleteTrashFailed": "无法将 {{path}} 移到废纸篓。机器人及其聊天仍然保留",
       "deleteRecycleBinFailed": "无法将 {{path}} 移到回收站。机器人及其聊天仍然保留",
       "deleteUnfinished": "这个机器人的一个聊天无法删除。请再次删除机器人以完成操作"

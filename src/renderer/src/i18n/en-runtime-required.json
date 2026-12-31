@@ -1862,6 +1862,7 @@
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "deleteChatsUnavailable": "Orca can't open this bot's chats right now, so nothing was deleted.",
       "deleteRecycleBinFailed": "Couldn't move {{path}} to the Recycle Bin. The bot and its chats are still here.",
+      "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
       "deleteTrashFailed": "Couldn't move {{path}} to the Trash. The bot and its chats are still here.",
       "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish.",
       "deleteWorkerRunning": "A worker this bot didn't start is still running in its folder. Stop the worker, then delete the bot.",
