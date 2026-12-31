@@ -1,5 +1,6 @@
 import { followHttp1CompatibilityMode } from './native-setting-subscriptions'
 import {
+  type BackendBootstrap,
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
 } from '#shared/backend/backend-service-constants'
@@ -193,14 +194,17 @@ export async function initializeBackendOwnedMainProcessReady(
     | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
     | undefined
   let mainTrackDisposed = false
+  let readPluginShortcuts: (() => BackendBootstrap['pluginShortcuts']) | undefined
   let readWindowRestore:
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
   const recovery = createBackendProfileRecovery(relaunchBackendProfile)
-  const backend = new BackendSupervisor(null, {
+  const backend: BackendSupervisor = new BackendSupervisor(null, {
     deferRestart: recovery.deferRestart,
     role: 'runtime',
+    readTerminalViewAttributes: () => terminalForwarder.readTerminalViewAttributes(),
     readWindowRestore: () => readWindowRestore?.(),
+    readPluginShortcuts: () => readPluginShortcuts?.(),
     onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
         ? handleRuntimeControl(method, params, signal)
@@ -299,6 +303,9 @@ export async function initializeBackendOwnedMainProcessReady(
     canonicalUserDataPath,
     onQuit: () => app.quit(),
     onBeforeRelaunch: (reason) => nativeUiWrites.preparePlainRestart(undefined, reason),
+    registerPluginShortcuts: (read) => {
+      readPluginShortcuts = read
+    },
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next) => {
         nativeSettings.applySettings(next)
@@ -363,6 +370,7 @@ export async function initializeBackendOwnedMainProcessReady(
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
     }
+    terminalForwarder.onConnectionChanged(connected)
     appearanceConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)

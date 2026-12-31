@@ -6707,7 +6707,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub prüft, ob dieser Pull Request gemergt werden kann. Aktualisieren Sie, um erneut zu prüfen.",
+              "a80132573b": "GitHub prüft, ob dieser Pull Request gemergt werden kann. Zum erneuten Prüfen aktualisieren.",
               "f958920f3a": "Wird geprüft",
               "9bd983ce8f": "Laut GitHub ist ein Merge dieses PRs möglich, aber es laufen noch Checks",
               "4e2507176b": "Checks ausstehend",
@@ -26109,6 +26109,14 @@
       "movedProjectChat": {
         "text": "Dieses Projekt wurde auf den {{distro}}-Host verschoben, daher starten neue Chats dort.",
         "open": "Neuer Chat dort"
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} wird installiert",
+        "terminal": "Wird in einem Terminal installiert.",
+        "pairedTerminal": "Wird in einem Terminal auf dem Computer installiert, auf dem dieser Chat läuft.",
+        "website": "Öffnet die Website von {{agent}}.",
+        "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
+        "checkCommand": "Den Befehl unter Einstellungen › Agenten prüfen"
       }
     },
     "tab": {
@@ -37889,10 +37897,20 @@
     "description": "Wähle einen Arbeitsbereich auf demselben Host."
   },
   "pullRequestSidebar": {
+    "changes": "Änderungen",
     "checksPassed": "{{count}} bestanden",
+    "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "loadingChangedFiles": "Geänderte Dateien werden geladen",
     "loadingChecks": "Checks werden geladen",
+    "noChangedFiles": "Keine geänderten Dateien",
     "noChecksYet": "Noch keine Checks",
-    "openOnProvider": "Auf {{provider}} öffnen"
+    "openOnProvider": "Auf {{provider}} öffnen",
+    "retry": "Erneut versuchen",
+    "statusChangeFailed": "Status konnte nicht geändert werden",
+    "statusRefreshFailed": "Status konnte nicht aktualisiert werden",
+    "writePermissionDenied": "Du hast keine Berechtigung, diesen {{review}} zu ändern.",
+    "writeUnreachable": "{{host}} ist nicht erreichbar.",
+    "writeFailureDetails": "Details"
   }
 }

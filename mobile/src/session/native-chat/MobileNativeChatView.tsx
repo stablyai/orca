@@ -78,6 +78,7 @@ export function MobileNativeChatView({
   status,
   error,
   readFailedFinally = false,
+  onRetryRead,
   clearing = false,
   agent,
   sessionLive,
@@ -183,7 +184,8 @@ export function MobileNativeChatView({
   const tail = useMobileNativeChatTailFollow({
     hasItems: data.length > 0,
     scopeKey: sendSurfaceId,
-    turnLive: agentWorking === true
+    turnLive: agentWorking === true,
+    turnJournal
   })
   const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
 
@@ -354,6 +356,7 @@ export function MobileNativeChatView({
     readMark,
     awaitingInput,
     liveLine: turns.liveLine,
+    promptCardState,
     gapAbove: turns.footerGap,
     agent,
     onToggleReasoning: turns.onToggleReasoning,
@@ -372,7 +375,9 @@ export function MobileNativeChatView({
     t,
     turnIndicator?.afterStop
   )
-  const emptyStateView = emptyState ? <MobileNativeChatEmptyStateView copy={emptyState} /> : null
+  const emptyStateView = emptyState ? (
+    <MobileNativeChatEmptyStateView copy={emptyState} onRetry={onRetryRead} />
+  ) : null
 
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (

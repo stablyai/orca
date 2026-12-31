@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { CoreDiagnostics } from '../../observability'
 import { RelayHistoryRecordSchema } from '../../observability/relay-history'
 import type { AppearanceSetting } from '#shared/settings/appearance-menu'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
@@ -38,6 +39,7 @@ export type BackendDesktopCoreClient = {
   prestageBunAotRuntime(version: string): Promise<void>
   trustFloatingDirectory(path: string): Promise<void>
   toggleAppearance(key: AppearanceSetting): Promise<void>
+  setPluginShortcuts(overrides: KeybindingOverrides, floating: boolean): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
@@ -50,6 +52,7 @@ export type BackendDesktopCoreClient = {
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
   listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
+  watchSavedBrowserTabs(watching: boolean): Promise<void>
   getBrowserStartupState(): Promise<BrowserStartupStateResult>
   canStopAllSessions(): Promise<boolean>
   confirmNoDaemonSessionsRemain(): Promise<boolean>
@@ -98,6 +101,9 @@ export function createBackendDesktopCoreCalls(
     },
     async toggleAppearance(key) {
       await invoke({ call: 'toggleAppearance', args: { key } })
+    },
+    async setPluginShortcuts(overrides, floating) {
+      await invoke({ call: 'setPluginShortcuts', args: { overrides, floating } })
     },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
@@ -189,6 +195,9 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
+    async watchSavedBrowserTabs(watching) {
+      await invoke({ call: 'watchSavedBrowserTabs', watching })
+    },
     async getBrowserStartupState() {
       const raw = await invoke({ call: 'getBrowserStartupState' })
       const parsed = BrowserStartupStateResultSchema.safeParse(raw)
