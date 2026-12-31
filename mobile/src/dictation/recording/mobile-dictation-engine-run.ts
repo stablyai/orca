@@ -1,12 +1,6 @@
 import { translate } from '../../i18n/mobile-i18n'
 import type { RefObject } from 'react'
-import { STT_WORKER_EXITED_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
-import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import { dictationSessionErrorMessage } from '../mobile-dictation-setup'
-import {
-  concludeMobileDictationFailure,
-  mobileDictationFailureRetryable
-} from './mobile-dictation-failure'
 import type { DictationCapture } from '../../platform/audio-capture/dictation-capture-contract'
 import type { OnDeviceSpeech } from '../../platform/speech/on-device-speech-contract'
 import { openMobileDictationCapture } from './mobile-dictation-capture-open'
@@ -248,16 +242,6 @@ export async function finishMobileDictationOnDevice(
 
 const HOST_ENGINE = { kind: 'host' } as const
 
-function isKeepableHostStartFailure(err: unknown): boolean {
-  if (!(err instanceof RpcRefusedError)) {
-    return true
-  }
-  return (
-    err.message === STT_WORKER_EXITED_ERROR ||
-    err.message.startsWith('Speech worker exited before ready:')
-  )
-}
-
 // Pick the engine, open the mic from the tap, then start the phone's recognizer or the computer's session.
 export async function startMobileDictation(
   run: MobileDictationRun,
@@ -315,32 +299,6 @@ export async function startMobileDictation(
   if (engine.kind === 'device') {
     commitMobileDictationOnDevice(run, dictationId, engine.fallback)
   } else if (client) {
-    // Keep any final capture tail delivered after startOnHost clears activeId on rollback.
-    const tailSub = capture.onChunk((chunk) => {
-      if (isCurrentGeneration() && run.enabled.current && run.activeId.current === null) {
-        run.recording.current.keep(chunk)
-      }
-    })
-    try {
-      await startMobileDictationOnHost(run, client, dictationId, generation)
-    } catch (err) {
-      if (!isCurrentGeneration() || !run.enabled.current || !isKeepableHostStartFailure(err)) {
-        throw err
-      }
-      const ended = await capture.end().catch(() => false)
-      if (!isCurrentGeneration() || !run.enabled.current) {
-        return
-      }
-      if (
-        ended !== false &&
-        mobileDictationFailureRetryable(run.recording.current, run.engine.current)
-      ) {
-        concludeMobileDictationFailure(run, dictationId, err)
-        return
-      }
-      throw err
-    } finally {
-      tailSub.remove()
-    }
+    await startMobileDictationOnHost(run, client, dictationId, generation)
   }
 }

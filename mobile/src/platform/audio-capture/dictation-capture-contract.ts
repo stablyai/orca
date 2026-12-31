@@ -15,8 +15,8 @@ export type DictationCaptureSubscription = { readonly remove: () => void }
 export type DictationCapture = {
   readonly open: () => Promise<DictationCaptureOpen>
   readonly begin: () => boolean
-  // End only after delivering the stop reply’s final ring audio; native events already delivered theirs. Never reject from exit cleanup; false means the stop reply failed.
-  readonly end: () => Promise<boolean | void>
+  // End only after delivering the stop reply’s final ring audio; native events already delivered theirs. Never reject from exit cleanup.
+  readonly end: () => Promise<void>
   readonly release: () => void
   readonly onChunk: (
     handler: (chunk: DictationCaptureChunk) => void
