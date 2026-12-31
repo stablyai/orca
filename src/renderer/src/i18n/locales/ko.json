@@ -5997,8 +5997,8 @@
             "copyTerminalId": "터미널 ID 복사",
             "2cf85a6a55": "창 ID 복사",
             "06c2b0f043": "창 크기 균등화",
-            "98bccf4fa2": "터미널을 아래로 분할",
-            "20e565d865": "터미널 오른쪽 분할",
+            "98bccf4fa2": "창을 아래로 분할",
+            "20e565d865": "창 오른쪽 분할",
             "8a7ddb8b8a": "에이전트 세션 포크…",
             "0a82b0608c": "빠른 명령 추가...",
             "9528a65ef8": "빠른 명령 없음",
@@ -6408,8 +6408,8 @@
             "20baa43c05": "없음",
             "60f958ec75": "탭 고정",
             "417722e9c2": "탭 고정 해제",
-            "splitTerminalRight": "터미널을 오른쪽으로 분할",
-            "splitTerminalDown": "터미널을 아래로 분할"
+            "splitTerminalRight": "창을 오른쪽으로 분할",
+            "splitTerminalDown": "창을 아래로 분할"
           },
           "TabBar": {
             "b1a132357f": "새 탭",
@@ -9747,9 +9747,6 @@
           "codexConfigSyncUnreadableSource": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요.",
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
-          "codexLoginLinkPending": "Codex에 로그인할 브라우저나 프로필에서 이 링크를 여세요.",
-          "codexLoginLinkCopy": "링크 복사",
-          "codexLoginLinkOpen": "열기",
           "7c5d8a4e1b": "MiniMax API 키가 저장되지 않았습니다.",
           "4d2c7b9e83": "MiniMax API 키가 저장되었습니다.",
           "f8a4b9d210": "MiniMax 엔드포인트",
@@ -18235,6 +18232,14 @@
           "pairedDescription": "다시 페어링할 때까지 연결할 수 없습니다.",
           "removed": "휴대폰 제거됨",
           "notRemoved": "휴대폰을 제거하지 못했습니다"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca가 Relay 서비스에 연결할 수 없습니다. 네트워크 연결 또는 DNS를 확인하거나 LAN을 사용하세요.",
+          "timeout": "Relay 서비스가 제시간에 응답하지 않았습니다. 네트워크 연결을 확인하거나 LAN을 사용하세요.",
+          "proxy": "Orca가 프록시 설정을 적용할 수 없어 Relay에 연결하지 않았습니다. 프록시 설정을 확인하거나 LAN을 사용하세요.",
+          "serverError": "Relay 서비스에서 오류를 반환했습니다(HTTP {{status}}). 나중에 다시 시도하거나 LAN을 사용하세요.",
+          "connectionClosed": "Orca와 Relay 서비스의 연결이 닫혔습니다. 나중에 다시 시도하거나 LAN을 사용하세요.",
+          "unknown": "현재 Orca Relay가 연결되어 있지 않습니다. 나중에 다시 시도하거나 LAN을 사용하세요."
         }
       },
       "gitlab": {
@@ -18473,8 +18478,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "생각 중…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "터미널을 아래로 분할",
-            "e370fa8c2b": "터미널을 오른쪽으로 분할",
+            "ca2cfbf188": "창을 아래로 분할",
+            "e370fa8c2b": "창을 오른쪽으로 분할",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "편집",
             "0d93c298a7": "throw src/auth",
@@ -22699,7 +22704,6 @@
         "uploadWslOffline": "{{name}} 파일을 첨부할 수 없습니다. Orca는 더 이상 Windows에서 {{distro}}에 있는 이 프로젝트를 열지 않습니다. 먼저 파일을 Windows 폴더에 복사하세요.",
         "uploadOldHost": "{{host}}에서는 파일을 받을 수 없습니다. 해당 호스트의 Orca를 업데이트하세요.",
         "uploadMoreNotAttached": "파일 {{count}}개가 추가로 첨부되지 않았습니다",
-        "uploadingLabel": "업로드 중",
         "waitingForUpload": "업로드 완료 대기 중…",
         "pasteSaving": "붙여넣은 텍스트 저장 중…",
         "preparingDrop": "끌어다 놓은 파일을 준비하는 중…",
@@ -24766,6 +24770,7 @@
         "continuesOn": "{{computer}}에서 계속됩니다",
         "connect": "연결",
         "tryAgain": "다시 시도",
+        "continueInCopy": "복사본에서 계속",
         "keepHere": "여기에 유지",
         "notThere": "채팅이 {{computer}}에 없습니다.",
         "cannotReach": "{{computer}}에 연결할 수 없습니다. 채팅이 이미 그곳에 있을 수 있습니다.",
@@ -25666,7 +25671,7 @@
           "gitUnknown": "Git 상태를 읽을 수 없음",
           "wslStopped": "WSL 배포판이 실행 중이 아님",
           "archiveUnavailable": "보관할 수 없음",
-          "archiveScript": "보관 스크립트 있음",
+          "archiveScript": "보관 스크립트가 있을 수 있음",
           "removing": "이미 제거 중",
           "folderWorkspaceSibling": "이 워크스페이스의 다른 저장소가 아직 사용 중입니다",
           "waiting": "대기 중",
@@ -27743,6 +27748,16 @@
         "insert": "삽입",
         "codeBlock": "코드 블록",
         "math": "수식"
+      },
+      "page": {
+        "titlePlaceholder": "제목 없는 페이지",
+        "starterTodo": "할 일 목록",
+        "starterTracker": "프로젝트 추적표",
+        "starterWeekly": "주간 업데이트",
+        "starterFeedback": "피드백 추적표",
+        "moreTemplates": "템플릿 더 보기",
+        "templateReadError": "템플릿을 읽지 못했습니다.",
+        "templatesDescription": "삽입할 Markdown 템플릿을 선택하세요."
       }
     },
     "fileLoad": {
@@ -28561,6 +28576,12 @@
     "sessionAccountUnknown": "알 수 없음",
     "errors": {
       "runtimeHostsUnavailable": "런타임 호스트를 사용할 수 없습니다."
+    },
+    "oldFolder": {
+      "title": "원래 폴더에서 재개할까요?",
+      "description": "이 채팅은 {{folder}}에서 실행되었습니다. 그 후 워크스페이스가 Windows 드라이브로 이동했을 수 있습니다. 이동했다면 그곳에서 시작한 에이전트는 워크스페이스에 보이지 않는 파일을 변경합니다.",
+      "handOff": "워크스페이스에서 계속하려면 “{{action}}”을(를) 사용하세요.",
+      "confirm": "원래 폴더에서 재개"
     }
   },
   "common": {
@@ -29111,8 +29132,15 @@
     "failed": "파일을 열지 못했습니다."
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} 계정이 삭제됨",
+      "removedDetail": "이 터미널의 대화도 함께 삭제되었습니다.",
+      "unreadable": "{{agent}} 계정을 읽을 수 없습니다",
+      "tryAgain": "다시 시도",
+      "trying": "다시 시도하는 중…"
+    },
     "codexRestart": {
-      "sharedWindowsHistory": "Orca가 선택한 계정으로 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 새 Codex 패널을 여세요.",
+      "sharedWindowsHistory": "Orca가 선택한 계정으로 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 새 Codex 창을 여세요.",
       "title": "Codex 계정 전환됨",
       "keepOld": "이전 유지",
       "unavailable": "여기서는 다시 시작할 수 없습니다. 새 계정을 사용하려면 새 터미널을 열고 거기서 Codex를 시작하세요. 이 터미널에서 계속하려면 ‘{{keepOld}}’를 선택하세요.",
@@ -30128,7 +30156,7 @@
     "unmeasuredTerminals": "측정되지 않은 터미널",
     "sharedWithTeammates": "팀원과 공유됨",
     "teammateTerminal": "터미널",
-    "killTeammateTerminal": "{{name}}님의 터미널을 강제 종료합니다. 패널에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다.",
+    "killTeammateTerminal": "{{name}}님의 터미널을 강제 종료합니다. 창에서 저장하지 않은 작업은 모두 손실됩니다. 이 작업은 취소할 수 없습니다.",
     "homeFolder": "홈 폴더",
     "moreActions": "추가 작업",
     "stale": "오래됨",
@@ -30294,8 +30322,8 @@
       "terminalToggleNativeChat": "채팅 UI와 터미널 간 전환",
       "terminalClosePane": "활성 창 닫기",
       "terminalCopySessionId": "세션 ID 복사",
-      "terminalSplitRight": "터미널 오른쪽으로 분할",
-      "terminalSplitDown": "터미널 아래로 분할",
+      "terminalSplitRight": "창 오른쪽으로 분할",
+      "terminalSplitDown": "창 아래로 분할",
       "terminalSwitchInputSource": "입력 소스/언어 전환(네이티브)",
       "newAgentTab": "새 {{agent}} 탭",
       "tabNewBrowserSplitRight": "오른쪽 분할에 새 브라우저 탭",
@@ -32250,6 +32278,7 @@
       "emptySubtitle": "{{name}}에게 무엇이든 물어보세요. 채팅이 달라도 중요한 내용은 기억합니다.",
       "nothingToReport": "보고할 내용 없음",
       "mentionPaused": "일시 중지됨",
+      "mentionNameOnHost": "{{host}}의 {{name}}",
       "mentionUnreachable": "전송 불가",
       "mentionPlaceholder": "무엇이든 물어보세요, @ 또는 /",
       "mentionLabel": "멘션된 봇: {{name}}",
@@ -34118,13 +34147,14 @@
         "slackRefusedReason": "Slack이 앱 설정을 거부했습니다: {{reason}}",
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
-        "workspaceLimit": "이 봇은 이미 최대 개수인 Slack 워크스페이스 {{count}}개에 추가되어 있습니다. 그중 한 곳에서 제거한 다음 다시 시도하세요.",
+        "workspaceLimit": "이 봇은 아직 설치되지 않은 곳을 포함해 Slack 워크스페이스 한도 {{count}}개에 도달했습니다. 워크스페이스에서 하나씩 제거하고, 그때마다 다시 시도하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
         "signedOut": "Slack을 연결하려면 Orca Cloud에 로그인하세요.",
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
         "handOffExpired": "인계가 만료되었거나 이미 사용되었습니다. 다시 시도하세요.",
         "tripExpired": "Slack 로그인이 완료되지 않았습니다. 더 최근 로그인으로 대체되었을 수 있습니다. 다시 시작하세요.",
         "wrongAccount": "이 로그인은 다른 Orca 계정에서 시작되었습니다. 현재 계정에서 Slack으로 다시 로그인하세요.",
+        "appLimit": "이 Slack 워크스페이스는 앱 한도에 도달했습니다. Slack에서 앱을 제거해 자리를 만들거나 Slack 요금제를 업그레이드한 다음 다시 시도하세요.",
         "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
       },
       "howToAsk": "채널에서 <code>@{{name}}</code>을(를) 멘션하거나 다이렉트 메시지를 보내세요.",
@@ -37478,8 +37508,10 @@
     "finishedUnread": "에이전트 완료 · 읽지 않음",
     "delete": "스레드 삭제",
     "deleteTitle": "‘{{title}}’ 스레드를 삭제할까요?",
-    "deleteClosed": "사이드바에서 제거합니다. 저장된 세션과 파일은 유지됩니다.",
-    "deleteOpen": "창을 닫고 실행 중인 에이전트를 중지합니다. 저장된 세션과 파일은 유지됩니다.",
+    "deleteClosed": "모든 기기의 목록에서 제거합니다. 저장된 세션과 파일은 유지됩니다.",
+    "deleteClosedHere": "사이드바에서 제거합니다. 저장된 세션과 파일은 유지됩니다.",
+    "deleteOpen": "창을 닫고 실행 중인 에이전트를 중지한 뒤 모든 기기에서 스레드를 제거합니다. 저장된 세션과 파일은 유지됩니다.",
+    "deleteOpenHere": "창을 닫고 실행 중인 에이전트를 중지합니다. 저장된 세션과 파일은 유지됩니다.",
     "changed": "스레드가 변경되었습니다. 다시 시도하세요.",
     "stopUnconfirmed": "에이전트가 중지되었는지 확인할 수 없습니다. 스레드 삭제를 다시 시도하세요.",
     "closeError": "스레드를 닫을 수 없습니다.",

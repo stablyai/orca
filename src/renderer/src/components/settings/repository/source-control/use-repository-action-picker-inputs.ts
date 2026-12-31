@@ -11,14 +11,14 @@ import { readNativeDetectedAgents } from '@/store/slices/agent-inventory/local-d
 import type { RepositorySourceControlAiActionRowsProps } from './repository-source-control-ai-action-rows-props'
 
 export function useRepositoryActionPickerInputs(props: RepositorySourceControlAiActionRowsProps) {
-  const { repoId } = props
+  const { repo } = props
+  const repoId = repo.id
   const draftScopes = useMemo(
     () => new Map(SOURCE_CONTROL_ACTION_IDS.map((id) => [id, { repoId }])),
     [repoId]
   )
   useEffect(() => () => draftScopes.forEach(invalidateAgentPickerDrafts), [draftScopes])
   useSourceControlActionAgentInventory()
-  const repo = useAppStoreKey('repos', (repos) => repos.find((repo) => repo.id === repoId) ?? null)
   const rows = sourceControlRepoAgentRows(repo)
   const observation = useAgentMenuObservation(rows.target, true, rows.detectionTarget)
   const canSaveSurface = canSaveSourceControlActionSurface(rows.target)

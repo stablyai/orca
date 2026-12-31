@@ -1,3 +1,4 @@
+import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
@@ -29,7 +30,7 @@ import {
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { coreIpcError } from '#shared/backend/backend-document-ipc'
-import { isRepeatableRead } from './backend-repeatable-reads'
+import { isRepeatableRead, isPersonsAct } from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -60,6 +61,7 @@ export type BackendCoreIpcForwarder = {
 
 const BUN_RUNTIME_PREFIX = 'app:bunAotRuntime:'
 const FULL_TRUST_IPC_CHANNELS = new Set<string>([
+  ...WSL_HOST_HANDLER_CHANNELS,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX))
@@ -239,11 +241,7 @@ export function createBackendCoreIpcForwarder(
       runtimeStatusOwner = options.getBackendIncarnation()
     }
     options.trackSender(event.sender)
-    const provision: BackendRpcDispatch | undefined =
-      channel === 'ephemeralVm:provision' ? {} : undefined
-    const localSave =
-      (channel === 'fs:writeFile' || channel === 'fs:writeFileBytes') &&
-      options.getBackendIncarnation() !== null
+    const dispatch: BackendRpcDispatch = {}
     const controller = new AbortController()
     activeControllers.add(controller)
     const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
@@ -269,7 +267,10 @@ export function createBackendCoreIpcForwarder(
           ...(senderWindow && { senderWindow })
         },
         controller.signal,
-        provision && { dispatch: provision }
+        {
+          dispatch,
+          holdUntilBack: isPersonsAct(channel)
+        }
       )
       if (
         channel === 'session:set' ||
@@ -291,7 +292,8 @@ export function createBackendCoreIpcForwarder(
         return null
       }
       if (
-        localSave &&
+        dispatch.sent &&
+        (channel === 'fs:writeFile' || channel === 'fs:writeFileBytes') &&
         isBackendUnavailable(error) &&
         !('code' in error) &&
         !controller.signal.aborted &&
@@ -303,7 +305,7 @@ export function createBackendCoreIpcForwarder(
         }
       }
       // Only a provision posted to the core may have allocated provider resources.
-      throw provision && !provision.sent ? error : coreIpcError(error)
+      throw channel === 'ephemeralVm:provision' && !dispatch.sent ? error : coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)
