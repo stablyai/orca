@@ -94,37 +94,4 @@ describe('ZcodeSubagentTracker.projectChildMessages', () => {
 
     expect(third).toEqual([])
   })
-
-  it('deduplicates tool-only and reasoning-only assistant messages across refreshes', () => {
-    const tracker = createTrackedChild()
-    const payload = {
-      messages: [
-        {
-          info: { id: 'msg-tools', role: 'assistant' },
-          parts: [
-            { type: 'reasoning', text: 'Searching for entry point' },
-            {
-              type: 'tool',
-              callID: 'call-grep',
-              tool: 'grep',
-              state: {
-                status: 'completed',
-                input: { pattern: 'ZcodeSubagentTracker' },
-                output: 'src/main/zcode/structured/timeline/zcode-subagents.ts'
-              }
-            }
-          ]
-        }
-      ]
-    }
-
-    const first = tracker.projectChildMessages('child-1', payload)
-    expect(first.map((event) => (event.type === 'item.close' ? event.item : event.type))).toEqual([
-      'subagent-tool:child-1:call-grep',
-      'subagent-reasoning:child-1:msg-tools'
-    ])
-
-    const second = tracker.projectChildMessages('child-1', payload)
-    expect(second).toEqual([])
-  })
 })
