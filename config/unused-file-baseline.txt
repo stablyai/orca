@@ -64,6 +64,9 @@
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-branch-name.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-create-button.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-create-form.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/pull-request-primary-button.tsx # pull request sidebar main button, pending wiring in PRs #73515 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/pull-request-primary.ts # pull request sidebar main button, pending wiring in PRs #73515 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/use-pull-request-header-actions.tsx # pull request sidebar main button, pending wiring in PRs #73515 and #69606
 1 src/renderer/src/components/settings/chat/CustomAcpAgentsSetting.tsx # custom ACP agents (#90052), only a fixture shows it yet
 1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx # left over after #1970; PR #78770 still changes the sheet
 1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-sheet.tsx # left over after #1970; PR #78770 still changes the sheet
