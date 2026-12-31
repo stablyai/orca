@@ -110,7 +110,11 @@ export function ProjectedAgentMenuItems({
   const hold = (): void => {
     if (!held && hostUnavailableReason) {
       const entries = latestInventory?.getSnapshot()
-      setHeld({ model, pickerInventory: entries && createAgentPickerInventorySource(entries) })
+      setHeld({
+        model,
+        pickerInventory:
+          entries && createAgentPickerInventorySource(entries, model.pendingDefaultSurface)
+      })
     }
   }
   return (

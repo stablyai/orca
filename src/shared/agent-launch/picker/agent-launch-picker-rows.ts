@@ -106,6 +106,14 @@ export function agentPickerSurfaceReady(
   return surface !== 'chat' || !entry.rows.some((row) => row.kind === 'chat' && row.setup)
 }
 
+/** An implicit launch waits for the host default; a user's surface choice is already known. */
+export function agentPickerDefaultSurfaceReady(
+  entry: { defaultSurfacePending?: boolean },
+  explicitSurface?: AgentPickerSurface
+): boolean {
+  return !entry.defaultSurfacePending || explicitSurface !== undefined
+}
+
 export type NewTabAgentMenuSettings = NativeChatDefaultSettings &
   Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'>>
 

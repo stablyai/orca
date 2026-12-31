@@ -13,6 +13,7 @@ import {
 } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { agentPickerDefaultSurfaceReady } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -26,6 +27,7 @@ export type TabAgentLaunchOption = {
   label: string
   disabled?: boolean
   terminalWaiting?: boolean
+  defaultSurfacePending?: boolean
   id?: string
   row?: NewTabAgentMenuRow
   setup?: AgentPickerDraft
@@ -142,7 +144,8 @@ export function buildAgentPickerLaunchOptions(
             ...option,
             aliases: [...aliases],
             label: entry.label,
-            pickerEntry: entry
+            pickerEntry: entry,
+            defaultSurfacePending: !agentPickerDefaultSurfaceReady(entry)
           }
         })
       : []
@@ -237,7 +240,8 @@ export function matchingAgentPickerLaunchOptions(
       ...(surface === 'chat' ? { reason: entrySetupLabel(setup.entry) } : {}),
       preset: { model: setup.model.id, effort: setup.choices.options?.effort },
       setup: { agent: setup.entry.agent, surface, choices: setup.choices },
-      pickerEntry: setup.entry
+      pickerEntry: setup.entry,
+      defaultSurfacePending: !agentPickerDefaultSurfaceReady(setup.entry)
     }
   })
 }
@@ -250,6 +254,9 @@ export function configuredAgentPickerLaunchOption(
   return terminalReadyOption(
     {
       ...option,
+      defaultSurfacePending: option.pickerEntry
+        ? !agentPickerDefaultSurfaceReady(option.pickerEntry, draft.surface)
+        : false,
       row:
         draft.surface === 'chat'
           ? {
@@ -288,7 +295,7 @@ function terminalReadyOption(
 }
 
 export function tabAgentLaunchOptionDisabled(option: TabAgentLaunchOption): boolean {
-  return Boolean(option.disabled || option.terminalWaiting)
+  return Boolean(option.disabled || option.terminalWaiting || option.defaultSurfacePending)
 }
 
 /** The agent options a query lists; each one's surface waits the same way while the host connects. */

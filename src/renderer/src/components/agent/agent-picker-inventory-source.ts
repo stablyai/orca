@@ -17,9 +17,17 @@ type WritableAgentPickerInventorySource = AgentPickerInventorySource & {
 }
 
 export function createAgentPickerInventorySource(
-  initial: AgentPickerEntry[]
+  initial: AgentPickerEntry[],
+  defaultSurfacePending = false
 ): WritableAgentPickerInventorySource {
-  let entries = initial
+  const project = (next: readonly AgentPickerEntry[]): AgentPickerEntry[] =>
+    next.map((entry) =>
+      entry.defaultSurfacePending === defaultSurfacePending
+        ? entry
+        : { ...entry, defaultSurfacePending }
+    )
+  let entries = project(initial)
+  let published = initial
   const listeners = new Set<() => void>()
   return {
     getSnapshot: () => entries,
@@ -29,10 +37,11 @@ export function createAgentPickerInventorySource(
     },
     publish: (next) => {
       // Why: a read that changed nothing (e.g. an unavailable catalog) must not re-render the menu.
-      if (next.length === entries.length && next.every((entry, i) => entry === entries[i])) {
+      if (next.length === published.length && next.every((entry, i) => entry === published[i])) {
         return
       }
-      entries = [...next]
+      published = [...next]
+      entries = project(next)
       for (const listener of listeners) {
         listener()
       }

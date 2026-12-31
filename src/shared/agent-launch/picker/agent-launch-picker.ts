@@ -53,6 +53,8 @@ export type AgentPickerEntry = {
   rows: NewTabAgentMenuRow[]
   surfaces: AgentPickerSurface[]
   defaultSurface: AgentPickerSurface
+  /** The host has not answered its default; explicit surface choices may still launch. */
+  defaultSurfacePending?: boolean
   terminal: AgentDedicatedChoices
   structured: AgentDedicatedChoices
   arguments?: string | null

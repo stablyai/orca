@@ -2,12 +2,56 @@ import { describe, expect, it } from 'vitest'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { classifyTabEntryQuery, getTabEntryOptions } from './tab-create-entry-classifier'
 import { ensureListedDomainParserLoaded } from './tab-create-entry-url-classification'
+import {
+  buildAgentPickerLaunchOptions,
+  configuredAgentPickerLaunchOption,
+  tabAgentLaunchOptionDisabled
+} from './tab-agent-launch-options'
+import { agentPickerEntriesFromRows } from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerDefaultSurfaceReady } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 
 const EMPTY_FILES: RuntimeFileListState = {
   files: [],
   loading: false,
   loadError: null
 }
+
+it('holds implicit picker and omnibox launches until the host surface settles', () => {
+  const [entry] = agentPickerEntriesFromRows(
+    [{ kind: 'cli', agent: 'claude', chat: true }],
+    ['claude'],
+    () => ({ terminal: {}, structured: {} }),
+    () => 'Claude',
+    null
+  )
+  const pending = { ...entry, defaultSurfacePending: true }
+  const [option] = buildAgentPickerLaunchOptions([pending])
+  expect(agentPickerDefaultSurfaceReady(pending)).toBe(false)
+  expect(tabAgentLaunchOptionDisabled(option)).toBe(true)
+  expect(agentPickerDefaultSurfaceReady(pending, 'chat')).toBe(true)
+  expect(agentPickerDefaultSurfaceReady(pending, 'terminal')).toBe(true)
+  expect(
+    tabAgentLaunchOptionDisabled(
+      configuredAgentPickerLaunchOption(option, {
+        agent: 'claude',
+        surface: 'chat',
+        choices: {}
+      })
+    )
+  ).toBe(false)
+  expect(
+    tabAgentLaunchOptionDisabled(
+      configuredAgentPickerLaunchOption(option, {
+        agent: 'claude',
+        surface: 'terminal',
+        choices: {}
+      })
+    )
+  ).toBe(false)
+  const settled = { ...entry, defaultSurfacePending: false }
+  expect(agentPickerDefaultSurfaceReady(settled)).toBe(true)
+  expect(tabAgentLaunchOptionDisabled(buildAgentPickerLaunchOptions([settled])[0])).toBe(false)
+})
 
 describe('tab create entry file:// classification', () => {
   it('classifies local file:// links across extensions, folders, Windows drive paths, and #fragments', () => {

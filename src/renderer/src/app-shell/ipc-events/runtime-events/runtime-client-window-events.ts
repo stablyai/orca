@@ -15,7 +15,15 @@ import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-
 import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
 const AGENT_LAUNCH_PREFERENCES_KEYS = new Set([
+  'defaultTuiAgent',
   'disabledTuiAgents',
+  'agentCmdOverrides',
+  'agentDefaultArgs',
+  'agentLaunchChoices',
+  'customCliAgents',
+  'agentPermissionDefault',
+  'agentPermissionOverrides',
+  'nativeChatDefaults',
   'agentDefaultSurface',
   'agentDefaultSurfaceChosen',
   'nativeChatProviders'

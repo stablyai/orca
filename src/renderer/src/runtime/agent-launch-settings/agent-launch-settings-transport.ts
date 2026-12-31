@@ -217,6 +217,9 @@ export async function readHostAgentLaunchSettingsOnly(
   background?: boolean
 ): Promise<AgentLaunchSettingsSource | null> {
   const snapshot = await readHostAgentLaunchSettings(owner, signal, background)
+  if (snapshot === null) {
+    return readHostAgentStartupSettings(owner, signal, background)
+  }
   if (!usableAgentPickerDefaultSettings(snapshot)) {
     return null
   }

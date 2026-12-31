@@ -323,14 +323,16 @@ function usePickerScope(
   )
   const showsSaved = open || closedReads !== false
   const shown = open || !showsSaved ? fallback : closed
+  const defaultSurfacePending = model.state === 'settled' && model.pendingDefaultSurface === true
   // A new generation starts from the shared acquisition, or from what the host last answered.
   const source = useMemo(
     () =>
       createAgentPickerInventorySource(
         (open ? currentAgentPickerAcquisition(key) : undefined) ??
-          (showsSaved ? withSavedAgentPickerAnswers(shown, executionHostId, selector) : shown)
+          (showsSaved ? withSavedAgentPickerAnswers(shown, executionHostId, selector) : shown),
+        defaultSurfacePending
       ),
-    [key, open, showsSaved, shown, executionHostId, selector]
+    [key, open, showsSaved, shown, executionHostId, selector, defaultSurfacePending]
   )
   useClosedAgentPickerInventory({
     reads: viewActive && !open && closedReads,

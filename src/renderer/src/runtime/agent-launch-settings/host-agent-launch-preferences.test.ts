@@ -10,6 +10,10 @@ import {
 import type { AppState } from '@/store/types'
 import { readAnsweredAgentLaunchPreferencesForWorkspace } from './use-host-agent-launch-preferences'
 import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
+import { emitRuntimeClientWindowEvent } from '@/app-shell/ipc-events/runtime-events/runtime-client-window-events'
+import * as preferenceResource from './host-agent-launch-preferences-resource'
+import { createAgentPickerInventorySource } from '@/components/agent/agent-picker-inventory-source'
+import { agentPickerEntriesFromRows } from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   forgetHostAgentLaunchReads,
   readHostAgentLaunchDefaults,
@@ -24,6 +28,38 @@ import {
 } from './host-agent-launch-preferences-resource'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn() }))
+vi.mock('@/lib/provider-accounts/restart-typing-hold', () => ({ announceHeldTerminal: vi.fn() }))
+vi.mock('@/components/automations/events/automations-changed-window-event', () => ({
+  emitAutomationsChangedWindowEvent: vi.fn()
+}))
+vi.mock('@/components/right-sidebar/source-control/sync/git-status-push-signal-refresh', () => ({
+  refreshPairedHostGitStatus: vi.fn()
+}))
+vi.mock('@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event', () => ({
+  emitWorkspaceCleanupRunFinishedWindowEvent: vi.fn()
+}))
+vi.mock('@/lib/peer-mail-returned-window-event', () => ({
+  emitPeerMailReturnedWindowEvent: vi.fn()
+}))
+vi.mock('@/lib/codex-history-size-changed-window-event', () => ({
+  emitCodexHistorySizeChangedWindowEvent: vi.fn()
+}))
+vi.mock('@/lib/mcp-servers-changed-window-event', () => ({
+  emitMcpServersChangedWindowEvent: vi.fn()
+}))
+vi.mock('@/lib/threads-changed-window-event', () => ({ emitThreadsChangedWindowEvent: vi.fn() }))
+vi.mock('@/runtime/agent-orchestration/remote-agent-orchestration', () => ({
+  noteRemoteAgentOrchestrationChanged: vi.fn()
+}))
+vi.mock('@/runtime/activity-marks/activity-mark-host-reads', () => ({
+  noteRemoteActivityMarksChanged: vi.fn()
+}))
+vi.mock('@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake', () => ({
+  wakeSessionMirrorsForAgentAttention: vi.fn()
+}))
+vi.mock('@/app-shell/ipc-events/runtime-events/relayed-wsl-host-client-events', () => ({
+  relistOnRelayHostsChanged: vi.fn()
+}))
 vi.mock('@/store/retained-views/app-state-view', () => ({ useAppViewExternalStore: vi.fn() }))
 vi.mock('@/lib/agent-session/launch/routing/agent-launch-route-input', () => ({
   resolveAgentLaunchOwner: (_state: AppState, workspace: { executionHostId: string }) => ({
@@ -82,12 +118,52 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   environment.retire([owner.environmentId])
   forgetHostAgentLaunchReads(owner.environmentId)
   vi.mocked(callRuntimeRpc).mockReset()
 })
 
 describe('host agent launch defaults', () => {
+  it('invalidates host preferences when the default agent changes', () => {
+    const entry = resource(owner)
+    const invalidation = vi.spyOn(preferenceResource, 'hostAgentAvailabilityChanged')
+    expect(
+      emitRuntimeClientWindowEvent(owner.environmentId, {
+        type: 'settingsChanged',
+        keys: ['defaultTuiAgent']
+      })
+    ).toBe(true)
+    expect(invalidation).toHaveBeenCalledWith('remote-1')
+    expect(entry.stale).toBe(true)
+  })
+
+  it('carries pending host surface through picker inventory publications', () => {
+    const entries = agentPickerEntriesFromRows(
+      [{ kind: 'cli', agent: 'claude', chat: true }],
+      ['claude'],
+      () => ({ terminal: {}, structured: {} }),
+      () => 'Claude',
+      null
+    )
+    const pending = createAgentPickerInventorySource(entries, true)
+    expect(pending.getSnapshot()[0]).toMatchObject({ defaultSurfacePending: true })
+    pending.publish([{ ...entries[0], defaultSurfacePending: false }])
+    expect(pending.getSnapshot()[0]).toMatchObject({ defaultSurfacePending: true })
+    const settled = createAgentPickerInventorySource(pending.getSnapshot(), false)
+    expect(settled.getSnapshot()[0]).toMatchObject({ defaultSurfacePending: false })
+  })
+
+  it('reads startup picker settings when the main capability is refused', async () => {
+    vi.mocked(runtimeEnvironmentSupportsCapability).mockResolvedValue(false)
+    vi.mocked(callRuntimeRpc).mockResolvedValue({ settings: launch })
+    await expect(readHostAgentLaunchSettingsOnly(owner, undefined, false)).resolves.toMatchObject({
+      defaultTuiAgent: 'claude',
+      disabledTuiAgents: ['codex']
+    })
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(callRuntimeRpc).mock.calls[0][1]).toBe('settings.get')
+  })
   it('settles a direct launch when host contact is revoked', async () => {
     environment.revoked = true
     const entry = resource(owner)

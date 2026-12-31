@@ -14,6 +14,7 @@ import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-p
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import {
   agentMenuRowTooOld,
+  agentPickerDefaultSurfaceReady,
   agentPickerSurfaceReady,
   type NewTabAgentMenuRow
 } from '#shared/agent-launch/picker/agent-launch-picker-rows'
@@ -113,13 +114,14 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   const surface =
     initial?.surface ?? (mode === 'select' ? selected?.surface : undefined) ?? entry.defaultSurface
   const launchBlocked = mode !== 'select' && terminalBlocked && surface === 'terminal'
+  const defaultBlocked = mode !== 'select' && !agentPickerDefaultSurfaceReady(entry)
   const reasonId = useId()
   const unavailable = entry.rows.find((row) => row.kind === 'chat-unavailable')
   const setDefault =
     onSetDefault && entry.surfaces.length ? () => onSetDefault(entry.agent) : undefined
   // Why: a launch chord never opens a chat that installs the agent first, so it can't sit beside that row.
   const shortcutFor = (shown: AgentPickerSurface): string | undefined =>
-    shortcut && agentPickerSurfaceReady(entry, shown) ? shortcut : undefined
+    shortcut && !defaultBlocked && agentPickerSurfaceReady(entry, shown) ? shortcut : undefined
   if (setupDisabled) {
     const shownSurface = selected?.surface ?? entry.defaultSurface
     const shownShortcut = shortcutFor(shownSurface)
@@ -127,10 +129,14 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={setDefault}>
         <DropdownMenuItem
           className="min-h-9"
-          disabled={disabled || launchBlocked || !entry.surfaces.length}
+          disabled={disabled || launchBlocked || defaultBlocked || !entry.surfaces.length}
           data-search-default={searchDefault || undefined}
           aria-description={launchBlocked ? terminalPendingLabel(t) : undefined}
           onSelect={(event) => {
+            if (defaultBlocked) {
+              event.preventDefault()
+              return
+            }
             onSelectAgent?.(entry.agent)
             if (
               runLaunch(pickerLaunchRow(entry, selected?.surface ?? entry.defaultSurface)) === false
@@ -197,7 +203,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
           data-search-excluded={searchExcluded || undefined}
           onClick={(event) => {
             event.preventDefault()
-            if (disabled || launchBlocked || !entry.surfaces.length) {
+            if (disabled || launchBlocked || defaultBlocked || !entry.surfaces.length) {
               return
             }
             const draft = initial
@@ -230,7 +236,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
               type="button"
               variant="menu-launch"
               size="menu-launch"
-              aria-disabled={launchBlocked || undefined}
+              aria-disabled={launchBlocked || defaultBlocked || undefined}
               aria-describedby={launchBlocked ? reasonId : undefined}
             >
               <AgentIcon agent={entry.agent} size={14} />
