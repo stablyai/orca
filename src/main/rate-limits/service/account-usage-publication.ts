@@ -3,7 +3,7 @@ import {
   accountUsageUpdateKey,
   setAccountUsageUpdate,
   type AccountUsageUpdate
-} from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+} from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 
 type Listener = (
   updates: AccountUsageUpdate[],

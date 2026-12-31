@@ -1,11 +1,11 @@
 import React from 'react'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { PRAssigneesPanel } from '@/components/github/PRAssigneesPanel'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 import { ChecksTab } from '../inspect-pull-request/checks-tab'
@@ -38,7 +38,7 @@ export function ConversationTabPRSidebar({
   detailsLoaded: boolean
   headSha: string | undefined
   checks: GitHubWorkItemDetails['checks']
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
   return (

@@ -5,10 +5,10 @@ import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { openWslOfflineWorkspaceForget } from '../sidebar/workspace-actions/deletion/wsl-offline-workspace-forget'
 import { OfflineWslFolderWorkspace, OfflineWslRepo } from './OfflineWslProject'
 import { WslBridgeOfflineDriveProjectStrip, WslBridgeOfflineStrip } from './WslBridgeOfflineStrip'
@@ -95,6 +95,7 @@ function DriveProjectWorkspaceStrip({
     <WslBridgeOfflineDriveProjectStrip
       worktreeId={worktreeId}
       repo={repo}
+      path={path}
       distro={distro}
       onRemove={remove}
     />

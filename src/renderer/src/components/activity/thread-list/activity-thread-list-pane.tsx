@@ -29,7 +29,7 @@ import { useActivityThreadSelection } from './use-activity-thread-selection'
 import type {
   ActivityGroupBy,
   ThreadReadFilter
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
 
 const ZERO_RECT_FALLBACK_VIEWPORT = { width: 320, height: 600 }

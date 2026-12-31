@@ -83,32 +83,27 @@ export function useNativeChatTurnFoldMotion({
     [expanded, settled]
   )
   // Rows arriving during the snapshot must not restart the same transition.
-  const onTurnsChanged = useEffectEvent((starting: string | undefined) => {
+  const changeTurns = (starting: string | undefined, quietTurnKeys: ReadonlySet<string>): void => {
     // An earlier turn's host duration can arrive after the next one has started.
     const keys = seen?.filter((key) => !settled.includes(key) && turnKeys.includes(key)) ?? []
     if (starting !== undefined) {
       keys.push(starting)
     }
     const viewport = scrollRef.current
-    const folding = settled.filter((key) => !expanded.has(key))
+    // A quiet turn has no bar to fold to: it fades out on its own, and a snapshot would freeze it.
+    const folding = settled.filter((key) => !expanded.has(key) && !quietTurnKeys.has(key))
+    const quietFading = viewport?.querySelector('.native-chat-quiet-turn-leave') != null
     const keep = folding.filter(
       (key) => reading || (viewport && hasOpenWork(viewport, key, liveTurnKey))
     )
     // Leave the browser's text selection and a detached reader's viewport alone.
-    animateTurnFold(reading || !folding.length ? null : viewport, () => {
+    animateTurnFold(reading || !folding.length || quietFading ? null : viewport, () => {
       for (const key of keep) {
         expandTurn(key)
       }
       setWatched((current) => (current === watched ? { transcriptKey, keys } : current))
     })
-  })
-  useLayoutEffect(() => {
-    const starting = live !== undefined && !seen?.includes(live)
-    const clearing = !seen && watched.keys.length > 0
-    if (starting || clearing || settled.length > 0) {
-      onTurnsChanged(starting ? live : undefined)
-    }
-  }, [live, seen, settled, watched.keys.length])
+  }
 
   // Keep the activity line in the old snapshot, including when the answer arrives with the duration.
   const holdingWork =
@@ -117,5 +112,35 @@ export function useNativeChatTurnFoldMotion({
     seen?.includes(liveTurnKey) === true &&
     !expanded.has(liveTurnKey) &&
     (settled.includes(liveTurnKey) || turnStatuses.active?.workedSeconds === null)
-  return { expandedTurnIds, expandTurn, onToggleExpandedTurn, turnToggleRevision, holdingWork }
+  return {
+    expandedTurnIds,
+    expandTurn,
+    onToggleExpandedTurn,
+    turnToggleRevision,
+    holdingWork,
+    turnChange: { live, seen, settled, watching: watched.keys.length, changeTurns }
+  }
+}
+
+/** Folds settled turns once the list is built, which tells the quiet ones. */
+export function useNativeChatSettledTurnFold(
+  {
+    live,
+    seen,
+    settled,
+    watching,
+    changeTurns
+  }: ReturnType<typeof useNativeChatTurnFoldMotion>['turnChange'],
+  quietTurnKeys: ReadonlySet<string>
+): void {
+  const onTurnsChanged = useEffectEvent((starting: string | undefined) =>
+    changeTurns(starting, quietTurnKeys)
+  )
+  useLayoutEffect(() => {
+    const starting = live !== undefined && !seen?.includes(live)
+    const clearing = !seen && watching > 0
+    if (starting || clearing || settled.length > 0) {
+      onTurnsChanged(starting ? live : undefined)
+    }
+  }, [live, seen, settled, watching])
 }

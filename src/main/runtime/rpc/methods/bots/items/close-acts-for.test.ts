@@ -1,8 +1,8 @@
 // Security invariant: a close keeps whom its item was added for when the add could tell, else whom
 // its chat acts for, read without opening a conversation, and never the owner when Orca can't tell.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { journalCloseLabel } from '../../../../../bots/soul-memory/bot-memory-journal'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -91,7 +91,13 @@ const db = {
   db: { prepare: () => ({ get: () => undefined }) }
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add-time read reads only the seam and its host.
-const runtime = { getExternalConversationSeam: () => null } as unknown as OrcaRuntimeService
+const runtime = {
+  parts: {
+    bots: {
+      getExternalConversationSeam: () => null
+    }
+  }
+} as unknown as OrcaRuntimeService
 const items = {
   store: () => ({ madeActsFor: async (uid: string) => store.madeActsFor(uid) })
 }
@@ -118,7 +124,16 @@ async function added(root: string): Promise<string> {
 
 function closing(root: string, uid: string) {
   return closingChatActsFor(
-    { runtime: { getOrchestrationDb: () => db, botItems: items } },
+    {
+      runtime: {
+        parts: {
+          bots: {
+            botItems: items
+          },
+          orchestration: { getOrchestrationDb: () => db }
+        }
+      }
+    },
     { actor: { chatId: root } },
     uid
   )

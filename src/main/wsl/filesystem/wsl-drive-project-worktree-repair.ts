@@ -6,14 +6,14 @@
  * named worktree's `.git` file and its `worktrees/<id>/gitdir`; it never deletes.
  */
 import { join, win32 } from 'node:path'
-import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   gitTooOldForWorktreeRepair,
   type WslWorktreeRepairBlockedRecord,
   type WslWorktreeRepairResult
-} from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import {
   checkWorktreeFolder,
   type WorktreeFolderCheck
@@ -64,7 +64,7 @@ async function wslRecords(
 }
 
 /** A WSL-written record whose worktree is a live drive folder whose `.git` points back at it. */
-export type WslDriveWorktreeRecord = {
+type WslDriveWorktreeRecord = {
   /** `<commonDir>/worktrees/<id>`. */
   entry: string
   /** The record's `gitdir` link, as WSL Git wrote it. */

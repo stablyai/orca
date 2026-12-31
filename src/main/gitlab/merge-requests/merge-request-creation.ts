@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewCreateErrorText } from '../../source-control/hosted-review-create-error-text'
 import { hostedReviewSshConnectionId } from '../../source-control/hosted-review-execution-host'
 import {
@@ -9,11 +9,11 @@ import { readHostedReviewTemplate } from '../../source-control/pull-request-temp
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
-} from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
-} from '../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 import {
   getHostedReviewLocalGitOptions,
   hasHostedReviewLocalGitOptions,

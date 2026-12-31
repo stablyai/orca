@@ -1,9 +1,15 @@
-import ts from 'typescript-api'
+import { createRequire } from 'node:module'
 
 const MODULE_BUILTINS = new Set(['module', 'node:module'])
 const PROCESS_BUILTINS = new Set(['process', 'node:process'])
 
+let compiler
+function getTypeScript() {
+  return (compiler ??= createRequire(import.meta.url)('typescript-api'))
+}
+
 export function unwrap(node) {
+  const ts = getTypeScript()
   while (
     node &&
     (ts.isParenthesizedExpression(node) ||
@@ -19,10 +25,12 @@ export function unwrap(node) {
 }
 
 function isNamed(node, name) {
+  const ts = getTypeScript()
   return ts.isIdentifier(node) && node.text === name
 }
 
 export function literalString(node) {
+  const ts = getTypeScript()
   node = unwrap(node)
   return node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
     ? node.text
@@ -30,6 +38,7 @@ export function literalString(node) {
 }
 
 export function propertyName(node) {
+  const ts = getTypeScript()
   if (ts.isPropertyAccessExpression(node)) {
     return node.name.text
   }
@@ -37,6 +46,7 @@ export function propertyName(node) {
 }
 
 function collectBindings(source) {
+  const ts = getTypeScript()
   const strings = new Map()
   const declarations = []
   const destructures = []
@@ -101,6 +111,7 @@ function collectBindings(source) {
 // Resolve file-wide static import/re-export/import()/require/module.require/createRequire aliases and getBuiltinModule; literals/const strings and literal property keys only.
 // No scope tracking, computed values/specifiers, imported parameters, object/argument loaders or eval/Function resolution.
 export function collectModuleSpecifiers(file, contents, { runtimeOnly = false } = {}) {
+  const ts = getTypeScript()
   const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, false)
   if (source.parseDiagnostics.length > 0) {
     throw new Error(`Cannot parse ${file}; the process-host import check must not skip it.`)

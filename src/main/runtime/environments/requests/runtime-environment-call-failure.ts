@@ -1,31 +1,39 @@
-import type { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { RuntimeRpcCallQueueOverloadError } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import type { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { RuntimeRpcCallQueueOverloadError } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import type {
   RuntimeRpcFailure,
   RuntimeRpcResponse
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { runtimeEnvironmentManualDisconnectReason } from '../connectivity/runtime-environment-manual-disconnect'
 
 export function manuallyDisconnectedResponse(
-  environment: Awaited<ReturnType<typeof resolveEnvironment>>
+  environment: Awaited<ReturnType<typeof resolveEnvironment>>,
+  data?: { requestSent: false }
 ): RuntimeRpcResponse<never> {
   return {
     id: 'runtime.manualDisconnect',
     ok: false,
     error: {
       code: 'runtime_manually_disconnected',
-      message: runtimeEnvironmentManualDisconnectReason(environment.id)
+      message: runtimeEnvironmentManualDisconnectReason(environment.id),
+      ...(data ? { data } : {})
     },
     _meta: { runtimeId: environment.runtimeId }
   }
 }
 
-function isRequestUnsent(error: Error): boolean {
+/** The only fields of an error's data a window needs. */
+function windowErrorData(error: Error): { data?: Record<string, boolean> } {
   const data = error instanceof RemoteRuntimeClientError ? error.data : undefined
-  return (
-    typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
-  )
+  if (typeof data !== 'object' || data === null) {
+    return {}
+  }
+  const known = {
+    ...('requestSent' in data && data.requestSent === false ? { requestSent: false } : {}),
+    ...('terminalsGone' in data && data.terminalsGone === true ? { terminalsGone: true } : {})
+  }
+  return Object.keys(known).length > 0 ? { data: known } : {}
 }
 
 export function runtimeEnvironmentCallFailure(
@@ -45,7 +53,7 @@ export function runtimeEnvironmentCallFailure(
     error: {
       code: error.code,
       message: error.message,
-      ...(isRequestUnsent(error) ? { data: { requestSent: false } } : {})
+      ...windowErrorData(error)
     },
     _meta: { runtimeId: environment.runtimeId }
   }

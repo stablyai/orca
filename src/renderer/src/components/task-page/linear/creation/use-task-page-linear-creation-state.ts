@@ -90,7 +90,8 @@ export function useTaskPageLinearCreationState(
     newLinearIssueProjects,
     setNewLinearIssueProjects,
     newLinearIssueProjectsLoading,
-    setNewLinearIssueProjectsLoading
+    setNewLinearIssueProjectsLoading,
+    newLinearIssueProjectsFailed
   } = useNewLinearIssueProjects({
     open: newLinearIssueOpen && linearConnected,
     targetTeam: newLinearIssueTargetTeam,
@@ -103,7 +104,6 @@ export function useTaskPageLinearCreationState(
     setNewLinearIssueTeamIdState(id)
     setNewLinearIssueStateId(null)
     issueForm.setNewLinearIssueAssigneeId(null)
-    issueForm.setNewLinearIssuePriority(0)
     const targetTeam = availableTeams.find((team) => team.id === id) ?? availableTeams[0]
     issueForm.setNewLinearIssueProjectId(
       selectedLinearProject?.workspaceId === targetTeam?.workspaceId
@@ -133,7 +133,9 @@ export function useTaskPageLinearCreationState(
     // While the new list loads or after it fails, null lets Linear use the team's default.
     if (!newLinearStates.data.some((s) => s.id === newLinearIssueStateId)) {
       const defaultState =
-        newLinearStates.data.find((s) => s.type === 'unstarted') ?? newLinearStates.data[0]
+        newLinearStates.data.find((s) => s.isDefault) ??
+        newLinearStates.data.find((s) => s.type === 'unstarted') ??
+        newLinearStates.data[0]
       setNewLinearIssueStateId(defaultState?.id ?? null)
     }
   }, [newLinearStates.data, newLinearIssueStateId, setNewLinearIssueStateId])
@@ -203,6 +205,7 @@ export function useTaskPageLinearCreationState(
       setNewLinearIssueProjects,
       newLinearIssueProjectsLoading,
       setNewLinearIssueProjectsLoading,
+      newLinearIssueProjectsFailed,
       newLinearStates,
       newLinearMembers,
       newLinearLabels

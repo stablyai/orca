@@ -6,15 +6,15 @@ import {
 } from '@/lib/agent-session/senders/native-chat-agent-message-sender-source'
 import type { AgentMessageSenderTarget } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
 import type { AppState } from '@/store/types'
-import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   agentMessageSenderCandidateLocation,
   agentMessageSenderOpens,
   resolveAgentMessageSenderTarget
 } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
-import { agentMessageActivitySender } from '../../../../../../shared/orchestration/mailbox/agent-sender-resolution'
-import { agentMessageSavedKind } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import { agentMessageActivitySender } from '#shared/orchestration/mailbox/agent-sender-resolution'
+import { agentMessageSavedKind } from '#shared/agent-session/view/messages/agent-message-presentation'
 
 function viewLocation(target: AgentMessageSenderTarget | undefined, activity = true) {
   if (target?.kind === 'legacy') {

@@ -13,7 +13,7 @@ export const FEATURE_INTERACTION_USAGE_BUCKETS = [
 ] as const
 export type FeatureInteractionUsageBucket = (typeof FEATURE_INTERACTION_USAGE_BUCKETS)[number]
 
-export const FEATURE_INTERACTION_USAGE_BUCKET_SPECS = [
+const FEATURE_INTERACTION_USAGE_BUCKET_SPECS = [
   { bucket: 'count_1', min: 1 },
   { bucket: 'count_2', min: 2 },
   { bucket: 'count_3_4', min: 3 },

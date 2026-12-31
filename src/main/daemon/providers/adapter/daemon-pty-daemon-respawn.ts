@@ -57,7 +57,7 @@ export class DaemonPtyDaemonRespawn {
   }
 
   private async doRespawn(
-    message = '[daemon] Daemon died — respawning',
+    message = '[daemon] Daemon is gone or not answering — recovering',
     reason: DaemonRespawnReason = 'daemon_died'
   ): Promise<void> {
     if (this.parts.closure.adoptionClosed) {

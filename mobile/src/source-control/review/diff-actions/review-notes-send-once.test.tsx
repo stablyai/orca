@@ -1,11 +1,12 @@
 import { useReducer, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import { updateMobileDiffComment } from '../review-notes/mobile-diff-comment-edit'
 import {
   NO_REVIEW_SHEETS,
   reduceReviewSheets,
@@ -33,11 +34,11 @@ const note = (id: string): DiffComment => ({
   createdAt: 1
 })
 
-const readyState = (): ReviewScreenState => ({
+const readyState = (comments: DiffComment[]): ReviewScreenState => ({
   kind: 'ready',
   status: { entries: [] },
   branchCompare: null,
-  comments: [note('first'), note('second')],
+  comments,
   reviewState: { version: 1, files: {} }
 })
 const ACCEPTED: RpcResponse = { id: 'r', ok: true, result: { send: { accepted: true } } }
@@ -58,12 +59,14 @@ function renderSendActions({
   readAgentStatus,
   hostCapabilities = readAgentStatus ? ['terminal.agent-status-no-retry.v1'] : [],
   save = async () => {},
-  trackScreenState = false
+  trackScreenState = false,
+  comments = [note('first'), note('second')]
 }: {
   readAgentStatus?: () => RpcResponse
   hostCapabilities?: readonly string[]
   save?: () => Promise<void>
   trackScreenState?: boolean
+  comments?: DiffComment[]
 } = {}) {
   const host = createFakeRpcClient()
   const client: RpcClient = {
@@ -75,10 +78,20 @@ function renderSendActions({
   }
   const saved: DiffComment[][] = []
   let actions!: SendActions
+  let edit!: (id: string, body: string) => void
   function Screen() {
     const [, setActionError] = useState<string | null>(null)
     const [, dispatch] = useReducer(reduceReviewSheets, NO_REVIEW_SHEETS)
-    const [screenState, setScreenState] = useState(readyState)
+    const [screenState, setScreenState] = useState(() => readyState(comments))
+    edit = (id, body) =>
+      setScreenState((prev) =>
+        prev.kind === 'ready'
+          ? {
+              ...prev,
+              comments: updateMobileDiffComment(prev.comments, { id, body, updatedAt: 2 }).comments
+            }
+          : prev
+      )
     actions = useMobileDiffReviewSendActions({
       client,
       connState: 'connected',
@@ -103,6 +116,7 @@ function renderSendActions({
   return {
     client: host,
     saved,
+    edit: (id: string, body: string) => edit(id, body),
     send: (terminal: string, comments: readonly DiffComment[]) =>
       actions.sendPromptToTerminal(terminal, comments),
     launch: (comments: readonly DiffComment[]) => actions.createTerminalAndSend(comments)
@@ -151,6 +165,19 @@ it('sends each note once while a send waits, and lets a failed one go again', as
   expect(sent()).toEqual([FIRST, SECOND, FIRST])
 })
 
+it('never types the noted code, which a shell would run, and still marks the note sent', async () => {
+  const noted = { ...note('first'), selectedText: 'cd .\ntouch EXECUTED' }
+  const { client, saved, send } = renderSendActions({ comments: [noted] })
+  await act(async () => {
+    void send('t1', [noted])
+  })
+  expect(client.requests[0].args[1]).toMatchObject({
+    text: 'File: a.ts\nLine: 1\nUser comment: "first"'
+  })
+  await act(async () => client.requests[0].resolve(ACCEPTED))
+  expect(saved.map(sentIds)).toEqual([['first']])
+})
+
 it('types nothing and keeps the note unsent until the agent’s question is answered', async () => {
   let status = agentStatus('permission')
   const { client, saved, send } = renderSendActions({ readAgentStatus: () => status })
@@ -167,4 +194,14 @@ it('types nothing and keeps the note unsent until the agent’s question is answ
     client.requests[0].resolve(ACCEPTED)
   })
   expect(saved.map(sentIds)).toEqual([['first']])
+})
+
+it('keeps a note unsent when it was edited while its send was running', async () => {
+  const { client, saved, send, edit } = renderSendActions()
+  await act(async () => {
+    void send('t1', [note('first'), note('second')])
+  })
+  await act(async () => edit('first', 'new text'))
+  await act(async () => client.requests[0].resolve(ACCEPTED))
+  expect(saved.map(sentIds)).toEqual([['second']])
 })

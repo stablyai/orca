@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gunzipSync } from 'node:zlib'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../persistence/loading-store/store'
 import { isHealthSampled } from './event-sampling'
 
 type SentEvent = { event: string; properties: Record<string, unknown> }
 const sentEvents: SentEvent[] = []
 
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.5.0' }),
   hasAppEnvironment: () => true
 }))
@@ -171,6 +171,41 @@ describe('open_performance_summary', () => {
         sample_rate: 0.05,
         workspace_count_bucket: '6_20',
         chat_later_lt_100ms: 1
+      }
+    ])
+  })
+
+  it('adds task bands only to slow repeat switches in the daily row', async () => {
+    const { initTelemetry, shutdownTelemetry } = await import('./client')
+    const { recordOpenPerformanceCount } = await import('./open-performance-summary')
+
+    vi.setSystemTime(new Date('2026-12-24T12:00:00Z'))
+    initTelemetry(makeStore(SAMPLED_ID), () => {})
+
+    const repeat = { kind: 'workspace', first: false }
+    recordOpenPerformanceCount({ ...repeat, band: 'lt_1s', longTaskBand: 'none' })
+    recordOpenPerformanceCount({ ...repeat, band: 'lt_3s', longTaskBand: '50_199ms' })
+    recordOpenPerformanceCount({
+      ...repeat,
+      band: 'lt_10s',
+      longTaskBand: '200ms_plus',
+      recentFocus: true
+    })
+    recordOpenPerformanceCount({ ...repeat, band: 'lt_500ms', longTaskBand: '200ms_plus' })
+    await shutdownTelemetry()
+
+    expect(summaryRows()).toEqual([
+      {
+        usage_day: '2026-12-24',
+        sample_rate: 0.05,
+        workspace_repeat_lt_500ms: 1,
+        workspace_repeat_lt_1s: 1,
+        workspace_repeat_lt_3s: 1,
+        workspace_repeat_lt_10s: 1,
+        workspace_repeat_slow_long_task_none: 1,
+        workspace_repeat_slow_long_task_50_199ms: 1,
+        workspace_repeat_slow_long_task_200ms_plus: 1,
+        workspace_repeat_slow_recent_focus: 1
       }
     ])
   })

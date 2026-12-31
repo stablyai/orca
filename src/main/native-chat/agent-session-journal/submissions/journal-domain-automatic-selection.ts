@@ -5,8 +5,8 @@ import type { JournalSqlQueueFacts } from '../store/journal-sql-queued-messages'
 import {
   codexRunningTurnOptions,
   structuredMessageSteeringOptionsDiffer
-} from '../../../../shared/agent-session/options/codex-message-compiler'
-import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+} from '#shared/agent-session/options/codex-message-compiler'
+import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 
 /** What a card runs on, and whether the running turn can take it: one rule for picking and claiming. */

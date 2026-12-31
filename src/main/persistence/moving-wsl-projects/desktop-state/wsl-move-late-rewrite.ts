@@ -1,6 +1,6 @@
 /** The window-owned steps of a committed move that are tried again under windows people type in. */
-import { errorMessage } from '../../../../shared/errors/error-message'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import {
   reloadWslMoveWindowsAfterLateRewrite,
   rewriteWithWslMoveWindowsLocked

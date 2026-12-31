@@ -1,7 +1,7 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalOperationWindowAnchors } from './journal-domain-operation-window'
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from '../sql-reader/journal-sql-reader-reply-limit'
@@ -11,7 +11,7 @@ import { JOURNAL_STORED_JSON_BYTES_SQL } from '../output/journal-stored-output'
 import {
   APPLY_PATCH_SUCCESS_LINE,
   LANDED_PATCH_OUTPUT_TOOLS
-} from '../../../../shared/native-chat/tools/native-chat-edit-normalize'
+} from '#shared/native-chat/tools/native-chat-edit-normalize'
 
 const HEAD = `json_extract(payload_json,'$.body.output.head')`
 const SUCCESS = `'${APPLY_PATCH_SUCCESS_LINE}'`
@@ -89,18 +89,44 @@ export function readOperationWindowItems(
   >,
   /** Rows before this sequence only; null runs to the head. */
   end: number | null = null,
-  submissionItemIds?: readonly string[]
+  submissionItemIds?: readonly string[],
+  earlier?: { positions: number[]; items: string[] }
 ): AgentJournalRenderItem[] {
   const projected = anchors.withoutToolOutput ? WITHOUT_TOOL_OUTPUT : 'payload_json'
   const range = [...scope.prefix, start, end ?? Number.MAX_SAFE_INTEGER] as const
-  const candidateRows = submissionItemIds
+  const windowRows = submissionItemIds
     ? SEND_TURN_EVIDENCE_ROWS
     : `FROM journal_items INDEXED BY journal_items_visible_position
       WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${anchors.turnShape ? TURN_SHAPE : ''}
         ${anchors.withoutReasoning ? WITHOUT_REASONING : ''}`
-  const candidateParams = submissionItemIds
+  const windowParams = submissionItemIds
     ? [...range, JSON.stringify(submissionItemIds), ...range]
     : range
+  // One ordered set of row ids keeps the earlier evidence under the same reply byte limit.
+  const byRowId = submissionItemIds !== undefined || earlier !== undefined
+  const candidateRows = !earlier
+    ? windowRows
+    : `FROM (
+    SELECT journal_items.rowid AS selected_id ${windowRows}
+    UNION ALL
+    SELECT rowid FROM journal_items INDEXED BY journal_items_status_turn
+    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL AND root=1
+      AND sequence IN (SELECT value FROM json_each(?))
+    UNION ALL
+    SELECT journal_items.rowid FROM json_each(?) prompt CROSS JOIN journal_items ON item_id=prompt.value
+    WHERE session_id=? AND epoch=? AND hidden=0 AND sequence<? AND (turn_id IS NULL OR journal_items.root<>1)
+      ${anchors.withoutReasoning ? WITHOUT_REASONING : ''} ${anchors.turnShape ? TURN_SHAPE : ''}
+  ) CROSS JOIN journal_items ON journal_items.rowid=selected_id`
+  const candidateParams = !earlier
+    ? windowParams
+    : [
+        ...windowParams,
+        ...scope.prefix,
+        JSON.stringify(earlier.positions),
+        JSON.stringify(earlier.items),
+        ...scope.prefix,
+        start
+      ]
   // The turn shape is no index's column, so each visible row in range is read to drop it: an
   // indexed-only reader past this many takes no answer, counted on the index alone.
   if (
@@ -116,13 +142,13 @@ export function readOperationWindowItems(
   // row the projection keeps restores to its text, sized from its marker without reading the blob.
   // octet_length reads a blob's length from the record header, never the blob.
   const sizedRows = scope.db
-    .prepare(`SELECT ${submissionItemIds ? 'CAST(journal_items.rowid AS TEXT) AS evidence_id,' : ''}
+    .prepare(`SELECT ${byRowId ? 'CAST(journal_items.rowid AS TEXT) AS evidence_id,' : ''}
       item_id, octet_length(payload_json) AS bytes, ${CUTTABLE} AS cuttable,
       CASE WHEN octet_length(output_blob) IS NOT NULL
         AND (json_type(${projected},'$.body.output.stored') IS NOT NULL
           OR json_type(${projected},'$.body.patch.stored') IS NOT NULL)
         THEN ${JOURNAL_STORED_JSON_BYTES_SQL} END AS restored
-      ${candidateRows} ${submissionItemIds ? WINDOW_ORDER : ''}`)
+      ${candidateRows} ${byRowId ? WINDOW_ORDER : ''}`)
     .all(...candidateParams)
   const sizes = sizedRows.map((row) => {
     const restored = row.restored === null ? 0 : Number(row.restored)
@@ -135,10 +161,8 @@ export function readOperationWindowItems(
     }
   })
   // Reuse the ordered IDs for subsequent lookups so the sort never has to hold payloads.
-  const rows = submissionItemIds ? EVIDENCE_BY_ROWID : candidateRows
-  const params = submissionItemIds
-    ? [JSON.stringify(sizedRows.map((row) => row.evidence_id))]
-    : range
+  const rows = byRowId ? EVIDENCE_BY_ROWID : candidateRows
+  const params = byRowId ? [JSON.stringify(sizedRows.map((row) => row.evidence_id))] : range
   let total = sizes.reduce((sum, row) => sum + row.bytes, 0)
   const large = sizes.filter((row) => row.cuttable && row.bytes > CUT_ROW_BYTES)
   if (total > WINDOW_BYTES && large.length > 0) {
@@ -204,10 +228,10 @@ export function readOperationWindowItems(
         ELSE ${projected} END`
     : projected
   const items = scope.db
-    .prepare(`SELECT ${value} AS payload_json${submissionItemIds ? ', evidence.key AS position' : ''}
-      ${rows} ${submissionItemIds ? '' : WINDOW_ORDER}`)
+    .prepare(`SELECT ${value} AS payload_json${byRowId ? ', evidence.key AS position' : ''}
+      ${rows} ${byRowId ? '' : WINDOW_ORDER}`)
     .all(...(cut.length ? [JSON.stringify(cut)] : []), ...params)
-  if (!submissionItemIds) {
+  if (!byRowId) {
     return items.map((row) =>
       scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
     )

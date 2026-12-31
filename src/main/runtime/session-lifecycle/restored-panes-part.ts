@@ -165,7 +165,8 @@ export class RestoredPanesPart implements RestoredPanes {
       isHeld: (pane, bound) => paneStarts.isHeld(keyOf(pane), bound),
       isExited: (pane, bound) => paneStarts.isExited(keyOf(pane), bound),
       starting: (pane) => paneStarts.showRestored(keyOf(pane), 'starting'),
-      failed: (pane, error) => paneStarts.showRestored(keyOf(pane), { failed: error }),
+      failed: (pane, error, { automatic }) =>
+        paneStarts.showRestored(keyOf(pane), { failed: error, automatic }),
       startEnded: (pane) => paneStarts.endStarting(keyOf(pane)),
       clearStatus: (pane) => paneStarts.showRestored(keyOf(pane), 'clear'),
       start: (...start) => this.terminals.start(...start)

@@ -64,13 +64,18 @@ class SparseCells<T> {
     this._values[col - this._start] = value;
   }
 
-  public trim(cols: number): void {
+  public trim(cols: number): this | undefined {
+    // Writes left of the first entry have negative offsets, outside the array's length.
+    let retained = false;
     for (const key of Object.keys(this._values)) {
       const offset = Number(key);
       if (this._start + offset >= cols) {
         delete this._values[offset];
+      } else {
+        retained = true;
       }
     }
+    return retained ? this : undefined;
   }
 }
 
@@ -166,9 +171,9 @@ export class BufferLine implements IBufferLine {
   public _compactFg = 0;
   public _compactBg = 0;
   /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
-  public _combined: SparseCells<string> | undefined;
+  public _combined: SparseCells<string> | undefined = undefined; // Orca: else the built code adds it later and lines get two layouts. Not for Bun, see typed-source.mjs.
   /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
-  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined;
+  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined = undefined; // Orca: same.
   public length: number;
 
   // INTERNAL - if modifying, use Buffer.setWrapped.
@@ -872,7 +877,7 @@ export class BufferLine implements IBufferLine {
         data.set(this._data);
         this._data = data;
       }
-      for (let i = this.length; i < cols; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length, cols, fillCellData) : this.length; i < cols; ++i) {
         this.setCell(i, fillCellData);
       }
     } else if (this._compactChars !== null) {
@@ -896,8 +901,12 @@ export class BufferLine implements IBufferLine {
         this._data = this._data.subarray(0, uint32Cells);
       }
       // Remove any cut off combined data
-      this._combined?.trim(cols);
-      this._extendedAttrs?.trim(cols);
+      if (this._combined) {
+        this._combined = this._combined.trim(cols);
+      }
+      if (this._extendedAttrs) {
+        this._extendedAttrs = this._extendedAttrs.trim(cols);
+      }
       // handle fullwidth at line end: reset last cell if it is first cell of a wide char
       if (cols && this.getWidth(cols - 1) === 2) {
         this.setCellFromCodepoint(cols - 1, 0, 1, fillCellData);
@@ -1062,6 +1071,26 @@ export class BufferLine implements IBufferLine {
       }
     }
     return 0;
+  }
+
+  // Orca: dim prompt glyphs still determine the first style, but don't count as typed text.
+  public getUndimmedText(end: number): { text: string; firstVisibleColumn: number } {
+    let text = '';
+    let firstVisibleColumn = -1;
+    const limit = Math.min(end, this.length);
+    for (let x = 0; x < limit; x++) {
+      if (this.getWidth(x) === 0) {
+        continue;
+      }
+      const chars = this.getString(x) || ' ';
+      if (firstVisibleColumn === -1 && chars !== ' ' && chars.trim()) {
+        firstVisibleColumn = x;
+      }
+      if (!(this.getBg(x) & BgFlags.DIM)) {
+        text += chars;
+      }
+    }
+    return { text, firstVisibleColumn };
   }
 
   // Orca: each code unit of a serialization run must reproduce one cell with the first cell's style.

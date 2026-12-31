@@ -6,7 +6,7 @@ import {
   getTeamMembers
 } from '../../linear/teams/linear-team-queries'
 import { normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
 export function registerLinearTeamHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(

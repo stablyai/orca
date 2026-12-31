@@ -46,6 +46,9 @@ function parseTaskStatus(status: unknown, format: TaskListFormat): NativeChatTas
   if (status === 'completed' || (format.entries === 'steps' && status === 'done')) {
     return 'completed'
   }
+  if (format.tool === 'todowrite' && status === 'cancelled') {
+    return 'skipped'
+  }
   if (format.entries === 'steps' && (status === 'skipped' || status === 'failed')) {
     return status
   }
@@ -103,7 +106,7 @@ export function normalizeNativeChatTaskList(
   }
 }
 
-export type NativeChatTaskChangeCopyKey =
+type NativeChatTaskChangeCopyKey =
   | 'added'
   | 'removed'
   | 'started'

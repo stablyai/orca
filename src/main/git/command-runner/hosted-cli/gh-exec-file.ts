@@ -13,6 +13,7 @@ import {
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
 import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
+import { noteDefaultWslCliUsed } from './default-wsl-cli-use'
 import {
   canFallBackToHostGitHubCli,
   isHostCommandMissing,
@@ -47,6 +48,8 @@ export type GhExecOptions = Omit<GitExecOptions, 'cwd' | 'stdin'> & {
   cwd?: string
   wslDistro?: string
   idempotent?: boolean
+  /** A one-shot read can disable retries without jumping ahead of other WSL reads. */
+  wslUrgent?: boolean
   // Pin API/repo shorthand to its host, including GHES, and scope rate-limit state there.
   host?: string
   /** Per-project account binding; the runner resolves and injects a child-only token. */
@@ -206,7 +209,7 @@ export async function ghExecFileWithScopeAsync(
       const command = resolved
       const { stdout, stderr } = await withWslCliDistroSlot(
         command,
-        { signal: options.signal, timeoutMs, urgent: !idempotent },
+        { signal: options.signal, timeoutMs, urgent: options.wslUrgent ?? !idempotent },
         (remainingMs) =>
           // gh may be a shim chain; terminate the whole tree so descendants cannot outlive the deadline.
           execFileCaptureToTermination(
@@ -231,6 +234,9 @@ export async function ghExecFileWithScopeAsync(
       )
       if (lifetime) {
         await lifetime.waitPending(options.signal)
+      }
+      if (attemptedDefaultWslFallback && resolved.wsl) {
+        noteDefaultWslCliUsed('gh')
       }
       GhExecutableAbsenceBatch.recordSuccess(resolved, boundEnv ?? options.env ?? process.env)
       return {

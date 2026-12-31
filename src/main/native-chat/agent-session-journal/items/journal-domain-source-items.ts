@@ -2,9 +2,9 @@ import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-store
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import {
   hydrateJournalItemOwner,
   hydrateJournalMessageBodyOwner
@@ -14,7 +14,7 @@ import type { JournalDomainSubmissionStoredFacts } from '../submissions/journal-
 import { journalDomainQueueRow } from '../journal-domain-queue-rows'
 import type { JournalDomainHistoryHeader } from '../history/journal-domain-history-window'
 
-export type JournalDomainSourceHeader = JournalDomainHistoryHeader & {
+type JournalDomainSourceHeader = JournalDomainHistoryHeader & {
   source: {
     id: string
     placement: Omit<AgentJournalRenderItem, 'body'>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
   type OrcadTerminalCensus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
 import { planOrcadUpdate, type OrcadUpdateForce } from './orcad-update-plan'
 

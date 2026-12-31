@@ -2,13 +2,10 @@ import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-w
 import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getWorktreeIdFromVisitKey,
   getWorktreeVisitKey,

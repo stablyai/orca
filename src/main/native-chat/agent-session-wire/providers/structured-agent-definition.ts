@@ -1,9 +1,10 @@
 // Agent modules declare definitions; the runtime registry owns shared lookup instead of agent-name branches.
 
-import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
-import type { AgentSessionStoredAgent } from '../../../../shared/agent-session/lifecycle/records/agent-session-stored-agent'
-import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
+import type { AgentSessionStoredAgent } from '#shared/agent-session/lifecycle/records/agent-session-stored-agent'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type StructuredAgentListedSelection = (
   saved: Readonly<Record<string, string>>,
@@ -22,6 +23,16 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   capabilities: AgentSessionCapabilities
   /** Starts queue-only until the running agent confirms mid-turn steering support. */
   liveSteering?: true
+  /** Display name for custom/dynamic agents not in the built-in catalog. */
+  displayName?: string
+  /** Optional HTTPS URL or compact SVG data URL advertised for dynamic/custom agents. */
+  iconUrl?: string
+  /** True when `iconUrl` is a monochrome mark that should invert in dark mode. */
+  iconMonochrome?: true
+  /** Permission modes offered by dynamic/custom agents. */
+  permissionModes?: readonly AgentChatPermissionMode[]
+  /** True for user- or plugin-defined custom ACP connectors. */
+  custom?: true
   /** Every start gives the agent its session's current standing instructions, a reopened
    *  conversation included; otherwise a reopened one keeps those it began with. */
   instructionsEachStart: boolean
@@ -43,6 +54,8 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
     effortDefaultsToModel: boolean
     /** Saved options as the chat's listing names them; null when it names them as saved. */
     listedSelection?: StructuredAgentListedSelection
+    /** Send a saved model#variant as one choice even when the picker shows two controls. */
+    chatModelSplitsVariant?: true
     /** The model a resume cursor names; cold resume restores it. */
     recordedModel?: (cursor: string | undefined) => string | undefined
     /** The level a chat runs once it leaves the recorded model for another listed row. */

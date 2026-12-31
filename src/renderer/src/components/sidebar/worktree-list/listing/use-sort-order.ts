@@ -6,26 +6,23 @@ import {
   persistWorktreeSortOrderByHost,
   type PersistedSortOrderByHost
 } from '@/lib/workspace/persistence/worktree-sort-order-persistence'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { rankWorktreesForSort } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
-import {
-  rankDoneLane,
-  type StatusLaneView
-} from '../../../../../../shared/sidebar-list/sorting/done-lane-recency'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import { rankWorktreesForSort } from '#shared/sidebar-list/sorting/smart-sort'
+import { rankDoneLane, type StatusLaneView } from '#shared/sidebar-list/sorting/done-lane-recency'
+import type { Worktree } from '#shared/worktree/types'
 import {
   ranksFollowPersistedOrder,
   smartSortPhase
-} from '../../../../../../shared/sidebar-list/sorting/smart-sort-phase'
+} from '#shared/sidebar-list/sorting/smart-sort-phase'
 import { createIncrementalStampSortTracker } from './incremental-stamp-sort'
 import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { windowSmartSortSources } from './window-smart-sort-sources'
 import { useSidebarListSession } from '@/components/sidebar/sidebar-feed/sidebar-list-session'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   getWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'

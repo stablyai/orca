@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, readFile, readdir, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../shared/worktree/id'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '#shared/worktree/id'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 
 const FOLDER_RUNNER_DIR = '.orca'
@@ -43,7 +43,8 @@ export async function ignoreFolderSetupRunners(orcaDirFsPath: string): Promise<v
   }).catch(() => undefined)
 }
 
-const RUNNER_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(sh|cmd)$/
+const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+const RUNNER_FILE = new RegExp(`^${UUID}\\.(sh|cmd)(\\.${UUID}\\.done(\\.tmp)?)?$`)
 
 /** Drops the runners and ignore file Orca wrote in a Task Folder root's `.orca/`, leaving anything else. */
 export async function removeTaskFolderSetupRunners(orcaDir: string): Promise<void> {

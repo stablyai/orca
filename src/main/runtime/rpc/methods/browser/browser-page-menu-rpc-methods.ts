@@ -3,7 +3,7 @@ import {
   PageMenuImage,
   PageMenuWord,
   ReadImage
-} from '../../../../../shared/rpc-contract/browser/browser-core-params'
+} from '#shared/rpc-contract/browser/browser-core-params'
 
 // What a streamed page's right-click menu does on the host; hosts answering `contextMenus: 1` have these.
 export const BROWSER_PAGE_MENU_METHODS = [
