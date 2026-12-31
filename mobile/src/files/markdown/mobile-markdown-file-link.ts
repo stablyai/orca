@@ -1,7 +1,4 @@
-import {
-  relativePathInsideRoot,
-  resolveRuntimePath
-} from '../../../../src/shared/file-access/cross-platform-path'
+import { relativePathInsideRoot, resolveRuntimePath } from '#shared/file-access/cross-platform-path'
 import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import {
   createMobileFilePreviewHref,

@@ -546,12 +546,12 @@ export function closeSavedMobileNativeChatDraft(scope: string): void {
 /** The saved draft must not come back: typed over before it loaded, then sent or cleared, or its tab was
  *  `closedHere` by the user. True once its computer lists the tabs without it. */
 export function giveUpSavedMobileNativeChatDraft(scope: string, closedHere = false): boolean {
-  const tab = tabOf(scope)
+  const { tabId = '', workspace } = tabOf(scope) ?? {}
+  const gone = !!workspace?.openTabs.size && !workspace.openTabs.has(tabId)
   if (closedHere) {
-    tab?.workspace.closedHere.add(tab.tabId)
-  } else if (tab?.workspace.row.state() === 'pending') {
-    tab.workspace.closedTabs.add(tab.tabId)
+    workspace?.closedHere.set(tabId, gone)
+  } else if (workspace?.row.state() === 'pending') {
+    workspace.closedTabs.add(tabId)
   }
-  const listed = tab?.workspace.openTabs
-  return !!listed?.size && !listed.has(tab?.tabId ?? '')
+  return gone
 }

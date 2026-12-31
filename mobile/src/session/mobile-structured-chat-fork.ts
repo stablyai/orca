@@ -2,14 +2,14 @@ import type { MobileSessionGroups } from './mobile-session-groups'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
-import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type {
   StructuredAgentSessionCreateParams,
   StructuredAgentSessionForkSource
-} from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   createMobileStructuredAgentSession,
   forkMobileStructuredAgentSession
@@ -31,6 +31,7 @@ import {
   withoutUnansweredLaunch
 } from './tabs/pending-session-selection'
 import { releaseTerminalCreateLock } from '../terminal/session/creation/terminal-create-lock'
+import { showPendingTerminal } from '../terminal/session/creation/pending-terminal-tab'
 
 export type MobileStructuredChatForkScope = Pick<
   MobileSessionGroups,
@@ -130,6 +131,7 @@ export async function forkMobileStructuredChat(
   scope.creation.setCreating(true)
   // Arm before requesting so later user tab picks supersede the fork.
   scope.selection.pendingSelectionRef.current = launchedSelection(lock, {}, null)
+  const endPendingTab = showPendingTerminal(scope, lock, agent)
   try {
     const result = await forkMobileStructuredAgentSession(
       client,
@@ -160,6 +162,7 @@ export async function forkMobileStructuredChat(
       lock
     )
     releaseTerminalCreateLock(scope.creation, lock)
+    endPendingTab()
   }
 }
 
@@ -186,6 +189,7 @@ export async function startMobileChatWithMessage(
   scope.creation.creatingTerminalRef.current = lock
   scope.creation.setCreating(true)
   scope.selection.pendingSelectionRef.current = launchedSelection(lock, reservation, null)
+  const endPendingTab = showPendingTerminal(scope, lock, agent)
   let terminalFallback: { text: string; hasAnyImages: boolean } | null = null
   try {
     const prepared = await prepareDraft()
@@ -242,6 +246,7 @@ export async function startMobileChatWithMessage(
       lock
     )
     releaseTerminalCreateLock(scope.creation, lock)
+    endPendingTab()
   }
   if (terminalFallback) {
     const noImages = translate(

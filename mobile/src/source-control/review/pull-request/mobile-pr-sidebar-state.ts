@@ -1,32 +1,32 @@
 import {
   resolveGitHubWorkItemTarget,
   githubWorkItemTargetKey
-} from '../../../../../src/shared/github/work-items/work-item-target'
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
-import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitPushTarget } from '../../../../../src/shared/worktree/types'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-target'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type {
   GitLabAssignableUser,
   GitLabMRApprovalState,
   GitLabProjectRef
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/gitlab/gitlab-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { GitHubPrReadOutcome } from '../github-operations/github-pr-rpc'
 import type { GitHubPrForBranchRead } from '../pr-for-branch-revalidation'
 import type { HostReadIntent } from '../../../query/host-read-intent'
-import { isGitHubPRSuppressed } from '../../../../../src/shared/worktree/hosted-review/github-pr-suppression'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import {
   prBranchFallbackNeedsHint,
   resolvePRBranchFallback,
   shouldAcceptMergedFallbackPR
-} from '../../../../../src/shared/github/pull-requests/refresh/pr-branch-fallback-rule'
+} from '#shared/github/pull-requests/refresh/pr-branch-fallback-rule'
 import {
   shouldApplyBranchMismatchedLinkedPRClear,
   shouldApplyDivergedLinkedPRClear,
   shouldClearBranchMismatchedLinkedOpenPR,
   shouldClearDivergedLinkedMergedPR
-} from '../../../../../src/shared/github/pull-requests/refresh/linked-pr-staleness'
+} from '#shared/github/pull-requests/refresh/linked-pr-staleness'
 import type { MobileWorktreeSummary } from '../../branches/mobile-worktree-metadata-operations'
 import type { WorktreeGitHubPRLink } from '../creation/mobile-pr-link'
 import type { Translate } from '../../../i18n/mobile-i18n'

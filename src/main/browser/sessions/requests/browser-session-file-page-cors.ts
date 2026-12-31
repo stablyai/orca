@@ -75,7 +75,7 @@ function acquireBrowserSessionFilePageCors(
   }
 }
 
-export function isFilePageCrossOriginFetch(details: {
+function isFilePageCrossOriginFetch(details: {
   url: string
   resourceType?: string
   initiatorOrigin?: string

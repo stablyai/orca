@@ -22,7 +22,7 @@ export type ReadyGraphWorkspaces = {
   resolveWorkspaceSelector(selector: string): Promise<ResolvedWorktree>
 }
 
-export type WorktreeTerminalStopsHost = {
+type WorktreeTerminalStopsHost = {
   getStore(): RuntimeStore | null
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null

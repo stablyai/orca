@@ -43,5 +43,7 @@ export function appendedCharacter(previous: string, next: string): string | null
     return null
   }
   const added = Array.from(next.slice(previous.length))
-  return added.length === 1 ? added[0]! : null
+  // After a slide-typed word the keyboard sends its own space along with the next letter.
+  const typed = added.length === 2 && added[0] === ' ' ? added.slice(1) : added
+  return typed.length === 1 ? typed[0]! : null
 }

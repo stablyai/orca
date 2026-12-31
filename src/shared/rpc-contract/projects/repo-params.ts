@@ -164,6 +164,13 @@ export const ProjectGroupSelector = lazyZodSchema(() =>
   })
 )
 
+export const ProjectGroupDelete = lazyZodSchema(() =>
+  ProjectGroupSelector.extend({
+    // The caller deleted the group's workspaces one by one: refuse if one was added since. Older hosts drop it.
+    workspacesDeletedFirst: z.boolean().optional()
+  })
+)
+
 export const ProjectGroupHooksCheck = lazyZodSchema(() =>
   ProjectGroupSelector.extend({
     background: z.boolean().optional()

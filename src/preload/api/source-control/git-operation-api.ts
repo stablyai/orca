@@ -16,7 +16,7 @@ import type {
   RebaseFromBaseResult,
   GitPullResult
 } from '../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '../../../shared/worktree/types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
@@ -57,6 +57,7 @@ export type GitOperationApi = {
     worktreePath: string
     publish?: boolean
     forceWithLease?: boolean
+    pushLease?: GitPushLease
     connectionId?: string
     pushTarget?: GitPushTarget
   }) => Promise<void>

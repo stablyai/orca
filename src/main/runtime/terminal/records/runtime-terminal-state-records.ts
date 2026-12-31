@@ -84,7 +84,7 @@ export type RuntimeLeafRecord = Readonly<RuntimeSyncedLeaf> &
     paneTitleUpdatedAt: number | null
   }
 
-export type AdoptedRootProcess = { incarnationId: string | null; pid: number }
+type AdoptedRootProcess = { incarnationId: string | null; pid: number }
 
 /** Whose tab list a terminal is in: the host's, or the teammate's own list that opened it. */
 export type PtyList = 'host' | TeammateTabListKey

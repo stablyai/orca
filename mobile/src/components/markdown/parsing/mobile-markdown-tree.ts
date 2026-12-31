@@ -2,11 +2,11 @@ import MarkdownIt from 'markdown-it'
 import cjkFriendly from 'markdown-it-cjk-friendly'
 import footnote from 'markdown-it-footnote'
 import type { AlignType, Image, Parent, PhrasingContent, Root, RootContent, Table } from 'mdast'
-import { forEachGitHubCallout } from '../../../../../src/shared/github/markdown/github-callouts'
+import { forEachGitHubCallout } from '#shared/github/markdown/github-callouts'
 import {
   CLAUDE_INSIGHT_TITLE,
   takeClaudeInsightHeading
-} from '../../../../../src/shared/markdown/claude-insight-quotes'
+} from '#shared/markdown/claude-insight-quotes'
 import { blockPosition, codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
 import { inlineTagNode, inlineTagPairs } from './mobile-markdown-inline-html'
 import { numberChatListItem, readTaskMarker } from './mobile-markdown-list-item-markers'

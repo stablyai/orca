@@ -27,7 +27,9 @@ import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-hos
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
 import {
   clearWorktreeSleepIntent,
-  hasWorktreeSleepIntent
+  forgetTabStoppedBySleep,
+  hasWorktreeSleepIntent,
+  wasTabStoppedBySleep
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { isHostTerminalCurrentlySlept } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
@@ -127,6 +129,7 @@ export function createSetActiveWorktree(
       moveFocusToRendererBeforeFocusedWebviewHidden()
     }
     let shouldPrepareTerminalTabs = false
+    let openedTabs: readonly { id: string }[] = []
     set((current) => {
       const transitioned = stateTransition
         ? projectSnapshot(current, stateTransition.patch)
@@ -175,11 +178,16 @@ export function createSetActiveWorktree(
       const skipSpawn = isPersonWorkspace || options?.skipActivationSpawn === true
       const tabs = skipSpawn ? [] : (s.tabsByWorktree[worktreeId ?? ''] ?? [])
       const wakeable = tabs.filter(isWakeable)
+      openedTabs = tabs
       const allDead =
         !skipSpawn &&
         worktreeId != null &&
         wakeable.length > 0 &&
         wakeable.every((tab) => !tabHasLivePty(s.ptyIdsByTabId, tab.id))
+      // A terminal started while the workspace slept is live; the tabs the sleep stopped still need their remount.
+      const stoppedBySleep = wakeable.filter(
+        (tab) => wasTabStoppedBySleep(tab.id) && !tabHasLivePty(s.ptyIdsByTabId, tab.id)
+      )
       const isFirstActivation =
         !skipSpawn && worktreeId != null && !s.everActivatedWorktreeIds.has(worktreeId)
       const shouldTagTabs =
@@ -201,7 +209,12 @@ export function createSetActiveWorktree(
       const tabsByWorktreeUpdate =
         allDead && worktreeId != null
           ? markWorktreeTabsForActivationSpawn(s, worktreeId, { isWakeable, bumpGeneration: true })
-          : {}
+          : stoppedBySleep.length > 0
+            ? markWorktreeTabsForActivationSpawn(s, worktreeId, {
+                isWakeable: (tab) => stoppedBySleep.includes(tab),
+                bumpGeneration: true
+              })
+            : {}
 
       const nextActiveTabTypeByWorktree =
         s.activeTabTypeByWorktree[worktreeId] === activeTabType
@@ -223,6 +236,7 @@ export function createSetActiveWorktree(
         nextEverActivated !== s.everActivatedWorktreeIds ||
         nextActiveRepoId !== s.activeRepoId ||
         allDead ||
+        stoppedBySleep.length > 0 ||
         reconciliationChanged ||
         stateTransition !== undefined
       if (!hasStateChange) {
@@ -253,6 +267,7 @@ export function createSetActiveWorktree(
 
     // Activation explicitly wakes (null only clears selection for sleep); clear intent after remount-generation update so waiting panes connect once.
     clearWorktreeSleepIntent(worktreeId)
+    openedTabs.forEach((tab) => forgetTabStoppedBySleep(tab.id))
 
     if (worktreeId && shouldPrepareTerminalTabs) {
       const prepareTerminalTabs = (): void => {

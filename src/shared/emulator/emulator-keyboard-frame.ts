@@ -16,7 +16,7 @@ type ServeSimKeyboardModifiers = {
   shift?: boolean
 }
 
-const SERVE_SIM_KEYBOARD_MESSAGE_TAG = 0x06
+export const SERVE_SIM_KEYBOARD_MESSAGE_TAG = 0x06
 
 const SHIFT_USAGE = 225
 const ALT_USAGE = 226

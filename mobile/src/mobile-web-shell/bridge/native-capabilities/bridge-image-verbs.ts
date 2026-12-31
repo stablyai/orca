@@ -1,6 +1,6 @@
 import * as z from 'zod'
-import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../../src/shared/clipboard/clipboard-image'
-import { isKnownRasterImageMimeType } from '../../../../../src/shared/file-preview/raster-image-preview-limits'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '#shared/clipboard/clipboard-image'
+import { isKnownRasterImageMimeType } from '#shared/file-preview/raster-image-preview-limits'
 import { MOBILE_CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from '../../../files/attachments/mobile-clipboard-image-upload-chunk'
 
 // The page cannot reach the clipboard, Photos or the share sheet from the WebView, so it hands the image to the shell.
