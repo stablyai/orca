@@ -1,15 +1,5 @@
-import { errorMessage } from '#shared/errors/error-message'
-import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
-import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
-import { toast } from 'sonner'
-import { HostAccountSignInPrompt } from '@/components/settings/accounts/sign-in/HostAccountSignInPrompt'
-import {
-  subscribeHostAccountSignIns,
-  hasHostAccountSignIn,
-  signInClaudeAccountOnHost
-} from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { useContext, useMemo, useSyncExternalStore } from 'react'
+import { useSavedHostSignIn } from './NativeChatSignInRow'
+import { useContext, useMemo } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -114,25 +104,8 @@ function SignedOut({ account, target }: { account: KeptChatAccount; target: Runt
   const local = target.kind === 'local'
   const host = useStructuredAgentSessionHostPlace(target)
   const managed = useManagedAccountSignIn('claude', local ? account.accountId : null, null, 0)
-  const supported = useRuntimeHostStatusViewSelector(local ? null : target.environmentId, (entry) =>
-    lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(
-      MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
-    )
-  )
-  const signingIn = useSyncExternalStore(subscribeHostAccountSignIns, () =>
-    hasHostAccountSignIn(target, 'claude')
-  )
-  const id = account.accountId
-  const signIn =
-    !local && supported && id
-      ? {
-          signingIn,
-          signIn: () =>
-            void signInClaudeAccountOnHost(target, id).catch((error: unknown) =>
-              toast.error(errorMessage(error))
-            )
-        }
-      : managed
+  const remote = useSavedHostSignIn(local ? null : target, account.accountId, host)
+  const signIn = remote ?? managed
   const text = local
     ? t('components.native-chat.signInNotice.notSignedInOnAccount', '{{account}} is signed out.', {
         account: ACCOUNT
@@ -146,9 +119,7 @@ function SignedOut({ account, target }: { account: KeptChatAccount; target: Runt
       <p className="flex min-w-0 flex-1 overflow-hidden select-text py-px leading-5 text-foreground">
         <NamedText text={text} names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }} />
       </p>
-      {!local && signingIn ? (
-        <HostAccountSignInPrompt owner={target} provider="claude" hostLabel={host} />
-      ) : null}
+      {remote?.prompt}
       {signIn ? (
         <Tooltip>
           <TooltipTrigger asChild>
