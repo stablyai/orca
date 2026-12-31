@@ -7,7 +7,7 @@ import {
 import { cliCaller } from '../automations/automation-caller-chat'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
-import { checkLocalFilesBeforeRemoval, withLocalFilesWarning } from './worktree-removal-local-files'
+import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
@@ -278,11 +278,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
     const force = flags.get('force') === true
-    const localFilesWarning = force
-      ? undefined
-      : await checkLocalFilesBeforeRemoval(client, worktree, resolved.result.worktree)
-    if (localFilesWarning && !json) {
-      console.error(`warning: ${localFilesWarning}`)
+    if (!force) {
+      await refuseRemovalWithHiddenEdits(client, worktree, resolved.result.worktree)
     }
     const result = await requestWorktreeRemoval(
       client,
@@ -300,9 +297,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printWorktreeRemovalOutcome(
-      json ? withLocalFilesWarning(result, localFilesWarning) : result,
-      json
-    )
+    printWorktreeRemovalOutcome(result, json)
   }
 }

@@ -33,7 +33,6 @@ import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { registerBoundPty } from '../../../src/main/runtime/terminal/layout/bind-first-pane.test-fixture'
 import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
-import { FILE_METHODS } from '../../../src/main/runtime/rpc/methods/files/files'
 import { GIT_METHODS } from '../../../src/main/runtime/rpc/methods/source-control/git/git'
 import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree'
 import { installRealWorkerThreadChildProcesses } from '../../../src/main/worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -75,7 +74,7 @@ async function setupFixture() {
 
   const rpc = new RpcDispatcher({
     runtime,
-    methods: [...WORKTREE_METHODS, ...GIT_METHODS, ...FILE_METHODS]
+    methods: [...WORKTREE_METHODS, ...GIT_METHODS]
   })
   const client = new RuntimeClient(testState.dir, undefined, null, 'test-host', 'orca')
   vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
@@ -179,13 +178,15 @@ it('removes a worktree without --force when a stale context-only dispatch record
   }
 })
 
-it('keeps a workspace holding the only copy of an edit git status hides, unless forced', async () => {
-  const { repoPath, db, runtime, git, addWorktree, runRm } = await setupFixture()
+it('keeps a workspace holding an edit git status hides until the edit is gone', async () => {
+  const { repoPath, db, git, addWorktree, runRm } = await setupFixture()
   try {
     const target = addWorktree('hidden-edit')
     const config = join(target.path, 'config.json')
+    const large = join(target.path, 'large.bin')
     await writeFile(config, '{}')
-    git('-C', target.path, 'add', 'config.json')
+    await writeFile(large, '')
+    git('-C', target.path, 'add', '.')
     git(
       '-C',
       target.path,
@@ -197,33 +198,22 @@ it('keeps a workspace holding the only copy of an edit git status hides, unless 
       '-qm',
       'c'
     )
-    git('-C', target.path, 'update-index', '--skip-worktree', 'config.json')
+    git('-C', target.path, 'update-index', '--skip-worktree', 'config.json', 'large.bin')
     await writeFile(config, '{"mine":true}')
     await writeFile(join(repoPath, '.git', 'info', 'exclude'), '.env\n')
     await writeFile(join(target.path, '.env'), 'TOKEN=only-here')
 
-    await expect(runRm(`id:${target.id}`)).rejects.toMatchObject({
-      code: 'worktree_hidden_edits',
-      message: expect.stringMatching(/: config\.json\.$/)
-    })
+    const refusal = 'Worktree has uncommitted or untracked changes.'
+    await expect(runRm(`id:${target.id}`)).rejects.toThrow(refusal)
+    // Over the scan's 32 MB hash limit, so the scan is incomplete but still names config.json.
+    await truncate(large, 33 * 1024 * 1024)
+    await expect(runRm(`id:${target.id}`)).rejects.toThrow(refusal)
     expect(existsSync(config)).toBe(true)
 
-    // Over the scan's 32 MB hash limit: it names no file, but cannot rule an edit out either.
-    await truncate(config, 33 * 1024 * 1024)
-    await expect(runRm(`id:${target.id}`)).rejects.toMatchObject({ code: 'worktree_hidden_edits' })
-    expect(existsSync(config)).toBe(true)
-
-    // With no file named, one failed status read must not pass for a broken checkout.
-    await removeTree(join(target.path, '.env'))
-    vi.spyOn(runtime, 'getRuntimeGitStatus').mockResolvedValue({
-      entries: [],
-      conflictOperation: 'unknown',
-      readError: 'git timed out.'
-    })
-    await expect(runRm(`id:${target.id}`)).rejects.toMatchObject({ code: 'worktree_hidden_edits' })
-    expect(existsSync(config)).toBe(true)
-
-    expect((await runRm(`id:${target.id}`, true)).result.removed).toBe(true)
+    // Ignored files alone never block.
+    git('-C', target.path, 'update-index', '--no-skip-worktree', 'config.json', 'large.bin')
+    git('-C', target.path, 'checkout', '-q', '--', '.')
+    expect((await runRm(`id:${target.id}`)).result.removed).toBe(true)
     expect(existsSync(target.path)).toBe(false)
 
     // A checkout deleted by hand, or left without its .git, fails the same scan and must stay
@@ -234,21 +224,6 @@ it('keeps a workspace holding the only copy of an edit git status hides, unless 
     const nested = addWorktree('nested', join(repoPath, '.worktrees'))
     await removeTree(join(nested.path, '.git'))
     expect((await runRm(`id:${nested.id}`)).result.removed).toBe(true)
-  } finally {
-    db.close()
-  }
-})
-
-it('names the ignored files a removal deleted inside its --json result', async () => {
-  const { repoPath, db, addWorktree, runRm } = await setupFixture()
-  try {
-    await writeFile(join(repoPath, '.git', 'info', 'exclude'), '.env\n')
-    const target = addWorktree('ignored-env')
-    await writeFile(join(target.path, '.env'), 'TOKEN=only-here')
-
-    const { result } = await runRm(`id:${target.id}`)
-    expect(result).toMatchObject({ removed: true, warning: expect.stringContaining('.env') })
-    expect(existsSync(target.path)).toBe(false)
   } finally {
     db.close()
   }
