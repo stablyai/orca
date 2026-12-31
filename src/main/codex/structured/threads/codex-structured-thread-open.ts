@@ -110,7 +110,7 @@ function shellEnvironmentSetConfig(
 }
 
 /** What the opens of one start learned about the saved thread they resume. */
-export type CodexResumeEvidence = { archived: boolean }
+type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
