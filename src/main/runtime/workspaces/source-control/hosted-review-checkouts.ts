@@ -9,7 +9,7 @@ import {
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 
-export type HostedReviewCheckoutSources = {
+type HostedReviewCheckoutSources = {
   requireStore(): RuntimeStore
   resolveRepo(selector: string): Promise<Repo>
   resolveGitWorktree(selector: string): Promise<ResolvedWorktree>
@@ -21,6 +21,7 @@ export async function getHostedReviewCreationOptions(
   options: HostedReviewExecutionOptions = {}
 ): Promise<HostedReviewExecutionOptions> {
   if (getRepoSshConnectionId(repo)) {
+    // This computer may hold an unrelated orca.yaml at the same path (#10451).
     return options
   }
   const { getInteractiveSharedLinkPaths } =

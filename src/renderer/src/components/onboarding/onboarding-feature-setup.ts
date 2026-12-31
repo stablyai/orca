@@ -17,7 +17,7 @@ import {
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
   notifyOrchestrationSetupStateChanged
 } from '@/lib/skills/orchestration-setup-state'
-import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { BundledSkillInstallState } from '@/hooks/skills/installation/use-bundled-skill-install'
 
 export type OnboardingFeatureSetupId =
@@ -35,7 +35,7 @@ export const DEFAULT_ONBOARDING_FEATURE_SETUP_SELECTION: OnboardingFeatureSetupS
   linearTickets: false
 }
 
-export const ONBOARDING_FEATURE_SETUP_IDS: readonly OnboardingFeatureSetupId[] = [
+const ONBOARDING_FEATURE_SETUP_IDS: readonly OnboardingFeatureSetupId[] = [
   'browserUse',
   'computerUse',
   'orchestration',
@@ -49,7 +49,7 @@ const FEATURE_SKILL_NAMES: Record<OnboardingFeatureSetupId, string> = {
   linearTickets: ORCA_LINEAR_SKILL_NAME
 }
 
-export type OnboardingFeatureSetupWarning = {
+type OnboardingFeatureSetupWarning = {
   featureId: OnboardingFeatureSetupId | 'skills'
   message: string
 }
@@ -134,7 +134,7 @@ export function onboardingFeatureSetupRunTelemetry(
   }
 }
 
-export function createOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps {
+function createOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps {
   const e2eDeps = getE2EOnboardingFeatureSetupDeps()
   if (e2eDeps) {
     return e2eDeps

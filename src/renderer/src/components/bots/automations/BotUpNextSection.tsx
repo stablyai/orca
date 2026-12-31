@@ -7,15 +7,15 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { Bot } from '../../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   lookedDay,
   suggestionLinkLabel,
   type BotUpNext,
   type Suggestion,
   type UpNextState
-} from '../../../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
@@ -34,7 +34,7 @@ const LOOKED_TIME = { hour: 'numeric', minute: '2-digit' } as const
 const LOOKED_DATE = { month: 'short', day: 'numeric' } as const
 
 /** "Looked 4:12 PM" today, "Looked yesterday 4:12 PM", then "Looked Oct 29". */
-export function lookedText(at: number, now = Date.now()): string {
+function lookedText(at: number, now = Date.now()): string {
   const day = lookedDay(at, now)
   if (day === 'earlier') {
     return translate('bots.upNext.looked', 'Looked {{time}}', {

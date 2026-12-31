@@ -10,7 +10,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { REMOTE_RUN_LINK_COLUMNS } from '../remote-row-column-lists'
 import { writtenRow } from './written-row'
 import { escalateWorkerFailure } from '../../workers/reports/worker-failure-escalation'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type RemoteRunLinkRow = {
   conversation_id: string

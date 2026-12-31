@@ -10,7 +10,7 @@ import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 import { withoutWin32Namespace } from '../../../../filesystem/win32-namespaced-project-path'
-import { cloneUrlFromForgePage } from '../../../../git/repositories/cloning/repo-clone-path'
+import { cloneUrlFromPaste } from '../../../../git/repositories/cloning/repo-clone-path'
 import { findGitRepoRootOfTypedFolder } from '../../../../git/repositories/discovery/enclosing-git-repo'
 import { resolveLocalWorkspaceRuntime } from '../../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getWorktreeCreationLayout } from '../../../../workspaces/paths/worktree-logic'
@@ -62,11 +62,12 @@ export async function refuseAgentProjectInStoppedDistro(
 
 async function newProjectPlaces(
   runtime: OrcaRuntimeService,
-  { path, cloneUrl, kind, projectId }: NewProject
+  { path, cloneUrl: pasted, kind, projectId }: NewProject
 ): Promise<StartPlace[]> {
   const store = runtime.parts.host.requireStore()
+  const cloneUrl = pasted === undefined ? undefined : await cloneUrlFromPaste(pasted.trim(), path)
   const { folder, saved } = await admitProjectFolder(store, withoutWin32Namespace(path))
-  const source = cloneUrl === undefined ? null : cloneSourceFolder(cloneUrl.trim())
+  const source = cloneUrl === undefined ? null : cloneSourceFolder(cloneUrl)
   const read = source === null ? [] : [{ path: source, wslDistro: undefined }]
   if (saved) {
     return read
@@ -89,9 +90,7 @@ async function newProjectPlaces(
     return opened
   }
   // It is saved under its own remote's project first, then linked to the named one.
-  const own = clone
-    ? projectOfRemote(cloneUrlFromForgePage(cloneUrl.trim()))
-    : projectOfOrigin(root)
+  const own = clone ? projectOfRemote(cloneUrl) : projectOfOrigin(root)
   const joins = [await own, ...(projectId ? [projectId] : [])]
   const links = clone ? [] : await worktreeLinks(root)
   const roots = await Promise.all(joins.map((id) => worktreeFolderPlace(store, root, id, links)))

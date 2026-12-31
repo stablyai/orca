@@ -25,7 +25,7 @@ export type ChatAppLive = {
   bot: Bot
   connection: PluginChatConnection
 }
-export type ChatAppPersonDest = {
+type ChatAppPersonDest = {
   kind: 'person'
   live: ChatAppLive
   label: string
@@ -33,7 +33,7 @@ export type ChatAppPersonDest = {
   person: Person
   isOwner: boolean
 }
-export type ChatAppGroupDest = {
+type ChatAppGroupDest = {
   kind: 'group'
   live: ChatAppLive
   label: string
@@ -45,13 +45,18 @@ export type ChatAppDest = ChatAppPersonDest | ChatAppGroupDest
  *  were not there. */
 export type ChatAppClosed = { refusal: 'refused' | 'no_permission' | 'failed'; message: string }
 
-export type ChatAppReachDeps = {
+type ChatAppReachDeps = {
   state: ChatAppStateStore
   bot: (botId: string) => Bot | undefined
   connectionOf: (account: string) => PluginChatConnection | undefined
 }
 
 export const shownName = (text: string): string => inlineUntrusted(text, 64)
+
+/** Whether a turn reaches any group of that account. */
+export const mayReachGroups = ({ id }: BotPluginAccount, whom: BotRequestAsker): boolean =>
+  whom.kind === 'owner' ||
+  (whom.kind === 'person' && whom.source === 'plugin' && whom.workspaceId === id)
 
 /** Where a turn may write. The owner's reaches the owner, people on Who can ask, and groups that the
  *  owner is in or that are on that list; the turn of one other person only those of the groups that
@@ -69,6 +74,16 @@ export class ChatAppReach {
         ? [{ account, owner: account.owner, bot, connection }]
         : []
     })
+  }
+
+  /** Accounts of these that are not connected now, and so cannot say what they know. */
+  away(bot: Bot, workspace?: string): BotPluginAccount[] {
+    return botPluginAccounts(bot).filter(
+      ({ id, owner }) =>
+        owner &&
+        !this.deps.connectionOf(id) &&
+        (workspace === undefined || workspace === pluginWorkspaceRef(id))
+    )
   }
 
   /** The people who may ask. Only the app knows the others, and those are not reachable. */
@@ -169,9 +184,7 @@ export class ChatAppReach {
     if (this.deps.state.isDirect(account.id, chat)) {
       return { refusal: 'refused', message: `${label} is a chat of two people.` }
     }
-    const isAskerHere =
-      whom.kind === 'person' && whom.source === 'plugin' && whom.workspaceId === account.id
-    if (whom.kind !== 'owner' && !isAskerHere) {
+    if (!mayReachGroups(account, whom)) {
       return { refusal: 'no_permission', message: `This turn is not for one person of ${label}.` }
     }
     const { appName } = account

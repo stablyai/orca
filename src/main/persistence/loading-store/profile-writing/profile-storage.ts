@@ -13,7 +13,7 @@ import type { StateSerializationSecretHandlingOperations } from './state-seriali
 import type { WriteFlushBarrierOperations } from './write-flush-barriers'
 import type { WriteSchedulingOperations } from './write-scheduling'
 
-export type PreparedProfileStateExport = {
+type PreparedProfileStateExport = {
   readonly json: string
   commit(): void
 }

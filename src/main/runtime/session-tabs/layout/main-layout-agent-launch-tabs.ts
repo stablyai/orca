@@ -26,7 +26,7 @@ function placementFallback(
   return asked?.afterTabId !== undefined && !anchored ? 'active-group' : undefined
 }
 
-export type MainLayoutLaunchTabsHost = {
+type MainLayoutLaunchTabsHost = {
   getStore(): RuntimeStore | null
   getHostIdOfTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId
   getSession(worktreeId: string): WorkspaceSessionState | null

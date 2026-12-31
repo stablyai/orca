@@ -12,7 +12,7 @@ import {
   getScreenSubmitModifierLabel,
   handleScreenFormSubmitKey
 } from '@/lib/keyboard/screen-submit-shortcut'
-import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
+import type { GitHubPRViewerReview } from '#shared/github/pull-requests/pr-review-submission'
 
 /** Approve beside Merge. The popover is the confirm step, since an approval notifies people. */
 export function PRApprovePopover({

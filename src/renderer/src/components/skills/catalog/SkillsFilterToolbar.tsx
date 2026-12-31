@@ -19,7 +19,7 @@ import {
   RailPageViews
 } from '@/components/rail-page/RailPageToolbar'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SkillSourceKind } from '../../../../../shared/skills/discovery/skills'
+import type { SkillSourceKind } from '#shared/skills/discovery/skills'
 import {
   resultCountLabel,
   shareLinkCountLabel,

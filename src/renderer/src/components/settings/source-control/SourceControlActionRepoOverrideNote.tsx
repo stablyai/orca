@@ -5,10 +5,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import type {
   SourceControlActionRecipeOverrideField,
   SourceControlActionRecipeOverrideSummary
-} from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+} from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 type SourceControlActionRepoOverrideNoteProps = {
   summary: SourceControlActionRecipeOverrideSummary

@@ -90,7 +90,7 @@ export type PendingHostStackNavigation = Readonly<{
 
 export const HOST_SESSION_ROUTE = '[hostId]/session/[worktreeId]'
 export const HOST_GROUP_ROUTE = '[hostId]/group/[groupId]'
-const HOST_INDEX_ROUTE = '[hostId]/index'
+export const HOST_INDEX_ROUTE = '[hostId]/index'
 
 // A bot session opened only to show one of its items (Activity's rows), and that item's page: the page shows at
 // once over the session, and its Back leaves the bot too.

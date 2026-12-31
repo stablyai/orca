@@ -1,26 +1,27 @@
 import type {
+  GitHubDescriptionEdit,
   GitHubIssueCloseReason,
   GitHubIssueUpdate,
   GitHubIssueUpdateResult
-} from '../../../shared/work-items/issue-mutation-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/work-items/issue-mutation-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
   resolveGitHubRepoExecution,
   resolveIssueGitHubApiRepositorySource
 } from '../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { acquire, release } from '../execution/github-operation-slots'
-import { classifyGhError } from '../api/gh-error-classification'
+import { classifyGhError, classifyPullRequestUpdateError } from '../api/gh-error-classification'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import {
   classifiedFailure,
   codeHostFailure,
   combinedClassifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/source-control/code-host-failure-copy'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import { errorMessage } from '#shared/errors/error-message'
 import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
 
@@ -136,10 +137,10 @@ function ghLabelFlagValue(label: string): string {
 }
 
 /** The body to write for an edit, with what others wrote since it started. */
-async function resolveIssueBody(
+export async function resolveDescriptionBody(
   ownerRepo: GitHubApiRepository,
-  issueNumber: number,
-  { body, baseBody, unconfirmedBodies }: GitHubIssueUpdate,
+  resource: `issues/${number}` | `pulls/${number}`,
+  { body, baseBody, unconfirmedBodies }: { body?: string } & GitHubDescriptionEdit,
   ghOptions: Parameters<typeof ghExecFileAsync>[1]
 ): Promise<
   { ok: true; body: string | undefined } | Extract<GitHubIssueUpdateResult, { ok: false }>
@@ -150,17 +151,20 @@ async function resolveIssueBody(
   await acquire()
   try {
     const { stdout } = await ghExecFileAsync(
-      ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`],
+      ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/${resource}`],
       ghOptions
     )
-    const issue: { body?: string | null } = JSON.parse(stdout)
+    const item: { body?: string | null } = JSON.parse(stdout)
     const edit = { body, baseBody, unconfirmedBodies }
-    const merged = await mergeDescriptionEdit(edit, issue.body ?? '')
+    const merged = await mergeDescriptionEdit(edit, item.body ?? '')
     return merged === null
       ? { ok: false, error: DESCRIPTION_NOT_SAVED, bodyNotSent: true }
       : { ok: true, body: merged }
   } catch (err) {
-    return { ...classifiedFailure(classifyGhError(errorMessage(err))), bodyNotSent: true }
+    const classify = resource.startsWith('pulls/')
+      ? classifyPullRequestUpdateError
+      : classifyGhError
+    return { ...classifiedFailure(classify(errorMessage(err))), bodyNotSent: true }
   } finally {
     release()
   }
@@ -202,7 +206,12 @@ export async function updateIssue(
   const errors: ClassifiedError[] = []
   let bodyImageUrls: Record<string, string> | undefined
 
-  const description = await resolveIssueBody(ownerRepo, issueNumber, updates, ghOptions)
+  const description = await resolveDescriptionBody(
+    ownerRepo,
+    `issues/${issueNumber}`,
+    updates,
+    ghOptions
+  )
   if (!description.ok) {
     return description
   }

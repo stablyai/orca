@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import { Text, View } from 'react-native'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { NavBarButton, asNavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -10,7 +10,7 @@ import {
 } from './mobile-session-tab-rows'
 import { mobileTabCountLabel } from './mobile-tab-count-label'
 
-const CountContext = createContext(0)
+const CountContext = createContext<number | null>(0)
 
 // NavBarButton draws an icon; this one is the tab count in a box, in the colour the button gives it.
 function TabCountGlyph({ color }: { color?: string }) {
@@ -24,9 +24,13 @@ function TabCountGlyph({ color }: { color?: string }) {
       <Text
         allowFontScaling={false}
         numberOfLines={1}
-        style={[styles.count, count > 99 && styles.countCompact, { color: resolvedColor }]}
+        style={[
+          styles.count,
+          count !== null && count > 99 && styles.countCompact,
+          { color: resolvedColor }
+        ]}
       >
-        {count > 99 ? '99+' : count}
+        {count !== null && count > 99 ? '99+' : count}
       </Text>
     </View>
   )
@@ -35,28 +39,36 @@ function TabCountGlyph({ color }: { color?: string }) {
 /** The boxed tab count that opens the sidebar, and tells screen readers how many other tabs need you. */
 export function MobileSessionTabsButton({
   tabs,
+  loaded,
   activeTabId,
+  opening,
   active,
   onPress
 }: {
   tabs: readonly MobileSessionTabSummary[]
+  /** The tabs have been read; until then the box says no number. */
+  loaded: boolean
   activeTabId: string | null
+  /** A new tab is on its way, and already counted. */
+  opening: boolean
   /** The docked sidebar is showing. */
   active: boolean
   onPress: () => void
 }) {
   const t = useMobileTranslation()
-  const count = countMobileSessionDesktopTabs(tabs)
+  const count = countMobileSessionDesktopTabs(tabs) + (opening ? 1 : 0)
   const needYou = countMobileSessionDesktopTabs(
     tabs.filter((row) => row.tab.id !== activeTabId && row.group === 'needs-you')
   )
-  const countLabel = mobileTabCountLabel(t, count)
+  const countLabel = loaded
+    ? mobileTabCountLabel(t, count)
+    : t('session.presentation.loadingTabs', 'Loading tabs')
   const needYouLabel =
     needYou === 1
       ? t('session.tabBar.needYou_one', '{{count}} needs you', { count: needYou })
       : t('session.tabBar.needYou_other', '{{count}} need you', { count: needYou })
   return (
-    <CountContext.Provider value={count}>
+    <CountContext.Provider value={loaded ? count : null}>
       <NavBarButton
         icon={TabCountGlyph}
         active={active}
@@ -66,6 +78,8 @@ export function MobileSessionTabsButton({
     </CountContext.Provider>
   )
 }
+
+asNavBarButton(MobileSessionTabsButton)
 
 // Fills NavBarButton's icon grid: a 22 pt square with a 2 pt line.
 const stylesSheet = themedStyleSheet(() => ({
