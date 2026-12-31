@@ -1,5 +1,5 @@
-import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/removal'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { inspectFinderCleanupRoot } from '../../filesystem/host-tree-removal'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 import {

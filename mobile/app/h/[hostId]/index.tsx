@@ -8,7 +8,7 @@ import {
   dismissOpenedWorkspace,
   useSentWorkspaces
 } from '../../../src/new-workspace/sent/sent-workspaces'
-import { SentWorkspaceCards } from '../../../src/new-workspace/sent/SentWorkspaceCards'
+import { SentWorkspaceTray } from '../../../src/new-workspace/sent/SentWorkspaceTray'
 import { useOpenSessionHref } from '../../../src/new-workspace/sent/use-open-session-href'
 import { firstParam } from '../../../src/navigation/route-param-reader'
 import { MobileWebShellScreen } from '../../../src/mobile-web-shell/MobileWebShellScreen'
@@ -71,18 +71,20 @@ function HostListScreen() {
         setLocation(href)
         onPageLocation(href)
       }}
-      floating={location === route.pathname ? <HostListSentCards /> : null}
+      floating={location === route.pathname ? <HostListSentTray /> : null}
     />
   )
 }
 
-function HostListSentCards() {
+function HostListSentTray() {
   const router = useRouter()
   const openSession = useOpenSessionHref()
   const insets = useSafeAreaInsets()
   return (
-    <SentWorkspaceCards
+    <SentWorkspaceTray
+      sent={useSentWorkspaces()}
       bottomInset={bottomSearchBarHeight(insets.bottom)}
+      overSearchBar
       onOpen={openSession}
       onEdit={(hostId) => router.push(newWorkspaceOverlayHref([hostId], { overHost: true }))}
     />

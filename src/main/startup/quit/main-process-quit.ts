@@ -4,7 +4,7 @@ import {
   getLoadedBrowserHub,
   type BrowserHub
 } from '../../browser/hub/browser-hub-loader'
-import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import {
   clearHostQuitPending,
   markHostQuitPending,
@@ -46,6 +46,7 @@ import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { stopQuitService } from './quit-service-stop'
 import { stopSpeechBeforeExit } from './speech-quit-shutdown'
+import { cleanUpGrokHooksOnWindows } from './grok-hook-cleanup'
 import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
@@ -246,8 +247,18 @@ function installWillQuitHandler(): void {
             Math.floor(quitTeardownDeadlineMs(updateQuitInProgress) / 2)
           )
           const backendStop = (async () => {
-            await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
-            await state.backend?.stop()
+            await drainBackendShutdownCheckpoint(
+              pendingCheckpoint,
+              checkpointDrainMs,
+              state.backend
+            )
+            try {
+              await state.backend?.stop(updateQuitInProgress ? 'update' : 'quit')
+            } finally {
+              if (isBackendOwned) {
+                await cleanUpGrokHooksOnWindows()
+              }
+            }
           })()
           coreTeardowns = [{ name: 'backend', promise: backendStop }, ...retireBrowsers(hub)]
         }
@@ -286,7 +297,7 @@ function installWillQuitHandler(): void {
           },
           closeWorkerStores: async () => {
             const { closeEnvironmentStore } =
-              await import('../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client')
+              await import('#shared/remote-runtime/host-store/runtime-environment-store-worker-client')
             await closeEnvironmentStore()
           },
           workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(updateQuitInProgress),

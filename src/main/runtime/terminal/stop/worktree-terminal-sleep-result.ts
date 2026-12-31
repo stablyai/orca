@@ -14,10 +14,18 @@ export function sleptNothing(
   }
 }
 
+const isUnsavedOutput = (stop: PromiseSettledResult<unknown>): boolean =>
+  stop.status === 'rejected' && errorMessage(stop.reason).includes(TERMINAL_HISTORY_NOT_WRITTEN)
+
+/** The stop that says why the workspace stayed open; a disk that refused output wins. -1 when all worked. */
+export function findFailedStop(stops: PromiseSettledResult<{ stopped: boolean }>[]): number {
+  const unsaved = stops.findIndex(isUnsavedOutput)
+  return unsaved === -1
+    ? stops.findIndex((stop) => stop.status === 'rejected' || !stop.value.stopped)
+    : unsaved
+}
+
 /** Names a disk that refused the last output, so the person is told that and not to check the connection. */
 export function sleepStopFailure(stop: PromiseSettledResult<unknown>): string {
-  return stop.status === 'rejected' &&
-    errorMessage(stop.reason).includes(TERMINAL_HISTORY_NOT_WRITTEN)
-    ? TERMINAL_HISTORY_NOT_WRITTEN
-    : 'terminal_worktree_sleep_failed'
+  return isUnsavedOutput(stop) ? TERMINAL_HISTORY_NOT_WRITTEN : 'terminal_worktree_sleep_failed'
 }

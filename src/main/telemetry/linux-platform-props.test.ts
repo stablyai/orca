@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { appOpenedSchema } from '../../shared/telemetry/schemas/telemetry-app-event-schemas'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { appOpenedSchema } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import {
   mapLinuxPackageTypeTelemetry,
   parseLinuxOsRelease,
@@ -92,5 +92,36 @@ describe('linux-platform-props', () => {
     expect(stripNonLinuxAppOpenedProps(sample, 'darwin')).toEqual({ nth_repo_added: 1 })
     expect(stripNonLinuxAppOpenedProps(sample, 'win32')).toEqual({ nth_repo_added: 1 })
     expect(stripNonLinuxAppOpenedProps(sample, 'linux')).toEqual(sample)
+  })
+
+  it('wires live linux_repo_configured for deb/rpm installs and omits it for AppImage', async () => {
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    let mockPkg: 'deb' | 'rpm' | 'non-root' = 'deb'
+    let mockRepo = true
+    vi.doMock('../updater/linux-package/linux-update-package-type', () => ({
+      readLinuxPackageType: async () => mockPkg
+    }))
+    vi.doMock('../updater/linux-package/linux-repo-detection', () => ({
+      isLinuxRepoConfigured: async () => mockRepo
+    }))
+    try {
+      for (const [pkg, repo, exp] of [
+        ['deb', true, { linux_package_type: 'deb', linux_repo_configured: true }],
+        ['rpm', false, { linux_package_type: 'rpm', linux_repo_configured: false }],
+        ['non-root', true, { linux_package_type: 'appimage' }]
+      ] as const) {
+        vi.resetModules()
+        ;[mockPkg, mockRepo] = [pkg, repo]
+        const props = await (await import('./linux-platform-props')).readLinuxAppOpenedProps()
+        expect(props).toMatchObject(exp)
+        if (pkg === 'non-root') {
+          expect(props).not.toHaveProperty('linux_repo_configured')
+        }
+      }
+    } finally {
+      vi.doUnmock('../updater/linux-package/linux-update-package-type')
+      vi.doUnmock('../updater/linux-package/linux-repo-detection')
+      vi.resetModules()
+    }
   })
 })

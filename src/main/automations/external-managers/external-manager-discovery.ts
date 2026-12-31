@@ -5,17 +5,15 @@ import { join } from 'node:path'
 import type {
   ExternalAutomationManager,
   ExternalAutomationProvider
-} from '../../../shared/automations/external/external-automation'
+} from '#shared/automations/external/external-automation'
 import { describeExternalManagerFailure } from './external-automation-manager-cache'
 import { usesLocalOpenClawGateway } from './openclaw-gateway-ownership'
 import { mapOpenClawJobs } from './openclaw-job-records'
-import {
-  isExternalAutomationCommandOnPath,
-  readLocalAutomationJson
-} from './external-manager-local-command'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { isCommandOnLocalPath } from '../../command-path/command-path-resolver'
+import { readLocalAutomationJson } from './external-manager-local-command'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const OPENCLAW_JOBS_FILE = join(homedir(), '.openclaw', 'cron', 'jobs.json')
 const PROVIDER_LABELS: Record<ExternalAutomationProvider, string> = {
@@ -84,7 +82,7 @@ export async function listLocalManager(
   provider: ExternalAutomationProvider,
   signal: AbortSignal
 ): Promise<ExternalAutomationManager | null> {
-  const available = await isExternalAutomationCommandOnPath(provider, signal).catch(() => false)
+  const available = await isCommandOnLocalPath(provider)
   signal.throwIfAborted()
   const { jobs, error: readError, canManage } = await readLocalOpenClawJobs(available, signal)
   if (!available && jobs.length === 0 && !readError) {

@@ -38,7 +38,8 @@ import { getWorktreeRemovalInFlightKey } from '../../../workspaces/removal/execu
 import { getFolderWorkspaceRootId } from '../../../workspaces/catalog/folder-workspace-model'
 import {
   removeWorktreeMetadataAndTransientState,
-  resolveWorktreeRemovalOwnerHostId
+  resolveWorktreeRemovalOwnerHostId,
+  settleTerminalServiceForRemoval
 } from '../../../workspaces/removal/execution/worktree-removal-ownership'
 import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import {
@@ -65,8 +66,9 @@ export function registerWorktreeForgetHandlers(
     'worktrees:forgetLocal',
     async (
       _event,
-      args: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'>
+      request: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'>
     ): Promise<RemoveWorktreeResult> => {
+      const args = await settleTerminalServiceForRemoval(context, request)
       const { repoId } = parseWorktreeId(args.worktreeId)
       const repoOwner = resolveWorktreeRemovalRepoOwner(store, repoId, args.hostId)
       if (!args.hostId && repoOwner.kind === 'ambiguous') {

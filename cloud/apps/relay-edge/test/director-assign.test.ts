@@ -51,10 +51,10 @@ describe('director assign epoch rules', () => {
       ...input
     })
 
-  it('another account on the same machine gets a newer epoch and none of the earlier data', () => {
-    expect(
-      plan({ current: stored(4), handedUrl: EDGE_URL, ask: ask(EDGE_URL, 'user-2') })
-    ).toMatchObject({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
+  it('another account may only claim a held host, and is not told its epoch', () => {
+    expect(plan({ current: stored(4), handedUrl: EDGE_URL, ask: ask(EDGE_URL, 'user-2') })).toEqual(
+      { outcome: 'claim', cellUrl: EDGE_URL }
+    )
   })
 
   it('keeps the URL and epoch of a connected host whose ask may not switch it, whatever its country', () => {
@@ -84,7 +84,7 @@ describe('director assign epoch rules', () => {
     // Another account is never answered the earlier one's placement.
     expect(
       plan({ ...sticky, ask: { ...ask(FRONT_DOOR_URL, 'user-2'), switchable: false } })
-    ).toEqual({ ...switched, write: { wipe: true } })
+    ).toEqual({ outcome: 'claim', cellUrl: FRONT_DOOR_URL })
     expect(plan({ ...sticky, frozen: true })).toEqual({ outcome: 'frozen' })
   })
 
@@ -106,7 +106,7 @@ describe('director assign epoch rules', () => {
       assignmentEpoch: 5,
       write: { wipe: true }
     })
-    // Another account's leftover row: taken back the same way.
+    // Another account's leftover row: claimed, under the same conditions.
     expect(
       plan({
         current: stored(4, { cellId: 'us-c1', userId: 'user-2' }),
@@ -114,7 +114,7 @@ describe('director assign epoch rules', () => {
         updatedAt: 0,
         now: TAKE_BACK_AFTER_MS
       })
-    ).toMatchObject({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
+    ).toEqual({ outcome: 'claim', cellUrl: EDGE_URL })
   })
 })
 

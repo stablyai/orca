@@ -6,7 +6,7 @@ import {
   type BrowserExtensionsBannerAssignment,
   type BrowserExtensionsBannerAssignmentReply
 } from '#shared/browser/extensions/browser-extensions-banner'
-import { isTelemetryEnabled, track } from './client'
+import { isTelemetryEnabled, track, trackAndConfirm } from './client'
 
 const BANNERS = [
   'none',
@@ -23,6 +23,8 @@ let inFlight: Promise<BrowserExtensionsBannerAssignmentReply> | null = null
 let heldUntilNextLaunch = false
 let usedThisSession = false
 let pendingUse: NodeJS.Immediate | null = null
+let inFlightUse: Promise<void> | null = null
+let useGeneration = 0
 
 export function initBrowserExtensionsBanner(
   store: Store,
@@ -37,6 +39,8 @@ export function initBrowserExtensionsBanner(
   inFlight = null
   heldUntilNextLaunch = false
   usedThisSession = false
+  inFlightUse = null
+  useGeneration += 1
 }
 
 export function browserExtensionsBannerForInstall(installId: string): BrowserExtensionsBanner {
@@ -186,13 +190,34 @@ export function recordBrowserExtensionInstalled(source: 'web_store' | 'unpacked'
 
 /** Reported once per launch; a refused report is retried on the next use. */
 export function recordBrowserExtensionUsed(): void {
-  if (usedThisSession || pendingUse) {
+  if (usedThisSession || pendingUse || inFlightUse) {
     return
   }
+  const generation = useGeneration
   pendingUse = setImmediate(() => {
     pendingUse = null
+    if (usedThisSession || generation !== useGeneration) {
+      return
+    }
     try {
-      usedThisSession = track('browser_extension_used', {})
+      const accepted = trackAndConfirm('browser_extension_used', {})
+      if (typeof accepted === 'boolean') {
+        usedThisSession = accepted
+        return
+      }
+      const pending = accepted
+        .then((ok) => {
+          if (ok && generation === useGeneration) {
+            usedThisSession = true
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (inFlightUse === pending) {
+            inFlightUse = null
+          }
+        })
+      inFlightUse = pending
     } catch {
       // Telemetry never costs a click.
     }

@@ -7,10 +7,10 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { isBotsEnabled } from '../../../../../shared/bots-switch'
+import { isBotsEnabled } from '#shared/bots-switch'
 import type { BotsGlobalSettings } from '#shared/bots-global-settings'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 
 type SettingsAnswer = RpcResultByMethod['settings.get']
 

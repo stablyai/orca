@@ -1,4 +1,4 @@
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
@@ -9,6 +9,7 @@ import type { IDisposable, editor } from 'monaco-editor'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useContextualCopySetup } from '../../contextual-copy/useContextualCopySetup'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
+import type { SubmittedDiffComment } from '../../../diff-comments/diff-comment-view-zone-entry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,7 +22,7 @@ import {
   registerDiffNavigationContexts
 } from '../../commands/editor-shortcuts'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
-import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import { getLargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import { useDiffViewerLargeDiffLifecycle } from '../large-files/useDiffViewerLargeDiffLifecycle'
 import { useDiffViewerFirstChangeAutoScroll } from './useDiffViewerFirstChangeAutoScroll'
 import { getDiffViewerLargeDiffSaveAction } from '../large-files/diff-viewer-large-diff-save-action'
@@ -157,12 +158,9 @@ export default function DiffViewer({
     async ({
       lineNumber,
       startLine,
-      body
-    }: {
-      lineNumber: number
-      startLine?: number
-      body: string
-    }): Promise<boolean> => {
+      body,
+      selectedText
+    }: SubmittedDiffComment): Promise<boolean> => {
       if (onAddLineComment) {
         return onAddLineComment({ lineNumber, startLine, body })
       }
@@ -174,6 +172,7 @@ export default function DiffViewer({
             worktreeId,
             filePath: propsRef.current.relativePath,
             source: 'diff',
+            selectedText,
             startLine,
             lineNumber,
             body,

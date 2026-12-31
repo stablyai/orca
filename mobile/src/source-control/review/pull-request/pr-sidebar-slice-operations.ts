@@ -1,8 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
-import type { GitHubPRFileViewedState } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabProjectRef } from '../../../../../src/shared/gitlab/gitlab-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubPRFileViewedState } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { localizeGitHubTargetError } from '../github-operations/github-target-invocation'
 import { readHostQueryLive } from '../../../query/host-query'
@@ -38,8 +38,7 @@ export function assemblePrSidebarState(args: {
   reviewFailed: boolean
   reviewError: unknown
   checks: PRCheckDetail[] | undefined
-  checksFailed: boolean
-  checksError: Error | null
+  checksReadError: Error | null
   details: GitHubWorkItemDetails | undefined
   detailsFailed: boolean
   detailsDemanded: boolean
@@ -66,7 +65,7 @@ export function assemblePrSidebarState(args: {
   if (args.review.kind === 'none') {
     return { kind: 'none', ...marked }
   }
-  if (!args.checks && !args.checksFailed) {
+  if (!args.checks && !args.checksReadError) {
     return { kind: 'loading' }
   }
   const resolvedProject = args.isGitLabRepo
@@ -82,9 +81,9 @@ export function assemblePrSidebarState(args: {
         (args.detailsDemanded && args.detailsFailed ? emptyPrSidebarDetails(args.review.pr) : null),
       checks: args.checks ?? [],
       checksError:
-        args.checksFailed && args.checksError?.message
-          ? (localizeGitHubTargetError(args.checksError.message, args.t) ??
-            args.checksError.message)
+        !args.checks && args.checksReadError?.message
+          ? (localizeGitHubTargetError(args.checksReadError.message, args.t) ??
+            args.checksReadError.message)
           : null,
       pushTarget: args.review.pushTarget,
       linkedReviewNumber: args.review.linkedPRNumber ?? null,

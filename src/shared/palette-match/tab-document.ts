@@ -27,11 +27,11 @@ export type PaletteTabDocumentInput = {
   typeAliases?: readonly string[]
 }
 
-export function paletteTabSecondaryFieldId(index: number): string {
+function paletteTabSecondaryFieldId(index: number): string {
   return `${PALETTE_TAB_SECONDARY_FIELD_PREFIX}${index}`
 }
 
-export function paletteTabAliasFieldId(index: number): string {
+function paletteTabAliasFieldId(index: number): string {
   return `${PALETTE_TAB_ALIAS_FIELD_PREFIX}${index}`
 }
 

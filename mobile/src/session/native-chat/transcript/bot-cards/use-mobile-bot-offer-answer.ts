@@ -2,14 +2,14 @@
 // the card's own action, claimed on the host first so a second device or press sends nothing.
 import { useContext, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   answerBotOffer,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswer
-} from '../../../../../../src/shared/bots/requests/bot-offer-answers'
-import type { ConnectorOfferSource } from '../../../../../../src/shared/bots/connectors/bot-connector-offer-sources'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+} from '#shared/bots/requests/bot-offer-answers'
+import type { ConnectorOfferSource } from '#shared/bots/connectors/bot-connector-offer-sources'
+import { errorMessage } from '#shared/errors/error-message'
 import { botUpdate } from '../../../../bots/core/bot-sheet-operations'
 import { publishHostBot, useHostBotById } from '../../../../bots/core/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -22,7 +22,7 @@ import {
 } from './mobile-bot-card-host'
 import { botOfferAnswerSend } from './mobile-bot-card-operations'
 
-export type MobileBotOfferAnswer = {
+type MobileBotOfferAnswer = {
   /** The bot is read, so its answers are known; until then the card's actions wait. */
   ready: boolean
   dismissed: boolean

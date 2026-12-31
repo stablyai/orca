@@ -4,7 +4,7 @@ import { join } from 'node:path'
 // Codex's FileModelsCache TTL (5m); an unchanged older models_cache.json indicates bundled fallback.
 const CODEX_MODELS_CACHE_TTL_MS = 5 * 60_000
 
-export type CodexModelsCacheStat = { mtimeMs: number; size: number; ino: number }
+type CodexModelsCacheStat = { mtimeMs: number; size: number; ino: number }
 export type CodexAccountReadKind =
   | 'chatgpt'
   | 'apiKey'

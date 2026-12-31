@@ -1,7 +1,7 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { promises as fsPromises } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { HistoryReader } from '../../history/restoration/history-reader'
+import { HistoryReader, TerminalHistoryLockedError } from '../../history/restoration/history-reader'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 
 const harness = registerDaemonPtyAdapterHarness('orca-checkpoint-deferred-')
@@ -48,7 +48,10 @@ async function spawnCoolingDownSession(cols = 80): Promise<{
   const { id } = await adapter.spawn({ cols, rows: 24, sessionId: 'deferred', cwd: '/tmp' })
   const { checkpoints } = adapter['parts']
   const emitSettled = async (data: string, marker: string): Promise<void> => {
-    harness.subprocess.emitData(`${data}${marker}\r\n`)
+    for (let at = 0; at < data.length; at += 65_536) {
+      harness.subprocess.emitData(data.slice(at, at + 65_536))
+    }
+    harness.subprocess.emitData(`${marker}\r\n`)
     await vi.waitFor(async () => {
       expect((await adapter.getBufferSnapshot(id, { scrollbackRows: 24 }))?.data).toContain(marker)
     })
@@ -88,6 +91,27 @@ it('keeps the full history depth, each line once, when a burst overflowed the pe
   )
   expect(lines.length).toBeGreaterThan(5_000)
   expect(lines).toEqual(lines.map((_, index) => 40_000 - lines.length + 1 + index))
+})
+
+it.each([
+  ['keeps the saved rows, with a note at the gap,', '', true],
+  ['does not bring cleared rows back', '\x1b[2J\x1b[3J\x1b[H', false]
+])('%s when a burst of wide rows overflowed the pending queue', async (_name, clear, keeps) => {
+  const session = await spawnCoolingDownSession(900)
+  await session.emitSettled(markedRows('OLD', 300), 'SAVED')
+  expect(await session.writeSessionCheckpoint()).toBe('done')
+
+  await session.emitSettled(clear + markedRows('NEW', 3000, 'x'.repeat(850)), 'AFTER_WIDE')
+  harness.adapter['parts'].needs.lastFullAt.clear()
+  expect(await session.writeSessionCheckpoint()).toBe('done')
+
+  const old = rowMarks('OLD', 300)
+  const rows = await savedRows(session.id)
+  expect(rows.slice(0, old.length).join() === old.join()).toBe(keeps)
+  expect(rows.filter((row) => row.startsWith('OLD'))).toHaveLength(keeps ? 300 : 0)
+  expect(rows.at(-1)).toBe('NEW-2999-')
+  const saved = await new HistoryReader(harness.options.historyPath).detectColdRestore(session.id)
+  expect(saved?.snapshotAnsi.includes('missing here]')).toBe(keeps)
 })
 
 it('still saves the screen when the kept burst would not fit one reply with it', async () => {
@@ -184,8 +208,46 @@ it('keeps the older rows when output the disk refused no longer fits the log', a
   ])
 })
 
-it('saves output again after the disk refused a full save', async () => {
-  const session = await spawnCoolingDownSession()
+it.each([
+  { output: 'some output', cols: 80, padding: '', first: 1500, kept: 1500 },
+  {
+    output: 'more than the terminal host keeps',
+    cols: 900,
+    padding: 'x'.repeat(870),
+    first: 3000,
+    kept: 1000
+  }
+])(
+  'saves $output again after the disk refused a full save',
+  async ({ cols, padding, first, kept }) => {
+    const session = await spawnCoolingDownSession(cols)
+    const realWrite = fsPromises.writeFile
+    const write = vi.spyOn(fsPromises, 'writeFile').mockImplementation(async (path, ...rest) => {
+      if (String(path).endsWith('checkpoint.json.tmp')) {
+        throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
+      }
+      await realWrite(path, ...rest)
+    })
+
+    await session.emitSettled(markedRows('FIRST', first, padding), 'AFTER_FIRST')
+    await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+    write.mockRestore()
+    await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
+    expect(await session.writeSessionCheckpoint()).toBe('done')
+
+    const saved = await savedRows(session.id)
+    expect(new Set(saved).size).toBe(saved.length)
+    expect(saved.slice(-1500 - kept)).toEqual([
+      ...rowMarks('FIRST', first).slice(-kept),
+      ...rowMarks('SECOND', 1500)
+    ])
+  }
+)
+
+it('leaves what a refused save held out of a new shell on the same tab', async () => {
+  const session = await spawnCoolingDownSession(900)
+  await session.emitSettled(markedRows('SAVED', 400), 'AFTER_SAVED')
+  expect(await session.writeSessionCheckpoint()).toBe('done')
   const realWrite = fsPromises.writeFile
   const write = vi.spyOn(fsPromises, 'writeFile').mockImplementation(async (path, ...rest) => {
     if (String(path).endsWith('checkpoint.json.tmp')) {
@@ -193,15 +255,21 @@ it('saves output again after the disk refused a full save', async () => {
     }
     await realWrite(path, ...rest)
   })
-
-  await session.emitSettled(markedRows('FIRST', 1500), 'AFTER_FIRST')
+  await session.emitSettled(markedRows('LOST', 3000, 'x'.repeat(870)), 'AFTER_LOST')
   await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
   write.mockRestore()
-  await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
-  expect(await session.writeSessionCheckpoint()).toBe('done')
 
-  expect(await savedRows(session.id)).toEqual([
-    ...rowMarks('FIRST', 1500),
-    ...rowMarks('SECOND', 1500)
-  ])
+  harness.subprocess.forceKill()
+  await harness.adapter.spawn({ cols: 900, rows: 24, sessionId: session.id, cwd: '/tmp' })
+  await session.emitSettled(markedRows('NEW', 40), 'AFTER_NEW')
+  const read = vi
+    .spyOn(HistoryReader.prototype, 'detectColdRestore')
+    .mockRejectedValue(new TerminalHistoryLockedError())
+  await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+  read.mockRestore()
+  await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+
+  // The saved rows come back only if the app saw the new shell before the old one's exit.
+  const saved = await savedRows(session.id)
+  expect(saved.filter((row) => !row.startsWith('SAVED'))).toEqual(rowMarks('NEW', 40))
 })

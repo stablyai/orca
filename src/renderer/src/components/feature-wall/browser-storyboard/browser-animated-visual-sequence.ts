@@ -36,7 +36,7 @@ export type BrowserVisualTarget =
   | 'send-button'
   | 'cta'
 
-export type BrowserVisualSequenceControls = {
+type BrowserVisualSequenceControls = {
   isCancelled: () => boolean
   wait: (ms: number) => Promise<void>
   setPhase: (phase: BrowserVisualPhase) => void

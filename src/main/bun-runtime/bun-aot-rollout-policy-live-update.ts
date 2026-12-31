@@ -6,7 +6,7 @@ import {
   parseBunAotRolloutPolicy,
   type BunAotRolloutPolicy
 } from '#shared/runtime/bun-aot-rollout-policy'
-import { getMainHttpClient } from '../network/http-client'
+import { cloudSessionFetch } from '../network/main-session-fetch'
 import {
   readCachedReleaseAssetPolicyAsync,
   releaseAssetPolicyCacheFileName,
@@ -132,7 +132,7 @@ export function startBunAotPolicyLiveUpdates(): void {
     userDataPath,
     appVersion,
     isPackaged: environment.isPackaged(),
-    fetch: (url, init) => getMainHttpClient().fetch(url, init),
+    fetch: cloudSessionFetch,
     onFetched: (policy) => {
       publishPolicy(scopeKey, policy)
     },

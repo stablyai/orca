@@ -5,7 +5,7 @@ import type {
 import { closeReasonAfter } from './closed-terminal-tab-tombstones'
 
 /** Bound shared by the host's stored list and a client's retained copy of it. */
-export const MAX_RETIRED_TERMINAL_SURFACE_PROOFS = 64
+const MAX_RETIRED_TERMINAL_SURFACE_PROOFS = 64
 
 type SurfaceTab = { type: string; parentTabId?: string; leafId?: string }
 

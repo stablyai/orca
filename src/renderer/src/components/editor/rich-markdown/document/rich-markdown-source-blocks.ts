@@ -6,16 +6,21 @@ import {
   encodeRawMarkdownHtmlWithEnvelopeEnds
 } from '../raw-source/raw-markdown-html'
 import { reopensAsShown } from '../schema/rich-markdown-paragraph'
+import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
+import { splitMixedListToken } from './rich-markdown-mixed-list-token'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 
 export type SourceBlock = { node: ProseMirrorNode; source: string; separator: string }
 type SourceDocument = { source: string; leading: string; blocks: SourceBlock[] }
+export type RichMarkdownCommittedBlocks = Pick<SourceDocument, 'leading' | 'blocks'>
 type SourceContext = {
   codec: RichMarkdownEditorCodec
   htmlSuperscriptLinks: boolean
   serialize: (document: ProseMirrorNode) => string
   baseline?: SourceDocument
+  committed?: { source: string; document: ProseMirrorNode }
+  committedBlocks?: RichMarkdownCommittedBlocks | null
 }
 
 export const sourceContexts = new WeakMap<Editor, SourceContext>()
@@ -27,6 +32,42 @@ export function registerRichMarkdownBlockSource(
   serialize: SourceContext['serialize']
 ): void {
   sourceContexts.set(editor, { codec, htmlSuperscriptLinks, serialize })
+}
+
+/** Record the source that the editor's current document was loaded from or saved as. */
+export function setRichMarkdownCommittedSource(editor: Editor, source: string): void {
+  const context = sourceContexts.get(editor)
+  if (context) {
+    context.committed = { source, document: getRichMarkdownSerializationDocument(editor) }
+    context.committedBlocks = undefined
+  }
+}
+
+/** Blocks of the committed source; nodes untouched since then are the editor's own. */
+export function readRichMarkdownCommittedBlocks(
+  editor: Editor
+): RichMarkdownCommittedBlocks | null {
+  const context = sourceContexts.get(editor)
+  if (!context?.committed) {
+    return null
+  }
+  if (context.committedBlocks === undefined) {
+    const { source, document } = context.committed
+    context.committedBlocks = null
+    try {
+      const read =
+        context.baseline?.source === source
+          ? context.baseline
+          : readSourceDocument(editor, context, source, document)
+      context.committedBlocks = read && {
+        leading: read.leading,
+        blocks: read.blocks.map((block, index) => ({ ...block, node: document.child(index) }))
+      }
+    } catch {
+      return null
+    }
+  }
+  return context.committedBlocks
 }
 
 export function parse(editor: Editor, context: SourceContext, source: string): ProseMirrorNode {
@@ -53,7 +94,9 @@ export function readSourceDocument(
     context
   )
   // Block spans are all this needs; inline lexing would only fill tokens it never reads.
-  const tokens = extractAbsorbedBlankLines(new context.codec.marked.Lexer().blockTokens(encoded))
+  const tokens = extractAbsorbedBlankLines(
+    new context.codec.marked.Lexer().blockTokens(encoded)
+  ).flatMap(splitMixedListToken)
   // Definitions and custom source owners may cross token boundaries; never guess their spans.
   if (tokens.map((token) => token.raw).join('') !== encoded) {
     return null

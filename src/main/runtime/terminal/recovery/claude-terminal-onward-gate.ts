@@ -62,11 +62,18 @@ export function takeClaudeTerminalOnward(
   const auth = classifyClaudeTerminalAuthFailure(
     row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
   )
-  return auth === 'signedOut'
-    ? { ...pending, signedOutAt: row.mainAgent?.stateStartedAt ?? row.stateStartedAt }
-    : auth
-      ? ({ refused: auth, hop: pending.hop } as const)
-      : null
+  if (auth === 'signedOut' || auth === 'noSubscription') {
+    const signedOutAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
+    const limitedAccountId = pending.originalCut.refused?.[0]?.id
+    return {
+      ...pending,
+      signedOutAt,
+      ...(auth === 'noSubscription' && {
+        noSubscription: limitedAccountId ? { limitedAccountId } : {}
+      })
+    }
+  }
+  return auth ? ({ refused: auth, hop: pending.hop } as const) : null
 }
 
 export function pendingClaudeStop(

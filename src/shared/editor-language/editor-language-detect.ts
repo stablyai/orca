@@ -58,6 +58,19 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.resx': 'xml',
   '.fsproj': 'xml',
   '.vbproj': 'xml',
+  '.vcxproj': 'xml',
+  '.shproj': 'xml',
+  '.wixproj': 'xml',
+  '.proj': 'xml',
+  '.dbproj': 'xml',
+  '.sqlproj': 'xml',
+  '.projitems': 'xml',
+  '.resw': 'xml',
+  '.csdef': 'xml',
+  '.cscfg': 'xml',
+  '.slnx': 'xml',
+  '.nuspec': 'xml',
+  '.pubxml': 'xml',
   '.wsdl': 'xml',
   '.rss': 'xml',
   '.entitlements': 'xml',
@@ -142,6 +155,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.erl': 'erlang',
   '.hrl': 'erlang',
   '.hs': 'haskell',
+  // Monaco lists .ml and .mli under F#, whose // comments are not valid OCaml.
+  '.ml': 'ocaml',
+  '.mli': 'ocaml',
   '.clj': 'clojure',
   // Why: Monaco registers Solidity under the id 'sol'; 'solidity' is only an alias.
   '.sol': 'sol',
@@ -162,7 +178,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tf': 'hcl',
   '.hcl': 'hcl',
   '.abap': 'abap',
-  '.prisma': 'graphql',
+  '.prisma': 'prisma',
   '.csv': 'csv',
   '.tsv': 'tsv'
 }

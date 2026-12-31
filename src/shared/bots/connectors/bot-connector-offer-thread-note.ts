@@ -16,10 +16,7 @@ export type ConnectorOfferCardKind = { googleAnotherAccount?: boolean }
  * a Slack answer that asks, in English and on one line, to open, answer or check something in Orca,
  * so this line always starts "Open Orca to" (pinned against the cloud's pattern in the tests).
  */
-export function connectorOfferOpenLine(
-  offer: ConnectorOffer,
-  kind: ConnectorOfferCardKind = {}
-): string {
+function connectorOfferOpenLine(offer: ConnectorOffer, kind: ConnectorOfferCardKind = {}): string {
   if (offer.signIn || offer.source === 'webhook') {
     return 'Open Orca to sign in to Orca Cloud.'
   }

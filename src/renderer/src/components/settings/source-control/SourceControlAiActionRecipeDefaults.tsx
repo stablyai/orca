@@ -1,16 +1,16 @@
 import { useMemo } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type {
   SourceControlAiSettings,
   SourceControlAiSettingsPatch
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import {
   CUSTOM_AGENT_ID,
   type CustomAgentId
-} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 
 import {
   SOURCE_CONTROL_ACTION_IDS,
@@ -18,13 +18,13 @@ import {
   type SourceControlActionRecipe,
   type SourceControlActionId,
   type SourceControlAiActionDefaults
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { Label } from '../../ui/label'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import {
   summarizeReposOverridingActionRecipe,
   type SourceControlActionRecipeOverrideSummary
-} from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+} from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository/repository-settings-targets'
 import { matchesSettingsSearch } from '../search/settings-search'

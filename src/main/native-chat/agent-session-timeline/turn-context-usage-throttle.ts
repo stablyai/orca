@@ -1,8 +1,8 @@
-export const TURN_CONTEXT_USAGE_MIN_FRACTION_CHANGE = 0.05
-export const TURN_CONTEXT_USAGE_MIN_INTERVAL_MS = 15_000
+const TURN_CONTEXT_USAGE_MIN_FRACTION_CHANGE = 0.05
+const TURN_CONTEXT_USAGE_MIN_INTERVAL_MS = 15_000
 const MAX_TRACKED_TURNS = 64
 
-export type TurnContextUsageSample<TPayload> = {
+type TurnContextUsageSample<TPayload> = {
   turnKey: string
   usedTokens: number
   windowTokens: number | null
@@ -10,7 +10,7 @@ export type TurnContextUsageSample<TPayload> = {
   payload: TPayload
 }
 
-export type TurnContextUsageDecision = 'persist' | 'hold' | 'unchanged'
+type TurnContextUsageDecision = 'persist' | 'hold' | 'unchanged'
 
 type TurnContextUsageEntry<TPayload> = {
   persisted: {

@@ -63,7 +63,8 @@ function listen(): void {
               asking: false,
               awaitsPerson: false,
               takesInput: false,
-              working: working.has(handle)
+              working: working.has(handle),
+              succeeded: false
             }
     }
   ))

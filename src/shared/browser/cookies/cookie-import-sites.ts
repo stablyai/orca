@@ -51,7 +51,7 @@ export function countCookieImportSites(domains: readonly string[]): number {
   return sites.size
 }
 
-export type CookieImportSitesParse =
+type CookieImportSitesParse =
   | { ok: true; sites: string[] | undefined }
   | { ok: false; reason: string }
 

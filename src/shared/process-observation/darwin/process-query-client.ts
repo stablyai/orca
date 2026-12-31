@@ -24,7 +24,7 @@ const PATH_PID_QUARANTINE_MS = 60_000
 const MAX_ABANDONED_TABLE_WORKERS = 2
 const MAX_ABANDONED_PATH_WORKERS = 2
 
-export type ProcessQueryClientOptions = {
+type ProcessQueryClientOptions = {
   resolveBinaryPath?: () => Promise<string | null>
   tableWatchdogMs?: number
   pathWatchdogMs?: number

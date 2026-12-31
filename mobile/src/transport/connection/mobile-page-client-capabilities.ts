@@ -1,5 +1,5 @@
-import { BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY } from '../../../../src/shared/browser/runtime/browser-runtime-capabilities'
-import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import { BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import {
   MOBILE_WEB_PAGE_VERSION_TASK_FILES,
   MOBILE_WEB_PAGE_VERSION_DECODES_ACCOUNT_USAGE_UPDATES,

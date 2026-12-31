@@ -1,9 +1,9 @@
 import type {
   AgentSessionAcceptedInputSources,
   AgentSessionOptionsResult
-} from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+} from '#shared/agent-session/options/protocol/agent-session-options-result'
 import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
-import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
+import { savedEffectiveEffort } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
 import {
@@ -48,7 +48,7 @@ export function structuredAgentSessionCurrentOptions({
   )
   const split = restingRules?.chatModelSplitsVariant && listed
   const override = model === reported.current.model ? undefined : stored.effort
-  const effort = currentEffort(
+  const { effort, standIn: level } = currentEffort(
     agent,
     model,
     storedEffort,
@@ -57,6 +57,8 @@ export function structuredAgentSessionCurrentOptions({
       ? { models: reported.models, override: split ? override : undefined }
       : undefined
   )
+  // Shown and sent, never saved; the answer at rest withholds it under launch arguments.
+  const standIn = level === restingOptions.current.effort ? level : undefined
   const saved: Readonly<Record<string, string>> = {
     ...choices,
     ...(effort ? { effort } : {}),
@@ -74,9 +76,11 @@ export function structuredAgentSessionCurrentOptions({
     // Another running model's reported effort counts only if the selected model's listing offers it.
     effort:
       effort ??
+      standIn ??
       (model === reported.current.model
         ? reported.current.effort
-        : savedEffectiveEffort({ model, effort: reported.current.effort }, agent, restingOptions)),
+        : savedEffectiveEffort({ model, effort: reported.current.effort }, agent, restingOptions)
+            .effort),
     // Unsaved, what the agent runs wins over the answer at rest, which can only say off.
     ultracode:
       saved.ultracode === undefined && saved.effort !== ULTRACODE_EFFORT
@@ -117,6 +121,9 @@ export function structuredAgentSessionCurrentOptions({
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
     }
+  }
+  if (standIn) {
+    acceptedInputSources.effort = 'seeded'
   }
   if (saved.fastMode === undefined && selected.current.fastMode === false) {
     acceptedInputSources.fastMode = 'policy'
@@ -159,7 +166,7 @@ function currentEffort(
   effort: string | undefined,
   resting: StructuredAgentSessionRestingOptions,
   menu: { models: AgentSessionOptionsResult['models']; override: string | undefined } | undefined
-): string | undefined {
+): ReturnType<typeof savedEffectiveEffort> {
   const override = menu?.override
   if (
     override &&
@@ -170,13 +177,13 @@ function currentEffort(
   ) {
     const row = listedModelDescribing(resting.inventory.models, resting.listedModelIds, model)
     if (row?.efforts.some((level) => level.value === override)) {
-      return override
+      return { effort: override }
     }
   }
   const saved = savedEffectiveEffort({ model, effort }, agent, resting)
-  if (saved || !menu || !effort) {
+  if (saved.effort || !menu || !effort) {
     return saved
   }
   const live = menu.models.find((row) => row.id === model)
-  return live?.efforts.some((level) => level.value === effort) ? effort : undefined
+  return live?.efforts.some((level) => level.value === effort) ? { effort } : {}
 }

@@ -1,3 +1,4 @@
+import { splitWorktreeId } from '#shared/worktree/id'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -31,6 +32,7 @@ import { executeClaimMutationReconcile } from './window-ownership-transfer'
 import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'
 import { groupOwnersOfClaims } from './window-group-ownership'
+import { syncWindowPtyHolders } from './window-ownership-pty-binding'
 import type { WindowGroupOwnership } from './window-group-service'
 
 export function applyRestoreReserveToState(
@@ -91,6 +93,10 @@ export function applyRestoreReserveToState(
   state.syncParentWindowKeys(plan.roots)
   // Reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
+  if (owners) {
+    // The backend can bind retained terminals before their saved tab windows reconnect.
+    restorable.forEach(({ windowKey }) => syncWindowPtyHolders(state, ports, windowKey))
+  }
   // A server's first list after a start can lack the workspace.
   state.awaitingHostLayout.clear()
   for (const ws of state.appliedGroups.keys()) {
@@ -233,6 +239,15 @@ export async function runItemGoneMutation(params: {
   const { state, ports, item, quiesceTimeoutMs } = params
   if (item.kind === 'workspace') {
     state.reservedOwners.delete(workspaceIdentityOf(item.hostId, item.workspaceKey))
+  } else if (item.kind === 'project') {
+    for (const ws of state.reservedOwners.keys()) {
+      if (
+        getExecutionHostIdFromWorktreeHostIdentity(ws) === item.hostId &&
+        splitWorktreeId(getWorktreeIdFromHostIdentity(ws))?.repoId === item.repoId
+      ) {
+        state.reservedOwners.delete(ws)
+      }
+    }
   }
   if (state.claimsByWindow.size === 0) {
     return

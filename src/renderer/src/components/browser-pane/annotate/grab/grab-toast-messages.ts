@@ -1,4 +1,4 @@
-import { GRAB_BUDGET } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { GRAB_BUDGET } from '#shared/browser/element-grab/browser-grab-types'
 import { translate } from '@/i18n/i18n'
 
 /** Toast copy for the grab picker's results. */

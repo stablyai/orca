@@ -1,5 +1,10 @@
 import { once } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  DaemonConnectionLostError,
+  DaemonRequestNotWrittenError,
+  DaemonRequestTimeoutError
+} from '../daemon/protocol/daemon-errors'
 import { JsonlRpcPeer } from '../jsonl-rpc/peer'
 import {
   EMPTY_RELAY_ATTACH,
@@ -12,6 +17,34 @@ const policy = () => ({ idleStopMs: null, markers: [] })
 afterEach(() => vi.useRealTimers())
 
 describe('relayed provider child', () => {
+  it.each([
+    { error: new DaemonRequestTimeoutError('No reply'), sent: ['hi\n'] },
+    { error: new DaemonConnectionLostError('Connection lost'), sent: ['hi\n'] },
+    { error: new DaemonRequestNotWrittenError(), sent: ['hi\n', 'hi\n'] }
+  ])(
+    'a write failing with $error.name during the attach is sent again only if it was never written',
+    async ({ error, sent }) => {
+      const attach = Promise.withResolvers<typeof EMPTY_RELAY_ATTACH>()
+      const writes: string[] = []
+      const { channel } = fakeProviderRelayChannel({
+        attach: () => attach.promise,
+        write: async (_, data) => {
+          if (writes.push(data) === 1) {
+            throw error
+          }
+        }
+      })
+      const child = new RelayedProviderChild({ channel, relayId: 'r', pid: 42, policy })
+      child.stdin.on('error', () => {})
+      const started = child.start(0)
+      child.stdin.write('hi\n')
+      attach.resolve(EMPTY_RELAY_ATTACH)
+      await started
+      await child.stdin.settled
+      expect(writes).toEqual(sent)
+    }
+  )
+
   it('an agent that exits during the attach still hands on its last output before its exit', async () => {
     const relay = fakeProviderRelayChannel({
       // The daemon sends the held request, the spool after the cursor, then the exit, then replies.

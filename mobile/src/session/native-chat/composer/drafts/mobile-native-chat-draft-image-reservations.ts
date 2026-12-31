@@ -67,7 +67,7 @@ export function syncNativeChatDraftImageReservations(
   }
 }
 
-export type NativeChatDraftImageReservation = {
+type NativeChatDraftImageReservation = {
   readonly add: (delta: number) => void
   readonly countOtherInFlight: () => number
   readonly release: () => void

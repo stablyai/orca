@@ -1,6 +1,11 @@
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
-import { loginSaveResults, type LoginSaveResult } from '../../telemetry/claude-login-save'
+import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
+import {
+  loginSaves,
+  loginSaveResults,
+  type LoginSaveResult
+} from '../../telemetry/claude-login-save'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import fs from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
@@ -12,7 +17,7 @@ import type { ProviderSpawnSpec } from '../../provider-process/provider-process-
 import * as auth from './claude-login-renewal-due'
 
 export const CLAUDE_REFRESH_WAIT_MS = 1_000
-const RELAY_WAIT_MS = 40_000
+const CHAT_WAIT_MS = 40_000
 const STARTING_MS = 10_000
 
 export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnSpec): void {
@@ -22,13 +27,16 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
   }
   const startingUntil = performance.now() + STARTING_MS
   let pending: Promise<void> | undefined
-  child.waitForClaudeRefresh = (interrupt) => {
+  child.waitForClaudeRefresh = (interrupt, placement) => {
+    if (placement === 'direct' && isHostShuttingDown()) {
+      interrupt = undefined
+    }
     const started = child.pid && (interrupt || !('writerPid' in child) || child.writerPid)
     const exited = child.leaderExited || child.exitCode !== null || child.signalCode !== null
     if (pending || !started || exited || child.numericIdentityRetired) {
       return pending
     }
-    return (pending = waitForRelease(child, spec, startingUntil, interrupt))
+    return (pending = waitForRelease(child, spec, startingUntil, interrupt, placement))
   }
 }
 
@@ -44,7 +52,8 @@ function waitForRelease(
   child: ProviderChild,
   spec: ProviderSpawnSpec,
   startingUntil: number,
-  interrupt?: () => void
+  interrupt?: () => void,
+  placement: 'direct' | 'relayed' = 'relayed'
 ): Promise<void> {
   const { env, cwd, lifetime } = spec
   const { configDir, home } = auth.claudeLoginPaths(env, cwd)
@@ -67,8 +76,11 @@ function waitForRelease(
     const startup =
       starting() && lifetime !== 'one-shot' && auth.claudeRenewsStoredLogin(env) && login()
     let initial: NodeJS.Timeout | undefined
-    const deadline = setTimeout(finish, interrupt ? RELAY_WAIT_MS : CLAUDE_REFRESH_WAIT_MS)
+    const deadline = setTimeout(finish, interrupt ? CHAT_WAIT_MS : CLAUDE_REFRESH_WAIT_MS)
+    // A close already waiting in the app must not hold up quit.
+    const off = placement === 'direct' && interrupt ? onHostShutdown(finish) : undefined
     function finish(): void {
+      off?.()
       clearTimeout(deadline)
       child.off('exit', finish)
       clearTimeout(initial)
@@ -78,18 +90,20 @@ function waitForRelease(
         waiting.delete(lock)
       }
       done()
-      if (before && loginSaveResults.length < 64) {
+      if (before && (placement === 'direct' || loginSaveResults.length < 64)) {
         const ms = performance.now() - began
         const exited = child.leaderExited || child.exitCode !== null || child.signalCode !== null
         void Promise.all([before, login(true)]).then(([old, current]) => {
           let outcome: LoginSaveResult['outcome'] = exited ? 'exited' : 'unverified'
-          if (ms >= RELAY_WAIT_MS) {
+          if (ms >= CHAT_WAIT_MS) {
             outcome = 'limit'
           } else if (old.expiresAt && current.expiresAt) {
             outcome = current.expiresAt > old.expiresAt ? 'saved' : exited ? 'exited' : 'gave_up'
           }
           const wait = ms < 1000 ? '<1s' : ms < 10000 ? '1-10s' : ms < 30000 ? '10-30s' : '30s+'
-          if (loginSaveResults.length < 64) {
+          if (placement === 'direct') {
+            loginSaves.track?.({ outcome, wait, moment, placement })
+          } else if (loginSaveResults.length < 64) {
             loginSaveResults.push({ outcome, wait, moment })
           }
         })

@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 import { markVisited, readPreviousActive } from './worktree-activation-visit'
 import {
@@ -52,7 +52,10 @@ export function revealWorkspaceSurface(
   state.setActiveView('terminal')
   markVisited(state, worktreeId, previousActive, executionHostId)
   if (!state.isNavigatingHistory) {
-    state.recordWorktreeVisit(worktreeId)
+    state.recordWorktreeVisit(
+      worktreeId,
+      executionHostId ?? getActiveWorkspaceExecutionHostId(state, worktreeId) ?? undefined
+    )
   }
   state.revealWorktreeInSidebar(worktreeId)
 }

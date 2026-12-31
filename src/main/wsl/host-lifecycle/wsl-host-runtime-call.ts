@@ -12,7 +12,7 @@ import {
 import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError
-} from '../orcad/wsl-orcad-connection-errors'
+} from '../orcad/connection/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import {
@@ -24,7 +24,7 @@ import {
   takeWslHostSwitchOffStateRead,
   wslHostFirstConnectRefused
 } from './wsl-host-switch-off-gate'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import {
   idleStopEndedTerminals,
   isWslHostIdleStopped,

@@ -1,12 +1,12 @@
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Project } from '../../../shared/project/project-types'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import { localMultiRepoFolderRuntimePreference } from '../../../shared/folder-workspaces/folder-workspace-runtime-preference'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project } from '#shared/project/project-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { localMultiRepoFolderRuntimePreference } from '#shared/folder-workspaces/folder-workspace-runtime-preference'
 import {
   resolveProjectExecutionRuntime,
   type ProjectExecutionRuntimeResolution
-} from '../../../shared/execution-host/project-execution-runtime'
+} from '#shared/execution-host/project-execution-runtime'
 import {
   getCachedWslAvailability,
   hasCachedWslAvailability
