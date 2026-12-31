@@ -87,6 +87,21 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     )
     expect(sourceName.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/sub/impl.ts:2'])
 
+    files['/repo/src/format.ts'] = [
+      "import { internalFormat } from './sub/impl'",
+      'export { internalFormat as publicFormat }',
+      'function preview() { const internalFormat = 0; return internalFormat }'
+    ].join('\n')
+    const localExport = await resolveSymbolDefinitions(
+      {
+        ...publicFormatRequest,
+        sourceText: "import { publicFormat } from './format'\npublicFormat('hi')",
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(localExport).toMatchObject([{ relativePath: 'src/sub/impl.ts', line: 2 }])
+
     // Circular barrel must terminate cleanly without hanging.
     const cycleCaller = `import { missingSym } from './cycle-a'\nmissingSym()\n`
     const cycleRes = await resolveSymbolDefinitions(
