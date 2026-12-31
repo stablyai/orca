@@ -10,7 +10,14 @@ import {
   type ReactNode,
   type Ref
 } from 'react'
-import { Pressable, StyleSheet, View, type HostInstance } from 'react-native'
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  type HostInstance,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { MOVES_ON } from '../../platform/repeat-tap'
@@ -120,7 +127,12 @@ export function NavBarButton({
   const draw = (Drawn: ComponentType<IconProps>) => (
     <Drawn
       size={iconSize}
-      color={iconColor ?? (prominent && !dimmed ? colors.onAccent : colors.textPrimary)}
+      color={
+        // As the strip's picked tab.
+        inRail && active
+          ? colors.accentBlue
+          : (iconColor ?? (prominent && !dimmed ? colors.onAccent : colors.textPrimary))
+      }
       strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
     />
   )
@@ -158,7 +170,7 @@ export function NavBarButton({
             styles.button,
             size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
             place === 'bar' && styles.glass,
-            active && styles.active,
+            active && (inRail ? { backgroundColor: colors.translucentFill } : styles.active),
             prominent && (dimmed ? styles.prominentOff : styles.prominent),
             pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion })
           ]}
@@ -179,6 +191,21 @@ export function NavBarButton({
         </MotionView>
       )}
     </Pressable>
+  )
+}
+
+/** The look of a strip button for a control that keeps its own press rules, e.g. a composer's; null anywhere else. */
+export function useRailButtonStyle(filled = false): StyleProp<ViewStyle> | null {
+  const styles = useThemedStyles(stylesSheet)
+  const inRail = useContext(InRailContext)
+  const { size } = useSideRailButton()
+  return (
+    inRail && [
+      styles.button,
+      styles.glass,
+      filled && styles.prominent,
+      { width: size, height: size }
+    ]
   )
 }
 
@@ -258,11 +285,23 @@ export function RailTool({ children }: { children: ReactNode }) {
   )
 }
 
-/** The capsule those buttons share. */
-export function RailCapsule({ ref }: { ref: Ref<HostInstance> }) {
+/** The capsule those buttons share, and a terminal's keys. */
+export function RailCapsule({
+  ref,
+  style,
+  children
+}: {
+  ref?: Ref<HostInstance>
+  style?: StyleProp<ViewStyle>
+  children?: ReactNode
+}) {
   const styles = useThemedStyles(stylesSheet)
   const { gap } = useSideRailButton()
-  return <View ref={ref} style={[styles.group, styles.glass, styles.railGroup, { gap }]} />
+  return (
+    <View ref={ref} style={[styles.group, styles.glass, styles.railGroup, { gap }, style]}>
+      {children}
+    </View>
+  )
 }
 
 const stylesSheet = themedStyleSheet((colors, scheme) => ({

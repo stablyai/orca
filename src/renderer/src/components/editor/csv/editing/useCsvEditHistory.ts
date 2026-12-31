@@ -48,7 +48,7 @@ export function useCsvEditHistory({
   ownerId: string
   selection: CsvCellSelection | null
   inspectionRows: readonly number[] | null
-  onRowsRestore: (change: CsvRowChange) => void
+  onRowsRestore: (change: CsvRowChange, restoredSource: string) => void
   onColumnWidthsRestore: (widths: CsvColumnWidths) => void
   apply: (source: string, restoredSelection: CsvCellSelection | null) => void
 }) {
@@ -86,7 +86,10 @@ export function useCsvEditHistory({
       edited && direction === 'redo' ? focusCell(edited, edited.focus.row) : edited
     )
     if (rowChange) {
-      onRowsRestore(direction === 'undo' ? undoneCsvRowChange(rowChange) : rowChange)
+      onRowsRestore(
+        direction === 'undo' ? undoneCsvRowChange(rowChange) : rowChange,
+        result.history.text
+      )
     }
     if (columnWidths) {
       onColumnWidthsRestore(columnWidths[direction])

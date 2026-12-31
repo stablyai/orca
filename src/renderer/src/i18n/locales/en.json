@@ -197,7 +197,9 @@
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
-        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
+        "serverManagedOverSsh": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved as “{{server}}”, which this computer manages over SSH. You can find that server in Settings → Remote Orca Servers. To use a WSL host instead, save your open files on that server and close its terminals and chat tabs. Then choose Stop… for it and add {{distro}} again. Its projects and chats stay in the distro. Tabs and unsaved editor text saved on this computer for that server are lost.",
+        "serverPairedByLink": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved as “{{server}}”, which you paired with this computer. You can find that server in Settings → Remote Orca Servers.",
+        "serverSavedHere": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved on this computer as “{{server}}”.",
         "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
         "nodeDownloadMirrorTried": "Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.",
         "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
@@ -3696,6 +3698,8 @@
         "valuePlaceholder": "Value",
         "emptyPlain": "Empty",
         "editValue": "Edit value",
+        "windowsPathIgnored": "Linux and macOS ignore this Windows path.",
+        "ownFolderInstead": "Agents there normally use that computer’s own folder, or the account chosen in Orca.",
         "remove": "Remove environment variable",
         "removeShort": "Remove variable",
         "importEmpty": "No valid KEY=VALUE pairs found in .env text.",
@@ -26891,7 +26895,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables",
-        "saveFailed": "The hook settings for {{name}} may not have been saved. Check them and try again."
+        "saveFailed": "The hook settings for {{name}} may not have been saved. Check them and try again.",
+        "savedLater": "A later save in {{name}} worked. The text that failed before can still be copied."
       },
       "RepositoryHooksSection": {
         "folderRunPolicyDescription": "Default behavior when a new workspace is created.",
@@ -27591,6 +27596,7 @@
       "redoDeleteKeptChanges": "'{{name}}' changed after Undo restored it, so Redo kept it.",
       "fileMoveFailed": "Failed to move '{{name}}'.",
       "fileRenameFailed": "Failed to rename '{{name}}'.",
+      "orcaRestartedMayBeDone": "Orca restarted before it could confirm this. It may have been done.",
       "worktreeCreateFailed": "Failed to create worktree.",
       "missingBaseBranchHelp": "Create an initial commit (for example on main), or select an existing branch in Create From, then try again.",
       "baseBranchLookupFailedTitle": "Could not look up the base branch",
@@ -29523,6 +29529,7 @@
       "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
       "inspectionFailed": "Couldn't load orca.yaml for approval.",
       "inspectionFailedDescription": "Check that the repository host is reachable and orca.yaml is valid, then try again.",
+      "unreadableKept": "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script.",
       "saveFailed": "Couldn't save orca.yaml approval.",
       "saveFailedDescription": "Check that the repository host is reachable, then try again."
     },

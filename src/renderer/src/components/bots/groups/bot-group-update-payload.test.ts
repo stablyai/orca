@@ -3,7 +3,7 @@ import {
   BOT_RUNTIME_CAPABILITIES,
   BOTS_GROUP_ANNOUNCEMENT_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
-import { botGroupUpdatePayload } from './bot-group-update-payload'
+import { botGroupUpdatePayload, mergeBotGroupAnnouncement } from './bot-group-update-payload'
 
 const input = {
   group: { id: 'release', revision: 3 },
@@ -42,4 +42,18 @@ it('omits the announcement key when the host lacks the capability', () => {
     name: 'Release',
     botIds: ['scout']
   })
+})
+
+it.each<[string, string, string | undefined, string | undefined, string]>([
+  ['an untouched empty draft', '', undefined, 'New announcement', 'New announcement'],
+  [
+    'an untouched saved draft',
+    ' Old announcement ',
+    'Old announcement',
+    'New announcement',
+    'New announcement'
+  ],
+  ['a locally edited draft', 'My draft', 'Old announcement', 'New announcement', 'My draft']
+])('refresh %s', (_name, current, previous, refreshed, expected) => {
+  expect(mergeBotGroupAnnouncement(current, previous, refreshed)).toBe(expected)
 })

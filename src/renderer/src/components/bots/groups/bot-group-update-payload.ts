@@ -1,6 +1,14 @@
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 
+export function mergeBotGroupAnnouncement(
+  current: string,
+  previous: string | undefined,
+  refreshed: string | undefined
+): string {
+  return current.trim() === (previous ?? '') ? (refreshed ?? '') : current
+}
+
 export function botGroupUpdatePayload(input: {
   group: Pick<BotGroup, 'id' | 'revision'>
   name: string

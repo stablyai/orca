@@ -3226,6 +3226,8 @@
         "valuePlaceholder": "Valeur",
         "emptyPlain": "Vide",
         "editValue": "Modifier la valeur",
+        "windowsPathIgnored": "Linux et macOS ignorent ce chemin Windows.",
+        "ownFolderInstead": "Les agents y utilisent normalement le dossier propre à cet ordinateur ou le compte choisi dans Orca.",
         "remove": "Supprimer la variable d’environnement",
         "removeShort": "Supprimer la variable",
         "importEmpty": "Aucune paire KEY=VALUE valide trouvée dans le texte .env.",
@@ -26736,7 +26738,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Variables d'environnement disponibles",
-        "saveFailed": "Les paramètres de hook pour {{name}} n’ont peut-être pas été enregistrés. Vérifiez-les et réessayez."
+        "saveFailed": "Les paramètres de hook pour {{name}} n’ont peut-être pas été enregistrés. Vérifiez-les et réessayez.",
+        "savedLater": "Un enregistrement ultérieur dans {{name}} a réussi. Vous pouvez encore copier le texte qui avait échoué."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Approuver",
@@ -27490,6 +27493,7 @@
       "undoCreateKeptContent": "L’annulation a conservé « {{name}} », car du contenu a été ajouté après sa création.",
       "fileMoveFailed": "Impossible de déplacer « {{name}} ».",
       "fileRenameFailed": "Impossible de renommer « {{name}} ».",
+      "orcaRestartedMayBeDone": "Orca a redémarré avant de pouvoir le confirmer. L’action a peut-être été effectuée.",
       "worktreeCreateFailed": "Impossible de créer le worktree.",
       "missingBaseBranchHelp": "Créez un premier commit (par exemple sur main), ou sélectionnez une branche existante dans « Créer à partir de », puis réessayez.",
       "baseBranchLookupFailedTitle": "Impossible de déterminer la branche de base",
@@ -28120,7 +28124,9 @@
         "distroListUnavailable": "Windows n’a pas fourni à Orca la liste des distributions WSL installées. Réessayez dans un instant.",
         "wsl1": "{{distro}} utilise WSL 1, qu'Orca ne prend plus en charge. Convertissez-la en WSL 2 dans un terminal Windows avec : {{command}}",
         "notRegistered": "{{distro}} n'est pas une distro WSL installée. Exécutez {{command}} dans un terminal Windows pour voir celles qui sont installées, ou réinstallez-la et réessayez.",
-        "sshManaged": "{{distro}} exécute déjà le serveur Orca de « {{server}} », auquel cet ordinateur accède via SSH. Supprimez d'abord ce serveur ; son déplacement vers un hôte WSL n'est pas encore pris en charge.",
+        "serverManagedOverSsh": "Orca ne peut pas configurer d’hôte WSL dans {{distro}} tant que le serveur Orca de cette distro est enregistré sous le nom « {{server}} », que cet ordinateur gère via SSH. Vous trouverez ce serveur dans Paramètres → Serveurs Orca distants. Pour utiliser plutôt un hôte WSL, enregistrez vos fichiers ouverts sur ce serveur et fermez ses terminaux et ses onglets de chat. Choisissez ensuite « Arrêter… » pour ce serveur et ajoutez de nouveau {{distro}}. Ses projets et ses chats restent dans la distro. Les onglets et le texte non enregistré de l’éditeur que cet ordinateur conserve pour ce serveur sont perdus.",
+        "serverPairedByLink": "Orca ne peut pas configurer d’hôte WSL dans {{distro}} tant que son serveur Orca, que vous avez appairé avec cet ordinateur, est enregistré sous le nom « {{server}} ». Vous trouverez ce serveur dans Paramètres → Serveurs Orca distants.",
+        "serverSavedHere": "Orca ne peut pas configurer d’hôte WSL dans {{distro}} tant que son serveur Orca est enregistré sur cet ordinateur sous le nom « {{server}} ».",
         "nodeDownload": "Orca n’a pas pu télécharger Node.js pour l’hôte {{distro}}. Vérifiez votre réseau ou votre proxy, ou configurez un miroir de téléchargement Node.js.",
         "nodeDownloadMirrorTried": "Orca n’a pas pu télécharger Node.js pour l’hôte {{distro}}, y compris depuis votre miroir de téléchargement Node.js. Vérifiez votre réseau ou votre proxy, ainsi que le paramètre du miroir.",
         "diskFull": "{{distro}} n’a pas assez d’espace disque libre pour le serveur d’Orca. Libérez de l’espace dans {{distro}}, puis réessayez.",
@@ -30194,6 +30200,7 @@
       "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
       "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",
       "inspectionFailedDescription": "Vérifiez que l’hôte du dépôt est joignable et que le fichier orca.yaml est valide, puis réessayez.",
+      "unreadableKept": "Le script d'archivage n'a pas été exécuté : impossible de lire orca.yaml. L'espace de travail a été conservé. Corrigez le fichier, ou supprimez à nouveau l'espace de travail pour le supprimer sans le script.",
       "saveFailed": "Impossible d’enregistrer l’approbation d’orca.yaml.",
       "saveFailedDescription": "Vérifiez que l’hôte du dépôt est joignable, puis réessayez."
     },

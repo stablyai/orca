@@ -2,7 +2,7 @@ import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outsid
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
 import { translate } from '@/i18n/i18n'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -22,13 +22,11 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { useBots } from '@/lib/bot-catalog'
 import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import { BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH } from '#shared/bots/groups/bot-group-announcement'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -55,14 +53,15 @@ import {
   botGroupMissing,
   botGroupNameSuggestion,
   botGroupPickOrder,
-  botGroupUnchanged
+  botGroupUnchanged,
+  mergeBotGroupPicks
 } from '#shared/bots/groups/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { BOTS_GROUP_ANNOUNCEMENT_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import { botGroupUpdatePayload } from './bot-group-update-payload'
+import { botGroupUpdatePayload, mergeBotGroupAnnouncement } from './bot-group-update-payload'
+import { BotGroupAnnouncementSection } from './BotGroupAnnouncementSection'
 
 export function BotGroupMembersDialog({
   dismissRef,
@@ -98,6 +97,18 @@ export function BotGroupMembersDialog({
   const [announcement, setAnnouncement] = useState(group?.announcement ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
+  // The Activity panel refreshes the group while this dialog is open. Save against the
+  // new revision only after carrying our edits over to its name, announcement and members.
+  const [base, setBase] = useState(group)
+  if (group && base && group.revision !== base.revision) {
+    const before = groupMemberKeys(base)
+    setBase(group)
+    setName((current) => (current === base.name ? group.name : current))
+    setAnnouncement((current) =>
+      mergeBotGroupAnnouncement(current, base.announcement, group.announcement)
+    )
+    setSelected((current) => mergeBotGroupPicks(before, savedKeys, current))
+  }
   const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
@@ -112,10 +123,12 @@ export function BotGroupMembersDialog({
       ? botRefKey({ hostId: group.hostId, id: group.replyMode.botId })
       : null
   const removedDefault = defaultKey !== null && !selected.includes(defaultKey)
-  const defaultName = allBots.find((bot) => botRefKey(bot) === defaultKey)?.name
-  const order = botGroupPickOrder(savedKeys, selected)
-  const picked = order.flatMap((key) => allBots.find((bot) => botRefKey(bot) === key) ?? [])
-  const pickHosts = new Set(picked.map((bot) => bot.hostId))
+  const listed = useMemo(() => new Map(allBots.map((bot) => [botRefKey(bot), bot])), [allBots])
+  const defaultName = defaultKey && listed.get(defaultKey)?.name
+  const order = botGroupPickOrder(savedKeys, selected, (key) => listed.has(key))
+  const picked = order.flatMap((key) => listed.get(key) ?? [])
+  const refs = pickedMemberRefs(group, order, picked)
+  const pickHosts = new Set(refs.map((bot) => bot.hostId))
   // Bots on several computers make a room here, which needs one of this computer's own.
   const hostedHere = group ? group.hostId === LOCAL_EXECUTION_HOST_ID : pickHosts.size > 1
   const needsLocal =
@@ -194,7 +207,7 @@ export function BotGroupMembersDialog({
       // A group whose bots share a computer lives there; one spanning computers lives here.
       const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
       const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
-      const local = picked.filter((bot) => bot.hostId === host.hostId)
+      const local = refs.filter((bot) => bot.hostId === host.hostId)
       const remoteBots =
         canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
           ? remoteRoster(order, allBots, group)
@@ -325,8 +338,8 @@ export function BotGroupMembersDialog({
           >
             <Label id="bot-group-members">{t('bots.groups.members', 'Members')}</Label>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {selected.length > 0
-                ? t('bots.groups.picked', '{{count}} picked', { count: selected.length })
+              {order.length > 0
+                ? t('bots.groups.picked', '{{count}} picked', { count: order.length })
                 : null}
             </span>
           </div>
@@ -439,62 +452,21 @@ function useGroupAnnouncementCapability(group: BotGroup | undefined): boolean {
   )
 }
 
-function BotGroupAnnouncementSection({
-  group,
-  hostTakesAnnouncement,
-  saving,
-  value,
-  onChange
-}: {
-  group: BotGroup
-  hostTakesAnnouncement: boolean
-  saving: boolean
-  value: string
-  onChange: (value: string) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const hostLabel = useBotComputerLabel(group.hostId)
-  return hostTakesAnnouncement ? (
-    <BotGroupAnnouncementField value={value} disabled={saving} onChange={onChange} />
-  ) : (
-    <p className="text-xs text-muted-foreground">
-      {t('bots.new.hostUpdate', 'Update Orca on {{host}}', {
-        host: hostLabel ?? t('bots.items.comment.thisServer', 'This server')
-      })}
-    </p>
-  )
-}
-
-function BotGroupAnnouncementField({
-  value,
-  disabled,
-  onChange
-}: {
-  value: string
-  disabled: boolean
-  onChange: (value: string) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="grid gap-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <Label htmlFor="bot-group-announcement">
-          {t('bots.panel.contextInstructions', 'Instructions')}
-        </Label>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {value.length} / {BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH}
-        </span>
-      </div>
-      <Textarea
-        id="bot-group-announcement"
-        rows={5}
-        value={value}
-        maxLength={BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </div>
-  )
+/** A group update may precede its catalog rows. Count the same members we will save. */
+function pickedMemberRefs(
+  group: BotGroup | undefined,
+  order: readonly string[],
+  picked: Bot[]
+): BotRef[] {
+  if (!group || picked.length === order.length) {
+    return picked
+  }
+  const known = new Map<string, BotRef>(picked.map((bot) => [botRefKey(bot), bot]))
+  for (const { botId } of group.members) {
+    const member = { hostId: group.hostId, id: botId }
+    known.set(botRefKey(member), member)
+  }
+  return order.flatMap((key) => known.get(key) ?? [])
 }
 
 /** The shared suggestion, in this client's words. */
