@@ -28,7 +28,6 @@ import {
 } from '../../project-groups/nested-import-queue'
 import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { getRepoName } from '../../git/repositories/repository-name'
-import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
 
@@ -37,7 +36,7 @@ type RuntimeNestedRepoImportDependencies = {
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
-  enqueueRepositoryMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata']
+  enqueueRepositoryMetadata: (repos: readonly Repo[]) => void
 }
 
 type NestedImportArgs = {
