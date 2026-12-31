@@ -1,6 +1,9 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import { isInScope } from './lexical-name-scope'
 
+// A type header is outside its declaration_list but cannot see top-level locals either.
+const TYPE_DECLARATION = /^(?:class|struct|interface|record|enum|delegate)_declaration$/
+
 /** Resolve a value name at the cursor without advertising locals as definitions to other files. */
 export function findCSharpLocalDeclaration(user: Node | null): Node | null {
   if (user?.type === 'implicit_parameter') {
@@ -22,7 +25,11 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
   }
   const name = user.text
   for (const parent of ancestors.toReversed()) {
-    if (parent.type === 'declaration_list' || parent.type === 'ERROR') {
+    if (
+      parent.type === 'declaration_list' ||
+      parent.type === 'ERROR' ||
+      TYPE_DECLARATION.test(parent.type)
+    ) {
       break
     }
     const declared = visibleName(parent, current, name)
@@ -71,24 +78,29 @@ function isValueName(user: Node): boolean {
   }
 }
 
+const PARAMETER_SCOPES = new Set([
+  'method_declaration',
+  'constructor_declaration',
+  'indexer_declaration',
+  'operator_declaration',
+  'conversion_operator_declaration',
+  'local_function_statement',
+  'lambda_expression',
+  'anonymous_method_expression'
+])
+
 function visibleName(parent: Node, from: Node, name: string): Node | null {
   const isFrom = (field: string) => parent.childForFieldName(field)?.id === from.id
+  if (PARAMETER_SCOPES.has(parent.type)) {
+    return isFrom('body') ||
+      isFrom('accessors') ||
+      from.type === 'arrow_expression_clause' ||
+      from.type === 'constructor_initializer' ||
+      from.type === 'block'
+      ? findParameter(parent.childForFieldName('parameters'), name)
+      : null
+  }
   switch (parent.type) {
-    case 'method_declaration':
-    case 'constructor_declaration':
-    case 'indexer_declaration':
-    case 'operator_declaration':
-    case 'conversion_operator_declaration':
-    case 'local_function_statement':
-    case 'lambda_expression':
-    case 'anonymous_method_expression':
-      return isFrom('body') ||
-        isFrom('accessors') ||
-        from.type === 'arrow_expression_clause' ||
-        from.type === 'constructor_initializer' ||
-        from.type === 'block'
-        ? findParameter(parent.childForFieldName('parameters'), name)
-        : null
     case 'parameter':
     case 'parameter_list':
     case 'catch_declaration':
