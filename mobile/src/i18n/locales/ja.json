@@ -2066,10 +2066,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "アクティブな Codex アカウントに対し、獲得したリセット枠を 1 回使用します",
       "earnedReset": "獲得済みの Codex レート制限リセット枠",
-      "resetting": "リセット中…",
+      "resetting": "使用中…",
       "resettingLabel": "Codex のレート制限をリセット中",
       "scopedHint": "{{scopeLabel}} に対し、獲得したリセット枠を 1 回使用します",
-      "useReset": "リセット枠を使用",
+      "useReset": "使用",
       "useResetLabel": "Codex レート制限リセット枠を使用"
     },
     "customKeyModal": {
@@ -3214,10 +3214,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "バイナリファイルはプレビューできません",
       "bytes": "{{size}} B",
-      "fileChanged": "デスクトップでファイルが変更されました。プレビューを再読み込みしてから保存してください。",
+      "fileChanged": "コンピューターでファイルが変更されました。プレビューを再読み込みしてから保存してください。",
       "fileNotFound": "ファイルが見つかりません",
       "fileTooLarge": "ファイルが大きすぎるため、モバイルではプレビューできません",
-      "filesystemUnreachable": "デスクトップのファイルシステムにアクセスできませんでした",
+      "filesystemUnreachable": "コンピューターのファイルにアクセスできませんでした",
       "kilobytes": "{{size}} KB",
       "loadFailed": "プレビューを読み込めませんでした",
       "megabytes": "{{size}} MB",
@@ -3282,7 +3282,7 @@
       "attachmentNeedsUpdate": "チャットの添付ファイルを別のアプリで開くには Orca Mobile を更新してください。"
     },
     "unsavedEditsOffer": {
-      "changedSince": "{{time}} の編集以降、デスクトップで変更されました",
+      "changedSince": "{{time}} の編集以降、コンピューターで変更されました",
       "closedSince": "コンピューターではもう開かれていません。{{time}} の編集はここにしかありません",
       "copyMyEdits": "自分の編集をコピー",
       "discard": "破棄",
@@ -3427,7 +3427,9 @@
       "searchNeedsYou": "確認が必要を検索"
     },
     "computers": {
-      "pairComputer": "コンピュータをペアリング"
+      "pairComputer": "コンピュータをペアリング",
+      "updateLabel": "{{state}}、{{computer}} の Orca",
+      "updateAllNote": "各コンピューターは再起動中、一時的に接続できなくなります。チャットやターミナルが停止する場合は、先に確認します。"
     },
     "hostCard": {
       "activeCount": "{{count}} 件アクティブ",
@@ -3546,9 +3548,7 @@
       "orca": "Orca",
       "updatingTo": "{{version}} に更新中…",
       "hide": "非表示",
-      "version": "バージョン",
       "updateOrca": "Orca を更新",
-      "restarting": "{{host}} の Orca を再起動中…",
       "notBack": "{{host}} がまだオンラインに戻っていません",
       "mayStillInstall": "まだインストール中の可能性があります。",
       "checkAgain": "再確認",
@@ -3556,7 +3556,6 @@
       "restartOrca": "Orca を再起動",
       "downloading": "ダウンロード中",
       "percent": "{{percent}}%",
-      "download": "ダウンロード",
       "failedGeneric": "更新が完了する前に停止しました。",
       "failedManual": "このコンピュータは手動で更新する必要があります。",
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
@@ -3568,7 +3567,6 @@
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
       "failedOffline": "コンピュータとの接続が切れました。",
       "impactUnknown": "実行中の項目を確認できませんでした。Orca が直接実行している Agent とターミナルは停止します。",
-      "willRestart": "再起動の対象",
       "moreRestart": "ほか {{number}} 件",
       "sshTerminal": "SSH ターミナル",
       "chat": "チャット",
@@ -3604,7 +3602,19 @@
         "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}",
         "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
         "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。"
-      }
+      },
+      "waitingNote": "何も実行されていない状態になると Orca が再起動します。アプリを開いたままにしてください。",
+      "restartingNote": "{{host}} は一時的に接続できなくなります。",
+      "hideNote": "これを隠して作業を続けられます。開いているターミナルは動き続けます。",
+      "restartWhenQuiet": "何も実行されていないときに再起動",
+      "restartNow": "今すぐ再起動",
+      "downloaded": "ダウンロード済み",
+      "downloadingVersion": "{{version}} をダウンロード中",
+      "waitingStep": "実行中のものがなくなるのを待っています",
+      "restartingStep": "Orca を再起動中",
+      "restartStops": "今すぐ再起動すると停止するもの",
+      "waitingToRestart": "再起動待ち",
+      "readyToRestart": "再起動"
     },
     "updateNotice": {
       "toast": "{{host}} の Orca を更新する必要があります",
@@ -4698,7 +4708,6 @@
       "checks": "チェック"
     },
     "markdownReader": {
-      "changedOnDesktop": "デスクトップで変更済み",
       "copyLoaded": "読み込んだ部分をコピー",
       "loading": "ドキュメントを読み込み中…",
       "discard": "破棄",
@@ -4862,7 +4871,7 @@
       "copyPath": "パスのコピー",
       "discard": "破棄",
       "discardChanges": "変更を破棄する",
-      "discardMessage": "スマートフォンの下書きをデスクトップの最新ファイルで置き換えますか？",
+      "discardMessage": "スマートフォンの下書きをコンピューターの最新ファイルで置き換えますか？",
       "markdownNote": "Markdown ノート",
       "newTab": "新規タブ",
       "notesCopied": "メモをコピーしました。",
@@ -5241,7 +5250,7 @@
       "markdownFailed": "Markdown を読み込めませんでした",
       "diffFailed": "差分のプレビューを読み込めませんでした",
       "fileFailed": "ファイルのプレビューを読み込めませんでした",
-      "outsideWorkspace": "このファイルはワークスペースの外にあります。表示するにはデスクトップで開いてください。"
+      "outsideWorkspace": "このファイルはワークスペースの外にあります。表示するにはコンピューターで開いてください。"
     },
     "linkActionSheet": {
       "openInOrca": "Orca ブラウザで開く",
@@ -9831,6 +9840,7 @@
       "nothingToReport": "報告することはありません",
       "mentionOwnChats": "自分のほかのチャット",
       "mentionPaused": "一時停止中",
+      "mentionNameOnHost": "{{host}} の {{name}}",
       "mentionChatsLoadFailed": "チャットを読み込めませんでした"
     },
     "tabs": {
@@ -9891,7 +9901,7 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
-        "workspaceLimit": "このボットは、すでに上限である {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除して、もう一度お試しください。",
+        "workspaceLimit": "このボットは、まだインストールされていないものも含めて、Slack ワークスペースの上限 {{count}} 件に達しています。ワークスペースから 1 つずつ削除し、そのたびにもう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "appLimit": "この Slack ワークスペースはアプリ数の上限に達しています。Slack でアプリを削除して空きを作るか、Slack のプランをアップグレードしてから、もう一度お試しください。",

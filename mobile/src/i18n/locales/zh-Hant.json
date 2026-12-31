@@ -1999,7 +1999,7 @@
       "resetting": "正在重設…",
       "resettingLabel": "正在重設 Codex 速率限制",
       "scopedHint": "為 {{scopeLabel}} 使用一次已獲得的重設額度",
-      "useReset": "使用重設額度",
+      "useReset": "使用",
       "useResetLabel": "使用 Codex 速率限制重設額度"
     },
     "customKeyModal": {
@@ -3148,7 +3148,7 @@
       "fileChanged": "檔案已在電腦上變更。儲存前請重新載入預覽",
       "fileNotFound": "找不到檔案",
       "fileTooLarge": "檔案過大，無法在行動版預覽",
-      "filesystemUnreachable": "無法存取電腦的檔案系統",
+      "filesystemUnreachable": "無法存取電腦上的檔案",
       "kilobytes": "{{size}} KB",
       "loadFailed": "無法載入預覽",
       "megabytes": "{{size}} MB",
@@ -3358,7 +3358,9 @@
       "searchNeedsYou": "在「需要你」中搜尋"
     },
     "computers": {
-      "pairComputer": "配對電腦"
+      "pairComputer": "配對電腦",
+      "updateLabel": "{{state}}，{{computer}} 上的 Orca",
+      "updateAllNote": "每台電腦在重新啟動時會暫時無法連線。如果重新啟動會停止聊天或終端機，會先詢問你。"
     },
     "hostCard": {
       "activeCount": "{{count}} 個使用中",
@@ -3477,9 +3479,7 @@
       "orca": "Orca",
       "updatingTo": "正在更新至 {{version}}…",
       "hide": "隱藏",
-      "version": "版本",
       "updateOrca": "更新 Orca",
-      "restarting": "正在重新啟動 {{host}} 上的 Orca…",
       "notBack": "{{host}} 尚未恢復連線",
       "mayStillInstall": "可能仍在安裝中。",
       "checkAgain": "重新檢查",
@@ -3487,7 +3487,6 @@
       "restartOrca": "重新啟動 Orca",
       "downloading": "正在下載",
       "percent": "{{percent}}%",
-      "download": "下載",
       "failedGeneric": "更新在完成前已停止。",
       "failedManual": "這台電腦必須手動更新。",
       "failedPolicy": "你的更新政策不允許此更新。",
@@ -3499,7 +3498,6 @@
       "failedTimeout": "電腦已停止回報更新狀態。",
       "failedOffline": "與電腦的連線已中斷。",
       "impactUnknown": "無法檢查電腦上正在執行的內容。由 Orca 自行執行的代理程式和終端機將會停止。",
-      "willRestart": "將重新啟動",
       "moreRestart": "還有 {{number}} 個",
       "sshTerminal": "SSH 終端機",
       "chat": "聊天",
@@ -3535,7 +3533,19 @@
         "serveUpdateIncomplete": "伺服器更新未完成：{{reason}}",
         "updateServerUnreachable": "無法連線至更新伺服器。請稍候幾分鐘再試。",
         "releaseNotReady": "此裝置尚無可用的較新版本。請稍後再檢查。"
-      }
+      },
+      "waitingNote": "沒有工作執行時，Orca 會立即重新啟動。請保持 App 開啟。",
+      "restartingNote": "{{host}} 會暫時無法連線。",
+      "hideNote": "你可以隱藏此視窗並繼續工作。開啟的終端機會繼續執行。",
+      "restartWhenQuiet": "沒有工作執行時重新啟動",
+      "restartNow": "立即重新啟動",
+      "downloaded": "已下載",
+      "downloadingVersion": "正在下載 {{version}}",
+      "waitingStep": "正在等待工作全部結束",
+      "restartingStep": "正在重新啟動 Orca",
+      "restartStops": "立即重新啟動會停止",
+      "waitingToRestart": "等待重新啟動",
+      "readyToRestart": "重新啟動"
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",
@@ -4629,7 +4639,6 @@
       "checks": "檢查項目"
     },
     "markdownReader": {
-      "changedOnDesktop": "已在電腦上變更",
       "copyLoaded": "複製已載入內容",
       "loading": "正在載入文件…",
       "discard": "放棄",
@@ -8691,6 +8700,7 @@
       "nothingToReport": "沒有需要回報的內容",
       "mentionOwnChats": "你的其他聊天",
       "mentionPaused": "已暫停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionChatsLoadFailed": "無法載入聊天"
     },
     "access": {
@@ -9287,7 +9297,7 @@
         "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此 bot。請過一分鐘後重試。",
         "wrongWorkspace": "此 bot 的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
-        "workspaceLimit": "此 bot 已在 {{count}} 個 Slack 工作區中，達到上限。請先將其從其中一個工作區移除，然後重試。",
+        "workspaceLimit": "此 bot 已達到 {{count}} 個 Slack 工作區的上限，包括尚未安裝的工作區。請每次將它從一個工作區移除，然後再試一次。",
         "notInstalled": "請先將此 bot 新增到 Slack。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
         "appLimit": "此 Slack 工作區已達到應用程式數量上限。請在 Slack 中移除應用程式以騰出空間，或升級 Slack 方案，然後再試一次。",
