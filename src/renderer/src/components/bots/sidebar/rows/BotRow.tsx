@@ -212,7 +212,11 @@ export function BotRow({
           offline
             ? null
             : botFoldLiveStatus(
-                isMarker ? windowMarkerCounts : fold?.folded ? fold.counts : NO_LIVE_WORKSPACES
+                isMarker
+                  ? windowMarkerCounts
+                  : fold?.folded
+                    ? fold.counts
+                    : (elsewhere ?? NO_LIVE_WORKSPACES)
               )
         }
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}
