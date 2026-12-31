@@ -7,7 +7,7 @@ export type ClaudeClearSessionState = {
   consumed?: string
 }
 
-export type ClaudeContinuationMarkers = {
+type ClaudeContinuationMarkers = {
   continuesOwnerSession?: true
   continuesFromSession?: string
 }
@@ -41,7 +41,7 @@ const NOOP_CLEAR_CONTEXT: {
   recordEmission: () => {}
 }
 
-/** Captures Claude /clear correlation before provider folds advance claudeSessionOwnerByPaneKey. */
+/** Captures Claude /clear and /resume correlation before provider folds advance claudeSessionOwnerByPaneKey. */
 export function createClaudeClearSessionContext(args: {
   state: HookListenerState
   source: string
@@ -53,23 +53,18 @@ export function createClaudeClearSessionContext(args: {
   sessionId: string | undefined
   isReplay: boolean
 }) {
-  const {
-    state,
-    source,
-    paneKey,
-    eventName,
-    hookPayload,
-    continuesOwnerSession,
-    previousStatus,
-    sessionId,
-    isReplay
-  } = args
+  const { state, source, paneKey, eventName, hookPayload, previousStatus, sessionId, isReplay } =
+    args
   if (!isMainClaudeHookEvent(source, hookPayload)) {
     return NOOP_CLEAR_CONTEXT
   }
-  const clearState = state.claudeClearSessionByPaneKey.get(paneKey)
+  const pending = isReplay ? undefined : state.claudeClearSessionByPaneKey.get(paneKey)?.pending
+  // A nested `claude --resume` starts alike; only /resume follows the end of the session it leaves.
+  const continuesOwnerSession =
+    args.continuesOwnerSession ||
+    (eventName === 'SessionStart' && hookPayload.source === 'resume' && pending !== undefined)
   const continuesFromSession = continuesOwnerSession
-    ? ((!isReplay ? clearState?.pending : undefined) ??
+    ? (pending ??
       state.claudeSessionOwnerByPaneKey.get(paneKey) ??
       (previousStatus?.payload.agentType === 'claude' || previousStatus?.source === 'claude'
         ? previousStatus.providerSession?.id
@@ -88,7 +83,7 @@ export function createClaudeClearSessionContext(args: {
         return
       }
       const current = state.claudeClearSessionByPaneKey.get(paneKey)
-      if (hookPayload.reason === 'clear') {
+      if (hookPayload.reason === 'clear' || hookPayload.reason === 'resume') {
         if (current?.consumed === sessionId) {
           setClaudeClearSession(state, paneKey, { pending: current.pending })
         } else {

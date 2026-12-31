@@ -2,8 +2,8 @@ import { randomInt } from 'node:crypto'
 import {
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
-} from '../../../../shared/telemetry/telemetry-settings-types'
-import { isDesktopCoreOwnerBackend } from '../../../../shared/backend/desktop-core-owner-switch'
+} from '#shared/telemetry/telemetry-settings-types'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
 import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
 import '../database/profile-state-database'
@@ -25,7 +25,10 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   'storageAuthority'
 > & {
   runtime: ProfileStateStartupRuntime
-  initializeHomeWorkspace?: boolean
+  /** See StoreRuntimeOptions.leaveUsageSharingUnset. */
+  leaveUsageSharingUnset?: boolean
+  /** See StoreRuntimeOptions.serverProfile. */
+  serverProfile?: boolean
   onboardingAgentSurfaceLaunch?: 'interactive' | 'background'
   storageAuthority: AutomationStorageAuthority
   onPersistenceFailure?: (error: Error) => void
@@ -97,6 +100,12 @@ export async function createProfileStateStoreForStartup(
         rekeyWindowsSeparatorWorktreesForStartup(result.store, options)
       )
       .catch((error: unknown) => console.error('[worktrees] startup re-key failed:', error))
+  }
+  if (options.userDataPath !== undefined) {
+    const { userDataPath, profileId } = options
+    await import('../../../settings-file/settings-file-startup')
+      .then(({ startSettingsFile }) => startSettingsFile(result.store, userDataPath, profileId))
+      .catch((error: unknown) => console.error('[settings-file] startup failed:', error))
   }
   return result
 }

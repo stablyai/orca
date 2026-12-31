@@ -4,6 +4,7 @@ import {
   revealWindowsAwaitingAppActive,
   showWhenAppActive
 } from '../../../../window/activation/foreground-activation-policy'
+import { clearTrayAttentionOnFocus } from '../../../../tray/system-tray'
 import {
   discardBrowserPopupContents,
   prepareNativeBrowserPopup
@@ -180,7 +181,10 @@ export function openPopupWithOriginBar(
   window.on('enter-full-screen', layoutViews)
   window.on('leave-full-screen', layoutViews)
   // Off macOS, a return to Orca through this popup alone raises no app event.
-  window.on('focus', revealWindowsAwaitingAppActive)
+  window.on('focus', () => {
+    revealWindowsAwaitingAppActive()
+    clearTrayAttentionOnFocus()
+  })
   layoutViews()
 
   const contentWebContents = contentView.webContents

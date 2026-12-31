@@ -1,5 +1,6 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import { AVATAR_GENERATION_IPC_CHANNELS } from '#shared/backend/backend-local-tools-ipc-channels'
+import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '#shared/backend/backend-worktree-ipc-channels'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
@@ -33,6 +34,29 @@ export function registerLazyWorkspaceSpaceWindowHandlers(
     const { registerWorkspaceSpaceWindowHandlers } =
       await import('../workspace-space/workspace-space-window')
     registerWorkspaceSpaceWindowHandlers(nativeSettings, getKeybindings, ipc)
+  })
+}
+
+export const PET_WINDOW_IPC_CHANNELS = [
+  'petWindow:isSupported',
+  'petWindow:present',
+  'petWindow:getPresentation',
+  'petWindow:readPet',
+  'petWindow:fit',
+  'petWindow:drag',
+  'petWindow:endDrag',
+  'petWindow:openMenu'
+] as const
+
+export function registerLazyPetWindowHandlers(
+  loadNativeSettings: () => Promise<NativeSettingsProjection>
+): void {
+  registerLazyIpcHandleGroup(PET_WINDOW_IPC_CHANNELS, async (ipc) => {
+    const [{ registerPetWindowHandlers }, nativeSettings] = await Promise.all([
+      import('../pets/pet-window-ipc'),
+      loadNativeSettings()
+    ])
+    registerPetWindowHandlers(nativeSettings, ipc)
   })
 }
 
@@ -70,12 +94,7 @@ export const GOOGLE_SETUP_IPC_CHANNELS = [
 
 export const SLACK_HAND_OFF_IPC_CHANNELS = ['slackHandOff:redeem'] as const
 
-export const AVATAR_GENERATION_IPC_CHANNELS = [
-  'avatarGeneration:capability',
-  'avatarGeneration:antigravitySignIn',
-  'avatarGeneration:generate',
-  'avatarGeneration:cancel'
-] as const
+export { AVATAR_GENERATION_IPC_CHANNELS }
 
 export function registerLazySecondaryIpcHandlers(
   store: Store,
@@ -109,6 +128,11 @@ export function registerLazySecondaryIpcHandlers(
       ipc
     )
   })
+  registerLazyPetWindowHandlers(async () => {
+    const { createStoreNativeSettingsProjection } =
+      await import('../../core-desktop/native-settings-projection')
+    return createStoreNativeSettingsProjection(store)
+  })
   registerLazyIpcHandleGroup(TERMINAL_PREVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerTerminalPreviewHandlers } = await import('../terminal-views/terminal-preview')
     const { senderIs } = await import('../../window/app-window-registry')
@@ -119,11 +143,7 @@ export function registerLazySecondaryIpcHandlers(
       watchRendererGone: abortWhenRendererGone
     })
   })
-  registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
-    const { registerTerminalRenderDesyncEvidenceHandler } =
-      await import('../terminal-views/terminal-render-desync-evidence')
-    registerTerminalRenderDesyncEvidenceHandler(ipc)
-  })
+  registerLazyTerminalRenderDesyncEvidenceHandlers()
   registerLazyIpcHandleGroup(BROWSER_SERVER_DOWNLOAD_COPY_IPC_CHANNELS, async (ipc) => {
     const { registerBrowserServerDownloadCopyHandlers } =
       await import('../browser/browser-server-download-copy-ipc')
@@ -133,17 +153,32 @@ export function registerLazySecondaryIpcHandlers(
     const { registerMemoryHandlers } = await import('../memory')
     registerMemoryHandlers(store, ipc)
   })
-  registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
-    const { registerGoogleSetupHandlers } = await import('../google-setup')
-    registerGoogleSetupHandlers(ipc)
-  })
+  registerLazyGoogleSetupHandlers()
   registerLazyIpcHandleGroup(SLACK_HAND_OFF_IPC_CHANNELS, async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../slack-hand-off')
-    registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
+    registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)
   })
   registerLazyIpcHandleGroup(AVATAR_GENERATION_IPC_CHANNELS, async (ipc) => {
     const { registerAvatarGenerationHandlers } =
       await import('../../avatar-generation/avatar-generation-ipc')
-    registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
+    registerAvatarGenerationHandlers(
+      () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+      ipc
+    )
+  })
+}
+
+export function registerLazyTerminalRenderDesyncEvidenceHandlers(): void {
+  registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
+    const { registerTerminalRenderDesyncEvidenceHandler } =
+      await import('../terminal-views/terminal-render-desync-evidence')
+    registerTerminalRenderDesyncEvidenceHandler(ipc)
+  })
+}
+
+export function registerLazyGoogleSetupHandlers(): void {
+  registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
+    const { registerGoogleSetupHandlers } = await import('../google-setup')
+    registerGoogleSetupHandlers(ipc)
   })
 }

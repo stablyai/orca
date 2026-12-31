@@ -19,14 +19,11 @@ import {
 } from './http-connect-tunnel'
 
 export {
-  buildProxyAuthorizationHeader,
   formatHostForAuthority,
   invokeConnectError,
-  openHttpConnectTunnel,
   targetTlsOptions,
   unbracketHost,
-  type ConnectRequestOptions,
-  type HttpConnectTunnelParams
+  type ConnectRequestOptions
 } from './http-connect-tunnel'
 
 const SECURE_PROXY_ENV_KEYS = ['https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY'] as const

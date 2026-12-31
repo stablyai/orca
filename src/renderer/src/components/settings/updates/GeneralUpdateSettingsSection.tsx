@@ -7,7 +7,14 @@ import { appStoreActions } from '@/store/actions'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { GeneralRemoteServerUpdates } from './GeneralRemoteServerUpdates'
+import { ServerAutomaticUpdatesSetting } from './ServerAutomaticUpdatesSetting'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '@/runtime/hosts/selection/settings-host-scope'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { ReleaseChannelSection } from './ReleaseChannelSection'
 import { UpdateDelaySetting } from './UpdateDelaySetting'
 import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
@@ -26,8 +33,9 @@ import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
 import { getCheckForUpdatesSearchEntry } from './updates-search'
 
 export function GeneralUpdateSettingsSection({
-  headerAction
-}: { headerAction?: React.ReactNode } = {}): React.JSX.Element {
+  headerAction,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
+}: { headerAction?: React.ReactNode; hostScope?: SettingsHostScope } = {}): React.JSX.Element {
   const t = useTranslate()
   const updateStatus = useAppStoreKey('updateStatus')
   // Why: searching the card's name (or its old About name) means the whole card, not rows that also match.
@@ -112,7 +120,7 @@ export function GeneralUpdateSettingsSection({
               'auto.components.UpdateCard.restartToInstallFailed',
               'Could not restart to install the update.'
             ),
-            { description: error instanceof Error ? error.message : String(error) }
+            { description: readIpcErrorDetail(error) }
           )
         }
       })
@@ -127,7 +135,7 @@ export function GeneralUpdateSettingsSection({
           'auto.components.settings.GeneralUpdateSettingsSection.02dc082e70',
           'Could not start the update download.'
         ),
-        { description: String((error as Error)?.message ?? error) }
+        { description: readIpcErrorDetail(error) }
       )
     })
   }
@@ -182,6 +190,12 @@ export function GeneralUpdateSettingsSection({
       )}
       {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
       {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
+      <ServerAutomaticUpdatesSetting
+        // A save still on its way belongs to the server it was made for.
+        key={getRuntimeTargetHostId(hostScope.target)}
+        hostScope={hostScope}
+        forceVisible={showAllRows}
+      />
       <GeneralRemoteServerUpdates forceVisible={showAllRows} />
     </SettingsGroup>
   )

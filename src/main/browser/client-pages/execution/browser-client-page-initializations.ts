@@ -2,11 +2,11 @@ import type { BrowserClientInitializationOwner } from '../../client-hosts/comman
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { sameBrowserClientPageAuthority } from '../../client-hosts/commands/browser-client-host-command-authority'
 import type {
   BrowserClientRetainedPage,

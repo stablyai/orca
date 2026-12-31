@@ -1,4 +1,5 @@
 import { RailPageScroll } from '@/components/rail-page/RailPage'
+import { Button } from '@/components/ui/button'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Loader2 } from 'lucide-react'
@@ -9,7 +10,7 @@ import {
 } from '@/lib/list-interaction/list-table-layout'
 import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
 import { isAutomationRunFolded } from './automation-run-occurrences'
 import {
@@ -27,6 +28,7 @@ const RUNS_VIEWPORT_INITIAL_RECT = { width: 1024, height: 600 }
 
 export function AutomationRunsTable({
   entries,
+  hasLoadedRuns,
   loading,
   hasMore,
   onLoadMore,
@@ -34,12 +36,13 @@ export function AutomationRunsTable({
   worktreeForRun
 }: {
   entries: readonly AutomationRunsDashboardEntry[]
+  hasLoadedRuns: boolean
   loading: boolean
   hasMore: boolean
   onLoadMore: () => void
   onOpenRun: (entry: AutomationRunsDashboardEntry) => void
-  /** The live workspace a run launched, if it still exists. */
-  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
+  /** The live workspace a run launched, or a stand-in while only its paired owner can open it. */
+  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Pick<Worktree, 'displayName'> | null
 }): React.JSX.Element {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -53,6 +56,13 @@ export function AutomationRunsTable({
       loadMoreRequestedRef.current = false
     }
   }, [loading])
+  const requestMore = (): void => {
+    if (!hasMore || loading || loadMoreRequestedRef.current) {
+      return
+    }
+    loadMoreRequestedRef.current = true
+    onLoadMore()
+  }
   const hasEntries = entries.length > 0
   useLayoutEffect(() => {
     const rows = rowsRef.current
@@ -115,9 +125,8 @@ export function AutomationRunsTable({
         onScroll={(event) => {
           const { clientHeight, scrollHeight, scrollTop } = event.currentTarget
           const nearEnd = scrollHeight - scrollTop - clientHeight < RUN_ROW_HEIGHT_PX * 10
-          if (hasMore && !loading && nearEnd && !loadMoreRequestedRef.current) {
-            loadMoreRequestedRef.current = true
-            onLoadMore()
+          if (nearEnd) {
+            requestMore()
           }
         }}
       >
@@ -140,14 +149,21 @@ export function AutomationRunsTable({
         ) : entries.length === 0 ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
             <div className="text-sm font-medium">
-              {t('auto.components.automations.AutomationRunsDashboard.noRuns', 'No runs yet')}
+              {hasLoadedRuns
+                ? t(
+                    'auto.components.automations.AutomationRunsDashboard.noLoadedMatches',
+                    'No matches in loaded runs'
+                  )
+                : t('auto.components.automations.AutomationRunsDashboard.noRuns', 'No runs yet')}
             </div>
-            <div className="text-xs text-muted-foreground">
-              {t(
-                'auto.components.automations.AutomationRunsDashboard.emptyDescription',
-                'Runs appear here after an automation is triggered.'
-              )}
-            </div>
+            {!hasLoadedRuns && (
+              <div className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.automations.AutomationRunsDashboard.emptyDescription',
+                  'Runs appear here after an automation is triggered.'
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div
@@ -178,7 +194,7 @@ export function AutomationRunsTable({
                     data-automation-run-key={automationRunFocusKey(entry.row.key, entry.run.id)}
                     className={cn(
                       AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-                      'items-center rail-page-row-gutter py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                      'items-center rail-page-row-gutter py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50'
                     )}
                     onClick={() => onOpenRun(entry)}
                   >
@@ -191,6 +207,19 @@ export function AutomationRunsTable({
                 </div>
               )
             })}
+          </div>
+        )}
+        {hasMore && (
+          <div className="flex shrink-0 justify-center px-3 py-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={loading}
+              onClick={requestMore}
+            >
+              {t('auto.components.automations.AutomationRunsDashboard.loadMore', 'Load more runs')}
+            </Button>
           </div>
         )}
       </RailPageScroll>

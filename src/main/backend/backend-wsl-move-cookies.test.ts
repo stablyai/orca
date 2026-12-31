@@ -12,7 +12,7 @@ import {
 import { registerWslMoveBrowserCookieStore } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-store'
 import { runWslMoveDesktopRewritePass } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-stores'
-import { WSL_MOVE_BROWSER_COOKIES_STORE_ID } from '../../shared/wsl-move/wsl-move-browser-cookie-copy'
+import { WSL_MOVE_BROWSER_COOKIES_STORE_ID } from '#shared/wsl-move/wsl-move-browser-cookie-copy'
 import { backendWslMoveBrowserCookies } from './backend-wsl-startup'
 
 // The backend core has no browser sessions: a committed move's cookie copy must wait, not fail the

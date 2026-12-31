@@ -37,7 +37,6 @@ export function ActivityInboxRow({
   ref,
   rowKey,
   avatar,
-  eyebrow,
   title,
   timestamp,
   line,
@@ -59,8 +58,6 @@ export function ActivityInboxRow({
   /** The entry key; keyboard navigation finds rows by it. */
   rowKey: string
   avatar: React.ReactNode
-  /** The project's name, on its own line above the title. */
-  eyebrow?: string
   title: string
   timestamp?: number
   line: string | null
@@ -233,11 +230,6 @@ export function ActivityInboxRow({
             {avatar}
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            {eyebrow ? (
-              <span className="block truncate text-[11px] leading-5 text-muted-foreground">
-                {eyebrow}
-              </span>
-            ) : null}
             <span className="flex min-w-0 items-start gap-2">
               <span
                 className={cn(
@@ -257,8 +249,7 @@ export function ActivityInboxRow({
                 <RowTime
                   timestamp={timestamp}
                   read={read}
-                  // With an eyebrow, the inset pill sits over that line and leaves the time clear.
-                  coveredOnHover={actions !== undefined && insetActions && !eyebrow}
+                  coveredOnHover={actions !== undefined && insetActions}
                 />
               )}
             </span>

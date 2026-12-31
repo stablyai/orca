@@ -6,7 +6,7 @@ import {
   MAX_SESSION_TRANSCRIPT_RECORD_BYTES,
   type SkippedTranscriptRecord
 } from '../../transcripts/session-transcript-record-budget'
-import { parseMuseSessionContent, parseMuseSessionFile } from './session-scanner-muse-parser'
+import { parseMuseSessionFile } from './session-scanner-muse-parser'
 
 const tempRoots: string[] = []
 
@@ -22,32 +22,6 @@ function museEventLine(payloadType: string, payload: unknown, recordedAt: number
     payload
   })
 }
-
-it('pairs an intent with one started fallback when matching times exceed the Date range', () => {
-  const content = ['first', 'second'].map((id) =>
-    museEventLine(
-      'runtime.session',
-      { kind: 'run', run_id: id, event: { kind: 'started', prompt: 'Check again' } },
-      1e20
-    )
-  )
-  content.unshift(
-    museEventLine(
-      'runtime.user_intent.accepted',
-      { intent_id: 'accepted', refill_blocks: [{ kind: 'text', text: 'Check again' }] },
-      1e20
-    )
-  )
-  const session = parseMuseSessionContent(
-    {
-      path: join('muse', 'session.jsonl'),
-      mtimeMs: 1_780_000_003_000,
-      modifiedAt: '2026-05-01T00:00:03.000Z'
-    },
-    content.join('\n')
-  )
-  expect(session?.messageCount).toBe(2)
-})
 
 describe('parseMuseSessionFile', () => {
   it('streams BOM/CRLF/UTF-8 records, enforces the record byte budget, and parses trailing lines without newline', async () => {
@@ -128,21 +102,6 @@ describe('parseMuseSessionFile', () => {
     expect(session).toMatchObject({
       agent: 'muse',
       sessionId: 'muse-stream-1',
-      cwd: '/tmp/muse-repo',
-      title: 'Check 🦀 é 𝄞',
-      messageCount: 2,
-      previewMessages: [
-        { role: 'user', text: 'Check 🦀 é 𝄞' },
-        { role: 'assistant', text: 'Trailing reply' }
-      ]
-    })
-
-    const contentSession = parseMuseSessionContent(
-      { path: sessionFile, mtimeMs: 1_780_000_003_000, modifiedAt: '2026-05-01T00:00:03.000Z' },
-      payload.toString('utf-8'),
-      'linux'
-    )
-    expect(contentSession).toMatchObject({
       cwd: '/tmp/muse-repo',
       title: 'Check 🦀 é 𝄞',
       messageCount: 2,

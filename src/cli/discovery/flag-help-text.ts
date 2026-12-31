@@ -3,6 +3,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   switch: '--switch               Replace the Orca account this host is already signed in to',
   'external-worktree-visibility':
     '--external-worktree-visibility show|hide|inherit  Override or inherit non-Orca worktree visibility',
+  upstream: "--upstream none       Clear this repo's GitHub project link",
   'browser-profile':
     '--browser-profile <id>|inherit  Browser profile for new tabs in this repo, or inherit the Browser setting',
   agent: '--agent <id>          Launch a known TUI agent in the first terminal',
@@ -35,6 +36,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   focus: '--focus                Reveal the created terminal session in Orca',
   headless:
     '--headless             On a server or SSH host, open the tab in its own headless browser',
+  'on-this-device':
+    "--on-this-device       Open the tab in the Orca desktop here, on this computer's network",
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',

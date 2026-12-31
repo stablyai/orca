@@ -1,12 +1,14 @@
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision,
   resolveContinuedRuntimeEnvironmentRevision
 } from '../environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentPairingChangedError } from '../environment-revisions/runtime-environment-pairing-refresh'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  canJoinCompatibilityCheck,
   runtimeCompatibilityChecks,
   RUNTIME_CAPABILITY_STATUS_TTL_MS
 } from './runtime-compatibility-cache'
@@ -14,20 +16,21 @@ import { getRuntimeEnvironmentStatus, isIdleStopRefusal } from './runtime-compat
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 
 export async function runtimeEnvironmentSupportsCapability(
   environmentId: string,
   capability: RuntimeCapability,
   timeoutMs?: number,
-  admissionSignal?: AbortSignal
+  admissionSignal?: AbortSignal,
+  background?: boolean
 ): Promise<boolean> {
   const { supported } = await resolveRuntimeEnvironmentCapabilities(
     environmentId,
     [capability],
     timeoutMs,
     undefined,
-    { admissionSignal }
+    { admissionSignal, background }
   )
   return supported[0]
 }
@@ -56,10 +59,11 @@ export async function runtimeEnvironmentCapabilityProof(
   environmentId: string,
   capability: RuntimeCapability,
   timeoutMs?: number,
-  options?: { wake?: boolean }
+  options?: { wake?: boolean; background?: boolean }
 ): Promise<RuntimeCapabilityProof> {
   const trimmed = environmentId.trim()
-  const pairingRevision = captureRuntimeEnvironmentRequestRevision(trimmed)
+  const pairingId = pairingEnvironmentId(trimmed)
+  const pairingRevision = captureRuntimeEnvironmentRequestRevision(pairingId)
   const { supported, status } = await resolveRuntimeEnvironmentCapabilities(
     trimmed,
     [capability],
@@ -69,8 +73,8 @@ export async function runtimeEnvironmentCapabilityProof(
   )
   // A re-pair while the status was in flight voids its answer, negative included.
   if (
-    resolveContinuedRuntimeEnvironmentRevision(trimmed, pairingRevision) !==
-    getRuntimeEnvironmentRevision(trimmed)
+    resolveContinuedRuntimeEnvironmentRevision(pairingId, pairingRevision) !==
+    getRuntimeEnvironmentRevision(pairingId)
   ) {
     throw runtimeEnvironmentPairingChangedError()
   }
@@ -82,7 +86,11 @@ async function resolveRuntimeEnvironmentCapabilities(
   capabilities: readonly RuntimeCapability[],
   timeoutMs?: number,
   optional: readonly RuntimeCapability[] = [],
-  { admissionSignal, wake }: { admissionSignal?: AbortSignal; wake?: boolean } = {}
+  {
+    admissionSignal,
+    wake,
+    background
+  }: { admissionSignal?: AbortSignal; wake?: boolean; background?: boolean } = {}
 ): Promise<{ supported: boolean[]; status: RuntimeStatus }> {
   const readSupported = (status: RuntimeStatus) =>
     capabilities.map(
@@ -108,27 +116,41 @@ async function resolveRuntimeEnvironmentCapabilities(
   const trimmed = environmentId.trim()
   const cached = runtimeCompatibilityChecks.get(trimmed)
   // Capability reads must discard rejected probes like ordinary RPCs or a recovered host stays blocked until failure TTL.
-  if (cached && cached.failedAt === null) {
+  if (cached && cached.failedAt === null && canJoinCompatibilityCheck(cached)) {
     let cachedError: unknown = null
     let failed = false
+    let failedEntry = cached
     try {
       await waitForPromiseWithSignal(cached.check, admissionSignal)
     } catch (error) {
-      cachedError = error
-      failed = true
+      // A background refusal says nothing about a foreground caller's ability to wake the host.
+      if (background || !cached.background) {
+        cachedError = error
+        failed = true
+        failedEntry = cached
+      }
     }
     let current = runtimeCompatibilityChecks.get(trimmed)
     // Join any sibling refresh already started while we awaited instead of duplicating status.get.
-    if (current && current !== cached && current.failedAt === null) {
+    if (
+      current &&
+      current !== cached &&
+      current.failedAt === null &&
+      canJoinCompatibilityCheck(current)
+    ) {
+      const sibling = current
       try {
-        await waitForPromiseWithSignal(current.check, admissionSignal)
+        await waitForPromiseWithSignal(sibling.check, admissionSignal)
         current = runtimeCompatibilityChecks.get(trimmed)
       } catch (error) {
-        if (failed) {
-          throw cachedError
+        if (background || !sibling.background) {
+          if (failed) {
+            throw cachedError
+          }
+          cachedError = error
+          failed = true
+          failedEntry = sibling
         }
-        cachedError = error
-        failed = true
       }
     }
     const fresh = !failed || current !== cached ? readFreshCached(current) : null
@@ -137,8 +159,8 @@ async function resolveRuntimeEnvironmentCapabilities(
     }
     if (
       failed &&
-      cached.statusCheckedAt === null &&
-      !(wake && (cached.background || isIdleStopRefusal(cachedError)))
+      failedEntry.statusCheckedAt === null &&
+      !(wake && (failedEntry.background || isIdleStopRefusal(cachedError)))
     ) {
       throw cachedError
     }
@@ -146,7 +168,7 @@ async function resolveRuntimeEnvironmentCapabilities(
   }
   throwIfSignalAborted(admissionSignal)
   const status = await waitForPromiseWithSignal(
-    getRuntimeEnvironmentStatus(trimmed, timeoutMs, wake),
+    getRuntimeEnvironmentStatus(trimmed, timeoutMs, wake, background),
     admissionSignal
   )
   const supported = readSupported(status)

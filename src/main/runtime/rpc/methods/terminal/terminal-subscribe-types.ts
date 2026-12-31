@@ -1,4 +1,4 @@
-import type { RemoteTerminalViewer } from '../../../terminal/layout/terminal-view-presence'
+import type { RemoteTerminalViewer } from '../../../terminal/view/remote-terminal-viewers'
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
 import type { TerminalReplyQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
@@ -9,7 +9,7 @@ import type { TerminalStreamOpcode } from '../../../../../shared/terminal/stream
 import type { TerminalSubscriptionRegistration } from './terminal-subscription-registration'
 
 export type TerminalSubscribeParams = z.infer<typeof TerminalSubscribe>
-export type TerminalSubscriptionEmit = (result: unknown) => void
+type TerminalSubscriptionEmit = (result: unknown) => void
 
 export type TerminalSubscriptionArgs = {
   params: TerminalSubscribeParams

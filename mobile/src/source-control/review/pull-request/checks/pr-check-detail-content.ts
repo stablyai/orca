@@ -2,11 +2,11 @@ import type {
   PRCheckAnnotation,
   PRCheckJob,
   PRCheckRunDetails
-} from '../../../../../../src/shared/github/checks/check-types'
+} from '#shared/github/checks/check-types'
 import {
   resolveStepOutcome,
   summarizeJobSteps
-} from '../../../../../../src/shared/source-control/checks/pr-check-step-status'
+} from '#shared/source-control/checks/pr-check-step-status'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 // Map check payload to desktop-equivalent summary/annotations/failed jobs without React/RN imports for Node tests.
@@ -15,14 +15,14 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 const MAX_ANNOTATIONS = 20
 const MAX_JOBS = 100
 
-export type CheckDetailAnnotation = {
+type CheckDetailAnnotation = {
   locator: string
   level: string | null
   title: string | null
   message: string
 }
 
-export type CheckDetailStep = {
+type CheckDetailStep = {
   name: string
   state: string
 }
@@ -34,7 +34,7 @@ export type CheckDetailJob = {
   logTail: string | null
 }
 
-export type CheckDetailContent = {
+type CheckDetailContent = {
   summaryLines: string[]
   annotations: CheckDetailAnnotation[]
   annotationsTruncated: boolean

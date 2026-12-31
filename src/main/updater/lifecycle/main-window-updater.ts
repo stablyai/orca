@@ -3,10 +3,10 @@ import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
-import { logStartupMilestone } from '../../startup/diagnostics/startup-diagnostics'
-import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
-import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
-import { isReleaseChannel } from '../../../shared/updater/release-channel'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
+import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
+import { isReleaseChannel } from '#shared/updater/release-channel'
 import {
   getActiveTeamCapabilities,
   getActiveTeamProfileScope,
@@ -18,10 +18,11 @@ import {
   markUpdaterSetupRegistered,
   pendingUpdaterSetupRegistration
 } from './updater-setup-registration'
-import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { errorMessage } from '#shared/errors/error-message'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import { hasWorkingUpdateAgents } from './update-agent-activity'
 import type {
   getEmergencyUpdateFloor,
@@ -185,23 +186,21 @@ async function setupAutoUpdaterWithAppProxy(
 /** Headless serve has no window-driven setup; defer the slow require past readiness so remote updater support becomes available (#22261). */
 export function setupHeadlessServeAutoUpdater(
   nativeSettings: NativeSettingsProjection,
-  runtime: Pick<OrcaRuntimeService, 'getAgentStatusSnapshotFn'>,
+  runtime: { parts: { host: Pick<RuntimeHostPart, 'getAgentStatusSnapshotFn'> } },
   options: UpdaterSetupHooks
 ): void {
   setImmediate(() => {
     void setupAutoUpdaterWithAppProxy(null, nativeSettings, {
       ...options,
-      hasWorkingAgents: () => hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
+      hasWorkingAgents: () =>
+        hasWorkingUpdateAgents(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [])
     })
       .then(() => {
         markUpdaterSetupRegistered()
         logStartupMilestone('updater-setup-done')
       })
       .catch((error: unknown) => {
-        console.warn(
-          '[serve] updater setup failed:',
-          error instanceof Error ? error.message : String(error)
-        )
+        console.warn('[serve] updater setup failed:', errorMessage(error))
       })
   })
 }

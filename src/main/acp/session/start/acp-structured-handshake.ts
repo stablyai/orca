@@ -26,15 +26,17 @@ import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
 import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
+import { settleAcpSteering, startAcpSteering } from '../../turns/acp-steering-support'
 import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifier'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
+import { readAcpUsageLimitReset } from '../../turns/acp-usage-limit-reset'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
-import { withAcpSessionOpen } from '../../launch/acp-instructions'
+import { openAcpSessionReportingMcpServers } from './acp-session-open-mcp-report'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
@@ -56,6 +58,7 @@ type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
   signal: AbortSignal
   allowAutoFallback?: boolean
+  onStartingMcpServers?: (names: readonly string[]) => void
   deps: AcpStructuredSessionAdapterDeps
   generation: string
   launch: AcpStructuredLaunch
@@ -165,7 +168,7 @@ export async function initializeAcpStructuredSession(
         launch,
         launchedAtMs
       )
-    return connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
+    return openAcpSessionReportingMcpServers(input, initialized, openCwd, open)
   }
   if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
@@ -213,7 +216,7 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
-  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options)
+  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options, child)
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
   // Only a load that reopened the chat's own conversation catches up, and only from what that
@@ -244,7 +247,18 @@ export async function initializeAcpStructuredSession(
     assertStarting()
   }
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
+  // `asked` is not awaited: a slow answer must not hold the chat's start.
+  const { announced: steering, asked } = startAcpSteering(child, initialized)
   assertStarting()
+  if (
+    spec.agent === 'cursor' &&
+    started.kind === 'new' &&
+    !connection.kept &&
+    launch.handoffFrom &&
+    launch.handoffFrom !== spec.agent
+  ) {
+    liveLane.translator.context.awaitHandoffUsage()
+  }
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
   const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
     child,
@@ -277,16 +291,14 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
-  const steering = spec.dialect.sessionSteering
-  const steeringSupported = steering?.supported(initialized) === true
+  readAcpUsageLimitReset(child, now)
   child.turns = new AcpStructuredTurns({
-    steering: steeringSupported ? { sessionId: started.sessionId, protocol: steering } : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    ...acpTurnsDialectDeps(launch, child, started.sessionId, now),
+    ...acpTurnsDialectDeps(launch, child, started.sessionId, steering, now),
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
@@ -295,6 +307,7 @@ export async function initializeAcpStructuredSession(
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
+  void settleAcpSteering(child, asked, deps.onEvent)
   if (deferred !== undefined) {
     deferAcpPermissionMode(child, deferred, acpDeferredPermissionHooks(child, deps))
   }
@@ -305,8 +318,7 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...((spec.dialect.steerCommand && options.hasSteerCommand) ||
-    (steering?.live && steeringSupported)
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: options.modelListing.start(Boolean(connection.kept)),

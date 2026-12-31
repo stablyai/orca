@@ -2,15 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
-} from '../../../dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 

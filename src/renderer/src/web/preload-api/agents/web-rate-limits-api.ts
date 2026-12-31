@@ -17,6 +17,7 @@ import {
   getClientForEnvironment,
   requireActiveEnvironmentOrNull
 } from '../../runtime/client/web-runtime-session'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Paired server accounts snapshots already carry usage; share that stream instead of polling providers here.
 
@@ -28,7 +29,7 @@ export function fetchAccountsSnapshot(
   refreshProvider?: ExplicitUsageRefreshProvider,
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<ProviderAccountsSnapshot> {
-  return callRuntimeResult<ProviderAccountsSnapshot>(
+  return callRuntimeResult<RpcResultByMethod['accounts.list']>(
     'accounts.list',
     {
       refreshUsage,
@@ -42,11 +43,42 @@ export function fetchAccountsSnapshot(
 const listeners = new Set<(state: RateLimitState) => void>()
 let stream: { unsubscribe: () => void } | null = null
 let streamStarting = false
+let streamStartGeneration = 0
 let resubscribeTimer: ReturnType<typeof setTimeout> | null = null
 let lastState: RateLimitState | null = null
+let lastStateEnvironmentKey: string | null = null
+let streamEnvironmentKey: string | null = null
 
-function publishRateLimits(state: RateLimitState): void {
+function environmentKey(
+  environment: ReturnType<typeof requireActiveEnvironmentOrNull>
+): string | null {
+  return environment
+    ? `${environment.id}:${environment.pairingRevision ?? environment.createdAt}`
+    : null
+}
+
+function activeEnvironmentKey(): string | null {
+  return environmentKey(requireActiveEnvironmentOrNull())
+}
+
+function resetStateForEnvironment(key: string | null): void {
+  if (lastStateEnvironmentKey === key) {
+    return
+  }
+  lastStateEnvironmentKey = key
+  lastState = null
+  const emptyState = createEmptyRateLimitState()
+  for (const listener of listeners) {
+    listener(emptyState)
+  }
+}
+
+function publishRateLimits(
+  state: RateLimitState,
+  key: string | null = activeEnvironmentKey()
+): void {
   lastState = state
+  lastStateEnvironmentKey = key
   for (const listener of listeners) {
     listener(state)
   }
@@ -79,14 +111,21 @@ function scheduleResubscribe(): void {
 }
 
 function startStream(): void {
-  if (stream || streamStarting || listeners.size === 0) {
-    return
-  }
   const environment = requireActiveEnvironmentOrNull()
   if (!environment) {
     scheduleResubscribe()
     return
   }
+  const key = environmentKey(environment)
+  if (stream && streamEnvironmentKey !== key) {
+    stopStream()
+  }
+  if (stream || streamStarting || listeners.size === 0) {
+    return
+  }
+  resetStateForEnvironment(key)
+  streamEnvironmentKey = key
+  const generation = ++streamStartGeneration
   streamStarting = true
   let handle: { unsubscribe: () => void } | null = null
   let streamState: RateLimitState | null = null
@@ -96,7 +135,7 @@ function startStream(): void {
     .then(() =>
       getClientForEnvironment(environment).subscribe('accounts.subscribe', null, {
         onResponse: (response) => {
-          if (!response.ok) {
+          if (!response.ok || activeEnvironmentKey() !== key) {
             return
           }
           const delta = readAccountUsageDelta(response.result)
@@ -112,7 +151,7 @@ function startStream(): void {
           if (state) {
             streamState = state
             rosterRevision = readAccountsRosterRevision(response.result)
-            publishRateLimits(state)
+            publishRateLimits(state, key)
           }
         },
         onError: () => {
@@ -128,26 +167,58 @@ function startStream(): void {
       })
     )
     .then((subscription) => {
+      if (generation !== streamStartGeneration || activeEnvironmentKey() !== key) {
+        subscription.unsubscribe()
+        if (generation === streamStartGeneration && listeners.size > 0) {
+          scheduleResubscribe()
+        }
+        return
+      }
       handle = subscription
       stream = subscription
       if (listeners.size === 0) {
         stopStream()
       }
     })
-    .catch(() => scheduleResubscribe())
+    .catch(() => {
+      if (generation === streamStartGeneration) {
+        scheduleResubscribe()
+      }
+    })
     .finally(() => {
-      streamStarting = false
+      if (generation === streamStartGeneration) {
+        streamStarting = false
+      }
     })
 }
 
 function stopStream(): void {
+  streamStartGeneration += 1
+  streamStarting = false
   if (resubscribeTimer) {
     clearTimeout(resubscribeTimer)
     resubscribeTimer = null
   }
   const current = stream
   stream = null
+  streamEnvironmentKey = null
   current?.unsubscribe()
+}
+
+export function notifyRateLimitsEnvironmentChanged(
+  key: string | null = activeEnvironmentKey()
+): void {
+  resetStateForEnvironment(key)
+  if (streamEnvironmentKey !== key) {
+    stopStream()
+  }
+  if (key === null) {
+    if (listeners.size > 0) {
+      scheduleResubscribe()
+    }
+    return
+  }
+  startStream()
 }
 
 async function readRateLimits(
@@ -155,6 +226,8 @@ async function readRateLimits(
   refreshProvider?: ExplicitUsageRefreshProvider,
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
+  const requestEnvironmentKey = activeEnvironmentKey()
+  resetStateForEnvironment(requestEnvironmentKey)
   try {
     let snapshot: ProviderAccountsSnapshot
     try {
@@ -171,19 +244,21 @@ async function readRateLimits(
         throw error
       }
     }
-    if (snapshot.rateLimits) {
-      publishRateLimits(snapshot.rateLimits)
+    if (snapshot.rateLimits && activeEnvironmentKey() === requestEnvironmentKey) {
+      publishRateLimits(snapshot.rateLimits, requestEnvironmentKey)
       return snapshot.rateLimits
     }
   } catch {
     // Why: a slow or unreachable server must not blank bars the stream already filled.
   }
+  resetStateForEnvironment(activeEnvironmentKey())
   return lastState ?? createEmptyRateLimitState()
 }
 
-let pendingRefresh: Promise<RateLimitState> | null = null
+let pendingRefresh: { environmentKey: string | null; promise: Promise<RateLimitState> } | null =
+  null
 let pendingClaudeRefresh: {
-  environmentId: string | undefined
+  environmentKey: string | null
   promise: Promise<RateLimitState>
 } | null = null
 
@@ -194,15 +269,21 @@ function refreshRateLimits(
   if (displayedAccounts?.length) {
     return readRateLimits(true, undefined, displayedAccounts)
   }
-  pendingRefresh ??= readRateLimits(true).finally(() => {
-    pendingRefresh = null
-  })
-  return pendingRefresh
+  const key = activeEnvironmentKey()
+  if (!pendingRefresh || pendingRefresh.environmentKey !== key) {
+    const promise = readRateLimits(true).finally(() => {
+      if (pendingRefresh?.promise === promise) {
+        pendingRefresh = null
+      }
+    })
+    pendingRefresh = { environmentKey: key, promise }
+  }
+  return pendingRefresh.promise
 }
 
 function refreshClaudeRateLimits(): Promise<RateLimitState> {
-  const environmentId = requireActiveEnvironmentOrNull()?.id
-  if (pendingClaudeRefresh && pendingClaudeRefresh.environmentId === environmentId) {
+  const key = activeEnvironmentKey()
+  if (pendingClaudeRefresh && pendingClaudeRefresh.environmentKey === key) {
     return pendingClaudeRefresh.promise
   }
   const promise = readRateLimits(true, 'claude', ['claude']).finally(() => {
@@ -210,7 +291,7 @@ function refreshClaudeRateLimits(): Promise<RateLimitState> {
       pendingClaudeRefresh = null
     }
   })
-  pendingClaudeRefresh = { environmentId, promise }
+  pendingClaudeRefresh = { environmentKey: key, promise }
   return promise
 }
 
@@ -229,10 +310,6 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     // Why: redemption is desktop-only; report the safe no-credit outcome with the server's usage.
     consumeCodexResetCredit: async () => ({
       outcome: 'noCredit',
-      state: await readRateLimits(false)
-    }),
-    useClaudeResetGrant: async () => ({
-      outcome: 'ineligible',
       state: await readRateLimits(false)
     }),
     refreshClaudeForTarget: refreshClaudeRateLimits,

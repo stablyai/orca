@@ -1,13 +1,13 @@
 import { useCallback, useRef } from 'react'
 import { useAppStore } from '@/store'
 import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
   invalidateWorkItemDetailsCacheByMatch,
   invalidateWorkItemDetailsCacheForKey
 } from './work-item-details-cache'
 
-/** Owes a details re-read, and decides which reads may start a stopped WSL distro (E9). */
+/** Owes a details re-read, and decides which reads may start a stopped WSL distro. */
 export function useWorkItemDetailsReread(args: {
   workItem: GitHubWorkItem | null
   repoPath: string | null

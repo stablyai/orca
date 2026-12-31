@@ -3,13 +3,13 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
 import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
-import { isMac } from '@/app-shell/chrome/app-window-chrome'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-support'
 import { useAppStore } from '@/store/index'
 import {
   MacNotificationPermissionCard,
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
+import { getUnreadBadgeLabel } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
@@ -222,10 +222,10 @@ export function NotificationsPane({
           }
         />
 
-        {isMac && !isWebClientLocation() ? (
+        {supportsUnreadIconBadge() ? (
           <NotificationSettingToggle
             icon={<CircleDot className="size-4" />}
-            label={t('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon')}
+            label={getUnreadBadgeLabel(t)}
             description={t(
               'settings.notifications.dockUnreadBadge.description',
               'Count workspaces with unread activity. Off by default.'

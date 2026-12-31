@@ -11,10 +11,12 @@ const workflowKey = (run) => run.workflow_id ?? workflowPath(run)
 export function weightedPercentile(values, percentile) {
   const sorted = [...values].sort((a, b) => a.value - b.value)
   const target = sorted.reduce((sum, item) => sum + item.weight, 0) * percentile
+  // Fractional sampling weights can leave an exact percentile boundary a few ulps short.
+  const tolerance = Number.EPSILON * sorted.length * target
   let seen = 0
   for (const item of sorted) {
     seen += item.weight
-    if (seen >= target) {
+    if (seen >= target - tolerance) {
       return item.value
     }
   }

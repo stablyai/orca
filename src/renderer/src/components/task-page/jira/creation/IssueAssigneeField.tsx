@@ -1,5 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback } from 'react'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { getJiraSelfUser } from '@/components/task-page/jira/project-selection/jira-self-user'
 import {
   JiraUserPicker,
@@ -12,33 +12,26 @@ import { useTranslate } from '@/i18n/use-translate'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 
 export function TaskPageJiraIssueAssigneeField({
-  model
+  groups
 }: {
-  model: Pick<
-    TaskPageComposerActionsModel,
-    | 'settings'
-    | 'jiraTaskSourceContext'
-    | 'jiraStatus'
-    | 'jiraStatusCurrent'
-    | 'jiraCreateFields'
-    | 'newJiraIssueTargetProject'
-    | 'newJiraIssueAssignee'
-    | 'setNewJiraIssueAssignee'
-    | 'newJiraIssueSubmitting'
-    | 'providerRuntimeContextKey'
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'sourceHosts'
+    | 'jiraCreateOptions'
+    | 'newJiraIssue'
+    | 'newJiraIssueTarget'
   >
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const {
-    settings,
-    jiraTaskSourceContext,
-    jiraStatus,
-    jiraCreateFields,
-    newJiraIssueTargetProject,
-    newJiraIssueAssignee,
-    setNewJiraIssueAssignee,
-    newJiraIssueSubmitting
-  } = model
+  const { settings } = groups.taskPage
+  const { jiraStatus } = groups.providerStatus
+  const { jiraTaskSourceContext } = groups.sourceHosts
+  const { jiraCreateFields } = groups.jiraCreateOptions
+  const { newJiraIssueSubmitting } = groups.newJiraIssue
+  const { newJiraIssueTargetProject, newJiraIssueAssignee, setNewJiraIssueAssignee } =
+    groups.newJiraIssueTarget
   const providerSettings = jiraTaskSourceContext ?? defaultScopeSource(settings)
   const projectKey = newJiraIssueTargetProject?.key
   const projectSiteId = newJiraIssueTargetProject?.siteId
@@ -52,7 +45,7 @@ export function TaskPageJiraIssueAssigneeField({
   if (!hasJiraAssigneeCreateField(jiraCreateFields)) {
     return null
   }
-  const selfUser = model.jiraStatusCurrent
+  const selfUser = groups.providerStatus.jiraStatusCurrent
     ? getJiraSelfUser(jiraStatus, projectSiteId ?? null)
     : null
   const assigneeLabel = t('components.jiraIssueAssigneeField.label', 'Assignee')
@@ -82,7 +75,7 @@ export function TaskPageJiraIssueAssigneeField({
         <JiraUserPicker
           // Cached candidates belong to one provider, project, and site.
           key={JSON.stringify([
-            model.providerRuntimeContextKey,
+            groups.providerStatus.providerRuntimeContextKey,
             newJiraIssueTargetProject
               ? getJiraProjectSelectionKey(newJiraIssueTargetProject)
               : 'no-project'

@@ -1,17 +1,17 @@
 import { type ComponentProps, useEffect, useRef, useState } from 'react'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getProviderAccountsOwnerKey,
   type ProviderAccountsSnapshot
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RateLimitRuntimeTarget } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { RateLimitRuntimeTarget } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
 import { getAccountsCodexSearchEntries } from './accounts-search'
 import type { AccountsPaneSectionModel, AccountsPaneUsageActions } from './accounts-pane-types'
 import { useAccountsPaneResetActions } from './use-accounts-pane-reset-actions'
@@ -30,7 +30,7 @@ async function requestRemoteProviderUsage(
   provider: 'claude' | 'codex'
 ): Promise<ProviderAccountsSnapshot> {
   const send = (withProvider: boolean) =>
-    callRuntimeRpc<ProviderAccountsSnapshot>(
+    callRuntimeRpc(
       { kind: 'environment', environmentId },
       'accounts.list',
       {
@@ -60,6 +60,7 @@ type ProviderUsageRefreshArgs = {
   applyLocalTargetUsage: RosterState['applyLocalTargetUsage']
   isCurrentScope: () => boolean
   isMounted: () => boolean
+  onClaudeRefreshed: (loginWorks: boolean) => void
   onSettled: () => void
 }
 
@@ -70,6 +71,9 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
       const snapshot = await requestRemoteProviderUsage(scopeEnvironmentId, provider)
       if (args.isMounted() && args.isCurrentScope()) {
         args.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, snapshot.rateLimits)
+      }
+      if (provider === 'claude') {
+        args.onClaudeRefreshed(snapshot.rateLimits?.claude?.status === 'ok')
       }
       return
     }
@@ -83,17 +87,20 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
     const isLiveTarget = isSameRateLimitTarget(liveTarget, target)
     // Only refresh the desktop's live target directly; otherwise read without retargeting desktop polling.
     const activeRefresh = isLiveTarget
-      ? provider === 'claude'
-        ? store.refreshClaudeRateLimitsForTarget(target)
-        : store.refreshCodexRateLimitsForTarget(target)
+      ? (provider === 'claude'
+          ? store.refreshClaudeRateLimitsForTarget(target)
+          : store.refreshCodexRateLimitsForTarget(target)
+        ).then(() => useAppStore.getState().rateLimits[provider])
       : window.api.rateLimits.readUsageForRuntimeTarget(target, [provider], true).then((read) => {
           const stamped = stampTargetUsageReading(read?.[provider], target)
           if (stamped && args.isMounted() && args.isCurrentScope()) {
             args.applyLocalTargetUsage(provider, stamped)
           }
+          return stamped
         })
     if (provider === 'claude') {
-      await Promise.allSettled([activeRefresh])
+      const [active] = await Promise.allSettled([activeRefresh])
+      args.onClaudeRefreshed(active.status === 'fulfilled' && active.value?.status === 'ok')
       if (!(isLiveTarget && window.api.rateLimits.claudeTargetRefreshIncludesInactive)) {
         await Promise.allSettled([store.fetchInactiveClaudeAccountUsage(false, true)])
       }
@@ -118,10 +125,6 @@ export function useAccountsPaneUsageActions(
   resetDialogProps: ComponentProps<typeof CodexResetConfirmation>
 } {
   const { wslHostDistro, roster } = context
-  const claudeSectionShown = matchesSettingsSearch(
-    model.searchQuery,
-    getAccountsClaudeSearchEntries()
-  )
   const codexSectionShown = matchesSettingsSearch(
     model.searchQuery,
     getAccountsCodexSearchEntries()
@@ -173,6 +176,21 @@ export function useAccountsPaneUsageActions(
       applyLocalTargetUsage: roster.applyLocalTargetUsage,
       isCurrentScope: () => currentScopeKeyRef.current === scopeAtStart,
       isMounted: () => mountedRef.current,
+      onClaudeRefreshed: (loginWorks) => {
+        // Local macOS and Linux owners report no platform.
+        const ownerPlatform =
+          model.accountVisibilityOptions.ownerPlatform ??
+          (isRemoteAccountScope ? null : getRendererAppPlatform())
+        if (
+          mountedRef.current &&
+          currentScopeKeyRef.current === scopeAtStart &&
+          model.claudeAccounts.systemDefaultNeedsSignIn &&
+          // macOS drops the roster's warning on a timer, signed in or not; other hosts check the login file.
+          (loginWorks || ownerPlatform !== 'darwin')
+        ) {
+          roster.reloadRoster()
+        }
+      },
       onSettled: () => {
         activeSet.delete(scopeAtStart)
         if (mountedRef.current && currentScopeKeyRef.current === scopeAtStart) {
@@ -182,11 +200,10 @@ export function useAccountsPaneUsageActions(
     })
   }
 
-  const { claudeReset, codexReset, resetDialogProps } = useAccountsPaneResetActions(model, {
+  const { codexReset, resetDialogProps } = useAccountsPaneResetActions(model, {
     scopeEnvironmentId,
     refreshScopeKey,
     wslHostDistro,
-    claudeSectionShown,
     codexSectionShown,
     roster
   })
@@ -197,7 +214,6 @@ export function useAccountsPaneUsageActions(
       refreshingCodex: refreshing.codex,
       refreshClaude: () => refreshProvider('claude'),
       refreshCodex: () => refreshProvider('codex'),
-      claudeReset,
       codexReset
     },
     resetDialogProps

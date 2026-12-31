@@ -1,8 +1,8 @@
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
@@ -13,6 +13,7 @@ import {
 } from './grok-auth'
 import {
   billingUsageResult,
+  grokLoginIdentity,
   grokUsageResult as result,
   parseGrokResetDescription as parseResetDescription,
   resolveGrokBillingConfig as resolveBillingConfig,
@@ -69,9 +70,26 @@ function reportsPositiveSpend(config: GrokBillingConfig): boolean {
   return [config.onDemandUsed, config.used].some((value) => (parseMoneyVal(value) ?? 0) > 0)
 }
 
+function hasZeroOnDemandCap(config: GrokBillingConfig): boolean {
+  // Number() rejects numeric prefixes like "0invalid" accepted by parseMoneyVal.
+  return parseMoneyVal(config.onDemandCap) === 0 && Number(config.onDemandCap?.val) === 0
+}
+
+// Monthly `used` survives a weekly reset, so it cannot disprove a zero week that began later (#79194).
+function defaultUsedPredatesWeek(
+  weeklyConfig: GrokBillingConfig,
+  defaultConfig: GrokBillingConfig
+): boolean {
+  return (
+    weeklyConfig.used === undefined &&
+    hasZeroOnDemandCap(weeklyConfig) &&
+    Date.parse(defaultConfig.billingPeriodStart ?? '') <
+      Date.parse(weeklyConfig.currentPeriod?.start ?? '')
+  )
+}
+
 function omittedPercentIsUnreported(config: GrokBillingConfig): boolean {
-  // A strict zero cap rejects numeric prefixes like "0invalid" accepted by parseMoneyVal.
-  if (parseMoneyVal(config.onDemandCap) === 0 && Number(config.onDemandCap?.val) === 0) {
+  if (hasZeroOnDemandCap(config)) {
     return reportsPositiveSpend(config)
   }
   return usageScalars(config).some((value) => parseMoneyVal(value) === 0)
@@ -164,7 +182,7 @@ async function fetchBillingData(
   session: GrokAuthSession,
   signal?: AbortSignal
 ): Promise<GrokBillingFetchOutcome> {
-  const res = await getMainHttpClient().fetch(url, {
+  const res = await getRateLimitHttpClient().fetch(url, {
     headers: grokRequestHeaders(session),
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })
@@ -221,6 +239,7 @@ export async function fetchGrokRateLimits(
     return result('error', readResult.error)
   }
   let session = readResult.session
+  let loginSession = session
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
@@ -248,12 +267,14 @@ export async function fetchGrokRateLimits(
         return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
       }
       const refreshed = await readGrokAuthSessionAsync()
-      if (
-        refreshed.status === 'ok' &&
-        !refreshed.cursorIssued &&
-        isGrokAccessTokenFresh(refreshed.session)
-      ) {
-        session = refreshed.session
+      if (refreshed.status === 'missing') {
+        return result('unavailable', 'Not signed in to Grok — run grok login')
+      }
+      if (refreshed.status === 'ok') {
+        loginSession = refreshed.session
+        if (!refreshed.cursorIssued) {
+          session = refreshed.session
+        }
       }
     }
   }
@@ -262,7 +283,11 @@ export async function fetchGrokRateLimits(
     return result(
       'error',
       'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
-      { failureKind: 'delegated-refresh-required', source: 'oauth' }
+      {
+        failureKind: 'delegated-refresh-required',
+        source: 'oauth',
+        loginIdentity: grokLoginIdentity(loginSession)
+      }
     )
   }
 
@@ -294,14 +319,15 @@ export async function fetchGrokRateLimits(
     if (fallback.kind === 'result') {
       return fallback.result
     }
-    // Weekly 0% from an omitted credits cap (#44412) needs the default view's zero cap and no spend,
+    // Weekly 0% from an omitted credits cap (#44412) needs the default view's zero cap and no spend this week,
     // so #15740 usage hidden in one view stays unknown.
     const { onDemandCap, used } = fallback.config
     const effectiveTier = creditsTier ?? (fallback.config.subscriptionTier?.trim() || undefined)
-    const skipZeroWeekly = fallback.window !== null || reportsPositiveSpend(fallback.config)
-    const zeroWeekly = skipZeroWeekly
-      ? null
-      : mapWeeklyCredits({ onDemandCap, used, ...config, subscriptionTier: effectiveTier })
+    const weeklyConfig = { onDemandCap, ...config, subscriptionTier: effectiveTier }
+    const weekUsed = defaultUsedPredatesWeek(weeklyConfig, fallback.config) ? undefined : used
+    const skipZeroWeekly =
+      fallback.window !== null || reportsPositiveSpend({ ...fallback.config, used: weekUsed })
+    const zeroWeekly = skipZeroWeekly ? null : mapWeeklyCredits({ used: weekUsed, ...weeklyConfig })
     if (fallback.window || zeroWeekly) {
       return billingUsageResult(
         { monthly: fallback.window, weekly: zeroWeekly },

@@ -190,6 +190,7 @@ export function createTerminalHostScopeController(deps: {
     (deps.ownerId ? `daemon-${deps.ownerId.replace(/[^A-Za-z0-9._-]/g, '-')}` : null)
   let lastHost: { pid: number; scope: string } | null = null
   let lastHostPid: number | null = null
+  let ownHostPid: number | null = null
   let chain: Promise<void> = Promise.resolve()
 
   const applyControllerChange = async ({
@@ -203,6 +204,7 @@ export function createTerminalHostScopeController(deps: {
   }): Promise<void> => {
     if (hostPid !== null) {
       lastHostPid = hostPid
+      ownHostPid = hostPid
       const unit = await (deps.readScopeUnit ?? readProcessScopeUnit)(hostPid)
       const nextScope = isTerminalHostScopeUnit(unit) ? unit : null
       if (lastHost && lastHost.pid !== hostPid) {
@@ -286,6 +288,10 @@ export function createTerminalHostScopeController(deps: {
         return false
       }
       if ((deps.platform ?? process.platform) === 'darwin') {
+        // The owner write is best-effort here, so a missing record can still be this daemon's own live host.
+        if (hostPid === ownHostPid) {
+          return false
+        }
         deps.log('terminal-host-orphan-retire', { hostPid, ownerScope: owner?.ownerScope ?? null })
         await shutdownHost()
         if (!(await waitForTargetProcessExit(hostPid, null, ORPHANED_HOST_STOP_TIMEOUT_MS))) {

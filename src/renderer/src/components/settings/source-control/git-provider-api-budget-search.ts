@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import {
   getPRAutoRefreshDescription,
   getPRAutoRefreshTitle,
@@ -14,13 +14,13 @@ export const getGitHubApiBudgetSearchEntry = createLocalizedCatalog((): Settings
     'auto.components.settings.git.search.1139f61512',
     'Current GitHub CLI REST, Search, and GraphQL rate limits.'
   ),
-  keywords: [
-    ...translateSearchKeyword('auto.components.settings.git.search.d088806071', 'github'),
-    ...translateSearchKeyword('auto.components.settings.git.search.16f53f7323', 'gh'),
-    ...translateSearchKeyword('auto.components.settings.git.search.65b69d9f80', 'graphql'),
-    ...translateSearchKeyword('auto.components.settings.git.search.b7e52124c7', 'rate limit'),
-    ...translateSearchKeyword('auto.components.settings.git.search.40f9b815fd', 'api budget')
-  ]
+  keywords: searchKeywords([
+    ['auto.components.settings.git.search.d088806071', 'github'],
+    ['auto.components.settings.git.search.16f53f7323', 'gh'],
+    ['auto.components.settings.git.search.65b69d9f80', 'graphql'],
+    ['auto.components.settings.git.search.b7e52124c7', 'rate limit'],
+    ['auto.components.settings.git.search.40f9b815fd', 'api budget']
+  ])
 }))
 
 export const getGitLabApiBudgetSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
@@ -29,12 +29,12 @@ export const getGitLabApiBudgetSearchEntry = createLocalizedCatalog((): Settings
     'auto.components.settings.git.search.2b4a72885d',
     'Current GitLab CLI REST rate-limit headers when available.'
   ),
-  keywords: [
-    ...translateSearchKeyword('auto.components.settings.git.search.4808f065b3', 'gitlab'),
-    ...translateSearchKeyword('auto.components.settings.git.search.ead733645f', 'glab'),
-    ...translateSearchKeyword('auto.components.settings.git.search.b7e52124c7', 'rate limit'),
-    ...translateSearchKeyword('auto.components.settings.git.search.40f9b815fd', 'api budget')
-  ]
+  keywords: searchKeywords([
+    ['auto.components.settings.git.search.4808f065b3', 'gitlab'],
+    ['auto.components.settings.git.search.ead733645f', 'glab'],
+    ['auto.components.settings.git.search.b7e52124c7', 'rate limit'],
+    ['auto.components.settings.git.search.40f9b815fd', 'api budget']
+  ])
 }))
 
 export const getGitProviderApiBudgetSearchEntries = createLocalizedCatalog(

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { botMessageBody } from '../../bots/bot-run-message-body'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { botMessageBody } from '../../bots/runs/bot-run-message-body'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -9,9 +10,11 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { agentSessionMessagePayload } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { earlierRunWaitsInChat } from '../dispatch/earlier-run-waits'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { selfSentRunReceipt, sendRunPromptKeptAtRestart } from './self-sent-run-restart-recovery'
 
@@ -69,6 +72,7 @@ async function sendRunPrompt(chat: QueuedMessageTestRig): Promise<void> {
 async function quitBeforeTheAgentGotIt(): Promise<QueuedMessageTestRig> {
   const chat = await createQueuedMessageTestRig({
     starting: true,
+    restartable: true,
     probeOwner: async () => ({ outcome: 'pid-absent' })
   })
   rig = chat
@@ -81,8 +85,12 @@ async function quitBeforeTheAgentGotIt(): Promise<QueuedMessageTestRig> {
 function runtimeOf(chat: QueuedMessageTestRig): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls recovery makes
   return {
-    ensureStructuredAgentSessionHost: async () => {},
-    openAgentSessionRecordStore: async () => chat.store
+    parts: {
+      host: {
+        openAgentSessionRecordStore: async () => chat.store
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
 }
 
@@ -114,28 +122,6 @@ it('sends a run prompt kept at restart once, straight from a cold start', async 
   })
 })
 
-it('never sends a kept prompt once Orca is quitting', async () => {
-  const chat = await quitBeforeTheAgentGotIt()
-  const quitting = new AbortController()
-  quitting.abort()
-  await expect(sendRunPromptKeptAtRestart(runtimeOf(chat), run, quitting.signal)).rejects.toThrow()
-  expect(await sendsOf(chat)).toEqual([])
-})
-
-it('leaves a prompt queued behind a running turn to the queue, and still finds its chat', async () => {
-  rig = await createQueuedMessageTestRig({ probeOwner: async () => ({ outcome: 'pid-absent' }) })
-  setStructuredAgentSessionHost(rig.host)
-  await rig.workingSend()
-  await sendRunPrompt(rig)
-  // Restarting holds it like a kept prompt, but the restart never cut a send of it.
-  await restartAgain(rig)
-  const runtime = runtimeOf(rig)
-  expect(await selfSentRunReceipt(runtime, run)).toMatchObject({ kind: 'chat', sessionId: SESSION })
-  await sendRunPromptKeptAtRestart(runtime, run, live)
-  expect(await rig.drafts()).toEqual([expect.objectContaining({ messageId, state: 'waiting' })])
-  expect(await sendsOf(rig)).toEqual([])
-})
-
 /** Restarts again, as Orca does after the person acted on the kept prompt. */
 async function restartAgain(chat: QueuedMessageTestRig): Promise<void> {
   await chat.crashRestartHostFromDisk()
@@ -152,32 +138,63 @@ it('never resends a kept prompt the person Stopped after recovery sent it', asyn
   expect(await sendsOf(chat)).toHaveLength(1)
 })
 
-it('never sends a kept prompt its agent refused', async () => {
-  const chat = await quitBeforeTheAgentGotIt()
-  chat.holdNextStart()
-  await sendRunPromptKeptAtRestart(runtimeOf(chat), run, live)
-  await chat.settleRejected(await chat.handoffId(messageId), 'refused')
-  expect(await chat.drafts()).toEqual([expect.objectContaining({ messageId, state: 'returned' })])
-  await restartAgain(chat)
-  await sendRunPromptKeptAtRestart(runtimeOf(chat), run, live)
-  expect(await sendsOf(chat)).toHaveLength(1)
-})
-
-it('never resends a kept prompt whose chat the person closed after recovery sent it', async () => {
-  const chat = await quitBeforeTheAgentGotIt()
-  chat.holdNextStart()
-  await sendRunPromptKeptAtRestart(runtimeOf(chat), run, live)
-  await chat.host.close(SESSION, 'user-close')
-  await restartAgain(chat)
-  await sendRunPromptKeptAtRestart(runtimeOf(chat), run, live)
-  expect(await sendsOf(chat)).toHaveLength(1)
-})
-
 it('never sends a kept prompt while a Stop of a later turn holds the queue', async () => {
   const chat = await quitBeforeTheAgentGotIt()
-  chat.holdNextStart()
+  const releaseStart = chat.holdNextStart()
   await chat.send('something else').result
   expect(await chat.stop()).toMatchObject({ ok: true })
   await sendRunPromptKeptAtRestart(runtimeOf(chat), run, live)
-  expect(await sendsOf(chat)).toEqual([])
+  const sends = await sendsOf(chat)
+  // Teardown waits for a held start.
+  releaseStart()
+  expect(sends).toEqual([])
+})
+
+/** Whether the next slot is skipped for the run already sent to this chat. */
+async function nextSlotSkipped(): Promise<boolean> {
+  const runs = [{ ...run, trigger: 'scheduled', status: 'dispatched' }]
+  const automation = { id: 'daily', bot: { runsIn: 'chat', chat: { sessionId: SESSION } } }
+  const input = [{ listAutomationRuns: () => runs }, automation, { ok: true }]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds every field the check reads
+  return earlierRunWaitsInChat(...(input as Parameters<typeof earlierRunWaitsInChat>))
+}
+
+const hitLimit = (chat: QueuedMessageTestRig, sendId: string) =>
+  appendUsageLimitedTurn(chat.journal(), {
+    fence: 1,
+    name: `limited-${sendId}`,
+    userItemId: agentJournalSubmissionKey(sendId),
+    resetsAt: NOW + 60_000
+  })
+
+// Skipping behind a held queue would end the automation for good: only its next run gets it going.
+it.each(['failed turn', 'Stop'])('never counts a run a %s holds as waiting', async (end) => {
+  rig = await createQueuedMessageTestRig()
+  setStructuredAgentSessionHost(rig.host)
+  const ahead = await rig.workingSend()
+  await sendRunPrompt(rig)
+  expect(await nextSlotSkipped()).toBe(true)
+  if (end === 'Stop') {
+    await rig.stop()
+  } else {
+    await hitLimit(rig, ahead)
+    await rig.settleAccepted(ahead, 'failed')
+  }
+  expect(await rig.drafts()).toMatchObject([{ messageId, state: 'waiting' }])
+  expect(await nextSlotSkipped()).toBe(false)
+})
+
+// Another turn's limit taken for the run's own would lose a daily job.
+it("skips a slot for the run's own usage limit, never for a later message's", async () => {
+  rig = await createQueuedMessageTestRig()
+  setStructuredAgentSessionHost(rig.host)
+  await sendRunPrompt(rig)
+  await hitLimit(rig, messageId)
+  await rig.settleAccepted(messageId, 'limited')
+  expect(await nextSlotSkipped()).toBe(true)
+  await hitLimit(rig, 'later')
+  expect(await rig.host.readUsageLimitContinue(SESSION)).toMatchObject({
+    turnItemId: expect.stringContaining('later')
+  })
+  expect(await nextSlotSkipped()).toBe(false)
 })

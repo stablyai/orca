@@ -11,6 +11,7 @@ import { resolveSessionFilePath, type ResolveSessionFileOptions } from './sessio
 import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript-fs-access'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
+import type { NativeChatLineDecoder } from './transcript-decoding/transcript-decoded-line'
 import { decodeTranscriptStream } from './transcript-streaming/transcript-stream-lines'
 import {
   isZstdTranscriptPath,
@@ -78,7 +79,7 @@ export async function readNativeChatTranscript(
 
 async function readTranscript(
   filePath: string,
-  decode: (line: string, fallbackId: string) => NativeChatMessage | null,
+  decode: NativeChatLineDecoder,
   options: Pick<ReadTranscriptOptions, 'sourceOrder' | 'onDecodedBytes'> = {}
 ): Promise<NativeChatMessage[]> {
   const compressed = isZstdTranscriptPath(filePath)

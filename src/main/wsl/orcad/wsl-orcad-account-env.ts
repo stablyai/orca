@@ -1,19 +1,20 @@
-/** D10: desktop prepares distro-local account homes for orcad. Patch caller-built launches/plain shells, agent.launch accountEnv, and capability-advertised agent-session creates; leave bare-command Settings defaults untouched. */
-import { errorMessage } from '../../../shared/errors/error-message'
+/** Desktop prepares distro-local account homes for orcad. Patch caller-built launches/plain shells, agent.launch accountEnv, and capability-advertised agent-session creates; leave bare-command Settings defaults untouched. */
+import { errorMessage } from '#shared/errors/error-message'
 import { posix } from 'node:path'
 import {
   AGENT_LAUNCH_ACCOUNT_ENV_KEYS,
   AgentLaunchAccountEnv
-} from '../../../shared/agent-launch/startup/agent-launch-account-env'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/agent-launch/startup/agent-launch-account-env'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import { AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY } from '../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   wslOrcadHostDistro,
   type WslOrcadHostCapabilityVerdict
 } from './wsl-orcad-host-environments'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
 
@@ -26,7 +27,7 @@ export type WslOrcadAccountEnvDependencies = {
   /** The pointer-only env a non-Claude pane gets, so a typed `claude` still follows the account. */
   claudeTerminalEnv(target: WslAccountTarget): Record<string, string>
   /** The selected Codex account's home (a UNC or guest path); null on System default. */
-  prepareCodexHome(target: WslAccountTarget): Promise<string | null>
+  prepareCodexHome(target: WslAccountTarget, purpose: 'launch' | 'push'): Promise<string | null>
   /** Whether an Orca-managed Claude or Codex account is selected for the distro. */
   managedAccountSelected(target: WslAccountTarget): boolean
   /** Tells the user the selected account was not applied: the distro's orcad predates it. */
@@ -98,7 +99,7 @@ export async function prepareWslOrcadAccountEnv(
   } else {
     Object.assign(env, accountKeysOf(dependencies.claudeTerminalEnv(target)))
   }
-  const codexHome = await dependencies.prepareCodexHome(target)
+  const codexHome = await dependencies.prepareCodexHome(target, purpose)
   const guestHome = codexHome ? guestCodexHomePath(codexHome, distro) : null
   if (guestHome) {
     // Do not mark ORCA_CODEX_HOME: orcad strips CODEX_HOME when they match.
@@ -111,13 +112,9 @@ export async function prepareWslOrcadAccountEnv(
   return checked.data
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function stringRecord(value: unknown): Record<string, string> {
   const record: Record<string, string> = {}
-  if (isRecord(value)) {
+  if (isPlainRecord(value)) {
     for (const [key, entry] of Object.entries(value)) {
       if (typeof entry === 'string') {
         record[key] = entry
@@ -184,8 +181,9 @@ export async function withWslOrcadAccountEnv(
 ): Promise<WslOrcadAccountEnvResult> {
   const { params } = call
   const distro = distroOf(call.environmentId)
-  const plan = distro && dependencies && isRecord(params) ? envPatchPlan(call.method, params) : null
-  if (!plan || !distro || !dependencies || !isRecord(params)) {
+  const plan =
+    distro && dependencies && isPlainRecord(params) ? envPatchPlan(call.method, params) : null
+  if (!plan || !distro || !dependencies || !isPlainRecord(params)) {
     return { ok: true, params }
   }
   if (plan.capability) {

@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { OnboardingChecklistState } from '../../onboarding/onboarding-state-types'
 
 // Activation telemetry excludes raw paths, repo names, URLs and errors; retain legacy seven-step payload compatibility.
-export const ONBOARDING_TELEMETRY_LEGACY_MAX_STEP = 7
+const ONBOARDING_TELEMETRY_LEGACY_MAX_STEP = 7
 export const onboardingStepSchema = lazyZodSchema(() =>
   z.number().int().min(1).max(ONBOARDING_TELEMETRY_LEGACY_MAX_STEP)
 )
@@ -72,7 +72,7 @@ export const onboardingFeatureSetupSelectionSchema = {
   orchestration: lazyZodSchema(() => z.boolean()),
   selected_count: lazyZodSchema(() => z.number().int().min(0).max(3))
 } as const
-export type OnboardingFeatureSetupSelectionTelemetry = {
+type OnboardingFeatureSetupSelectionTelemetry = {
   browser_use: boolean
   computer_use: boolean
   linear_tickets: boolean
@@ -93,7 +93,7 @@ export function hasMatchingOnboardingFeatureSetupSelectedCount(
   return props.selected_count === selectedCount
 }
 
-export type _OnboardingChecklistItemSync =
+type _OnboardingChecklistItemSync =
   z.infer<typeof onboardingChecklistItemSchema> extends Exclude<
     keyof OnboardingChecklistState,
     'dismissed'
@@ -104,7 +104,7 @@ export type _OnboardingChecklistItemSync =
       ? true
       : never
     : never
-export const _onboardingChecklistItemSyncCheck: _OnboardingChecklistItemSync = true
+const _onboardingChecklistItemSyncCheck: _OnboardingChecklistItemSync = true
 void _onboardingChecklistItemSyncCheck
 
 // Optional so strict schemas accept the undefined cohort fallback.

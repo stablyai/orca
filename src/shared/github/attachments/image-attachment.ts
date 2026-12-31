@@ -1,6 +1,6 @@
 export const GITHUB_IMAGE_ATTACHMENT_CAPABILITY = 'github.image-attachments.v1' as const
-export const GITHUB_IMAGE_MAX_BYTES = 10 * 1024 * 1024
-export const GITHUB_IMAGE_TYPES = [
+const GITHUB_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+const GITHUB_IMAGE_TYPES = [
   'image/png',
   'image/jpeg',
   'image/gif',

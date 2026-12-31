@@ -15,7 +15,7 @@ type LockEntry = {
   queue: Waiter[]
 }
 
-export const WORKTREE_TERMINAL_SLEEP_TIMEOUT_ERROR = 'terminal_worktree_sleep_timeout'
+const WORKTREE_TERMINAL_SLEEP_TIMEOUT_ERROR = 'terminal_worktree_sleep_timeout'
 
 export class WorktreeTerminalMutationLock {
   private readonly entries = new Map<string, LockEntry>()
@@ -121,10 +121,13 @@ export class WorktreeTerminalMutationLock {
       this.markActive(entry, next.kind)
       next.grant()
     }
-    if (entry.activeSpawns === 0 && !entry.activeSleep && entry.queue.length === 0) {
-      if (this.entries.get(key) === entry) {
-        this.entries.delete(key)
-      }
+    if (
+      entry.activeSpawns === 0 &&
+      !entry.activeSleep &&
+      entry.queue.length === 0 &&
+      this.entries.get(key) === entry
+    ) {
+      this.entries.delete(key)
     }
   }
 }

@@ -2,26 +2,26 @@ import { useEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   getReadonlyWorkspaceAttachments,
   hasWorkspaceAttachments
-} from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+} from '#shared/workspace-attachments/workspace-attachments'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { findReviewReferenceRequest } from './worktree-card-current-review'
 import { useWslHostOffForRepo } from './use-wsl-host-off-review'
 import {
   getWorkspaceReferenceRequest,
   getWorkspaceReferenceRuntimeVersion,
   type WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 import {
   getWorkspaceReferenceLookup,
   readWorkspaceReferenceDetails,
   WORKSPACE_REFERENCE_CACHES
-} from './workspace-reference-detail-read'
+} from '@/lib/workspace/references/workspace-reference-detail-read'
 
 type ReferenceRequest = ReturnType<typeof getWorkspaceReferenceRequest> & {
   knownProvider: WorktreeCardPrDisplay['provider'] | undefined

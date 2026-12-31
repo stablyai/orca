@@ -1,20 +1,21 @@
 import { useSupportedGroupHookSettings } from '@/components/settings/repository/hooks/use-supported-group-hook-settings'
-import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GeneralSubPage } from '../general/general-sub-pages'
 import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
 import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { SettingsRepoHooksMap } from '../navigation/use-settings-repo-hooks-inspection'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import { DEFAULT_APP_FONT_FAMILY } from '#shared/app-lifecycle/appearance/app-font-family'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS } from '#shared/terminal/replay/terminal-scrollback-policy'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { usePluginFontFamilies } from '@/store/plugins/appearance/plugin-fonts'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   COMPUTER_USE_SKILL_NAME,
@@ -44,11 +45,11 @@ import {
   buildSettingsProjectList,
   removeSettingsProjectFromAllHosts
 } from '../navigation/settings-project-list'
-import { resolveSettingsHostScope } from '../host-scope/settings-host-scope'
+import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import {
-  blockRemovalForUnsavedFiles,
+  blockRemovalForUnsavedFilesInAnyWindow,
   projectRemovalTargets
 } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
 import { appStoreActions } from '@/store/actions'
@@ -112,7 +113,7 @@ export function useSettingsStoreModel() {
         setups.map((setup) => ({ repoId: setup.repoId, hostId: setup.hostId }))
       )
       const name = setups[0]?.displayName ?? ''
-      if (!blockRemovalForUnsavedFiles(useAppStore.getState, targets, name)) {
+      if (!(await blockRemovalForUnsavedFilesInAnyWindow(useAppStore.getState, targets, name))) {
         await removeSettingsProjectFromAllHosts(setups, removeProject)
       }
     },
@@ -145,7 +146,13 @@ export function useSettingsStoreModel() {
   const skillFreshnessApplies = activeSkillRuntime.bundledSkillTarget !== null
   const { plan: skillPlan } = useSkillFreshness(activeSkillRuntime.bundledSkillTarget)
   const [voiceModelStatesLoading, setVoiceModelStatesLoading] = useState(showDesktopOnlySettings)
-  const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>('preset')
+  const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>(() => {
+    const rows = settings?.terminalScrollbackRows
+    return rows === undefined ||
+      DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS.some((preset) => preset === rows)
+      ? 'preset'
+      : 'custom'
+  })
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(settings?.terminalScrollbackRows)
   // Keep import state above sections so remounts cannot close the modal.
   const terminalConfigImport = useTerminalConfigImport(settings)
@@ -167,7 +174,6 @@ export function useSettingsStoreModel() {
   const [activeSectionId, setActiveSectionId] = useState(() =>
     settingsNavigationTarget ? 'general' : useAppStore.getState().lastSettingsSectionId
   )
-  useEffect(() => appStoreActions.setLastSettingsSectionId(activeSectionId), [activeSectionId])
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
   const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)

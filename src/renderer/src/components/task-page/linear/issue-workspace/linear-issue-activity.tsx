@@ -1,16 +1,15 @@
 import React from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 
-import '@/components/task-page/linear/item-drawer/LinearItemDrawer'
 import { LinearIssueCommentFooter } from '@/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Button } from '@/components/ui/button'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatLinearIssueRelativeTime } from '@/components/task-page/linear/issue-workspace/linear-issue-workspace-text'
-import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import { useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 function LinearIssueAvatar({
   avatarUrl,
@@ -53,7 +52,6 @@ export function LinearIssueActivity({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   return (
     <section className="mt-12 border-t border-border/60 pt-9">
       <div className="mb-8 flex items-center justify-between gap-3">
@@ -70,9 +68,11 @@ export function LinearIssueActivity({
       </div>
 
       <div className="mb-7 text-sm text-muted-foreground">
-        {t('auto.components.LinearIssueWorkspace.issueUpdated', 'Updated {{time}}', {
-          time: formatLinearIssueRelativeTime(issue.updatedAt, intlLocale)
-        })}
+        <RelativeTimeLabel at={issue.updatedAt}>
+          {(time) =>
+            t('auto.components.LinearIssueWorkspace.issueUpdated', 'Updated {{time}}', { time })
+          }
+        </RelativeTimeLabel>
       </div>
 
       {commentsError ? (
@@ -115,7 +115,7 @@ export function LinearIssueActivity({
                       t('auto.components.LinearIssueWorkspace.ca8778c124', 'Unknown')}
                   </span>
                   <span className="shrink-0 text-muted-foreground">
-                    {formatLinearIssueRelativeTime(comment.createdAt, intlLocale)}
+                    <RelativeTimeLabel at={comment.createdAt} />
                   </span>
                 </div>
                 <div className="rounded-lg border border-border/60 bg-card px-4 py-3">

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { splitAddresses } from './email-address-list'
+import { mailboxAddresses, splitAddresses } from './email-address-list'
 
 it.each([
   ['Team: a@x.com, "Lee, Kim" <lk@x.com>;', ['a@x.com', '"Lee, Kim" <lk@x.com>']],
@@ -16,4 +16,17 @@ it.each([
   ['<ceo@x.com> evil: e@y.com;', ['<ceo@x.com> evil: e@y.com;']]
 ])('splits %s into its mailboxes', (header, mailboxes) => {
   expect(splitAddresses(header)).toEqual(mailboxes)
+})
+
+it.each(['a@x.com Team: b@x.com;', 'a@x.com: b@x.com'])(
+  'gives no address for %s instead of dropping the first one',
+  (header) => {
+    expect(mailboxAddresses(header)).toEqual([])
+  }
+)
+
+it('keeps colons in quoted local parts, including after a route', () => {
+  expect(
+    mailboxAddresses('"team:west"@example.org, Ops <@relay.example:"team:east"@example.org>')
+  ).toEqual(['"team:west"@example.org', '"team:east"@example.org'])
 })

@@ -1,19 +1,21 @@
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { TerminalInputPart } from '../../../../../../terminal/input/terminal-input-part'
 import type { CarriedWorkerPromptReadiness } from '../../../../../../terminal/wait/carried-worker-prompt-readiness'
 import type { TerminalReadinessCreation } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import type { WorkerReadinessWaitArgs } from './worker-start-background-readiness'
 
+type CarriedPromptInput = Pick<
+  TerminalInputPart,
+  | 'registerCarriedLaunchPromptDelivery'
+  | 'forgetTerminalAgentPromptRequest'
+  | 'observeTerminalAgentPrompt'
+>
+
 /** Wire a carried launch's registered spawn baseline and brief-fetch watch into worker readiness. */
-export function createCarriedWorkerReadiness(args: {
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'registerCarriedLaunchPromptDelivery'
-    | 'forgetTerminalAgentPromptRequest'
-    | 'observeTerminalAgentPrompt'
-  >
+function createCarriedWorkerReadiness(args: {
+  input: CarriedPromptInput
   db: OrchestrationDb
   dispatchId: string
   handle: string
@@ -23,7 +25,7 @@ export function createCarriedWorkerReadiness(args: {
   carriedPrompt: CarriedWorkerPromptReadiness
   promptDelivery: () => RuntimeTerminalPromptDelivery | undefined
 } {
-  const baseline = args.runtime.registerCarriedLaunchPromptDelivery(
+  const baseline = args.input.registerCarriedLaunchPromptDelivery(
     args.handle,
     args.agent,
     args.requestId
@@ -33,13 +35,14 @@ export function createCarriedWorkerReadiness(args: {
     carriedPrompt: {
       ...(args.agent ? { agent: args.agent } : {}),
       hasFetchedBrief: () =>
-        Boolean(args.db.getDispatchContextById(args.dispatchId)?.brief_fetched_at),
-      onBriefFetched: (listener) => args.db.onDispatchBriefFetched(args.dispatchId, listener),
+        Boolean(args.db.dispatches.getDispatchContextById(args.dispatchId)?.brief_fetched_at),
+      onBriefFetched: (listener) =>
+        args.db.dispatchBriefs.onDispatchBriefFetched(args.dispatchId, listener),
       ...(baseline?.observation === 'supported'
         ? {
-            onBriefWon: () => args.runtime.forgetTerminalAgentPromptRequest(args.handle, baseline),
+            onBriefWon: () => args.input.forgetTerminalAgentPromptRequest(args.handle, baseline),
             observeTurnStart: (timeoutMs: number, signal: AbortSignal) =>
-              args.runtime.observeTerminalAgentPrompt(args.handle, baseline, timeoutMs, signal)
+              args.input.observeTerminalAgentPrompt(args.handle, baseline, timeoutMs, signal)
           }
         : {}),
       onObservedPrompt: (prompt) => {
@@ -51,12 +54,7 @@ export function createCarriedWorkerReadiness(args: {
 }
 
 export function buildWorkerReadinessState(args: {
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'registerCarriedLaunchPromptDelivery'
-    | 'forgetTerminalAgentPromptRequest'
-    | 'observeTerminalAgentPrompt'
-  >
+  input: CarriedPromptInput
   setupStage: { db: OrchestrationDb; dispatchId: string; terminalHandle: string }
   agent: TuiAgent | undefined
   reusesTerminal: boolean
@@ -75,7 +73,7 @@ export function buildWorkerReadinessState(args: {
 } {
   const carried = args.placed.startupPromptCarried
     ? createCarriedWorkerReadiness({
-        runtime: args.runtime,
+        input: args.input,
         db: args.setupStage.db,
         dispatchId: args.setupStage.dispatchId,
         handle: args.setupStage.terminalHandle,

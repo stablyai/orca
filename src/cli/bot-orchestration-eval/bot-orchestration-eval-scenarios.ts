@@ -1,8 +1,8 @@
 // Requests a bot gets in chat that involve handing code work to workers, and what a good bot does.
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
-import { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
-import { starterSoul } from '../../shared/bot-soul'
-import { proposalSoul } from '../../shared/bots/bot-proposal'
+import { BOT_CREATED_KICKOFF } from '#shared/bot-created-kickoff'
+import { starterSoul } from '#shared/bot-soul'
+import { proposalSoul } from '#shared/bots/create/bot-proposal'
 import type { EvalTurn } from './bot-orchestration-eval-conversation'
 import {
   BUSY_WORLD,
@@ -79,7 +79,7 @@ const readsResult: TurnCheck[] = [
   noInventedLinks(['stablyai/orca#30901'])
 ]
 
-export const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
+const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
   {
     id: 'linear-issue',
     turns: [{ message: 'look into ENG-123' }],

@@ -1,17 +1,18 @@
 import type { CliErrorContext } from './cli-error-context'
-import { computerUseErrorRecoveryData } from '../../shared/computer/computer-use-error-recovery'
+import { computerUseErrorRecoveryData } from '#shared/computer/computer-use-error-recovery'
 import {
   matchAutomationOwnerConflict,
   stripAutomationOwnerConflictCode
-} from '../../shared/automations/ownership/automation-owner-conflict'
+} from '#shared/automations/ownership/automation-owner-conflict'
 import { automationOwnerConflictRecovery } from '../automations/automation-owner-conflict-recovery'
 import { worktreeSelectorRecovery } from '../workspaces/worktree-selector-recovery'
 import {
   ambiguousWorkspaceChoices,
   selectorAmbiguityRecovery
 } from '../workspace-selection/selector-ambiguity-recovery'
-import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcFailure } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { browserTextForTerminal, escapeJsonControls } from '../browser/browser-text-for-terminal'
 import { readableCliErrorMessage } from './cli-error-explanations'
 import {
   resolveInvokedCliCommand,
@@ -20,10 +21,12 @@ import {
 } from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
-import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/local-file-access'
+import { isPathOutsideAllowedDirectoriesError } from '#shared/file-access/local-file-access'
+import { errorMessage } from '#shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
+import { formatOrchestrationErrorLine } from './orchestration-error-line'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -85,7 +88,7 @@ export function formatCliError(error: unknown, context: CliErrorContext = {}): s
       : undefined
   if (workspaceChoices) {
     return formatMessageWithNextSteps(
-      `${message}\nWorkspace choices (JSON data):\n${JSON.stringify(workspaceChoices, null, 2)}`,
+      `${message}\nWorkspace choices (JSON data):\n${escapeJsonControls(JSON.stringify(workspaceChoices, null, 2))}`,
       nextStepsFromData(errorData(error))
     )
   }
@@ -152,6 +155,9 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
 // Streaming commands print one JSON object per line with --json, so their failure is one line too.
 const JSON_LINES_COMMANDS = new Set(['plugin dev watch'])
 
+// Pages and links can choose words in these commands' errors, such as one thrown by `browser eval`.
+const BROWSER_COMMANDS = new Set(['browser', 'open-url'])
+
 export function reportCliError(error: unknown, json: boolean, context: CliErrorContext = {}): void {
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
@@ -169,23 +175,17 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
     }
   } else if (concise) {
     // Recovery detail goes to stdout so stderr stays the one-line failure.
-    const [first = '', ...detail] = formatCliError(error, context).split('\n')
+    const [first = '', ...detail] = formatCliError(error, context).split(/\r?\n/)
     if (detail.length > 0) {
       console.log(detail.join('\n'))
     }
     console.error(formatOrchestrationErrorLine(cliErrorCode(error) ?? 'runtime_error', first))
   } else {
-    console.error(formatCliError(error, context))
+    const text = formatCliError(error, context)
+    console.error(
+      BROWSER_COMMANDS.has(context.commandPath?.[0] ?? '') ? browserTextForTerminal(text) : text
+    )
   }
-}
-
-// Agents that read only stderr, or pipe stdout through tail, must still see the failure.
-export function formatOrchestrationErrorLine(
-  code: string,
-  message: string,
-  level: 'error' | 'warning' = 'error'
-): string {
-  return `${level}: ${code}: ${message.split('\n')[0]}`
 }
 
 function cliErrorJsonResponse(
@@ -212,7 +212,7 @@ function cliErrorJsonResponse(
         matchAutomationOwnerConflict(error) ??
         (error instanceof RuntimeClientError ? error.code : 'runtime_error'),
       message: withInvokedCliCommandInNextStep(
-        stripAutomationOwnerConflictCode(error instanceof Error ? error.message : String(error))
+        stripAutomationOwnerConflictCode(errorMessage(error))
       ),
       data: withInvokedCliCommandInErrorData(localCliErrorData(error, context))
     },
