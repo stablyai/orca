@@ -12,12 +12,12 @@ function revealMatch(match: Range): void {
   const parent = match.startContainer.parentElement
   parent?.scrollIntoView({ block: 'center', inline: 'nearest' })
   const preview = parent?.closest<HTMLElement>('.markdown-preview')
-  // An unrendered match has no height.
-  if (!preview || match.getBoundingClientRect().height === 0) {
+  // Text in closed details can have bounds, and other unrendered text has no height.
+  if (!preview || !parent?.checkVisibility() || match.getBoundingClientRect().height === 0) {
     return
   }
   // Front matter scrolls inside its own box.
-  const box = parent?.closest('pre')
+  const box = parent.closest('pre')
   if (box && box.scrollHeight > box.clientHeight) {
     box.scrollTo({ top: getMarkdownPreviewAnchorScrollTop(box, match, 'center') })
   }
