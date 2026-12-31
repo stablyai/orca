@@ -161,6 +161,7 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
   const workspace = worktree.id
   const boundPane = thread.tabPaneKey ? thread.paneKey : undefined
   const key = settledThreadKey({ host, workspace, agent, chat, provider, pane, tabOnly, boundPane })
+  const isBlank = thread.untitledChat && !tab.isPinned && !tab.color
   return {
     key,
     host,
@@ -175,13 +176,7 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     // A shell title can include the current command. The open tab supplies its label.
     title: thread.plainTerminal ? '' : thread.paneTitle,
     untitled: thread.untitledChat || undefined,
-    unused:
-      (thread.untitledChat &&
-        !tab.isPinned &&
-        !tab.color &&
-        !!chat &&
-        isUntouchedOrcaOpenedChat(chat)) ||
-      undefined,
+    unused: (isBlank && !!chat && isUntouchedOrcaOpenedChat(chat)) || undefined,
     ...threadActivity(thread, entry),
     resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
