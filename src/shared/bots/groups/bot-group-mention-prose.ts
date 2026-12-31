@@ -50,6 +50,7 @@ const withFileReferences = (unaddressed: RegExp) =>
     `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|${unaddressed.source}`,
     'gmu'
   )
+const LIST_ITEM_QUOTE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+>.*$/gm
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
@@ -75,10 +76,14 @@ export function blankIndentedMentions(text: string): string {
 }
 
 export function maskGroupMentionData(text: string, reply: boolean): string {
-  return maskProse(
-    text.replace(QUOTED_FILE_REFERENCES, blank),
-    reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT
-  )
+  const source = text.replace(QUOTED_FILE_REFERENCES, blank)
+  // Only hide addresses on the explicit quote line. A quote mark here can still open
+  // a multiline quotation whose other lines must stay out of the audience too.
+  const prose =
+    !reply && source.includes('>')
+      ? source.replace(LIST_ITEM_QUOTE, (line) => line.replaceAll('@', ' '))
+      : source
+  return maskProse(prose, reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT)
 }
 
 function maskProse(source: string, pattern: RegExp): string {
