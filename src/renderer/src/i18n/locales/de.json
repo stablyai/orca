@@ -37888,9 +37888,13 @@
     "description": "Wähle einen Arbeitsbereich auf demselben Host."
   },
   "pullRequestSidebar": {
+    "changes": "Änderungen",
     "checksPassed": "{{count}} bestanden",
+    "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "loadingChangedFiles": "Geänderte Dateien werden geladen",
     "loadingChecks": "Checks werden geladen",
+    "noChangedFiles": "Keine geänderten Dateien",
     "noChecksYet": "Noch keine Checks",
     "openOnProvider": "Auf {{provider}} öffnen"
   }

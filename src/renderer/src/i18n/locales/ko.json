@@ -37869,9 +37869,13 @@
     "description": "같은 호스트의 워크스페이스를 선택하세요."
   },
   "pullRequestSidebar": {
+    "changes": "변경 사항",
     "checksPassed": "{{count}}개 통과",
+    "couldNotLoadChanges": "변경된 파일을 불러오지 못했습니다",
     "couldNotLoadChecks": "체크를 불러오지 못했습니다",
+    "loadingChangedFiles": "변경된 파일 불러오는 중",
     "loadingChecks": "체크 불러오는 중",
+    "noChangedFiles": "변경된 파일 없음",
     "noChecksYet": "아직 체크가 없습니다",
     "openOnProvider": "{{provider}}에서 열기"
   }

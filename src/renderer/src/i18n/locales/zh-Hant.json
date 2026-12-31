@@ -37876,9 +37876,13 @@
     "description": "選擇同一主機上的工作區。"
   },
   "pullRequestSidebar": {
+    "changes": "變更",
     "checksPassed": "{{count}} 項通過",
+    "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
+    "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
+    "noChangedFiles": "沒有已變更的檔案",
     "noChecksYet": "尚無檢查",
     "openOnProvider": "在 {{provider}} 上開啟"
   }
