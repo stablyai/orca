@@ -5,6 +5,7 @@ import { TERMINAL_CONTROL_CHARACTER_PATTERN } from '#shared/terminal/protocol/es
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { LazyRuntimeTerminalWriter } from '../../construction/lazy-runtime-terminal-io'
+import { LAUNCH_COMPOSER_WAIT_MS, waitForAgentPromptPromise } from './agent-prompt-signals'
 import { readAgentSubmitInput } from './agent-submit-input'
 import { resolvePtyWriteHostPlatform } from './pty-write-host-platform'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
@@ -149,18 +150,23 @@ export class TerminalTextSends {
     action: TerminalSendAction,
     options: RuntimeTerminalWriteOptions
   ): Promise<boolean> {
-    if (!(options.waitForLaunchComposer && action.enter)) {
+    // Keep passing lone Enter and single keys so people can still answer startup questions.
+    if (!(options.waitForLaunchComposer && action.enter && (action.text?.length ?? 0) > 1)) {
+      return true
+    }
+    const watch = this.deps.startupPrompts().launchComposerReady(ptyId)
+    if (!watch) {
       return true
     }
     const { ptyGenerations } = this.deps.records
     const generation = ptyGenerations.of(ptyId)
-    return (
-      // No pending watch: not a fresh launch, or its watch already settled.
-      ((await this.deps.startupPrompts().launchComposerReady(ptyId)) ?? true) &&
-      // A held send must not land in a replacement process or outlive its cancelled request.
-      ptyGenerations.of(ptyId) === generation &&
-      options.signal?.aborted !== true
-    )
+    const ready = await waitForAgentPromptPromise(
+      watch,
+      options.signal,
+      LAUNCH_COMPOSER_WAIT_MS
+    ).catch(() => false)
+    // A held send must not land in a replacement process or outlive its cancelled request.
+    return ready && ptyGenerations.of(ptyId) === generation && options.signal?.aborted !== true
   }
 
   private withInputGuards(

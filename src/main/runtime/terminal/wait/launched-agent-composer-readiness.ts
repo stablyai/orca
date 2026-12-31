@@ -277,6 +277,9 @@ async function waitForLaunchedAgentComposerImpl(
       signal ? abort : undefined
     )
   }
+  if (TUI_AGENT_CONFIG[agent].workerStartReadsComposerMarker) {
+    return waitForWorkerStartComposer(runtime, handle, agent, timeoutMs, signal)
+  }
   const startedAt = Date.now()
   try {
     return await runtime.parts.startupPrompts.waitForFreshWorkerComposer(

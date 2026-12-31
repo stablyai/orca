@@ -13,6 +13,7 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getTuiAgentRestSignal } from '#shared/agent-status/title/tui-agent-rest-signal'
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { isOmpIdleStateTitle } from './omp-terminal-readiness'
+import { agentPaintSignal } from '../input/terminal-agent-paint-signal'
 import {
   hasQuietReadyRules,
   idleTitleRequiresQuiet,
@@ -208,7 +209,12 @@ export function hasQuietReadyScreen(
 
 /** The one place the tiers are combined; every settle site branches only on the verdict. */
 export function evaluateTuiIdle(input: TuiIdleEvaluationInput): TuiIdleVerdict {
-  const verdict = rankTuiIdleEvidence(input)
+  const ranked = rankTuiIdleEvidence(input)
+  // A shell names the agent before its input box exists; its own marker or rest title must answer a launch.
+  const verdict =
+    input.launchReadiness && ranked.kind === 'ready-weak' && agentPaintSignal(input.agent)
+      ? PENDING_CLOSED
+      : ranked
   const ready = isTuiIdleReadyVerdict(verdict)
   // Why over the verdict rather than per lane: an overlay or sign-in splash refuses input whichever lane
   // would settle, and only a ready verdict pays for the screen read.

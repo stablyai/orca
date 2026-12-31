@@ -1,5 +1,4 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 import { readFreshComposerHold } from './launched-agent-composer-readiness'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -27,6 +26,8 @@ export type FreshComposerPtyHost = {
   readiness: WorktreeStartupReadinessHost
   readHold: (ptyId: string) => 'dialog' | 'starting' | null
   readForeground: (ptyId: string, agent: TuiAgent) => Promise<LaunchedAgentForeground>
+  hasIdleTitle?: (ptyId: string) => boolean
+  lifecycleSignal?: (ptyId: string) => AbortSignal
 }
 
 /** An agent ready signal on one PTY with no startup dialog and no shell in front; null on timeout or stop. */
@@ -35,9 +36,16 @@ export function waitForFreshComposerOnPty(
   ptyId: string | null,
   agent: TuiAgent,
   timeoutMs: number,
-  options: { requireComposerMarker: boolean; stopOnDialog: boolean; stop: AbortController }
+  options: {
+    requireComposerMarker: boolean
+    stopOnDialog: boolean
+    stop: AbortController
+    signal?: AbortSignal
+    acceptQuiet?: (ptyId: string) => boolean
+  }
 ): Promise<string | null> {
   const { stop } = options
+  const signal = options.signal ? AbortSignal.any([stop.signal, options.signal]) : stop.signal
   return waitForWorktreeStartupDraft(
     { ...host.readiness, getPtyId: () => ptyId },
     ptyId ?? '',
@@ -47,7 +55,8 @@ export function waitForFreshComposerOnPty(
       requireComposerMarker: options.requireComposerMarker,
       // Every caller pastes and then presses Enter: a worker brief, a launch prompt or a send.
       submit: true,
-      signal: stop.signal,
+      signal,
+      acceptQuiet: options.acceptQuiet,
       isShellInFront: async (ownerPtyId) =>
         (await host.readForeground(ownerPtyId, agent)) === 'shell',
       accept: (readyPtyId) => {
@@ -73,15 +82,14 @@ export function watchLaunchComposer(
     return
   }
   const stop = new AbortController()
-  const ready = waitForFreshComposerOnPty(
-    host,
-    ptyId,
-    agent,
-    resolveDraftPasteReadyTimeoutMs(agent),
-    { requireComposerMarker: false, stopOnDialog: true, stop }
-  ).then(
-    // A startup dialog stops the watch: it takes the next input, so sends reach it as before.
-    (readyPtyId) => readyPtyId !== null || stop.signal.aborted,
+  const ready = waitForFreshComposerOnPty(host, ptyId, agent, 0, {
+    requireComposerMarker: false,
+    stopOnDialog: false,
+    stop,
+    signal: host.lifecycleSignal?.(ptyId),
+    acceptQuiet: (id) => host.hasIdleTitle?.(id) ?? false
+  }).then(
+    (readyPtyId) => readyPtyId !== null,
     () => false
   )
   watches.set(ptyId, ready)

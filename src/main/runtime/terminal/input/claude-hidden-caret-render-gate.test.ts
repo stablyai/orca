@@ -59,6 +59,8 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const [handle = ''] = records.handles.keys()
   return {
     runtime,
+    handle,
+    writes,
     feed,
     settleScreen: () => screens.headlessTerminals.get('pty-claude')!.writeChain,
     send: (prompt: string, observationSignal?: AbortSignal) =>
@@ -163,6 +165,46 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
     vi.useFakeTimers()
     const { submit } = await sendToClaudePane([FIRST_ROW_FRAME])
     expect(submit).toMatchObject({ renderWait: 'cap' })
+  })
+
+  // Catches a send pasting into an unanswered Claude startup question once the 8 s hold expires.
+  it('refuses sends when the launch watch is not ready after 8 s, while a lone Enter still passes', async () => {
+    vi.useFakeTimers()
+    const pane = openClaudePane([], 'launchCommandAgent')
+    pane.runtime.parts.startupPrompts.watchLaunchComposer('pty-claude', 'claude')
+    try {
+      pane.feed('\x1b[?2004hSelect workspace profile:\r\n  1. Standard\r\n  2. Compact\r\n')
+      const promptSend = pane.send(PROMPT).catch((error: unknown) => error)
+      const textSend = pane.runtime.parts.input.sendTerminal(
+        pane.handle,
+        { text: 'fix the bug', enter: true },
+        { inputKind: 'driving', waitForLaunchComposer: true }
+      )
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(pane.writes).toEqual([])
+      expect(await promptSend).toBeInstanceOf(Error)
+      expect(await textSend).toMatchObject({ accepted: false, bytesWritten: 0 })
+
+      // Past 8 s the watch is still held: a lone Enter passes, while a later message is still refused.
+      const loneEnter = await pane.runtime.parts.input.sendTerminal(
+        pane.handle,
+        { enter: true },
+        { inputKind: 'driving', waitForLaunchComposer: true }
+      )
+      expect(loneEnter).toMatchObject({ accepted: true })
+      expect(pane.writes.map((write) => write.data)).toEqual(['\r'])
+
+      const laterSend = pane.runtime.parts.input.sendTerminal(
+        pane.handle,
+        { text: 'second message', enter: true },
+        { inputKind: 'driving', waitForLaunchComposer: true }
+      )
+      await vi.advanceTimersByTimeAsync(9_000)
+      expect(await laterSend).toMatchObject({ accepted: false, bytesWritten: 0 })
+      expect(pane.writes.map((write) => write.data)).toEqual(['\r'])
+    } finally {
+      await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
+    }
   })
 })
 

@@ -21,7 +21,11 @@ import {
   type StartupFollowupPromptOptions,
   type WorktreeStartupReadinessHost
 } from './runtime-worktree-startup-readiness'
-import { isShellInFront } from '../../terminal/input/terminal-command-paint-record'
+import {
+  isCurrentCommandStatus,
+  isShellInFront
+} from '../../terminal/input/terminal-command-paint-record'
+import { hasExplicitIdleTitle } from '../../terminal/wait/tui-idle-evidence'
 import {
   readCustomCliPromptForegroundEvidence,
   withDeadlineBudget,
@@ -216,7 +220,14 @@ export class StartupPromptsPart implements StartupPrompts {
         readPtyFreshComposerHold(
           records.ptysById.get(ptyId),
           screens.terminalScreens.readLines(ptyId)
+        ),
+      hasIdleTitle: (ptyId) => {
+        const pty = records.ptysById.get(ptyId)
+        return Boolean(
+          pty && isCurrentCommandStatus(pty, pty.lastOscTitleEpochMs) && hasExplicitIdleTitle(pty)
         )
+      },
+      lifecycleSignal: (ptyId) => records.ptyGenerations.signal(ptyId)
     }
   }
 
