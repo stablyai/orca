@@ -115,9 +115,14 @@ export function MobileBotMemoryEditPage(props: {
     <>
       <SheetHeader
         title={t('bots.memory.title', 'Memory')}
-        leading={{ label: t('bots.memory.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('bots.memory.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose
+        }}
         trailing={{
           label: t('bots.memory.save', 'Save'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: props.disabled || draft.trim() === '',
           busy: actions.busy

@@ -69,7 +69,7 @@ import { createBackendJiraImageReader } from '../jira/attachments/backend-image-
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { applyElectronProxySettings } from '../network/proxy-settings'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { startBackendDesktop } from './desktop-start-shared'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
@@ -164,8 +164,7 @@ export async function initializeBackendOwnedMainProcessReady(
     app.dock?.setBadge('')
   }
   updateGpuAccelerationAboutPanel()
-  const profile = ensureActiveOrcaProfile()
-  state.activeOrcaProfile = profile
+  const profile = await startBackendDesktop(canonicalUserDataPath)
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   await Promise.all([

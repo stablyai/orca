@@ -14,6 +14,7 @@ import {
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
+import { useToolAddSend } from '../bots/tools/use-tool-add-send'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
@@ -58,6 +59,7 @@ export function MobileMcpAddSheet(props: {
   const [barHeight, setBarHeight] = useState(0)
   const [adding, setAdding] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null)
+  const sendAdd = useToolAddSend()
   const open = useRef(true)
   useEffect(
     () => () => {
@@ -138,8 +140,13 @@ export function MobileMcpAddSheet(props: {
       return
     }
     setAdding(entry.id)
-    void mcpServerAdd
-      .request(props.client, { source, name: entry.id }, { failWhenDisconnected: true })
+    void sendAdd(props.client, mcpServerAdd.operation.method, entry.id, (host, writeId) =>
+      mcpServerAdd.request(
+        host,
+        { source, name: entry.id, ...writeId },
+        { failWhenDisconnected: true }
+      )
+    )
       .then((reply) => {
         const server = mcpServerAdd.interpret(reply).server
         // Closed meanwhile: the server is on the list, but nothing opens over where the user went.
@@ -300,7 +307,7 @@ function FilterPage(props: {
     <>
       <SheetHeader
         title={t('mcpServers.filter', 'Filter')}
-        trailing={{ label: t('common.done', 'Done'), onPress: props.onDone }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: props.onDone }}
       />
       <SettingsSection first radioGroup>
         {choice(null, t('mcpServers.allApps', 'All apps'))}
