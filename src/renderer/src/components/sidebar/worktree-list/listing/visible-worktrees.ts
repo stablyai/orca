@@ -10,13 +10,8 @@ import {
   sortWorktreesSmart
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
 import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
-import { createActivityMatcher } from './use-agent-activity-matches'
-import { useAgentActivityFilter } from '../controls/agent-activity-filter'
-import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { readAgentActivityMatches } from './use-agent-activity-matches'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -177,16 +172,7 @@ function computeUnmountedWorkspaceRows(
     ? undefined
     : readBotHiddenWorktreeIdentities(state, statuses)
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
-  const choices = useAgentActivityFilter.getState()
-  const activityMatches =
-    !isTab && choices.length > 0
-      ? createActivityMatcher(
-          choices,
-          getIndexedAllWorktrees(selectWorktreesByRepo(state)),
-          selectFolderWorkspaces(state),
-          selectSidebarChildrenByParentIdentity(state, statuses)
-        )(state)
-      : undefined
+  const activityMatches = readAgentActivityMatches(state)
   const hasFilters =
     !projectScope &&
     (!!activityMatches || sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain }))
@@ -206,7 +192,11 @@ function computeUnmountedWorkspaceRows(
     relayedWslCopies: projectScope ? undefined : readRelayedWslCopies(state, statuses),
     ...(isTab ? { hiddenProjects: NO_HIDDEN_PROJECTS } : {})
   }
-  const visibleWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)
+  const baseWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)
+  // Window markers also use this list, independently of the workspace row planner.
+  const visibleWorktrees = activityMatches
+    ? baseWorktrees.filter((row) => activityMatches.has(getWorktreeHostIdentity(row)))
+    : baseWorktrees
   const rawRows = computeRenderedSidebarRows(
     state,
     statuses,

@@ -1,3 +1,6 @@
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { setAgentActivityFilter } from '@/components/sidebar/worktree-list/controls/agent-activity-filter'
+import { readAgentActivityMatches } from '@/components/sidebar/worktree-list/listing/use-agent-activity-matches'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -28,6 +31,10 @@ export function liftSidebarFiltersHidingWorktree(wt: Worktree): void {
   // Not in the activity view: the reveal is skipped there, so lifting would only discard filters.
   if (selectSidebarShowingAgents(state)) {
     return
+  }
+  const matches = readAgentActivityMatches(state)
+  if (matches && !matches.has(getWorktreeHostIdentity(wt))) {
+    setAgentActivityFilter([])
   }
   revealRepoInProjectFilter(state, wt.repoId)
   if (state.hideAutomationGeneratedWorkspaces && isAutomationGeneratedWorkspace(wt)) {

@@ -14,7 +14,16 @@ import {
   type AgentRowState
 } from '../../workspace-card/activity/worktree-agent-host-ownership'
 import type { AgentRowUnreadState } from '@/store/slices/agent-status/projection/dashboard-row-bucket'
-import type { ActivityChoice } from '../controls/agent-activity-filter'
+import type { AppState } from '@/store/types'
+import { currentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
+import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { useAgentActivityFilter, type ActivityChoice } from '../controls/agent-activity-filter'
 
 function matches(
   state: AgentRowUnreadState,
@@ -47,7 +56,7 @@ type ChildrenByParent = ReadonlyMap<string, readonly Worktree[]>
 
 // Keep the path to a match. A hidden project's workspaces can only appear below their
 // folder parent, including when no cards are mounted to publish shortcut targets.
-export function createActivityMatcher(
+function createActivityMatcher(
   choices: readonly ActivityChoice[],
   worktrees: readonly Worktree[],
   folders: readonly FolderWorkspace[],
@@ -81,6 +90,20 @@ export function createActivityMatcher(
     }
     return matching
   }
+}
+
+/** Activation and keyboard navigation can run with no mounted workspace list. */
+export function readAgentActivityMatches(state: AppState): ReadonlySet<string> | undefined {
+  const choices = useAgentActivityFilter.getState()
+  if (!choices.length || currentWindowProjectScope()?.kind === 'tab') {
+    return undefined
+  }
+  return createActivityMatcher(
+    choices,
+    getIndexedAllWorktrees(selectWorktreesByRepo(state)),
+    selectFolderWorkspaces(state),
+    selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses())
+  )(state)
 }
 
 export function useAgentActivityMatches(
