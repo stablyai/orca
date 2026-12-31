@@ -162,8 +162,8 @@ export function createHostAutomaticSwitchAdapters(
         : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          const wait = await withTimeoutResult(inFlightSwitch, 15_000)
-          return input.stop?.(wait.ok ? 'waiting' : 'timeout')
+          await withTimeoutResult(inFlightSwitch, 15_000)
+          return input.stop?.('waiting')
         }
         const selection = deps.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {

@@ -322,15 +322,15 @@ export function createAccountSwitchController(
             if (
               stopped !== 'waiting' &&
               wroteReasons &&
-              adapter.idle() &&
-              (failurePause || adapter.after() === currentAfter)
+              (failurePause || (adapter.idle() && adapter.after() === currentAfter))
             ) {
               const afterNow = context.now()
-              const cdAfter = adapter.cooldownKeys?.(afterNow) ?? []
-              const joined = [...new Set([...cdBefore, ...cdAfter])].sort()
+              const savedStamp = failurePause
+                ? `${baseStamp}|${[...new Set([...cdBefore, ...(adapter.cooldownKeys?.(afterNow) ?? [])])].sort().join(',')}`
+                : stamp
               skipped.set(provider, {
                 report,
-                stamp: `${baseStamp}|${joined.join(',')}`,
+                stamp: savedStamp,
                 until: afterNow + (failurePause ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
               })
             }
