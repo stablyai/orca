@@ -214,7 +214,7 @@ describe('commitExchangedCloudSession', () => {
       status: 'refused',
       error: 'EIO: i/o error'
     })
-    expect(readFileSync(path)).toEqual(saved)
+    expect(readFileSync(path).equals(saved)).toBe(true)
     expect(storedRefreshToken()).toBeNull()
     cleanup.failBeforeIndex = false
     expect((await commit(exchangeFor('user-a', 'new-token'))).status).toBe('committed')
@@ -222,7 +222,7 @@ describe('commitExchangedCloudSession', () => {
       persistence: 'memory-only',
       session: { refreshToken: 'new-token' }
     })
-    expect(readFileSync(path)).toEqual(saved)
+    expect(readFileSync(path).equals(saved)).toBe(true)
   })
 
   it('retries a failed session load before revoking the saved account on sign-out', async () => {
