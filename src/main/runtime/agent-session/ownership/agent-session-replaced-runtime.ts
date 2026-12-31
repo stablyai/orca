@@ -10,7 +10,7 @@ import {
 } from '../records/agent-session-store-state'
 
 export type AgentSessionReplacedRuntime = {
-  /** The replaced runtime that held the owner loaded at `fence`, when the lease names it. */
+  /** The replaced runtime that held the last owner, when the lease or its unsettled run names it. */
   runtime?: string
   /** The highest fence a replaced runtime granted; every lower fence was granted before it. */
   fence: number
