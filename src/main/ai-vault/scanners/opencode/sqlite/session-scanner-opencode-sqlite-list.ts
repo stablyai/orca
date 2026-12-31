@@ -40,7 +40,12 @@ function buildSessionListQuery(
   scoped: boolean,
   importedIntoV2: boolean
 ): string {
-  const parentIdPredicate = columnExists(db, 'session', 'parent_id') ? 'AND parent_id IS NULL' : ''
+  // ZCode marks user-created forks with task_type = 'fork' and a parent_id, unlike internal subagents.
+  const parentIdPredicate = columnExists(db, 'session', 'parent_id')
+    ? agent === 'zcode' && columnExists(db, 'session', 'task_type')
+      ? "AND (parent_id IS NULL OR task_type = 'fork')"
+      : 'AND parent_id IS NULL'
+    : ''
   const archivedPredicate = columnExists(db, 'session', 'time_archived')
     ? 'AND time_archived IS NULL'
     : ''

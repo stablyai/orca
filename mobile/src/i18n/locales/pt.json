@@ -1998,6 +1998,20 @@
       "earlierMessages": "Mensagens anteriores",
       "notCarriedOver": "Não transferidas",
       "carriedOver": "Transferidas"
+    },
+    "install": {
+      "title": "Instale o {{agent}} para começar a conversar",
+      "continueTitle": "Instale o {{agent}} para continuar",
+      "install": "Instalar {{agent}}",
+      "installShort": "Instalar",
+      "tryAgain": "Tentar novamente",
+      "failedTitle": "Não foi possível instalar o {{agent}}",
+      "installing": "Instalando {{agent}}",
+      "checkCommand": "Verifique seu Comando em Configurações › Agentes",
+      "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+      "website": "Abre o site do {{agent}}.",
+      "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+      "terminalShort": "É instalado em um terminal"
     }
   },
   "common": {
@@ -10086,6 +10100,7 @@
         "workspaceLimit": "Este bot já está em {{count}} workspaces do Slack, o máximo possível. Remova-o de um deles e tente novamente.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "appLimit": "Este workspace do Slack atingiu o limite de apps. Libere espaço removendo apps no Slack ou faça upgrade do plano do Slack e tente novamente.",
         "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."
       },
       "setup": {
