@@ -60,7 +60,7 @@ export function RichMarkdownTaskMenu({ editor }: { editor: Editor | null }): JSX
       <DropdownMenuContent
         align="start"
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onEscapeKeyDown={() => editor.commands.focus()}
+        onEscapeKeyDown={() => editor.commands.focus(null, { scrollIntoView: false })}
       >
         <DropdownMenuRadioGroup
           value={target.marker}
