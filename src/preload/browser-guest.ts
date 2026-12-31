@@ -2,10 +2,8 @@ import { installBrowserGuestNativeToolKeys } from './browser/element-grab/browse
 import { installBrowserGuestExecution } from './browser/element-grab/browser-guest-execution'
 import type { ContextBridge, IpcRenderer, WebFrame } from 'electron'
 import { installBrowserPasswordDetector } from './browser/passwords/browser-password-detector'
-import {
-  installBrowserWindowCloseGuard,
-  PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL
-} from './browser/window-controls/browser-window-close-installation'
+import { BROWSER_GUEST_WINDOW_CLOSE_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-window-close'
+import { installBrowserWindowCloseGuard } from './browser/window-controls/browser-window-close-installation'
 import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-visual-guest-theme'
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
@@ -67,7 +65,7 @@ if (process.isMainFrame) {
   installBrowserGuestPinchZoom(ipcRenderer)
   contextBridge.executeInMainWorld({
     func: installBrowserWindowCloseGuard,
-    args: [() => ipcRenderer.sendToHost(PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
+    args: [() => ipcRenderer.sendToHost(BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
   })
 }
 // Guest events never reach the embedder. Signal the copy without exposing any clipboard data.

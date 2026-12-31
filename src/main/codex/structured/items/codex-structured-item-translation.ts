@@ -14,6 +14,7 @@ import {
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
+import { formatCodexQuestionReplyBlocks } from '#shared/native-chat/transcript/codex-question-reply'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
 import { codexDelegatedPromptBody } from './codex-delegated-prompt'
@@ -225,7 +226,11 @@ export function codexJournalItem(
 ): CodexJournalItem {
   if (item.type === 'userMessage' || item.type === 'agentMessage') {
     const question = codexAsyncQuestionBlock(item)
-    const blocks = question ? [...codexMessageBlocks(item), question] : codexMessageBlocks(item)
+    const messageBlocks =
+      item.type === 'userMessage'
+        ? formatCodexQuestionReplyBlocks(codexMessageBlocks(item))
+        : codexMessageBlocks(item)
+    const blocks = question ? [...messageBlocks, question] : messageBlocks
     return {
       body:
         blocks.length === 0
@@ -286,7 +291,7 @@ export function codexItemBody(item: CodexThreadItem): AgentJournalItemBody | nul
   return codexJournalItem(item).body
 }
 
-export function codexStreamingMessageBody(text: string): AgentJournalItemBody {
+function codexStreamingMessageBody(text: string): AgentJournalItemBody {
   return {
     kind: 'message',
     role: 'assistant',

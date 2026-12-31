@@ -1,4 +1,4 @@
-export type PluginDiscoveryCompletedEvent = {
+type PluginDiscoveryCompletedEvent = {
   readonly scanId: number
   readonly enabled: boolean
   readonly enablementRevision: number

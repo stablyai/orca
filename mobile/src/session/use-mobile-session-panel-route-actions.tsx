@@ -5,6 +5,7 @@ import { Bot } from 'lucide-react-native'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { noteUserOpen } from '../query/user-open-intent'
+import { formatDiffCommentsForTyping } from '../source-control/review/review-notes/mobile-diff-comments'
 import { gitStatusOpenKey } from '../source-control/changes/mobile-git-status-query'
 import {
   type ActivePanel,
@@ -91,6 +92,7 @@ export function useMobileSessionPanelRouteActions(
                 await handleCreateTerminal(option.agent, {
                   chatOnly: option.chatOnly,
                   initialPrompt: delivery.prompt,
+                  typedPrompt: formatDiffCommentsForTyping(delivery.comments),
                   onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
                 })
               })

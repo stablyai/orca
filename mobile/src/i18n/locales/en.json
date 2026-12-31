@@ -293,13 +293,15 @@
       "denied": "Your computer didn’t give Orca permission for this.",
       "exists": "Something with this name already exists.",
       "missing": "This is no longer on your computer.",
-      "diskFull": "Your computer’s disk is full."
+      "diskFull": "Your computer’s disk is full.",
+      "needsUpdate": "Update Orca on your computer to use this."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
       "waiting": "Waiting for your computer",
       "reconnect": "Reconnect",
-      "nothingChanged": "Can’t reach your computer. Nothing was changed."
+      "nothingChanged": "Can’t reach your computer. Nothing was changed.",
+      "mayHaveGoneThrough": "The connection dropped. This may still have gone through, so check before you try again."
     },
     "noMatch": {
       "title": "No matches",
@@ -504,6 +506,7 @@
       "keyRow": "Key row",
       "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
       "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
+      "leaveAppNeedsNewerOrca": "Changing this needs a newer version.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -593,6 +596,7 @@
     },
     "usage": {
       "percentLeft": "{{value}}% left",
+      "resetsIn": "Resets in {{duration}}",
       "noBalanceReported": "No balance reported",
       "insufficientBalance": "Insufficient balance for API calls",
       "currencyBalance": "Balance ({{currency}})",
@@ -2007,16 +2011,16 @@
       "blankTerminal": "Blank terminal"
     },
     "useCodexResetCreditAction": {
-      "hostAccount": "{{identity}} on the host",
-      "hostAccountConfirmMessage": "This spends one earned reset for {{identity}} on the host and immediately resets eligible rate-limit windows.",
-      "hostSelectedAccount": "the selected managed account on the host",
-      "hostSelectedAccountConfirmMessage": "This spends one earned reset for the selected managed account on the host and immediately resets eligible rate-limit windows.",
+      "hostAccount": "{{identity}} on your computer",
+      "hostAccountConfirmMessage": "This spends one earned reset for {{identity}} on your computer and immediately resets eligible rate-limit windows.",
+      "hostSelectedAccount": "the selected managed account on your computer",
+      "hostSelectedAccountConfirmMessage": "This spends one earned reset for the selected managed account on your computer and immediately resets eligible rate-limit windows.",
       "wslAccount": "{{identity}} on WSL {{distro}}",
       "wslAccountConfirmMessage": "This spends one earned reset for {{identity}} on WSL {{distro}} and immediately resets eligible rate-limit windows.",
       "wslSelectedAccount": "the selected managed account on WSL {{distro}}",
       "wslSelectedAccountConfirmMessage": "This spends one earned reset for the selected managed account on WSL {{distro}} and immediately resets eligible rate-limit windows.",
       "detailsChanged": "Reset details changed",
-      "detailsChangedMessage": "The account or reset offer changed before the host contacted Codex. Review the updated details, then confirm again.",
+      "detailsChangedMessage": "The account or reset offer changed before your computer contacted Codex. Review the updated details, then confirm again.",
       "resetFailed": "Could not reset rate limits",
       "confirmTitle": "Use a rate-limit reset?"
     },
@@ -4005,6 +4009,9 @@
       "stopWaiting": "{{title}} is waiting for you. Closing the tab stops it.",
       "stopWorking": "{{title}} is still working. Closing the tab stops it.",
       "stopConfirm": "Stop and close",
+      "unsentTitle": "Close this chat?",
+      "unsent": "You have a message in {{title}} that you haven't sent. Closing the tab deletes it.",
+      "unsentToo": "Anything you haven't sent is deleted.",
       "olderCount": "{{count}} older",
       "closeFinished": "Close finished",
       "tabs": "Tabs",
@@ -6175,7 +6182,13 @@
     "sent": {
       "ready": "Ready",
       "unconfirmed": "Couldn’t confirm the workspace",
+      "unconfirmedStart": "Couldn’t confirm it started",
       "title": "New workspaces",
+      "titleChats": "New chats",
+      "titleMixed": "New workspaces and chats",
+      "readyOf": "{{ready}} of {{total}} ready",
+      "severalNeedAttention_one": "{{count}} needs attention",
+      "severalNeedAttention_other": "{{count}} need attention",
       "creatingSeveral_one": "Creating {{count}} workspace…",
       "creatingSeveral_other": "Creating {{count}} workspaces…",
       "someReady": "{{ready}} of {{total}} workspaces ready",
@@ -6331,7 +6344,7 @@
       "changeStatus": "Change Status",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
-      "statesFailed": "Couldn't load states. Reopen to try again."
+      "statesFailed": "Couldn't load states."
     },
     "githubProjectList": {
       "chooseProject": "Choose a GitHub project",
@@ -6340,12 +6353,6 @@
       "items": "Items",
       "noField": "No {{field}}",
       "currentIteration": "Current",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Project item · {{repository}}{{number}}",
-      "emptyField": "Empty",
-      "moreFields_one": "+{{count}} field",
-      "moreFields_other": "+{{count}} fields",
       "loading": "Loading project…",
       "noMatches": "No project items match.",
       "linkedPullRequestsOverflow": "+{{count}} more"
@@ -6451,42 +6458,17 @@
       "newest": "Newest",
       "pullRequests": "Pull requests"
     },
-    "projectComments": {
-      "comments_one": "{{count}} comment",
-      "comments_other": "{{count}} comments",
-      "discussion": "Discussion",
-      "noComments": "No comments.",
-      "resolvedThreadBy": "Resolved thread by {{author}}",
-      "resolvedCommentBy": "Resolved comment by {{author}}",
-      "show": "Show"
-    },
     "projectDetailDrawer": {
       "repositoryNotInOrca": "Repository not in Orca",
       "addRepositoryFromDesktop": "{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.",
       "openInGitHub": "Open in GitHub",
       "copyRepository": "Copy repository",
-      "projectSubtitle": "GitHub Project · {{repository}}{{itemNumber}}",
-      "type": "Type",
       "pullRequest": "Pull request",
       "issue": "Issue",
       "draftIssue": "Draft issue",
-      "projectItem": "Project item",
-      "status": "Status",
-      "createWorkspace": "Create Workspace",
-      "workspaceCreationRequirement": "Workspaces can only be created from GitHub issues and pull requests.",
-      "copyGitHubLink": "Copy GitHub link",
-      "reopenItem": "Reopen item",
-      "closeItem": "Close item",
-      "mergePullRequest": "Merge pull request",
-      "mergeRepositoryRequirement": "Merge requires this repository in Orca.",
       "notInOrca": "Not in Orca",
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
-    },
-    "projectMetadataEditors": {
-      "title": "Title",
-      "description": "Description",
-      "noDescription": "No description."
     },
     "providerPickers": {
       "allRepositories": "All repositories",
@@ -6635,6 +6617,7 @@
       "orderBy": "Order by",
       "title": "Filter & display",
       "done": "Done",
+      "reset": "Reset",
       "repositories": "Repositories",
       "sort": "Sort",
       "project": "Project",
@@ -6771,13 +6754,9 @@
       "addProjectFailed": "Failed to add project.",
       "addRepoBeforeCreateWorkspace": "Add the project item repository to Orca before creating a workspace.",
       "expectedProjectUrlOrOwnerNumber": "Expected a project URL or owner/number.",
-      "itemNotEditableOnMobile": "This project item cannot be edited from mobile.",
       "loadProjectViewFailed": "Failed to load project view",
-      "mergePullRequestFailed": "Failed to merge pull request",
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
-      "updateGitHubItemFailed": "Failed to update GitHub item",
-      "updateItemFailed": "Failed to update item",
       "updateStatusFailed": "Failed to update status"
     },
     "workspaceCreationErrors": {
@@ -9585,7 +9564,6 @@
       "backToBots": "Back to bots",
       "newChat": "New chat",
       "yourChats": "Your chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconnecting to {{owner}}’s computer…"
     },
     "upcoming": {
@@ -9731,7 +9709,7 @@
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "Enter a valid time zone, such as America/Los_Angeles.",
       "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "Missed-run grace must be zero or a positive number of minutes.",
       "precheckTimeoutRange": "Precheck timeout must be between 1 and {{maximum}} seconds.",
-      "outcomeUnknown": "The host may have applied this action. Refresh to check before trying again.",
+      "outcomeUnknown": "Your computer may have done this. Refresh to check before trying again.",
       "ownerChanged": "This automation's host changed. Reload it before continuing.",
       "targetRemoved": "This automation's SSH host was removed, so it cannot run. Delete it or re-add that host.",
       "fencingRequired": "This automation is pinned to an SSH host, so the request must name the host it expects.",
@@ -9739,8 +9717,8 @@
       "agentDiscoveryUnavailable": "Agent discovery is unavailable for this project host. Saved agent choices are preserved.",
       "agentVerificationUnavailable": "This host cannot verify agents for this project. Update the host and try again.",
       "hostUnavailable": "Automations are unavailable on this host. Update Orca on that host and reconnect.",
-      "hostUnreachable": "Could not reach this host. Reconnect, then refresh to check its current state.",
-      "actionFailed": "Could not complete this action on the host. Refresh and try again.",
+      "hostUnreachable": "Couldn't reach your computer. Reconnect, then refresh to check.",
+      "actionFailed": "Couldn't do this on your computer. Refresh and try again.",
       "pending": "Pending",
       "starting": "Starting",
       "skippedPrecheck": "Skipped · precheck",
