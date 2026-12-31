@@ -365,8 +365,8 @@
       "dirty_other": "Faça commit ou descarte {{count}} arquivos alterados antes de trocar de branch.",
       "dirty_many": "Faça commit ou descarte {{count}} arquivos alterados antes de trocar de branch.",
       "agentWorking": "Aguarde o agente terminar.",
-      "listFailed": "O Orca não conseguiu listar os branches locais. Tente reabrir o seletor.",
-      "discoveryFailed": "O Orca não encontrou branches remotos. Você ainda pode trocar para branches locais ou criar um branch.",
+      "listFailed": "O Orca não conseguiu listar as branches locais. Tente reabrir o seletor.",
+      "discoveryFailed": "O Orca não encontrou branches remotas. Você ainda pode trocar para branches locais ou criar uma branch.",
       "switchFailed": "O Orca não conseguiu trocar de branch. Tente novamente.",
       "switchFailedTitle": "Não foi possível trocar de branch",
       "switchFailedIn": "Não foi possível trocar de branch em {{workspace}}",
@@ -483,7 +483,7 @@
     "linkedReviewUnavailable": "Não foi possível carregar o pull request vinculado.",
     "loadingReviewDetails": "Carregando detalhes da revisão…",
     "diverged": {
-      "title": "O branch divergiu",
+      "title": "A branch divergiu",
       "body": "{{upstream}} tem outra versão do seu commit. Faça Pull para mesclar as duas ou Force Push para manter a sua.",
       "afterRebase": "Faça Force Push para atualizar {{upstream}} após o rebase."
     },
@@ -1161,7 +1161,7 @@
     "eyebrowTip": "Dica",
     "orcaCli": {
       "title": "Deixe os agentes controlarem o Orca com o Orca CLI",
-      "description": "Permita que os agentes coordenem worktrees filhos e se comuniquem entre worktrees.",
+      "description": "Permita que os agentes coordenem worktrees filhas e se comuniquem entre worktrees.",
       "cta": "Instalar CLI e Skills"
     },
     "cmdJPalette": {
@@ -3717,7 +3717,7 @@
         "keywordRemote": "host remoto",
         "keywordRunOn": "executar em",
         "keywordServer": "servidor",
-        "title": "Host padrão para novos worktrees",
+        "title": "Host padrão para novas worktrees",
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
@@ -12816,10 +12816,10 @@
           "olderTerminals_one": "{{count}} terminal iniciado por uma versão anterior do Orca ainda está em execução neste host e não para sozinho. Feche-o naquela versão do Orca ou encerre-o no host e conecte novamente.",
           "olderTerminals_other": "{{count}} terminais iniciados por uma versão anterior do Orca ainda estão em execução neste host e não param sozinhos. Feche-os naquela versão do Orca ou encerre-os no host e conecte novamente.",
           "olderTerminals_many": "{{count}} terminais iniciados por uma versão anterior do Orca ainda estão em execução neste host e não param sozinhos. Feche-os naquela versão do Orca ou encerre-os no host e conecte novamente.",
-          "linkedProjects_one": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas e {{count}} automação deste computador nesse host não foram movidas, e os worktrees que ele criou lá aparecem como worktrees externos.",
-          "linkedProjects_other": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas e {{count}} automações deste computador nesse host não foram movidas, e os worktrees que ele criou lá aparecem como worktrees externos.",
-          "linkedProjects_many": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas e {{count}} automações deste computador nesse host não foram movidas, e os worktrees que ele criou lá aparecem como worktrees externos.",
-          "linkedProjectsNoAutomations": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas deste computador nesse host não foram movidas, e os worktrees que ele criou lá aparecem como worktrees externos.",
+          "linkedProjects_one": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas e {{count}} automação deste computador nesse host não foram movidas, e as worktrees que ele criou lá aparecem como worktrees externas.",
+          "linkedProjects_other": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas e {{count}} automações deste computador nesse host não foram movidas, e as worktrees que ele criou lá aparecem como worktrees externas.",
+          "linkedProjects_many": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas e {{count}} automações deste computador nesse host não foram movidas, e as worktrees que ele criou lá aparecem como worktrees externas.",
+          "linkedProjectsNoAutomations": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas deste computador nesse host não foram movidas, e as worktrees que ele criou lá aparecem como worktrees externas.",
           "launchSessionEnded": "Os terminais neste Mac podem ter perdido o acesso à rede local porque a sessão SSH que iniciou o servidor Orca deste host foi encerrada. Reinicie o servidor Orca para restaurá-lo.",
           "behindRolledBack": "Executa uma versão do servidor Orca anterior à deste aplicativo; a última atualização foi revertida. Use Atualizar servidor para tentar novamente.",
           "behindStartFailed": "Executa uma versão do servidor Orca anterior à deste aplicativo; a nova falhou ao iniciar duas vezes. Use Atualizar servidor para tentar novamente.",
@@ -12844,7 +12844,7 @@
           "setupFreeHostSpace": "Este host não tem espaço livre em disco suficiente para que o Orca mantenha um backup dos dados do servidor ao iniciá-lo. Libere espaço no host e conecte-se novamente.",
           "setupStopUnmanagedRuntime": "Um servidor Orca que não foi iniciado por este aplicativo ainda parece estar usando os dados do Orca neste host. Pare-o no host e conecte-se novamente. A seção Detalhes deste host, em Configurações > Hosts SSH, mostra o nome do processo.",
           "setupSeeDetails": "O Orca não conseguiu iniciar seu servidor neste host. A causa está nos detalhes deste host, em Configurações > Hosts SSH.",
-          "linkedProjects": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas e {{count}} automações deste computador nesse host não foram movidas, e os worktrees que ele criou lá aparecem como worktrees externos.",
+          "linkedProjects": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas e {{count}} automações deste computador nesse host não foram movidas, e as worktrees que ele criou lá aparecem como worktrees externas.",
           "olderTerminals": "{{count}} terminais iniciados por uma versão anterior do Orca ainda estão em execução neste host e não param sozinhos. Feche-os naquela versão do Orca ou encerre-os no host e conecte novamente.",
           "runtimeMissingLibrary": "Este host não tem uma biblioteca de sistema necessária ao servidor do Orca, geralmente libstdc++. Instale-a no host (Alpine: apk add libstdc++; Debian ou Ubuntu: apt install libstdc++6) e conecte novamente."
         },
@@ -14184,7 +14184,7 @@
             "pullAutostashConflict": "Pull concluído. Suas alterações sem commit não puderam ser reaplicadas de forma limpa; estão salvas no stash.",
             "compareUnavailableWith": "Não é possível comparar com {{ref}}",
             "compareBaseNotFound": "{{ref}} não foi encontrado",
-            "compareUnbornHead": "Este branch ainda não tem commits"
+            "compareUnbornHead": "Esta branch ainda não tem commits"
           },
           "checks": {
             "panel": {
@@ -16460,9 +16460,9 @@
           "removeBatchFolder_one": "Remover <target>{{count}} espaço de trabalho</target> do Orca. As pastas dos projetos no disco não serão excluídas.",
           "removeBatchFolder_other": "Remover <target>{{count}} espaços de trabalho</target> do Orca. As pastas dos projetos no disco não serão excluídas.",
           "removeBatchFolder_many": "Remover <target>{{count}} espaços de trabalho</target> do Orca. As pastas dos projetos no disco não serão excluídas.",
-          "removeBatchMixed_one": "Remover <target>{{count}} espaço de trabalho</target> do Orca. Os worktrees Git também serão removidos do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
-          "removeBatchMixed_other": "Remover <target>{{count}} espaços de trabalho</target> do Orca. Os worktrees Git também serão removidos do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
-          "removeBatchMixed_many": "Remover <target>{{count}} espaços de trabalho</target> do Orca. Os worktrees Git também serão removidos do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
+          "removeBatchMixed_one": "Remover <target>{{count}} espaço de trabalho</target> do Orca. As worktrees Git também serão removidas do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
+          "removeBatchMixed_other": "Remover <target>{{count}} espaços de trabalho</target> do Orca. As worktrees Git também serão removidas do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
+          "removeBatchMixed_many": "Remover <target>{{count}} espaços de trabalho</target> do Orca. As worktrees Git também serão removidas do git e do disco; nos espaços de trabalho de pasta, apenas a entrada no Orca será removida.",
           "removeBatchGit_one": "Exclui {{count}} worktree e sua branch (a branch é mantida se não tiver sido mesclada).",
           "removeBatchGit_other": "Exclui {{count}} worktrees e suas branches (as branches não mescladas são mantidas).",
           "removeBatchGit_many": "Exclui {{count}} worktrees e suas branches (as branches não mescladas são mantidas).",
@@ -20946,7 +20946,7 @@
             "retryStillHeld": "Ainda retido. Encerre o Orca e abra-o novamente.",
             "retryRunningElsewhere": "Esta sessão de agente já está em execução em outra aba.",
             "hostStoppedIdle": "Este host foi interrompido enquanto estava ocioso. Abra o espaço de trabalho dele ou inicie um terminal para iniciá-lo novamente.",
-            "a7e2fd2699": "registre um issue",
+            "a7e2fd2699": "registre uma issue",
             "5c8ce20be6": "Se isso persistir, por favor",
             "cc6d997c65": "Reinicie o daemon do terminal a partir daqui para limpar o estado obsoleto do daemon.",
             "ownerUnknown": "O Orca não conseguiu verificar o proprietário deste terminal.",
@@ -30132,7 +30132,7 @@
       "notDeletedChildrenChanged": "Espaço de trabalho não excluído: seus espaços de trabalho filhos mudaram enquanto isso estava aberto. Tente novamente.",
       "notDeletedChildrenUpdateFailed": "Espaço de trabalho não excluído: não foi possível atualizar seus espaços de trabalho filhos. Tente novamente.",
       "taskBatchDescription": "Remove estes espaços de trabalho do Orca e exclui seus worktrees Git, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
-      "taskDescription": "Exclui do disco todos os worktrees deste espaço de trabalho, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
+      "taskDescription": "Exclui do disco todas as worktrees deste espaço de trabalho, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
       "taskChanges": "Faça commit ou stash das alterações em cada repositório antes de excluir.",
       "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
     },
@@ -30838,7 +30838,7 @@
       "orphanEmptySub": "Nenhum terminal órfão",
       "orphanTitle": "Terminais órfãos",
       "tab": "Limpeza",
-      "workspacesSub": "Remover worktrees mesclados ou obsoletos",
+      "workspacesSub": "Remover worktrees mescladas ou obsoletas",
       "workspacesTitle": "Espaços de trabalho"
     },
     "serverNeedsUpdateTitle": "{{host}} precisa de uma atualização",
