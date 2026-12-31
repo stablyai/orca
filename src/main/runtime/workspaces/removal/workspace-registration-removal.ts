@@ -1,4 +1,3 @@
-import { verifyLocalTerminalInventory } from './local-terminal-inventory'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
 import { shouldDeleteWorkspaceBranch } from '../../../workspaces/removal/should-delete-workspace-branch'
@@ -36,6 +35,7 @@ import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
+import { providerForRemoval } from './provider-for-removal'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
@@ -103,14 +103,9 @@ export async function removeOrphanOrFolderWorktree({
     const forgotten = `Project ${removalTarget.repoId} is no longer tracked, so ${removalTarget.path} was forgotten without deleting the directory or its Git worktree registration.`
     await beforeCallerStop?.({ warning: forgotten })
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
-    if (!externalOrphanHost) {
-      await verifyLocalTerminalInventory(
-        runtime.parts.ptyHost,
-        removalTarget.id,
-        allowUnverifiedPtyStop
-      )
-    }
-    const ptyProvider = runtime.parts.host.getLocalProvider()
+    const ptyProvider = await providerForRemoval(!externalOrphanHost && runtime, () =>
+      runtime.parts.host.getLocalProvider()
+    )
     if (ptyProvider) {
       await killAllProcessesForWorktree(removalTarget.id, {
         runtime,
@@ -233,7 +228,6 @@ export async function removeOrphanOrFolderWorktree({
     await teardownFolderWorkspacePtys(
       {
         runtime,
-        allowUnverifiedStop: allowUnverifiedPtyStop,
         getLocalProvider: () => runtime.parts.host.getLocalProvider(),
         onPtyStopped: runtime.parts.host.onPtyStopped
       },

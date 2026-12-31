@@ -1,11 +1,7 @@
-import { mkdir, writeFile, unlink } from 'node:fs/promises'
-import { getDaemonRuntimeDirPath } from '../../../daemon/launch/daemon-launch-paths'
-import { getDaemonPidPath } from '../../../daemon/launch/daemon-spawner'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { disposePtyIpc, installPtyIpc } from '../../../ipc/pty/register-handlers'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { startFirstWindowStartupServices } from '../../../startup/pty-startup/first-window-startup-services'
 import { describe, expect, it, vi } from 'vitest'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { trackRunningNotebookKernel } from '../../../notebook/running-notebook-kernels'
@@ -223,35 +219,6 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
       vi.useRealTimers()
     }
   })
-})
-
-it('refuses deletion after a failed handoff until the unseen owner is gone or explicitly waived', async () => {
-  const runtime = new OrcaRuntimeService(null, undefined, { getLocalProvider: getLocalPtyProvider })
-  const dir = getDaemonRuntimeDirPath()
-  await mkdir(dir, { recursive: true })
-  const record = getDaemonPidPath(dir)
-  const startup = startFirstWindowStartupServices({
-    startDaemonPtyProvider: async () => {
-      await writeFile(record, String(process.pid))
-      throw new Error('unreachable')
-    },
-    startAgentHookServer: async () => {},
-    onDaemonError: () => {},
-    onAgentHookServerError: () => {}
-  })
-  try {
-    installPtyIpc({
-      runtime,
-      options: { awaitLocalPtyProviderStartup: () => startup.localPtyProviderReady }
-    })
-    const removal = runtime.parts.stops.removalPtys
-    await expect(removal.stop('repo::/checkout')).rejects.toThrow('Force delete')
-    await removal.stop('repo::/checkout', { allowUnverifiedStop: true })
-    await unlink(record)
-    await removal.stop('repo::/checkout')
-  } finally {
-    disposePtyIpc()
-  }
 })
 
 it('stops a surviving shell on the provider installed during deletion', async () => {

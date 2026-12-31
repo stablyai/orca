@@ -1,10 +1,9 @@
-import { verifyLocalTerminalInventory } from './local-terminal-inventory'
 import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './lazy-worktree-teardown'
+import { providerForRemoval } from './provider-for-removal'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { teardownStops } from './owned-session-teardown-policy'
 
 type FolderWorkspacePtyTeardownDeps = {
-  allowUnverifiedStop?: boolean
   runtime: WorktreeTeardownRuntime
   getLocalProvider: () => IPtyProvider | null
   onPtyStopped: ((ptyId: string) => void) | null
@@ -16,14 +15,7 @@ export async function teardownFolderWorkspacePtys(
   worktreeId: string,
   connectionId: string | null
 ): Promise<void> {
-  if (!connectionId) {
-    await verifyLocalTerminalInventory(
-      deps.runtime.parts.ptyHost,
-      worktreeId,
-      deps.allowUnverifiedStop
-    )
-  }
-  const ptyProvider = deps.getLocalProvider()
+  const ptyProvider = await providerForRemoval(!connectionId && deps.runtime, deps.getLocalProvider)
   if (!ptyProvider) {
     return
   }
