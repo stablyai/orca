@@ -4,7 +4,7 @@
  */
 
 import { CircularList, IInsertEvent } from '../CircularList';
-import { Disposable, toDisposable } from '../Lifecycle';
+import { combinedDisposable, Disposable, MutableDisposable, toDisposable } from '../Lifecycle';
 import { IdleTaskQueue } from '../TaskQueue';
 import { ICharset } from '../Types';
 import { IAttributeData, IBuffer, IBufferLine, ICellData } from './Types';
@@ -50,6 +50,7 @@ export class Buffer extends Disposable implements IBuffer {
   private _rows: number;
   private _isClearing: boolean = false;
   private _followedLines: CircularList<IBufferLine> | undefined;
+  private readonly _lineListeners = this._register(new MutableDisposable());
   private _memoryCleanupQueue: InstanceType<typeof IdleTaskQueue>;
   private _memoryCleanupPosition = 0;
 
@@ -154,6 +155,7 @@ export class Buffer extends Disposable implements IBuffer {
     this.x = 0;
     this.lines = new CircularList<IBufferLine>(this._getCorrectBufferLength(this._rows));
     this._followedLines = undefined;
+    this._lineListeners.clear();
     this.scrollTop = 0;
     this.scrollBottom = this._rows - 1;
     this.setupTabStops();
@@ -658,7 +660,7 @@ export class Buffer extends Disposable implements IBuffer {
       return;
     }
     const lines = this._followedLines = this.lines;
-    lines.onTrim(amount => {
+    const onTrim = lines.onTrim(amount => {
       const trimmed: Marker[] = [];
       for (const marker of this.markers) {
         marker.line -= amount;
@@ -671,14 +673,14 @@ export class Buffer extends Disposable implements IBuffer {
         marker.dispose();
       }
     });
-    lines.onInsert(event => {
+    const onInsert = lines.onInsert(event => {
       for (const marker of this.markers) {
         if (marker.line >= event.index) {
           marker.line += event.amount;
         }
       }
     });
-    lines.onDelete(event => {
+    const onDelete = lines.onDelete(event => {
       for (const marker of this.markers.slice()) {
         // Delete the marker if it's within the range
         if (marker.line >= event.index && marker.line < event.index + event.amount) {
@@ -695,6 +697,7 @@ export class Buffer extends Disposable implements IBuffer {
         }
       }
     });
+    this._lineListeners.value = combinedDisposable(onTrim, onInsert, onDelete);
   }
 
   private _removeMarker(marker: Marker): void {
