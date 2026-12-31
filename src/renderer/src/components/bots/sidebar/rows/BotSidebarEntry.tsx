@@ -24,7 +24,7 @@ import { botListsUnderRow } from '../../../../../../shared/bots/sidebar/bot-side
 import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
-import { shouldHideBotSidebarChats } from '../../../../../../shared/bots/sidebar/bot-sidebar-view'
+import { shouldHideBotSidebarChats } from '#shared/bots/sidebar/bot-sidebar-view'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotOwnChats, useBotStatusWorkers } from '@/lib/bot-own-work'
 import {

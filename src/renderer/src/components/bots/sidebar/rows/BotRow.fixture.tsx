@@ -419,4 +419,4 @@ function stubSoulFiles(souls: Record<string, string>): void {
         : fs.readFile(args)
   })
 }
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../../shared/bots/sidebar/bot-sidebar-view'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '#shared/bots/sidebar/bot-sidebar-view'

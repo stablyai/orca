@@ -1,4 +1,4 @@
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/sidebar/bot-sidebar-view'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '#shared/bots/sidebar/bot-sidebar-view'
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,25 +12,22 @@ import { refreshBotHost } from '@/lib/bot-catalog'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { useAppStore } from '@/store'
-import { mascotAvatar } from '../../../../shared/bot-avatar'
-import type { Bot } from '../../../../shared/bot-types'
-import {
-  botChatFoldKey,
-  type BotChatTreeRead
-} from '../../../../shared/bots/chat-tree/bot-chat-tree'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { botChatFoldKey, type BotChatTreeRead } from '#shared/bots/chat-tree/bot-chat-tree'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getLineageGroupKey,
   getWorktreeLineageGroupKey
-} from '../../../../shared/sidebar-list/sections/group-keys'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/sidebar-list/sections/group-keys'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { Worktree } from '#shared/worktree/types'
 import { SidebarBotsSection } from './sidebar/SidebarBotsSection'
 
 const mockedBots: Bot[] = []

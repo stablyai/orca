@@ -46,7 +46,7 @@ import {
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { botSidebarHostShown } from '../../../../shared/bots/sidebar/bot-sidebar-host-filter'
-import { shouldHideBotSidebarChats } from '../../../../shared/bots/sidebar/bot-sidebar-view'
+import { shouldHideBotSidebarChats } from '#shared/bots/sidebar/bot-sidebar-view'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   buildBotWorkerOwners,
