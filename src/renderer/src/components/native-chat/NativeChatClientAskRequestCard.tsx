@@ -13,6 +13,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useHeldPairedServerAskState } from '@/components/bots/hosts/use-paired-server-asks'
 import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { botRequestAnswerDetails } from './bot-request-answer-details'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import { clientAskCardTarget } from './client-ask-card-target'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
@@ -143,6 +144,7 @@ export function NativeChatClientAskRequestCard({
         : here && askState === 'delivered'
           ? 'done'
           : 'running'
+  const answer = reading.answer ? botRequestAnswerDetails(reading.answer, cardId) : null
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
@@ -150,13 +152,11 @@ export function NativeChatClientAskRequestCard({
       label={[`${heading} ${name}`, card.subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
-      defaultOpen={Boolean(reading.answer)}
+      defaultOpen={answer !== null}
+      detailsPreview={answer?.detailsPreview}
       details={
-        reading.answer ? (
-          <p className="whitespace-pre-wrap">{reading.answer}</p>
-        ) : card.subject ? (
-          <p className="text-chat-foreground-faint">{card.subject}</p>
-        ) : null
+        answer?.details ??
+        (card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null)
       }
     >
       <span className="shrink-0">{heading}</span>
