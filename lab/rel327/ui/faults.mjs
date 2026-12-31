@@ -558,12 +558,160 @@ def look(top, skip):
 slot, name, old = sys.argv[1:4]
 now = {'folder': os.stat(slot).st_ino, 'slot': look(slot, RUN.match), 'runtimes': look(os.path.join(os.path.dirname(slot), 'runtimes'), lambda n: any(x.startswith('.') for x in n.split('/')))}
 json.dump(now, open('/tmp/files-' + name, 'w'))
-was = json.load(open('/tmp/files-' + old))
+was = json.load(open('/tmp/files-' + old)) if old != name else now
 out = {'folder': now['folder'] == was['folder']}
 for k in ('slot', 'runtimes'):
     out[k] = {'files': len(was[k]), 'missing': [f for f in was[k] if f not in now[k]][:20], 'changed': [f for f in was[k] if f in now[k] and now[k][f] != was[k][f]][:20], 'new': [f for f in now[k] if f not in was[k]][:20]}
 print(json.dumps(out))
 `
+/** rule-node.txt: what #93699 does on hosts with the Node server. */
+const OWN = /^(orcad\.log|\.orcad-(pid|readiness|launch-ssh-session|startup-qualified)|\.install-lock|\.orcad-compile-cache)/
+const lookAt = (name, old, s) => {
+  spawnSync('docker', ['exec', '-i', '-u', 'root', 'h1', 'bash', '-c', 'cat > /tmp/look.py'], { input: LOOK })
+  const l = JSON.parse(r.root(`python3 /tmp/look.py '${s}' ${name} ${old}`))
+  for (const k of ['slot', 'runtimes']) for (const x of ['missing', 'changed']) l[k][x] = l[k][x].filter((f) => !OWN.test(f))
+  return l
+}
+const killIt = (n) => {
+  n.pid = r.facts().serverPid
+  n.slot = `${HOSTS}/orcad-${r.active()}`
+  n.installs = installs()
+  r.root(`kill -9 ${n.pid}`)
+}
+const dead = (n) => must(!hx('h1', `ls -d /proc/${n.pid} 2>/dev/null`, { ok: false }), 'VOID: the server was not killed')
+const repairedOnce = async (n, label, daemonPid) => {
+  await settle(n, [n.pid], 300000, any)
+  dead(n)
+  must(!n.byHand, 'no server came back by itself')
+  n.reinstalls = installs() - n.installs
+  must(n.reinstalls === 1, `${n.reinstalls} reinstalls`)
+  await ended(n, ['node'], label)
+  must(n.daemonPid === daemonPid, 'another daemon')
+}
+async function nodeCases() {
+  for (const f of ['orcad.js', 'orcad-server.js'])
+    await step(`one file gone: ${f}`, async (n) => {
+      const { daemonPid } = r.facts()
+      await fresh(n)
+      const s = `${HOSTS}/orcad-${r.active()}`
+      must(r.root(`test -f '${s}/${f}' && echo yes`, { ok: false }) === 'yes', 'VOID: the file was not there')
+      r.root(`rm -f '${s}/${f}'`)
+      killIt(n)
+      must(r.root(`test -e '${s}/${f}' || echo gone`, { ok: false }) === 'gone', 'VOID: the file is still there')
+      await repairedOnce(n, `one-file-${f.replace('.js', '')}`, daemonPid)
+    })
+  await step('a file gone under a running server', async (n) => {
+    await fresh(n)
+    const { serverPid, daemonPid } = r.facts(), s = `${HOSTS}/orcad-${r.active()}`, was = installs()
+    lookAt('before', 'before', s)
+    r.root(`rm -f '${s}/orcad.js'`)
+    await sleep(180000)
+    n.after = r.facts()
+    n.answers = await r.answers()
+    n.look = lookAt('after', 'before', s)
+    n.reinstalls = installs() - was
+    must(n.after.serverPid === serverPid && n.answers, 'the server changed or does not answer')
+    must(n.reinstalls === 0, `${n.reinstalls} reinstalls`)
+    must(n.look.folder && `${n.look.slot.missing}` === 'orcad.js' && !n.look.slot.changed.length && !n.look.slot.new.filter((f) => !OWN.test(f)).length, `files: ${JSON.stringify(n.look)}`)
+    // (b) a process of the user holds a file of the server open and stands in its folder
+    hx('h1', `cd '${s}' && (setsid bash -c 'exec 7<orcad-server.js; echo $$ > /tmp/holder; while sleep 1; do :; done' >/dev/null 2>&1 </dev/null &) ; sleep 1`)
+    const holder = hx('h1', 'cat /tmp/holder'), read = () => r.root(`sha256sum < /proc/${holder}/fd/7 | cut -c1-64`)
+    n.openWas = read()
+    n.kill = {}
+    killIt(n.kill)
+    await repairedOnce(n.kill, 'in-use', daemonPid)
+    n.openIs = read()
+    must(n.openWas === n.openIs && n.openIs.length === 64, 'the open file changed')
+    must(r.root(`ls -d /proc/${holder}/cwd >/dev/null && echo yes`, { ok: false }) === 'yes', 'the process of the user is gone')
+    r.root(`kill ${holder}`)
+  })
+  const blocked = (name, take, free, proof) =>
+    step(name, async (n) => {
+      const { daemonPid } = r.facts()
+      await fresh(n)
+      const s = `${HOSTS}/orcad-${r.active()}`
+      n.pid = r.facts().serverPid
+      const was = installs(), rx = received()
+      r.root(`rm -rf '${s}'; ${take}; kill -9 ${n.pid}`)
+      n.proof = hx('h1', proof, { ok: false })
+      must(n.proof === 'refused', `VOID: still writable: ${n.proof}`)
+      n.seen = []
+      for (const t = Date.now(); Date.now() - t < 180000; await sleep(2000)) {
+        const now = r.facts().server
+        if (now !== n.seen.at(-1)?.[1]) n.seen.push([Date.now() - t, now])
+      }
+      dead(n)
+      n.reinstalls = installs() - was
+      n.mb = Math.round((received() - rx) / 1e4) / 100
+      n.left = r.root(`ls -A '${s}' 2>/dev/null | head; ls -A '${HOSTS}' | head -40`, { ok: false }).split('\n')
+      n.proofAtEnd = hx('h1', proof, { ok: false })
+      n.log = appLog().split('\n').filter((l) => /\[orcad\]/.test(l)).slice(-6)
+      n.during = r.facts()
+      const tick = +hx('h1', 'cat /tmp/tick')
+      await sleep(3000)
+      n.ticks = +hx('h1', 'cat /tmp/tick') - tick
+      r.root(free)
+      must(n.during.server === 'none', `a server ran: ${n.during.server}`)
+      must(n.reinstalls <= 1, `${n.reinstalls} reinstalls`)
+      n.back = {}
+      await ui.disconnect('h1')
+      n.back.connectMs = await ui.connect('h1', 300000)
+      await settle(n.back, [n.pid], 300000, any)
+      must(!n.back.byHand, 'one connect by hand did not recover it')
+      n.end = {}
+      await ended(n.end, ['node'], name.replace(/[^a-z]+/gi, '-').slice(0, 20))
+      must(n.end.daemonPid === daemonPid, 'another daemon')
+      must(n.ticks > 0, 'the counter stopped')
+    })
+  await blocked(
+    'no write permission',
+    `stat -c %a '${HOSTS}' > /tmp/mode; chown root:root '${HOSTS}'; chmod 755 '${HOSTS}'`,
+    `chown tester:tester '${HOSTS}'; chmod $(cat /tmp/mode) '${HOSTS}'`,
+    `touch '${HOSTS}/probe' 2>/dev/null && echo written || echo refused`
+  )
+  await blocked(
+    'full disk',
+    `df -B1 '${HOSTS}' > /tmp/df; cat /dev/zero > '${HOSTS}/ballast' 2>/dev/null; sync`,
+    `rm -f '${HOSTS}/ballast' '${HOSTS}/probe'`,
+    `echo x > '${HOSTS}/probe' 2>/dev/null && echo written || echo refused`
+  )
+  await step('a healthy host stays as it is', async (n) => {
+    const { daemonPid } = r.facts(), s = `${HOSTS}/orcad-${r.active()}`, was = installs()
+    await fresh(n)
+    lookAt('well', 'well', s)
+    for (let i = 0; i < 3; i++) {
+      await fresh({})
+      const k = {}
+      killIt(k)
+      await settle(k, [k.pid], 300000, any)
+      dead(k)
+      must(!k.byHand, 'no server came back by itself')
+    }
+    n.look = lookAt('welltoo', 'well', s)
+    n.reinstalls = installs() - was
+    await ended(n, ['node'], 'healthy')
+    must(n.daemonPid === daemonPid, 'another daemon')
+    must(n.reinstalls === 0, `${n.reinstalls} reinstalls`)
+    must(n.look.slot.files > 30 && n.look.folder && ['slot', 'runtimes'].every((k) => !n.look[k].missing.length && !n.look[k].changed.length), `files: ${JSON.stringify(n.look)}`)
+  })
+}
+async function startTimes(times = 20) {
+  await step('start times', async (n) => {
+    n.ms = []
+    for (let i = 0; i < times; i++) {
+      await ui.disconnect('h1')
+      const k = {}
+      killIt(k)
+      await sleep(2000)
+      must(r.facts().server === 'none', 'VOID: a server runs before the connect')
+      n.ms.push(await ui.connect('h1'))
+      await r.hostBack()
+      dead(k)
+      await sleep(3000)
+    }
+    must(r.facts().server === 'node', 'not on Node')
+  })
+}
 /** The folder of all servers can't be read for a while; nothing is missing, so nothing may be repaired. */
 const unreadable = () =>
   step('the folder on the host cannot be read for two minutes', async (n) => {
@@ -643,6 +791,8 @@ const unreadable = () =>
   if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
   if (!bunMode && (part === '8' || part === '9')) await lineRounds(part === '8', 0)
   if (!bunMode && /^N\d$/.test(part)) await lineRounds(true, part === 'N0' ? 1 : 11, false)
+  if (!bunMode && part === 'H') await nodeCases()
+  if (!bunMode && part === 'T') await startTimes()
   if (!bunMode) return
   if (/^B\d$/.test(part)) return void (await bunLineRounds(part === 'B0' ? 1 : 9, reset))
   if (part === '4') await secondLoss('bun')

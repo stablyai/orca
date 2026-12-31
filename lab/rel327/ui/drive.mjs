@@ -56,7 +56,8 @@ const release = await serveRelease()
 // PHASE: 'setup' lets the server's own app prepare the host; 'test' is another desktop that finds that server running.
 const PHASE = process.env.PHASE
 if (PHASE !== 'test') {
-  hostUp('h1')
+  // Part H fills this host's disk, so its folder gets one of its own.
+  hostUp('h1', 'uihost', process.env.PART === 'H' ? ['--tmpfs', '/home/tester/.orca-remote:size=2g,uid=1000,gid=1000,mode=755'] : [])
   hostUp('h2')
 }
 await until('ssh', () => sshWorks('h1') && sshWorks('h2'), 30000)

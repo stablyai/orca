@@ -21,7 +21,7 @@ jobs:
     name: ${{ matrix.job.arch }} ${{ matrix.job.mode }} ${{ matrix.job.from }} ${{ matrix.job.part }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 240
-    env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', RELEASE: '1', VERSION: '${{ matrix.job.version }}', BUILD: '${{ matrix.job.build }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', RELEASE: '1', VERSION: '${{ matrix.job.version }}', BUILD: '${{ matrix.job.build }}', BASE: '${{ matrix.job.base }}', BASEVERSION: '${{ matrix.job.baseVersion }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab/rel327, persist-credentials: false }
@@ -57,6 +57,14 @@ jobs:
             i=0; for arm in node bun bun node; do i=$((i+1)); L=~/lab-$i; O=~/out/$i-$arm; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
               MODE=$arm-ab REPEATS=60 LABHOME=$L OUT=$O timeout 3000 node drive.mjs || echo "session $i $arm ended with $?"; pkill -f orca-ide || true; sleep 3; rm -rf $L; done
             test "$(cat ~/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step|startswith("paired flood"))|select((.notes.lines|length)==60)]|length')" = 4
+          elif [ "$PART" = T ]; then
+            # Both apps are unpacked the same way; main, PR, PR, main, each with a new host.
+            mkdir -p ~/basepkg; gh run download "$BASE" -R stablyai/orca -n app-x64 -D ~/basepkg
+            sudo dpkg-deb -x ~/basepkg/*.deb /opt/lab-main; sudo dpkg-deb -x ~/pkg/*.deb /opt/lab-pr; sudo chmod 4755 /opt/lab-{main,pr}/opt/Orca/chrome-sandbox
+            i=0; for arm in main pr pr main; do i=$((i+1)); L=~/lab-$i; O=~/out/$i-$arm; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
+              V=$VERSION; if [ $arm = main ]; then V=$BASEVERSION; fi
+              APPBIN=/opt/lab-$arm/opt/Orca/orca-ide VERSION=$V LABHOME=$L OUT=$O timeout 2400 node drive.mjs || echo "session $i $arm ended with $?"; pkill -f /opt/lab- || true; sleep 3; rm -rf $L; done
+            test "$(cat ~/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step=="start times" and .ok)|select((.notes.ms|length)==20)]|length')" = 4
           else
             if [ "$FROM" = 326 ]; then export OLDAPP=/pkg/326/orca-ide; test -x "$OLDAPP"; fi
             LABHOME="$HOME/lab" OUT="$HOME/out" node drive.mjs

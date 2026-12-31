@@ -1,0 +1,16 @@
+PACKAGED PROOF FOR THE NODE PART OF #93699. Written before its builds and before any run. #93699 reinstalls missing files on Node hosts too, so it changes something there in the next release, whatever the Bun policy says.
+BUILDS: #93699 on main (860dd3d3b70a) x64 and arm64; for the start times also main itself (a0b43e21a99f), x64.
+ALREADY PROVEN on an older build (rule-missing-2.txt, run 52626872260, x64 and arm64): both program files gone; whole folder gone; folder not readable for 2 minutes; second loss on one connection.
+NEW CASES, Node server, x64 and arm64, two shells, a running counter, an agent and a chat open, a fresh connection before each. ALWAYS: same shells and agent, same daemon process, the counter without a hole, the chat works, one server and one daemon at the end.
+ 1. One file gone, server killed: once the launcher alone, once the server file alone. A Node server answers by itself within 5 minutes after exactly one reinstall.
+ 2. A file in use. (a) The launcher is deleted while the server runs and is not killed: for 3 minutes the same server process answers, no reinstall, no file is written into the folder.
+    (b) Then a process of the user has the server file open and stands in the server's folder; the server is killed. Node answers by itself after exactly one reinstall, the user's process still runs, and what it reads through its open file is the same as before.
+ 3. No write permission: whole folder gone, the folder above it belongs to root and can be listed but not written. For 3 minutes: at most one reinstall is tried, no half-made server folder is served, terminals and counter go on.
+    With the permission back, one disconnect and connect brings Node back within 5 minutes.
+ 4. Full disk: as 3, with ~/.orca-remote on a disk of its own (2 GB) that is filled to the last byte before the kill. After space is freed, one disconnect and connect brings Node back within 5 minutes. What a full disk itself breaks for the running terminal process is listed, not judged.
+ 5. Healthy host: 3 disconnects and connects and 3 kills. No reinstall. No file of the server's folder is missing or changed (inode, mode, size, SHA-256), apart from what the server writes at each start: orcad.log, .orcad-pid*, .orcad-readiness, .orcad-launch-ssh-session,
+    .orcad-startup-qualified, .install-lock*, .orcad-compile-cache/. New files are listed.
+ 6. Start time of a healthy host, x64: main, PR, PR, main on one runner, each on a new host, 20 starts each: disconnect, kill the server, connect by hand. Time from the click to "Connected". Not slower: the upper end of the 95 % interval of the difference of the medians
+    (bootstrap over the 40 starts of each) is below 150 ms. Between 150 and 300 ms, or an interval wider than 300 ms: not decided, more starts. Above: blocks.
+VOID: files not really gone, server not really killed, disk not really full (a write of 1 byte must fail), folder still writable.
+A failed case blocks. A case whose check is wrong is fixed, the reason is written here first, and only that case runs again. Judged once.
