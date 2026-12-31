@@ -36,6 +36,8 @@ import {
   UsageLimitAutoContinueTool,
   UsageLimitFocusSlot,
   UsageLimitMoreMenu,
+  usePickedAccountSwitcher,
+  usePickedResumeItems,
   type UsageLimitMoreItem,
   type UsageLimitPendingFocus
 } from './NativeChatUsageLimitRowControls'
@@ -256,7 +258,15 @@ export function NativeChatUsageLimitCard({
   const autoSwitchButton = canAutoSwitch && actions?.showAutoSwitchLabel === true
   const showResumeMenu = canAutoSwitch && !autoSwitchButton
 
+  const switcher = usePickedAccountSwitcher()
+  const resumeItems = usePickedResumeItems(auto, {
+    agent: actions?.agent,
+    // Without a first reset Orca has no time to go back to.
+    shown: phase === 'picked' && localSetting && resetAt !== undefined,
+    disabled: !actionable
+  })
   const moreItems: UsageLimitMoreItem[] = [
+    ...switcher.items,
     ...(actions?.handOff
       ? [
           {
@@ -320,6 +330,7 @@ export function NativeChatUsageLimitCard({
           }
         ]
       : []),
+    ...resumeItems,
     ...(localSetting && phase !== 'unknown'
       ? [
           {
@@ -408,7 +419,9 @@ export function NativeChatUsageLimitCard({
                 {/* A full account may still be swapped for a third one from here. */}
                 {pick?.spent && actions?.account ? (
                   <UsageLimitFocusSlot pendingFocus={pendingFocus}>
-                    {actions.account}
+                    <span ref={switcher.switcherRef} className="flex @max-[360px]:sr-only">
+                      {actions.account}
+                    </span>
                   </UsageLimitFocusSlot>
                 ) : null}
                 <NativeChatInterruptedContinueButton
@@ -422,6 +435,7 @@ export function NativeChatUsageLimitCard({
           <UsageLimitMoreMenu
             triggerRef={moreRef}
             items={moreItems}
+            onOpen={switcher.onMoreOpen}
             closing={closing}
             portalOwnerId={portalOwnerId}
           />
