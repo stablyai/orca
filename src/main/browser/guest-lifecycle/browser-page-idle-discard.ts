@@ -21,6 +21,57 @@ import {
   subscribeSystemPowerLifecycle
 } from '../../power/system-power-lifecycle'
 
+const MAX_RETAINED_HIDDEN_GUESTS = 6
+const OVERFLOW_HIDDEN_MIN_MS = 5 * 60_000
+
+function nextIdleDiscardDeadline(
+  deadlines: BrowserGuestPriorityIndex<IdleDiscardEpisode>,
+  overflow: BrowserGuestPriorityIndex<IdleDiscardEpisode>,
+  idleMs: number
+): number | undefined {
+  const nextRegular = deadlines.peek()
+  const regularAt = nextRegular ? nextRegular.key + idleMs : undefined
+  const nextOverflow = overflow.size > MAX_RETAINED_HIDDEN_GUESTS ? overflow.peek() : undefined
+  const overflowAt = nextOverflow
+    ? nextOverflow.key + Math.min(idleMs, OVERFLOW_HIDDEN_MIN_MS)
+    : undefined
+  if (regularAt === undefined) {
+    return overflowAt
+  }
+  return overflowAt === undefined ? regularAt : Math.min(regularAt, overflowAt)
+}
+
+function nextDueIdleDiscard(
+  deadlines: BrowserGuestPriorityIndex<IdleDiscardEpisode>,
+  overflow: BrowserGuestPriorityIndex<IdleDiscardEpisode>,
+  idleMs: number,
+  now: number
+): { pageId: string; entry: IdleDiscardEpisode; kind: 'regular' | 'overflow' } | undefined {
+  const next = deadlines.peek()
+  if (next && next.key + idleMs <= now) {
+    return { pageId: next.pageId, entry: next.entry, kind: 'regular' }
+  }
+  const nextOverflow = overflow.size > MAX_RETAINED_HIDDEN_GUESTS ? overflow.peek() : undefined
+  if (nextOverflow && nextOverflow.key + OVERFLOW_HIDDEN_MIN_MS <= now) {
+    return { pageId: nextOverflow.pageId, entry: nextOverflow.entry, kind: 'overflow' }
+  }
+  return undefined
+}
+
+function isEpisodeDueForDiscard(
+  episode: IdleDiscardEpisode,
+  hiddenAt: number,
+  now: number,
+  idleMs: number,
+  memoryLevel: () => SystemMemoryLevel
+): boolean {
+  return (
+    now >= hiddenAt + idleMs ||
+    (episode.overflow && now >= hiddenAt + OVERFLOW_HIDDEN_MIN_MS) ||
+    (episode.urgent && now >= hiddenAt + URGENT_HIDDEN_MS && memoryLevel() === 'critical')
+  )
+}
+
 /** Clock injection keeps policy tests independent of wall time and shared clock heuristics. */
 function createBrowserPageIdleDiscard(sources: {
   now: () => number
@@ -33,17 +84,25 @@ function createBrowserPageIdleDiscard(sources: {
   const pages = new Map<string, IdleDiscardEpisode>()
   // Keyed by hiddenAt: one shared idle offset keeps the order, so changing the hours re-keys nothing.
   const deadlines = new BrowserGuestPriorityIndex<IdleDiscardEpisode>()
+  // Oldest-first index of hidden guests eligible for LRU eviction once more than 6 stay hidden >= 5 min.
+  const overflow = new BrowserGuestPriorityIndex<IdleDiscardEpisode>()
   const pending = new Map<number, { episode: IdleDiscardEpisode | undefined; retired: boolean }>()
   let policy = readBrowserMemorySaverPolicy(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   let scheduledDeadline: number | undefined
   const unindex = (pageId: string): void => {
     deadlines.delete(pageId)
+    overflow.delete(pageId)
     urgent.delete(pageId)
   }
   const index = (pageId: string, episode: IdleDiscardEpisode): void => {
     if (isWaitingHiddenEpisode(episode)) {
       deadlines.set(pageId, episode, episode.hiddenAt)
+      if (episode.overflowRefused) {
+        overflow.delete(pageId)
+      } else {
+        overflow.set(pageId, episode, episode.hiddenAt)
+      }
       if (episode.urgentRefused) {
         urgent.delete(pageId)
       } else {
@@ -54,13 +113,12 @@ function createBrowserPageIdleDiscard(sources: {
     }
   }
   const schedule = (): void => {
-    const next = deadlines.peek()
-    if (!next || !policy.enabled || !sources.awake() || pending.size >= 4) {
+    const deadline = nextIdleDiscardDeadline(deadlines, overflow, policy.idleMs)
+    if (deadline === undefined || !policy.enabled || !sources.awake() || pending.size >= 4) {
       clearTimeout(timer)
       timer = undefined
       return
     }
-    const deadline = next.key + policy.idleMs
     const now = sources.now()
     if (timer !== undefined && scheduledDeadline === deadline) {
       return
@@ -70,9 +128,14 @@ function createBrowserPageIdleDiscard(sources: {
     timer = setTimeout(pump, Math.max(0, deadline - now))
     timer.unref?.()
   }
-  const dispatch = (pageId: string, episode: IdleDiscardEpisode, urgent: boolean): void => {
+  const dispatch = (
+    pageId: string,
+    episode: IdleDiscardEpisode,
+    kind: 'regular' | 'overflow' | 'urgent'
+  ): void => {
     episode.consumed = true
-    episode.urgent = urgent
+    episode.urgent = kind === 'urgent'
+    episode.overflow = kind === 'overflow'
     episode.attempt += 1
     pending.set(episode.guestId, { episode, retired: false })
     try {
@@ -96,12 +159,12 @@ function createBrowserPageIdleDiscard(sources: {
     if (policy.enabled && sources.awake()) {
       // Acknowledgments schedule another bounded batch, never a whole-inventory sweep.
       for (let count = 0; count < 4 && pending.size < 4; count++) {
-        const next = deadlines.peek()
-        if (!next || next.key + policy.idleMs > sources.now()) {
+        const due = nextDueIdleDiscard(deadlines, overflow, policy.idleMs, sources.now())
+        if (!due) {
           break
         }
-        unindex(next.pageId)
-        dispatch(next.pageId, next.entry, false)
+        unindex(due.pageId)
+        dispatch(due.pageId, due.entry, due.kind)
       }
     }
     schedule()
@@ -112,7 +175,8 @@ function createBrowserPageIdleDiscard(sources: {
     ready: () => policy.enabled && sources.awake() && pending.size === 0,
     dispatch: (pageId, episode) => {
       deadlines.delete(pageId)
-      dispatch(pageId, episode, true)
+      overflow.delete(pageId)
+      dispatch(pageId, episode, 'urgent')
       schedule()
     }
   })
@@ -183,18 +247,21 @@ function createBrowserPageIdleDiscard(sources: {
       ) {
         return false
       }
-      const now = sources.now()
-      const due =
-        now >= episode.hiddenAt + policy.idleMs ||
-        (episode.urgent &&
-          now >= episode.hiddenAt + URGENT_HIDDEN_MS &&
-          sources.memoryLevel() === 'critical')
+      const due = isEpisodeDueForDiscard(
+        episode,
+        episode.hiddenAt,
+        sources.now(),
+        policy.idleMs,
+        sources.memoryLevel
+      )
       if (!policy.enabled || !sources.awake() || !due) {
         removeRequest(episode)
         episode.consumed = false
         episode.urgent = false
+        episode.overflow = false
         if (episode.rearmOnRefusal) {
           episode.urgentRefused = false
+          episode.overflowRefused = false
           episode.rearmOnRefusal = false
         }
         index(pageId, episode)
@@ -207,12 +274,14 @@ function createBrowserPageIdleDiscard(sources: {
       const episode = matches(pageId, guestId, token)
       if (episode) {
         removeRequest(episode)
-        // An urgent refusal's protection may lift, and a hold released in flight already has.
-        if (episode.urgent || episode.rearmOnRefusal) {
+        // An urgent or overflow refusal's protection may lift, and a hold released in flight already has.
+        if (episode.urgent || episode.overflow || episode.rearmOnRefusal) {
           episode.urgentRefused = episode.urgent && !episode.rearmOnRefusal
+          episode.overflowRefused = episode.overflow && !episode.rearmOnRefusal
           episode.rearmOnRefusal = false
           episode.consumed = false
           episode.urgent = false
+          episode.overflow = false
           index(pageId, episode)
         }
         schedule()
@@ -222,7 +291,10 @@ function createBrowserPageIdleDiscard(sources: {
     rearm(pageId: string): void {
       const episode = pages.get(pageId)
       const request = episode && pending.get(episode.guestId)
-      if (!(episode?.consumed || episode?.urgentRefused) || request?.retired) {
+      if (
+        !(episode?.consumed || episode?.urgentRefused || episode?.overflowRefused) ||
+        request?.retired
+      ) {
         return
       }
       if (request?.episode === episode) {
@@ -234,7 +306,9 @@ function createBrowserPageIdleDiscard(sources: {
         rearmOnRefusal: false,
         consumed: false,
         urgent: false,
-        urgentRefused: false
+        urgentRefused: false,
+        overflow: false,
+        overflowRefused: false
       })
       index(pageId, episode)
       schedule()
@@ -291,6 +365,7 @@ function createBrowserPageIdleDiscard(sources: {
       urgent.dispose()
       pages.clear()
       deadlines.clear()
+      overflow.clear()
       pending.clear()
     }
   }

@@ -3,7 +3,8 @@ import type { BrowserGuestDiscardProtection } from '#shared/browser/guest-lifecy
 type IdleProtection = {
   audibleChangedAt: number | null
   audioExpiry?: ReturnType<typeof setTimeout>
-  backgroundActivity: boolean
+  backgroundActivityAt: number | null
+  backgroundActivityExpiry?: ReturnType<typeof setTimeout>
 }
 const idleProtection = new WeakMap<Electron.WebContents, IdleProtection>()
 // Orca's page visibility, not the native window's: a page shown in a minimized window stays visible.
@@ -11,6 +12,7 @@ type HiddenEpisode = { retriedRefresh: boolean }
 const semanticVisibility = new WeakMap<Electron.WebContents, true | HiddenEpisode>()
 const notificationGrants = new WeakMap<Electron.Session, (pageUrl: string) => boolean>()
 const RECENT_AUDIO_MS = 60_000
+const RECENT_BACKGROUND_ACTIVITY_MS = 15 * 60_000
 
 const semanticVisibilityListeners = new Set<(guest: Electron.WebContents) => void>()
 
@@ -111,7 +113,10 @@ export function readBrowserGuestIdleProtection(
   if (!proactive) {
     return protection
   }
-  if (owner.backgroundActivity) {
+  if (
+    owner.backgroundActivityAt !== null &&
+    performance.now() - owner.backgroundActivityAt < RECENT_BACKGROUND_ACTIVITY_MS
+  ) {
     return result('background-activity')
   }
   // Partitions without Orca's permission handler deny notifications.
@@ -125,7 +130,7 @@ export function installBrowserGuestIdleProtection(
   guest: Electron.WebContents,
   changed: () => void
 ): () => void {
-  const owner: IdleProtection = { audibleChangedAt: null, backgroundActivity: false }
+  const owner: IdleProtection = { audibleChangedAt: null, backgroundActivityAt: null }
   idleProtection.set(guest, owner)
   const audioChanged = (): void => {
     clearTimeout(owner.audioExpiry)
@@ -133,41 +138,39 @@ export function installBrowserGuestIdleProtection(
     owner.audibleChangedAt = performance.now()
     changed()
   }
-  // Background title and favicon changes protect the current document until the next commit,
-  // ignoring load-time churn. Electron has no loaded-idle state or favicon reason, so this also
-  // counts a quiet page's first update after load and media-query favicon swaps.
+  // Protect actively updating background titles for a rolling 15-minute window instead of latching permanently
+  // for the document's lifetime; ignore favicon-only swaps (e.g. dark-mode media queries).
   let title: string | null = null
-  let favicons: string | null = null
-  const backgroundUpdate = (changed: boolean): void => {
-    if (changed && readBrowserGuestSemanticVisibility(guest) === false && !guest.isLoading()) {
-      owner.backgroundActivity = true
+  const titleUpdated = (_event: Electron.Event, next: string): void => {
+    const titleChanged = title !== null && next !== title
+    title = next
+    if (titleChanged && readBrowserGuestSemanticVisibility(guest) === false && !guest.isLoading()) {
+      owner.backgroundActivityAt = performance.now()
+      clearTimeout(owner.backgroundActivityExpiry)
+      owner.backgroundActivityExpiry = setTimeout(() => {
+        owner.backgroundActivityExpiry = undefined
+        if (!guest.isDestroyed() && idleProtection.get(guest) === owner) {
+          changed()
+        }
+      }, RECENT_BACKGROUND_ACTIVITY_MS)
+      owner.backgroundActivityExpiry.unref?.()
     }
   }
-  const titleUpdated = (_event: Electron.Event, next: string): void => {
-    const changed = title !== null && next !== title
-    title = next
-    backgroundUpdate(changed)
-  }
-  const faviconUpdated = (_event: Electron.Event, next: string[]): void => {
-    const key = next.join('\n')
-    const changed = favicons !== null && key !== favicons
-    favicons = key
-    backgroundUpdate(changed)
-  }
-  // Keep the baselines: unchanged titles and favicons aren't re-sent after a commit.
+  // Keep the baseline: unchanged titles aren't re-sent after a commit.
   const committed = (): void => {
-    owner.backgroundActivity = false
+    clearTimeout(owner.backgroundActivityExpiry)
+    owner.backgroundActivityExpiry = undefined
+    owner.backgroundActivityAt = null
   }
   guest.on('audio-state-changed', audioChanged)
   guest.on('page-title-updated', titleUpdated)
-  guest.on('page-favicon-updated', faviconUpdated)
   guest.on('did-navigate', committed)
   return () => {
     clearTimeout(owner.audioExpiry)
+    clearTimeout(owner.backgroundActivityExpiry)
     idleProtection.delete(guest)
     guest.off('audio-state-changed', audioChanged)
     guest.off('page-title-updated', titleUpdated)
-    guest.off('page-favicon-updated', faviconUpdated)
     guest.off('did-navigate', committed)
   }
 }

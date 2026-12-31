@@ -18,6 +18,10 @@ export type IdleDiscardEpisode = {
   urgent: boolean
   /** Refused an urgent free this hidden episode; it still gets its normal Memory Saver attempt. */
   urgentRefused: boolean
+  /** Sent because live hidden guests exceeded the LRU cap, before its Memory Saver hours were up. */
+  overflow: boolean
+  /** Refused an LRU-overflow free this hidden episode; it still gets its normal Memory Saver attempt. */
+  overflowRefused: boolean
   /** Re-armed while a request was in flight; that request's refusal makes the page wait again. */
   rearmOnRefusal?: boolean
   /** Counts the requests sent this visibility episode; each request's token carries its number. */
@@ -61,6 +65,8 @@ export function nextIdleDiscardEpisode(
     consumed: sameVisibility && !rearmed && previous?.consumed === true,
     urgent: false,
     urgentRefused: sameVisibility && !rearmed && previous?.urgentRefused === true,
+    overflow: false,
+    overflowRefused: sameVisibility && !rearmed && previous?.overflowRefused === true,
     attempt: previous?.attempt ?? 0,
     send
   }
