@@ -7,49 +7,22 @@ import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding
 const RICH_MARKDOWN_TOC_HEADING_SELECTOR = 'h1, h2, h3, h4, h5'
 
 // Image node views render alt text as an attribute, but the TOC title includes it.
-function headingText(root: Node): string {
-  const parts: string[] = []
-  let underlined = false
-
-  // Keep one delimiter pair for contiguous underlined text, even across other inline marks.
-  function append(value: string, underline: boolean): void {
-    if (!value) {
-      return
-    }
-    if (underline !== underlined) {
-      parts.push('++')
-      underlined = underline
-    }
-    parts.push(value)
+function headingText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent ?? ''
   }
-
-  function visit(node: Node, inheritedUnderline: boolean): void {
-    if (node.nodeType === Node.TEXT_NODE) {
-      append(node.textContent ?? '', inheritedUnderline)
-      return
-    }
-    if (!(node instanceof Element)) {
-      return
-    }
-    const underline = inheritedUnderline || node.tagName === 'U'
-    if (node.tagName === 'IMG') {
-      append(node.getAttribute('alt') ?? '', underline)
-      return
-    }
-    // KaTeX renders multiple text copies; keep the outline's original formula text.
-    if (node.matches('[data-type="inline-math"][data-latex]')) {
-      const latex = node.getAttribute('data-latex') ?? ''
-      append(`$${latex.replace(ASCII_PUNCTUATION_ESCAPE, '$1')}$`, underline)
-      return
-    }
-    node.childNodes.forEach((child) => visit(child, underline))
+  if (!(node instanceof Element)) {
+    return ''
   }
-
-  visit(root, false)
-  if (underlined) {
-    parts.push('++')
+  if (node.tagName === 'IMG') {
+    return node.getAttribute('alt') ?? ''
   }
-  return parts.join('')
+  // Why: KaTeX renders a formula as several text copies; the TOC title keeps its `$…$` source, unescaped.
+  if (node.matches('[data-type="inline-math"][data-latex]')) {
+    const latex = node.getAttribute('data-latex') ?? ''
+    return `$${latex.replace(ASCII_PUNCTUATION_ESCAPE, '$1')}$`
+  }
+  return Array.from(node.childNodes, headingText).join('')
 }
 
 function matchingTitle(value: string): string {
@@ -57,6 +30,8 @@ function matchingTitle(value: string): string {
     splitMarkdownDocLinkText(value)
       .map((part) => (part.type === 'text' ? part.value : part.label))
       .join('')
+      // An underline is `++text++` in the TOC title and <u> here; order still tells `C` from `C++`.
+      .replaceAll('+', '')
   )
 }
 
