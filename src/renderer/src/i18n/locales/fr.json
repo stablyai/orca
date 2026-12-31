@@ -26163,7 +26163,8 @@
           "keptFiles_one": "Les modifications non enregistrées de {{count}} fichier, conservées depuis un espace de travail disparu, seront supprimées : {{files}}",
           "keptFiles_other": "Les modifications non enregistrées de {{count}} fichiers, conservées depuis un espace de travail disparu, seront supprimées : {{files}}",
           "keptFiles_many": "Les modifications non enregistrées de {{count}} fichiers, conservées depuis un espace de travail disparu, seront supprimées : {{files}}"
-        }
+        },
+        "archiveSkipped": "Le script d’archivage a échoué. Il ne sera pas exécuté de nouveau."
       },
       "atRiskLocalFiles": {
         "namesWithCount": "{{names}} +{{value0}}",
@@ -30203,6 +30204,8 @@
       "changesIncomplete": "Certaines modifications n’ont pas pu être entièrement vérifiées.",
       "workspacesToReview": "Espaces de travail à vérifier",
       "showDetails": "Afficher les détails",
+      "runScriptAgain": "Relancer le script",
+      "closeDialogFirst": "Fermez d’abord la boîte de dialogue ouverte.",
       "workspaceCount_one": "{{count}} espace de travail",
       "workspaceCount_other": "{{count}} espaces de travail",
       "workspaceCount_many": "{{count}} espaces de travail",

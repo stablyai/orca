@@ -27780,7 +27780,8 @@
           "keptFiles_one": "Alterações não salvas em {{count}} arquivo, mantidas de um espaço de trabalho ausente, serão excluídas: {{files}}",
           "keptFiles_many": "Alterações não salvas em {{count}} arquivos, mantidas de um espaço de trabalho ausente, serão excluídas: {{files}}",
           "keptFiles_other": "Alterações não salvas em {{count}} arquivos, mantidas de um espaço de trabalho ausente, serão excluídas: {{files}}"
-        }
+        },
+        "archiveSkipped": "O script de arquivamento falhou. Ele não será executado novamente."
       },
       "atRiskLocalFiles": {
         "namesAndMore": "{{names}} e outros",
@@ -30148,6 +30149,8 @@
       "childrenChangedClearPreserve": "Os espaços de trabalho filhos mudaram. Desmarque esta opção para revisar a exclusão.",
       "workspacesToReview": "Espaços de trabalho para revisar",
       "showDetails": "Mostrar detalhes",
+      "runScriptAgain": "Executar Script Novamente",
+      "closeDialogFirst": "Feche primeiro a caixa de diálogo aberta.",
       "workspaceCount_one": "{{count}} espaço de trabalho",
       "workspaceCount_other": "{{count}} espaços de trabalho",
       "workspaceCount_many": "{{count}} espaços de trabalho",

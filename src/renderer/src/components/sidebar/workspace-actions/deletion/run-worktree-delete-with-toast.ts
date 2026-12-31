@@ -9,7 +9,11 @@ import {
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
-import { isSameWorktreeCopy, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
+import {
+  isSameWorktreeCopy,
+  toWorktreeDeleteIdentities,
+  type WorktreeDeleteWithToastOptions
+} from './worktree-delete-request'
 import { showLazyDeleteWorktreeFailureToast } from './load-delete-worktree-failure-toast'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
@@ -45,7 +49,10 @@ export function runWorktreeDeleteWithToast(
   const deleteState = () =>
     getDeleteStateForWorktreeHost(deleteTarget, useAppStore.getState().deleteStateByWorktreeId)
 
+  // Once chosen, a later Force Delete must not run the failed script again.
+  let skipArchive = options.skipArchive === true
   const removeOptions = {
+    ...(skipArchive ? { skipArchive: true } : {}),
     ...(options.suppressPreservedBranchToast ? { suppressPreservedBranchToast: true } : {}),
     ...(options.snapshotPruneBatchId ? { snapshotPruneBatchId: options.snapshotPruneBatchId } : {}),
     ...(options.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
@@ -72,6 +79,35 @@ export function runWorktreeDeleteWithToast(
       openWslOfflineWorkspaceForget(useAppStore.getState(), row, distro)
     }
   }
+  // The buttons open the delete dialog, so the user sees the files as they are now.
+  const askAfterScriptFailure = (): ((skip: boolean) => void) => {
+    // The script itself may have re-added the worktree; one that appears after its failure is refused.
+    const failedRow = currentRow() ?? refusedRow
+    return (skip) => {
+      const row = currentRow()
+      if (!row && skip) {
+        // Without a row there is no dialog to open, so nothing here confirms losing changed files.
+        void retryFromToast({ force: false, skipArchive: true })
+        return
+      }
+      if (!row || !isSameWorktreeCopy(row, failedRow)) {
+        showWorkspaceListChangedToast()
+        return
+      }
+      const confirmed = toWorktreeDeleteIdentities([
+        { ...row, checkoutId: failedRow?.checkoutId ?? target.checkoutId ?? undefined }
+      ])
+      void import('./delete-worktree-flow').then(({ runWorktreeBatchDelete }) =>
+        runWorktreeBatchDelete(confirmed, {
+          forceConfirm: true,
+          skipArchive: skip,
+          // Waives the script only: the host still refuses changed files and offers Force Delete.
+          ...(skip ? { forceOnConfirm: false } : {}),
+          onDeleted: (deleted) => deleted.forEach((entry) => options.onForceDeleted?.(entry))
+        })
+      )
+    }
+  }
   const showFailureToast = (
     error: string,
     state: ReturnType<typeof getDeleteStateForWorktreeHost>
@@ -96,6 +132,7 @@ export function runWorktreeDeleteWithToast(
             { distro: offlineDistro }
           )
         : error
+    const ask = state?.canWaiveArchiveHook ? askAfterScriptFailure() : undefined
     return showLazyDeleteWorktreeFailureToast({
       error: shownError,
       canForceDelete: state?.canForceDelete ?? false,
@@ -106,10 +143,8 @@ export function runWorktreeDeleteWithToast(
       onViewChanges: () => viewWorktreeDiff(worktreeId, target.executionHostId),
       onAlwaysForceDelete: () =>
         useAppStore.getState().updateSettingsOrThrow({ alwaysForceDeleteWorktrees: true }),
-      // Waive archive-hook failure only after explicit refusal review; force alone does not imply consent.
-      onDeleteAnyway: () => {
-        void retryFromToast({ force: options.force === true, allowFailedArchiveHook: true })
-      },
+      onDeleteAnyway: () => ask?.(true),
+      onRunScriptAgain: () => ask?.(false),
       // The explicit Force Delete retry may waive an unverified PTY-stop proof.
       onForceDelete: () => {
         void retryFromToast({
@@ -139,10 +174,11 @@ export function runWorktreeDeleteWithToast(
   const retryFromToast = async (retry: {
     force: boolean
     allowUnverifiedPtyStop?: boolean
-    allowFailedArchiveHook?: boolean
+    skipArchive?: boolean
     failedTitle?: string
     withViewAction?: boolean
   }): Promise<void> => {
+    skipArchive ||= retry.skipArchive === true
     if (refuseReplacedWorkspace()) {
       return
     }
@@ -188,7 +224,7 @@ export function runWorktreeDeleteWithToast(
     }
     const retryRemoval = useAppStore.getState().removeWorktree(target, retry.force, {
       ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
-      ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
+      ...(skipArchive ? { skipArchive: true } : {}),
       ...(options.assertBeforeDispatch
         ? { assertBeforeDispatch: options.assertBeforeDispatch }
         : {})

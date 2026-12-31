@@ -9,6 +9,8 @@ import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 export type WorktreeBatchDeleteOptions = {
   forceConfirm?: boolean
   forceOnConfirm?: boolean
+  /** Delete Anyway: the archive script failed and must not run again. */
+  skipArchive?: boolean
   onDeleted?: (targets: WorktreeRemovalTarget[]) => void
 }
 
@@ -32,6 +34,7 @@ export type WorktreeDeleteOptions = {
 
 export type WorktreeDeleteWithToastOptions = {
   force?: boolean
+  skipArchive?: boolean
   onForceDeleted?: (target: WorktreeRemovalTarget) => void
   onPreservedBranch?: (branch: PreservedBranchCleanup) => void
   suppressPreservedBranchToast?: boolean

@@ -25068,7 +25068,8 @@
           "commitMessages_other": "{{count}} 件の未送信のコミットメッセージが削除されます。",
           "savedTerminals_other": "{{count}} 個のターミナルに保存されたテキストが削除されます。",
           "keptFiles_other": "見つからないワークスペースから保持されていた {{count}} 個のファイルの未保存の編集は削除されます: {{files}}"
-        }
+        },
+        "archiveSkipped": "アーカイブスクリプトは失敗しました。再実行されません。"
       },
       "atRiskLocalFiles": {
         "namesWithCount": "{{names}} +{{value0}}",
@@ -29509,6 +29510,8 @@
       "changesIncomplete": "一部の変更を完全には確認できませんでした。",
       "workspacesToReview": "確認するワークスペース",
       "showDetails": "詳細を表示",
+      "runScriptAgain": "スクリプトを再実行",
+      "closeDialogFirst": "先に開いているダイアログを閉じてください。",
       "workspaceCount_one": "{{count}} 件のワークスペース",
       "workspaceCount_other": "{{count}} 件のワークスペース",
       "keptShort": "保持",

@@ -13,8 +13,8 @@ export type RemoveWorktreeOptions = {
   // Why (#11960): only an explicit Force Delete waives the proof that every
   // PTY stopped; `force` alone is set by the ordinary delete confirmation.
   allowUnverifiedPtyStop?: boolean
-  // Only explicit Delete anyway after archive-hook refusal waives it; ordinary confirmation/force never does (#19334).
-  allowFailedArchiveHook?: boolean
+  // Only an explicit Delete Anyway after the script failed skips it; ordinary confirmation/force never does (#19334).
+  skipArchive?: boolean
   snapshotPruneBatchId?: string
   /** Fresh cleanup-scan evidence for a same-id owner not represented in the catalog. */
   sameIdSurvivingHostId?: ExecutionHostId

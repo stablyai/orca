@@ -36,7 +36,7 @@ type GitSt = GitP['stage']
 type GitFail = Extract<GitP, { result: 'failed' }>['reason']
 type Ev = sc.WorkflowOutcomeEventName
 type Cls = sc.WorkflowOutcomeResultClass
-type DelOpts = { allowUnverifiedPtyStop?: boolean; allowFailedArchiveHook?: boolean } | undefined
+type DelOpts = { allowUnverifiedPtyStop?: boolean; skipArchive?: boolean } | undefined
 type Guard = { assertCurrent: (id?: string) => void } | null | undefined
 type Kept = { replacementCheckoutAtPath?: boolean; replacementCheckoutUnconfirmed?: boolean }
 type DelCtx = {
@@ -75,7 +75,7 @@ export const hasEditorExternalRefreshSlot = (t: Tel, op: 'content' | 'diff', c: 
   openSlot(t, 'editor_external_refresh_outcome', op, c) !== null
 const delMode = (o: DelOpts, p: DelOpts): DelP['mode'] =>
   (o?.allowUnverifiedPtyStop && 'force_override') ||
-  (o?.allowFailedArchiveHook && 'archive_override') ||
+  (o?.skipArchive && 'archive_override') ||
   (p?.allowUnverifiedPtyStop && 'always_force') ||
   'confirmed'
 export function classifyTransportError(err: unknown, raw: string, code = '') {

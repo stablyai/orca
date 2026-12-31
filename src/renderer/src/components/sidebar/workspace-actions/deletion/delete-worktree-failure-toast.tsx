@@ -13,13 +13,14 @@ import {
 import { isSameWorktreeInstance } from './worktree-delete-request'
 import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 import { isNestedWorktreeRemovalError } from '#shared/worktree/removal/nested-removal'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -50,6 +51,7 @@ export type DeleteWorktreeFailureToastOptions = {
   onForceDelete: () => void
   onAlwaysForceDelete?: () => Promise<void>
   onDeleteAnyway: () => void
+  onRunScriptAgain?: () => void
   worktreeId: string
   executionHostId?: ExecutionHostId | null
   worktreeName: string
@@ -167,6 +169,7 @@ function DeleteWorktreeFailureToastBody({
   onForceDelete,
   onAlwaysForceDelete,
   onDeleteAnyway,
+  onRunScriptAgain,
   toastId,
   nestedRemovalTarget,
   worktreeName,
@@ -185,6 +188,7 @@ function DeleteWorktreeFailureToastBody({
   onForceDelete: () => void
   onAlwaysForceDelete?: () => Promise<void>
   onDeleteAnyway: () => void
+  onRunScriptAgain?: () => void
   toastId: string
   nestedRemovalTarget?: WorktreeRemovalTarget
   worktreeName: string
@@ -204,11 +208,14 @@ function DeleteWorktreeFailureToastBody({
       toast.dismiss(toastId)
     }
   }, [listed, toastId])
+  // Their question would take the open dialog's place, and what is typed there.
+  const waitsForDialog = useAppStoreKey('activeModal', (modal) => modal !== 'none')
   const viewChanges = (): void => {
     toast.dismiss(toastId)
     onViewChanges()
   }
-  const deleteAnyway = (): void => {
+  const deleteAnyway = (event: React.MouseEvent<HTMLButtonElement>): void => {
+    event.currentTarget.blur()
     toast.dismiss(toastId)
     onDeleteAnyway()
   }
@@ -218,6 +225,11 @@ function DeleteWorktreeFailureToastBody({
       {description ? (
         <p className="min-w-0 max-w-full break-words text-sm leading-5 text-popover-foreground/80">
           {description}
+        </p>
+      ) : null}
+      {canWaiveArchiveHook && waitsForDialog ? (
+        <p role="status" className="text-sm leading-5 text-muted-foreground">
+          {t('worktree.delete.closeDialogFirst', 'Close the open dialog first.')}
         </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
@@ -257,9 +269,38 @@ function DeleteWorktreeFailureToastBody({
           </Button>
         ) : null}
         {canWaiveArchiveHook ? (
-          <Button type="button" variant="destructive" size="sm" onClick={deleteAnyway}>
-            {t('auto.components.sidebar.delete.worktree.failure.archive.waiver', 'Delete Anyway')}
-          </Button>
+          <div
+            className="flex flex-wrap justify-end gap-2"
+            // Sonner hands the focus back when it leaves, out of the dialog a button opens: keep or blur it first.
+            {...keepFocusPressProps}
+            // A press on a waiting button must not count as one outside the open dialog.
+            onPointerDown={waitsForDialog ? (event) => event.stopPropagation() : undefined}
+          >
+            {onRunScriptAgain ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={waitsForDialog}
+                onClick={(event) => {
+                  event.currentTarget.blur()
+                  toast.dismiss(toastId)
+                  onRunScriptAgain()
+                }}
+              >
+                {t('worktree.delete.runScriptAgain', 'Run Script Again')}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={waitsForDialog}
+              onClick={deleteAnyway}
+            >
+              {t('auto.components.sidebar.delete.worktree.failure.archive.waiver', 'Delete Anyway')}
+            </Button>
+          </div>
         ) : null}
       </div>
     </div>
@@ -277,6 +318,7 @@ export function showDeleteWorktreeFailureToast({
   onForceDelete,
   onAlwaysForceDelete,
   onDeleteAnyway,
+  onRunScriptAgain,
   worktreeId,
   executionHostId,
   worktreeName,
@@ -325,6 +367,7 @@ export function showDeleteWorktreeFailureToast({
         onForceDelete={onForceDelete}
         onAlwaysForceDelete={onAlwaysForceDelete}
         onDeleteAnyway={onDeleteAnyway}
+        onRunScriptAgain={onRunScriptAgain}
         toastId={id}
         nestedRemovalTarget={nestedTarget}
         worktreeName={worktreeName}

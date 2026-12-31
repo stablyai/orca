@@ -26413,7 +26413,8 @@
           "savedTerminals_other": "Der gespeicherte Text von {{count}} Terminals wird gelöscht.",
           "keptFiles_one": "Nicht gespeicherte Änderungen an {{count}} Datei aus einem fehlenden Arbeitsbereich werden gelöscht: {{files}}",
           "keptFiles_other": "Nicht gespeicherte Änderungen an {{count}} Dateien aus einem fehlenden Arbeitsbereich werden gelöscht: {{files}}"
-        }
+        },
+        "archiveSkipped": "Das Archivierungsskript ist fehlgeschlagen. Es wird nicht noch einmal ausgeführt."
       },
       "atRiskLocalFiles": {
         "namesAndMore": "{{names}} und weitere",
@@ -29580,6 +29581,8 @@
       "childrenChangedClearPreserve": "Untergeordnete Arbeitsbereiche haben sich geändert. Deaktiviere diese Option, um das Löschen zu prüfen.",
       "workspacesToReview": "Zu prüfende Arbeitsbereiche",
       "showDetails": "Details anzeigen",
+      "runScriptAgain": "Skript erneut ausführen",
+      "closeDialogFirst": "Schließe zuerst den offenen Dialog.",
       "workspaceCount_one": "{{count}} Arbeitsbereich",
       "workspaceCount_other": "{{count}} Arbeitsbereiche",
       "keptShort": "Behalten",

@@ -25070,7 +25070,8 @@
           "savedTerminals_other": "터미널 {{count}}개에 저장된 텍스트가 삭제됩니다.",
           "keptFiles_other": "없어진 워크스페이스에서 보관되던 파일 {{count}}개의 저장하지 않은 편집 내용이 삭제됩니다: {{files}}"
         },
-        "archiveHookOnlyInCheckout": "아카이브 스크립트가 실행되지 않습니다: 체크아웃의 orca.yaml에 있지만 프로젝트 루트에는 orca.yaml이 없습니다. 실행하려면 먼저 프로젝트 설정 › 훅에 같은 명령을 저장하세요."
+        "archiveHookOnlyInCheckout": "아카이브 스크립트가 실행되지 않습니다: 체크아웃의 orca.yaml에 있지만 프로젝트 루트에는 orca.yaml이 없습니다. 실행하려면 먼저 프로젝트 설정 › 훅에 같은 명령을 저장하세요.",
+        "archiveSkipped": "아카이브 스크립트가 실패했습니다. 다시 실행되지 않습니다."
       },
       "atRiskLocalFiles": {
         "namesWithCount": "{{names}} 외 {{value0}}개",
@@ -29521,6 +29522,8 @@
       "changesIncomplete": "일부 변경 사항을 완전히 확인하지 못했습니다.",
       "workspacesToReview": "검토할 워크스페이스",
       "showDetails": "세부 정보 표시",
+      "runScriptAgain": "스크립트 다시 실행",
+      "closeDialogFirst": "먼저 열려 있는 대화 상자를 닫으세요.",
       "workspaceCount_one": "워크스페이스 {{count}}개",
       "workspaceCount_other": "워크스페이스 {{count}}개",
       "keptShort": "유지됨",

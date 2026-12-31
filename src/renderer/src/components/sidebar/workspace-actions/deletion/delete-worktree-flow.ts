@@ -196,8 +196,9 @@ export function runWorktreeBatchDelete(
   }
 
   // Bulk removal can destroy multiple directories; retain explicit confirmation.
+  // Delete Anyway is for the workspace whose script failed; children added since then stay.
   const singleTargetLineage =
-    targets.length === 1
+    targets.length === 1 && !options.skipArchive
       ? getWorkspaceDeleteLineage(
           targets[0],
           getIndexedAllWorktrees(selectWorktreesByRepo(state)),
@@ -246,6 +247,7 @@ export function runWorktreeBatchDelete(
         ? { allowSkipConfirm: false }
         : {}),
       ...(options.onDeleted ? { onDeleted: options.onDeleted } : {}),
+      skipArchive: options.skipArchive,
       ...(options.forceOnConfirm === false ? { forceOnConfirm: false } : {})
     })
     return true

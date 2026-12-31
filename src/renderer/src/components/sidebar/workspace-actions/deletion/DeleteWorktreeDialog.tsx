@@ -97,6 +97,9 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       ? (modalData.onDeleted as (targets: WorktreeRemovalTarget[]) => void)
       : null
   const forceOnConfirm = modalData.forceOnConfirm !== false
+  // Only the two buttons of the failure message say whether the script is skipped.
+  const openedFromDeleteNotice = modalData.skipArchive !== undefined
+  const skipArchiveFor = modalData.skipArchive === true ? worktreeDeleteIdentities.at(0) : undefined
   const { worktree, worktrees } = useDeleteWorktreeDialogTargets({
     allWorktrees,
     worktreeDeleteIdentities,
@@ -118,7 +121,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const deleteStateByWorktreeId = useAppStoreKey('deleteStateByWorktreeId')
   const lineageDelete = useMemo(
     (): ReturnType<typeof getWorkspaceDeleteLineage> =>
-      !isBatchDelete && worktree
+      !isBatchDelete && worktree && !skipArchiveFor
         ? getWorkspaceDeleteLineage(worktree, allWorktrees, worktreeLineageById)
         : {
             descendants: [],
@@ -126,7 +129,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
             deleteAllTargets: [],
             lineageParentIdentityByIdentity: new Map()
           },
-    [allWorktrees, isBatchDelete, worktree, worktreeLineageById]
+    [allWorktrees, isBatchDelete, skipArchiveFor, worktree, worktreeLineageById]
   )
   // Git cannot remove the original clone with worktree remove; block it before the force-delete dead end.
   const isMainWorktree = !isBatchDelete && (worktree?.isMainWorktree ?? false)
@@ -266,13 +269,15 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           removeWorktree,
           closeModal,
           onDeleted,
-          confirmedDiscards
+          confirmedDiscards,
+          skipArchive: skipArchiveFor !== undefined
         })
       } else {
         // This modal already confirms destructive removal; dirty files it showed must not require a second Force Delete confirmation.
         const deletePromise = runWorktreeDeletesInParallel(currentWorktrees, {
           force: forceOnConfirm,
           mayForce: (target) => confirmsForcedDelete(repos, target, dirtyChanges),
+          skipArchiveFor,
           onForceDeleted: handleForceDeletedFromToast,
           confirmedDiscards
         })
@@ -297,7 +302,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       resolveConfirmedTargets,
       discardTargets,
       dirtyChanges,
-      repos
+      repos,
+      skipArchiveFor
     ]
   )
 
@@ -345,6 +351,13 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         busy={isDeleting || isSavingForcePreference || isDetachingChildren}
         initialFocus="cancel"
         {...focusProps}
+        onOpenAutoFocus={() => {
+          focusProps.onOpenAutoFocus()
+          if (openedFromDeleteNotice) {
+            // The user may have been typing elsewhere, so every end gives the focus back.
+            markCancelled()
+          }
+        }}
       >
         <DeleteWorktreeDialogHeading
           title={title}
@@ -396,6 +409,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
 
           <DeleteWorktreeWarnings
             task={taskWarning}
+            archiveSkipped={skipArchiveFor !== undefined}
             localFiles={atRiskLocalFilesByIdentity}
             itemClassName={hasBody ? 'pt-3' : undefined}
           />

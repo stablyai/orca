@@ -26427,7 +26427,8 @@
           "savedTerminals_other": "The saved text of {{count}} terminals will be deleted.",
           "keptFiles_one": "Unsaved edits in {{count}} file, kept from a missing workspace, will be deleted: {{files}}",
           "keptFiles_other": "Unsaved edits in {{count}} files, kept from a missing workspace, will be deleted: {{files}}"
-        }
+        },
+        "archiveSkipped": "The archive script failed. It will not run again."
       },
       "atRiskLocalFiles": {
         "namesWithCount": "{{names}} +{{value0}}",
@@ -29642,6 +29643,8 @@
       "changesIncomplete": "Some changes couldn’t be fully checked.",
       "workspacesToReview": "Workspaces to review",
       "showDetails": "Show details",
+      "runScriptAgain": "Run Script Again",
+      "closeDialogFirst": "Close the open dialog first.",
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces",
       "keptShort": "Kept",

@@ -15,6 +15,7 @@ import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale
 import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
 import {
   isConfirmedWorktree,
+  type WorktreeDeleteIdentity,
   type WorktreeDeleteSource,
   type WorktreeDeleteWithToastOptions
 } from './worktree-delete-request'
@@ -140,10 +141,13 @@ export async function runWorktreeDeletesInParallel(
   targets: readonly WorktreeDeleteTarget[],
   {
     mayForce,
+    skipArchiveFor,
     ...options
   }: WorktreeDeleteWithToastOptions & {
     /** Narrows `force` to the targets whose changes the user confirmed. */
     mayForce?: (target: WorktreeDeleteTarget) => boolean
+    /** Only the workspace whose script failed; its children still run theirs. */
+    skipArchiveFor?: WorktreeDeleteIdentity
   } = {},
   /** Delete with Descendants: each child's lineage parent, which must wait for the child and stay if it stays. */
   lineageParentIdentityByIdentity?: ReadonlyMap<HostScopedWorktreeKey, HostScopedWorktreeKey>
@@ -267,6 +271,10 @@ export async function runWorktreeDeletesInParallel(
             // A normal confirmation never waives fresh dirty checks for a multi-repo task, or for changes it did not show.
             ...(currentTarget.taskFolderRoot || mayForce?.(target) === false
               ? { force: false }
+              : {}),
+            ...(skipArchiveFor &&
+            getWorktreeHostIdentity(skipArchiveFor) === getWorktreeHostIdentity(target)
+              ? { skipArchive: true }
               : {}),
             suppressPreservedBranchToast: aggregatePreservedBranches,
             ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),

@@ -23,6 +23,7 @@ export function runDialogForceDelete(args: {
   closeModal: () => void
   onDeleted: ((deleted: WorktreeRemovalTarget[]) => void) | null | undefined
   confirmedDiscards: ConfirmedUnsavedDiscards
+  skipArchive: boolean
 }): void {
   const { worktreeId, currentWorktrees, removeWorktree, closeModal, onDeleted } = args
   // Use the confirmed row’s host so same-path checkouts on other hosts cannot be force-deleted.
@@ -37,6 +38,7 @@ export function runDialogForceDelete(args: {
   const removalTarget = toWorktreeRemovalTarget(useAppStore.getState(), forceTarget)
   const deletePromise = removeWorktree(removalTarget, true, {
     allowUnverifiedPtyStop: true,
+    skipArchive: args.skipArchive,
     confirmedDiscards: args.confirmedDiscards
   })
   leaveActiveWorktreeBeingDeleted([forceTarget])

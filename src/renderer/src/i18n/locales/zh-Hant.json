@@ -26410,7 +26410,8 @@
           "savedTerminals_other": "{{count}} 個終端機中已儲存的文字將被刪除。",
           "keptFiles_one": "{{count}} 個檔案的未儲存編輯內容（來自已找不到的工作區）將被刪除：{{files}}",
           "keptFiles_other": "{{count}} 個檔案的未儲存編輯內容（來自已找不到的工作區）將被刪除：{{files}}"
-        }
+        },
+        "archiveSkipped": "封存指令碼失敗。它不會再次執行。"
       },
       "atRiskLocalFiles": {
         "namesWithCount": "{{names}} +{{value0}}",
@@ -29577,6 +29578,8 @@
       "changesIncomplete": "部分變更未能完整檢查。",
       "workspacesToReview": "要檢查的工作區",
       "showDetails": "顯示詳情",
+      "runScriptAgain": "重新執行指令碼",
+      "closeDialogFirst": "請先關閉開啟的對話方塊。",
       "workspaceCount_one": "{{count}} 個工作區",
       "workspaceCount_other": "{{count}} 個工作區",
       "keptShort": "保留",

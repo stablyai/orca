@@ -251,13 +251,18 @@ export async function prepareWorktreeArchiveHookRemoval(
   hostId: ExecutionHostId | undefined,
   forgetLocalOnly: boolean,
   runtimeEnvironmentId?: string | null,
-  /** Omitted when no script would run, or "Delete anyway" waived it. */
-  refusalKey?: string
+  /** Omitted when no script would run. */
+  refusalKey?: string,
+  /** The user chose to delete without the failed script, so there is nothing to approve or report. */
+  skipChosen?: boolean
 ): Promise<{
   skipArchive: boolean
   approvedArchiveHash: string | undefined
   warn: (removalResult: ArchiveRemovalResult | undefined) => boolean
 }> {
+  if (skipChosen) {
+    return { skipArchive: true, approvedArchiveHash: undefined, warn: () => false }
+  }
   const startedAt = performance.now()
   const archiveApproval: HookTrustApproval = forgetLocalOnly
     ? { decision: 'skip' }

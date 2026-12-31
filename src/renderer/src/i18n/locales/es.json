@@ -25379,7 +25379,8 @@
           "keptFiles_one": "Se eliminarán las ediciones sin guardar de {{count}} archivo, conservadas de un espacio de trabajo que ya no existe: {{files}}",
           "keptFiles_other": "Se eliminarán las ediciones sin guardar de {{count}} archivos, conservadas de un espacio de trabajo que ya no existe: {{files}}",
           "keptFiles_many": "Se eliminarán las ediciones sin guardar de {{count}} archivos, conservadas de un espacio de trabajo que ya no existe: {{files}}"
-        }
+        },
+        "archiveSkipped": "El script de archivado falló. No se volverá a ejecutar."
       },
       "atRiskLocalFiles": {
         "namesAndMore": "{{names}} y más",
@@ -30203,6 +30204,8 @@
       "childrenChangedClearPreserve": "Los espacios de trabajo hijos cambiaron. Desmarca esta opción para revisar la eliminación.",
       "workspacesToReview": "Espacios de trabajo que revisar",
       "showDetails": "Mostrar detalles",
+      "runScriptAgain": "Ejecutar script de nuevo",
+      "closeDialogFirst": "Cierra primero el cuadro de diálogo abierto.",
       "workspaceCount_one": "{{count}} espacio de trabajo",
       "workspaceCount_other": "{{count}} espacios de trabajo",
       "workspaceCount_many": "{{count}} espacios de trabajo",

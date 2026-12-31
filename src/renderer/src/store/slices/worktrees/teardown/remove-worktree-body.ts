@@ -93,7 +93,8 @@ export function createCompleteWorktreeRemoval(
       hostId,
       policy.forgetLocalOnly,
       runtimeEnvironmentId,
-      options?.requireMissingCheckout || options?.allowFailedArchiveHook ? undefined : refusalKey
+      options?.requireMissingCheckout ? undefined : refusalKey,
+      options?.skipArchive
     )
     setOut({ phase: 'removal_dispatch' })
 

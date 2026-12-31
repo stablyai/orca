@@ -24956,7 +24956,8 @@
           "savedTerminals_other": "{{count}} 个终端中已保存的文本将被删除",
           "keptFiles_one": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}",
           "keptFiles_other": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}"
-        }
+        },
+        "archiveSkipped": "归档脚本失败。它不会再次运行。"
       },
       "atRiskLocalFiles": {
         "namesWithCount": "{{names}} +{{value0}}",
@@ -29528,6 +29529,8 @@
       "changesIncomplete": "部分更改未能完整检查",
       "workspacesToReview": "要检查的工作区",
       "showDetails": "显示详情",
+      "runScriptAgain": "重新运行脚本",
+      "closeDialogFirst": "请先关闭打开的对话框。",
       "workspaceCount_one": "{{count}} 个工作区",
       "workspaceCount_other": "{{count}} 个工作区",
       "keptShort": "保留",

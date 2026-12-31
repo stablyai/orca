@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { toWorktreeDeleteIdentities } from './worktree-delete-request'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
@@ -121,6 +122,7 @@ function dialogFixture(
     entries?: GitStatusEntry[]
     batch?: boolean
     unsaved?: boolean
+    skipArchive?: boolean
     /** The target is a folder workspace, whose folder stays on disk. */
     folder?: boolean
     incomplete?: boolean
@@ -154,7 +156,15 @@ function dialogFixture(
       activeModal: 'delete-worktree',
       modalData: options.batch
         ? { worktreeIds: all.map((item) => item.id) }
-        : { worktreeId: target.id }
+        : {
+            worktreeId: target.id,
+            ...(options.skipArchive
+              ? {
+                  worktreeDeleteIdentities: toWorktreeDeleteIdentities([target]),
+                  skipArchive: true
+                }
+              : {})
+          }
     },
     setup: () => {
       defaultGitStatus ??= window.api.git.status
@@ -323,6 +333,7 @@ export const archiveHookOnlyInCheckout = dialogFixture({
   entries: [],
   localFiles: { ...cleanLocalFiles, archiveHookOnlyInCheckout: true }
 })
+export const afterScriptFailure = dialogFixture({ target: shortWorktree, skipArchive: true })
 export const alwaysDeleteMenu = dialogFixture(
   { entries: dirtyEntries, localFiles: cleanLocalFiles },
   () => {
