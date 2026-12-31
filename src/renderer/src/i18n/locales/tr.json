@@ -27022,7 +27022,7 @@
           "gitUnknown": "Git durumu okunamadı",
           "wslStopped": "WSL dağıtımı çalışmıyor",
           "archiveUnavailable": "Arşivleme kullanılamıyor",
-          "archiveScript": "Arşivleme betiği var",
+          "archiveScript": "Arşivleme betiği olabilir",
           "removing": "Kaldırma işlemi zaten sürüyor",
           "folderWorkspaceSibling": "Bu çalışma alanındaki başka bir repository hâlâ kullanımda",
           "waiting": "Bekliyor",

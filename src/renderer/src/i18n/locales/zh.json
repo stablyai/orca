@@ -25676,7 +25676,7 @@
           "gitUnknown": "无法读取 Git 状态",
           "wslStopped": "WSL 发行版未运行",
           "archiveUnavailable": "无法归档",
-          "archiveScript": "有归档脚本",
+          "archiveScript": "可能有归档脚本",
           "removing": "正在移除中",
           "waiting": "等待中",
           "notRemovable": "主工作区或文件夹项目",
