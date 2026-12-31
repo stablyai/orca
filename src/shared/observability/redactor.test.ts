@@ -615,8 +615,8 @@ describe('redactor — secret passed as its own argument', () => {
       `--secret ${key}/a --secret ${key}:b --token ${key}"c --token "${key} d" --token ${mark}`
     ],
     [
-      `--token ${key}.x --token -${key} --token ~${key} --token +${key} --token _${key}`,
-      `--token ${key}.x --token -${key} --token ~${key} --token +${key} --token ${mark}`
+      `--token ${key}.x --token -${key} --token ~${key} --token "+${key}" --token _${key}`,
+      `--token ${key}.x --token -${key} --token ${mark} --token "${mark}" --token ${mark}`
     ],
     [
       `sh -c 'tool --token ${key}' || echo "x --token ${key}": failed`,

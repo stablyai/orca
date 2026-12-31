@@ -79,7 +79,7 @@ const URL_PASSWORD =
 // `--token value` has no = or : for the rules above. Precision first: only a token-shaped value is
 // hidden, and only when an argument can end right after it. Short, dotted or unusual ones stay.
 const FLAG_ARGUMENT =
-  /(?<![\w-])(--(?!no-|with-)([a-z][\w-]*)[ \t]+((?:\\?["'])?))([a-z0-9_][a-z0-9_~+-]*={0,2})(?=\3(?:$|[\s)\]};,|&><]|(?:\\?"|['`])(?=$|[\s)\]};,|&><"'`:])))/gi
+  /(?<![\w-])(--(?!no-|with-)([a-z][\w-]*)[ \t]+((?:\\?["'])?))([a-z0-9_~+][a-z0-9_~+-]*={0,2})(?=\3(?:$|[\s)\]};,|&><]|(?:\\?"|['`])(?=$|[\s)\]};,|&><"'`:])))/gi
 
 // Only a closed quote, an explicit separator or a prior environment pass can delimit log fields.
 const MARKED_FIELD = String.raw`(?:(?<quote>\\?["'])\[redacted:labeled-kv\]\k<quote>|\[redacted:env-value\])(?=(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$)`
