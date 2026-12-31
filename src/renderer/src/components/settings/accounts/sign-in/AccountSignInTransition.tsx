@@ -65,7 +65,7 @@ export class AccountSignInTransition extends Component<
     // A custom order can put the incoming account below other rows. Make room at its own position.
     const inset = top > 1 && target ? target.height : 0
     const gap = before.height - body.offsetHeight + inset
-    const lift = inset ? 0 : Math.max(0, gap / 2)
+    const lift = inset ? 0 : gap > 0 ? gap / 2 : gap
     const options = { ...timing, duration: reduced ? 0 : timing.duration, delay: added ? 0 : 70 }
     const space = slot.animate([{ marginBottom: `${gap}px` }, { marginBottom: '0px' }], options)
     const shell = outline.animate(
@@ -83,7 +83,7 @@ export class AccountSignInTransition extends Component<
             {
               marginBottom: `-${inset}px`,
               clipPath: inset ? 'inset(0 0 100%)' : 'none',
-              transform: `translate(${inset ? 0 : 12}px, -${lift}px)`,
+              transform: `translate(${inset ? 0 : 12}px, ${-lift}px)`,
               opacity: 0
             },
             {
