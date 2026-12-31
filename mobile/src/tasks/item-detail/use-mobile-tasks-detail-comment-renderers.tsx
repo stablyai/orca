@@ -1,4 +1,4 @@
-import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
+import { hiddenCommentLabel } from '#shared/github/comments/hidden-comment-label'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
@@ -57,7 +57,8 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       style={[
         styles.commentBlock,
         options.nested && styles.commentReplyBlock,
-        comment.isResolved && styles.commentResolvedBlock
+        comment.isResolved && styles.commentResolvedBlock,
+        comment.sending && styles.commentSending
       ]}
     >
       {comment.path ? (
@@ -94,6 +95,7 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       return (
         <Pressable
           key={id}
+          accessibilityRole="button"
           style={({ pressed }) => [styles.resolvedCommentSummary, pressed && pressedStyle]}
           onPress={() =>
             setExpandedResolvedCommentGroups((current) => {

@@ -12,12 +12,14 @@ import {
 } from '../connector-cloud-features'
 import type { CoreChatVerb } from './connector-action-metadata'
 import { parseLinearIssueInput } from '../linear/links'
+import { isPluginRef } from './plugin-chat-accounts'
 import {
   CONNECTOR_SOURCE_NAMES,
   CONNECTOR_SOURCES,
   type ConnectorSource
 } from './external-conversation-link'
 
+export { isLocalChatAppSource, type LocalChatAppSource } from './external-conversation-link'
 export { CORE_CHAT_VERBS, type CoreChatVerb } from './connector-action-metadata'
 
 export const CHAT_APP_SOURCES = [
@@ -30,7 +32,7 @@ export const CHAT_APP_SOURCES = [
 ] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
 
-export type ChatAppDescriptor = {
+type ChatAppDescriptor = {
   readonly source: ChatAppSource
   readonly label: string
   /** Top-level `orca <command>` name once its CLI is registered; null when unavailable or owner-only. */
@@ -89,16 +91,9 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
 }
 
 const CHAT_APP_SET: ReadonlySet<string> = new Set(CHAT_APP_SOURCES)
-const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage'] as const
-export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
-const LOCAL_CHAT_APP_SET: ReadonlySet<string> = new Set(LOCAL_CHAT_APP_SOURCES)
 
 export function isChatAppSource(value: string): value is ChatAppSource {
   return CHAT_APP_SET.has(value)
-}
-
-export function isLocalChatAppSource(value: string): value is LocalChatAppSource {
-  return LOCAL_CHAT_APP_SET.has(value)
 }
 
 /** Chat apps whose top-level `orca <command>` CLI everybody has. */
@@ -118,7 +113,7 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
   [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
-// "teams:" also starts ordinary titles, so only a ref naming a company counts as Teams.
+// "teams:" also starts ordinary titles: only a ref naming a company counts as Teams.
 const TEAMS_REF = /^teams:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?::|$)/
 const GITHUB_ISSUE_SHORTHAND = /^[\w.-]+\/[\w.-]+#\d+$/
 
@@ -132,7 +127,9 @@ export function explicitRefSourceOf(input: string): ConnectorSource | null {
   if (colon > 0) {
     const prefix = trimmed.slice(0, colon)
     const matched = CONNECTOR_SOURCES.find((source) => source === prefix)
-    if (matched && (matched !== 'teams' || TEAMS_REF.test(trimmed))) {
+    const isRef =
+      matched === 'teams' ? TEAMS_REF.test(trimmed) : matched !== 'plugin' || isPluginRef(trimmed)
+    if (matched && isRef) {
       return matched
     }
   }
@@ -164,7 +161,7 @@ export function refSourceOf(input: string): ConnectorSource | null {
   return null
 }
 
-export type WrongSourceRefusal = {
+type WrongSourceRefusal = {
   readonly code: 'invalid_argument' | 'wrong_source'
   readonly message: string
 }

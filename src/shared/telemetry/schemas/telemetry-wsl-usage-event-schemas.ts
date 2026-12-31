@@ -10,8 +10,8 @@ import {
 } from './telemetry-wsl-move-event-schemas'
 
 // Counts only ever leave as these buckets, so a payload can't single out an install by an exact tally.
-export const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
-export type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
+const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
+type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
 
 export function bucketWslUsageCount(count: number): WslUsageCountBucket {
   if (count <= 0) {
@@ -125,6 +125,13 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
        */
       bridge_projects_windows_drive: countBucketSchema.optional(),
       bridge_projects_distro_worktrees: countBucketSchema.optional(),
+      /**
+       * Two parts of `bridge_projects_distro_worktrees`: only the place for new worktrees is in a
+       * distro; and a worktree is, in a project that runs in WSL, which Orca offers to move to the
+       * Windows drive. The rest have a worktree there and no such offer.
+       */
+      bridge_projects_distro_location_only: countBucketSchema.optional(),
+      bridge_projects_distro_worktrees_drive_move: countBucketSchema.optional(),
       /** As the unknown drives, for a letter that had no drive when Orca last looked. */
       bridge_projects_missing_drive: countBucketSchema.optional(),
       bridge_projects_wsl1: countBucketSchema.optional(),

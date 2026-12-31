@@ -1,12 +1,27 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { closedThreadDoneAt, threadKey, type ThreadRecord } from '#shared/threads/thread-record'
+import {
+  closedThreadDoneAt,
+  threadKey,
+  type ThreadIdentity,
+  type ThreadRecord
+} from '#shared/threads/thread-record'
 import type { ClosedThread } from '#shared/threads/thread-wire'
 import type { ThreadSnoozeState } from '../push/notifications/thread-notification-snoozes'
 import { returnFields } from './open-thread-states'
 
-export function canReopen({ chat, provider, agent }: ThreadRecord): boolean {
+/** At least as loose as any host compares paths; the summary lookup decides. */
+export const loosePath = (workspace: string): string =>
+  workspace
+    .normalize('NFC')
+    .replaceAll('\\', '/')
+    .toLowerCase()
+    .replace('//wsl$/', '//wsl.localhost/')
+    .replace('::/private/', '::/')
+    .replace(/\/+$/, '')
+
+export function canReopen({ chat, provider, agent }: ThreadIdentity): boolean {
   return Boolean(chat || (provider && isAiVaultAgent(agent)))
 }
 

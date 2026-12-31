@@ -160,8 +160,7 @@ export const BotRoster = lazyZodSchema(() =>
 )
 
 /** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
- *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
- *  the host was away open the same one; the owner's starts ignore it. */
+ *  `newChatId` keeps starts with a first message separate until delivery and identifies retries. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: BotAgentSchema.optional(),
@@ -195,6 +194,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'shares'
     | 'slackPending'
     | 'teamsCompanies'
+    | 'pluginAccounts'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -343,6 +343,10 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     // On every update, as Slack's: an add that lands after a disconnect lets nobody in later.
     const companyIds = next.teamsCompanies.map((company) => company.companyId)
     next.members = membersStillIn(next.members, 'teams', companyIds)
+  }
+  if (next.pluginAccounts) {
+    const accountIds = next.pluginAccounts.map((account) => account.id)
+    next.members = membersStillIn(next.members, 'plugin', accountIds)
   }
   if (rest.telegramBots) {
     const telegramBotIds = rest.telegramBots.map((entry) => entry.telegramBotId)

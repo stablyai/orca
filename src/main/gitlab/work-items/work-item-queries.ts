@@ -1,11 +1,11 @@
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import type { ClassifiedError } from '#shared/errors/classified-error'
 import type {
   GitLabPagedResult,
   GitLabTodo,
   GitLabWorkItem,
   MRListState
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { mapIssueToWorkItem, mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
 import {
@@ -13,7 +13,7 @@ import {
   isGlabSignedOutFailure,
   isRejectedGlabToken
 } from '../requests/glab-error-classification'
-import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'

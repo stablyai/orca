@@ -10,7 +10,7 @@ export type BotShareClientSource = BotShareClient | (() => Promise<BotShareClien
 
 type ReadShareableInput = Parameters<typeof readBotShareable>[0]
 
-export type BotShareLoaderDeps = {
+type BotShareLoaderDeps = {
   listAutomations: () => ReadShareableInput['automations']
   listRepos: () => ReadShareableInput['repos']
 }

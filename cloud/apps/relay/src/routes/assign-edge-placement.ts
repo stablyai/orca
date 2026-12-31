@@ -15,7 +15,7 @@ import {
 import type {
   AssignmentUnavailableCause,
   EdgeAssignmentDirection
-} from '../observability/relay-observability.js'
+} from '../observability/relay-runtime-observer.js'
 import { logAssignmentRejection } from './assignment-rejection-log.js'
 import { operationError } from './operation-error.js'
 import type { RelayAppOperations } from './relay-app-operations.js'

@@ -8,8 +8,8 @@ import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import BrowserPane from './browser-workspace-pane'
 import {
   DeferredBrowserContent,
@@ -20,7 +20,7 @@ import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-t
 import { tabGroupBodyAnchorName } from '../../tab-group/retained-pane/tab-group-body-anchor'
 import { useTabGroupOverlayFrame } from '../../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../../tab-group/panel/PaneCard'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import {
   isClientHostedBrowserRowSelectionLive,
   useClientHostedBrowserRowSelection,

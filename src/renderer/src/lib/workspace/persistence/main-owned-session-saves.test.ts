@@ -5,26 +5,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import * as windowViewRecordModule from '../../../../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/execution-host/execution-host'
+import * as windowViewRecordModule from '#shared/workspace-layout/persistence/window-view-record'
 import {
   viewRecordWorkspacesOf,
   windowViewRecordOf,
   type WindowViewRecord
-} from '../../../../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-layout/persistence/window-view-record'
 import { verifyWindowViewRecordOracle } from './main-owned-session-view-dedup'
 import { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
   GIT_KEY,
   leaf as sessionLeaf
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
-import { localDesktopSession } from '../../../../../shared/workspace-layout/persistence/workspace-layout-profile.test-fixture'
-import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
+import { localDesktopSession } from '#shared/workspace-layout/persistence/workspace-layout-profile.test-fixture'
+import { applyWorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   AcknowledgedWorkspaceSessionEntries,
   windowAcknowledgedSessionEntries

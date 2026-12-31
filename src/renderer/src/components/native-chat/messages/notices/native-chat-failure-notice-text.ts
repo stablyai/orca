@@ -1,14 +1,15 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
 import {
   AGENT_SESSION_FAILURE_COPY,
   agentCliInstallationFailureWords,
   sayAgentSessionFailureEnglish
-} from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import {
   ANTIGRAVITY_RESTART as restart,
   agentSessionFailureSentence
-} from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
@@ -74,9 +75,12 @@ export function nativeChatFailureNoticeText({
   if (failure?.kind === 'sessionBackendChanged') {
     return antigravityRestartText(text, t)
   }
+  if (failure?.kind === 'commandUnavailable') {
+    return commandUnavailableText(text, sayAgentSessionFailureTranslated)
+  }
   if (failure) {
     // Reword only text fully described by its fact; other host text may carry command advice.
-    if (REWORDABLE_FAILURE_KINDS.has(failure.kind)) {
+    if (REWORDABLE_FAILURE_KINDS.has(failure.kind) || failure.startProblem) {
       const factWordsName =
         failure.kind === 'sessionRestoredWithHistory' || failure.kind === 'hostDiskFull'
           ? (hostAgentName ?? agentName)

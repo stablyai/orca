@@ -44,9 +44,7 @@ export function isThreadHomeGroup(group: ProjectGroup) {
     (group.createdFrom === 'thread-home' ||
       (group.createdFrom === 'manual' && group.id.startsWith(THREAD_HOME_GROUP_PREFIX))) &&
     isRepoOnCatalogHost(group) &&
-    (group.parentPath === null ||
-      normalizeRuntimePathForComparison(group.parentPath) ===
-        normalizeRuntimePathForComparison(join(threadFoldersPath(), 'home')))
+    (group.parentPath === null || isLegacyThreadHomeFolder(group.parentPath))
   )
 }
 
@@ -103,6 +101,13 @@ export async function createThreadWorkspace(
 
 export function isThreadFolder(workspaceId: string, folderPath: string) {
   return isThreadWorkspaceId(workspaceId) && folderPath === join(threadFoldersPath(), workspaceId)
+}
+
+export function isLegacyThreadHomeFolder(folderPath: string) {
+  return (
+    normalizeRuntimePathForComparison(folderPath) ===
+    normalizeRuntimePathForComparison(join(threadFoldersPath(), 'home'))
+  )
 }
 
 async function removeUnreferencedDirectory(store: RuntimeStore, folderPath: string) {

@@ -10,11 +10,11 @@ import type {
 } from '../journal/codex-structured-journal-contracts'
 import { codexRefusedPromptIdentity } from '../journal/codex-frame-row-write'
 import { codexTurnLifecycleIdentity } from '../journal/codex-structured-journal-translation-turns'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   codexNonMessageIdentity,

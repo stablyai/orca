@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type {
   WorktreeOperationOwnerRecord,
@@ -6,13 +6,13 @@ import type {
 } from './worktree-operation-route'
 import type { WorktreeRuntimeOwnerState } from './worktree-runtime-owner-state'
 
-export type WorktreeOwnershipEntry = WorktreeOperationOwnerRecord & {
+type WorktreeOwnershipEntry = WorktreeOperationOwnerRecord & {
   instanceId?: string
 }
 
-export type WorktreesOwnershipBuckets = Record<string, readonly WorktreeOwnershipEntry[]>
+type WorktreesOwnershipBuckets = Record<string, readonly WorktreeOwnershipEntry[]>
 
-export type DetectedWorktreesOwnershipBuckets = Record<
+type DetectedWorktreesOwnershipBuckets = Record<
   string,
   { worktrees: readonly WorktreeOperationOwnerRecord[] }
 >
@@ -39,7 +39,7 @@ const OWNER_SUB_FIELDS_COMPLETE: [
 ] = [true, true]
 void OWNER_SUB_FIELDS_COMPLETE
 
-export type RepoSessionOwnershipEntry = Pick<Repo, (typeof REPO_OWNER_FIELDS)[number]>
+type RepoSessionOwnershipEntry = Pick<Repo, (typeof REPO_OWNER_FIELDS)[number]>
 
 function sameWorktreeOwnershipList(
   previous: readonly WorktreeOwnershipEntry[],

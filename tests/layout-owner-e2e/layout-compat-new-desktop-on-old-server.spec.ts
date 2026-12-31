@@ -3,9 +3,9 @@
 // `layout.intents.v1`, matched against `layout-compat-baselines.json`
 // (`new-desktop-on-old-server`) plus tab create, close pane, and sleep/wake.
 import type { Page } from '@stablyai/playwright-test'
-import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '../../src/shared/workspace-layout/published-layout/layout-intents-capability'
-import type { TerminalLayoutSnapshot } from '../../src/shared/workspace-layout/terminal-tab-types'
-import { expect, test } from './helpers/orca-app'
+import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { expect, test } from './electron-app/orca-app'
 import {
   expectLayoutCompatBaseline,
   expectReconnectedPaneEcho,
@@ -16,20 +16,20 @@ import {
   readTerminals,
   readUntil,
   sessionTabsBaseline
-} from './helpers/layout-compat-baseline'
+} from './layout-checks/layout-compat-baseline'
 import {
   launchPackagedServeHost,
   packagedExecutable,
   packagedExecutableMissing,
   PACKAGED_EXECUTABLE_ENV
-} from './helpers/packaged-old-orca'
-import { launchPairedElectronClient } from './helpers/paired-electron-client'
-import { isFrameDrawn } from './helpers/paired-desktop-server-layout'
-import { readPairedPaneContent } from './helpers/paired-host-terminal'
-import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from './helpers/paired-server-new-path-probes'
-import { focusActiveTerminalInput } from './helpers/terminal'
+} from './released-orca/packaged-old-orca'
+import { launchPairedElectronClient } from './paired-clients/paired-electron-client'
+import { isFrameDrawn } from './paired-clients/paired-desktop-server-layout'
+import { readPairedPaneContent } from './paired-clients/paired-host-terminal'
+import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from './paired-clients/paired-server-new-path-probes'
+import { focusActiveTerminalInput } from './terminals/terminal'
 import { readTerminalAccessibilityText } from '../e2e/terminal/input/terminal-accessibility-tree'
-import { setPaneTitleFromHeader } from './helpers/terminal-restart-persistence'
+import { setPaneTitleFromHeader } from './terminals/terminal-restart-persistence'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]'

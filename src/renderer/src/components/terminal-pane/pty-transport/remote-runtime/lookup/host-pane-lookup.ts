@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalResolvePane,
@@ -28,12 +27,11 @@ type PersistedPane =
   | { kind: 'absent' }
   | { kind: 'unavailable' }
 
-/** Asks the host which terminal belongs to this pane, one question at a time. It binds nothing, and all it remembers is that an older host cannot resolve a pane. */
+/** Asks the host which terminal belongs to this pane, one question at a time. It binds and remembers nothing. */
 export class HostPaneLookup {
   readonly worktreeId: string | undefined
   readonly leafId: string | undefined
   private readonly tabId: string | undefined
-  private cannotResolve = false
 
   constructor(
     private readonly environmentId: string,
@@ -47,11 +45,6 @@ export class HostPaneLookup {
     this.worktreeId = options.worktreeId
     this.leafId = options.leafId
     this.tabId = options.tabId
-  }
-
-  /** The host said it has no `terminal.resolvePane`, as older ones do. */
-  get hostCannotResolve(): boolean {
-    return this.cannotResolve
   }
 
   /** The host's tabs, and it starts the terminal of this one if it has none: pending host surfaces materialize only this way. */
@@ -110,7 +103,7 @@ export class HostPaneLookup {
   /** The terminal behind a pane that mirrors a host tab, or null when the host does not say. */
   async resolveMirror(hostTabId: string): Promise<RuntimeTerminalResolvePane | null> {
     const { leafId, worktreeId } = this
-    if (!leafId || !worktreeId || this.cannotResolve) {
+    if (!leafId || !worktreeId) {
       return null
     }
     try {
@@ -120,10 +113,7 @@ export class HostPaneLookup {
       })
       // Why: wire data; an answer without a pane must read as unresolved, not throw past this catch.
       return resolved.terminal ?? null
-    } catch (error) {
-      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_82)) {
-        this.cannotResolve = true
-      }
+    } catch {
       return null
     }
   }
@@ -135,19 +125,12 @@ export class HostPaneLookup {
       return { kind: 'unavailable' }
     }
     const paneKey = `${tabId}:${leafId}`
-    if (this.cannotResolve) {
-      return { kind: 'unavailable' }
-    }
     let terminal: RuntimeTerminalResolvePane
     try {
       const resolved = await call('terminal.resolvePane', { paneKey, worktreeId })
       terminal = resolved.terminal
     } catch (error) {
       const message = runtimeTerminalErrorMessage(error)
-      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_82)) {
-        this.cannotResolve = true
-        return { kind: 'unavailable' }
-      }
       if (message.includes('terminal_not_found')) {
         // Why: the host's own pane registry answered, so this is removal evidence, not lost contact.
         return { kind: 'absent' }

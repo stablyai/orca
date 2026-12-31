@@ -19,7 +19,7 @@ export type ChatTabDestinations = {
   resolveLocalStructuredSessionSnapshotDestination(worktreeId: string): string | null
 }
 
-export type ChatTabControls = {
+type ChatTabControls = {
   localChatTabs: LocalChatTabs
   personChatTabs: PersonChatTabs
   structuredSessionStartup: StructuredSessionStartup

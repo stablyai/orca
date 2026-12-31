@@ -3,11 +3,11 @@
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorItemAskTerminalReason } from '../../../shared/connector-item-ask-contract'
-import type { ConnectorMessageAsker } from '../../../shared/connector-message-asker'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
-import { slackThreadUrl } from '../../../shared/connectors/slack-mirror-state'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ConnectorItemAskTerminalReason } from '#shared/connector-item-ask-contract'
+import type { ConnectorMessageAsker } from '#shared/connector-message-asker'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { slackThreadUrl } from '#shared/connectors/slack-mirror-state'
 import type {
   BotActingTurn,
   BotActingTurnLookups,

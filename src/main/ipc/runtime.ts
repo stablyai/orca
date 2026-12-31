@@ -31,6 +31,7 @@ import {
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
+import { registerEphemeralVmLifecycleHandlers } from './ephemeral-vm/ephemeral-vm-lifecycle-handlers'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   warmBundledMobileWebBundle()
@@ -48,23 +49,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   ipcMain.removeHandler('runtime:subscribe')
   ipcMain.removeAllListeners('runtime:unsubscribe')
 
-  // The window's wake shares the runtime's single VM wake path with its sleep's suspend.
-  replaceHandler('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
-    const { toWorkspaceLifecycleResult } =
-      await import('../ephemeral-vm/workspace-lifecycle-result')
-    return toWorkspaceLifecycleResult(() =>
-      runtime.parts.workspaces.wakeWorkspaceVm(args.workspaceId)
-    )
-  })
-  // Suspend VM with nothing open; a workspace with open panels sleeps, which suspends it after.
-  replaceHandler('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
-    const { toWorkspaceLifecycleResult } =
-      await import('../ephemeral-vm/workspace-lifecycle-result')
-    return toWorkspaceLifecycleResult(async () => {
-      await runtime.parts.workspaces.suspendWorkspaceVm(args.workspaceId)
-      return null
-    })
-  })
+  registerEphemeralVmLifecycleHandlers(runtime, { handle: replaceHandler })
 
   ipcMain.handle(
     'runtime:syncWindowGraph',

@@ -13,10 +13,12 @@ export type ThreadIdentity = {
 
 /** The person's last choice, on the host's clock. */
 export type ThreadChoice = {
-  state: 'open' | 'done'
+  state: 'open' | 'done' | 'deleted'
   at: number
   /** The newest turn it covers. A later turn ends it. */
   turn?: number
+  /** When it was marked done, where an undo later put that back. */
+  doneAt?: number
   /** Set when the person took Done back, for the thread to list where it came back. */
   returnedAt?: number
 }
@@ -43,6 +45,16 @@ export function threadKey({ workspace, agent, chat, provider, pane }: ThreadIden
     workspace,
     ...(chat ? ['chat', chat] : ['terminal', agent, provider || pane])
   ])
+}
+
+/** The workspace a thread's id names; undefined for a text that is no id. */
+export function threadWorkspace(id: string): string | undefined {
+  try {
+    const parts: unknown = JSON.parse(id)
+    return Array.isArray(parts) && typeof parts[0] === 'string' ? parts[0] : undefined
+  } catch {
+    return undefined
+  }
 }
 
 type TurnClock = Pick<
@@ -138,7 +150,7 @@ export function closedThreadDoneAt(
 ): number | undefined {
   const held = choiceHolds(choice, last?.turn) ? choice : undefined
   if (held?.state === 'done') {
-    return held.at
+    return held.doneAt ?? held.at
   }
   const settledAt = Math.max(last?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
   return now >= settledAt ? settledAt : undefined
@@ -166,9 +178,10 @@ function isThreadRecord(value: unknown): boolean {
       choice,
       (saved) =>
         isRecord(saved) &&
-        (saved.state === 'open' || saved.state === 'done') &&
+        ['open', 'done', 'deleted'].some((state) => state === saved.state) &&
         isClock(saved.at) &&
         optional(saved.turn, isClock) &&
+        optional(saved.doneAt, isClock) &&
         optional(saved.returnedAt, isClock)
     ) &&
     optional(

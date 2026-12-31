@@ -6,7 +6,7 @@ import {
   agentPickerButtonOrder,
   type AgentPickerEntry,
   type AgentPickerSurface
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** The surface to open with: the one asked for when this host offers it, else the agent's default. */
 export function offeredSurface(

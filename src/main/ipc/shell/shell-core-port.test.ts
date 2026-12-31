@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type * as Esbuild from 'esbuild'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -172,7 +173,10 @@ function startBackend(serializedState: string): RunningBackend {
   const deps: BackendDesktopCoreCallsDeps = {
     registrar: host.registrar,
     store,
-    runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture never requests terminal restoration.
+    runtime: {
+      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } }
+    } as OrcaRuntimeService
   }
   const disposeCalls = mod.registerBackendDesktopCoreCalls(deps)
   const { port1, port2 } = new MessageChannel()
@@ -225,6 +229,8 @@ function startMain(initialBackend: RunningBackend, settings: Partial<GlobalSetti
   const ref = { current: initialBackend }
   const dispose = registerBackendDesktopActions(
     {
+      readRuntimeControl: (method, params, signal) =>
+        ref.current.client.call(method, params, signal),
       callRuntimeControl: (
         method: string,
         params: unknown,
@@ -386,6 +392,7 @@ describe('shell backend desktop actions', () => {
     }
     const backend = startBackend(JSON.stringify({ sshTargets: [target] }))
     const coreCalls = createBackendDesktopCoreCalls({
+      readRuntimeControl: backend.client.call.bind(backend.client),
       callRuntimeControl: (method, params, signal, options) =>
         backend.client.call(method, params, signal, options)
     })
