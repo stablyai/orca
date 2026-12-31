@@ -145,18 +145,25 @@ export function demuxBackendPort(
   reject: () => void
 ): BackendPort & { sendStream(frame: BackendStreamFrame): boolean } {
   return {
-    postMessage: (message) => port.postMessage(message),
+    postMessage: (message, transfer) => port.postMessage(message, transfer),
     onClose: (listener) => port.onClose(listener),
     close: () => port.close(),
     onMessage: (listener) =>
-      port.onMessage((message) => {
+      port.onMessage((message, ports) => {
         if (message && typeof message === 'object' && 't' in message) {
+          if (ports?.length) {
+            for (const port of ports) {
+              port.close()
+            }
+            reject()
+            return
+          }
           if (!validFrame(message, incoming) || !receive(message)) {
             reject()
           }
           return
         }
-        listener(message)
+        listener(message, ports)
       }),
     sendStream(frame) {
       if (!validFrame(frame, incoming === 'toBackend' ? 'toRenderer' : 'toBackend')) {
