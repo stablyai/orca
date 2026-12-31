@@ -9,6 +9,7 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { SUBMODULE_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { prepareRegisteredLocalWorktreeRemoval } from '../../../workspaces/removal/registered-local-worktree-preflight'
+import { captureGitCheckpoint } from '../../../native-chat/checkpoints/git/git-checkpoint-capture'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { removeWorktree } from './worktree-removal'
@@ -77,6 +78,14 @@ const adminDir = (): string => join(repo, '.git', 'worktrees', 'feature')
 
 const libStore = (): string => join(adminDir(), 'modules', 'third_party', 'lib')
 
+const CHECKPOINT_REF = 'refs/orca/checkpoints/session/turn-1'
+
+/** Captures the way a chat turn does and returns the submodule's own checkpoint commit. */
+async function captureLibCheckpoint(ref = CHECKPOINT_REF): Promise<string> {
+  await captureGitCheckpoint({ cwd: worktree }, ref)
+  return git(['rev-parse', ref], lib)
+}
+
 async function expectRemoved(): Promise<void> {
   await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
   await removeWorktree(repo, worktree, false)
@@ -143,6 +152,41 @@ const unpushedCases: UnpushedCase[] = [
     }
   },
   {
+    name: 'a checkpoint of an uncommitted submodule edit next to an unchanged one',
+    arrange: async () => {
+      const draft = join(lib, 'draft.txt')
+      await writeFile(draft, 'only copy\n')
+      const commit = await captureLibCheckpoint()
+      await rm(draft)
+      await captureLibCheckpoint('refs/orca/checkpoints/session/turn-2')
+      const publish = (): void => void git(['update-ref', '-d', CHECKPOINT_REF], lib)
+      return { commit, store: libStore(), publish }
+    }
+  },
+  {
+    name: 'an unpushed commit that only an unchanged checkpoint still reaches',
+    arrange: async () => {
+      git(['commit', '-q', '--allow-empty', '-m', 'detached only'], lib)
+      const commit = git(['rev-parse', 'HEAD'], lib)
+      await captureLibCheckpoint()
+      git(['submodule', 'update', '-q'], worktree)
+      git(['reflog', 'expire', '--expire=all', '--all'], lib)
+      const publish = (): void =>
+        void git(['push', '-q', 'origin', `${commit}:refs/heads/published`], lib)
+      return { commit, store: libStore(), publish }
+    }
+  },
+  {
+    name: 'a checkpoint without a parent next to an unchanged one',
+    arrange: async () => {
+      await captureLibCheckpoint('refs/orca/checkpoints/session/turn-2')
+      const commit = git(['commit-tree', 'HEAD^{tree}', '-m', 'no parent'], lib)
+      git(['update-ref', CHECKPOINT_REF, commit], lib)
+      const publish = (): void => void git(['update-ref', '-d', CHECKPOINT_REF], lib)
+      return { commit, store: libStore(), publish }
+    }
+  },
+  {
     name: 'a branch in a deinitialized submodule repository',
     arrange: async () => {
       git(['checkout', '-q', '-b', 'local'], lib)
@@ -194,6 +238,12 @@ describe.skipIf(process.platform === 'win32')(
   { timeout: 60_000 },
   () => {
     it('removes a clean checkout whose submodule history is all pushed', async () => {
+      await expectRemoved()
+    })
+
+    it('removes a clean checkout whose chat checkpoints add nothing to pushed commits', async () => {
+      const checkpoint = await captureLibCheckpoint()
+      expect(git(['branch', '-r', '--contains', checkpoint], lib)).toBe('')
       await expectRemoved()
     })
 
