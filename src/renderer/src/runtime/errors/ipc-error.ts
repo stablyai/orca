@@ -57,8 +57,7 @@ export function unwrapIpcErrorMessage(
   const detail = message.replace(IPC_INVOKE_PREFIX, '').replace(IPC_HANDLER_PREFIX, '').trim()
   // Strip class names only from unwrapped main errors; preserve local TypeError identity.
   const unwrapped = wrapped ? detail.replace(ERROR_CLASS_PREFIX, '').trim() : detail
-  // Electron puts the error's code before its text.
-  if (unwrapped.endsWith(BACKEND_OUTCOME_UNKNOWN_MESSAGE)) {
+  if (unwrapped === BACKEND_OUTCOME_UNKNOWN_MESSAGE) {
     return outcomeUnknownText(t)
   }
   switch (unwrapped) {
