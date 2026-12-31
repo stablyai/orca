@@ -264,6 +264,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
         public: open,
         override: open,
         'legacy-helper': helper,
+        'dynamic-public': open,
         'legacy-public': open
       })
       await save(join(pluginDir, '.claude-plugin', 'plugin.json'), {
@@ -294,6 +295,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
           plugin('public'),
           plugin('override'),
           { ...srv('plugin:kit:legacy-helper', open), scope: 'dynamic' },
+          { ...srv('plugin:kit:dynamic-public', open), scope: 'dynamic' },
           srv('plugin:kit:legacy-public', open, 'connected', 'plugin'),
           http(PLUG, 'connected', 'plugin'),
           srv('user', signed, 'connected', 'user')
@@ -311,6 +313,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       await save(join(pluginDir, '.mcp.json'), { protected: open })
       await refreshed([plugin('protected')], { skills, list })
       expect(probed.toSorted()).toEqual([
+        'plugin:kit:dynamic-public',
         'plugin:kit:legacy-public',
         'plugin:kit:public',
         'policy',
