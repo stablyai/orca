@@ -113,7 +113,8 @@ export function settleMarkdownRead(
           'truncated',
           'byteLength',
           'saving',
-          'saveError'
+          'saveError',
+          'conflict'
         ] as const
       ).every((field) => current[field] === refreshed[field])
     ) {

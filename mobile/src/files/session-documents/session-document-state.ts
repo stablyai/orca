@@ -13,6 +13,8 @@ export type MarkdownDocState =
       stale?: boolean
       saving?: boolean
       saveError?: string
+      /** The computer's file changed under these edits, so only Overwrite can save them. */
+      conflict?: true
       /** Changes only on phone edits and saves, not host metadata updates. */
       localRevision?: number
       readOnlyReason?: string
