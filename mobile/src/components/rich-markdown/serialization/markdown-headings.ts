@@ -2,8 +2,18 @@ import { escapeParagraphLines } from './markdown-paragraph-escape'
 import { renderInline } from './markdown-inline-render'
 import { HEADING_LINE, SETEXT_UNDERLINE } from './markdown-list-parse'
 
-// `## Title ##`: the last run is not part of the title.
-const CLOSING_HASHES = /[ \t]+#+$/
+// `## Title ##`: the last run is not part of the title. Scanned from the end, so long runs stay linear.
+function closingHashes(title: string): string {
+  let hashes = title.length
+  while (title[hashes - 1] === '#') {
+    hashes--
+  }
+  let start = hashes
+  while (title[start - 1] === ' ' || title[start - 1] === '\t') {
+    start--
+  }
+  return start < hashes && hashes < title.length ? title.slice(start) : ''
+}
 
 const tagForUnderline = (line: string) => (line.includes('=') ? 'h1' : 'h2')
 
@@ -26,7 +36,7 @@ export function readHeading(
   }
   const level = heading[1]!.length
   const title = heading[2]!.trim()
-  const closing = title.match(CLOSING_HASHES)?.[0] ?? ''
+  const closing = closingHashes(title)
   const attr = closing ? ` data-closing-hashes="${closing}"` : ''
   const text = renderInline(title.slice(0, title.length - closing.length))
   return { html: `<h${level}${attr}>${text}</h${level}>`, end: start + 1 }
