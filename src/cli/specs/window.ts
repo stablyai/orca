@@ -9,7 +9,8 @@ export const WINDOW_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
       'Lists the main window and any popped-out project, bot, workspace or tab windows, along with focus and claim metadata.',
-      'With --json, look in result.windows for a row where live and focused are both true. Its view.activeWorkspace contains hostId and workspaceKey, or null if no workspace is selected.'
+      'With --json, look in result.windows for a row where live and focused are both true. Its view.activeWorkspace contains hostId and workspaceKey, or null if no workspace is selected.',
+      'The main window can briefly report the previous selection after you switch workspaces.'
     ],
     examples: ['orca window list', 'orca window list --json']
   },

@@ -61,16 +61,18 @@ orca worktree show --worktree issue:123 --json
 
 If a script runs in workspace A while you select B in the sidebar, `orca worktree show --worktree active` still reports A. Run `orca window list --json` on the computer running the desktop app to see each window's selection.
 
+Right after you switch workspaces, the main window can briefly report the previous selection. Check again if you just switched.
+
 In `result.windows`, look for a window with both `live` and `focused` set to `true`. This PowerShell example reads its `view.activeWorkspace` to get the `hostId` and `workspaceKey` together.
 
 ```powershell
 $snapshot = orca window list --json | ConvertFrom-Json
 $snapshot.result.windows |
-  Where-Object { $_.live -and $_.focused } |
+  Where-Object { $_.live -and $_.focused -and $null -ne $_.view.activeWorkspace } |
   ForEach-Object { $_.view.activeWorkspace }
 ```
 
-If another app has focus or the window has no selected workspace, the example prints nothing. To see the selection in every open window, filter on `live` alone. Window focus doesn't tell you which terminal pane someone is reading or whether it's safe to close.
+If another app has focus or the window has no selected workspace, the pipeline returns no items. To see selections from all open windows, remove only the `$_.focused` condition. Window focus doesn't tell you which terminal pane someone is reading or whether it's safe to close.
 
 ## Choose a host
 
