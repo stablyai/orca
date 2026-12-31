@@ -50,7 +50,35 @@ function changedWords(before: string, after: string): BotWishTextChangePart[] {
   return parts
 }
 
-export type BotWishTextChangeLine = { changed: boolean; parts: BotWishTextChangePart[] }
+export type BotWishTextChangeLine = {
+  changed: boolean
+  parts: BotWishTextChangePart[]
+  /** The line as it was stands above already. */
+  onlyNew?: boolean
+}
+
+/** One row of a diff: a line as it was, as it becomes, or unchanged. `strong`: the words that differ. */
+export type BotChangedRow = {
+  kind: 'same' | 'old' | 'new'
+  parts: { text: string; strong?: boolean }[]
+}
+
+/** A changed line as it was, then as it becomes; a line gone or new has the one row, all of it plain. */
+export function botChangedRows({
+  changed,
+  parts,
+  onlyNew
+}: BotWishTextChangeLine): BotChangedRow[] {
+  if (!changed || parts.length === 1) {
+    return [{ kind: parts[0]?.kind ?? 'same', parts: parts.map(({ text }) => ({ text })) }]
+  }
+  return (onlyNew ? (['new'] as const) : (['old', 'new'] as const)).map((side) => ({
+    kind: side,
+    parts: parts.flatMap(({ kind, text }) =>
+      kind === 'same' || kind === side ? [{ text, strong: kind === side }] : []
+    )
+  }))
+}
 
 function linesOf(text: string, file: BotWish['file']): string[] {
   const lines = text ? text.replace(/\r?\n$/, '').split(/\r?\n/) : []
@@ -126,7 +154,11 @@ export function botWishTextChange(
 export function botWishTextChangeRows(
   all: readonly BotWishTextChangeLine[]
 ): (BotWishTextChangeLine | { hidden: BotWishTextChangeLine[] })[] {
-  const near = (index: number) => [-1, 0, 1].some((step) => all[index + step]?.changed)
+  // An empty line beside a change helps nobody find it.
+  const near = (index: number) =>
+    all[index]!.changed ||
+    (all[index]!.parts.some(({ text }) => text.trim()) &&
+      [-1, 1].some((step) => all[index + step]?.changed))
   const rows: ReturnType<typeof botWishTextChangeRows> = []
   for (let at = 0; at < all.length;) {
     let end = at

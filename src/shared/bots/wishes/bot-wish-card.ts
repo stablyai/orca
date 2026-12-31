@@ -60,6 +60,14 @@ function questionOf(file: BotWish['file'], edits: readonly BotWishEdit[], t: Tra
     : t('bots.wish.askRemove', 'Remove this line?')
 }
 
+/** Under the original line: what became of it, or that it went. */
+function underOriginal(text: BotWishCard['texts'][number]): BotWishCard['texts'][number] {
+  const became = text.lines.filter(({ parts }) => parts.some(({ kind }) => kind !== 'old'))
+  return became.length > 0
+    ? { ...text, lines: became.map((line) => ({ ...line, onlyNew: true })) }
+    : text
+}
+
 export function botWishCard(page: BotWishPage, botName: string, t: Translate): BotWishCard {
   const { file, edits, text, today, why, fit } = page
   const name = fileName(file, t)
@@ -157,8 +165,8 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
     ),
     texts: [
       change(t('bots.wish.original', 'Original line'), wanted.before, wanted.before),
-      now,
-      change(wantedBy, wanted.before, wanted.after)
+      underOriginal(now),
+      underOriginal(change(wantedBy, wanted.before, wanted.after))
     ],
     question: t('bots.wish.askConflict', 'Which one should stay?'),
     answers: [
