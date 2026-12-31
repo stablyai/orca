@@ -15,7 +15,6 @@ import type { AutomationUsageInput } from '#shared/backend/backend-service-contr
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import type { ClaudeUsagePersistedState } from './types'
 import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
-import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
 import { dailyRowsOn } from '../usage/reporting/range-query/usage-scope-filters'
 import {
   scanClaudeUsageFilesViaWorker,
@@ -124,18 +123,14 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
 
   /** Today's spend for the status bar: reads only today's day-sorted rows, never sessions. */
   async getTodayTotals(): Promise<UsageTodayTotals | null> {
-    await this.refresh(false)
-    // Tracking may turn off while the refresh scan runs.
-    if (!this.state.scanState.enabled) {
-      return null
-    }
-    const day = formatLocalDay(new Date())
-    const rows = dailyRowsOn(this.state.dailyAggregates, day)
-    let tokens = 0
-    for (const row of rows) {
-      tokens += totalClaudeTokens(row)
-    }
-    return { day, tokens, ...priceClaudeDailyRows(rows) }
+    return this.readTodayTotalsCached((day) => {
+      const rows = dailyRowsOn(this.state.dailyAggregates, day)
+      let tokens = 0
+      for (const row of rows) {
+        tokens += totalClaudeTokens(row)
+      }
+      return { day, tokens, ...priceClaudeDailyRows(rows) }
+    })
   }
 
   async getDaily(

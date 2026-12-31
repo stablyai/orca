@@ -13,14 +13,24 @@ import { readUsageCacheJson } from '../cache/usage-cache-json'
 import type {
   UsageProviderStoreState,
   UsageProviderStoreLifecycleConfig,
-  PublicUsageProviderScanState
+  PublicUsageProviderScanState,
+  UsageTodayTotals
 } from './usage-provider-store-contract'
+import { formatLocalDay } from '../reporting/range-query/usage-calendar-range'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { errorMessage } from '#shared/errors/error-message'
 
 const STALE_MS = 5 * 60_000
+// Release heavy in-memory session/daily histories after inactivity; data stays durable on disk.
+const IDLE_UNLOAD_MS = 2 * 60_000
 // Keep large cache parsing on the worker; small reports use async reads on the caller thread.
 const MAIN_THREAD_PARSE_MAX_BYTES = 8 * 1024 * 1024
+
+type CachedTodayTotals = {
+  totals: UsageTodayTotals
+  worktreeFingerprint: string | null
+}
 
 export abstract class UsageProviderStoreLifecycle<
   SourceKey extends string,
@@ -36,6 +46,12 @@ export abstract class UsageProviderStoreLifecycle<
   private tokenReporter: AgentTokenUsageReporter | null = null
   private readonly writer: UsageCacheSnapshotWriter
   private readonly inlineCache = new UsageInlineCachePreservation()
+  private idleUnloadTimer: ReturnType<typeof setTimeout> | null = null
+  private pendingWrites = 0
+  private writeGeneration = 0
+  private hasUnpersistedState = false
+  private unloadedHasAnyData = false
+  private cachedTodayTotals: CachedTodayTotals | null = null
 
   constructor(
     protected readonly host: UsageStoreHost,
@@ -50,7 +66,14 @@ export abstract class UsageProviderStoreLifecycle<
   /** Lazily loads persisted state once; unqueried providers never read disk. */
   protected ensureLoaded(): Promise<void> {
     if (!this.loadPromise) {
-      this.loadPromise = this.load()
+      const loading = this.load().finally(() => {
+        if (this.loadPromise === loading) {
+          this.scheduleIdleUnload()
+        }
+      })
+      this.loadPromise = loading
+    } else {
+      this.scheduleIdleUnload()
     }
     return this.loadPromise
   }
@@ -61,17 +84,22 @@ export abstract class UsageProviderStoreLifecycle<
   }
 
   getScanState(): PublicUsageProviderScanState<DataPresenceKey> {
+    const hasAnyData =
+      this.unloadedHasAnyData ||
+      this.state.sessions.length > 0 ||
+      this.state.dailyAggregates.length > 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: TypeScript widens computed generic keys to Record<string, boolean>, while `dataPresenceKey` is `DataPresenceKey`.
     return {
       ...this.state.scanState,
       isScanning: this.scanPromise !== null,
-      [this.config.dataPresenceKey]:
-        this.state.sessions.length > 0 || this.state.dailyAggregates.length > 0
+      [this.config.dataPresenceKey]: hasAnyData
     } as PublicUsageProviderScanState<DataPresenceKey>
   }
 
   /** Await queued cache writes so quit does not drop the final snapshot. */
   stopScanAdmission(): void {
     this.stopping = true
+    this.clearIdleUnloadTimer()
   }
 
   async settleScansForShutdown(): Promise<void> {
@@ -79,6 +107,7 @@ export abstract class UsageProviderStoreLifecycle<
   }
 
   async flush(): Promise<void> {
+    this.clearIdleUnloadTimer()
     if (this.loadPromise) {
       await this.loadPromise
     }
@@ -92,9 +121,56 @@ export abstract class UsageProviderStoreLifecycle<
     if (this.stopping) {
       throw new Error(`${this.config.logTag} Usage store is stopping`)
     }
+    this.cachedTodayTotals = null
+    this.hasUnpersistedState = true
     this.state.scanState.enabled = enabled
     await this.writeToDisk()
     return this.getScanState()
+  }
+
+  /** Answers status-bar spend polls from a tiny cached summary while fresh so unloaded histories stay off heap. */
+  protected async readTodayTotalsCached(
+    compute: (day: string) => UsageTodayTotals,
+    rescanMs = STALE_MS
+  ): Promise<UsageTodayTotals | null> {
+    const today = formatLocalDay(new Date())
+    const cached = this.cachedTodayTotals
+    const lastCompleted = this.state.scanState.lastScanCompletedAt
+    if (
+      cached &&
+      cached.totals.day === today &&
+      this.state.scanState.enabled &&
+      lastCompleted !== null &&
+      Date.now() - lastCompleted < rescanMs
+    ) {
+      if (rescanMs > STALE_MS) {
+        return cached.totals
+      }
+      const catalog = await this.host.readCatalog()
+      this.host.signal.throwIfAborted()
+      const fingerprint = getUsageWorktreeFingerprint(new Map(catalog.worktreesByRepo))
+      if (fingerprint === cached.worktreeFingerprint) {
+        return cached.totals
+      }
+    }
+    if (rescanMs > STALE_MS) {
+      await this.whenLoaded()
+      const completed = this.state.scanState.lastScanCompletedAt
+      if (!completed || Date.now() - completed >= rescanMs) {
+        await this.refresh(false)
+      }
+    } else {
+      await this.refresh(false)
+    }
+    if (!this.state.scanState.enabled) {
+      this.cachedTodayTotals = null
+      return null
+    }
+    const day = formatLocalDay(new Date())
+    const totals = compute(day)
+    this.cachedTodayTotals = { totals, worktreeFingerprint: this.state.worktreeFingerprint }
+    this.scheduleIdleUnload()
+    return totals
   }
 
   async refresh(force = false): Promise<PublicUsageProviderScanState<DataPresenceKey>> {
@@ -119,12 +195,66 @@ export abstract class UsageProviderStoreLifecycle<
   }
 
   protected writeToDisk(): Promise<void> {
-    return this.inlineCache.write(
-      this.config.resolveCacheFile(),
-      () => this.state.scanState.enabled,
-      this.writer,
-      () => this.serializeReport()
-    )
+    this.pendingWrites += 1
+    const generation = ++this.writeGeneration
+    return this.inlineCache
+      .write(
+        this.config.resolveCacheFile(),
+        () => this.state.scanState.enabled,
+        this.writer,
+        () => this.serializeReport()
+      )
+      .then(() => {
+        if (generation === this.writeGeneration) {
+          this.hasUnpersistedState = false
+        }
+      })
+      .finally(() => {
+        this.pendingWrites = Math.max(0, this.pendingWrites - 1)
+        this.scheduleIdleUnload()
+      })
+  }
+
+  private clearIdleUnloadTimer(): void {
+    if (this.idleUnloadTimer !== null) {
+      clearTimeout(this.idleUnloadTimer)
+      this.idleUnloadTimer = null
+    }
+  }
+
+  private scheduleIdleUnload(): void {
+    this.clearIdleUnloadTimer()
+    if (
+      this.stopping ||
+      !this.loadPromise ||
+      (this.state.sessions.length === 0 && this.state.dailyAggregates.length === 0)
+    ) {
+      return
+    }
+    this.idleUnloadTimer = setTimeout(() => {
+      this.idleUnloadTimer = null
+      this.unloadIfIdle()
+    }, IDLE_UNLOAD_MS)
+    unrefTimer(this.idleUnloadTimer)
+  }
+
+  private unloadIfIdle(): void {
+    if (
+      this.stopping ||
+      !this.loadPromise ||
+      this.scanPromise !== null ||
+      this.pendingWrites > 0 ||
+      this.hasUnpersistedState ||
+      this.inlineCache.active
+    ) {
+      return
+    }
+    if (this.state.sessions.length === 0 && this.state.dailyAggregates.length === 0) {
+      return
+    }
+    this.unloadedHasAnyData = true
+    this.state = { ...this.state, sessions: [], dailyAggregates: [] }
+    this.loadPromise = null
   }
 
   private serializeReport(): string {
@@ -142,9 +272,13 @@ export abstract class UsageProviderStoreLifecycle<
     if (report instanceof Promise) {
       return report.then((state) => {
         this.state = this.normalizeReport(state)
+        this.unloadedHasAnyData = false
+        this.cachedTodayTotals = null
       })
     }
     this.state = this.normalizeReport(report)
+    this.unloadedHasAnyData = false
+    this.cachedTodayTotals = null
   }
 
   private async load(): Promise<void> {
@@ -273,6 +407,9 @@ export abstract class UsageProviderStoreLifecycle<
         this.state.worktreeFingerprint = worktreeFingerprint
         this.state.schemaVersion = this.schemaVersion
         this.inlineCache.active = false
+        this.unloadedHasAnyData = false
+        this.cachedTodayTotals = null
+        this.hasUnpersistedState = true
         this.state.scanState.lastScanCompletedAt = Date.now()
         this.state.scanState.lastScanError = null
         // Persistence failures do not turn a successful source scan into a scan failure.
@@ -282,10 +419,12 @@ export abstract class UsageProviderStoreLifecycle<
         if (this.stopping || this.host.signal.aborted) {
           return
         }
+        this.hasUnpersistedState = true
         this.state.scanState.lastScanError = errorMessage(error)
         await this.writeToDisk().catch(() => {})
       } finally {
         this.scanPromise = null
+        this.scheduleIdleUnload()
       }
     })()
 

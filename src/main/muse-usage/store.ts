@@ -9,7 +9,6 @@ import type {
   MuseUsageSnapshot,
   MuseUsageSummary
 } from '#shared/agent-usage/analytics/muse-usage-types'
-import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
@@ -74,21 +73,13 @@ export class MuseUsageStore extends UsageProviderStoreLifecycle<
 
   /** Today's tokens for the status bar: reads only today's day-sorted rows, never sessions. */
   async getTodayTotals(): Promise<UsageTodayTotals | null> {
-    await this.whenLoaded()
-    const { lastScanCompletedAt } = this.state.scanState
-    if (!lastScanCompletedAt || Date.now() - lastScanCompletedAt >= TODAY_TOTALS_RESCAN_MS) {
-      await this.refresh(false)
-    }
-    // Tracking may turn off while the refresh scan runs.
-    if (!this.state.scanState.enabled) {
-      return null
-    }
-    const day = formatLocalDay(new Date())
-    const tokens = dailyRowsOn(this.state.dailyAggregates, day).reduce(
-      (sum, row) => sum + row.totalTokens,
-      0
-    )
-    return { day, tokens, estimatedCostUsd: null, hasUnpricedModels: tokens > 0 }
+    return this.readTodayTotalsCached((day) => {
+      const tokens = dailyRowsOn(this.state.dailyAggregates, day).reduce(
+        (sum, row) => sum + row.totalTokens,
+        0
+      )
+      return { day, tokens, estimatedCostUsd: null, hasUnpricedModels: tokens > 0 }
+    }, TODAY_TOTALS_RESCAN_MS)
   }
 
   async getDaily(scope: MuseUsageScope, range: MuseUsageRange): Promise<MuseUsageDailyPoint[]> {
