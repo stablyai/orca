@@ -29,7 +29,7 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import {
-  claudeTranscriptAssistantIdentities,
+  claudeReplyIdentities,
   createClaudeReusedMessageIdObserver,
   type ClaudeReusedMessageIds
 } from './claude-reused-message-ids'
@@ -66,7 +66,7 @@ export function createClaudeTranscriptImportPlan(input: {
   externalAuth?: () => boolean
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
-  const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
+  const { saved, peek, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
   const observedIds = createClaudeReusedMessageIdObserver()
   const reusedIds = input.reusedIds ?? observedIds
@@ -147,8 +147,11 @@ export function createClaudeTranscriptImportPlan(input: {
   })
   /** The current turn's calls still waiting for a result. */
   const openCalls = new Set<string>()
+  /** Whether this import added the current turn's prompt. */
+  let promptAdded = false
   const idle = (observedAt = workAt) => {
     openCalls.clear()
+    promptAdded = false
     workAt = observedAt
     idleClaudeJournalTurn(translator, input.sessionId, input.providerSessionId, observedAt)
     historicalScope = null
@@ -189,13 +192,7 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         if (envelope?.role === 'assistant') {
-          const { source, frame: own } = claudeTranscriptAssistantIdentities(
-            envelope,
-            row,
-            reusedIds
-          )
-          // A saved frame row is this reply's alone; its id's source block can be another reply's.
-          matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
+          matchSource(claudeReplyIdentities({ envelope, row, peek, reusedIds, promptAdded }))
         }
         if (envelope) {
           // Either ends the turn, even where a call's result was never saved.
@@ -290,6 +287,7 @@ export function createClaudeTranscriptImportPlan(input: {
           historicalScope = scope ?? historicalScope
           return
         }
+        promptAdded ||= decoded !== null && !continuesTurn
         const into = historicalScope ?? translator.currentTurnScope()
         if (decoded) {
           append(identity, legacyItemBody(decoded, LEGACY_IMPORT_BLOCK_LIMITS), {

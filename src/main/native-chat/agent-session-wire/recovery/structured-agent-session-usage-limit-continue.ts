@@ -317,7 +317,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     if (cut && cancelsCut(this.deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut)) {
       return undefined
     }
-    if (verdict === 'held') {
+    if (verdict === 'held' && (!cut || !this.holds.isSwitchedMove(id, cut))) {
       return 'held'
     }
     if (cut?.signedOut && this.onwardPending(id, cut)) {
@@ -328,9 +328,11 @@ export class StructuredAgentSessionUsageLimitContinue {
         : 'held'
     }
     const shown = this.readState(id, cut)
-    return shown?.state === 'scheduled'
-      ? (shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt)
-      : undefined
+    const reset =
+      shown?.state === 'scheduled'
+        ? (shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt)
+        : undefined
+    return verdict === 'held' && (!reset || reset <= this.deps.now()) ? 'held' : reset
   }
 
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
