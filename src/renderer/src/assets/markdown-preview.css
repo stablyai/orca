@@ -785,9 +785,10 @@
   border-radius: 6px;
 }
 
-/* Why important: a notebook image out of view keeps its box with an inline display. */
-.markdown-dark img[data-theme-only='light'],
-.markdown-light img[data-theme-only='dark'] {
+/* Why important: a notebook image out of view keeps its box with an inline display.
+   In a <picture>, the <img> also draws the <source> that fits the theme. */
+.markdown-dark img[data-theme-only='light']:not(picture img),
+.markdown-light img[data-theme-only='dark']:not(picture img) {
   display: none !important;
 }
 
