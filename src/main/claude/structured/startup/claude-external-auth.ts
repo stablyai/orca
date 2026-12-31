@@ -12,7 +12,7 @@ import {
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { isNonBlankString } from '#shared/validation/non-empty-string'
 
-export type ClaudeExternalAuthFlag =
+type ClaudeExternalAuthFlag =
   | 'customBaseUrl'
   | 'customAuthHeader'
   | 'apiKeyEnv'
@@ -82,7 +82,7 @@ export function claudeLaunchExternalAuth(
   return result
 }
 
-export function claudeSettingsExternalAuthSnapshot(
+function claudeSettingsExternalAuthSnapshot(
   settings: unknown
 ): ClaudeExternalAuthSettingsSnapshot | null {
   if (!isPlainRecord(settings)) {

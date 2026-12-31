@@ -7,7 +7,7 @@ import type { AgentLaunchPaneOutcome } from '#shared/agent-launch/contracts/agen
 import { agentLaunchPaneNoticeText } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 
 /** Show a non-dismissible session state when a laid-out pane’s agent is not running. */
-export function AgentLaunchPaneNotice({
+function AgentLaunchPaneNotice({
   refusal,
   agentId,
   tabId

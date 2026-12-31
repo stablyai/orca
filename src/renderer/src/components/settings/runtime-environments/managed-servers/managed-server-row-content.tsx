@@ -2,7 +2,7 @@ import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from '
 import {
   orcadManagedStatusOffersUpdate,
   type OrcadManagedRuntimeStatus
-} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { isSshUserDisconnectedMessage } from '#shared/remote-runtime/ssh/ssh-user-disconnect-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -20,7 +20,7 @@ import { useServerUnsavedTextsLabel } from '../../../sidebar/host-lifecycle/use-
 import type { ManagedServerLifecycle } from './use-managed-server-lifecycle'
 
 // Unloaded status means unknown; only loaded evidence can claim Not running.
-export function managedServerVersionLabel(
+function managedServerVersionLabel(
   status: OrcadManagedRuntimeStatus | null,
   statusError: string | null,
   t: Translate = translate

@@ -40,9 +40,9 @@ export function watchExplicitReloads(modelPath: string): {
 const subscribers = createListenerSet()
 
 /** Local reads finish before this, so they never flash a spinner. */
-export const RELOAD_SPINNER_DELAY_MS = 200
+const RELOAD_SPINNER_DELAY_MS = 200
 /** Once shown, the spinner stays long enough to read as feedback rather than a flicker. */
-export const RELOAD_SPINNER_MIN_MS = 300
+const RELOAD_SPINNER_MIN_MS = 300
 
 function set(fileId: string, next: InFlight): void {
   if (next.busy) {

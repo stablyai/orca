@@ -1,5 +1,5 @@
 // Sequential mid-line embed transitions recurse without V8 TCO and rescan line tails quadratically. Bound entry by remaining line length to avoid silent stack-overflow/null tokens; 512 preserves realistic ~430-char Tailwind markup that a 256 cap degraded.
-export const EMBED_ENTRY_REST_OF_LINE_BUDGET = 512
+const EMBED_ENTRY_REST_OF_LINE_BUDGET = 512
 
 // Pin Monaco’s actual line-length ceiling for tests; it exceeds the ~17k overflow point and cannot replace the embed-entry budget.
 export const MAX_TOKENIZATION_LINE_LENGTH = 20_000

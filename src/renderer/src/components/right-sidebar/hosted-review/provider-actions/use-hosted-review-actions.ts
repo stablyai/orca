@@ -3,12 +3,9 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import type { GitHubPRAutoMergeAction } from '@/components/github/github-pr-merge-state'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type {
-  GitHubPRMergeMethod,
-  PRInfo
-} from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   mergeGitHubHostedReview,
   setGitHubHostedReviewAutoMerge,

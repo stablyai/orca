@@ -15,7 +15,7 @@ import {
   wslMoveOrchestratorRecordFor
 } from './wsl-move-orchestrator-status'
 
-export type WslBridgeOfflineStepState = {
+type WslBridgeOfflineStepState = {
   step: WslBridgeOfflineNextStep
   /** The project's own words for that step. */
   why: string

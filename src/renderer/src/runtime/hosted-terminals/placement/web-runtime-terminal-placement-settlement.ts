@@ -14,7 +14,7 @@ import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import {
   captureTerminalCreateSelection,
   releaseTerminalCreateSelection,
