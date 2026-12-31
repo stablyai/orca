@@ -5,23 +5,23 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../shared/native-chat/input/native-chat-session-options'
-import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+} from '#shared/native-chat/input/native-chat-session-options'
+import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
 import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** The draft edit a session option's new value makes; none for a text action's Arguments. */
 export function optionEdit(
-  entry: AgentPickerEntry,
+  entry: AgentPickerEntry | undefined,
   option: SessionOptionDescriptor,
   value: SessionOptionValue,
   currentModel: string | undefined
 ): AgentPickerEdit | null {
-  if (entry.textGeneration && value === 'arguments') {
+  if (entry?.textGeneration && value === 'arguments') {
     return null
   }
   return option.id === 'fastMode' || option.id === 'serviceTier'
@@ -44,8 +44,8 @@ export function AgentLaunchSetupSelectFooter({
   onEdit,
   children
 }: {
-  entry: AgentPickerEntry
-  draft: AgentPickerDraft
+  entry?: AgentPickerEntry
+  draft?: AgentPickerDraft
   optionRows: readonly SessionOptionDescriptor[]
   currentModel: string | undefined
   installed: boolean
@@ -97,7 +97,7 @@ export function AgentLaunchSetupSelectFooter({
   const hasFooter =
     showOptions &&
     ((!optionsDocked && optionRows.length > 0) ||
-      Boolean(entry.keptSetup?.permissions) ||
+      Boolean(entry?.keptSetup?.permissions) ||
       Boolean(children))
   if (!hasFooter) {
     return column
@@ -120,7 +120,9 @@ export function AgentLaunchSetupSelectFooter({
               onEdit={onEdit}
             />
           )}
-          <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
+          {entry && draft && (
+            <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
+          )}
         </>
       ) : null}
       {showOptions ? children : null}
@@ -140,14 +142,17 @@ function AgentLaunchSetupOptionBar({
   optionWriteInFlight,
   onEdit
 }: {
-  entry: AgentPickerEntry
+  entry?: AgentPickerEntry
   optionRows: readonly SessionOptionDescriptor[]
   currentModel: string | undefined
   alwaysShow?: boolean
   optionWriteInFlight?: boolean
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
-  const longestLevelCount = useMemo(() => agentLongestLevelCount(entry), [entry])
+  const longestLevelCount = useMemo(
+    () => (entry ? agentLongestLevelCount(entry) : undefined),
+    [entry]
+  )
   if (!optionRows.length && !alwaysShow) {
     return null
   }

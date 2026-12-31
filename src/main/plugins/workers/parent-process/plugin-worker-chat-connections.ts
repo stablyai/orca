@@ -127,6 +127,8 @@ type Live = {
   over: boolean
   full: boolean
   chats: Map<string, Promise<void>>
+  /** What it called a group, and whether that grew from a chat of two. */
+  groups: Map<string, boolean>
   /** What comes with a new id of a chat waits until Orca knows that id. Never rejects. */
   moves: Promise<unknown>
   waiting: { messages: number; characters: number }
@@ -193,6 +195,10 @@ export function createPluginWorkerChatConnections(
 
   async function received(live: Live, message: ChatIncoming): Promise<PluginHostCallOutcome> {
     const { waiting, chats, moves } = live
+    // Also of a message that finds no room: what waits already must not go to a group.
+    if (message.chat.kind === 'group') {
+      void growsNow(live, message.chat)
+    }
     if (live.full) {
       return CLOSED
     }
@@ -208,9 +214,6 @@ export function createPluginWorkerChatConnections(
     }
     waiting.messages += 1
     waiting.characters += characters
-    if (message.chat.kind === 'group') {
-      void growsNow(live, message.chat)
-    }
     try {
       const taken = await runKeyedSerializedOperation(chats, message.chat.id, async () => {
         await Promise.all([live.started.promise, moves])
@@ -218,6 +221,10 @@ export function createPluginWorkerChatConnections(
           return false
         }
         try {
+          if (message.chat.kind === 'direct' && live.groups.has(message.chat.id)) {
+            // Somebody joined after it was written.
+            await growsNow(live, { ...message.chat, kind: 'group' }, true)
+          }
           await live.input.listener.received(message)
         } catch (error) {
           // Inside the queue, so that no later message of this chat gets past the lost one.
@@ -267,6 +274,7 @@ export function createPluginWorkerChatConnections(
         over: false,
         full: false,
         chats: new Map(),
+        groups: new Map(),
         moves: Promise.resolve(),
         waiting: { messages: 0, characters: 0 },
         closing: null,
@@ -287,14 +295,25 @@ export function createPluginWorkerChatConnections(
         live.opened = true
         return {
           ...connected,
-          start: () => live.started.resolve(),
+          start: () => {
+            // Again, and before anything else: a first login had no account until now.
+            live.groups.forEach((hasGrown, id) => {
+              void growsNow(live, { id, kind: 'group' }, hasGrown)
+            })
+            live.started.resolve()
+          },
           send: (post) => send(live, post),
           edit: (at, change) => call(live, 'edit', at.chat, [at, change]),
           remove: (at) => call(live, 'remove', at.chat, [at]),
           busy: (at, on) => call(live, 'busy', at.chat, [at, on]),
           download: (file, signal) => call(live, 'download', file.at.chat, [file], signal),
           history: (asked, signal) => call(live, 'history', asked.chat, [asked], signal),
-          openDirect: (asked, signal) => call(live, 'openDirect', null, [asked], signal),
+          openDirect: async (asked, signal) => {
+            const said = await call(live, 'openDirect', null, [asked], signal)
+            return said.kind === 'done' && live.groups.has(said.chat ?? '')
+              ? { kind: 'never', why: 'refused', text: 'Others can read in that chat.' }
+              : said
+          },
           find: (asked, signal) => call(live, 'find', null, [asked], signal),
           isMember: (asked, signal) => call(live, 'isMember', asked.chat, [asked], signal),
           gone: live.gone.signal,
@@ -384,18 +403,27 @@ function takeMove(
 
 /** Not awaited where the message itself is taken later: that saves it again, or fails. */
 function growsNow(live: Live, chat: ChatIncoming['chat'], hasGrown = false): Promise<void> {
+  live.groups.set(chat.id, hasGrown || live.groups.get(chat.id) === true)
   const saved = live.input.listener.grew(chat, hasGrown)
   saved.catch(() => undefined)
   return saved
+}
+
+/** Each other way in which the app says that a chat is a group, before anything is made of it. */
+function hearGroups(live: Live, chats: (Pick<ChatIncoming['chat'], 'id' | 'kind'> | string)[]) {
+  for (const chat of chats) {
+    const { id, kind } = typeof chat === 'string' ? { id: chat, kind: 'group' as const } : chat
+    if (kind === 'group') {
+      void growsNow(live, { id, kind })
+    }
+  }
 }
 
 /** A message is lost, but not the word that its chat is a group. */
 function tellRefusal(live: Live, refusal: ChatRefusal, log: PluginWorkerLogSink): void {
   const { chat, isGroup, detail } = refusal
   log('warn', `a message was not taken: ${detail}`)
-  if (chat && isGroup) {
-    void growsNow(live, { id: chat, kind: 'group' })
-  }
+  hearGroups(live, chat && isGroup ? [chat] : [])
   void live.started.promise.then(() => live.over || live.input.listener.refused(refusal))
 }
 
@@ -405,10 +433,13 @@ function createEventCalls(end: (live: Live, reason: string) => void) {
     const { listener } = live.input
     let tell: (() => Promise<void>) | undefined
     if (change.what === 'moved') {
+      hearGroups(live, [change.from, change.chat])
       tell = () => listener.moved(change.from, change.chat.id)
     } else if (change.what === 'grown') {
-      const saved = growsNow(live, change.chat, true)
-      tell = () => saved
+      void growsNow(live, change.chat, true)
+      tell = () => growsNow(live, change.chat, true)
+    } else {
+      hearGroups(live, [change.chat])
     }
     return !tell || (await takeMove(live, tell, end)) ? { ok: true, value: null } : CLOSED
   }
@@ -488,6 +519,7 @@ function createPostCalls(deps: {
       const result = readChatSendResult(await (post.files ? said : posts.track(said)))
       if (result.kind === 'moved') {
         const { to } = result
+        hearGroups(live, [post.chat, to])
         await takeMove(live, () => live.input.listener.moved(post.chat, to), end)
       }
       return result.kind === 'never' && result.text !== undefined
@@ -529,12 +561,15 @@ function createPostCalls(deps: {
         return { ...result, text: live.ownerText(result.text) }
       }
       if (result.kind !== 'moved') {
+        const { chats = [], messages = [] } = result.kind === 'done' ? result : {}
+        hearGroups(live, [...chats, ...messages.map((message) => message.chat)])
         return result
       }
       if (chat === null) {
         return { kind: 'unknown' }
       }
       const { to } = result
+      hearGroups(live, [chat, to])
       await takeMove(live, () => live.input.listener.moved(chat, to), end)
       // What is in the old chat is out of reach.
       return { kind: 'never', why: 'gone' }

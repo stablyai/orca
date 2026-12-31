@@ -1,7 +1,7 @@
 import React from 'react'
 import { GitFork } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitPushTarget } from '#shared/worktree/types'
 
 export function SourceControlForkPushNotice({
   pushTarget

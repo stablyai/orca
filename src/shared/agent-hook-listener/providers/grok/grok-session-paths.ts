@@ -16,7 +16,7 @@ export const GROK_SESSION_ID_MAX_LENGTH = 128
 // Bound candidate probes so corrupt/enormous roots cannot stall hook/main hot paths.
 export const GROK_SESSION_GROUP_SCAN_MAX_ENTRIES = 2_048
 
-export type GrokSessionPathEnv =
+type GrokSessionPathEnv =
   | NodeJS.ProcessEnv
   | Partial<Record<'GROK_HOME' | 'HOME' | 'USERPROFILE', string | undefined>>
 

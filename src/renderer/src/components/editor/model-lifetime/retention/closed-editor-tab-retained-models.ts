@@ -13,7 +13,7 @@ import {
 } from '../../diff/monaco-view/diff-monaco-model-disposal'
 import type { ClosedEditorTab } from './closed-editor-tab-disposal'
 
-export type RetainedModel = {
+type RetainedModel = {
   files: Map<string, ClosedEditorTab>
   canReleaseDiffTab?: (state: ViewStateStore) => boolean
   detach: { dispose(): void }

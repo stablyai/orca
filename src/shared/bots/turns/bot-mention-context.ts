@@ -228,7 +228,7 @@ function inert(text: string): string {
 
 /** Why a picked chat gets no command: the delivery check's reason, a chat that isn't the bot's, or the
  *  chat the message is written in. */
-export type BotMentionChatRefusal = BotChatUnreachable | 'not-its-chat' | 'self'
+type BotMentionChatRefusal = BotChatUnreachable | 'not-its-chat' | 'self'
 
 /** A picked chat as the host checked it: its id and title when it takes mail, else why not. */
 export type BotMentionChat =

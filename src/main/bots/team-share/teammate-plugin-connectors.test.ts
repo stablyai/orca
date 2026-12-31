@@ -11,7 +11,7 @@ import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
 
 vi.hoisted(() => {
-  process.env.ORCA_CHAT_APP_PLUGINS = '1'
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
 })
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 

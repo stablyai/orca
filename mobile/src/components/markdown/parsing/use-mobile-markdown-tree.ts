@@ -1,13 +1,13 @@
 import type { EmphasisData, Root } from 'mdast'
 import { useMemo, useRef } from 'react'
-import { linkGitHubReferences } from '../../../../../src/shared/github/markdown/github-reference-links'
+import { linkGitHubReferences } from '#shared/github/markdown/github-reference-links'
 import type { MobileMarkdownLinks } from '../links/mobile-markdown-links-context'
 import {
   linkNativeChatFilePaths,
   type FileLinkExists
-} from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
-import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import type { NativeChatDirectiveBotCard } from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+} from '#shared/native-chat/file-access/native-chat-file-link-tree'
+import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import {
   parseGrowingMobileMarkdownTree,
   type MobileMarkdownTreeCache
@@ -18,15 +18,9 @@ import {
   drawMobileMarkdownBotMentions,
   drawMobileMarkdownSlackMentions
 } from './mobile-markdown-mentions'
-import {
-  showSlackBold,
-  showSlackCodeEscapes
-} from '../../../../../src/shared/connectors/slack-message-markup'
-import {
-  showSlackMentionTokens,
-  type ChatPeople
-} from '../../../../../src/shared/connectors/slack-mention-tokens'
-import { replaceMdastEmojiShortcodes } from '../../../../../src/shared/markdown/chat-emoji-shortcodes'
+import { showSlackBold, showSlackCodeEscapes } from '#shared/connectors/slack-message-markup'
+import { showSlackMentionTokens, type ChatPeople } from '#shared/connectors/slack-mention-tokens'
+import { replaceMdastEmojiShortcodes } from '#shared/markdown/chat-emoji-shortcodes'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -92,7 +86,7 @@ function writeSettledTree(key: string, root: Root, chars: number): void {
 /** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; with
  *  `slackMentions`, a Slack message's mentions, code and bold; with `slackPeople`, Slack's mention
  *  tokens. */
-export type MobileMarkdownTreeLinks = {
+type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   /** The folder name relative paths resolve from. */
   fileLinkRootName?: string

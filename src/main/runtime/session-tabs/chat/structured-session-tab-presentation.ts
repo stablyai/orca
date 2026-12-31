@@ -2,9 +2,9 @@ import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-vie
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSessionTabCloseReason
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { closeCapturedStructuredSession } from '../../agent-session/lifecycle/structured-session-captured-close'
-import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionAgentTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { closeRenderedStructuredSessionTab } from './structured-session-renderer-close'
 import {
   captureInstalledStructuredSessionSurface,
@@ -12,8 +12,8 @@ import {
 } from '../../agent-session/lifecycle/structured-agent-session-close'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentSessionTabCloseCause } from './structured-agent-session-tab-close-cause'
-import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { isReopenedChatTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type { QueuedChatTabChange } from './agent-session-tab-layout-queue'
 

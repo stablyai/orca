@@ -1,15 +1,15 @@
 import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
+import type { PtyMainBufferSnapshot } from '#shared/terminal/replay/pty-main-buffer-snapshot'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
-import { providerSnapshotRequiredPtys } from '../delivery/visibility-state'
-import type { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
+import { providerSnapshotRequiredPtys } from '../../../pty/delivery/visibility-state'
+import type { PtyPendingDataDrainQueue } from '../../../pty/delivery/pty-pending-data-drain-queue'
 import {
   getPtyRendererDeliveryDebugSnapshot,
   installPowerSignalBreadcrumbs,
   resetPtyRendererDeliveryDebug,
   type PtyRendererDeliveryDebugSnapshot
-} from '../delivery/debug'
+} from '../../../pty/delivery/debug'
 
 function normalizeSnapshotScrollbackRows(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) {

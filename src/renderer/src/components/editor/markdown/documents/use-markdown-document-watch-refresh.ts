@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { hasMarkdownExtension } from '@/lib/editor/markdown/markdown-internal-links'
 import {

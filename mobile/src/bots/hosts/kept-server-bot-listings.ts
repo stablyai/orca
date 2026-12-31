@@ -2,13 +2,10 @@
 // phone restart still lists its bots, dimmed; and the writer and fences Home's kept computers share
 // (kept-computer-bots.ts). Written only when a record changed, a burst at a time.
 import * as z from 'zod'
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../src/shared/worktree/lineage-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
 import {
   decodeDeviceStoreValue,
   DEVICE_STORE_MAX_VALUE_LENGTH,
@@ -18,8 +15,8 @@ import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
 import { forgetHostBots } from '../core/host-bot-store'
 import { phoneBotSchema } from '../core/host-bots-operations'
 import type { ListedHostBots } from '../host-bot-listing'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { isRecord } from '#shared/validation/record'
 
 const KEEP_SERVER_BOTS_AFTER_MS = 2_000
 // How long a record whose content is already on the device waits before its newer times are written.

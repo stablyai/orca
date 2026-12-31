@@ -1,7 +1,7 @@
 import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { RuntimeClientError } from '../runtime/connection/types'

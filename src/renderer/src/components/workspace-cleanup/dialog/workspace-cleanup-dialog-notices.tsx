@@ -2,9 +2,9 @@ import React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupScanProgress } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupScanProgress } from '#shared/workspace-cleanup/workspace-cleanup'
 
-export function WorkspaceCleanupInitialScanBanner({
+function WorkspaceCleanupInitialScanBanner({
   progress
 }: {
   progress: WorkspaceCleanupScanProgress | null
@@ -41,7 +41,7 @@ export function WorkspaceCleanupInitialScanBanner({
   )
 }
 
-export function WorkspaceCleanupNotice({
+function WorkspaceCleanupNotice({
   tone = 'muted',
   message
 }: {

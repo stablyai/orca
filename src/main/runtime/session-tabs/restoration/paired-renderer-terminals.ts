@@ -4,7 +4,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/se
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
-export type PairedRendererTerminalHost = {
+type PairedRendererTerminalHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   paneOfPty: PtyPaneOf
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
@@ -46,6 +46,7 @@ export class PairedRendererTerminals {
     worktreeId: string | null,
     options: { missingSnapshotOnly?: boolean; notify?: boolean } = {}
   ): void {
+    const createdSnapshots = new Set<string>()
     for (const ptyId of this.owned) {
       const pty = this.host.getPty(ptyId)
       const recorded = pty?.connected ? this.host.paneOfPty(pty) : null
@@ -64,7 +65,7 @@ export class PairedRendererTerminals {
         continue
       }
       const existing = this.host.getSnapshot(targetWorktreeId)
-      if (existing && options.missingSnapshotOnly) {
+      if (existing && options.missingSnapshotOnly && !createdSnapshots.has(targetWorktreeId)) {
         continue
       }
       if (
@@ -77,6 +78,7 @@ export class PairedRendererTerminals {
         continue
       }
       if (!existing) {
+        createdSnapshots.add(targetWorktreeId)
         this.host.storeSnapshot(targetWorktreeId, {
           worktree: targetWorktreeId,
           publicationEpoch: `renderer-rescue:${Date.now().toString(36)}`,

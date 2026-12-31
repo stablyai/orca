@@ -5,9 +5,9 @@ import type {
   LayoutCommand,
   LayoutCommandResult,
   LayoutStoppedPty
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RestoredPane, StartedPty } from './restored-pane-start'
 import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import {
@@ -43,7 +43,7 @@ export function sleepLayoutCommandRun(
 }
 
 /** Main's restored-pane starter: the pane's terminal, or null once main no longer holds it. */
-export type LayoutPaneStart = (pane: RestoredPane) => Promise<StartedPty | null>
+type LayoutPaneStart = (pane: RestoredPane) => Promise<StartedPty | null>
 
 const STARTING_COMMANDS: ReadonlySet<LayoutCommand['type']> = new Set([
   'startPane',
@@ -83,7 +83,7 @@ export type OrphanPtyStopHost = {
   clearPtyStopRequest(ptyId: string): void
 }
 
-export type OrphanPtyStopTarget = {
+type OrphanPtyStopTarget = {
   ptyId: string
   worktreeId: string
   incarnationId?: string | null

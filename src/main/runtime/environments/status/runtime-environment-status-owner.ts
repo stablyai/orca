@@ -86,7 +86,7 @@ async function answerRefusedPairing(
  * (its link is the only way there, and opening it makes it the host's one link), any other once
  * that connection is ready and proven.
  */
-export function statusProbeRidesControl(
+function statusProbeRidesControl(
   connection: { endpoint: string },
   controlReady: boolean,
   controlProven: boolean
@@ -260,7 +260,7 @@ export function createRuntimeEnvironmentStatusOwner(
   })
 }
 
-export function stripReceiptToken(snapshot: RuntimeHostStatusSnapshot) {
+function stripReceiptToken(snapshot: RuntimeHostStatusSnapshot) {
   if (snapshot.status && 'agentCliReceiptToken' in snapshot.status) {
     // Drop the transport hint from the owner's replay cache as well as the broadcast.
     delete snapshot.status.agentCliReceiptToken

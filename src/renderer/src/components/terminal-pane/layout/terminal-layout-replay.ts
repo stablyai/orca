@@ -2,11 +2,11 @@ import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
   TerminalPaneSplitDirection
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { getLeftmostLeafId } from '@/lib/terminal/layout/terminal-layout-leaf-traversal'
 import { normalizeTerminalLayoutSnapshot } from '@/lib/terminal/layout/terminal-layout-normalization'
-import { resolveRootlessTerminalLayoutLeafId } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { resolveRootlessTerminalLayoutLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export function replayTerminalLayout(
   manager: PaneManager,

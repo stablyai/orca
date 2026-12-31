@@ -1,4 +1,4 @@
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { listedAgentVerdict } from '../../agents/agent-list-rows'
 import type { AgentDotState } from './agent-row-display'
 

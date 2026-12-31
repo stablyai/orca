@@ -1,6 +1,6 @@
 // setTabLayout replaces stored buffers; preserve known-good output when a transient remount/replay serializes empty panes.
 
-export type LeafStringMap = Record<string, string>
+type LeafStringMap = Record<string, string>
 
 export function mergeCapturedLeafState(opts: {
   prior: LeafStringMap | undefined

@@ -1,8 +1,8 @@
-import type { RemoteServerUpdaterSnapshot } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdaterSnapshot } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdateTiming
-} from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-entry'
+} from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 
 // A phone polls gently: once a second is enough to move a progress bar and see the restart.

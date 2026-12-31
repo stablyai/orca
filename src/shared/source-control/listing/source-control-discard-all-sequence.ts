@@ -28,7 +28,7 @@ export function getDiscardAllPaths(
     )
 }
 
-export type StageAllArea = 'unstaged' | 'untracked'
+type StageAllArea = 'unstaged' | 'untracked'
 
 /** Exclude unresolved conflicts before git add clears u records; include local resolutions so staging can finish them. */
 export function getStageAllPaths(entries: readonly GitStatusEntry[], area: StageAllArea): string[] {
@@ -78,7 +78,7 @@ export type DiscardStagedResult = {
 }
 
 /** Hosts without staged discard ignore stagedPaths and return no receipt. */
-export type DiscardStagedReceipt = DiscardStagedResult & { discardedStaged: true }
+type DiscardStagedReceipt = DiscardStagedResult & { discardedStaged: true }
 
 export type RefusedDiscard = { path: string; reason: string }
 
@@ -90,7 +90,7 @@ export type BulkDiscardResult = {
 /** Older hosts reply without `refused`. */
 export type BulkDiscardReply = Partial<DiscardStagedReceipt & BulkDiscardResult>
 
-export type DiscardAllDeps = {
+type DiscardAllDeps = {
   /** Unstage the paths and discard the staged-only ones; paths that also have unstaged changes are kept. */
   discardStaged: (paths: string[]) => Promise<DiscardStagedResult>
   /** Optional bulk IPC; omission retains per-file behavior for older surfaces/tests. */
@@ -101,7 +101,7 @@ export type DiscardAllDeps = {
   onError?: (error: unknown) => void
 }
 
-export type DiscardAllResult = {
+type DiscardAllResult = {
   /** Paths the host discarded. */
   discarded: string[]
   /** Paths the host refused or could not discard. Best-effort: the others are still discarded. */
