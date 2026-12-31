@@ -1,6 +1,7 @@
 // The owner opens a host tab. A teammate gets a chat in their own list, on their own computer.
 import { randomUUID } from 'node:crypto'
 import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { isFinalAgentSessionReadRefusal } from '#shared/agent-session/failures/structured-agent-session-read-refusal'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
@@ -22,7 +23,7 @@ function isMissingOrUnreadableChatError(error: unknown): boolean {
     return false
   }
   return (
-    error.refusal.code === 'agent_session_journal_unreadable' ||
+    isFinalAgentSessionReadRefusal(error.refusal) ||
     (error.refusal.code === 'agent_session_identity_required' &&
       error.refusal.details?.reason === 'recordMissing')
   )
@@ -86,7 +87,8 @@ export async function startBotSessionForCaller(
   options: ChatStart
 ): Promise<string> {
   const { newChatId } = options
-  const start = (reuse: boolean) => startNewBotSession(runtime, bot, scope, options, reuse)
+  const start = (reuse: boolean, excludedSessionId?: string) =>
+    startNewBotSession(runtime, bot, scope, options, reuse, excludedSessionId)
   if (!newChatId) {
     return await start(true)
   }
@@ -119,7 +121,8 @@ async function startNewBotSession(
   bot: Bot,
   scope: BotShareCallerScope | null,
   { newChatId, tabGroupId }: ChatStart,
-  reuse: boolean
+  reuse: boolean,
+  excludedSessionId?: string
 ): Promise<string> {
   if (scope?.viewsOwnerList) {
     // Their chat beside the owner's: theirs, listed with his; no one's empty chat is reused.
@@ -139,10 +142,13 @@ async function startNewBotSession(
     })
   }
   if (reuse) {
+    const baseReusable = emptyChatReusableBy(runtime, scope)
     const empty = await openEmptyBotChat(
       runtimeBotChatTreeHost(runtime),
       bot,
-      emptyChatReusableBy(runtime, scope),
+      excludedSessionId
+        ? (chatId, id) => chatId !== excludedSessionId && baseReusable(chatId, id)
+        : baseReusable,
       { tabGroupId, newChatId }
     ).catch((error: unknown) => {
       if (newChatId) {
@@ -152,12 +158,20 @@ async function startNewBotSession(
       return null
     })
     if (empty !== null) {
-      if (!scope) {
-        await showBotSessionTab(runtime.parts.chats, bot, empty, {
-          placement: tabGroupId ? { groupId: tabGroupId } : undefined
-        }).catch((error: unknown) => console.error('[bots] reused chat tab was not opened:', error))
+      if (!scope && newChatId) {
+        if (await isEmptyReservedChat(runtime, bot, empty, tabGroupId)) {
+          return empty
+        }
+      } else {
+        if (!scope) {
+          await showBotSessionTab(runtime.parts.chats, bot, empty, {
+            placement: tabGroupId ? { groupId: tabGroupId } : undefined
+          }).catch((error: unknown) =>
+            console.error('[bots] reused chat tab was not opened:', error)
+          )
+        }
+        return empty
       }
-      return empty
     }
   }
   const actsFor = scope ? [botShareAsker(bot, scope)] : [...OWNER_ACTS_FOR]

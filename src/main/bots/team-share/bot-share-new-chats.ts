@@ -22,7 +22,7 @@ const starting = new Map<string, Promise<string>>()
 export async function openBotShareNewChat(
   db: OrchestrationDb,
   key: BotShareNewChatKey,
-  start: (recover: boolean) => Promise<string>,
+  start: (recover: boolean, excludedSessionId?: string) => Promise<string>,
   keepExisting?: (sessionId: string) => Promise<boolean> | boolean
 ): Promise<string> {
   const parts = [key.botId, key.accountId, key.newChatId, ...(key.list ? [key.list] : [])]
@@ -50,8 +50,8 @@ export async function openBotShareNewChat(
     }
     let sessionId: string
     try {
-      // Only recover a pending crash receipt; replacing a deleted or used chat starts fresh.
-      sessionId = await start(begun.disposition !== 'started' && existing === undefined)
+      // Recover either a pending crash receipt or a replacement committed before receipt update.
+      sessionId = await start(begun.disposition !== 'started', existing)
     } catch (error) {
       // A failed lookup after a crash must leave the earlier reservation recoverable.
       if (begun.disposition === 'started') {
