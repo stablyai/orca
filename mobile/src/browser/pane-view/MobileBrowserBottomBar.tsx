@@ -192,7 +192,8 @@ function AddressPill({
         returnKeyType="go"
         placeholder={placeholder}
         accessibilityLabel={t('browser.bottomBar.address', 'Address')}
-        editable={!controlsDisabled}
+        // A dropped link must not take the field from someone typing in it.
+        editable={addressFocused || !controlsDisabled}
       />
       {addressFocused ? null : (
         <>
