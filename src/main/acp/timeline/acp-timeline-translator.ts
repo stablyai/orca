@@ -236,7 +236,10 @@ export class AcpTimelineTranslator {
     }
     const standard = reported && this.ownership.messages.continued(reported)
     const update = standard?.update
-    this.beforeUpdate?.(this.ownership.messages.newOutput(reported, standard))
+    // A failure notice is no reply, so it never shows that the agent read a waiting message.
+    if (extension?.disposition !== 'map' || !extension.provisionalFailure) {
+      this.beforeUpdate?.(this.ownership.messages.newOutput(reported, standard))
+    }
     const opens =
       (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
       extension?.end !== undefined ||
