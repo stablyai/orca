@@ -31,7 +31,9 @@ const CASES: [line: string, url: string][] = [
   ['https://ar.wikipedia.org/wiki/الرياض،_نجد', 'https://ar.wikipedia.org/wiki/الرياض،_نجد'],
   ['https://example.com/search?q=中文 x', 'https://example.com/search?q=中文'],
   ['[C言語](https://ja.wikipedia.org/wiki/C言語)', 'https://ja.wikipedia.org/wiki/C言語'],
-  ['<https://ja.wikipedia.org/wiki/C言語>を参照', 'https://ja.wikipedia.org/wiki/C言語']
+  ['<https://ja.wikipedia.org/wiki/C言語>を参照', 'https://ja.wikipedia.org/wiki/C言語'],
+  ['"url": "https://ja.wikipedia.org/wiki/C言語"', 'https://ja.wikipedia.org/wiki/C言語'],
+  ['[C](https://ja.wikipedia.org/wiki/C言語 "t")', 'https://ja.wikipedia.org/wiki/C言語']
 ]
 
 describe('terminal http url parentheses', () => {

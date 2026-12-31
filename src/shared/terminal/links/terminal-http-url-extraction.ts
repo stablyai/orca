@@ -10,6 +10,9 @@ import {
 
 const IPV6_HTTP_AUTHORITY = new RegExp(String.raw`^https?:\/\/${IPV6_HTTP_HOST_SOURCE}`, 'iu')
 const UNDERSCORE_EMPHASIS_OPENER = /(?:^|[^\p{L}\p{N}_])(_{1,3})$/u
+const QUOTE_OR_ANGLE_OPENER = /^["'`<]$/
+/** The `)` of a markdown link target, or the title before it. */
+const MARKDOWN_TARGET_END = /^(?:\)|\s+["'(])/
 const HTTP_SCHEME = /https?:\/\//iy
 const HTTP_URL_EXCLUDED_CHAR_PATTERN = new RegExp(`[${HTTP_URL_EXCLUDED_CHARS}]`)
 // Why a table built from the shared exclusion set: the scan checks every url character.
@@ -95,11 +98,15 @@ function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTe
   }
 }
 
-/** Whether `[text](url)` or `<url>` marks where the url ends, so CJK in it is never glued prose. */
+/** Whether a markdown link, `<url>`, quotes or backticks mark where the url ends, so CJK in it is never glued prose. */
 function isDelimitedHttpUrl(lineText: string, startIndex: number, endIndex: number): boolean {
   const opener = readHttpUrlOpener(lineText, startIndex)
-  const closer = lineText[endIndex]
-  return (opener === '](' && closer === ')') || (opener === '<' && closer === '>')
+  if (opener === '](') {
+    return MARKDOWN_TARGET_END.test(lineText.slice(endIndex, endIndex + 8))
+  }
+  return (
+    QUOTE_OR_ANGLE_OPENER.test(opener) && lineText[endIndex] === (opener === '<' ? '>' : opener)
+  )
 }
 
 function findNextHttpSchemeIndex(lineText: string, searchStart: number): number {
@@ -130,10 +137,11 @@ export function readUnderscoreEmphasisOpener(lineText: string, startIndex: numbe
   return UNDERSCORE_EMPHASIS_OPENER.exec(before)?.[1] ?? ''
 }
 
-/** The `](`, `<` or underscore emphasis right before a url, which helps decide where the url ends. */
+/** The `](`, `<`, quote, backtick or underscore emphasis right before a url, which helps decide where the url ends. */
 export function readHttpUrlOpener(lineText: string, startIndex: number): string {
-  if (lineText[startIndex - 1] === '<') {
-    return '<'
+  const before = lineText.charAt(startIndex - 1)
+  if (QUOTE_OR_ANGLE_OPENER.test(before)) {
+    return before
   }
   return lineText.slice(Math.max(0, startIndex - 2), startIndex) === ']('
     ? ']('
