@@ -81,7 +81,7 @@ function useInstalledSources(
     }
     setSearchFailed(false)
     await appStoreActions.fetchDetectedBrowsers()
-    // Settling without a result means the search itself never ran.
+    // Settling without a result means the search failed or never ran.
     const state = useAppStore.getState()
     if (mountedRef.current && !state.detectedBrowsersLoaded) {
       setSearchFailed(true)
