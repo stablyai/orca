@@ -14,6 +14,7 @@ import type { RuntimeTerminalPathResolution } from '../../../../../shared/termin
 import { resolveWslRepoWorktreeBasePath } from '../../../../../shared/file-access/wsl-paths'
 import {
   isQuickOpenAbsolutePath,
+  quickOpenPathText,
   type QuickOpenQueryTarget
 } from '../../../../../shared/quick-open/quick-open-query-target'
 import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
@@ -32,8 +33,14 @@ export async function openQuickOpenFile(
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
   assertInteractionCurrent: () => void = () => {},
-  /** Runs in the open's own tick, so a dialog drops its focus trap before the editor takes focus. */
-  onOpened: () => void = () => {}
+  {
+    onOpened,
+    targetGroupId
+  }: {
+    /** Runs in the open's own tick, so a dialog drops its focus trap before the editor takes focus. */
+    onOpened?: () => void
+    targetGroupId?: string
+  } = {}
 ): Promise<void> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
@@ -56,7 +63,8 @@ export async function openQuickOpenFile(
   let filePath = isAbsolute ? resolvePastedPath(selectedPath) : joinPath(root, selectedPath)
   let relativePath = getRelativePathInsideRoot(filePath, root) ?? filePath
   const context = { ...route, worktreeId, worktreePath: root }
-  const literalQuery = rawQuery?.trim().replace(/\\/g, '/')
+  const typedPath = rawQuery && quickOpenPathText(rawQuery)
+  const literalQuery = typedPath?.replace(/\\/g, '/')
   const normalizedSelection = selectedPath.replace(/\\/g, '/')
   let literalSelected = Boolean(
     literalQuery &&
@@ -67,9 +75,9 @@ export async function openQuickOpenFile(
         rankQuickOpenFiles(literalQuery, prepareQuickOpenFiles([normalizedSelection]), 1).length >
           0))
   )
-  if (isAbsolute && rawQuery && rawQuery.trim() !== selectedPath && target.kind !== 'environment') {
+  if (isAbsolute && typedPath && typedPath !== selectedPath && target.kind !== 'environment') {
     try {
-      const literalPath = resolvePastedPath(rawQuery.trim())
+      const literalPath = resolvePastedPath(typedPath)
       const literalStats = await statUserOpenedPath(context, literalPath)
       assertCurrent()
       if (literalStats.isDirectory) {
@@ -90,10 +98,10 @@ export async function openQuickOpenFile(
   let grantReadOnly = false
   if (target.kind === 'environment' && isAbsolute) {
     let literal: RuntimeTerminalPathResolution | undefined
-    if (rawQuery && rawQuery.trim() !== selectedPath) {
+    if (typedPath && typedPath !== selectedPath) {
       literal = await callRuntimeRpc(target, 'files.resolveTerminalPath', {
         worktree: toRuntimeWorktreeSelector(worktreeId),
-        pathText: rawQuery.trim(),
+        pathText: typedPath,
         forSave: false
       })
       assertCurrent()
@@ -165,11 +173,12 @@ export async function openQuickOpenFile(
       mode: 'edit'
     },
     {
+      targetGroupId,
       focusEditor: true,
       requireSelectionForResult: !literalSelected && navigation.line !== undefined
     }
   )
-  onOpened()
+  onOpened?.()
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
     guard.assertCurrent()

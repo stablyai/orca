@@ -1,10 +1,10 @@
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import {
   buildTerminalQuickCommandInput,
   flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand
-} from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { recordTerminalUserInputForLeaf } from '../input/terminal-input-activity'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 

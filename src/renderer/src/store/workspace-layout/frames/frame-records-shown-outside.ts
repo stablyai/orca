@@ -1,5 +1,5 @@
-import { ReverseIndexedMap } from '../../../../../shared/collections/reverse-indexed-map'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   verifyShownEditorEntityOutsideOracle,
   verifyShownOutsideOracle

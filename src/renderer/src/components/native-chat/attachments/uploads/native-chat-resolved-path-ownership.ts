@@ -8,7 +8,7 @@ import type {
 
 export type NativeChatAttachmentFocusOptions = { focus?: boolean }
 
-export type NativeChatResolvedPathOperation = {
+type NativeChatResolvedPathOperation = {
   apply: (
     insertReferences:
       | ((paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => void)

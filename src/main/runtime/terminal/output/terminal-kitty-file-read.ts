@@ -90,7 +90,7 @@ function kittyFileInsideRoot(root: string, path: string, wslOwned: boolean): boo
   return isDescendantOrEqual(path, root)
 }
 
-export function resolveKittyFilePath(path: string, wslDistro: string | null): string {
+function resolveKittyFilePath(path: string, wslDistro: string | null): string {
   if (!path || path.length > 4096 || path.includes('\0')) {
     throw new Error('Invalid Kitty image file path')
   }

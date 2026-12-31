@@ -1,4 +1,4 @@
-import type { GitHubProjectTable } from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectTable } from '#shared/github/projects/project-types'
 import type { VisibleProjectTable } from './project-row-filtering'
 
 export type CachedVisibleProjectTable = {
@@ -10,7 +10,7 @@ export function getSelectedRepoFingerprint(selectedRepoIds: ReadonlySet<string>)
   return JSON.stringify([...selectedRepoIds].sort())
 }
 
-export function getVisibleProjectTableCacheKey(
+function getVisibleProjectTableCacheKey(
   currentCacheKey: string | null,
   selectedRepoFingerprint: string
 ): string | null {

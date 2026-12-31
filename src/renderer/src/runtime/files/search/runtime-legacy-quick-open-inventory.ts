@@ -1,14 +1,14 @@
 import { decodeLegacyQuickOpenInventory } from './runtime-legacy-inventory-budget'
-import { quickOpenRecentCandidateSet } from '../../../../../shared/quick-open/quick-open-recent-candidates'
-import { quickOpenCandidateMatcher } from '../../../../../shared/quick-open/quick-open-listing-path-filter'
+import { quickOpenRecentCandidateSet } from '#shared/quick-open/quick-open-recent-candidates'
+import { quickOpenCandidateMatcher } from '#shared/quick-open/quick-open-listing-path-filter'
 import { worktreeHostFoldsUnicodeSpellings } from '../../hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   buildExcludePathPrefixes,
   shouldExcludeQuickOpenRelPath
-} from '../../../../../shared/quick-open/quick-open-filter'
+} from '#shared/quick-open/quick-open-filter'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type EnvironmentTarget = Extract<RuntimeClientTarget, { kind: 'environment' }>
 

@@ -12,15 +12,15 @@ import {
   type ProspectiveWorkspace
 } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
-import { automationLegacyArguments } from '../../../../../shared/automations/launch/automation-legacy-arguments'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import { automationLegacyArguments } from '#shared/automations/launch/automation-legacy-arguments'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { draftExtraAgentArgsNeedFreshSession } from './automation-draft-model'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAutomationAgentPickerEntries } from './use-automation-agent-picker-entries'
 import { AutomationExtraAgentArgsField } from './AutomationExtraAgentArgsField'
@@ -31,7 +31,7 @@ import {
   editAutomationLegacyDraft,
   editsSupplementalArguments
 } from './automation-launch-draft'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 function legacyArgumentsDraft(draft: AutomationDraft): AutomationDraft {

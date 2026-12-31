@@ -1,7 +1,7 @@
-import { clampUtf8TextTail } from '../../../../../../shared/text/utf8-byte-limits'
-import { flattenRetainedSlice } from '../../../../../../shared/text/flatten-retained-slice'
+import { clampUtf8TextTail } from '#shared/text/utf8-byte-limits'
+import { flattenRetainedSlice } from '#shared/text/flatten-retained-slice'
 
-export type EagerBufferChunk = {
+type EagerBufferChunk = {
   data: string
   bytes: number
 }

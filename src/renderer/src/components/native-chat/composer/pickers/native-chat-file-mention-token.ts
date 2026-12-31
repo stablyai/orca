@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { chatFolderFileReference } from '../../../../../../shared/native-chat/input/composer/native-chat-mention-folder'
+import { chatFolderFileReference } from '#shared/native-chat/input/composer/native-chat-mention-folder'
 import { findNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'

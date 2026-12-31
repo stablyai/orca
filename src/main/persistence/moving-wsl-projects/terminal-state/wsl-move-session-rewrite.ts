@@ -102,7 +102,7 @@ export function wslMoveReleasedSessionFocusPatch(
 // Restart hints for local PTYs; the host decides what to start for its own terminals.
 const UNSEEDED_FIELDS: ReadonlySet<string> = new Set(['activeWorktreeIdsOnShutdown'])
 
-export type WslMoveHostSessionSeed = {
+type WslMoveHostSessionSeed = {
   session: WorkspaceSessionState
   workspaceIds: string[]
 }
@@ -159,7 +159,7 @@ export function withoutDesktopFocus(session: WorkspaceSessionState): WorkspaceSe
   return { ...rest, activeRepoId: null, activeWorktreeId: null, activeTabId: null }
 }
 
-/** Every local PTY binding (item 36): the host starts its own terminals. `generation` counts this window's remounts. */
+/** Drops every local PTY binding: the host starts its own terminals. `generation` counts this window's remounts. */
 export function withoutPtyBindings(session: WorkspaceSessionState): WorkspaceSessionState {
   const {
     remoteSessionIdsByTabId: _remoteSessions,

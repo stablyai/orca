@@ -34,14 +34,9 @@ const buildPanePattern = (p: string, q: string, a: string, g: string, o: string,
     'i'
   )
 
-export type WindowsGuardedCmdQuoting =
-  | 'unquoted'
-  | 'quoted'
-  | 'shell-neutral'
-  | 'argv'
-  | 'cmd-inline'
+type WindowsGuardedCmdQuoting = 'unquoted' | 'quoted' | 'shell-neutral' | 'argv' | 'cmd-inline'
 
-export type ParsedWindowsGuardedCmd = {
+type ParsedWindowsGuardedCmd = {
   scriptPath: string
   args: string[]
   quoting: WindowsGuardedCmdQuoting
