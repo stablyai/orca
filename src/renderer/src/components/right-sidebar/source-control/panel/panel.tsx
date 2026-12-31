@@ -1,7 +1,6 @@
 import { memo } from 'react'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
