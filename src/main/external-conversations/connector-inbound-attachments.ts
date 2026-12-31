@@ -15,7 +15,7 @@ export const UNSUPPORTED_ATTACHMENT_NOTICE =
 const INBOUND_ATTACHMENTS_BUDGET_MS = 60_000
 const downloadSlots = new PrioritySemaphore(4)
 
-export type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
+type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
 export type InboundAttachmentItem = {
   id?: string
   key: string

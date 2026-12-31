@@ -11,6 +11,9 @@ import {
   findNameNodeAtCursor,
   findScope,
   isInScope,
+  isScopedName,
+  mayMeanOther,
+  mayOutliveBlock,
   pickInnermostBindings
 } from './lexical-name-scope'
 import type {
@@ -198,10 +201,16 @@ export async function scanSameFileDefinitions(
         /^(?:type|namespace)_identifier$/.test(
           findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
         )
-      const definitionNodes = keepReachablePrivateNames(
-        captures.definitionNodes,
-        lineNumber,
-        column
+      const reachableNodes = keepReachablePrivateNames(captures.definitionNodes, lineNumber, column)
+      const definitionNodes = (
+        scopeTypes && !moduleScopeOnly
+          ? dropHiddenDefinitions(
+              findNameNodeAtCursor(tree, symbolName, lineNumber, column),
+              grammarId,
+              sourceText,
+              reachableNodes
+            )
+          : reachableNodes
       ).filter(
         (node) =>
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
@@ -339,15 +348,7 @@ function findLocalBinding(
   column: number
 ): Node | null {
   const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-  // `<label>` is an HTML tag, whatever `label` means here.
-  const isHtmlTag = /^jsx_\w+_element$/.test(user?.parent?.type ?? '') && /^[a-z]/.test(symbolName)
-  // The `ts` in the types `ts.Node` and `ts.server.Project` is a namespace, never a parameter.
-  let qualified = user?.parent
-  while (qualified?.type === 'nested_identifier') {
-    qualified = qualified.parent
-  }
-  const isTypeQualifier = qualified?.type === 'nested_type_identifier'
-  if (!user || !isPlainName(user) || isHtmlTag || isTypeQualifier) {
+  if (!user || !isPlainName(user) || isTagOrTypeQualifier(user)) {
     return null
   }
   const bindings = pickInnermostBindings(findNameBindings(sourceText, symbolName, user), user)
@@ -368,6 +369,54 @@ function findLocalBinding(
     bindings.find((found) => !isExpressionName(found)) ??
     bindings[0]
   return isImported ? null : binding.node
+}
+
+/** Leaves out the same-named definitions that the variable at the cursor cannot mean: in another block, behind a nearer
+ * one, or a member. Keeps them all when the one it means is not listed or not certain. */
+function dropHiddenDefinitions(
+  user: Node | null,
+  grammarId: TreeSitterGrammarId,
+  sourceText: string,
+  definitionNodes: Node[]
+): Node[] {
+  // After a syntax error the blocks may be read wrong.
+  if (!user || definitionNodes.length < 2 || user.tree.rootNode.hasError) {
+    return definitionNodes
+  }
+  // `const { name } = this` declares a variable and reads the member, so only that click keeps members.
+  const readsMember = user.type === 'shorthand_property_identifier_pattern'
+  if (!(readsMember || isPlainName(user)) || isTagOrTypeQualifier(user)) {
+    return definitionNodes
+  }
+  const bindings = pickInnermostBindings(findNameBindings(sourceText, user.text, user), user)
+  const visible = new Set(bindings.map(({ node }) => node.id))
+  const isUncertain =
+    !definitionNodes.some((node) => visible.has(node.id)) ||
+    mayMeanOther(sourceText, bindings, user) ||
+    (grammarId === 'javascript' &&
+      definitionNodes.some(
+        (node) => !visible.has(node.id) && mayOutliveBlock(node, bindings[0].scope, user)
+      ))
+  if (isUncertain) {
+    return definitionNodes
+  }
+  const isMember = isMemberHiddenFrom(user)
+  return definitionNodes.filter(
+    (node) => visible.has(node.id) || !(isScopedName(node) || (!readsMember && isMember(node)))
+  )
+}
+
+/** `<label>` is an HTML tag and the `ts` in the types `ts.Node` and `ts.server.Project` a namespace, whatever variable has
+ * that name. */
+function isTagOrTypeQualifier(user: Node): boolean {
+  let qualified = user.parent
+  if (/^jsx_\w+_element$/.test(qualified?.type ?? '') && /^[a-z]/.test(user.text)) {
+    return true
+  }
+  while (qualified?.type === 'nested_identifier') {
+    qualified = qualified.parent
+  }
+  return qualified?.type === 'nested_type_identifier'
 }
 
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */

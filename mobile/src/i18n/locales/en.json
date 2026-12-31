@@ -596,6 +596,7 @@
     },
     "usage": {
       "percentLeft": "{{value}}% left",
+      "resetsIn": "Resets in {{duration}}",
       "noBalanceReported": "No balance reported",
       "insufficientBalance": "Insufficient balance for API calls",
       "currencyBalance": "Balance ({{currency}})",
@@ -1707,6 +1708,7 @@
       "addFileNote": "Add File Note",
       "pullRequest": "Pull Request",
       "discardChanges": "Discard changes",
+      "rangeGone": "These lines have changed. Close this and pick them again. Your note is kept.",
       "rangeLine": "Line {{line}}",
       "rangeLines": "Lines {{startLine}}–{{line}}",
       "rangePlaceholder": "What should change here?",
@@ -2186,7 +2188,8 @@
         "copyText": "Copy text",
         "reasonEmpty": "There was nothing to post.",
         "reasonTooLong": "The message is too long for Slack.",
-        "reasonFile": "A file is too large for Slack."
+        "reasonFile": "A file is too large for Slack.",
+        "changeFailed": "Couldn't change Slack posting. Try again."
       },
       "dismissDeliveryNotice": "Dismiss",
       "typedBy": {
