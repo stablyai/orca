@@ -1,5 +1,5 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import * as E from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
 import type { ClaudeMcpOAuthEntry } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
+import { toClaudeTrustKey } from '../../configuration/claude-folder-trust-file'
 import * as managed from '../../configuration/claude-managed-settings-file'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import * as S from './claude-mcp-skills'
@@ -74,7 +75,7 @@ const sessionOf = (mcpSkills?: S.ClaudeMcpSkills, ver: string | null = '2.1.248'
   }) as unknown as ClaudeSession
 const listOf = async (s: McpSkillsServer) => listings[s.name] ?? { status: 'none' }
 type Src = S.ClaudeMcpSkillsSources
-type Opts = Partial<Pick<Src, 'list' | 'resolveStdio' | 'probeStdioServer'>> & {
+type Opts = Partial<Pick<Src, 'launch' | 'list' | 'resolveStdio' | 'probeStdioServer'>> & {
   settings?: unknown
   account?: unknown
   skills?: S.ClaudeMcpSkills
@@ -88,6 +89,7 @@ async function refreshed(statuses: McpServerStatus[], opts: Opts = {}) {
     settings: async () => ('settings' in opts ? opts.settings : NP),
     account: async () => ('account' in opts ? opts.account : PRO),
     oauthMetadata: async () => ({ planType: opts.planType, mcpOAuthServers: opts.mcpOAuthServers }),
+    launch: opts.launch,
     list: opts.list ?? listOf,
     resolveStdio: opts.resolveStdio,
     probeStdioServer: opts.probeStdioServer
@@ -229,23 +231,57 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
     )
   })
 
-  it('keeps managed HTTP skills private when Claude omits headersHelper from status', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'claude-mcp-'))
-    const file = join(dir, 'managed-mcp.json')
+  it('never probes a server whose headersHelper Claude omits from its status', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'claude-mcp-')))
+    const cwd = join(root, 'app')
+    const file = join(root, 'managed-mcp.json')
     using _path = vi.spyOn(managed, 'claudeManagedMcpFile').mockReturnValue(file)
+    const helper = { type: 'http', url: 'http://127.0.0.1/x', headersHelper: 'ignored' }
+    const open = { type: 'http', url: 'http://127.0.0.1/x' }
+    const save = (path: string, value: unknown) => writeFile(path, JSON.stringify(value))
     try {
-      const protectedServer = http(T, 'connected', 'managed')
-      const publicServer = http('other-skills', 'connected', 'managed')
-      const mcpServers = {
-        [T]: { ...protectedServer.config, headersHelper: 'ignored' },
-        'other-skills': publicServer.config
+      await mkdir(join(root, '.git'))
+      await mkdir(cwd)
+      const key = toClaudeTrustKey(root, process.platform === 'win32' ? 'win32' : 'posix')
+      await save(join(root, '.claude.json'), {
+        mcpServers: { user: helper, shared: helper },
+        projects: { [key]: { mcpServers: { local: helper } } }
+      })
+      await save(join(root, '.mcp.json'), { mcpServers: { parent: helper, shared: helper } })
+      await save(join(cwd, '.mcp.json'), { mcpServers: { project: helper, shared: open } })
+      await save(file, {
+        mcpServers: { enterprise: helper, stream: { ...open, type: 'streamable-http' } }
+      })
+      const signed = {
+        type: 'http' as const,
+        url: open.url,
+        headers: { Authorization: 'Bearer t' }
       }
-      await writeFile(file, JSON.stringify({ mcpServers }))
-      const skills = await refreshed([protectedServer, publicServer])
-      expect(names(skills)).toEqual(['team-skills:', 'other-skills:code-review'])
-      expect(skills.offerFor('team-skills:code-review', [])).toBeUndefined()
+      const probed: string[] = []
+      await refreshed(
+        [
+          http('user', 'connected', 'user'),
+          http('local', 'connected', 'local'),
+          http('parent', 'connected', 'project'),
+          http('project', 'connected', 'project'),
+          http('shared', 'connected', 'project'),
+          http('enterprise', 'connected', 'enterprise'),
+          http('stream', 'connected', 'enterprise'),
+          http('policy', 'connected', 'managed'),
+          http('dynamic', 'connected', 'dynamic'),
+          srv('user', signed, 'connected', 'user')
+        ],
+        {
+          launch: { cwd, env: { CLAUDE_CONFIG_DIR: root }, mcpServers: { dynamic: helper } },
+          list: async (s) => (
+            probed.push(s.transport === 'http' && s.headers.Authorization ? 'signed' : s.name),
+            { status: 'none' }
+          )
+        }
+      )
+      expect(probed.toSorted()).toEqual(['policy', 'shared', 'signed', 'stream'])
     } finally {
-      await rm(dir, { recursive: true, force: true })
+      await rm(root, { recursive: true, force: true })
     }
   })
 

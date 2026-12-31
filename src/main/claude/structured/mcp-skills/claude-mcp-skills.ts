@@ -5,10 +5,8 @@ import { stringRecord, type McpSkillEntry } from '../../../mcp-skills/mcp-skill-
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
 import type { ClaudeOAuthCredentialReadResult } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
-import { readClaudeSettingsText } from '../../configuration/claude-managed-policy-sources'
-import { claudeManagedMcpFile } from '../../configuration/claude-managed-settings-file'
-import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { asPlainRecord } from '#shared/validation/plain-record'
+import { createHeadersHelperCheck, type ClaudeMcpLaunch } from './claude-mcp-headers-helper'
 
 export type McpSkillOffer = { server: McpSkillsServer; entry: McpSkillEntry }
 export type ClaudeOAuthMetadata = Pick<
@@ -21,7 +19,7 @@ export type ClaudeMcpSkillsSources = {
   settings: () => Promise<unknown>
   account: () => Promise<unknown>
   oauthMetadata?: () => Promise<ClaudeOAuthMetadata>
-  dynamicServers?: Readonly<Record<string, unknown>>
+  launch?: ClaudeMcpLaunch
   list: (server: McpSkillsServer) => Promise<McpSkillsListing>
   resolveStdio?: (row: McpServerStatus) => McpSkillsServer | null
   probeStdioServer?: string
@@ -43,40 +41,12 @@ const httpServerOf = (row: McpServerStatus): McpSkillsServer | null => {
     ? { name: row.name, transport: 'http', url: c.url, headers: stringRecord(c.headers) }
     : null
 }
-
-async function readManagedServers() {
-  const text = await readClaudeSettingsText(claudeManagedMcpFile())
-  const config = asPlainRecord(text && parseJsonWithoutByteOrderMark(text))
-  return asPlainRecord(config?.mcpServers)
-}
-
-// Claude can omit headersHelper from mcp_status. Never run the helper or probe without its headers.
-function createStaticHeadersCheck(dynamicServers: ClaudeMcpSkillsSources['dynamicServers']) {
-  let managed: ReturnType<typeof readManagedServers> | undefined
-  const hasHelper = (config: unknown) => 'headersHelper' in (asPlainRecord(config) ?? {})
-  return async (row: McpServerStatus) => {
-    if (hasHelper(row.config)) {
-      return false
-    }
-    const scope = row.source ?? row.scope
-    if (scope === 'dynamic') {
-      return !hasHelper(dynamicServers?.[row.name])
-    }
-    if (scope !== 'managed' && scope !== 'enterprise') {
-      return true
-    }
-    managed ??= readManagedServers().catch(() => null)
-    const entry = asPlainRecord((await managed)?.[row.name])
-    return entry?.type === 'http' && !hasHelper(entry)
-  }
-}
-
 export const hasExplicitAuthHeader = (headers: Record<string, string>) =>
   Object.entries(headers).some(([k, v]) => k.toLowerCase() === 'authorization' && v.trim() !== '')
 function createClaudeManagedOAuthMatcher(entries: ClaudeOAuthMetadata['mcpOAuthServers']) {
   let byName: Map<string, Set<string>> | undefined
   return (server: Extract<McpSkillsServer, { transport: 'http' }>): boolean => {
-    if (!entries?.length || hasExplicitAuthHeader(server.headers)) {
+    if (!entries?.length) {
       return false
     }
     if (!byName) {
@@ -221,7 +191,7 @@ export class ClaudeMcpSkills {
     const oauth = oauthMetadata.status === 'fulfilled' ? oauthMetadata.value : undefined
     const plan = oauth?.planType
     const usesClaudeManagedOAuth = createClaudeManagedOAuthMatcher(oauth?.mcpOAuthServers)
-    const canUseStaticHeaders = createStaticHeadersCheck(sources.dynamicServers)
+    const usesHeadersHelper = createHeadersHelperCheck(sources.launch)
     const policy =
       settings.status === 'fulfilled' && account.status === 'fulfilled'
         ? mcpSkillsPolicy(settings.value, account.value, plan)
@@ -246,7 +216,8 @@ export class ClaudeMcpSkills {
         const listing: McpSkillsListing | null = !server
           ? null
           : server.transport === 'http' &&
-              (usesClaudeManagedOAuth(server) || !(await canUseStaticHeaders(row)))
+              !hasExplicitAuthHeader(server.headers) &&
+              (usesClaudeManagedOAuth(server) || (await usesHeadersHelper(row)))
             ? { status: 'unauthorized' }
             : await sources.list(server)
         return { row, wanted, server, listing }
