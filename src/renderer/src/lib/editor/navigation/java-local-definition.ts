@@ -1,4 +1,6 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import type { SameFileDefinitions } from './same-file-definition-scan'
+import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 
 /** Their `name` field is a parameter or local variable. In any other node it is a type, a member or a call. */
 const VARIABLE_TYPE =
@@ -87,6 +89,18 @@ function mayHaveJavaMember(user: Node): boolean {
     }
   }
   return false
+}
+
+/** Only an imported enum constant beats this file's own field, which a static import set aside. */
+export function keepsJavaField(
+  sameFile: SameFileDefinitions | null,
+  directHits: SymbolDefinitionTarget[]
+): boolean {
+  return Boolean(
+    sameFile?.javaStaticOwners &&
+    sameFile.outOfScopeTargets.length > 0 &&
+    !directHits[0]?.javaEnumOwner
+  )
 }
 
 export function createJavaEnumOwnerReader(

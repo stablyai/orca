@@ -38,6 +38,7 @@ import {
   resolvePackageSiblingDefinitions
 } from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
+import { keepsJavaField } from './java-local-definition'
 import {
   lookupSameFileDefinitions,
   privateNameAtCursor,
@@ -294,12 +295,7 @@ export async function resolveSymbolDefinitions(
     if (request.signal?.aborted) {
       return []
     }
-    // Only an imported enum constant beats this file's own field, which a static import set aside.
-    const keepsOwnField =
-      owners &&
-      !cursorOnImportLine &&
-      !directHits[0]?.javaEnumOwner &&
-      sameFile?.outOfScopeTargets.length
+    const keepsOwnField = !cursorOnImportLine && keepsJavaField(sameFile, directHits)
     if (directHits.length > 0 && !keepsOwnField) {
       resolutionCache.set(cacheKey, directHits)
       return directHits
