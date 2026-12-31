@@ -32,22 +32,33 @@ export async function removeOldSharedBotHomes(deps: SharedBotHomeCleanupDeps): P
       return false
     }
   }
-  for (const workspaceId of deps.store.pendingHomeWorkspaceIds()) {
-    if (await tryDelete(workspaceId)) {
-      deps.store.clearPendingHomeWorkspaceId(workspaceId)
+  const clearedPending: string[] = []
+  try {
+    for (const workspaceId of deps.store.pendingHomeWorkspaceIds()) {
+      if (await tryDelete(workspaceId)) {
+        clearedPending.push(workspaceId)
+      }
     }
-  }
-  for (const { shareId, homeWorkspaceId } of deps.store.list()) {
-    if (homeWorkspaceId === undefined || !(await tryDelete(homeWorkspaceId))) {
-      continue
+    if (clearedPending.length > 0) {
+      deps.store.clearPendingHomeWorkspaceIds(clearedPending)
+      clearedPending.length = 0
     }
-    // Read again: the share may have changed or ended while its home was deleted.
-    const current = deps.store.get(shareId)
-    if (current) {
-      const { homeWorkspaceId: _removed, ...rest } = current
-      deps.store.put(rest)
+    for (const { shareId, homeWorkspaceId } of deps.store.list()) {
+      if (homeWorkspaceId === undefined || !(await tryDelete(homeWorkspaceId))) {
+        continue
+      }
+      // Read again: the share may have changed or ended while its home was deleted.
+      const current = deps.store.get(shareId)
+      if (current) {
+        const { homeWorkspaceId: _removed, ...rest } = current
+        deps.store.put(rest)
+      }
+      clearedPending.push(homeWorkspaceId)
     }
-    deps.store.clearPendingHomeWorkspaceId(homeWorkspaceId)
+  } finally {
+    if (clearedPending.length > 0) {
+      deps.store.clearPendingHomeWorkspaceIds(clearedPending)
+    }
   }
   if (!kept && deps.store.pendingHomeWorkspaceIds().length === 0) {
     await rm(join(deps.userDataPath, 'shared-agents'), { recursive: true, force: true })

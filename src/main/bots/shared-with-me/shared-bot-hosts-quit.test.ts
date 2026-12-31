@@ -101,6 +101,7 @@ describe('the agents kept on this computer', () => {
     setSharedHostsOwner(service, lifetime.signal)
     lifetime.abort()
     await service.refresh()
+    service.stop()
     await service.flushed()
     setSharedHostsOwner(null)
     expect(before).toHaveLength(1)

@@ -3,6 +3,7 @@
 // 2. listProfileResolutions: 0 profile-index resolutions when enumerating N=100 and N=1,000 offered shares.
 // 3. cleanupIdVisits: <= N entry visits locating foreign connections during leaveOtherAccounts at N=100 and N=1,000.
 // 4. liveSwitchFanout: 0 intermediate publications/refreshes and 0 unrelated close-diagnostics link deliveries during leaveOtherAccounts across N=100 and N=1,000 live links under 503.
+// 5. pendingHomeCleanupWrites: 0 store writes when empty or all deletions fail; 1 store write total for N=100 and N=1,000 cleared pending homes while preserving failed and concurrently added IDs.
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,11 +11,13 @@ import {
   listSharedHostEnvironments,
   sharedHostKey
 } from '#shared/remote-runtime/pairing/shared-host-keys'
+import * as secureFileAsyncWrite from '#shared/secure-storage/secure-file-async-write'
 import * as profileIndexStore from '../orca-profiles/profile-index-store'
+import { removeOldSharedBotHomes } from '../bots/shared-with-me/shared-bot-home-cleanup'
 import {
   SHARED_BOT_HOSTS_FILENAME,
-  type SharedBotHostEntry,
-  type SharedBotHostStore
+  SharedBotHostStore,
+  type SharedBotHostEntry
 } from '../bots/shared-with-me/shared-bot-host-store'
 import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
 import {
@@ -22,10 +25,7 @@ import {
   sharedHostEndedAnswer
 } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import * as requestConnections from '../runtime/environments/connections/runtime-environment-request-connections'
-import {
-  onRuntimeEnvironmentDiagnostics,
-  publishRuntimeEnvironmentDiagnostics
-} from '../runtime/environments/status/runtime-environment-diagnostics-broadcast'
+import * as diagnosticsBroadcast from '../runtime/environments/status/runtime-environment-diagnostics-broadcast'
 import {
   AWAY,
   diag,
@@ -106,10 +106,15 @@ function makeShareEntry(index: number, account: string | undefined): SharedBotHo
   }
 }
 
-function seedSharesFile(dir: string, shares: unknown[]): void {
+function seedSharesFile(dir: string, shares: unknown[], pendingHomeWorkspaceIds?: string[]): void {
   writeFileSync(
     join(dir, SHARED_BOT_HOSTS_FILENAME),
-    JSON.stringify({ v: 1, shares, declined: [] })
+    JSON.stringify({
+      v: 1,
+      shares,
+      declined: [],
+      ...(pendingHomeWorkspaceIds ? { pendingHomeWorkspaceIds } : {})
+    })
   )
 }
 
@@ -246,53 +251,34 @@ describe('desktop shared hosts scale contracts', () => {
       vi.spyOn(requestConnections, 'getRemoteRuntimeSharedControlDiagnostics').mockImplementation(
         (envId) => (openEnvs.has(envId) ? diag('ready') : null)
       )
-      let inTestConsumer = false
       const observedClosedEnvs: string[] = []
       cleanups.push(
-        onRuntimeEnvironmentDiagnostics((event) => {
-          inTestConsumer = true
-          try {
-            if (event.diagnostics.state === 'closed') {
-              observedClosedEnvs.push(event.environmentId)
-            }
-          } finally {
-            inTestConsumer = false
+        diagnosticsBroadcast.onRuntimeEnvironmentDiagnostics((event) => {
+          if (event.diagnostics.state === 'closed') {
+            observedClosedEnvs.push(event.environmentId)
           }
         })
       )
-      const makeTrackedEvent = (
-        envId: string,
-        state: 'ready' | 'closed',
-        onLinkVisit: () => void,
-        transportGeneration = 1
-      ): Parameters<typeof publishRuntimeEnvironmentDiagnostics>[0] => {
-        const event: Parameters<typeof publishRuntimeEnvironmentDiagnostics>[0] = {
-          environmentId: envId,
-          transportGeneration,
-          diagnostics: diag(state, state === 'ready' ? 3_000 : 1_000)
-        }
-        Object.defineProperty(event, 'environmentId', {
-          get: () => {
-            if (!inTestConsumer) {
-              onLinkVisit()
-            }
-            return envId
-          },
-          enumerable: true,
-          configurable: true
-        })
-        return event
-      }
+      let linkDiagnosticsCalls = 0
+      const origOnDiagnostics = diagnosticsBroadcast.onRuntimeEnvironmentDiagnostics
+      vi.spyOn(diagnosticsBroadcast, 'onRuntimeEnvironmentDiagnostics').mockImplementation(
+        (listener) =>
+          origOnDiagnostics((event) => {
+            linkDiagnosticsCalls += 1
+            listener(event)
+          })
+      )
 
       const closedEnvs: string[] = []
-      let closeDiagnosticsLinkVisits = 0
       vi.spyOn(requestConnections, 'closeRemoteRuntimeRequestConnection').mockImplementation(
         (envId) => {
           closedEnvs.push(envId)
           if (openEnvs.delete(envId)) {
-            publishRuntimeEnvironmentDiagnostics(
-              makeTrackedEvent(envId, 'closed', () => (closeDiagnosticsLinkVisits += 1))
-            )
+            diagnosticsBroadcast.publishRuntimeEnvironmentDiagnostics({
+              environmentId: envId,
+              transportGeneration: 1,
+              diagnostics: diag('closed', 1_000)
+            })
           }
         }
       )
@@ -340,11 +326,7 @@ describe('desktop shared hosts scale contracts', () => {
       const postSwitchReadStarted = deferred()
       const postSwitchRead = deferred<unknown>()
       readSharesImpl = () => (postSwitchReadStarted.resolve(), postSwitchRead.promise)
-      published.length =
-        closedEnvs.length =
-        observedClosedEnvs.length =
-        closeDiagnosticsLinkVisits =
-          0
+      published.length = closedEnvs.length = observedClosedEnvs.length = linkDiagnosticsCalls = 0
 
       openAccount(dir, 'account-b', true)
       notifyAccountSwitched('account-b')
@@ -353,7 +335,7 @@ describe('desktop shared hosts scale contracts', () => {
       expect(teardownPublications).toBe(0)
       expect(teardownRefreshes).toBe(0)
       expect(teardownAccountChecks).toBe(0)
-      expect(closeDiagnosticsLinkVisits).toBe(0)
+      expect(linkDiagnosticsCalls).toBe(0)
       expect(observedClosedEnvs).toEqual(closedEnvs)
       expect(published).toEqual([{ hosts: [], sharing: true, requests: [] }])
       expect(refreshRequests).toBe(1)
@@ -364,7 +346,7 @@ describe('desktop shared hosts scale contracts', () => {
       expect(sharedHostKey('shared-bot-share-0')).toBeNull()
       expect(hosts.phones.phoneShares()).toEqual({ shares: [], requests: [] })
 
-      publishRuntimeEnvironmentDiagnostics({
+      diagnosticsBroadcast.publishRuntimeEnvironmentDiagnostics({
         environmentId: 'shared-bot-share-0',
         transportGeneration: 2,
         diagnostics: diag('ready', 2_000)
@@ -396,12 +378,86 @@ describe('desktop shared hosts scale contracts', () => {
       expect(hosts.store.list().map((e) => ({ shareId: e.shareId, account: e.account }))).toEqual([
         { shareId: 'share-b1', account: 'account-b' }
       ])
-      let positiveControlLinkVisits = 0
-      publishRuntimeEnvironmentDiagnostics(
-        makeTrackedEvent('shared-bot-share-b1', 'ready', () => (positiveControlLinkVisits += 1), 1)
-      )
-      expect(positiveControlLinkVisits).toBe(1)
+      linkDiagnosticsCalls = 0
+      diagnosticsBroadcast.publishRuntimeEnvironmentDiagnostics({
+        environmentId: 'shared-bot-share-b1',
+        transportGeneration: 1,
+        diagnostics: diag('ready', 3_000)
+      })
+      expect(linkDiagnosticsCalls).toBe(1)
       expect(published.at(-1)?.hosts).toMatchObject([{ shareId: 'share-b1', link: 'live' }])
+    }
+  )
+
+  it.each([100, 1_000])(
+    'pendingHomeCleanupWrites stays 0 when empty/all-fail and 1 when draining %i pending homes while preserving failed and concurrent IDs',
+    async (count) => {
+      const writeSpy = vi.spyOn(secureFileAsyncWrite, 'writeSecureFileAsync')
+      const drain = async (
+        shares: unknown[],
+        pending: string[] | undefined,
+        folderIds: string[] = [],
+        deleteFolderWorkspace: (
+          id: string,
+          store: SharedBotHostStore
+        ) => Promise<void> = async () => {}
+      ) => {
+        const dir = tempDir()
+        seedSharesFile(dir, shares, pending)
+        const store = new SharedBotHostStore(dir)
+        await store.load()
+        await removeOldSharedBotHomes({
+          userDataPath: dir,
+          store,
+          folderWorkspaceIds: () => folderIds,
+          deleteFolderWorkspace: (id) => deleteFolderWorkspace(id, store)
+        })
+        await store.flushed()
+        return { dir, store }
+      }
+
+      await drain([makeShareEntry(0, 'account-a')], undefined)
+      expect(writeSpy).toHaveBeenCalledTimes(0)
+
+      const allFail = await drain(
+        [makeShareEntry(0, 'account-a')],
+        ['ws-fail-0', 'ws-fail-1'],
+        ['ws-fail-0', 'ws-fail-1'],
+        async () => {
+          throw new Error('busy')
+        }
+      )
+      expect(writeSpy).toHaveBeenCalledTimes(0)
+      expect(allFail.store.pendingHomeWorkspaceIds()).toEqual(['ws-fail-0', 'ws-fail-1'])
+
+      const pendingIds = Array.from({ length: count }, (_, i) => `ws-pending-${i}`)
+      const absent = await drain([makeShareEntry(0, 'account-a')], pendingIds)
+      expect(writeSpy).toHaveBeenCalledTimes(1)
+      expect(absent.store.pendingHomeWorkspaceIds()).toEqual([])
+      expect(savedFile(absent.dir)).not.toContain('pendingHomeWorkspaceIds')
+
+      writeSpy.mockClear()
+      const mixed = await drain(
+        [
+          makeShareEntry(0, 'account-a'),
+          { ...makeShareEntry(1, 'account-b'), homeWorkspaceId: 'ws-concurrent' }
+        ],
+        [...pendingIds, 'ws-keep-failed'],
+        ['ws-pending-0', 'ws-keep-failed'],
+        async (id, store) => {
+          if (id === 'ws-keep-failed') {
+            throw new Error('busy')
+          }
+          store.remove(new Set(['share-1']))
+        }
+      )
+      // 1 write from the concurrent store.remove plus 1 batched cleanup write (not count + 1).
+      expect(writeSpy).toHaveBeenCalledTimes(2)
+      expect(mixed.store.pendingHomeWorkspaceIds()).toEqual(['ws-keep-failed', 'ws-concurrent'])
+      const saved = savedFile(mixed.dir)
+      expect(saved).toContain('ws-keep-failed')
+      expect(saved).toContain('ws-concurrent')
+      expect(saved).not.toContain('ws-pending-0')
     }
   )
 })

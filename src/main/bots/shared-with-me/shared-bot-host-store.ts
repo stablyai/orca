@@ -437,9 +437,15 @@ export class SharedBotHostStore {
     return [...this.pendingHomes]
   }
 
-  /** Drops a legacy home workspace id once cleanup removed it (or confirmed it gone). */
-  clearPendingHomeWorkspaceId(workspaceId: string): void {
-    if (this.pendingHomes.delete(workspaceId)) {
+  /** Drops legacy home workspace ids in one store write once cleanup removed them (or confirmed them gone). */
+  clearPendingHomeWorkspaceIds(workspaceIds: Iterable<string>): void {
+    let changed = false
+    for (const workspaceId of workspaceIds) {
+      if (this.pendingHomes.delete(workspaceId)) {
+        changed = true
+      }
+    }
+    if (changed) {
       this.write(this.entries)
     }
   }
