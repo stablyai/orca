@@ -14,6 +14,7 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 import { recordChangeReaches } from '@/store/record-transitions/keyed-record-change-reads'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 
 export const agentRowFields = [
   ...workspaceOwnerKeys,
@@ -131,11 +132,21 @@ export function createWorktreeAgentHostOwnership(worktreeId: string, hostId: Exe
       syncWorkspaceOwner(state)
       recorded = true
       const unifiedTabs = state.unifiedTabsByWorktree[worktreeId]
-      if (prevUnifiedTabs !== unifiedTabs) {
-        prevUnifiedTabs = unifiedTabs
-        needsWorkspaceOwner = false
-        for (const tab of getStructuredAgentSessionTabsByPaneKey(unifiedTabs).values()) {
-          if (!tab.executionHostId) {
+      prevUnifiedTabs = unifiedTabs
+      needsWorkspaceOwner = false
+      const chatTabs = getStructuredAgentSessionTabsByPaneKey(unifiedTabs)
+      for (const tab of chatTabs.values()) {
+        if (!tab.executionHostId) {
+          needsWorkspaceOwner = true
+          break
+        }
+      }
+      // Tabless chat rows resolve their host from workspace owner inputs, not from a tab stamp.
+      if (!needsWorkspaceOwner) {
+        for (let i = 0; i < rows.length; i += 1) {
+          const row = rows[i]
+          const paneKey = row && (row.activationPaneKey ?? row.paneKey)
+          if (paneKey && chatPaneKeySessionId(paneKey) && !chatTabs.has(paneKey)) {
             needsWorkspaceOwner = true
             break
           }

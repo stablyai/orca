@@ -40,12 +40,19 @@ export type AllAgentPaneThreadsStoreData = Pick<
   | 'tabsByWorktree'
   | 'ptyIdsByTabId'
   | 'repos'
+  | 'settings'
   | 'projectGroups'
   | 'worktreesByRepo'
   | 'folderWorkspaces'
   | 'floatingWorkspacePath'
   | 'detectedWorktreesByRepo'
   | 'runtimeEnvironments'
+  | 'runtimeEnvironmentCatalogHydrated'
+  | 'removedRuntimeEnvironmentIds'
+  | 'restoredRuntimeHostIdByWorkspaceSessionKey'
+  | 'activeWorktreeId'
+  | 'activeWorkspaceExecutionHostId'
+  | 'wslMovedProjects'
   | 'sshConnectionStates'
   | 'worktreeCatalogAuthorityByRepoHost'
   | 'getKnownWorktreeById'
@@ -172,6 +179,7 @@ export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThre
     activityTabs: selectActivityTabs(s.unifiedTabsByWorktree),
     structuredTabs: getStructuredAgentSessionTabs(s.unifiedTabsByWorktree),
     repos: s.repos,
+    settings: s.settings,
     // Read by getKnownWorktreeById for folder owners, so a change must rebuild Activity owners.
     projectGroups: s.projectGroups,
     worktreesByRepo: selectWorktreesByRepo(s),
@@ -179,6 +187,12 @@ export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThre
     floatingWorkspacePath: s.floatingWorkspacePath,
     detectedWorktreesByRepo: selectDetectedWorktreesByRepo(s),
     runtimeEnvironments: s.runtimeEnvironments,
+    runtimeEnvironmentCatalogHydrated: s.runtimeEnvironmentCatalogHydrated,
+    removedRuntimeEnvironmentIds: s.removedRuntimeEnvironmentIds,
+    restoredRuntimeHostIdByWorkspaceSessionKey: s.restoredRuntimeHostIdByWorkspaceSessionKey,
+    activeWorktreeId: s.activeWorktreeId,
+    activeWorkspaceExecutionHostId: s.activeWorkspaceExecutionHostId,
+    wslMovedProjects: s.wslMovedProjects,
     catalogConnections: activityCatalogConnections(s),
     sshConnectionStates: s.sshConnectionStates,
     worktreeCatalogAuthorityByRepoHost: s.worktreeCatalogAuthorityByRepoHost,
@@ -213,6 +227,7 @@ export function activityEventsArgsFromStoreData(
     repos: storeData.repos,
     resolveWorktree: storeData.getKnownWorktreeById,
     confirmsWorktreeAbsence: (id, hostId) => worktreeCatalogConfirmsAbsence(storeData, id, hostId),
+    workspaceOwnerState: storeData,
     resolveWorktreeInputs: [
       storeData.runtimeEnvironments,
       storeData.catalogConnections,
@@ -223,7 +238,14 @@ export function activityEventsArgsFromStoreData(
       storeData.projectGroups,
       storeData.repos,
       selectDetectedWorktreesByRepo(storeData),
-      storeData.floatingWorkspacePath
+      storeData.floatingWorkspacePath,
+      storeData.settings,
+      storeData.runtimeEnvironmentCatalogHydrated,
+      storeData.removedRuntimeEnvironmentIds,
+      storeData.restoredRuntimeHostIdByWorkspaceSessionKey,
+      storeData.activeWorktreeId,
+      storeData.activeWorkspaceExecutionHostId,
+      storeData.wslMovedProjects
     ],
     acknowledgedAgentsByPaneKey: storeData.acknowledgedAgentsByPaneKey,
     activityClearedAtByPaneKey: storeData.activityClearedAtByPaneKey,

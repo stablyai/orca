@@ -38,8 +38,10 @@ import {
 } from './activity-live-pane-slot-cache'
 import { buildLiveActivityPaneSlot, type LivePaneBuildContext } from './activity-live-pane-builder'
 import { appendUnsupportedEvents } from './activity-event-builder-sources'
+import { bindActivityWorkspaceOwnerState } from '@/lib/workspace/activity/activity-tab-hosts'
 import { resolveActivityEventOwner } from './activity-event-builder-context'
 import type { Translate } from '@/i18n/use-translate'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { hasLoadedChatReadMarkAliases } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 
 const EMPTY_PTY_IDS_BY_TAB_ID: Record<string, string[]> = {}
@@ -73,6 +75,8 @@ export type BuildActivityEventsArgs = {
   confirmsWorktreeAbsence?: (worktreeId: string, hostId: ExecutionHostId) => boolean
   /** Every value the worktree resolvers read; without them a cached build cannot reuse any pane. */
   resolveWorktreeInputs?: readonly unknown[]
+  /** Catalog inputs for a tabless chat whose host is not stamped on a tab. */
+  workspaceOwnerState?: WorktreeRuntimeOwnerState
   acknowledgedAgentsByPaneKey: Record<string, number>
   /** Per-pane "Clear completed" cutoffs; events stamped at or before the cutoff are hidden. */
   activityClearedAtByPaneKey?: Record<string, number>
@@ -228,8 +232,22 @@ export function buildActivityEvents(
     seenCacheKeys,
     liveAgentByPaneKey,
     tabContext,
-    resolveOwner: (context, entry, terminalPtyId) =>
-      resolveActivityEventOwner(args, context, entry, terminalPtyId, tabHostIndex, ownerCache, t),
+    resolveOwner: (context, entry, terminalPtyId) => {
+      const previousOwnerState = bindActivityWorkspaceOwnerState(args.workspaceOwnerState)
+      try {
+        return resolveActivityEventOwner(
+          args,
+          context,
+          entry,
+          terminalPtyId,
+          tabHostIndex,
+          ownerCache,
+          t
+        )
+      } finally {
+        bindActivityWorkspaceOwnerState(previousOwnerState)
+      }
+    },
     pushPaneEvents: collector.push
   })
 

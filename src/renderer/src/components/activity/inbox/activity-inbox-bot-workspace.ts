@@ -84,7 +84,13 @@ export function isBotAgentRow(
   const tabs = state.unifiedTabsByWorktree[worktreeId]
   const hostId =
     tab &&
-    resolveActivityExecutionHostId(tab.id, entry, tab.ptyId, tabs && activityTabHostsOf(tabs))
+    resolveActivityExecutionHostId(
+      tab.id,
+      entry,
+      tab.ptyId,
+      tabs && activityTabHostsOf(tabs),
+      state
+    )
   const workspace = state.getKnownWorktreeById(worktreeId, hostId) ??
     getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId) ?? {
       id: worktreeId,

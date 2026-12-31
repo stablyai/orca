@@ -85,7 +85,7 @@ export function isOrphanedActivityAgentRow(
   }
   const tabs = state.unifiedTabsByWorktree[worktreeId]
   const tabHosts = tabs && activityTabHostsOf(tabs)
-  const hostId = resolveActivityExecutionHostId(tabId, entry, tab?.ptyId, tabHosts)
+  const hostId = resolveActivityExecutionHostId(tabId, entry, tab?.ptyId, tabHosts, state)
   if (
     hostId === undefined ||
     state.getKnownWorktreeById(worktreeId, hostId) ||

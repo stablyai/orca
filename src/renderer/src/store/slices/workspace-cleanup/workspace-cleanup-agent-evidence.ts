@@ -194,7 +194,13 @@ export function getWorkspaceCleanupAgentEvidence(
         owner?.entry.terminalHandle ||
         (ptyIds.length === 1 ? ptyIds[0] : undefined)
       const hostId = owner
-        ? resolveActivityExecutionHostId(owner.tab.id, owner.entry, ptyId, hosts().get(worktreeId))
+        ? resolveActivityExecutionHostId(
+            owner.tab.id,
+            owner.entry,
+            ptyId,
+            hosts().get(worktreeId),
+            state
+          )
         : undefined
       recordAgent(hostId, isLive)
     }

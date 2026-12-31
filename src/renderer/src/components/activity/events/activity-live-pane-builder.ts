@@ -14,7 +14,10 @@ import {
   type ActivityEventOwner,
   type ActivityTabContext
 } from './activity-event-builder-context'
-import type { ActivityTabHostIndex } from '@/lib/workspace/activity/activity-tab-hosts'
+import {
+  bindActivityWorkspaceOwnerState,
+  type ActivityTabHostIndex
+} from '@/lib/workspace/activity/activity-tab-hosts'
 import { activityLiveAgentState } from './activity-event-state'
 import { isOrphanedCompletedActivityChat } from './activity-orphaned-chat'
 import type { LivePaneCacheSlot } from './activity-live-pane-slot-cache'
@@ -112,15 +115,21 @@ export function buildLiveActivityPaneSlot(
       ownerGeneration
     )
   }
-  const owner = resolveActivityEventOwner(
-    args,
-    context,
-    entry,
-    context.tab.ptyId,
-    tabHostIndex,
-    ownerCache,
-    t
-  )
+  const previousOwnerState = bindActivityWorkspaceOwnerState(args.workspaceOwnerState)
+  let owner: ActivityEventOwner
+  try {
+    owner = resolveActivityEventOwner(
+      args,
+      context,
+      entry,
+      context.tab.ptyId,
+      tabHostIndex,
+      ownerCache,
+      t
+    )
+  } finally {
+    bindActivityWorkspaceOwnerState(previousOwnerState)
+  }
   const orchestration = args.runtimeAgentOrchestrationByPaneKey?.[paneKey]
   const hasLivePty = tabHasLivePty(ctx.ptyIdsByTabId, context.tab.id)
   // Only fresh raw live state proves working; history and orchestration enrichment cannot establish liveness.
