@@ -213,6 +213,12 @@ describe('paired server layout frames lifecycle', () => {
 
   it('keeps the mirror out after contact is lost, and offers the server only tabs opened since', async () => {
     const store = harness.mirroredStore()
+    const hostId = toRuntimeExecutionHostId(ENV)
+    store.setState({
+      worktreesByRepo: {
+        repo: [makeWorktree({ id: WT, repoId: 'repo', path: '/worktree', hostId })]
+      }
+    })
     const connect = (capable: boolean): void =>
       harness.setServers(store, [{ ...CAPABLE, capable, remoteClient: capable }])
     const loseContact = (): void =>
@@ -259,7 +265,7 @@ describe('paired server layout frames lifecycle', () => {
     }
     connect(true)
     harness.install(store)
-    const listed = ['closed.txt', 'unsaved.txt', 'old-name.txt']
+    const listed = ['closed.txt', 'unsaved.txt', 'old-name.txt', 'reopened.txt']
     await serverShows(listed, 1)
     const drawn = ['web-terminal-host-tab-1', ...listed.map((name) => `host-${name}`)]
     expect(tabs()).toEqual(drawn)
@@ -286,11 +292,9 @@ describe('paired server layout frames lifecycle', () => {
     )
     expect(renamed.ok).toBe(true)
     store.setState(renamed.ok ? renamed.patch : {})
-    store.getState().openFile({ ...file('opened.txt'), runtimeEnvironmentId: ENV, mode: 'edit' })
-    store.getState().createUnifiedTab(WT, 'editor', {
-      entityId: store.getState().openFiles.find((open) => open.relativePath === 'opened.txt')!.id,
-      label: 'opened.txt'
-    })
+    for (const name of ['reopened.txt', 'opened.txt']) {
+      store.getState().openFile({ ...file(name), runtimeEnvironmentId: ENV, mode: 'edit' })
+    }
     // Another client closed every file. Contact is lost again before a frame answers the first offers.
     for (const seq of [2, 3]) {
       mocks.rpcCalls.length = 0
@@ -300,17 +304,17 @@ describe('paired server layout frames lifecycle', () => {
       await serverShows([], seq)
       const offered = mocks.rpcCalls.filter(({ method }) => method === 'layout.apply')
       expect(offered).toMatchObject(
-        ['unsaved.txt', 'renamed.txt', 'opened.txt'].map((name) => ({
+        ['unsaved.txt', 'renamed.txt', 'reopened.txt', 'opened.txt'].map((name) => ({
           params: { command: { type: 'openEditorTab', file: { relativePath: name } } }
         }))
       )
       loseContact()
       mirrorAnswers(seq + 3)
-      expect(tabs()).toHaveLength(5)
+      expect(tabs()).toHaveLength(6)
     }
 
     connect(true)
-    await serverShows(['unsaved.txt', 'renamed.txt', 'opened.txt'], 4)
+    await serverShows(['unsaved.txt', 'renamed.txt', 'reopened.txt', 'opened.txt'], 4)
     mocks.resyncCalls.length = 0
     loseContact()
     connect(false)

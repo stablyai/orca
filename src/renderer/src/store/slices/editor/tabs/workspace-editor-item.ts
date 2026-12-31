@@ -11,10 +11,18 @@ import { replaceablePreviewTab } from './replaceable-preview-tab'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { endsPreviewHere } from '../../tabs/preview-tab-promotion'
 import {
   openEditorTabThroughLayoutOwner,
   sendReusedEditorTabToLayoutOwner
 } from './editor-tab-open-through-layout-owner'
+
+/** As an edit does: the next server frame must not close what was opened again while it was away. */
+function keepReopenedTabHere(state: AppState, tab: Tab, worktreeId: string): void {
+  if (tab.serverEntityId && endsPreviewHere(state, worktreeId)) {
+    state.keepReopenedTab(tab.id)
+  }
+}
 
 export function openWorkspaceEditorItem(
   state: AppState,
@@ -43,6 +51,7 @@ export function openWorkspaceEditorItem(
       )
     : undefined
   if (singletonTab) {
+    keepReopenedTabHere(state, singletonTab, worktreeId)
     state.activateTab?.(singletonTab.id, { worktreeId })
     return singletonTab.id
   }
@@ -57,6 +66,7 @@ export function openWorkspaceEditorItem(
       contentType
     )
     if (existing) {
+      keepReopenedTabHere(state, existing, worktreeId)
       // An open that rewrote the tab's file record or view reaches main.
 
       sendReusedEditorTabToLayoutOwner(state, existing)

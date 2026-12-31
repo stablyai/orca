@@ -1,7 +1,7 @@
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { isGroupUnderStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { TabsSlice } from './tabs-slice-contract'
-import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
+import { findTabAndWorktree, findTabByEntityInGroup, patchTab } from './tab-group-state'
 import { recordRecentTabActivation } from './tab-selection-history'
 import { selectActiveTabForWorktree } from './active-tab-selection'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
@@ -119,7 +119,10 @@ export function tabActivationPatch(
 export function createTabsFocusActions(
   _set: AppStoreSet,
   get: AppStoreGet
-): Pick<TabsSlice, 'getTab' | 'getActiveTab' | 'findTabForEntityInGroup' | 'activateTab'> & {
+): Pick<
+  TabsSlice,
+  'getTab' | 'getActiveTab' | 'findTabForEntityInGroup' | 'activateTab' | 'keepReopenedTab'
+> & {
   invalidateGroupFocus: (worktreeId: string) => void
 } {
   const set = _set
@@ -148,6 +151,9 @@ export function createTabsFocusActions(
         entityId,
         contentType
       ),
+
+    keepReopenedTab: (tabId) =>
+      set((s) => patchTab(s.unifiedTabsByWorktree, tabId, { serverEntityId: undefined }) ?? s),
 
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
