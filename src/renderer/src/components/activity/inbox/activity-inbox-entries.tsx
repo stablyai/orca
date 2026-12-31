@@ -109,6 +109,7 @@ type EntryRowProps = {
   onClosePopover?: () => void
   onOpened: (entry: ActivityInboxEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
+  listOnly?: boolean
 }
 
 function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
@@ -147,6 +148,7 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
     prev.onClosePopover === next.onClosePopover &&
     prev.onOpened === next.onOpened &&
     prev.onOpenThread === next.onOpenThread &&
+    prev.listOnly === next.listOnly &&
     sameEntry(prev.entry, next.entry)
   )
 }
@@ -160,7 +162,8 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   onPopoverOpenChange,
   onClosePopover,
   onOpened,
-  onOpenThread
+  onOpenThread,
+  listOnly
 }: EntryRowProps): React.JSX.Element {
   switch (entry.kind) {
     case 'agent':
@@ -184,6 +187,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
           onPopoverOpenChange={onPopoverOpenChange}
           onClosePopover={onClosePopover}
           onOpened={onOpened}
+          listOnly={listOnly}
         />
       )
     case 'access':
@@ -307,7 +311,8 @@ function ItemEntryRow({
   keptLeft,
   onPopoverOpenChange,
   onClosePopover,
-  onOpened
+  onOpened,
+  listOnly
 }: RowProps<'item'> & Omit<EntryRowProps, 'entry' | 'onOpenThread'>): React.JSX.Element {
   const { bot, item } = entry
   const gone = entry.gone === true
@@ -368,8 +373,8 @@ function ItemEntryRow({
           context={`${formatBotItemNumber(item.number)} · ${status}`}
           badge={entry.todo && !gone ? t('activityInbox.toDo', 'To do') : undefined}
           selected={selected}
-          popupExpanded={popoverOpen}
-          popupControlsId={controlsId}
+          popupExpanded={listOnly ? undefined : popoverOpen}
+          popupControlsId={listOnly ? undefined : controlsId}
           onOpen={(event) => {
             onOpened(entry)
             // Kept after leaving Needs you: open while the bot is live, unless a landed full Items list already dropped it.
@@ -378,7 +383,7 @@ function ItemEntryRow({
               return
             }
             const jumpToBot = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
-            if (jumpToBot) {
+            if (jumpToBot || listOnly) {
               openFullInBot()
               return
             }

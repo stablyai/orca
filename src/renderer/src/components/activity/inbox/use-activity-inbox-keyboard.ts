@@ -9,11 +9,6 @@ import { isDomElement, isDomNode } from '@/lib/dom/blank-window'
 
 const ROW_ATTRIBUTE = 'data-activity-inbox-key'
 
-// The list can render into the Activity window, whose document is not this one.
-function listDocument(listRef: React.RefObject<HTMLElement | null>): Document {
-  return listRef.current?.ownerDocument ?? document
-}
-
 // Compared raw, not through a selector: CSS.escape turns the NUL in a bot item's key into U+FFFD.
 function rowButton(list: HTMLElement, key: string): HTMLButtonElement | null {
   for (const row of list.querySelectorAll(`[${ROW_ATTRIBUTE}]`)) {
@@ -45,7 +40,8 @@ function useOpenedRowFocusHandoff({
   useLayoutEffect(() => {
     const lastOrderedKeys = lastOrderedKeysRef.current
     lastOrderedKeysRef.current = orderedKeys
-    const doc = listDocument(listRef)
+    // The list can render into the Activity window, whose document is not this one.
+    const doc = listRef.current?.ownerDocument ?? document
     if (
       openedKey === null ||
       focusedRowKeyRef.current !== openedKey ||
@@ -166,8 +162,7 @@ export function useActivityInboxKeyboard({
       return
     }
     requestAnimationFrame(() => {
-      const doc = listDocument(listRef)
-      if (doc.activeElement !== doc.body) {
+      if (document.activeElement !== document.body) {
         return
       }
       const button = listRef.current && rowButton(listRef.current, key)
@@ -216,8 +211,9 @@ export function useActivityInboxKeyboard({
           onMarkAllRead()
           // Under Unreads the focused row can leave with the rest: keep focus in Activity.
           requestAnimationFrame(() => {
-            const doc = listDocument(listRef)
-            if (doc.activeElement === doc.body) {
+            // Gone with its window: nothing left to keep focus in.
+            const doc = listRef.current?.ownerDocument
+            if (doc && doc.activeElement === doc.body) {
               fallbackFocusRef.current?.focus({ preventScroll: true })
             }
           })

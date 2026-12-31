@@ -58,24 +58,24 @@ export function adoptActivityWindow(opener: WebContents, window: BrowserWindow):
   contents.on('will-navigate', (event) => event.preventDefault())
   contents.setZoomFactor(opener.getZoomFactor())
   // Its page lives in the opener's renderer, so a reload or crash there leaves it empty.
-  // close() runs the page's unload, so the opener's button learns the window is gone.
-  const close = (): void => {
+  // destroy(), not close(): a crashed renderer can't run the unload that close() waits for.
+  const destroy = (): void => {
     if (!window.isDestroyed()) {
-      window.close()
+      window.destroy()
     }
   }
   const onNavigation = (details: { isMainFrame: boolean; isSameDocument: boolean }): void => {
     if (details.isMainFrame && !details.isSameDocument) {
-      close()
+      destroy()
     }
   }
   opener.on('did-start-navigation', onNavigation)
-  opener.on('render-process-gone', close)
-  opener.on('destroyed', close)
+  opener.on('render-process-gone', destroy)
+  opener.on('destroyed', destroy)
   window.once('closed', () => {
     opener.off('did-start-navigation', onNavigation)
-    opener.off('render-process-gone', close)
-    opener.off('destroyed', close)
+    opener.off('render-process-gone', destroy)
+    opener.off('destroyed', destroy)
   })
   showWindowWithoutStealingFocus(window)
 }

@@ -32,12 +32,14 @@ function isPageStyle(node: Node): node is HTMLElement {
     : node instanceof HTMLStyleElement
 }
 
-function copyStyle(style: HTMLElement, target: Document): HTMLElement {
+const PAGE_STYLES = 'link[rel="stylesheet"], style'
+
+function copyStyle(style: HTMLElement, target: Document, before?: HTMLElement): HTMLElement {
   const copy = target.importNode(style, true)
   if (style instanceof HTMLLinkElement) {
     copy.setAttribute('href', style.href)
   }
-  target.head.append(copy)
+  target.head.insertBefore(copy, before ?? null)
   return copy
 }
 
@@ -54,7 +56,7 @@ export function copyPageStyles(
   copyRootAttributes(document.documentElement, target.documentElement)
   copyRootAttributes(document.body, target.body)
   const loading: Promise<unknown>[] = []
-  for (const style of document.querySelectorAll<HTMLElement>('link[rel="stylesheet"], style')) {
+  for (const style of document.querySelectorAll<HTMLElement>(PAGE_STYLES)) {
     const copy = copyStyle(style, target)
     copies.set(style, copy)
     if (style instanceof HTMLLinkElement) {
@@ -79,7 +81,10 @@ export function followPageStyles(target: Document, copies: Map<Node, HTMLElement
       }
       for (const node of record.addedNodes) {
         if (isPageStyle(node)) {
-          copies.set(node, copyStyle(node, target))
+          // Cascade order decides ties, so the copy goes where the page put the original.
+          const styles = [...document.querySelectorAll<HTMLElement>(PAGE_STYLES)]
+          const next = styles.slice(styles.indexOf(node) + 1).find((style) => copies.has(style))
+          copies.set(node, copyStyle(node, target, next && copies.get(next)))
         }
       }
       const owner = record.type === 'characterData' ? record.target.parentNode : record.target
@@ -90,5 +95,7 @@ export function followPageStyles(target: Document, copies: Map<Node, HTMLElement
     }
   })
   observer.observe(document.head, { childList: true, subtree: true, characterData: true })
+  // Some libraries append their styles to body; its whole subtree would wake this on every render.
+  observer.observe(document.body, { childList: true })
   return () => observer.disconnect()
 }

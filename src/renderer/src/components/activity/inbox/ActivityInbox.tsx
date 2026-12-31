@@ -79,12 +79,15 @@ export default function ActivityInbox({
   actionsTarget,
   countTarget,
   readFilter,
-  setReadFilter
+  setReadFilter,
+  listOnly = false
 }: {
   actionsTarget?: HTMLElement | null
   countTarget?: HTMLElement | null
   readFilter: ThreadReadFilter
   setReadFilter: (filter: ThreadReadFilter) => void
+  /** The Activity window draws rows only: items open in the main window, not in a card here. */
+  listOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { storeData, allThreads } = useAllAgentPaneThreads({ inbox: true })
@@ -344,9 +347,11 @@ export default function ActivityInbox({
         onClosePopover={closePopover}
         onOpened={keyboard.onOpened}
         onOpenThread={threadActions.selectThread}
+        listOnly={listOnly}
       />
     ),
     [
+      listOnly,
       firstRowKey,
       selectedKey,
       popoverItemKey,
@@ -363,8 +368,8 @@ export default function ActivityInbox({
       actions.bulk(action)
       // Clearing every row takes the toolbar with it: keep focus in Activity.
       requestAnimationFrame(() => {
-        const doc = scrollRef.current?.ownerDocument ?? document
-        if (!doc.activeElement || doc.activeElement === doc.body) {
+        const doc = scrollRef.current?.ownerDocument
+        if (doc && (!doc.activeElement || doc.activeElement === doc.body)) {
           scrollRef.current?.focus({ preventScroll: true })
         }
       })

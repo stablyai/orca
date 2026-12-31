@@ -99,6 +99,7 @@ function ActivityWindow(): React.JSX.Element | null {
               fallback={<SidebarLoadingStatus section="activity" />}
               readFilter={readFilter}
               setReadFilter={appStoreActions.setAgentsReadFilter}
+              listOnly
             />
           </SidebarLoadingBoundary>
         </RecoverableRenderErrorBoundary>
