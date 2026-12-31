@@ -7,9 +7,7 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
 import { useMobileSessionTerminalCreateActions } from './use-mobile-session-terminal-create-actions'
 
-const requestCreate = vi.fn()
-const findLost = vi.fn()
-
+const [requestCreate, findLost] = [vi.fn(), vi.fn()]
 vi.mock('../../../platform/haptics/haptics', () => ({
   triggerError: vi.fn(),
   triggerSelection: vi.fn()
@@ -17,9 +15,7 @@ vi.mock('../../../platform/haptics/haptics', () => ({
 vi.mock('../../../components/host-connection/host-protocol-gates-context', () => ({
   useOptionalHostProtocolGates: () => null
 }))
-vi.mock('../../../host-update-notice/HostUpdateNotice', () => ({
-  useHostUpdateToast: () => 'Update Orca on your computer.'
-}))
+vi.mock('../../../host-update-notice/HostUpdateNotice', () => ({ useHostUpdateToast: () => '' }))
 vi.mock('./use-mobile-terminal-create-route-owner', () => ({
   useMobileTerminalCreateRouteOwner: () => () => ({
     isRouteCurrent: () => true,
@@ -27,15 +23,15 @@ vi.mock('./use-mobile-terminal-create-route-owner', () => ({
   })
 }))
 vi.mock('./mobile-session-terminal-create-request', () => ({
-  requestMobileSessionTerminalCreate: (...args: unknown[]) => requestCreate(...args)
+  requestMobileSessionTerminalCreate: (...a: unknown[]) => requestCreate(...a)
 }))
 vi.mock('./lost-created-terminal', () => ({
-  findLostCreatedTerminals: (...args: unknown[]) => findLost(...args)
+  findLostCreatedTerminals: (...a: unknown[]) => findLost(...a)
 }))
 vi.mock('./pending-terminal-tab', () => ({ showPendingTerminal: () => () => {} }))
 vi.mock('./open-created-terminal', () => ({ openCreatedTerminal: vi.fn() }))
 vi.mock('../../../storage/session-view-preferences', () => ({
-  hostViewModeForNewAgentTab: vi.fn(async () => undefined)
+  hostViewModeForNewAgentTab: async () => undefined
 }))
 
 afterEach(() => {
@@ -53,47 +49,34 @@ it('invokes onTerminalTab when uniquely recovering a created terminal after a lo
   }
   requestCreate.mockRejectedValueOnce(new Error('connection lost'))
   findLost.mockResolvedValueOnce([recovered])
-
-  const switchTab = vi.fn()
-  const onTerminalTab = vi.fn()
+  const [fn, ref, switchTab, onTerminalTab] = [
+    vi.fn,
+    <T>(current: T) => ({ current }),
+    vi.fn(),
+    vi.fn()
+  ]
   const scope = mountFixture<MobileSessionTerminalCreateScope>({
     route: { worktreeId: 'w-1' },
     workspace: { worktreeHostId: 'local' },
     connection: { client: mountFixture<RpcClient>({}), hostCapabilities: [] },
-    connectionRefs: { deviceTokenRef: { current: 'dev-1' } },
-    tabState: {
-      activeSessionTabId: 'tab-0',
-      sessionTabsRef: { current: [] },
-      tabSwitchSeqRef: { current: 1 }
-    },
-    creation: {
-      creatingTerminalRef: { current: null },
-      setCreating: vi.fn(),
-      setCreateError: vi.fn()
-    },
-    selection: {
-      pendingSelectionRef: { current: null },
-      switchSessionTabRef: { current: switchTab }
-    },
-    feedback: { scheduleDelayedAction: vi.fn(), showToast: vi.fn() },
-    tabReconciliation: { fetchSessionTabs: vi.fn(async () => {}) },
-    nativeChat: { nativeChatController: { setTabView: vi.fn() } }
+    connectionRefs: { deviceTokenRef: ref('dev-1') },
+    tabState: { activeSessionTabId: 'tab-0', sessionTabsRef: ref([]), tabSwitchSeqRef: ref(1) },
+    creation: { creatingTerminalRef: ref(null), setCreating: fn(), setCreateError: fn() },
+    selection: { pendingSelectionRef: ref(null), switchSessionTabRef: ref(switchTab) },
+    feedback: { scheduleDelayedAction: fn(), showToast: fn() },
+    tabReconciliation: { fetchSessionTabs: fn(async () => {}) },
+    nativeChat: { nativeChatController: { setTabView: fn() } }
   })
-
-  let createTerminal!: ReturnType<
-    typeof useMobileSessionTerminalCreateActions
-  >['handleCreateTerminal']
-  const Harness = (): null => (
-    (createTerminal = useMobileSessionTerminalCreateActions(scope).handleCreateTerminal),
+  let run!: ReturnType<typeof useMobileSessionTerminalCreateActions>['handleCreateTerminal']
+  const Harness = () => (
+    (run = useMobileSessionTerminalCreateActions(scope).handleCreateTerminal),
     null
   )
-  let renderer!: ReactTestRenderer
-  act(() => {
-    renderer = create(createElement(Harness))
-  })
+  let tr!: ReactTestRenderer
+  act(() => void (tr = create(createElement(Harness))))
   try {
     await act(async () => {
-      await createTerminal(undefined, {
+      await run(undefined, {
         startupCommand: 'npm i -g @google/gemini-cli',
         startupCommandDelivery: 'shell-ready',
         terminalView: true,
@@ -101,9 +84,9 @@ it('invokes onTerminalTab when uniquely recovering a created terminal after a lo
       })
     })
     expect(onTerminalTab).toHaveBeenCalledTimes(1)
-    expect(onTerminalTab).toHaveBeenCalledWith('tab-recovered-1')
+    expect(onTerminalTab).toHaveBeenCalledWith('tab-recovered-1', 'term-recovered-1')
     expect(switchTab).toHaveBeenCalledWith(recovered)
   } finally {
-    act(() => renderer.unmount())
+    act(() => tr.unmount())
   }
 })
