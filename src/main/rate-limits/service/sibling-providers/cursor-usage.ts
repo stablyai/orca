@@ -80,7 +80,8 @@ export class CursorUsage {
       signal: cursorSignal,
       authReadResult,
       networkProxySettings: this.host.networkProxySettings(),
-      retryLinuxKeyringError: options?.force === true
+      retryLinuxKeyringError: options?.force === true,
+      asked: options?.force === true
     }).catch((err): ProviderRateLimits => ({
       provider: 'cursor',
       session: null,
