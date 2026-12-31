@@ -1,8 +1,5 @@
-import {
-  pickerRepos,
-  projectsHiddenHostsRevision
-} from '../../../../../shared/project/catalog/hidden-projects'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { pickerRepos, projectsHiddenHostsRevision } from '#shared/project/catalog/hidden-projects'
+import type { Repo } from '#shared/repository/repo-types'
 
 type Repos = Repo[]
 

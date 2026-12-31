@@ -1,11 +1,10 @@
 import type { AppState } from '@/store/types'
 import { getTabIdToWorktreeId } from '@/lib/workspace/tabs/tab-worktree-index'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { createWorktreeRecordSelector } from '@/lib/workspace/activity/worktree-terminal-record-selector'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 
-export const EMPTY_TERMINAL_LAYOUTS: Record<string, TerminalLayoutSnapshot | undefined> =
-  Object.freeze({})
+const EMPTY_TERMINAL_LAYOUTS: Record<string, TerminalLayoutSnapshot | undefined> = Object.freeze({})
 // Partial test stores need missing maps to behave as stable empty slices.
 const EMPTY_RECORD = {}
 

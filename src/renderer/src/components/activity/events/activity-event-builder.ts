@@ -7,14 +7,14 @@ import {
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { MigrationUnsupportedPtyEntry } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { MigrationUnsupportedPtyEntry } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { ActivityLiveAgentSnapshot } from '../threads/activity-thread-types'
 import { capActivityEventsWithHistory } from './activity-event-cap'
 import {

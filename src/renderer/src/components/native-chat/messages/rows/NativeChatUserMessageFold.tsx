@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { useNativeChatFindQuery } from '../../viewport/find/native-chat-find-query'
-import { nativeChatUserMessageFolds } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
+import { nativeChatUserMessageFolds } from '#shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import {
   NATIVE_CHAT_UNKERNED_CSS,
   nativeChatTextHasUnkernedRun

@@ -1,5 +1,5 @@
-import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 // Reserve capacity per host for the next list and count across Tasks instances and remounts.
 const checkReadSlots = new Map<string, PrioritySemaphore>()

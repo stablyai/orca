@@ -15,7 +15,7 @@ import {
   orcadActivationFenceLockDir,
   orcadActivationTransactionPath
 } from './orcad-activation-transaction'
-import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
+import { readOrcadRemote } from '../install/orcad-remote-runtime-control'
 import {
   isSshExecTimeout,
   isUnconfirmedSshCommandTermination
@@ -135,7 +135,7 @@ export function createOrcadConnectStateReader<S extends OrcadConnectStateSnapsho
     ): Promise<OrcadActivationRecord> => {
       if (!isWindowsRemoteHost(target.host)) {
         try {
-          snapshot = read.parse(await execOrcadRemote(target, read.command(target)))
+          snapshot = read.parse(await readOrcadRemote(target, read.command(target)))
         } catch (error) {
           // A host that stopped answering would only make the per-file reads time out too.
           if (isSshExecTimeout(error) || isUnconfirmedSshCommandTermination(error)) {

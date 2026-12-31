@@ -3,7 +3,7 @@
  * render at a few frames a second right after a page load (measured ~5 fps on CI), so 500 ms
  * refused a clean that was only slow. Both callers run inside a 2 s execution budget.
  */
-export const GUEST_PAINT_WAIT_MS = 1_200
+const GUEST_PAINT_WAIT_MS = 1_200
 
 /** Hidden guests can miss paint; retire their queued frame on either outcome. */
 export function waitForGuestPaint(): Promise<boolean> {

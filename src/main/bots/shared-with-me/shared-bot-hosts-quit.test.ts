@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { setSharedHostsOwner } from './runtime-environment-shared-hosts'
 import { SharedBotHosts } from './shared-bot-hosts'
 import {
   newSharedBotHostEntry,
@@ -82,6 +83,21 @@ describe('the agents kept on this computer', () => {
     answer(SIGNED_OUT)
     await read
     await service.flushed()
+    expect(before).toHaveLength(1)
+    expect(file()).toEqual(before)
+  })
+
+  it('keeps the keys when a refresh starts after the backend fences its connector', async () => {
+    const lifetime = new AbortController()
+    const { service, file, before } = await kept(
+      async () => SIGNED_OUT,
+      () => null
+    )
+    setSharedHostsOwner(service, lifetime.signal)
+    lifetime.abort()
+    await service.refresh()
+    await service.flushed()
+    setSharedHostsOwner(null)
     expect(before).toHaveLength(1)
     expect(file()).toEqual(before)
   })

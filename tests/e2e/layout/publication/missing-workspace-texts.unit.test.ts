@@ -5,15 +5,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../../src/shared/orca-profiles/constants'
-import type { DetectedWorktreeListResult } from '../../../../src/shared/worktree/types'
-import type { ReopenedText } from '../../../../src/shared/workspace-session/recovered-text'
-import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
-import { windowViewRecordOf } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
+} from '#shared/orca-profiles/constants'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import type { ReopenedText } from '#shared/workspace-session/recovered-text'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { windowViewRecordOf } from '#shared/workspace-layout/persistence/window-view-record'
 import { Store } from '../../../../src/main/persistence/loading-store/store'
 import { dropWorkspacesTheListingInvalidates } from '../../../../src/main/persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { forgettableWaitingTexts } from '../../../../src/main/persistence/restoring-sessions/missing-workspace-unsaved-texts'
@@ -23,11 +23,8 @@ import { WorkspaceLayoutStream } from '../../../../src/main/runtime/terminal/sur
 import { onOwnershipItemGone } from '../../../../src/main/persistence/window-ownership-item-gone'
 import { WindowOwnershipService } from '../../../../src/main/runtime/window-ownership/window-ownership'
 import { createNoopWindowOwnershipPorts } from '../../../../src/main/runtime/window-ownership/window-ownership-validation'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../../src/shared/window-ownership/window-claims'
-import { wt } from '../../../../src/shared/window-ownership/window-ownership.test-fixture'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import {
   currentWindowKey,
   setWindowOwnershipSnapshot

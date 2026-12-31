@@ -1,9 +1,9 @@
 import { useMemo, useEffect, useState, useLayoutEffect, useRef } from 'react'
-import { getRepoSshConnectionId } from '../../../../../src/shared/execution-host/execution-host'
-import { normalizeDefaultWorktreeHostId } from '../../../../../src/shared/execution-host/default-worktree-host'
-import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
-import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
+import { shouldPreserveWorkspaceSourceOnRepoChange } from '#shared/new-workspace/workspace-source'
 import { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
 import { useHostDescriptor } from '../../../host-descriptors/host-descriptor-store'
 import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
@@ -35,7 +35,7 @@ import { useClientState } from '../../../query/host-mutation'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
 import { useRestoredSource } from '../../launcher/launcher-restored-source'
 import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
-import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { isNoProject, NO_PROJECT_DRAFT } from '../thread-without-project'
 import { readAgentChoice } from '../../launcher/launcher-last-choice'
 
@@ -61,6 +61,8 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const project = useLauncherFrame()?.project
   const [pickedGroup, setPickedGroup] = useState<DraftGroup | null | undefined>()
   const restoredSource = useRestoredSource(saved.task.key)
+  const unassignedPrompt =
+    saved.status === 'loaded' && !saved.project && !!saved.prompt.trim() && !restoredSource
   const unused = saved.knownEmpty && !restoredSource
   const draftProject = saved.status === 'loaded' && !unused ? saved.project : null
   const takesNoProject = props.hostCapabilities?.includes(
@@ -84,7 +86,7 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     serverClients,
     hostId,
     visible,
-    preferLast: startsThreads && preferLast && unused,
+    preferLast: startsThreads && preferLast && (unused || unassignedPrompt),
     defaultWorktreeHostId: runHost,
     movedProject: project?.carried,
     draftProject: group ? null : draftProject,
@@ -114,9 +116,14 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const checkout = group ? draftGroup(group) : selectedRepo && draftCheckout(selectedRepo)
   // An upload or dictation can finish after the user picks another project.
   const currentCheckout = useRef(checkout)
+  const { lockAutoSelection } = repoCatalog
   useLayoutEffect(() => {
     currentCheckout.current = checkout
-  }, [checkout])
+    if (checkout && unassignedPrompt && !saved.botChoice) {
+      setProject(checkout)
+      lockAutoSelection()
+    }
+  }, [checkout, unassignedPrompt, saved.botChoice, setProject, lockAutoSelection])
   const groupChoice = {
     picked: group,
     setPicked: (next: DraftGroup | null) => {
@@ -153,6 +160,15 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   }
   return {
     draft,
+    editPrompt: (text: string) => {
+      if (checkout) {
+        lockAutoSelection()
+      } else if (unused && saved.project && text.trim()) {
+        // Keep the normal default selection without reviving a previous empty draft's project.
+        setProject('')
+      }
+      edits.setPrompt(text)
+    },
     groupChoice,
     restoredSource,
     startsThreads,
@@ -264,7 +280,9 @@ export function useLauncherTarget(
     existingWorktrees: catalog.rows,
     group,
     folderLaunch,
+    draftKey: draft.task.key,
     restoredSource: repositories.restoredSource,
+    jiraIssueKeyCasing: runtime.runtimeSettings?.jiraIssueKeyCasing,
     lockAutoSelection,
     onError: setError
   })

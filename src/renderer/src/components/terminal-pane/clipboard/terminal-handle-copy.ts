@@ -1,9 +1,9 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import { isRecord } from '#shared/validation/record'
 
 type CopyTerminalHandleDeps = {

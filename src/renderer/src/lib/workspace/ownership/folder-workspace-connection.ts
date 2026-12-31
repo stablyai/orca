@@ -1,14 +1,14 @@
-import { resolveFolderWorkspaceRowHost } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { resolveFolderWorkspaceRowHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import type {
   FolderWorkspaceHost,
   FolderWorkspaceHostState,
   FolderWorkspaceHostState as FolderWorkspaceConnectionState
-} from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   folderGroupIndex,

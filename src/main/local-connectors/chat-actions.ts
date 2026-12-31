@@ -27,10 +27,14 @@ export type LocalChatActionRuntime = OwnerPlaceRuntime & {
 
 export type LocalActionContext = {
   readonly bot: Bot
+  /** The chat that acts. */
+  readonly sessionId?: string
   readonly runtime: LocalChatActionRuntime
   readonly wakingTarget: ReplyTarget | null
   /** Whom a read by this run is for. */
   readonly readIsFor: () => Promise<BotRequestAsker>
+  /** Whether Orca verified that the chat itself acts; else a post counts as nobody's. */
+  readonly verified?: boolean
   readonly signal?: AbortSignal
 }
 

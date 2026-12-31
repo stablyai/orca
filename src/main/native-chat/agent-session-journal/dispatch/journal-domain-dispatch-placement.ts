@@ -8,7 +8,7 @@ import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-i
 import type { JournalDomainSubmissionTarget } from '../submissions/journal-domain-submission-records'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 
-export type JournalDomainDispatchItem = {
+type JournalDomainDispatchItem = {
   item: AgentJournalRenderItem
   ordinal: number
   hidden: boolean
