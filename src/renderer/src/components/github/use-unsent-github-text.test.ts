@@ -129,3 +129,13 @@ it.each([true, false])(
     act(() => page.result.current.discard())
   }
 )
+
+it('keeps the box of a running image upload when another window empties it', () => {
+  const page = openReview(15)
+  act(() => page.result.current.setBody('See'))
+  act(() => page.result.current.setUploading(true))
+  act(() => writeNativeChatDraftCache('review-comment:local\0acme/widgets\0pr\x0015\0review', ''))
+  act(() => page.result.current.discardBlank())
+  expect(page.result.current).toMatchObject({ body: '', edited: true, uploading: true })
+  act(() => page.result.current.discard())
+})

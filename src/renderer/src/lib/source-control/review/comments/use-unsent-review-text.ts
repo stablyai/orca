@@ -61,12 +61,12 @@ function followSaved(key: string): void {
   if (saved === savedForm(text)) {
     return
   }
-  const sending = text?.sending ?? false
+  const { sending, uploading } = text ?? EMPTY
   try {
-    unsentTexts.set(key, { ...SavedReviewText.parse(JSON.parse(saved)), sending })
+    unsentTexts.set(key, { ...SavedReviewText.parse(JSON.parse(saved)), sending, uploading })
   } catch {
-    if (sending) {
-      unsentTexts.set(key, { ...EMPTY, sending })
+    if (sending || uploading) {
+      unsentTexts.set(key, { ...EMPTY, sending, uploading })
     } else {
       unsentTexts.delete(key)
     }
