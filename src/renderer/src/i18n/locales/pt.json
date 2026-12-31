@@ -11992,6 +11992,10 @@
           "coordinatorApprovalsTitle": "Permitir que coordenadores aprovem permissões de workers",
           "coordinatorApprovalsDescription": "Coordenadores podem aprovar uma solicitação com um motivo. Você ainda pode permitir ou negar. A primeira resposta vale.",
           "coordinatorApprovalsDescriptionOnHost": "Coordenadores podem aprovar solicitações de workers em {{host}} com um motivo. Você ainda pode permitir ou negar. A primeira resposta vale.",
+          "ownerControlTitle": "Permitir que um programa local responda permissões de chats",
+          "ownerControlDescription": "Ao ativar, uma chave é copiada uma única vez para a área de transferência por um minuto. Um programa no host que tenha a chave pode listar, permitir e negar solicitações de permissão de chats. Guarde-a onde seus agentes não possam lê-la. Desativar cancela a chave.",
+          "ownerControlKeywordKey": "chave de controle do proprietário",
+          "ownerControlCopyFailed": "Não foi possível copiar a chave. O controle do proprietário continua desativado.",
           "coordinatorApprovalsKeywordApprove": "aprovar",
           "coordinatorApprovalsKeywordPermission": "permissão",
           "8a94078d05": "Orquestração de Agentes"

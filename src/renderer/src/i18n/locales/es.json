@@ -10883,6 +10883,10 @@
           "coordinatorApprovalsTitle": "Permitir que los coordinadores aprueben permisos de trabajadores",
           "coordinatorApprovalsDescription": "Los coordinadores pueden aprobar una solicitud indicando un motivo. Aún puedes permitirla o denegarla. Cuenta la primera respuesta.",
           "coordinatorApprovalsDescriptionOnHost": "Los coordinadores pueden aprobar solicitudes de trabajadores en {{host}} indicando un motivo. Aún puedes permitirlas o denegarlas. Cuenta la primera respuesta.",
+          "ownerControlTitle": "Permitir que un programa local responda a los permisos de los chats",
+          "ownerControlDescription": "Al activarlo, se copia una vez una clave en el portapapeles durante un minuto. Un programa del host que tenga la clave puede listar, permitir y denegar las solicitudes de permiso de los chats. Guárdala donde tus agentes no puedan leerla. Al desactivarlo se anula la clave.",
+          "ownerControlKeywordKey": "clave de control del propietario",
+          "ownerControlCopyFailed": "No se pudo copiar la clave. El control del propietario sigue desactivado.",
           "coordinatorApprovalsKeywordApprove": "aprobar",
           "coordinatorApprovalsKeywordPermission": "permiso",
           "8a94078d05": "Orquestación de agentes"

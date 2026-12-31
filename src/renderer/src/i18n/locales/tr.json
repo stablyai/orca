@@ -12050,6 +12050,10 @@
           "coordinatorApprovalsTitle": "Koordinatörlerin işçi izinlerini onaylamasına izin ver",
           "coordinatorApprovalsDescription": "Koordinatörler gerekçe sunarak isteği onaylayabilir. Siz de izin verebilir veya reddedebilirsiniz. İlk yanıt geçerlidir.",
           "coordinatorApprovalsDescriptionOnHost": "Koordinatörler {{host}} üzerindeki işçilerin isteklerini gerekçe sunarak onaylayabilir. Siz de izin verebilir veya reddedebilirsiniz. İlk yanıt geçerlidir.",
+          "ownerControlTitle": "Yerel bir programın sohbet izinlerini yanıtlamasına izin ver",
+          "ownerControlDescription": "Bunu açmak, bir anahtarı yalnızca bir kez, bir dakikalığına panonuza kopyalar. Ana makinede anahtara sahip bir program, sohbet izin isteklerini listeleyebilir, izin verebilir ve reddedebilir. Anahtarı aracılarınızın okuyamayacağı bir yerde saklayın. Kapatmak anahtarı iptal eder.",
+          "ownerControlKeywordKey": "sahip denetimi anahtarı",
+          "ownerControlCopyFailed": "Anahtar kopyalanamadı. Sahip denetimi kapalı kalıyor.",
           "coordinatorApprovalsKeywordApprove": "onayla",
           "coordinatorApprovalsKeywordPermission": "izin",
           "8a94078d05": "Ajan Orkestrasyonu"

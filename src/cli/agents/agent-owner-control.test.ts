@@ -69,6 +69,7 @@ it('shows request text with its control characters escaped and every field inden
   }
   const agent = '3540ecf3-47c3-4876-b825-81bf5d6b3595'
   const result = {
+    unreadableChats: [],
     permissions: [{ id: 'p1', orcaSessionId: agent, workspace: 'a\u202eb', request }]
   }
   const call = vi.fn(async () => ({ id: 'rpc-1', ok: true, result }))

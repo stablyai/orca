@@ -16,6 +16,10 @@ export type PendingPermission = {
   request: Omit<AgentJournalApprovalItem, 'kind' | 'options' | 'resolution'>
 }
 
-export type PermissionListResult = { permissions: PendingPermission[] }
+export type PermissionListResult = {
+  permissions: PendingPermission[]
+  /** Chats Orca could not read: their requests, if any, are missing above. */
+  unreadableChats: string[]
+}
 
 export type PermissionAnswerResult = { id: string; decision: 'allow' | 'deny' }

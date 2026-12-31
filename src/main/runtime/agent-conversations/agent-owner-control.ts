@@ -106,7 +106,8 @@ async function openApprovals(chat: OwnerChat) {
 }
 
 /** Every open approval of the chats `agent list` shows. An ID hashes the chat, the request, its
- *  revision and what it says, so an old one can never name anything else. */
+ *  revision and what it says, so an old one can never name anything else. A chat that cannot
+ *  be read is named, so it neither hides the others nor passes for having nothing open. */
 async function openPermissions(ctx: RpcContext) {
   const { agents } = projectAgentConversationList(
     await ctx.runtime.parts.overview.getWorktreePs(WORKSPACE_LIMIT, true, false, undefined, {
@@ -119,18 +120,22 @@ async function openPermissions(ctx: RpcContext) {
     )
   )
   const open = []
+  const unreadableChats: string[] = []
   for (const [id, workspace] of chats) {
     let chat: OwnerChat
+    let approvals: Awaited<ReturnType<typeof openApprovals>>
     try {
       chat = await ownerChat(ctx, id)
+      approvals = await openApprovals(chat)
     } catch (error) {
       // A chat owner control does not reach, such as a bot group, is left to Orca.
-      if (error instanceof AgentConversationRefusal) {
-        continue
+      if (!(error instanceof AgentConversationRefusal)) {
+        console.warn(`Owner control could not read chat ${id}:`, error)
+        unreadableChats.push(id)
       }
-      throw error
+      continue
     }
-    for (const { itemId, revision, body } of await openApprovals(chat)) {
+    for (const { itemId, revision, body } of approvals) {
       const { kind: _kind, options: _options, resolution: _resolution, ...request } = body
       const digest = createHash('sha256')
         .update(JSON.stringify([chat.sessionId, itemId, revision, request]))
@@ -146,7 +151,7 @@ async function openPermissions(ctx: RpcContext) {
       open.push({ permission, chat, itemId, revision, body })
     }
   }
-  return open
+  return { open, unreadableChats }
 }
 
 export async function permissionList(
@@ -154,7 +159,8 @@ export async function permissionList(
   request: { key: string }
 ): Promise<PermissionListResult> {
   await requireOwner(ctx, request.key)
-  return { permissions: (await openPermissions(ctx)).map(({ permission }) => permission) }
+  const { open, unreadableChats } = await openPermissions(ctx)
+  return { permissions: open.map(({ permission }) => permission), unreadableChats }
 }
 
 /** The one request an ID names, allowed once or denied. */
@@ -164,11 +170,14 @@ export async function permissionAnswer(
 ): Promise<PermissionAnswerResult> {
   await requireOwner(ctx, request.key)
   const { id, decision } = request
-  const prompt = (await openPermissions(ctx)).find(({ permission }) => permission.id === id)
+  const { open, unreadableChats } = await openPermissions(ctx)
+  const prompt = open.find(({ permission }) => permission.id === id)
   if (!prompt) {
     throw new AgentConversationRefusal(
       CODES.notOpen,
-      'No pending permission has that ID: it was answered, changed or is gone. Nothing was answered.'
+      unreadableChats.length
+        ? 'No pending permission with that ID in the chats Orca could read. Some could not be read. Nothing was answered.'
+        : 'No pending permission has that ID: it was answered, changed or is gone. Nothing was answered.'
     )
   }
   if (

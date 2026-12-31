@@ -49,8 +49,8 @@ const oneLine = (text: string): string => visible(text).replaceAll('\n', '\\n')
 /** Indented, so text an agent wrote can never start a line that reads as Orca's own. */
 const indented = (text: string): string => visible(text).replaceAll(/^/gm, '  ')
 
-function formatPermissions({ permissions }: PermissionListResult): string {
-  return (
+function formatPermissions({ permissions, unreadableChats }: PermissionListResult): string {
+  const text =
     permissions
       .map(({ id, orcaSessionId, workspace, request }) =>
         [
@@ -67,8 +67,14 @@ function formatPermissions({ permissions }: PermissionListResult): string {
           ].flatMap((text) => (text ? [indented(text)] : []))
         ].join('\n')
       )
-      .join('\n') || 'No pending permissions.'
+      .join('\n') ||
+    (unreadableChats.length
+      ? 'No pending permissions in the chats Orca could read.'
+      : 'No pending permissions.')
+  const unreadable = unreadableChats.map(
+    (id) => `Incomplete: could not read chat ${ORCA_SESSION_ADDRESS_PREFIX}${oneLine(id)}`
   )
+  return [text, ...unreadable].join('\n')
 }
 
 function answer(decision: 'allow' | 'deny'): CommandHandler {

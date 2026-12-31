@@ -8,6 +8,7 @@ import type { AgentJournalApprovalItem } from '#shared/agent-session/journal/age
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { PermissionListResult } from '#shared/agent-conversations/agent-owner-control-contracts'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -110,7 +111,7 @@ async function start(keyHash: string = HASH) {
       },
       options
     )
-  return { rig: current, call }
+  return { rig: current, call, state }
 }
 
 /** A running turn that asks for one approval. */
@@ -239,4 +240,37 @@ it('leaves a person-only request for a person to allow, and may deny it', async 
   expect(await answer('allow')).toMatchObject(refusal(/Only a person/))
   expect(await answer('allowForSession')).toMatchObject({ ok: false })
   expect(await answer('deny')).toMatchObject({ ok: true })
+})
+
+it('names a chat it cannot read and still answers the others', async () => {
+  const { call, rig: current, state } = await start()
+  await ask(current)
+  // One chat under two addresses stands in for two; the first read of each command fails.
+  const other = `${ORCA_SESSION_ADDRESS_PREFIX}${CHAT}`
+  vi.mocked(state.runtime.parts.overview.getWorktreePs).mockResolvedValue(
+    wire({
+      worktrees: [
+        {
+          worktreeId: 'w1',
+          displayName: 'demo-workspace',
+          agents: [other, CHAT].map((orcaSessionId) => ({
+            paneKey: chatPaneKey(CHAT),
+            orcaSessionId,
+            state: 'blocked'
+          }))
+        }
+      ],
+      truncated: false
+    })
+  )
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const read = vi.spyOn(current.host.reads, 'currentWorkAtRest')
+  read.mockRejectedValueOnce(new Error('unreadable journal'))
+  const listed = await call('permission.list')
+  const result: PermissionListResult = wire(listed.ok && listed.result)
+  expect(result.unreadableChats).toEqual([other])
+  expect(result.permissions).toHaveLength(1)
+  read.mockRejectedValueOnce(new Error('unreadable journal'))
+  const [{ id }] = result.permissions
+  expect(await call('permission.answer', { id, decision: 'deny' })).toMatchObject({ ok: true })
 })

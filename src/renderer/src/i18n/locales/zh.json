@@ -10654,6 +10654,10 @@
           "coordinatorApprovalsTitle": "允许协调者批准工作者权限",
           "coordinatorApprovalsDescription": "协调者可以批准请求并说明原因。你仍可允许或拒绝，以最先给出的回答为准。",
           "coordinatorApprovalsDescriptionOnHost": "协调者可以批准 {{host}} 上工作者的请求并说明原因。你仍可允许或拒绝，以最先给出的回答为准。",
+          "ownerControlTitle": "允许本地程序回应聊天权限请求",
+          "ownerControlDescription": "开启后会将密钥复制到剪贴板一次，保留一分钟。主机上持有该密钥的程序可以列出、允许和拒绝聊天权限请求。请将其保存在你的智能体无法读取的位置。关闭后密钥即失效。",
+          "ownerControlKeywordKey": "所有者控制密钥",
+          "ownerControlCopyFailed": "无法复制密钥。所有者控制保持关闭。",
           "coordinatorApprovalsKeywordApprove": "批准",
           "coordinatorApprovalsKeywordPermission": "权限"
         },

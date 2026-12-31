@@ -12047,6 +12047,10 @@
           "coordinatorApprovalsTitle": "Koordinatoren dürfen Worker-Berechtigungen genehmigen",
           "coordinatorApprovalsDescription": "Koordinatoren können eine Anfrage mit Begründung genehmigen. Du kannst sie weiterhin zulassen oder ablehnen. Die erste Antwort gilt.",
           "coordinatorApprovalsDescriptionOnHost": "Koordinatoren können Anfragen von Workern auf {{host}} mit Begründung genehmigen. Du kannst sie weiterhin zulassen oder ablehnen. Die erste Antwort gilt.",
+          "ownerControlTitle": "Lokales Programm Chat-Berechtigungen beantworten lassen",
+          "ownerControlDescription": "Beim Einschalten wird einmalig ein Schlüssel für eine Minute in die Zwischenablage kopiert. Ein Programm auf dem Host, das den Schlüssel hat, kann Berechtigungsanfragen von Chats auflisten, zulassen und ablehnen. Bewahre ihn dort auf, wo deine Agenten ihn nicht lesen können. Beim Ausschalten wird der Schlüssel ungültig.",
+          "ownerControlKeywordKey": "Schlüssel für die Besitzersteuerung",
+          "ownerControlCopyFailed": "Der Schlüssel konnte nicht kopiert werden. Die Besitzersteuerung bleibt aus.",
           "coordinatorApprovalsKeywordApprove": "Genehmigen",
           "coordinatorApprovalsKeywordPermission": "Berechtigung",
           "8a94078d05": "Agenten-Orchestrierung"

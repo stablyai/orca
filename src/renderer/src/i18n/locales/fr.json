@@ -11705,6 +11705,10 @@
           "coordinatorApprovalsTitle": "Autoriser les coordinateurs à approuver les autorisations des workers",
           "coordinatorApprovalsDescription": "Les coordinateurs peuvent approuver une demande en donnant un motif. Vous pouvez toujours l’autoriser ou la refuser. La première réponse prévaut.",
           "coordinatorApprovalsDescriptionOnHost": "Les coordinateurs peuvent approuver les demandes des workers sur {{host}} en donnant un motif. Vous pouvez toujours les autoriser ou les refuser. La première réponse prévaut.",
+          "ownerControlTitle": "Autoriser un programme local à répondre aux autorisations des chats",
+          "ownerControlDescription": "L’activation copie une seule fois une clé dans le presse-papiers pendant une minute. Un programme sur l’hôte qui détient la clé peut lister, autoriser et refuser les demandes d’autorisation des chats. Conservez-la là où vos agents ne peuvent pas la lire. La désactivation annule la clé.",
+          "ownerControlKeywordKey": "clé de contrôle du propriétaire",
+          "ownerControlCopyFailed": "Impossible de copier la clé. Le contrôle du propriétaire reste désactivé.",
           "coordinatorApprovalsKeywordApprove": "approuver",
           "coordinatorApprovalsKeywordPermission": "autorisation",
           "8a94078d05": "Orchestration d'agents"

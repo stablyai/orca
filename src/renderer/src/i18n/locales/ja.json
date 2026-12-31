@@ -10690,6 +10690,10 @@
           "coordinatorApprovalsTitle": "コーディネーターによるワーカーの権限の承認を許可",
           "coordinatorApprovalsDescription": "コーディネーターは理由を添えて要求を承認できます。自分で許可・拒否することもできます。最初の回答が優先されます。",
           "coordinatorApprovalsDescriptionOnHost": "コーディネーターは {{host}} のワーカーからの要求を、理由を添えて承認できます。自分で許可・拒否することもできます。最初の回答が優先されます。",
+          "ownerControlTitle": "ローカルプログラムによるチャットの権限への回答を許可",
+          "ownerControlDescription": "オンにすると、キーが一度だけクリップボードに 1 分間コピーされます。このキーを持つホスト上のプログラムは、チャットの権限要求を一覧表示し、許可・拒否できます。Agent が読み取れない場所に保管してください。オフにするとキーは無効になります。",
+          "ownerControlKeywordKey": "オーナー制御キー",
+          "ownerControlCopyFailed": "キーをコピーできませんでした。オーナー制御はオフのままです。",
           "coordinatorApprovalsKeywordApprove": "承認",
           "coordinatorApprovalsKeywordPermission": "許可",
           "8a94078d05": "Agent オーケストレーション"

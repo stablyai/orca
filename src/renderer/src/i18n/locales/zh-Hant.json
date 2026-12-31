@@ -12044,6 +12044,10 @@
           "coordinatorApprovalsTitle": "允許協調者核准工作者權限",
           "coordinatorApprovalsDescription": "協調者可提供理由並核准請求。你仍可允許或拒絕，以第一個答覆為準。",
           "coordinatorApprovalsDescriptionOnHost": "協調者可提供理由並核准 {{host}} 上工作者的請求。你仍可允許或拒絕，以第一個答覆為準。",
+          "ownerControlTitle": "允許本機程式回應聊天權限要求",
+          "ownerControlDescription": "開啟後會將金鑰複製到剪貼簿一次，保留一分鐘。主機上持有該金鑰的程式可以列出、允許和拒絕聊天權限要求。請將其保存在你的代理無法讀取的位置。關閉後金鑰即失效。",
+          "ownerControlKeywordKey": "擁有者控制金鑰",
+          "ownerControlCopyFailed": "無法複製金鑰。擁有者控制維持關閉。",
           "coordinatorApprovalsKeywordApprove": "核准",
           "coordinatorApprovalsKeywordPermission": "權限",
           "8a94078d05": "代理程式編排"
