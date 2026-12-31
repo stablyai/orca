@@ -31,6 +31,11 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       return
     }
     let held: AbortController | null = null
+    const letGo = () => {
+      held?.abort()
+      row.style.transform = ''
+      mark.style.opacity = '0'
+    }
     const down = ({ target, touches }: TouchEvent) => {
       const start = touches[0]
       if (touches.length !== 1 || !start || start.clientX <= EDGE_STRIP_PX || !target) {
@@ -38,11 +43,6 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       }
       // Below zero until the drag turns out to be rightward.
       let pulled = -1
-      const letGo = () => {
-        held?.abort()
-        row.style.transform = ''
-        mark.style.opacity = '0'
-      }
       const move = (event: Event) => {
         const touches = event instanceof TouchEvent && event.touches
         const touch = touches && touches.length === 1 && touches[0]
@@ -75,6 +75,8 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
           quote()
         }
       }
+      // A drag whose end never arrived is still listening.
+      letGo()
       held = new AbortController()
       const { signal } = held
       // On the touched element: a redraw can remove it, and its events then no longer reach the row.
@@ -88,7 +90,7 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
     row.style.touchAction = 'pan-y'
     row.addEventListener('touchstart', down, { passive: true })
     return () => {
-      held?.abort()
+      letGo()
       row.removeEventListener('touchstart', down)
     }
   }, [quoteDraftRef])
