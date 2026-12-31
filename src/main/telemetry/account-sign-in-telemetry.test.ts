@@ -585,7 +585,7 @@ describe('account_sign_in_result telemetry', () => {
         'error',
         'network'
       ],
-      ['ChatGPT login is disabled. Use API key login instead.', 'error', 'config_blocked']
+      ['ChatGPT login is disabled. Use API key login instead.', 'error', 'policy_blocked']
     ] as const
     for (const [detail, result, reason] of cases) {
       copyCompletion.error = detail
@@ -602,18 +602,30 @@ describe('account_sign_in_result telemetry', () => {
       expect(JSON.stringify(properties)).not.toContain(detail)
     }
     mkdirSync(join(appRoot.dir, '.codex'), { recursive: true })
-    writeFileSync(join(appRoot.dir, '.codex', 'config.toml'), 'model_provider = "private-provider"')
-    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
-    expect(signInEvents().at(-1)!.properties).toMatchObject({
-      result: 'error',
-      reason: 'config_blocked'
-    })
-    expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
+    copyCompletion.error = 'ChatGPT login is disabled. Use API key login instead.'
+    const pin = 'model_provider = "private-provider"'
+    const custom = `${pin}\n[model_providers.private-provider]\nrequires_openai_auth = true`
+    const configs = [
+      [custom, 'policy_blocked'],
+      [pin, 'config_blocked'],
+      [custom.replaceAll('private-provider', 'ollama'), 'config_blocked'],
+      [`${custom}\nbroken =`, 'config_blocked'],
+      [`${custom}\nenv_key = "KEY"`, 'config_blocked'],
+      [`${custom}\nexperimental_bearer_token = "test"`, 'config_blocked'],
+      [`${custom}\nauth = {}`, 'config_blocked'],
+      [`${custom}\naws = {}`, 'config_blocked']
+    ]
+    for (const [config, reason] of configs) {
+      writeFileSync(join(appRoot.dir, '.codex', 'config.toml'), config)
+      await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
+      expect(signInEvents().at(-1)!.properties).toMatchObject({ result: 'error', reason })
+      expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
+    }
     appRoot.dir = makeRoot()
     writeFileSync(join(appRoot.dir, 'codex-accounts'), '')
     await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
     expect(signInEvents().at(-1)!.properties.reason).toBe('storage')
-    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + 2)
+    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + configs.length + 1)
   })
 
   it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, and cancel', async () => {
