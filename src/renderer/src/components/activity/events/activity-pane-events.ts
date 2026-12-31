@@ -33,18 +33,17 @@ function historyEntrySnapshot(
   }
 }
 
-/** Newest activity-eligible history entries, at most `cap`, oldest-first. */
-function newestActivityHistoryEntries(
-  history: readonly AgentStateHistoryEntry[],
-  cap: number
+/** The pane's retained history, newest first. */
+export function newestActivityHistoryEntries(
+  history: readonly AgentStateHistoryEntry[]
 ): AgentStateHistoryEntry[] {
   const newest: AgentStateHistoryEntry[] = []
-  for (let i = history.length - 1; i >= 0 && newest.length < cap; i -= 1) {
+  for (let i = history.length - 1; i >= 0 && newest.length < EVENTS_PER_PANE_CAP; i -= 1) {
     if (isHistoricalActivityState(history[i].state)) {
       newest.push(history[i])
     }
   }
-  return newest.toReversed()
+  return newest
 }
 
 type PaneEventInputs = {
@@ -94,10 +93,7 @@ export function buildPaneActivityEvents(args: PaneEventInputs): ActivityEvent[] 
     })
   }
 
-  for (const history of newestActivityHistoryEntries(
-    args.entry.stateHistory,
-    EVENTS_PER_PANE_CAP
-  )) {
+  for (const history of newestActivityHistoryEntries(args.entry.stateHistory).toReversed()) {
     if (history.startedAt <= args.clearedAt) {
       continue
     }
