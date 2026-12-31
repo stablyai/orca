@@ -51,7 +51,7 @@ function isTrustedTerminalAttentionSender(
 }
 
 /**
- * Forwards Row 5 terminal process identity, spawn/attach, inspection, and restoration IPC channels
+ * Forwards terminal process identity, spawn/attach, inspection, and restoration IPC channels
  * from Electron main to the backend utility process behind `ORCA_DESKTOP_CORE_OWNER=backend`.
  * In-flight calls fail once when the backend dies and are never replayed.
  */

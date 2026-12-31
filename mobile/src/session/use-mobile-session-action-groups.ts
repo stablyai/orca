@@ -87,11 +87,11 @@ export function useMobileSessionActionGroups(
     terminalSubscriber,
     terminalList,
     tabApplication,
-    tabReconciliation,
-    tabSwitching
+    tabReconciliation
   })
   const bulkClose = useMobileSessionBulkClose({
     route,
+    hostFeatures,
     connection,
     tabState,
     documents,
