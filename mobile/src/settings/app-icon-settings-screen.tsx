@@ -8,10 +8,7 @@ import {
   setAlternateAppIcon,
   supportsAlternateIcons
 } from 'expo-alternate-app-icons'
-import {
-  APP_ICON_OPTIONS,
-  type BuiltInAppIconId
-} from '../../../src/shared/app-lifecycle/identity/app-icon'
+import { APP_ICON_OPTIONS, type BuiltInAppIconId } from '#shared/app-lifecycle/identity/app-icon'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing, typography } from '../theme/mobile-theme'
