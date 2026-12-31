@@ -2476,6 +2476,7 @@
     "plugins.catalog.managedByNamedTeams",
     "plugins.catalog.managedByTeam",
     "plugins.catalog.teamPublisher",
+    "plugins.couldNotCheck",
     "plugins.frameOpenExternal.alwaysAllow",
     "plugins.frameOpenExternal.cancel",
     "plugins.frameOpenExternal.message",
