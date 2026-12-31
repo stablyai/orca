@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { DashboardCard } from '#shared/agent-status/presentation/dashboard-snapshot'
+import { createDashboardBoardProjection } from '../../dashboard/board/agent-board-projection'
 import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
 
 const startedAt = 1_800_000_000_000
@@ -38,6 +39,41 @@ function patched(overrides: Partial<AgentStatusIpcPayload>): DashboardCard {
   return patchDashboardSnapshotFromAgentStatus({ generatedAt: 0, cards: [card] }, event).snapshot
     .cards[0]
 }
+
+it('shows a hidden child agent while it needs an answer or has no parent on the board', () => {
+  const parent = { ...card, paneKey: 'tab:parent', leafId: 'parent' }
+  const child = { ...card, parentPaneKey: 'tab:parent' }
+  const projectBoard = createDashboardBoardProjection()
+  const shown = (cards: DashboardCard[]) =>
+    projectBoard(cards, false, false, '', {
+      projects: [],
+      workspaceStatuses: [],
+      reviewStates: []
+    }).visibleCards.map(({ paneKey }) => paneKey)
+  const childTurns = (cards: DashboardCard[], state: AgentStatusIpcPayload['state'], at: number) =>
+    patchDashboardSnapshotFromAgentStatus(
+      { generatedAt: 0, cards },
+      {
+        paneKey: 'tab:leaf',
+        connectionId: null,
+        agentType: 'claude',
+        state,
+        prompt: '',
+        receivedAt: startedAt + at,
+        stateStartedAt: startedAt + at
+      }
+    ).snapshot.cards
+
+  const running = [parent, child]
+  expect(shown(running)).toEqual(['tab:parent'])
+  const asking = childTurns(running, 'waiting', 1)
+  expect(shown(asking)).toEqual(['tab:parent', 'tab:leaf'])
+  expect(shown(childTurns(asking, 'working', 2))).toEqual(['tab:parent'])
+
+  expect(shown([child])).toEqual(['tab:leaf'])
+  expect(shown([{ ...parent, bucket: 'idle' }, child])).toEqual(['tab:leaf'])
+  expect(shown([{ ...parent, parentPaneKey: 'tab:leaf' }, child])).toEqual(['tab:leaf'])
+})
 
 it('gives a turn held by a watched background shell no decay deadline', () => {
   const monitoring = patched({

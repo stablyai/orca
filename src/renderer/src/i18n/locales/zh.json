@@ -26498,7 +26498,8 @@
     "settingsLabel": "智能体仪表盘设置",
     "settings": {
       "showIdle": "显示空闲智能体",
-      "showIdleCopy": "包括已安静 30 分钟且未报告完成的智能体，默认隐藏"
+      "showIdleCopy": "包括已安静 30 分钟且未报告完成的智能体，默认隐藏",
+      "showChildAgentsCopy": "包括由其他智能体启动的智能体。关闭后，需要回答的智能体仍会显示"
     },
     "host": {
       "sshNamed": "SSH 主机·{{host}}",

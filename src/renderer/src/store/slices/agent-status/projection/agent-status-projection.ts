@@ -29,7 +29,7 @@ import { projectionEvictionKeys } from './agent-status-projection-capacity'
 import { captureProjectionState } from './agent-status-projection-capture'
 import { stageProjectionTopology } from './agent-status-projection-topology'
 import { stageProjectionRows } from './agent-status-projection-rows'
-import { stageProjectionCounts } from './agent-status-projection-counts'
+import { readCountsWithoutChildren, stageProjectionCounts } from './agent-status-projection-counts'
 import {
   detectProjectionSenderChanges,
   isAgentStatusProjectionNoop
@@ -67,8 +67,10 @@ export class AgentStatusProjection {
   get display() {
     return this.data.display
   }
-  dashboardCounts(): DashboardCounts {
-    return this.data.dashboardTotals
+  dashboardCounts(showChildAgents: boolean, showIdle: boolean): DashboardCounts {
+    return showChildAgents
+      ? this.data.dashboardTotals
+      : readCountsWithoutChildren(this.data, showIdle)
   }
   terminalLeafAgentTypes(tabId: string) {
     return readTerminalLeafAgentTypes(this.data, tabId)

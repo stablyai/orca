@@ -78,6 +78,9 @@ export class AgentStatusProjectionState {
   readonly countedRows = new Map<string, CountedRow>()
   readonly countsByWorktree = new Map<string, DashboardCounts>()
   dashboardTotals: DashboardCounts = EMPTY_COUNTS
+  /** Moves whenever a counted agent, its parent or the shown workspaces may have changed. */
+  dashboardRowsRevision = 0
+  countsWithoutChildren?: { revision: number; showIdle: boolean; counts: DashboardCounts }
   readonly listeners = new Map<string, Set<() => void>>()
   readonly changedKeys = new Set<string>()
   fullResync = false

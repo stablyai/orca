@@ -463,6 +463,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalAgentDashboardMode?: AgentDashboardMode
   /** Includes stale quiet agents as a fourth Agent Dashboard column. */
   experimentalAgentDashboardShowIdle?: boolean
+  /** Shows agents another agent started on the Agent Dashboard. On when unset. */
+  experimentalAgentDashboardShowChildAgents?: boolean
   /** Experimental: automatically sleep completed, resumable background agent terminals. */
   experimentalAgentHibernation?: boolean
   /** Milliseconds a completed agent must stay idle before hibernation can be considered. */

@@ -1556,7 +1556,8 @@
     "escClose": "Fechar",
     "settings": {
       "showIdle": "Mostrar agentes inativos",
-      "showIdleCopy": "Inclui agentes que ficaram inativos por 30 minutos sem relatar conclusão. Ocultos por padrão."
+      "showIdleCopy": "Inclui agentes que ficaram inativos por 30 minutos sem relatar conclusão. Ocultos por padrão.",
+      "showChildAgentsCopy": "Inclui agentes iniciados por outro agente. Quando desativado, os que precisam de uma resposta continuam visíveis."
     },
     "settingsTooltip": "Configurações do quadro",
     "card": {

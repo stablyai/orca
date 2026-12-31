@@ -27771,7 +27771,8 @@
     "escClose": "Close",
     "settings": {
       "showIdle": "Show idle agents",
-      "showIdleCopy": "Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default."
+      "showIdleCopy": "Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default.",
+      "showChildAgentsCopy": "Include agents started by another agent. When off, workers that need an answer stay visible."
     },
     "settingsTooltip": "Board settings",
     "card": {

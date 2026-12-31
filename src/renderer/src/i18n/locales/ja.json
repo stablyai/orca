@@ -26491,7 +26491,8 @@
     "settingsLabel": "Agent ダッシュボード設定",
     "settings": {
       "showIdle": "アイドル状態の Agent を表示",
-      "showIdleCopy": "完了を報告せずに30分間停止している Agent を含めます。デフォルトでは非表示です。"
+      "showIdleCopy": "完了を報告せずに30分間停止している Agent を含めます。デフォルトでは非表示です。",
+      "showChildAgentsCopy": "別の Agent が開始した Agent を含めます。オフにしても、回答が必要な Agent は表示されたままです。"
     },
     "host": {
       "sshNamed": "SSH ホスト · {{host}}",

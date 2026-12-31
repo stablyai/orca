@@ -26941,7 +26941,8 @@
     "settingsLabel": "Configuración del Panel de agentes",
     "settings": {
       "showIdle": "Mostrar agentes inactivos",
-      "showIdleCopy": "Incluye agentes que han permanecido inactivos durante 30 minutos sin informar que finalizaron. Ocultos de forma predeterminada."
+      "showIdleCopy": "Incluye agentes que han permanecido inactivos durante 30 minutos sin informar que finalizaron. Ocultos de forma predeterminada.",
+      "showChildAgentsCopy": "Incluye agentes iniciados por otro agente. Si se desactiva, los que necesitan una respuesta siguen visibles."
     },
     "host": {
       "ssh": "Host SSH",

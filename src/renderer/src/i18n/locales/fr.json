@@ -27675,7 +27675,8 @@
     "escClose": "Fermer",
     "settings": {
       "showIdle": "Afficher les agents inactifs",
-      "showIdleCopy": "Inclure les agents restés silencieux pendant 30 minutes sans signaler leur achèvement. Masqués par défaut."
+      "showIdleCopy": "Inclure les agents restés silencieux pendant 30 minutes sans signaler leur achèvement. Masqués par défaut.",
+      "showChildAgentsCopy": "Inclure les agents lancés par un autre agent. Si désactivé, ceux qui attendent une réponse restent visibles."
     },
     "settingsTooltip": "Paramètres du tableau",
     "card": {

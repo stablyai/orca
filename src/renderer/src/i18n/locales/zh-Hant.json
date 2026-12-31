@@ -27756,7 +27756,8 @@
     "escClose": "關閉",
     "settings": {
       "showIdle": "顯示閒置代理程式",
-      "showIdleCopy": "包含已 30 分鐘未活動且未回報完成的代理程式。預設隱藏。"
+      "showIdleCopy": "包含已 30 分鐘未活動且未回報完成的代理程式。預設隱藏。",
+      "showChildAgentsCopy": "包含由其他代理程式啟動的代理程式。關閉時，需要回答的代理程式仍會顯示。"
     },
     "settingsTooltip": "看板設定",
     "card": {

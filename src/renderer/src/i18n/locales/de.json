@@ -27757,7 +27757,8 @@
     "escClose": "Schließen",
     "settings": {
       "showIdle": "Inaktive Agenten anzeigen",
-      "showIdleCopy": "Agenten einbeziehen, die seit 30 Minuten keine Aktivität zeigen, ohne den Abschluss gemeldet zu haben. Standardmäßig ausgeblendet."
+      "showIdleCopy": "Agenten einbeziehen, die seit 30 Minuten keine Aktivität zeigen, ohne den Abschluss gemeldet zu haben. Standardmäßig ausgeblendet.",
+      "showChildAgentsCopy": "Agenten einbeziehen, die von einem anderen Agenten gestartet wurden. Wenn deaktiviert, bleiben Worker sichtbar, die eine Antwort benötigen."
     },
     "settingsTooltip": "Dashboard-Einstellungen",
     "card": {
