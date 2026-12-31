@@ -2126,6 +2126,7 @@
       "updateHost": "Ajan başlatma ayarlarını düzenlemek için bu sunucuyu güncelleyin.",
       "readFailed": "Ajan ayarları okunamadı. Ana makine bağlantısını kontrol edip tekrar deneyin.",
       "saveFailed": "Ajan ayarları kaydedilemedi. Ana makine bağlantısını kontrol edip tekrar deneyin.",
+      "choiceSaveUnconfirmed": "Orca, seçiminizin kaydedildiğini doğrulayamadı.",
       "hostDefaults": "Seçili ana makinedeki yeni ajanlar için varsayılanlar.",
       "defaultOpensAs": "{{value0}} açılış biçimi",
       "defaultOpensAsChat": "Sohbet",
@@ -15427,7 +15428,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Bir telefonu eşleştir",
-          "overview": "Bir QR kodu oluşturun, ardından Orca Mobile'da Masaüstünü Eşleştir bölümünden tarayın.",
+          "generateAndScan": "Bir QR kodu oluşturun, ardından Orca Mobile'da tarayın.",
           "step1Title": "Bağlantı",
           "step2Title": "Bu bilgisayarın adresi",
           "step2LocalDescription": "Telefonun bu adrese Tailscale veya Wi-Fi üzerinden erişebilmesi gerekir.",
@@ -17902,16 +17903,16 @@
             "scopeAllChanges": "Tüm değişiklikler",
             "scopeNone": "Yok",
             "scopeShowAll": "Tüm değişiklikleri göster",
-            "scopeBranchCommits": "Bu branch'teki commitler",
-            "scopeRecentCommits": "Son commitler",
+            "scopeBranchCommits": "Bu branch'teki commit'ler",
+            "scopeRecentCommits": "Son commit'ler",
             "scopeCompareTo": "{{ref}} ile karşılaştır",
-            "scopeFilterCommits": "Commitleri filtrele",
-            "scopeCommitsFailed": "Commitler yüklenemedi.",
+            "scopeFilterCommits": "Commit'leri filtrele",
+            "scopeCommitsFailed": "Commit'ler yüklenemedi.",
             "scopeFilesFailed": "Dosyalar yüklenemedi.",
             "scopeLoadingFiles": "Dosyalar yükleniyor…",
             "scopeNoSharedHistory": "{{ref}} ile ortak geçmiş yok",
             "scopeRetryCommits": "Yeniden dene",
-            "scopeLoadingCommits": "Commitler yükleniyor…",
+            "scopeLoadingCommits": "Commit'ler yükleniyor…",
             "scopeNoMatchingCommits": "Eşleşen commit yok",
             "scopeNoBranchCommitsYet": "Bu branch'te henüz commit yok",
             "scopeNoCommitsYet": "Henüz commit yok",
@@ -19400,7 +19401,7 @@
           "androidHelp": {
             "guide": "Kurulum kılavuzu"
           },
-          "openAppAndScan": "Orca Mobile'ı açın, <strong>Masaüstünü Eşleştir</strong> seçeneğine dokunun ve kodu tarayın."
+          "scanWithApp": "Orca Mobile'ı açın ve bu kodu tarayın."
         },
         "MobilePage": {
           "e17393c6a3": "Telefon önizlemesi",
@@ -26858,7 +26859,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Kullanılabilir ortam değişkenleri",
-        "saveFailed": "{{name}} için hook ayarları kaydedilmemiş olabilir. Kontrol edip yeniden deneyin."
+        "saveFailed": "{{name}} için hook ayarları kaydedilmemiş olabilir. Kontrol edip yeniden deneyin.",
+        "savedLater": "{{name}} içindeki daha sonraki bir kaydetme başarılı oldu. Daha önce kaydedilemeyen metin hâlâ kopyalanabilir."
       },
       "bitbucket": {
         "credentials": {
@@ -29578,6 +29580,7 @@
       "deletedApproveBody": "Çalışma alanı, betik çalıştırılmadan silindi. İleride çalışma alanları kaldırılırken çalıştırılması için onaylayın. Yalnızca <repo/> reposuna güveniyorsanız onaylayın.",
       "inspectionFailed": "orca.yaml onay için yüklenemedi.",
       "inspectionFailedDescription": "Repository ana makinesine erişilebildiğini ve orca.yaml dosyasının geçerli olduğunu kontrol edip yeniden deneyin.",
+      "unreadableKept": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "saveFailed": "orca.yaml onayı kaydedilemedi.",
       "saveFailedDescription": "Repository ana makinesine erişilebildiğini kontrol edip yeniden deneyin."
     },
@@ -29712,7 +29715,7 @@
     "branchChoice": {
       "title": "Bu worktree için branch",
       "existing": "Mevcut branch",
-      "existingHint": "Yeni commitler bu branch'e eklenir.",
+      "existingHint": "Yeni commit'ler bu branch'e eklenir.",
       "new": "Yeni branch",
       "newHint": "Yeni bir yerel branch oluştur",
       "newName": "Yeni branch adı",
@@ -33625,7 +33628,8 @@
       "picked": "{{count}} seçildi",
       "filter": "Botları filtrele",
       "pickTwo": "En az 2 bot seçin",
-      "sameComputer": "Bir gruptaki botların aynı bilgisayarda olması gerekir.",
+      "changeOnGroupComputer": "{{host}} üzerinde olmayan botları eklemek veya kaldırmak için bu grubu oradaki Orca’da açın.",
+      "notChangeableHere": "Grubun bilgisayarında olmayan botlar buradan değiştirilemez.",
       "homeUnavailable": "{{host}} üzerinde “{{name}}” için tanımlanan ana çalışma alanına erişilemiyor.",
       "createdNotOpened": "“{{name}}” oluşturuldu ancak açılamadı.",
       "retryOpen": "Yeniden dene",
@@ -34276,7 +34280,13 @@
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik.",
       "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin.",
       "agentDisabledWithAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede kullanılabilir ajanlar: {{agents}}.",
-      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok."
+      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok.",
+      "deleteChatsUnavailable": "Orca şu anda bu botun sohbetlerini açamıyor, bu yüzden hiçbir şey silinmedi.",
+      "deleteWorkerRunning": "Klasöründe onun başlatmadığı bir worker hâlâ çalışıyor. Önce onu durdurun, sonra botu silin.",
+      "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
+      "deleteTrashFailed": "Dosyaları Çöp Sepeti’ne taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteRecycleBinFailed": "Dosyaları Geri Dönüşüm Kutusu’na taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "google": {
       "signInRun": {
@@ -36442,7 +36452,7 @@
   },
   "gitGraph": {
     "copyHash": "Commit karmasını kopyala",
-    "parents": "Üst commitler",
+    "parents": "Üst commit'ler",
     "files": "Dosyalar",
     "currentBranch": "Geçerli branch",
     "allBranches": "Tüm branch'ler",
@@ -36455,7 +36465,7 @@
     "switchWorkspace": "Çalışma alanına geç",
     "workspaceClosed": "Bu branch artık başka bir çalışma alanında açık değil.",
     "workspaceCheckFailed": "Bu çalışma alanı kontrol edilemedi. Bağlandıktan sonra tekrar deneyin.",
-    "refresh": "Commitleri yenile",
+    "refresh": "Commit'leri yenile",
     "branchTag": "Branch / Etiket",
     "graph": "Grafik",
     "resizeColumn": "Grafik sütununu yeniden boyutlandır",
@@ -37184,7 +37194,9 @@
     },
     "looseFilesAcrossDrives": "Orca’da Git dışındaki bazı dosyalar için farklı sürücüler arasında bağlantı oluşturulamadı. Dosyaları proje klasöründe açın veya projeyle aynı sürücüde bir çalışma alanı oluşturun.",
     "looseFilesUnavailable": "Orca’da Git dışındaki bazı dosyalar için bu çalışma alanında bağlantı oluşturulamadı. Dosyaları proje klasöründe açın.",
-    "memberOnOtherFilesystem": "“{{member}}” {{memberPlace}} üzerinde, ancak bu çalışma alanının klasörü {{rootPlace}} üzerinde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{memberPlace}} üzerinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
+    "memberOnOtherFilesystem": "“{{member}}” {{memberPlace}} üzerinde, ancak bu çalışma alanının klasörü {{rootPlace}} üzerinde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{memberPlace}} üzerinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin.",
+    "wslHomeUnreadable": "Bu projenin yeni worktree’lerinin oluşturulduğu {{distro}} WSL dağıtımının ana klasörü okunamadı. Yeniden deneyin ya da proje ayarlarında “Worktree Konumu” için ../worktrees gibi göreli bir yol girin.",
+    "wslHomeUnreadableRetry": "Bu projenin yeni worktree’lerinin oluşturulduğu {{distro}} WSL dağıtımının ana klasörü okunamadı. Yeniden deneyin."
   },
   "orchestration": {
     "progressNote": {

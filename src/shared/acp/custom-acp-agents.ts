@@ -339,6 +339,35 @@ export function parseCustomAcpEnvText(input: string): {
   return { env, invalidLines }
 }
 
+export function resolveCustomAcpAgentSelector(
+  entries: readonly CustomAcpAgentConfig[],
+  selector: string
+): { ok: true; entry: CustomAcpAgentConfig } | { ok: false; error: string; ambiguous?: true } {
+  const trimmed = selector.trim()
+  const exact = entries.filter((entry) => entry.id === trimmed)
+  const matches =
+    exact.length > 0
+      ? exact
+      : entries.filter((entry) => entry.name.trim().toLowerCase() === trimmed.toLowerCase())
+  const [first] = matches
+  if (!first) {
+    return {
+      ok: false,
+      error: `Unknown custom ACP agent "${trimmed}" on this host (and not a built-in agent id). Pass a built-in agent id or configure a custom ACP agent in Settings → Agents.`
+    }
+  }
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      ambiguous: true,
+      error: `Custom ACP agent name "${trimmed}" is ambiguous. Pass one of these ids: ${matches
+        .map((entry) => entry.id)
+        .join(', ')}.`
+    }
+  }
+  return { ok: true, entry: first }
+}
+
 export function formatCustomAcpEnvText(env: Readonly<Record<string, string>> | undefined): string {
   if (!env) {
     return ''
