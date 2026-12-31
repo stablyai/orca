@@ -4,7 +4,9 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
 import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
+import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { LinearIssueChild } from '../mobile-tasks-provider-detail-types'
+import { ProjectDraftPage } from '../project-board/project-draft-page'
 import { createLinearSubIssueTask } from './mobile-tasks-item-mapping'
 import { MobileTasksItemDetailPage } from './mobile-tasks-item-detail-page'
 
@@ -13,11 +15,18 @@ export function MobileTasksItemDetailPush({
   model,
   workspaceCreation,
   sendToBot,
+  draft,
+  projectTitle,
+  onDraftLeft,
   children
 }: {
   model: ConnectionPresentationModel
   workspaceCreation: StartWorkspaceActions
   sendToBot: SendTaskToBot
+  /** The open draft of a project board, which is no issue yet. */
+  draft: GitHubProjectRow | null
+  projectTitle: string | undefined
+  onDraftLeft: () => void
   children: ReactNode
 }) {
   const { actionItem, items, setActionItem, streamRows } = model
@@ -63,14 +72,24 @@ export function MobileTasksItemDetailPush({
       )}
     />
   )
-  return pushed(0, children)
+  return pushed(
+    0,
+    <PushedItem
+      item={draft}
+      onLeft={onDraftLeft}
+      under={children}
+      page={(shown, onBack) => (
+        <ProjectDraftPage draft={shown} projectTitle={projectTitle} onBack={onBack} />
+      )}
+    />
+  )
 }
 
-function PushedItem(props: {
-  item: ActionableTaskItem | null
+function PushedItem<Item>(props: {
+  item: Item | null
   onLeft: () => void
   under: ReactNode
-  page: (item: ActionableTaskItem, onBack: () => void) => ReactNode
+  page: (item: Item, onBack: () => void) => ReactNode
 }) {
   const { item } = props
   const pager = useOptionPager<'item'>()

@@ -3,7 +3,7 @@ import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 const SESSION_DOMAINS: ReadonlySet<string> = new Set(WORKSPACE_SESSION_DOMAINS)
 
 /** A point to return to when an edit made after it is thrown away. */
-export type ProfileChangePoint = {
+type ProfileChangePoint = {
   readonly dirtyDomains: ReadonlySet<string> | null
   readonly generation: number
   readonly sessionGeneration: number
