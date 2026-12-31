@@ -1,3 +1,5 @@
+import { CodexAccountIdentity } from '../credentials/codex-account-identity'
+import { codexLoginFields } from '../credentials/saved-codex-user'
 import { withSignInReason } from '../../telemetry/sign-in-failure'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync, type Dirent } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
@@ -132,11 +134,7 @@ export class CodexManagedHomeLifecycle {
     }
   }
 
-  async importAuthFromHome(
-    sourceHome: string,
-    managedHomePath: string,
-    accountId: string
-  ): Promise<void> {
+  async importAuthFromHome(sourceHome: string, managedHomePath: string, accountId: string) {
     const trimmed = sourceHome.trim()
     if (!trimmed) {
       throw new Error('A Codex home directory path is required.')
@@ -155,7 +153,12 @@ export class CodexManagedHomeLifecycle {
       )
     }
     const trustedHome = await this.paths.assert(managedHomePath, accountId)
+    const loginFields = codexLoginFields(
+      CodexAccountIdentity.fromContents(sourceAuthContents),
+      Date.now()
+    )
     writeFileAtomically(join(trustedHome, 'auth.json'), sourceAuthContents, { mode: 0o600 })
+    return loginFields
   }
 
   /** Preserve an unreadable home: rollback could destroy a successful login. */

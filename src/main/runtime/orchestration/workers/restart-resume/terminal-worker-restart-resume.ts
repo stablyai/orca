@@ -1,7 +1,7 @@
 // A terminal worker whose terminal a reboot or a terminal daemon crash took keeps its Dispatch, as a cut
 // chat worker does. Under "Resume work on restart" its agent resumes once in its own conversation and the
 // Dispatch follows it; without it, the resume is offered to a person beside the cut chats. Only a failed
-// or dismissed resume reaches the coordinator, as today's lost-worker alert.
+// or dismissed resume reaches the coordinator, as a lost-worker alert.
 
 import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
@@ -40,7 +40,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
   }
 
   /** The terminal is gone with the run that ended: the conversation reopens in a new terminal once
-   *  startup has settled. False leaves today's outcome to the caller. */
+   *  startup has settled. False: nothing is held, and the caller handles the lost worker. */
   holdForReopen(dispatchId: string, fail: () => void): boolean {
     // A pane already starting again in place resumes there; a second terminal would run it twice.
     if (this.held.get(dispatchId)?.inPlace) {

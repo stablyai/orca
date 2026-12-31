@@ -130,20 +130,17 @@ export function useProviderAccountSwitch(
   }
 }
 
-export function antigravityBusyId(accountId: string): string {
-  return `antigravity:${accountId}`
-}
-
 export function AntigravityAccountSection({
   view,
   now,
-  busyAccountId,
+  picked,
   switchBlocked,
   onSelect
 }: {
   view: AntigravityAccountSectionView
   now: number
-  busyAccountId: string | null
+  /** The account tapped last, while it is being switched to. */
+  picked: string | null | undefined
   switchBlocked: boolean
   onSelect: (accountId: string) => void
 }) {
@@ -206,12 +203,16 @@ export function AntigravityAccountSection({
               accessibilityLabel={getOptionalEmailAccountInlineLabel(row, savedLabel)}
               detail={renderUsageDetail(row.usage)}
               accessory={
-                busyAccountId === antigravityBusyId(row.id) ? (
+                picked === row.id ? (
                   <ActivityIndicator size="small" color={colors.textSecondary} />
                 ) : undefined
               }
               selected={row.active}
-              onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
+              onPress={
+                switchBlocked || (picked === undefined ? row.current : picked === row.id)
+                  ? undefined
+                  : () => onSelect(row.id)
+              }
             />
           )
         })}

@@ -2,6 +2,7 @@ import { basename } from '@/lib/path'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -43,9 +44,11 @@ export function getEntryExtension(entry: CombinedDiffFileTreeEntry): string {
 }
 
 function getEntrySearchText(entry: CombinedDiffFileTreeEntry): string {
-  return [entry.path, entry.oldPath ?? '', entry.status, isGitStatusEntry(entry) ? entry.area : '']
-    .join(' ')
-    .toLowerCase()
+  return foldSearchText(
+    [entry.path, entry.oldPath ?? '', entry.status, isGitStatusEntry(entry) ? entry.area : ''].join(
+      ' '
+    )
+  )
 }
 
 /** Exclude volatile viewed flags from structural filtering so section loads cannot rebuild the path tree. */
@@ -61,7 +64,7 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   if (isCombinedDiffFileTreeQueryTooLarge(query)) {
     return []
   }
-  const composedQuery = toComposedSearchQuery(query.trim())
+  const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
   const hasQuery = composedQuery.lower.length > 0
   if (!hasQuery && excludedExtensions.size === 0) {
     return entries

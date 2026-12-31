@@ -11,7 +11,6 @@ import {
   type NativeSyntheticEvent,
   type ScrollViewInstance
 } from 'react-native'
-import { useHoldFoldingRows } from '../../components/bottom-drawer/second-tap-guard'
 import { MotionView } from '../../components/motion/css-transition'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
@@ -145,7 +144,6 @@ export function MobileSessionSidebar({
     [hostId, worktreeId]
   )
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
-  const [rowsHeld, holdRows] = useHoldFoldingRows()
   const createDisabled = createTabBusy || presentedConnState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
   const reduceMotion = useReduceMotion()
@@ -236,7 +234,7 @@ export function MobileSessionSidebar({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View ref={contentRef} pointerEvents={rowsHeld ? 'none' : undefined}>
+        <View ref={contentRef}>
           <MobileSessionSidebarPlaces controller={controller} sidebar={sidebar} />
           <MobileSessionSidebarTabs
             activeSessionTabId={activeSessionTabId}
@@ -247,7 +245,6 @@ export function MobileSessionSidebar({
             frozen={!sidebar.docked}
             onPick={onPick}
             onStopTabs={onStopTabs}
-            onRowClosing={holdRows}
             keepsRunningOnClose={keepsRunningOnClose}
             holdsUnsent={holdsUnsent}
             onCurrentLayout={revealCurrent}

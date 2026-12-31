@@ -63,10 +63,13 @@ function subscribeHostWorktreeRowsRefresh(
         ),
         staleTime: force ? 0 : NEW_WORKSPACE_ROWS_STALE_MS
       })
-      .catch(() => {})
-      .finally(() => {
+      .then(
+        () => false,
+        () => true
+      )
+      .then((failed) => {
         inFlight = false
-        if ((wasAlreadyFetching || pendingAfterInFlight) && !disposed) {
+        if ((failed || wasAlreadyFetching || pendingAfterInFlight) && !disposed) {
           pendingAfterInFlight = false
           scheduleRefresh()
         }
@@ -193,7 +196,7 @@ function subscribeHostWorktreeRowsRefresh(
   }
 }
 
-// Undefined until a read has answered or failed. Read the shared catalog cache without a QueryObserver that would overwrite hostWorktreeCatalogQuery's signal metadata.
+// Undefined until a read has answered; one that failed says nothing of what is there. Read the shared catalog cache without a QueryObserver that would overwrite hostWorktreeCatalogQuery's signal metadata.
 export function useHostWorktreeRows(
   client: RpcClient | null,
   _connected: boolean,
@@ -225,8 +228,7 @@ export function useHostWorktreeRows(
     return (
       queryClient.getQueryData<WorktreeCatalogSnapshot>(catalogKey)?.worktrees ??
       queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot }>(homeWorktreeCountsKey(hostId))
-        ?.catalog?.worktrees ??
-      (queryClient.getQueryState(catalogKey)?.status === 'error' ? NO_ROWS : undefined)
+        ?.catalog?.worktrees
     )
   }, [queryClient, hostId, catalogKey])
 

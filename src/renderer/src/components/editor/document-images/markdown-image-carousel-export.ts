@@ -24,12 +24,14 @@ export async function expandMarkdownImageCarouselsForExport(
   clone: Element,
   inlineBlobImage: (src: string) => Promise<string>
 ): Promise<void> {
-  const carousels = subtree.querySelectorAll(IMAGE_CAROUSEL_SELECTOR)
+  const carousels = Array.from(subtree.querySelectorAll(IMAGE_CAROUSEL_SELECTOR), (element) =>
+    markdownImageCarouselExports.get(element)
+  )
   const copies = clone.querySelectorAll(IMAGE_CAROUSEL_SELECTOR)
   const doc = clone.ownerDocument
 
   for (let i = 0; i < copies.length; i += 1) {
-    const carousel = carousels[i] ? markdownImageCarouselExports.get(carousels[i]) : undefined
+    const carousel = carousels[i]
     if (!carousel) {
       continue
     }

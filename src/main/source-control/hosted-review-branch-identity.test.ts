@@ -5,7 +5,12 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import { _resetGiteaPullRequestScanCache } from '../gitea/pull-request-scan-cache'
-import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
+import {
+  invalidateHostedReviewBranchCache,
+  readHostedReviewBranchCache
+} from './hosted-review-branch-cache'
+import { getHostedReviewCreationOptions } from '../runtime/workspaces/source-control/hosted-review-checkouts'
+import type { Repo } from '#shared/repository/repo-types'
 import { createHostedReview } from './hosted-review-creation'
 import { hasUncommittedChanges } from './hosted-review-creation-git-state'
 
@@ -216,4 +221,38 @@ it('recovers a just-merged PR against the submitted HEAD if the checkout moves',
     code: 'already_exists',
     existingReview: { number: 701 }
   })
+})
+
+it("drops the project's cached no-review answer when a linked worktree creates one", async () => {
+  const project: Repo = {
+    id: 'project',
+    path: join(root, 'project'),
+    displayName: 'project',
+    badgeColor: '',
+    addedAt: 1
+  }
+  onTestFinished(() => invalidateHostedReviewBranchCache(project.path, 'local'))
+  let lookups = 0
+  const read = () =>
+    readHostedReviewBranchCache(
+      { repoPath: project.path, executionHostId: 'local', branch: 'Feature' },
+      { headOid: null },
+      async () => {
+        lookups += 1
+        return null
+      }
+    )
+  await read()
+
+  // `repoPath` stands for the linked worktree; the project's cards read `project.path`.
+  const result = await createHostedReview(
+    repoPath,
+    { provider: 'gitea', base: 'main', head: 'refs/heads/Feature', title: 'Review refs' },
+    'local',
+    await getHostedReviewCreationOptions(project)
+  )
+  await read()
+
+  expect(result.ok).toBe(true)
+  expect(lookups).toBe(2)
 })

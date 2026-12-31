@@ -735,7 +735,7 @@ describe('work a turn starts', () => {
     for (const chat of [RANGER_THREAD, RANGER_CHAT]) {
       turns(chat, { origin: 'connector', ...rowan })
     }
-    expect(stampOf(await start())).toEqual([OWNER])
+    expect(stampOf(await start())).toMatchObject([{ ...OWNER, as: { userId: 'U_ROWAN' } }])
     // So they go on with an asker's worker as the owner does.
     const forOwner = await startedWorkIsFor(mail.runtime, RANGER_THREAD)
     expect(stampOf(follow(forOwner, follow([DANA]).id))).toEqual([OWNER])

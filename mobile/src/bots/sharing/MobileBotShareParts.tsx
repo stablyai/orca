@@ -6,9 +6,9 @@ import { Check, Eye } from 'lucide-react-native'
 import { BOT_SHARE_MAX_PICKS } from '#shared/rpc-contract/bots-share-params'
 import { allMemory, pickedOf, toggled } from '#shared/bots/sharing/bot-share-pick-lists'
 import {
+  keyedUnpackableSkills,
   pickedSkillNames,
-  toggledOutside,
-  unpackableSkills
+  toggledOutside
 } from '#shared/bots/sharing/bot-share-skill-picks'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListRow } from '../../components/list/ListGroup'
@@ -92,7 +92,7 @@ function SkillsList({ ctx }: { ctx: ShareContext }) {
   const duplicates = ctx.candidate.leftOut.filter(
     (entry) => entry.kind === 'skill' && entry.why === 'duplicate'
   )
-  const unpackable = unpackableSkills(ctx.candidate.leftOut)
+  const unpackable = keyedUnpackableSkills(ctx.candidate.leftOut)
   const picked = pickedSkillNames(ctx.selection.skills, all, ctx.selection.outsideSkills)
   return (
     <SettingsSection first>
@@ -148,9 +148,9 @@ function SkillsList({ ctx }: { ctx: ShareContext }) {
           on={false}
         />
       ))}
-      {unpackable.map((entry) => (
+      {unpackable.map(({ key, entry }) => (
         <ShareTickRow
-          key={`unpackable:${entry.name}`}
+          key={`unpackable:${key}`}
           title={entry.name}
           subtitle={notShared(entry.why, t)}
           on={false}

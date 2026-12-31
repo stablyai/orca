@@ -1,3 +1,4 @@
+import { foldSearchVariants } from '../locale-lowercase-index'
 import { prepareCompactPaletteQuery, type CompactPaletteQuery } from './compact-query-match'
 import { matchPaletteDocument } from './match-document'
 import { normalizePaletteText } from './normalized-text'
@@ -21,7 +22,9 @@ export type NameSearchQuery =
   | { kind: 'literal'; normalized: string }
 
 /** Null for a blank query, which lists everything. */
-export function prepareNameSearchQuery(query: string): NameSearchQuery | null {
+export function prepareNameSearchQuery(search: string): NameSearchQuery | null {
+  // Smart quotes and final sigma fold here, as in every other search, keeping case for word splits.
+  const query = foldSearchVariants(search)
   const prepared = preparePaletteQuery(query)
   if (prepared.state === 'ready') {
     return {
@@ -52,7 +55,7 @@ function documentFor(
   fields: readonly (string | null | undefined)[],
   pairs: readonly NameSearchFieldPair[]
 ): PaletteDocument {
-  const texts = fields.map((field) => field ?? '')
+  const texts = fields.map((field) => foldSearchVariants(field ?? ''))
   const key = `${pairs.join(';')}\u0000${texts.join('\u0000')}`
   let document = documentCache.get(key)
   if (!document) {
@@ -91,7 +94,9 @@ export function nameSearchMatches(
 ): boolean {
   if (query.kind === 'literal') {
     return fields.some(
-      (field) => field && normalizePaletteText(field).normalized.includes(query.normalized)
+      (field) =>
+        field &&
+        normalizePaletteText(foldSearchVariants(field)).normalized.includes(query.normalized)
     )
   }
   const document = documentFor(fields, pairs)

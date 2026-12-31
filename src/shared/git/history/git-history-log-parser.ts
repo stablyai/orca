@@ -16,7 +16,7 @@ export function shortGitHash(hash: string): string {
 }
 
 function commitSubject(message: string): string {
-  const firstLine = message.split(/\r?\n/, 1)[0]?.trim()
+  const firstLine = message.trimStart().split(/\r?\n/, 1)[0]?.trimEnd()
   return firstLine || '(no commit message)'
 }
 

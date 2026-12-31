@@ -9,7 +9,7 @@ import { closeAfterLastPaneRefusal } from './layout-owner-last-pane-refusal'
 function sendPaneCloseToLayoutOwner(
   pane: { worktreeId: string; tabId: string; leafId: string },
   on: {
-    /** Main cannot close it: close as today. */
+    /** Main cannot close it: the window closes it itself. */
     asToday: () => void
     /** Main refused the pane as its last. */
     lastPane: () => void

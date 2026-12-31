@@ -328,4 +328,122 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
       ])
     )
   })
+
+  it('keeps a tool-call subagent non-stoppable on stateless reports until it becomes a live child session', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: 'root-non-stoppable',
+      dialect: GENERIC_ACP_DIALECT
+    })
+    translator.openPrompt('turn-1', 400)
+
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-non-stoppable',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'call-meta-2',
+          title: 'Task',
+          status: 'in_progress',
+          _meta: { subagent: { id: 'tool-sub-1', label: 'Initial audit' } }
+        }
+      },
+      410
+    )
+    expect(translator.subagents.drainEvidence()).toEqual([
+      expect.objectContaining({
+        type: 'live',
+        child: expect.objectContaining({
+          handle: { idKind: 'task_id', id: 'tool-sub-1' },
+          state: 'working',
+          description: 'Initial audit',
+          stoppable: false
+        })
+      })
+    ])
+    expect(translator.children.live()).toEqual([])
+    expect(translator.subagents.openNonStoppableIds).toEqual(['tool-sub-1'])
+
+    // A report without state does not register a live child session, so the row stays non-stoppable.
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-non-stoppable',
+        update: {
+          sessionUpdate: 'subagent_update',
+          sessionId: 'tool-sub-1',
+          title: 'Refined audit'
+        }
+      },
+      420
+    )
+    expect(translator.subagents.drainEvidence()).toEqual([
+      expect.objectContaining({
+        type: 'live',
+        child: expect.objectContaining({
+          handle: { idKind: 'task_id', id: 'tool-sub-1' },
+          state: 'working',
+          description: 'Refined audit',
+          stoppable: false
+        })
+      })
+    ])
+    expect(translator.children.live()).toEqual([])
+    expect(translator.subagents.openNonStoppableIds).toEqual(['tool-sub-1'])
+
+    // Once the agent reports the child as running, it joins live child sessions and becomes stoppable.
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-non-stoppable',
+        update: {
+          sessionUpdate: 'subagent_update',
+          sessionId: 'tool-sub-1',
+          title: 'Active audit',
+          state: { state: 'running' }
+        }
+      },
+      430
+    )
+    expect(translator.subagents.drainEvidence()).toEqual([
+      expect.objectContaining({
+        type: 'live',
+        child: expect.objectContaining({
+          handle: { idKind: 'task_id', id: 'tool-sub-1' },
+          state: 'working',
+          description: 'Active audit',
+          stoppable: true
+        })
+      })
+    ])
+    expect(translator.children.live()).toEqual(['tool-sub-1'])
+    expect(translator.subagents.openNonStoppableIds).toEqual([])
+
+    // Subsequent stateless reports keep Stop available while the id is in live child sessions.
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-non-stoppable',
+        update: {
+          sessionUpdate: 'subagent_update',
+          sessionId: 'tool-sub-1',
+          title: 'Still active'
+        }
+      },
+      440
+    )
+    expect(translator.subagents.drainEvidence()).toEqual([
+      expect.objectContaining({
+        type: 'live',
+        child: expect.objectContaining({
+          handle: { idKind: 'task_id', id: 'tool-sub-1' },
+          state: 'working',
+          description: 'Still active',
+          stoppable: true
+        })
+      })
+    ])
+    expect(translator.children.live()).toEqual(['tool-sub-1'])
+    expect(translator.subagents.openNonStoppableIds).toEqual([])
+  })
 })

@@ -12,7 +12,7 @@ export async function initWebDeviceKeySupport(): Promise<WebDeviceKeySupport> {
   return detected
 }
 
-// null until probed: callers then keep today's behaviour (a stored token, legacy auth).
+// null until probed: callers then use a stored token and legacy auth.
 export function readWebDeviceKeySupport(): WebDeviceKeySupport | null {
   return detected
 }
