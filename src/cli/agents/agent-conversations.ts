@@ -9,6 +9,7 @@ import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-fl
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { terminalSafe, terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
@@ -165,7 +166,12 @@ function formatAgentShow(result: AgentShowResult): string {
 }
 
 function formatTool(tool: AgentReadTool): string {
-  return `[tool ${tool.name}${tool.state ? `: ${tool.state}` : ''}]`
+  const label = tool.command ?? tool.path
+  const header = `[tool ${tool.name}${tool.state ? `: ${tool.state}` : ''}]`
+  const detail = label ? ` ${terminalSafeLine(label)}` : ''
+  const exit = tool.exitCode === undefined ? '' : ` (exit ${tool.exitCode})`
+  const output = tool.result && terminalSafe(tool.result).trimEnd()
+  return header + detail + exit + (output ? `\n  ${output.replaceAll(/\r\n?|\n/g, '\n  ')}` : '')
 }
 
 function formatAgentRead(result: AgentReadResult): string {

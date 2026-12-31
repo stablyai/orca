@@ -8,7 +8,13 @@ export function isCodexScriptItemId(id: string): boolean {
 }
 
 const TOOL_REFERENCE = /\btools\b/g
-const RECORDED_CALL = /\btools\.(?:exec_command|write_stdin|apply_patch)\(/g
+const QUOTED = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/.source
+const FIELD = String.raw`(?:\w+|${QUOTED})\s*:\s*(?:${QUOTED}|-?\d+(?:\.\d+)?|true|false|null)`
+const ARGUMENT = String.raw`(?:[\w$]+|${QUOTED}|\{\s*${FIELD}(?:\s*,\s*${FIELD})*\s*\})`
+const PRINTED_CALL = new RegExp(
+  String.raw`\s*text\s*\(\s*await\s+tools\.(?:exec_command|write_stdin|apply_patch)\(\s*${ARGUMENT}\s*\)\s*\)\s*;?\s*`,
+  'y'
+)
 const SCRIPT_COMPLETED = /^Script completed\nWall time [\d.]+ seconds\nOutput:\n/
 /** What a finished command returns before its output; a running one has no exit code. */
 const FINISHED_COMMAND =
@@ -54,18 +60,20 @@ export function withoutRecordedCodexScripts(
   const withheld = new Set<number>()
   const recordRows: number[] = []
   const open = new Map<string, OpenScript>()
+  let isolated: string | undefined
   for (const [row, message] of messages.entries()) {
     const [block] = message.blocks
     if (isCodexScriptItemId(message.id)) {
       withheld.add(row)
       recordRows.push(row)
     } else if (block?.type === 'tool-call' && block.name === 'exec' && block.callId) {
+      isolated = open.size === 0 ? block.callId : undefined
       open.set(block.callId, { row, input: block.input, firstRecord: recordRows.length })
     } else if (block?.type === 'tool-result' && block.callId) {
       const script = open.get(block.callId)
       open.delete(block.callId)
       const recorded = script ? recordRows.length - script.firstRecord : 0
-      if (!script || recorded === 0) {
+      if (!script || isolated !== block.callId || recorded === 0) {
         continue
       }
       const calls = cached(callCounts, messages[script.row], () => recordedCallCount(script.input))
@@ -98,12 +106,19 @@ function withoutRawOutput(message: NativeChatMessage): NativeChatMessage {
       }))
 }
 
-/** Zero when the script also uses another tool: then its row is the only trace of that result. */
+/** Only a straight sequence of direct prints proves one invocation per call site. */
 function recordedCallCount(script: unknown): number {
   if (typeof script !== 'string') {
     return 0
   }
-  const calls = script.match(RECORDED_CALL)?.length ?? 0
+  PRINTED_CALL.lastIndex = 0
+  let calls = 0
+  while (PRINTED_CALL.lastIndex < script.length) {
+    if (!PRINTED_CALL.test(script)) {
+      return 0
+    }
+    calls++
+  }
   return script.match(TOOL_REFERENCE)?.length === calls ? calls : 0
 }
 
@@ -114,7 +129,10 @@ function printedOnlyRecordedResults(
   records: readonly NativeChatMessage[]
 ): boolean {
   const known = printedResults.get(message)
-  if (known?.records.every((record, index) => record === records[index])) {
+  if (
+    known?.records.length === records.length &&
+    known.records.every((record, index) => record === records[index])
+  ) {
     return known.matches
   }
   const matches = matchesRecordedResults(output, records)
@@ -131,9 +149,14 @@ function matchesRecordedResults(output: string, records: readonly NativeChatMess
   if (lines.length !== records.length) {
     return false
   }
-  const printed = lines.map((line) =>
-    line === PATCH_RESULT ? line : line.slice(FINISHED_COMMAND.exec(line)?.[0].length ?? 0)
-  )
+  const printed: string[] = []
+  for (const line of lines) {
+    const prefix = FINISHED_COMMAND.exec(line)?.[0]
+    if (!prefix && line !== PATCH_RESULT) {
+      return false
+    }
+    printed.push(prefix ? line.slice(prefix.length) : line)
+  }
   // Commands run side by side can end in another order than the script printed them.
   const recorded = records.map(recordedResult).toSorted()
   return printed.toSorted().every((result, index) => result === recorded[index])

@@ -270,6 +270,12 @@ describe('Codex tools run from a script', () => {
     ['a report of its own', "await tools.apply_patch('p');text('report')", [edit], 'report'],
     ['an empty result of its own', "await tools.exec_command(a);text('{}')", [command], '{}'],
     [
+      'a bare output suffix without the finished command envelope',
+      'text(await tools.exec_command(a))',
+      [{ ...command, aggregated_output: 'ok' }],
+      '"ok"}'
+    ],
+    [
       'a shortened result',
       'const r=await tools.exec_command(a);r.output=r.output.slice(0,2);text(r)',
       [command],
@@ -281,6 +287,12 @@ describe('Codex tools run from a script', () => {
       'for (const c of cs) text(await tools.exec_command({cmd:c}))',
       [command],
       `${finished}\n${finished}`
+    ],
+    [
+      'a loop printing only its finished command',
+      'for (const cmd of ["pnpm test", "build"]) { const r = await tools.exec_command({cmd}); if (!r.session_id) text(r) }',
+      [{ ...command, aggregated_output: 'ok' }],
+      finished
     ],
     [
       'a command still running',
@@ -309,6 +321,8 @@ describe('Codex tools run from a script', () => {
     const rows = withoutRecordedCodexScripts(decoded, 'codex')
 
     expect(rows.map(({ id }) => id)).toEqual(['l-0', 'exec-0', 'l-2'])
+    expect(rows[2]?.blocks[0]).toMatchObject({ output: expect.stringContaining(printed) })
+    expect(rows[1]?.blocks).not.toContainEqual(expect.objectContaining({ output: 'ok' }))
     expect(JSON.stringify(rows)).not.toContain('held back')
   })
 })

@@ -23,6 +23,11 @@ export function codexCompletedItemMessage(
   if (!row) {
     return null
   }
+  // Only a landed FileChange supplies explicit success on a stateless Diff in Codex transcripts.
+  const result = row.blocks[1]
+  if (body?.kind === 'diff' && result?.type === 'tool-result') {
+    result.isError = false
+  }
   return { id, role: row.role, blocks: row.blocks, timestamp, source: 'transcript' }
 }
 

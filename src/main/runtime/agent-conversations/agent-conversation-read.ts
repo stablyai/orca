@@ -2,11 +2,16 @@ import {
   AGENT_CONVERSATION_REFUSAL_CODES as CODES,
   AGENT_READ_DEFAULT_LIMIT,
   type AgentReadEntry,
-  type AgentReadResult
+  type AgentReadResult,
+  type AgentReadTool
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isCodexScriptItemId } from '#shared/native-chat/tools/native-chat-codex-script-rows'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { redactCodexCommand } from '../../codex/history/rollouts/codex-command-presentation'
+import { MAX_WORKER_TRANSCRIPT_BLOCK_CHARS } from '../orchestration/workers/transcripts/worker-transcript-payload'
 import type { NativeChatTurnEvidence } from '../../native-chat/transcript-decoding/transcript-turn-evidence'
 import type { RpcContext } from '../rpc/core'
 import {
@@ -159,7 +164,7 @@ async function readTerminalTranscript(
       `Agent ${orcaSessionId}'s transcript changed while Orca was reading it. Read it again.`
     )
   }
-  const entries = transcriptEntries(transcript.messages)
+  const entries = transcriptEntries(transcript.messages, key.agent === 'codex')
   const state = transcriptTurnState(transcript.turn, transcript.messages)
   return {
     orcaSessionId,
@@ -167,7 +172,7 @@ async function readTerminalTranscript(
     agent: key.agent,
     source: 'transcript',
     entries,
-    limited: transcript.limited,
+    limited: transcript.limited || entries.some((entry) => entry.shortened),
     ...(state ? { state } : {})
   }
 }
@@ -199,7 +204,10 @@ function transcriptTurnState(
 
 /** One entry per transcript message, its tool calls folded in, so `limit` messages are at most
  *  `limit` entries. */
-function transcriptEntries(messages: readonly NativeChatMessage[]): AgentReadEntry[] {
+function transcriptEntries(
+  messages: readonly NativeChatMessage[],
+  codex = false
+): AgentReadEntry[] {
   const entries: AgentReadEntry[] = []
   for (const message of messages) {
     if (message.role === 'reasoning' || message.role === 'tool') {
@@ -216,13 +224,67 @@ function transcriptEntries(messages: readonly NativeChatMessage[]): AgentReadEnt
         : []
     )
     if (text.length > 0 || tools.length > 0) {
-      entries.push({
+      const entry: AgentReadEntry = {
         kind: 'message',
         role: message.role,
         text,
         ...(tools.length > 0 ? { tools } : {})
-      })
+      }
+      if (codex && tools[0] && message.role === 'assistant' && isCodexScriptItemId(message.id)) {
+        addCodexToolDetails(message, tools[0], entry)
+      }
+      entries.push(entry)
     }
   }
   return entries
+}
+
+function addCodexToolDetails(
+  message: NativeChatMessage,
+  tool: AgentReadTool,
+  entry: AgentReadEntry
+): void {
+  const [call, result] = message.blocks
+  if (
+    call?.type !== 'tool-call' ||
+    call.callId !== message.id ||
+    call.mcpIdentity ||
+    !isPlainRecord(call.input)
+  ) {
+    return
+  }
+  function detail(value: string): string {
+    const marker = value.match(/\n?\u2026 \(truncated\)$/)?.[0] ?? ''
+    const prefix = value.slice(0, value.length - marker.length)
+    // Clipping can leave a credential fragment too short for the redactor to recognize.
+    const complete = marker ? prefix.replace(/(?:^|[ \t\r\n])[^ \t\r\n]*$/, '') : prefix
+    const body = redactCodexCommand(complete)
+    if (body.length + marker.length <= MAX_WORKER_TRANSCRIPT_BLOCK_CHARS) {
+      return body + marker
+    }
+    entry.shortened = true
+    const suffix = marker || '… (truncated)'
+    return sliceAtCodeUnitLimit(body, MAX_WORKER_TRANSCRIPT_BLOCK_CHARS - suffix.length) + suffix
+  }
+  const { command, path } = call.input
+  const paired = result?.type === 'tool-result' && result.callId === call.callId
+  // Generic assistant blocks can imitate a Diff pair but carry no explicit success.
+  if (call.name === 'Diff' && !call.state && paired && result.isError === false && result.output) {
+    if (typeof path === 'string') {
+      tool.path = detail(path)
+    }
+  } else if (
+    (call.exitCode !== undefined || call.durationMs !== undefined) &&
+    (call.state === 'completed' || call.state === 'failed') &&
+    typeof command === 'string' &&
+    ['shell', 'read', 'search', 'list'].includes(call.name)
+  ) {
+    tool.command = detail(command)
+    if (call.exitCode !== undefined) {
+      tool.exitCode = call.exitCode
+      if (paired) {
+        tool.result = detail(result.output)
+      }
+    }
+  }
 }
