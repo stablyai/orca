@@ -1,8 +1,8 @@
 // Which silence may stop a Bun server: only silence on the port that server itself published.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
@@ -17,6 +17,8 @@ import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import type * as PreflightModule from '../install/orcad-remote-preflight'
 import type * as InstallLockModule from '../install/remote-install-lock'
+import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
+import type * as BunDeployModule from './orcad-bun-deploy'
 import { wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
 import { leaveSilentBunServer } from './orcad-managed-serving'
 
@@ -31,6 +33,9 @@ type FakeRemote = {
   /** A real folder standing in for /home/u, where the Bun program is looked for. */
   home: string | null
   host: FakeOrcadHost | null
+  /** The Node slot's files in `home`; its server dies at once while one of them is missing. */
+  nodeFiles: string[]
+  crashes: boolean
   answering: number[]
   /** Null: the file is missing. */
   readiness: string | null
@@ -48,6 +53,8 @@ type FakeRemote = {
 const remote = vi.hoisted((): FakeRemote => ({
   home: null,
   host: null,
+  nodeFiles: [],
+  crashes: false,
   answering: [],
   readiness: null,
   readinessError: null,
@@ -160,7 +167,15 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
       }
       return stdout
     }
-    return remote.host?.exec(command)
+    if (remote.home && command.includes('for f in ')) {
+      const line = command.slice(command.indexOf('(cd ')).replaceAll('/home/u', remote.home)
+      return spawnSync('/bin/sh', ['-c', line], { encoding: 'utf8' }).stdout
+    }
+    const answer = remote.host?.exec(command)
+    if (command.includes('nohup') && (remote.crashes || !remote.nodeFiles.every(existsSync))) {
+      remote.host?.alive.clear()
+    }
+    return answer
   }
 }))
 vi.mock('../install/remote-install-lock', async (original) => ({
@@ -173,6 +188,28 @@ vi.mock('../install/orcad-remote-preflight', async (original) => ({
   ...(await original<typeof PreflightModule>()),
   preflightInstalledOrcad: async () => ({})
 }))
+
+vi.mock('../../orcad/artifact-slots/orcad-artifact-materializer', () => ({
+  materializeOrcadArtifact: async () => {
+    if (!remote.home || remote.nodeFiles.length === 0) {
+      throw new Error('This app has no server files.')
+    }
+    return join(remote.home, 'app')
+  }
+}))
+vi.mock('./orcad-bun-deploy', async (original) => ({
+  ...(await original<typeof BunDeployModule>()),
+  installOrcadSlot: async () => {
+    remote.nodeFiles.forEach(writeFile)
+    // An install nobody needed would show as a server that starts.
+    remote.crashes = false
+  }
+}))
+
+function writeFile(path: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, NODE)
+}
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -315,3 +352,40 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32').each([
+  ['installs a server again that dies because one of its files is gone', false, 'started'],
+  ['leaves the files of a server alone that dies with all of them in place', true, 'failed']
+])('%s', async (_what, crashes, outcome) => {
+  const home = mkdtempSync(join(tmpdir(), 'orcad-file-gone-'))
+  const slot = join(home, '.orca-remote', `orcad-${NODE}`)
+  const files = ORCAD_INSTALL_MODEL.requiredArtifacts(bunSlot().host, 'linux-x64-glibc')
+  const nodeFiles = files.map((file) => join(slot, file))
+  Object.assign(remote, { home, nodeFiles, crashes })
+  ;[...nodeFiles, join(home, 'app', '.version')].forEach(writeFile)
+  if (!crashes) {
+    rmSync(join(slot, 'orcad-server.js'))
+  }
+  remote.host?.alive.clear()
+  remote.host?.pidFiles.add(NODE)
+  Object.assign(remote.host ?? {}, {
+    record: JSON.stringify(
+      withActivatedVersion(emptyOrcadActivationRecord(), NODE, null, new Date(0))
+    )
+  })
+  try {
+    const wake = wakeManagedOrcadUnlessCrashLooping(`env-${outcome}`, 'box', {
+      ...bunSlot(),
+      readinessTimeoutMs: 1
+    })
+    expect(
+      await wake.then(
+        (done) => done.outcome,
+        () => 'failed'
+      )
+    ).toBe(outcome)
+  } finally {
+    rmSync(home, { recursive: true })
+    Object.assign(remote, { home: null, nodeFiles: [], crashes: false })
+  }
+})
