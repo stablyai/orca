@@ -1,5 +1,11 @@
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import type { StructuredAgentSessionReadOwner } from './structured-agent-session-read-owner-contract'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type {
+  StructuredAgentSessionReadOwner,
+  StructuredAgentSessionReadSnapshot,
+  WarmReadSnapshot
+} from './structured-agent-session-read-owner-contract'
+import { MAX_WARM_SNAPSHOT_ENTRY_BYTES } from './structured-agent-session-warm-snapshot'
 
 const owners = new Map<string, StructuredAgentSessionReadOwner>()
 const ownerListeners = new Map<string, Set<() => void>>()
@@ -31,20 +37,22 @@ export function subscribeStructuredReadOwner(
   }
 }
 
-// Why: a chat you come back to paints its kept transcript at once and resumes from its cursor. The ones left last stay
-// whole; one left before them is shortened once, to a tail small enough that the budget always holds 16.
-const KEPT_WHOLE_RELEASED_READ_OWNERS = 6
-const SHORTENED_TRANSCRIPT_BUDGET_BYTES = 8 * 1024 * 1024
-/** Kept chats nothing shows, oldest first; a chat is in one of the two. */
-const releasedWhole = new Set<string>()
-const shortenedBytes = new Map<string, number>()
-let shortenedTotalBytes = 0
+// Why: reopening a chat soon after its view was released paints this kept transcript at once and resumes from its
+// cursor, instead of re-reading history behind a spinner. Only the newest few are kept, so memory stays bounded.
+const KEPT_RELEASED_READ_OWNERS = 6
+// Only the most-recent released scrolled-up chats keep deep parked history; older kept ones trim to the first page.
+const KEPT_PARKED_RELEASED_READ_OWNERS = 2
+// Chats left before those keep a compact tail. Memory bounds them, not their number: tails cost at most 512 KiB, so at
+// least 16 always fit, and hundreds of small ones.
+const MAX_WARM_SNAPSHOT_TOTAL_BYTES = 8 * 1024 * 1024
+const released = new Map<string, StructuredAgentSessionReadOwner>()
 
-function removeReleased(key: string): void {
-  shortenedTotalBytes -= shortenedBytes.get(key) ?? 0
-  releasedWhole.delete(key)
-  shortenedBytes.delete(key)
-}
+const warmSnapshots = new BoundedMap<string, WarmReadSnapshot>({
+  maxEntries: Number.MAX_SAFE_INTEGER,
+  maxBytes: MAX_WARM_SNAPSHOT_TOTAL_BYTES,
+  maxEntryBytes: MAX_WARM_SNAPSHOT_ENTRY_BYTES,
+  sizeOf: (entry) => entry.bytes
+})
 
 export function structuredReadOwnerKey(
   sessionId: string,
@@ -72,7 +80,8 @@ export function retireStructuredAgentSessionReadOwner(
   const key = structuredReadOwnerKey(sessionId, target, unroutableHost)
   const owner = owners.get(key)
   setOwner(key, undefined)
-  removeReleased(key)
+  released.delete(key)
+  warmSnapshots.delete(key)
   try {
     owner?.dispose()
   } catch (error) {
@@ -81,22 +90,28 @@ export function retireStructuredAgentSessionReadOwner(
 }
 export function getOrCreateStructuredReadOwner(
   key: string,
-  create: () => StructuredAgentSessionReadOwner
+  create: (initialSnapshot?: StructuredAgentSessionReadSnapshot) => StructuredAgentSessionReadOwner
 ): StructuredAgentSessionReadOwner {
   const existing = owners.get(key)
   if (existing) {
     return existing
   }
-  const owner = create()
+  const initialSnapshot = warmSnapshots.peek(key)?.snapshot
+  warmSnapshots.delete(key)
+  const owner = create(initialSnapshot)
   setOwner(key, owner)
   return owner
 }
 /** Render-phase lookup: never mutates eviction order or registers cold misses until commit adopts the owner. */
 export function getOrCreateSpeculativeStructuredReadOwner(
   key: string,
-  create: () => StructuredAgentSessionReadOwner
+  create: (initialSnapshot?: StructuredAgentSessionReadSnapshot) => StructuredAgentSessionReadOwner
 ): StructuredAgentSessionReadOwner {
-  return owners.get(key) ?? create()
+  const existing = owners.get(key)
+  if (existing) {
+    return existing
+  }
+  return create(warmSnapshots.peek(key)?.snapshot)
 }
 /** Returns the canonical live owner for `key`, adopting `owner` if no live owner currently holds `key`. */
 function adoptStructuredReadOwner(
@@ -105,11 +120,14 @@ function adoptStructuredReadOwner(
 ): StructuredAgentSessionReadOwner {
   const current = owners.get(key)
   if (!current) {
+    released.delete(key)
+    warmSnapshots.delete(key)
     setOwner(key, owner)
     return owner
   }
   if (current === owner) {
-    removeReleased(key)
+    released.delete(key)
+    warmSnapshots.delete(key)
   }
   return current
 }
@@ -181,7 +199,22 @@ export function createStructuredReadOwnerForwarder(
     ): (() => void) => onLive(() => noop, forwarded, local)
   }
 }
-/** An owner nothing holds any more: kept when it has a transcript to show. */
+/** Trims older parked released owners back to the initial window so scrolled-up chats stay bounded. */
+export function enforceParkedReleasedReadOwnerLimit(): void {
+  let keptParked = 0
+  const entries = [...released.values()]
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const candidate = entries[index]!
+    if (!candidate.isParked?.()) {
+      continue
+    }
+    keptParked += 1
+    if (keptParked > KEPT_PARKED_RELEASED_READ_OWNERS) {
+      candidate.trimReleasedHistory?.()
+    }
+  }
+}
+/** An owner nothing holds any more: kept among the newest released ones when it has a transcript to show. */
 export function forgetStructuredReadOwner(
   key: string,
   owner: StructuredAgentSessionReadOwner,
@@ -190,44 +223,35 @@ export function forgetStructuredReadOwner(
   if (owners.get(key) !== owner) {
     return
   }
-  removeReleased(key)
+  released.delete(key)
   if (!keepWarm) {
     setOwner(key, undefined)
     return
   }
-  releasedWhole.add(key)
-  const [oldestWhole] = releasedWhole
-  if (releasedWhole.size > KEPT_WHOLE_RELEASED_READ_OWNERS && oldestWhole !== undefined) {
-    shortenReleased(oldestWhole)
-  }
-}
-
-function shortenReleased(key: string): void {
-  const bytes = owners.get(key)?.shortenToTail() ?? null
-  if (bytes === null) {
-    dropReleased(key)
-    return
-  }
-  removeReleased(key)
-  shortenedBytes.set(key, bytes)
-  shortenedTotalBytes += bytes
-  for (const oldKey of shortenedBytes.keys()) {
-    if (shortenedTotalBytes <= SHORTENED_TRANSCRIPT_BUDGET_BYTES) {
+  released.set(key, owner)
+  for (const [oldKey, oldOwner] of released) {
+    if (released.size <= KEPT_RELEASED_READ_OWNERS) {
       break
     }
-    dropReleased(oldKey)
+    released.delete(oldKey)
+    if (owners.get(oldKey) === oldOwner) {
+      setOwner(oldKey, undefined)
+      try {
+        const compact = oldOwner.createWarmSnapshot?.()
+        if (compact) {
+          warmSnapshots.set(oldKey, compact)
+        }
+        if (oldOwner.evict) {
+          oldOwner.evict()
+        } else {
+          oldOwner.dispose()
+        }
+      } catch (error) {
+        console.warn('[native-chat] evicting a released conversation reader failed', error)
+      }
+    }
   }
-}
-
-function dropReleased(key: string): void {
-  const owner = owners.get(key)
-  removeReleased(key)
-  setOwner(key, undefined)
-  try {
-    owner?.evict()
-  } catch (error) {
-    console.warn('[native-chat] evicting a released conversation reader failed', error)
-  }
+  enforceParkedReleasedReadOwnerLimit()
 }
 /** Forgets a conversation's owner no view, send or admission holds, such as one a never-shown chat created. */
 export function releaseUnusedStructuredReadOwner(
@@ -244,7 +268,6 @@ export function resetStructuredAgentSessionReadOwnersForTests(): void {
   }
   owners.clear()
   ownerListeners.clear()
-  releasedWhole.clear()
-  shortenedBytes.clear()
-  shortenedTotalBytes = 0
+  released.clear()
+  warmSnapshots.clear()
 }

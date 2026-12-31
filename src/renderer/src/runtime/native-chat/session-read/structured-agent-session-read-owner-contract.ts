@@ -5,12 +5,19 @@ import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecyc
 import type { NativeChatOlderPageResult } from './native-chat-pagination'
 import type { CommandDetailAuthority } from '#shared/agent-session/view/live-read/command-detail-authority'
 
+export type WarmReadSnapshot = {
+  snapshot: StructuredAgentSessionReadSnapshot
+  bytes: number
+}
+
 export type StructuredAgentSessionReadSnapshot = {
   state: StructuredAgentSessionState
   loadingOlder: boolean
   /** Bumped whenever older-page reads are invalidated (open, snapshot, reset, dispose). */
   olderHistoryGeneration: number
   initialHistoryAutoLoad: boolean
+  /** A reader left above the end. Keep the full first page through warm-cache compaction. */
+  preserveInitialPage?: boolean
   providerSession?: AgentProviderSessionMetadata
   /** False from lost contact/read stop until state catches up to the host’s present. */
   current: boolean
@@ -38,7 +45,7 @@ export type StructuredAgentSessionReadOwner = {
   activate: (effects: StructuredAgentSessionReadEffects) => () => void
   resync?: () => void
   /** Releases resources on LRU eviction without permanently blocking a concurrent render-phase reopen. */
-  evict: () => void
+  evict?: () => void
   dispose: () => void
   getSnapshot: () => StructuredAgentSessionReadSnapshot
   loadOlder: StructuredAgentSessionLoadOlder
@@ -46,8 +53,12 @@ export type StructuredAgentSessionReadOwner = {
   trimHistory: () => void
   /** Where the page a reader left at the end starts, or null for one left scrolled up; a release keeps it. */
   keepPageFrom: (sequence: number | null) => void
-  /** Cuts a released chat to a small tail and says what that holds, or null when none is worth keeping. */
-  shortenToTail: () => number | null
+  /** Whether a released owner kept scrolled-up history parked beyond the initial page. */
+  isParked?: () => boolean
+  /** Unparks a released owner and trims it back to the initial window. */
+  trimReleasedHistory?: () => void
+  /** Compact tail snapshot retained when this owner leaves the active kept set. */
+  createWarmSnapshot?: () => WarmReadSnapshot | null
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void
   /** This reader's exact-command credit; openings are created only from it. */

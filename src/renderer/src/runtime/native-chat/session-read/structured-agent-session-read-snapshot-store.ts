@@ -15,13 +15,15 @@ import type { StructuredAgentSessionReadSnapshot } from './structured-agent-sess
 export function createStructuredAgentSessionReadSnapshotStore({
   emit,
   observeActivity,
-  canTrim
+  canTrim,
+  initialSnapshot
 }: {
   emit: () => void
   observeActivity: (state: StructuredAgentSessionState) => void
   canTrim: () => boolean
+  initialSnapshot?: StructuredAgentSessionReadSnapshot
 }) {
-  let snapshot: StructuredAgentSessionReadSnapshot = {
+  let snapshot: StructuredAgentSessionReadSnapshot = initialSnapshot ?? {
     state: EMPTY_STRUCTURED_AGENT_SESSION,
     loadingOlder: false,
     olderHistoryGeneration: 0,
