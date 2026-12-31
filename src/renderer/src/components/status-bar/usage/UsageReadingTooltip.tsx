@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import * as Slot from 'radix-ui/slot'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { FullSpentBarContext } from './usage-meter'
@@ -53,8 +54,15 @@ export function UsageReadingSurface({
   children: React.ReactNode
 }): React.JSX.Element {
   const [read, setRead] = useState<Read>(() => String)
-  const [releases, release] = React.useReducer((count: number) => count + 1, 0)
-  const [shared] = useState(() => createSharedTooltip(setRead, release))
+  // Why held here: opening tells other tooltips to close, and this one, still fading, would obey.
+  const [open, setOpen] = useState(false)
+  const [releases, setReleases] = useState(0)
+  const [shared] = useState(() =>
+    createSharedTooltip(setRead, () => {
+      setOpen(false)
+      setReleases((count) => count + 1)
+    })
+  )
   return (
     <UsageReadingSurfaceContext value={shared}>
       <FullSpentBarContext value>
@@ -62,7 +70,7 @@ export function UsageReadingSurface({
       </FullSpentBarContext>
       {/* Why the key: a removed bar gets no leave event, so its tooltip and any wait go with it. */}
       <TooltipProvider key={releases} {...TIMING}>
-        <Tooltip>
+        <Tooltip open={open} onOpenChange={setOpen}>
           <TooltipTrigger asChild>
             <SharedTrigger shared={shared} />
           </TooltipTrigger>
@@ -114,7 +122,8 @@ function SharedReading({
         shared.show(bar, event.currentTarget, read)
         shared.trigger().onPointerMove?.(event)
       }}
-      onPointerLeave={(event) => shared.trigger().onPointerLeave?.(event)}
+      // Why flushed: the next bar's enter can follow at once, and must find this one closed.
+      onPointerLeave={(event) => flushSync(() => shared.trigger().onPointerLeave?.(event))}
       onPointerDown={(event) => shared.trigger().onPointerDown?.(event)}
       onClick={(event) => shared.trigger().onClick?.(event)}
       onFocus={(event) => {
