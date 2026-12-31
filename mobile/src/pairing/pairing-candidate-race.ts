@@ -48,6 +48,9 @@ export type PairingCandidateWinner = PairingCandidate & {
   status: HostStatusReply | null
 }
 
+// The relay refuses a used code at once. A direct route gets this long to show the code still works.
+const DIRECT_AFTER_REFUSAL_MS = 8_000
+
 export function racePairingCandidates(
   candidates: readonly PairingCandidate[]
 ): Promise<PairingCandidateWinner> {
@@ -57,6 +60,7 @@ export function racePairingCandidates(
     let desktopRefused = false
     let relayRefused = false
     let settled = false
+    let lastWait: ReturnType<typeof setTimeout> | null = null
     let selectionQueued = false
     for (const candidate of candidates) {
       void hostStatusProbe.request(candidate.client).then(
@@ -79,6 +83,7 @@ export function racePairingCandidates(
               return
             }
             settled = true
+            clearLastWait()
             const winner = successes.find(({ path }) => path === 'direct') ?? successes[0]!
             for (const loser of candidates) {
               if (loser.client !== winner.client) {
@@ -93,13 +98,29 @@ export function racePairingCandidates(
           desktopRefused ||= isRefusedError(error)
           relayRefused ||= isExplicitCredentialRejection(error)
           rejectIfFinished()
+          if (relayRefused && !settled) {
+            lastWait ??= setTimeout(giveUp, DIRECT_AFTER_REFUSAL_MS)
+          }
         }
       )
     }
 
+    function clearLastWait(): void {
+      if (lastWait !== null) {
+        clearTimeout(lastWait)
+      }
+    }
+
     function rejectIfFinished(): void {
-      if (!settled && failures === candidates.length && successes.length === 0) {
+      if (failures === candidates.length) {
+        giveUp()
+      }
+    }
+
+    function giveUp(): void {
+      if (!settled && successes.length === 0) {
         settled = true
+        clearLastWait()
         reject(
           desktopRefused || relayRefused
             ? new PairingCodeRejectedError(desktopRefused)
