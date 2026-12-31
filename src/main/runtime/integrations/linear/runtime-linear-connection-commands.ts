@@ -4,7 +4,8 @@ import {
   disconnect as disconnectLinear,
   getStatus as getLinearStatus,
   selectWorkspace as selectLinearWorkspace,
-  testConnection as testLinearConnection
+  testConnection as testLinearConnection,
+  type LinearStatusOptions
 } from '../../../linear/accounts/linear-account-client'
 
 export class RuntimeLinearConnectionCommands {
@@ -18,13 +19,14 @@ export class RuntimeLinearConnectionCommands {
   }
 
   async linearSelectWorkspace(
-    workspaceId: LinearWorkspaceSelection
+    workspaceId: LinearWorkspaceSelection,
+    options?: LinearStatusOptions
   ): ReturnType<typeof getLinearStatus> {
-    return selectLinearWorkspace(workspaceId)
+    return selectLinearWorkspace(workspaceId, options)
   }
 
-  async linearStatus(): ReturnType<typeof getLinearStatus> {
-    return getLinearStatus()
+  async linearStatus(options?: LinearStatusOptions): ReturnType<typeof getLinearStatus> {
+    return getLinearStatus(options)
   }
 
   async linearTestConnection(workspaceId?: string): ReturnType<typeof testLinearConnection> {

@@ -264,11 +264,7 @@ function activationCleanupTarget(options: OrcadActivationLockOptions): OrcadActi
 }
 
 /** Rename then check ownership, restoring foreign entries so stalled release cannot delete a successor's state. */
-export function posixReleaseFenceCommand(
-  fence: OrcadFence,
-  journal: string,
-  lockRoot: string
-): string {
+function posixReleaseFenceCommand(fence: OrcadFence, journal: string, lockRoot: string): string {
   const lock = quotePosixShell(fence.lockDir)
   const journalPath = quotePosixShell(journal)
   const stamp = quotePosixShell(journalFenceStamp(fence.token))

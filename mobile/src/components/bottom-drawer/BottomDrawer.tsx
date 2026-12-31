@@ -25,7 +25,7 @@ import {
 } from '../../navigation/push-motion'
 import { useInnerPageSwipe, type InnerPageSwipe } from '../../navigation/use-inner-page-swipe'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
+import { RouteLeftContext, RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import { GLASS_ON } from '../glass/glass-surface'
 import { layout } from '../../theme/mobile-theme'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
@@ -75,17 +75,9 @@ export function BottomDrawer({
   onClose,
   onAfterClose,
   question,
-  children: content,
+  children,
   ...drawerProps
 }: Props) {
-  const children = question ?? content
-  // A closing sheet leaves as it was: its parent has often cleared what the children draw.
-  const shown = useRef(children)
-  useLayoutEffect(() => {
-    if (visible) {
-      shown.current = children
-    }
-  })
   // Closed drawers render nothing to avoid Reanimated/Gesture setup in hot paths even when parent mounts them.
   return (
     <KeyedBottomDrawer
@@ -95,8 +87,7 @@ export function BottomDrawer({
       onClose={onClose}
       onAfterClose={onAfterClose}
     >
-      {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
-      {() => (visible ? children : shown.current)}
+      {() => question ?? children}
     </KeyedBottomDrawer>
   )
 }
@@ -219,6 +210,9 @@ export function OptionPager(props: {
   const box = useRef<HostInstance>(null)
   const [held, setHeld] = useState(false)
   useInnerPageSwipe({ box, slide, swipe, onHold: setHeld }, pageOpen && !reducedMotion)
+  const screenLeft = useContext(RouteLeftContext)
+  const pageLeft = useCallback(() => screenLeft() || swipe.current.closing, [screenLeft, swipe])
+  const page = <RouteLeftContext value={pageLeft}>{props.page}</RouteLeftContext>
   const lifted = held && LIFTED
   // A page that fills a screen scrolls itself.
   const { place, offset } = usePagePlace(pageOpen && !props.fill)
@@ -270,7 +264,7 @@ export function OptionPager(props: {
               pageStyle
             ]}
           >
-            {props.page}
+            {page}
           </Animated.View>
         )}
       </View>
@@ -300,7 +294,7 @@ export function OptionPager(props: {
       </Animated.View>
       {pageOpen && (
         <Animated.View style={[styles.gutter, styles.page, lifted, pageStyle]}>
-          {props.page}
+          {page}
         </Animated.View>
       )}
     </View>

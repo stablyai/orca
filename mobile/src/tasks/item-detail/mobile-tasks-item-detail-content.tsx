@@ -290,10 +290,12 @@ function Discussion({
 /** The open item's comment, written at the end of its page; Jira's are read only. */
 export function TaskCommentBox({
   model,
-  item
+  item,
+  onSend
 }: {
   model: ConnectionPresentationModel
   item: ActionableTaskItem
+  onSend: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const legacyStyles = useThemedStyles(legacyStylesSheet)
@@ -311,11 +313,12 @@ export function TaskCommentBox({
         value={model.itemCommentText}
         onChangeText={model.setItemCommentText}
         placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
-        onSend={() =>
+        onSend={() => {
+          onSend()
           void (item.provider === 'linear'
             ? model.addLinearComment(item)
             : model.addHostedItemComment(item))
-        }
+        }}
         // Typing goes on through an outage; sending waits for the computer.
         canSend={
           model.taskUiReady && !model.mutatingStatus && model.itemCommentText.trim().length > 0
