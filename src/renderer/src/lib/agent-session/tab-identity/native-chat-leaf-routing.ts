@@ -1,8 +1,8 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 function layoutNodeContainsLeaf(node: TerminalPaneLayoutNode | null, leafId: string): boolean {
   if (!node) {
@@ -29,7 +29,7 @@ export function resolveNativeChatActiveLayoutLeafId(
   return layout.root?.type === 'leaf' ? layout.root.leafId : null
 }
 
-export { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '../../../../../shared/agent-status/mobile-terminal-status-shaping'
+export { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '#shared/agent-status/mobile-terminal-status-shaping'
 
 /** Tab-wide evidence applies only to the original sole pane, never split siblings. */
 export function nativeChatLeafOwnsTabWideEvidence(args: {

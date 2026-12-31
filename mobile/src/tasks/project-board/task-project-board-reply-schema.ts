@@ -5,6 +5,7 @@ import {
   salvagedOptional,
   salvagingArray
 } from '../../../../src/shared/validation/zod-salvage'
+import { prMergeMethodSettings } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import {
   detailCheckListSchema,
   detailCommentListSchema,
@@ -14,7 +15,7 @@ import {
 // Require only unguarded consumer reads: discriminated outcomes need ok, while guarded envelopes may omit it.
 
 // Owner type round-trips in project params; reject unknown arms instead of inventing a host-rejected token.
-export const PROJECT_OWNER_TYPE = hostUnionArms<GitHubProjectOwnerType>({
+const PROJECT_OWNER_TYPE = hostUnionArms<GitHubProjectOwnerType>({
   organization: true,
   user: true
 })
@@ -124,7 +125,8 @@ export const taskProjectRowDetailSchema = z.union([
       item: salvagedOptional(
         'item',
         z.looseObject({
-          labels: salvagedOptional('labels', salvagingArray(z.string()))
+          labels: salvagedOptional('labels', salvagingArray(z.string())),
+          mergeMethodSettings: prMergeMethodSettings('mergeMethodSettings')
         })
       ),
       assignees: salvagedOptional('assignees', salvagingArray(z.string())),

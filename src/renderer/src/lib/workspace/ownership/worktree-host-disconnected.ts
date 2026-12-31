@@ -9,7 +9,7 @@ import {
   runtimeHostStatusEntry,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { workspaceOwnerKeys } from './worktree-runtime-owner-state'
 import { getExecutionHostIdForWorktree } from './worktree-runtime-owner'
 import { runtimeEnvironmentIdForWorkspaceOwner } from './resolve-owner'

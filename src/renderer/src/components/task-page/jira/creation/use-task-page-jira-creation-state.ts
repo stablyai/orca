@@ -1,6 +1,6 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useState, useRef, useEffect } from 'react'
-import type { JiraIssueType, JiraCreateField } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssueType, JiraCreateField } from '#shared/jira/jira-types'
 import { useTaskCreationDraftRetention } from '@/components/task-page/creation/use-task-creation-draft-retention'
 import { writeNewJiraIssueDraft } from '../../task-page-draft-storage'
 export function useTaskPageJiraCreationState(
@@ -28,7 +28,6 @@ export function useTaskPageJiraCreationState(
   const [jiraCreateFields, setJiraCreateFields] = useState<JiraCreateField[]>([])
   const [jiraCreateFieldsLoading, setJiraCreateFieldsLoading] = useState(false)
   const [jiraCreateFieldsError, setJiraCreateFieldsError] = useState<string | null>(null)
-  const [jiraCreateFieldsRetryNonce, setJiraCreateFieldsRetryNonce] = useState(0)
   const [newJiraIssueCustomFieldValues, setNewJiraIssueCustomFieldValues] = useState<
     Record<string, string>
   >({})
@@ -88,9 +87,7 @@ export function useTaskPageJiraCreationState(
       jiraCreateFieldsLoading,
       setJiraCreateFieldsLoading,
       jiraCreateFieldsError,
-      setJiraCreateFieldsError,
-      jiraCreateFieldsRetryNonce,
-      setJiraCreateFieldsRetryNonce
+      setJiraCreateFieldsError
     },
     newJiraIssue: {
       newJiraIssueOpen,

@@ -2,7 +2,7 @@ import { createContext } from 'react'
 import { stringifyRouteHref, type RouterHref } from './route-href'
 import { workspaceExecutionHostsMatch } from './route-param-reader'
 
-export type WorkspacePeer = {
+type WorkspacePeer = {
   hostId: string
   executionHost?: string
   expectedPeerFingerprint?: string

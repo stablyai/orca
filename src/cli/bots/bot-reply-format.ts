@@ -13,7 +13,7 @@ export const REPLY_REFUSALS: Readonly<Record<string, string>> = {
   reply_not_saved: 'Nothing was posted: the reply could not be saved.'
 }
 
-export type BotReplyCardResult = {
+type BotReplyCardResult = {
   status: 'posted' | 'queued'
   place: string
   url?: string

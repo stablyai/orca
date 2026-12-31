@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   chatPaneKey,
   structuredAgentSessionTabId
-} from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/view/structured-agent-session-projection'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'

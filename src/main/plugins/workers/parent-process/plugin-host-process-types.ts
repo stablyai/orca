@@ -10,7 +10,9 @@ import type {
   PluginPanelCaller,
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
 import type { PluginChatConnection, PluginChatConnectInput } from './plugin-worker-chat-connections'
+import type { PluginChatSignInInput } from './plugin-worker-chat-sign-ins'
 
 /** A worker answer that failed, with the code the worker (or the host) gave. */
 export type PluginWorkerRequestError = Error & { code: PluginErrorCode }
@@ -35,6 +37,9 @@ export type PluginWorkerHostCallExecutor = (
 export type PluginWorkerChatHandle = {
   /** Chat app ids the worker registered on activate. */
   apps: readonly string[]
+  /** Those of them whose plugin signs a person in with more than fields. */
+  signIns: readonly string[]
+  signIn(input: PluginChatSignInInput): Promise<ChatSignedIn>
   connect(input: PluginChatConnectInput): Promise<PluginChatConnection>
   /** Starts no post until the result is called; resolves once those under way have their answer.
    *  Messages are still taken. */

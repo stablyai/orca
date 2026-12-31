@@ -1,12 +1,12 @@
 import {
   isOrchestrationMessage,
   orchestrationMailNotice
-} from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type * as journalTypes from '#shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
 // Later accepted turns/Resume lift pauses; per-card holds still require their own action.
 
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import {
   journalQueueLostConversationBoundary,
@@ -48,7 +48,7 @@ export type QueueCard = {
 }
 
 /** Restate clear-lift first, then active Stop/reopen marks so the lift cannot erase them. */
-export type JournalQueuePauseRestatement = {
+type JournalQueuePauseRestatement = {
   lifted: boolean
   failureHeld?: boolean
   liveStop: JournalStopEvent | null

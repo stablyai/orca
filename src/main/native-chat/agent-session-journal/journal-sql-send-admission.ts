@@ -177,6 +177,7 @@ export function applyJournalSqlSendAdmission(
         reopenFloor: facts.reopenFloor ?? null,
         now: savedAt,
         automatic: failedTurn,
+        queueBehindFailure: operation.queueBehindFailure,
         steer: false,
         mail: facts.mail,
         // Unclaimed mail must not supersede a continuation of the turn that held it.
@@ -185,7 +186,7 @@ export function applyJournalSqlSendAdmission(
       if (next.kind === 'needs-custody') {
         return empty(next)
       }
-      queue = next.kind === 'selected' && next.card !== null
+      queue = next.kind === 'selected' && (next.card !== null || next.failureHeld === true)
       staleCard = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }

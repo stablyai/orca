@@ -6,18 +6,18 @@ import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manage
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { replaceFrameMisspelling } from '../../browser/guest-lifecycle/input/browser-guest-context-menu'
 import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
-import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   isBrowserViewportDimension,
   isBrowserViewportScale
-} from '../../../shared/browser/guest-lifecycle/browser-viewport-limits'
-import { isValidBrowserGrabRect } from '../../../shared/browser/annotations/browser-annotation-viewport-report'
-import { GRAB_BUDGET } from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/guest-lifecycle/browser-viewport-limits'
+import { isValidBrowserGrabRect } from '#shared/browser/annotations/browser-annotation-viewport-report'
+import { GRAB_BUDGET } from '#shared/browser/element-grab/browser-grab-types'
 import {
   isValidBrowserAnnotationViewportBridgeMarkers,
   isValidBrowserAnnotationViewportBridgeToken,
   type BrowserSetAnnotationViewportBridgeArgs
-} from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+} from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 
 function isPagePoint(value: unknown): value is { x: number; y: number } {
   return (

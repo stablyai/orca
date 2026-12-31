@@ -1,11 +1,11 @@
 import type { AppState } from '../../types'
-import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { StoreObserverHost } from '../../store-observer-installers'
 import { findCopyRows } from './worktree-diff-comments-selector'
 import { findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import { readDiffCommentsFromHost } from './diff-comment-host-write'
 import { diffCommentSendKey } from '@/store/slices/diff-comments/notes-send-in-flight'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,

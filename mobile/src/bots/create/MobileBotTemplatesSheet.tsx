@@ -1,7 +1,7 @@
 // The phone's bot templates, from New bot's "Use template": search, category pills, then the
 // desktop page's rows; a tap opens the template's detail, whose Use template… prefills New bot.
-import { useState } from 'react'
-import { Keyboard, ScrollView, View } from 'react-native'
+import { useRef, useState } from 'react'
+import { Keyboard, ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import {
   BottomDrawer,
@@ -24,29 +24,28 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { templateProposal, type BotProposal } from '../../../../src/shared/bots/create/bot-proposal'
+import { templateProposal, type BotProposal } from '#shared/bots/create/bot-proposal'
 import {
   BOT_TEMPLATE_CATEGORIES,
   botTemplate,
   type BotTemplate,
   type BotTemplateCategory
-} from '../../../../src/shared/bots/create/bot-templates'
-import {
-  botTemplateGroups,
-  botTemplateMatches
-} from '../../../../src/shared/bots/create/bot-template-view'
+} from '#shared/bots/create/bot-templates'
+import { botTemplateGroups, botTemplateMatches } from '#shared/bots/create/bot-template-view'
 import {
   botTemplateBotName,
   botTemplateText,
   botTemplateWord
-} from '../../../../src/shared/bots/create/bot-template-text'
+} from '#shared/bots/create/bot-template-text'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { MobileBotTemplateDetail } from './MobileBotTemplateDetail'
 import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 const AVATAR_SIZE = 32
 
-export type BotTemplatePick = { proposal: BotProposal } | { blank: true }
+type BotTemplatePick = { proposal: BotProposal } | { blank: true }
 
 export function MobileBotTemplatesSheet(props: {
   visible: boolean
@@ -60,6 +59,7 @@ export function MobileBotTemplatesSheet(props: {
   const t = useMobileTranslation()
   const label = useBotTemplateCategoryLabel()
   const [query, setQuery] = useState('')
+  const list = useRef<ScrollViewInstance>(null)
   const [category, setCategory] = useState<BotTemplateCategory | null>(null)
   const pager = useOptionPager<string>()
   const detail = botTemplate(pager.page ?? undefined)
@@ -113,8 +113,10 @@ export function MobileBotTemplatesSheet(props: {
         {BOT_TEMPLATE_CATEGORIES.map((entry) => pill(entry, label(entry)))}
       </ScrollView>
       <ScrollView
+        ref={list}
         style={styles.page}
         keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard()}
         showsVerticalScrollIndicator={false}
       >
         {groups.length === 0 ? (
@@ -164,6 +166,7 @@ export function MobileBotTemplatesSheet(props: {
           />
         </ListGroup>
       </ScrollView>
+      <SearchScroll key={category} query={query} list={list} />
     </View>
   )
 
@@ -190,6 +193,7 @@ export function MobileBotTemplatesSheet(props: {
           ) : null
         }
         fill
+        inset
       />
     </BottomDrawer>
   )

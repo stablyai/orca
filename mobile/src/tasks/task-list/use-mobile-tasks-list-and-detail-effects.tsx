@@ -125,18 +125,27 @@ export function useMobileTasksListAndDetailEffects(
     tasksSupported
   ])
 
-  useEffect(() => {
-    if (!tasksSupported || !linearMetadataItem || !client) {
-      setLinearStates([])
+  const linearTeamId = linearMetadataItem?.source.team.id
+  const linearWorkspaceId = linearMetadataItem?.source.workspaceId
+  const picksLinearStatus = linearStatusPickerItem !== null
+  const statesTeamRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (!tasksSupported || !linearTeamId || !client) {
+      return
+    }
+    // Read ahead once, then again each time the sheet opens, which also retries a failed read.
+    if (!picksLinearStatus && statesTeamRef.current === linearTeamId) {
       return
     }
     let stale = false
-    setLinearStatesLoading(true)
-    setLinearStatesError('')
-    const baseParams = {
-      teamId: linearMetadataItem.source.team.id,
-      workspaceId: linearMetadataItem.source.workspaceId
+    // A team's states stay up while they are read again, and while the sheet closes.
+    if (statesTeamRef.current !== linearTeamId) {
+      statesTeamRef.current = null
+      setLinearStates([])
+      setLinearStatesLoading(true)
     }
+    setLinearStatesError('')
+    const baseParams = { teamId: linearTeamId, workspaceId: linearWorkspaceId }
     void linearTeamStateListRead
       .request(client, baseParams)
       .then((statesResponse) => {
@@ -144,14 +153,14 @@ export function useMobileTasksListAndDetailEffects(
           return
         }
         const accepted = linearTeamStateListRead.interpret(statesResponse)
-        setLinearStates(accepted.accepted ? accepted.value : [])
         if (!accepted.accepted) {
-          setLinearStatesError(statesLoadFailed())
+          throw new Error(statesLoadFailed())
         }
+        statesTeamRef.current = linearTeamId
+        setLinearStates(accepted.value)
       })
       .catch(() => {
-        if (!stale) {
-          setLinearStates([])
+        if (!stale && statesTeamRef.current !== linearTeamId) {
           setLinearStatesError(statesLoadFailed())
         }
       })
@@ -163,7 +172,7 @@ export function useMobileTasksListAndDetailEffects(
     return () => {
       stale = true
     }
-  }, [client, linearMetadataItem, tasksSupported])
+  }, [client, linearTeamId, linearWorkspaceId, picksLinearStatus, tasksSupported])
 
   // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
   const actionIdentity = actionItem && taskItemIdentity(actionItem)

@@ -1,5 +1,5 @@
-import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 /** One RPC to the paired server; rejects with the server's error `code` on a refusal. */
@@ -27,7 +27,7 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 }
 
-export function assertVerifiedSleepResult(
+function assertVerifiedSleepResult(
   value: unknown
 ): asserts value is RuntimeWorktreeTerminalSleepResult & { postStopVerified: true } {
   if (
@@ -162,6 +162,7 @@ export async function requestRemoteWorktreeSleep(
     }
   }
 
+  // Kept although such servers are refused: stopping running work there must still work.
   // Legacy stop acknowledgements lack host verification; fresh polling must prove sleep.
   const legacyDeadline = Date.now() + LEGACY_SLEEP_TIMEOUT_MS
   await call(

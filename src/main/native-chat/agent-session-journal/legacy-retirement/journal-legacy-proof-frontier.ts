@@ -10,7 +10,7 @@ import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalSqlConversions } from '../conversion/journal-sql-conversions'
 import type { JournalSqlOwner } from '../journal-sql-owner'
 
-export type LegacyProofFrontier = {
+type LegacyProofFrontier = {
   cursor: LegacyProofCursor | null
   page?: LegacyProofPage
   session: number

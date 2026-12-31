@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react'
-import { returnFocusFromBody } from '@/components/languages/focus-return'
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
@@ -39,7 +39,7 @@ export function NewWorkspaceComposerDialog({
         }}
         onCloseAutoFocus={() => {
           if (wasDismissed()) {
-            returnFocusFromBody(opener)
+            returnFocusAfterCancel(opener)
           }
         }}
       >
