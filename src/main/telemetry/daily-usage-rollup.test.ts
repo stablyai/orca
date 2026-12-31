@@ -366,8 +366,10 @@ describe('usage_daily rollup, reporter, and scheduler', () => {
     await restart()
     await deps.report()
     deps.ws()
+    await deps.client.shutdownTelemetry()
+    expect(pendingOf(store)).toEqual([row(D2, 1)])
     now = DAY4_NOON
-    await restart()
+    deps = await startTelemetry(store)
     await deps.report()
     await restart(makeStore(pendingPatch([row(utcDayIndex(DAY4_NOON) - 1, 9)], ALT_ID)))
     await deps.report()
