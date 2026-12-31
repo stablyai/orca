@@ -42,7 +42,7 @@ export function SessionMetadata({
   worktreeInfo: AiVaultSessionWorktreeInfo | null
   vaultScope: AiVaultScope
   sourceHostLabel?: string
-  onCopyId: () => void
+  onCopyId?: () => void
 }) {
   const t = useTranslate()
   const modelLabel = detailsExpanded ? sessionModelLabel(session) : null
@@ -99,19 +99,29 @@ export function SessionMetadata({
             />
           ) : null}
           {session.sessionId ? (
-            <button
-              type="button"
-              data-testid="ai-vault-session-short-id"
-              className="ml-1 shrink-0 rounded-sm font-mono text-2xs tabular-nums text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              title={session.sessionId}
-              aria-label={`${t('auto.components.right.sidebar.AiVaultSessionRow.copySessionId', 'Copy Session ID')}: ${session.sessionId}`}
-              onClick={(event) => {
-                event.stopPropagation()
-                onCopyId()
-              }}
-            >
-              {shortSessionId(session.sessionId)}
-            </button>
+            onCopyId ? (
+              <button
+                type="button"
+                data-testid="ai-vault-session-short-id"
+                className="ml-1 shrink-0 rounded-sm font-mono text-2xs tabular-nums text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                title={session.sessionId}
+                aria-label={`${t('auto.components.right.sidebar.AiVaultSessionRow.copySessionId', 'Copy Session ID')}: ${session.sessionId}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onCopyId()
+                }}
+              >
+                {shortSessionId(session.sessionId)}
+              </button>
+            ) : (
+              <span
+                data-testid="ai-vault-session-short-id"
+                className="ml-1 shrink-0 font-mono text-2xs tabular-nums text-muted-foreground"
+                title={session.sessionId}
+              >
+                {shortSessionId(session.sessionId)}
+              </span>
+            )
           ) : null}
         </div>
         {trailing ? (
