@@ -22,11 +22,17 @@ export function mobileStructuredSendDelivery(
     return { outcome: 'accepted', error: null }
   }
   if (result.status === 'refused') {
+    // The other copy of this message, sent from Home or this chat, got there first.
+    const { failure } = result
+    const taken =
+      failure.kind === 'refused' &&
+      failure.code === 'agent_session_operation_conflict' &&
+      failure.details?.reason === 'operationIdReused'
     const tabUnconfirmed =
-      result.failure.kind === 'refused' &&
-      result.failure.code === 'agent_session_operation_unknown' &&
-      result.failure.details?.reason === 'tabUnconfirmed'
-    return agentSessionRefusalOperationState(result.code) === 'unknown'
+      failure.kind === 'refused' &&
+      failure.code === 'agent_session_operation_unknown' &&
+      failure.details?.reason === 'tabUnconfirmed'
+    return taken || agentSessionRefusalOperationState(result.code) === 'unknown'
       ? { outcome: 'unknown', error: tabUnconfirmed ? result.message : null }
       : { outcome: 'rejected', error: result.message }
   }
