@@ -15,9 +15,9 @@ import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import {
   hostedReviewBaseLabel,
   normalizeHostedReviewHeadRef
-} from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
-import { hostedReviewProviderSupportsDraft } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewProviderSupportsDraft } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hostedReviewCopy,
   mobileHostedReviewCreateIntentProgressMessage
@@ -48,6 +48,7 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // The provider rides along so a kept draft reopens without asking the host again.
 type Fields = { title: string; body: string; base: string; draft: boolean; provider: string }
@@ -255,6 +256,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       const created = {
         url: outcome.url,
         warning: outcome.warning ?? null,
+        existing: outcome.number === undefined,
         provider: outcome.prefill.provider,
         committed: outcome.committed
       }
@@ -298,6 +300,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         subtitle={gitBranch ? normalizeHostedReviewHeadRef(gitBranch) : undefined}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: tab.closeSheet,
           disabled: creating
         }}
@@ -324,7 +327,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
           ) : seedError ? (
             <Text style={sheetStyles.error}>{seedError}</Text>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <WaitSpinner />
           )}
         </View>
       ) : (

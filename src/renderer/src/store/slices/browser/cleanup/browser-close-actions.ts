@@ -263,7 +263,7 @@ export function createBrowserCloseActions(
           tabId,
           isCleanup ? 'cleanup' : 'user',
           (drawn) => closeHere(drawn),
-          // As today's tab-bar close: a cleanup keeps the selection and counts no interaction.
+          // A cleanup keeps the selection and counts no interaction.
           isCleanup || options?.preserveWorktreeSelection || !owningWorktreeId
             ? undefined
             : () => landOnEmptiedWorktree(set, get, owningWorktreeId)

@@ -188,7 +188,7 @@ export function anchorFloatingTerminalPanelBounds(
   }
 }
 
-// A viewport-clamped axis was not changed by the user, so keep its saved size instead of persisting the shrunken one.
+// An axis the gesture left untouched keeps its saved anchor and size, so a later viewport change cannot move or shrink it.
 export function preserveClampedCommittedAxes(
   committed: FloatingTerminalPanelCommittedBounds,
   clamped: FloatingTerminalPanelBounds,
@@ -205,8 +205,8 @@ export function preserveClampedCommittedAxes(
         width: committed.width,
         height: committed.height
       }
-  const keepX = saved.width > reference.width && clamped.width === reference.width
-  const keepY = saved.height > reference.height && clamped.height === reference.height
+  const keepX = clamped.left === reference.left && clamped.width === reference.width
+  const keepY = clamped.top === reference.top && clamped.height === reference.height
   return {
     anchorX: keepX ? saved.anchorX : anchored.anchorX,
     offsetX: keepX ? saved.offsetX : anchored.offsetX,

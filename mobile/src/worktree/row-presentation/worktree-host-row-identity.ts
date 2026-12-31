@@ -1,4 +1,4 @@
-import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { areStructurallyEqual } from '../catalog/structural-equality'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 
@@ -13,14 +13,6 @@ export function isSameWorktreeRow(
   b: WorktreeRowIdentitySource
 ): boolean {
   return getWorktreeRowIdentity(a) === getWorktreeRowIdentity(b)
-}
-
-/** Drops only the removed row, leaving a same-id workspace on another host visible. */
-export function removeWorktreeRow(
-  list: readonly Worktree[],
-  removed: WorktreeRowIdentitySource
-): Worktree[] {
-  return list.filter((entry) => !isSameWorktreeRow(entry, removed))
 }
 
 export function clearConfirmedActiveWorktreeIdentity(

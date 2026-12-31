@@ -6,7 +6,7 @@ type RelayProviderHost = {
   setMobileRelayPairingProvider(provider: MobileRelayPairingProvider | null): void
 }
 
-export type DesktopRelayServiceInstallerOptions = {
+type DesktopRelayServiceInstallerOptions = {
   runtimeRpc: RelayProviderHost
   // App-owned fetchers must not run ahead of the persisted proxy.
   whenNetworkReady: Promise<unknown>
@@ -17,7 +17,7 @@ export type DesktopRelayServiceInstallerOptions = {
   onInstalled: (service: DesktopRelayService) => void
 }
 
-export type DesktopRelayServiceInstaller = {
+type DesktopRelayServiceInstaller = {
   ensure(): Promise<boolean>
   // Sign-out: refuse installs, including one already waiting, until the next auth change.
   suspend(): void

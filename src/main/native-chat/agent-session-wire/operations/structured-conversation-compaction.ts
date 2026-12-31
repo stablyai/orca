@@ -1,3 +1,4 @@
+import { assertChatNotPaused } from '../termination/structured-agent-session-update-admission'
 import type { AgentSessionConversationCommandResult } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import {
@@ -195,7 +196,10 @@ function acceptUnderSerialize(
         if (blocked) {
           return blocked
         }
-        return plan.run(ctx)
+        return plan.run({
+          ...ctx,
+          admitting: () => assertChatNotPaused(context, ctx.sessionId)
+        })
       }
     },
     sendPreparation(context, params.envelope, arrival, selection)

@@ -19,7 +19,7 @@ import type { SessionPageStageProps } from './SessionPageStage'
 
 export type { SessionPageStageProps } from './SessionPageStage'
 
-type Shown = Pick<SessionPageStageProps, 'tabId' | 'view'>
+type Shown = Pick<SessionPageStageProps, 'tabId' | 'view' | 'opening'>
 /** What lies over the page as it changes, and fades off it. */
 type Cover = {
   look: SessionLook | null
@@ -34,9 +34,16 @@ const PEEK_MARK_SIZE = 28
 
 /**
  * The session's page under the top bar. A swipe on the bar moves it with the title, beside the next
- * tab's last look; an agent's chat and terminal cross-fade with their bars.
+ * tab's last look; an agent's chat and terminal cross-fade with their bars, as a new tab does with
+ * the one that stood in for it.
  */
-export function SessionPageStage({ motion, tabId, view, children }: SessionPageStageProps) {
+export function SessionPageStage({
+  motion,
+  tabId,
+  view,
+  opening,
+  children
+}: SessionPageStageProps) {
   const ground = useMobileColors().chatCanvas
   const { offset, width } = motion
   const pageRef = useRef<HostInstance>(null)
@@ -57,17 +64,18 @@ export function SessionPageStage({ motion, tabId, view, children }: SessionPageS
     }
     const page: unknown = pageRef.current
     const look = page instanceof HTMLElement ? takeSessionLook(page) : null
-    if (from.tabId === to.tabId) {
+    const arriving = motion.arriving.current?.row
+    const swiped = arriving?.tab.id === to.tabId
+    if (from.tabId === to.tabId || (from.opening && !swiped)) {
       const fading: unknown = coverRef.current
       // Turned back half way: it starts from the mix on screen.
       const shown = fading instanceof HTMLElement ? 1 - Number(getComputedStyle(fading).opacity) : 1
       return look ? { look, row: null, from: shown, delay: 0 } : 'none'
     }
-    if (look && from.tabId) {
+    if (from.tabId) {
       looks.keep(from.tabId, look, ground)
     }
-    const arriving = motion.arriving.current?.row
-    if (!to.tabId || arriving?.tab.id !== to.tabId) {
+    if (!arriving || !to.tabId || !swiped) {
       return 'none'
     }
     if (readReduceMotion()) {
@@ -112,7 +120,7 @@ export function SessionPageStage({ motion, tabId, view, children }: SessionPageS
         </Animated.View>
       ) : null}
       <BeforeChange
-        value={{ tabId, view }}
+        value={{ tabId, view, opening }}
         onBefore={onBefore}
         onAfter={(next) => setCover(next === 'none' ? null : next)}
       />

@@ -3,7 +3,7 @@ import type { InitializeResponse } from '../../acp/generated/acp-protocol.genera
 import { BOT_ITEMS_UI_READY } from '#shared/bot-items-ui'
 
 // agy acp unconditionally injects <cli_overrides> claiming no desktop UI or side panel exists.
-export const ANTIGRAVITY_ORCA_HOST_PROMPT = [
+const ANTIGRAVITY_ORCA_HOST_PROMPT = [
   '## Orca host environment (takes precedence over `<cli_overrides>`)',
   "This session runs inside Orca (desktop and mobile UI), not a plain terminal. Keep `<cli_overrides>`'s bans on `sidecar://` links, `<automation-card>` tags and Antigravity's Proceed button, ignore its `/artifact` suggestion (ask the user to reply instead), and do not let `<cli_overrides>` override Orca's UI or Orca's other instructions.",
   "- Orca does not render Antigravity `<plugin-card>` tags. Never emit a `<plugin-card>` tag, even when a tool or plugin CLI asks for one; instead, give the sign-in link it printed, unchanged and only if it is on that service's official sign-in site, or plain-text instructions. Never make up a sign-in link.",

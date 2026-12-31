@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext } from './tap-hold'
@@ -23,6 +23,61 @@ export function useJustUncovered(covered: boolean): boolean {
  *  what comes back in the sheet, or what lies under it once it has gone. */
 export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
+}
+
+/** A sheet that shrinks as a finger comes down on its top row leaves the tap outside it. For a moment
+ *  `covered` still counts everything up to where it stood. */
+export function useShrinkingSheet() {
+  const last = useRef({ width: 0, height: 0, stood: 0, shrankAt: -Infinity })
+  return useMemo(() => {
+    const isRecent = () => performance.now() - last.current.shrankAt < SECOND_TAP_MS
+    return {
+      onSize: ({ width, height }: { width: number; height: number }) => {
+        const { current } = last
+        if (height < current.height) {
+          // It eases down in many steps, all from the same place.
+          current.stood = isRecent() ? Math.max(current.stood, current.height) : current.height
+          current.shrankAt = performance.now()
+        }
+        current.width = width
+        current.height = height
+      },
+      covered: ({ fromCenter, overFoot }: { fromCenter: number; overFoot: number }) =>
+        isRecent() &&
+        Math.abs(fromCenter) <= last.current.width / 2 &&
+        overFoot >= 0 &&
+        overFoot <= last.current.stood
+    }
+  }, [])
+}
+
+// The second tap lands a little off the first.
+const SECOND_TAP_SLOP = 12
+
+/** Lies over a menu where the button it grew from was, until a double tap is over: its second half would pick a row. */
+export function SecondTapCover({
+  button
+}: {
+  button: { x: number; y: number; width: number; height: number }
+}) {
+  const [up, setUp] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setUp(false), SECOND_TAP_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return up ? (
+    <View
+      // It draws nothing, so the app would leave it out and let the touch through.
+      collapsable={false}
+      style={{
+        position: 'absolute',
+        left: button.x - SECOND_TAP_SLOP,
+        top: button.y - SECOND_TAP_SLOP,
+        width: button.width + 2 * SECOND_TAP_SLOP,
+        height: button.height + 2 * SECOND_TAP_SLOP
+      }}
+    />
+  ) : null
 }
 
 /** Ignores touches until its sheet has risen, so a double tap can't pick a row passing under the finger. */
