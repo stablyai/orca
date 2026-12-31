@@ -21,12 +21,27 @@ export function useTaskCommentDraft(item: ActionableTaskItem | null) {
   return useDurableDraftField(item && taskCommentDraftKey(taskItemIdentity(item)), 'text')
 }
 
+const carryingRows = new Set<string>()
+
 /** Board rows kept comments of their own through v1.4.328; one left unsent moves to its item's box. */
 export async function carryProjectRowCommentDraft(
   rowId: string,
   item: ActionableTaskItem
 ): Promise<void> {
   const from = taskCommentDraftKey(`githubProject:${rowId}`)
+  // A second carry could put the text back after the first one's copy was sent.
+  if (carryingRows.has(from)) {
+    return
+  }
+  carryingRows.add(from)
+  try {
+    await carryCommentDraft(from, item)
+  } finally {
+    carryingRows.delete(from)
+  }
+}
+
+async function carryCommentDraft(from: string, item: ActionableTaskItem): Promise<void> {
   const to = taskCommentDraftKey(taskItemIdentity(item))
   if (!(await loadDurableDraftFields(from))) {
     return
