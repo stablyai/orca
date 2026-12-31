@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MonthCalendar } from '@/components/ui/month-calendar'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useNow } from '@/lib/window-activity/use-now'
 import { finishCustomSnooze, useCustomSnoozeRequest } from './custom-snooze-request'
 import { customSnoozeUntil, localTime } from '#shared/threads/thread-snooze-choices'
@@ -29,17 +30,23 @@ function CustomSnoozeDialog({ title }: { title: string }): React.JSX.Element {
   const now = useNow(30_000)
   const today = new Date(now)
   const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  const [day, setDay] = useState(() => {
+  const [initialDay] = useState(() => {
     const opened = new Date()
     return new Date(opened.getFullYear(), opened.getMonth(), opened.getDate() + 1)
   })
+  const [day, setDay] = useState(initialDay)
   const [time, setTime] = useState('09:00')
+  const dirty = day.toDateString() !== initialDay.toDateString() || time !== '09:00'
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
   const until = customSnoozeUntil(day, time, now)
   return (
     <Dialog open onOpenChange={(open) => !open && finishCustomSnooze(null)}>
       <DialogContent
         size="confirm"
         scrollable
+        data-unsaved-draft={dirty ? '' : undefined}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
         className="max-w-[min(320px,calc(100%-2rem))] sm:max-w-[320px]"
       >
         <DialogHeader>
