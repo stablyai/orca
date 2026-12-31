@@ -24,10 +24,12 @@ import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/ex
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
+import { prefetchGitHubTasks, type PrefetchGitHubTasksParams } from './prefetch-github-tasks'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
 type RuntimeGitHubRepositoryQueryCommandsDeps = {
+  listRepos?: () => readonly Repo[]
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
@@ -294,5 +296,16 @@ export class RuntimeGitHubRepositoryQueryCommands {
     const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
     const requiredHost = await resolveGhAccountRequiredHost(repo, localGitOptions)
     return validateGhAccountBinding(binding, localGitOptions, requiredHost ? { requiredHost } : {})
+  }
+
+  prefetchGitHubTasks(params: PrefetchGitHubTasksParams): ReturnType<typeof prefetchGitHubTasks> {
+    return prefetchGitHubTasks(
+      {
+        listRepos: () => this.deps.listRepos?.() ?? [],
+        resolveRepo: this.deps.resolveRepo,
+        getLocalGitArgs: this.deps.getLocalGitArgs
+      },
+      params
+    )
   }
 }

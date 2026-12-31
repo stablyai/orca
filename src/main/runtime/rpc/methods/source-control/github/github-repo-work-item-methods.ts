@@ -8,6 +8,7 @@ import {
 } from '#shared/rpc-contract/github/github-repo-target-params'
 import {
   IssuesList,
+  PrefetchGitHubTasks,
   RateLimit,
   WorkItem,
   WorkItemByOwnerRepo,
@@ -16,6 +17,7 @@ import {
   WorkItemsList,
   WorkItemsListBatch
 } from '#shared/rpc-contract/github/github-repo-work-item-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const GITHUB_REPO_WORK_ITEM_METHODS = [
   defineMethod({
@@ -55,6 +57,18 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: RateLimit,
     handler: async (params, { runtime }) => runtime.getGitHubRateLimit(params)
+  }),
+  defineMethod({
+    name: 'github.prefetchTasks',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+    },
+    params: PrefetchGitHubTasks,
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['github.prefetchTasks']> =>
+      runtime.parts.commands.reviews.gitHubRepositoryQueries.prefetchGitHubTasks(params)
   }),
   defineMethod({
     name: 'github.listWorkItems',

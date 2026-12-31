@@ -262,6 +262,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'lark post': {
     everyone: '--everyone             Put @All in front and notify the whole group'
   },
+  'github prefetch': {
+    repo: '--repo <owner/repo|selector> Repository to prefetch; repeat for several',
+    all: '--all                  Prefetch every GitHub repository registered on this host',
+    state: '--state <state>        Issue state to prefetch: open (default), closed, or all',
+    limit: '--limit <n>            Maximum issues to cache per repository (default 200, max 500)'
+  },
   ...ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP,
   ...LINEAR_COMMAND_SCOPED_FLAG_HELP,
   ...BROWSER_COMMAND_SCOPED_FLAG_HELP

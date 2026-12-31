@@ -59,7 +59,10 @@ export class RuntimeReviewCommands {
       },
       recordPROutcome: (...args) => host.getPRCache()?.record(...args)
     })
-    this.gitHubRepositoryQueries = new LazyRuntimeGitHubRepositoryQueryCommands(repo)
+    this.gitHubRepositoryQueries = new LazyRuntimeGitHubRepositoryQueryCommands({
+      ...repo,
+      listRepos: () => getStore()?.getRepos() ?? []
+    })
     this.gitLabQueries = new LazyRuntimeGitLabQueryCommands({
       ...repo,
       recordProjectRecent: (projectRef) => {

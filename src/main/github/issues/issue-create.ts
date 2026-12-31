@@ -12,6 +12,7 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { codeHostFailure } from '#shared/source-control/code-host-failure-copy'
+import { invalidateGitHubTaskCacheForRepo } from '../work-item-cache/github-task-cache-service'
 
 function githubIssueErrorMessage(error: unknown): string {
   const { stderr, stdout } = extractExecError(error)
@@ -104,6 +105,13 @@ export async function createIssue(
     if (typeof data.number !== 'number') {
       return codeHostFailure('github.unexpectedResponse')
     }
+    invalidateGitHubTaskCacheForRepo({
+      ownerRepo,
+      connectionId,
+      wslDistro: ghOptions.wslDistro ?? localGitOptions.wslDistro,
+      ghAccount: ghOptions.ghAccount ?? localGitOptions.ghAccount,
+      host: ghOptions.host
+    })
     return {
       ok: true,
       number: data.number,
