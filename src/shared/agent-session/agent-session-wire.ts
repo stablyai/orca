@@ -35,8 +35,6 @@ import type { AgentSessionHostExecutionFields } from './lifecycle/agent-session-
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
-import type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
-export type { AgentSessionAwaitedQuestion }
 
 import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
 export type {
@@ -59,6 +57,16 @@ export type AgentSessionLatestTurn = {
   turn: AgentJournalTurnLifecycle
   /** Client-only: the turn this one replaced, whose record was above the loaded rows. */
   unloadedPrevious?: AgentSessionLatestTurn
+}
+
+/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
+export type AgentSessionAwaitedQuestion = {
+  itemId: string
+  text: string
+  /** Set when the row asks one single-pick question with options (connectors show buttons). */
+  singlePick?: true
+  header?: string
+  options?: { label: string; description?: string }[]
 }
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
@@ -243,6 +251,7 @@ export type AgentSessionStatusSummary = {
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string
+  ultracode?: string
   fastMode?: string
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
@@ -259,6 +268,8 @@ export type AgentSessionStatusSummary = {
   botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Latest request verdict only while idle; never carry it on running/blocked states. Absent or unknown arms mean unknown, never success. Published as mainAgent.outcome in agent status. */
   turnOutcome?: AgentTurnOutcome
+  /** Identifies the same interruption before and after durable settlement. */
+  interruptedTurnKey?: string
   /** Host-derived, unpersisted Stop progress while working until its turn ends; clear a settled no-op Stop. Older hosts omit it and older clients ignore it. */
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
@@ -280,6 +291,8 @@ export type AgentSessionStatusSummary = {
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }
+  /** Blocking questions and approvals can arrive together without changing the status clock. */
+  pendingPromptIds?: readonly string[]
   /** Every prompt waiting on the person is a question, none an approval; set only while `status`
    *  is 'attention'. Older hosts omit it, and their questions read as blocked. */
   attentionAsksOnlyQuestions?: true
@@ -295,6 +308,9 @@ export type AgentSessionStatusSummary = {
   /** The chat's source, null when not a fork; current hosts always send it, making the naming
    *  fields authoritative even while unnamed. Older hosts omit it. */
   forkedFrom?: AgentSessionForkNaming | null
+  /** The host's record shows no name, turn, clear or rewind. Older hosts omit it, so its absence
+   *  does not prove use. */
+  unused?: true
   /** Why the host could not name this chat, kept in memory only while the chat still has the
    *  name the failed run would have replaced. Absent from older hosts; older clients ignore it. */
   namingError?: AgentSessionNamingError
@@ -315,7 +331,9 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
-  /** When a person last sent this chat a message, queued ones included. Older hosts omit it. */
+  /** The shown reply's turn end, which unread is judged by, when only quiet turns followed it. Absent otherwise, and from older hosts. */
+  attentionTurnAt?: number
+  /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
   personSentAt?: number
 } & AgentSessionHostExecutionFields &
   AgentSessionStatusPermissionFields
@@ -326,7 +344,7 @@ export type AgentSessionConversationName = {
   namingError?: AgentSessionNamingError
   /** The chat's agent, so an older fork can title itself from an unnamed source no longer open. */
   agent?: AgentSessionStatusSummary['agent']
-} & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom'>
+} & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom' | 'unused'>
 
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
 export type AgentSessionStatusEvent =

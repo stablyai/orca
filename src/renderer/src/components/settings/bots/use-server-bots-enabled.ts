@@ -7,10 +7,10 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { isBotsEnabled } from '../../../../../shared/bots-switch'
+import { isBotsEnabled } from '#shared/bots-switch'
 import type { BotsGlobalSettings } from '#shared/bots-global-settings'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 
 type SettingsAnswer = RpcResultByMethod['settings.get']
 
@@ -35,8 +35,10 @@ export function useServerBotsEnabled(
     hostId: ExecutionHostId
     answer: SettingsAnswer | null
   } | null>(null)
-  // Only the newest request's answer counts, so two quick changes never swap back.
+  // Only the newest read counts. A save's answer counts unless a newer one is shown, as the read
+  // after it may fail.
   const latestRequest = useRef(0)
+  const shownRequest = useRef(0)
   const answer = read?.hostId === hostId ? read.answer : null
   const unreadable = read?.hostId === hostId && read.answer === null
   const blocked = answer?.botsBlockedByTeam === true
@@ -47,6 +49,7 @@ export function useServerBotsEnabled(
       void callRuntimeRpc(botHostTarget(hostId), 'settings.get').then(
         (latest) => {
           if (current && id === latestRequest.current) {
+            shownRequest.current = id
             setRead({ hostId, answer: latest })
           }
         },
@@ -78,7 +81,8 @@ export function useServerBotsEnabled(
       const id = ++latestRequest.current
       try {
         const updated = await callRuntimeRpc(botHostTarget(hostId), 'settings.update', updates)
-        if (id === latestRequest.current) {
+        if (id > shownRequest.current) {
+          shownRequest.current = id
           setRead({ hostId, answer: updated })
         }
         await refreshBotHost(hostId)

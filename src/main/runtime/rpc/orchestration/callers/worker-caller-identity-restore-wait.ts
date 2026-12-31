@@ -38,8 +38,8 @@ export function waitForRestoredWorkerCallerIdentity(
   }
   if (
     !runtime.parts.orchestration.startupWorkerAuthority.isPending() ||
-    (runtime.getTerminalPaneKey(handle) !== null &&
-      runtime.getTerminalProcessIncarnation(handle) !== null)
+    (runtime.parts.records.getTerminalPaneKey(handle) !== null &&
+      runtime.parts.records.getTerminalProcessIncarnation(handle) !== null)
   ) {
     return null
   }

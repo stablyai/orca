@@ -1,3 +1,4 @@
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { useAppStore } from '@/store/index'
 import {
   NOT_REOPENED,
@@ -37,10 +38,13 @@ const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 /**
  * `afterMainStart` attaches to the terminal main just started for the pane.
+ * `keepsOutput` is set for a pane whose terminal ended: true keeps its output instead of painting
+ * saved history, false paints that below it.
  * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
  */
 type ReattachOptions = {
   afterMainStart?: true
+  keepsOutput?: boolean
   startIfGone?: true
   userAct?: true
   wslUserAct?: true
@@ -93,13 +97,14 @@ function connectDeferredSessionReattach(
   options: ReattachOptions = {}
 ): Promise<HeldPaneReopenOutcome> {
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
-  const mainStartAttach = options.afterMainStart ? {} : null
+  const mainStartAttach = options.afterMainStart ? { keepsOutput: options.keepsOutput } : null
   session.mainStartAttach = mainStartAttach
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
 
   const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
 
   let expiredReattachError = false
+  let backendUnavailable = false
   let paneNotLive = false
   let paneOwnerUnverified = false
   let paneOwnerChanged = false
@@ -112,6 +117,10 @@ function connectDeferredSessionReattach(
   const resumedAgent = attachResumeCheck(session, coldRestoreStartup)
   const outputCallbacks = session.captureTransportOutputCallbacks(
     (message) => {
+      if (isBackendUnavailableError(new Error(message))) {
+        backendUnavailable = true
+        return
+      }
       if (isSshSessionGoneError(message)) {
         expiredReattachError = true
         return
@@ -241,6 +250,13 @@ function connectDeferredSessionReattach(
         }
         return NOT_REOPENED
       }
+      // The terminal service keeps the shell. The reconnect pass needs its saved ID.
+      if (!result && backendUnavailable) {
+        session.terminalRecoveryInstance.markReattachInterrupted()
+        await abandonPendingSerializer()
+        session.settlePaneAttachAttempt('failed')
+        return NOT_REOPENED
+      }
       if (!result && paneOwnerChanged) {
         await abandonPendingSerializer()
         armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)
@@ -308,6 +324,12 @@ function connectDeferredSessionReattach(
       }
     })
     .catch(async (err): Promise<HeldPaneReopenOutcome> => {
+      if (isCurrentReattach() && isBackendUnavailableError(err)) {
+        session.terminalRecoveryInstance.markReattachInterrupted()
+        session.settlePaneAttachAttempt('failed')
+        await abandonPendingSerializer()
+        return NOT_REOPENED
+      }
       await abandonPendingSerializer()
       const message = errorMessage(err)
       if (!isCurrentReattach()) {

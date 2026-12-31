@@ -1,24 +1,27 @@
 // Mirror the importer’s frame-duration cap to prevent corrupted holds from freezing playback.
 const MAX_FRAME_DURATION_MS = 60_000
 
-export type SpriteAnimationCss = {
+type SpriteAnimationCss = {
   keyframesCss: string
   animationCss: string
 }
 
-export type SpriteAnimationCssInput = {
+type SpriteAnimationCssInput = {
   // Sanitized `@keyframes` identifier; folded with the restart key by the caller.
   keyframesId: string
   frames: number
   fps: number
   frameWidth: number
   scale: number
-  rowOffsetY: number
   // Per-frame holds in ms; uneven pacing renders when they pass validation.
   frameDurationsMs: number[] | undefined
   animate: boolean
 }
 
+// Low-power animations (#82854) can't move a layer that holds nothing but an image, so paint this with it.
+export const OFFLOADABLE_IMAGE_BACKGROUND = 'linear-gradient(transparent, transparent)'
+
+// Moves the strip by transform: background-position repaints, and wakes the page for every frame of the display.
 // Keep runtime CSS keywords outside translation so locales cannot invalidate animation.
 export function buildSpriteAnimationCss({
   keyframesId,
@@ -26,7 +29,6 @@ export function buildSpriteAnimationCss({
   fps,
   frameWidth,
   scale,
-  rowOffsetY,
   frameDurationsMs,
   animate
 }: SpriteAnimationCssInput): SpriteAnimationCss {
@@ -37,7 +39,7 @@ export function buildSpriteAnimationCss({
   if (durations) {
     const totalMs = durations.reduce((sum, ms) => sum + ms, 0)
     // Uneven holds require one step-end stop per frame; steps() supports only uniform pacing.
-    const stops = stepEndStops(durations, totalMs, frameWidth, scale, rowOffsetY)
+    const stops = stepEndStops(durations, totalMs, frameWidth, scale)
     if (stops) {
       return {
         keyframesCss: `@keyframes ${name} { ${stops.join(' ')} }`,
@@ -48,7 +50,7 @@ export function buildSpriteAnimationCss({
   const duration = Math.max(0.1, frames / Math.max(0.1, fps))
   const endX = -(frames * frameWidth * scale)
   return {
-    keyframesCss: `@keyframes ${name} { from { background-position: 0px ${rowOffsetY}px; } to { background-position: ${endX}px ${rowOffsetY}px; } }`,
+    keyframesCss: `@keyframes ${name} { to { transform: translateX(${endX}px); } }`,
     animationCss: `${name} ${duration}s steps(${frames}) infinite ${playState}`
   }
 }
@@ -73,8 +75,7 @@ function stepEndStops(
   durations: number[],
   totalMs: number,
   frameWidth: number,
-  scale: number,
-  rowOffsetY: number
+  scale: number
 ): string[] | null {
   const stops: string[] = []
   let elapsedMs = 0
@@ -86,7 +87,7 @@ function stepEndStops(
     }
     previousPct = pct
     const x = -(index * frameWidth * scale)
-    stops.push(`${pct}% { background-position: ${x}px ${rowOffsetY}px; }`)
+    stops.push(`${pct}% { transform: translateX(${x}px); }`)
     elapsedMs += durations[index]
   }
   return stops

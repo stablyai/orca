@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { AgentListPublication } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListPublication } from '#shared/agent-status/presentation/agent-list-status'
 import {
   getActivityThreadInputs,
   readActivityThreadSnapshot,

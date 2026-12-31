@@ -2,7 +2,7 @@ import { useAppStore } from '@/store/index'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { createIpcPtyTransport } from '../../pty-transport/ipc/pty-transport'
 import { createRemoteRuntimePtyTransport } from '../../pty-transport/remote-runtime/remote-runtime-pty-transport'
-import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import { toAgentLaunchPreferences } from '#shared/agent-launch/choices/agent-launch-preferences'
 import { createUnresolvedOwnerPtyTransport } from '../../pty-transport/host-ownership/unresolved-owner-pty-transport'
 import { recordTerminalTabParkedOnUnresolvedHost } from '@/components/terminal-pane/mounting/parked-terminal-host-hydration'
 import {
@@ -28,7 +28,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { dropsBlockedPaste } from '../input/pty-input-forward'
 import { installPanePredictiveEcho } from '../predictive-echo/pane-predictive-echo-controller'
 import type { PtyTransport, IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
-import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 export type PaneTransportBootstrap = {
   legacyRelayBridgePtyId: string | null
@@ -62,7 +62,7 @@ type PaneTransportBootstrapSession = PaneTransportOptionsSession &
   PaneConnectionContext &
   Pick<
     ConnectPanePtySession,
-    'predictiveEcho' | 'replayWriteQueue' | 'requestRecoveryForUndeliverableInput'
+    'dropsInput' | 'predictiveEcho' | 'replayWriteQueue' | 'requestRecoveryForUndeliverableInput'
   >
 
 export function installPaneTransport(session: PaneTransportBootstrapSession): void {

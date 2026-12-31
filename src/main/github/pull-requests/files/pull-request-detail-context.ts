@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   GitHubAssignableUser,
   GitHubPRFileViewedState
-} from '../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
-import type { GitHubPRViewerReview } from '../../../../shared/github/pull-requests/pr-review-submission'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitHubPRViewerReview } from '#shared/github/pull-requests/pr-review-submission'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../repositories/github-repository-identity'
 
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { getWorkItemParticipants } from '../../work-items/work-item-participants'
 import { githubBodyImageCandidates } from '../../attachments/body-image-urls'

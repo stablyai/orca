@@ -89,7 +89,7 @@ export function withPlacement(result: AgentLaunchResult, view: AgentLaunchView):
 }
 
 /** Recorded operations must replay/refuse without showing another tab or moving anyone's view. */
-function isRecordedOperation(params: AgentLaunchParams, context: RpcContext): boolean {
+export function isRecordedOperation(params: AgentLaunchParams, context: RpcContext): boolean {
   if (!params.operationId || !context.caller) {
     return false
   }
@@ -126,7 +126,8 @@ export async function publishAgentLaunchTabEarly(
     params.surface === 'chat' ||
     !readsEarlyLaunchTab(context) ||
     // Never touch an occupied reserved pane; attaching would run this launch into another agent.
-    (params.paneKey !== undefined && runtime.hasLiveTerminalForPaneKey(params.paneKey))
+    (params.paneKey !== undefined &&
+      runtime.parts.records.hasLiveTerminalForPaneKey(params.paneKey))
   ) {
     return null
   }
@@ -197,13 +198,13 @@ export async function publishAgentLaunchTabEarly(
     finishRunning: (verdict) => running.finish(verdict),
     agentBound: () => {
       running.agentBound()
-      const ptyId = runtime.getLivePtyIdForPaneKey(paneKey)
+      const ptyId = runtime.parts.records.getLivePtyIdForPaneKey(paneKey)
       if (ptyId) {
         // An unmounted pane never attaches, so the window binds the agent to its tab here.
         runtime.parts.window.reportAgentLaunchPaneVerdict(address, { kind: 'proceed', ptyId })
       }
     },
-    paneIsLive: () => runtime.hasLiveTerminalForPaneKey(paneKey),
+    paneIsLive: () => runtime.parts.records.hasLiveTerminalForPaneKey(paneKey),
     closedByUser: () => running.closedByUser(),
     report: (verdict) => {
       // Main withdraws panes it owns; the window still receives the verdict to release retained launch state.

@@ -25,7 +25,12 @@ const pauseWslMoveScope = vi.hoisted(() => vi.fn(async () => ({ panes: [] })))
 vi.mock('./execution/wsl-move-driver-pause', () => ({ pauseWslMoveScope }))
 vi.mock('./terminal-state/wsl-move-slept-scrollback', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  readSleptScrollback: async () => ({ buffers: new Map(), problems: [], dispose: () => {} })
+  readSleptScrollback: async () => ({
+    buffers: new Map(),
+    problems: [],
+    rereadChanged: async () => {},
+    dispose: () => {}
+  })
 }))
 vi.mock('./execution/wsl-move-driver-journal', () => ({
   journalSleptWslMove: async () => CUTOVER

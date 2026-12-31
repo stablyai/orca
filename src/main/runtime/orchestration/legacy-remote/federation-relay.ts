@@ -1,5 +1,5 @@
 import { federationRelayWireItem } from './federation-relay-wire'
-import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { deliverQuestionAnswer } from '../mailbox/questions/question-answer-delivery'
 import { importFederatedControlMessage } from './federation-control-message'
 import { OrchestrationError } from '../orchestration-error'
@@ -14,7 +14,8 @@ import {
   FederationAckParams,
   FederationImportParams,
   FederationPullParams
-} from '../../../../shared/rpc-contract/orchestration/orchestration-federation-relay-params'
+} from '#shared/rpc-contract/orchestration/orchestration-federation-relay-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
   defineOrchestrationMethod({
@@ -50,7 +51,10 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: FederationAckParams,
-    handler: (params, { runtime, authenticatedCallerFingerprint }) => {
+    handler: (
+      params,
+      { runtime, authenticatedCallerFingerprint }
+    ): RpcResultByMethod['orchestration.federationAck'] => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       const receivedSettlements = (params.settlements ?? []).filter(
         (settlement) => settlement.sequence <= params.throughSequence
@@ -119,7 +123,10 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: FederationImportParams,
-    handler: (params, { runtime, authenticatedCallerFingerprint }) => {
+    handler: (
+      params,
+      { runtime, authenticatedCallerFingerprint }
+    ): RpcResultByMethod['orchestration.federationImport'] => {
       const db = runtime.parts.orchestration.getOrchestrationDb()
       const attachment = requireHomeAttachment(
         runtime,

@@ -1,7 +1,9 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
+import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
+import { wasNoteBoxLeftInUse } from './note-edit-focus'
 
 export type ZoneEntry = {
   zoneId: string
@@ -45,7 +47,7 @@ const DRAFT_ZONE_DEFAULT_HEIGHT = 152
 /** Below Monaco's default of 10000, so notes sit right under their line, above removed code. */
 export const NOTE_ZONE_ORDINAL = 0
 
-export type ResizableZoneEntry = {
+type ResizableZoneEntry = {
   zoneId: string
   domNode: HTMLElement
   delegate: monacoEditor.IViewZone
@@ -76,18 +78,18 @@ export function resizeDiffCommentZone(
   })
 }
 
-export type DraftZoneDelegate = monacoEditor.IViewZone & {
+type DraftZoneDelegate = monacoEditor.IViewZone & {
   readonly focused: boolean
   focusDraft: () => void
 }
 
-export function createDraftZoneDelegate(
+function createDraftZoneDelegate(
   dom: HTMLElement,
   marginDom: HTMLElement,
   lineNumber: number,
   restore?: DraftFocusRestore
 ): DraftZoneDelegate {
-  let focused = false
+  let focused = restore?.focused ?? false
   dom.addEventListener('focusin', () => {
     focused = true
   })
@@ -99,22 +101,35 @@ export function createDraftZoneDelegate(
       }
     })
   })
+  if (restore?.focused) {
+    // A box waiting out of view is in use until something else in its diff is. Its zone is added first.
+    queueMicrotask(() => {
+      dom.closest('.monaco-diff-editor')?.addEventListener(
+        'focusin',
+        () => {
+          focused = dom.contains(document.activeElement)
+        },
+        { once: true }
+      )
+    })
+  }
   let initialized = false
   const focusDraft = (): void => {
     if (initialized) {
       return
     }
     const textarea = dom.querySelector('textarea')
+    if (restore?.focused && restore.selection) {
+      // Also while the box is out of view, so it keeps its caret if the diff leaves again.
+      textarea?.setSelectionRange(...restore.selection)
+    }
     if (!textarea || !textarea.getClientRects().length) {
       return
     }
     initialized = true
     // Restoring the caret must not reclaim focus from another control or scroll the diff.
-    if (!restore || (restore.focused && document.activeElement === document.body)) {
+    if (!restore || (focused && document.activeElement === document.body)) {
       textarea.focus({ preventScroll: true })
-    }
-    if (restore?.focused && restore.selection) {
-      textarea.setSelectionRange(...restore.selection)
     }
   }
   return {
@@ -137,6 +152,8 @@ export function createDraftZoneDelegate(
 export function revealFocusedDiffCommentDraft({ delegate, domNode }: DraftZoneEntry): void {
   if (delegate.focused) {
     domNode.firstElementChild?.scrollIntoView({ block: 'nearest' })
+    // A combined diff that is still restoring its old place would scroll back.
+    requestVirtualizedScrollAnchorRecord(domNode.closest(COMBINED_DIFF_VIEWPORT_SELECTOR))
   }
 }
 
@@ -232,7 +249,7 @@ export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffComm
     body: entry.body,
     createComment: entry.createComment,
     baseLines: entry.baseLines,
-    focused: entry.delegate.focused,
+    focused: entry.delegate.focused || (textarea !== null && wasNoteBoxLeftInUse(textarea)),
     selection: textarea ? [textarea.selectionStart, textarea.selectionEnd] : undefined
   }
 }

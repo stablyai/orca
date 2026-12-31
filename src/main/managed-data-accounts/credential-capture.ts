@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { parse } from 'smol-toml'
 import SyncDatabase from '../sqlite/sync-database'
-import { tableExists } from '../opencode-usage/schema-helpers'
+import { tableExists } from '../sqlite/sqlite-schema-probes'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 

@@ -16,7 +16,7 @@ type TerminalPasteTransport = {
   takesInput?: () => boolean
 }
 
-export type TerminalPasteTargetState = {
+type TerminalPasteTargetState = {
   manager: TerminalPastePaneManager | null
   paneTransports: ReadonlyMap<number, TerminalPasteTransport>
   paneId: number
@@ -53,7 +53,7 @@ export function isTerminalPanePasteTargetCurrent({
   )
 }
 
-export type TerminalPanePasteFocusState = {
+type TerminalPanePasteFocusState = {
   requireSameFocusedElement: boolean
   activeElementAtDispatch: Element | null
   paneContainer: Element

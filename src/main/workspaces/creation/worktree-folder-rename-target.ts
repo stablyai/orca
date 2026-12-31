@@ -1,11 +1,11 @@
+import { composeWorktreeId } from '#shared/worktree/id'
 import { posix } from 'node:path'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { computeWorktreePath } from '../paths/worktree-logic'
 
 type WorktreePathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'>
 
-export type WorktreeFolderRenamePlan = {
+type WorktreeFolderRenamePlan = {
   oldPath: string
   newPath: string
   /** `${repoId}::${newPath}` — what a worktree refresh reports post-move. */
@@ -38,6 +38,6 @@ export function planWorktreeFolderRename(args: {
     oldPath: args.oldWorktreePath,
     newPath,
     // Folder instances can share a path; preserve their synthetic identity suffix.
-    newWorktreeId: `${args.repoId}${WORKTREE_ID_SEPARATOR}${newPath}${args.worktreeIdSuffix ?? ''}`
+    newWorktreeId: `${composeWorktreeId(args.repoId, newPath)}${args.worktreeIdSuffix ?? ''}`
   }
 }

@@ -33,7 +33,7 @@ export function useMobileDiffReviewOverflowActions(
               label: t('components.diffReviewDrawers.unstageFile', 'Unstage'),
               icon: Undo2,
               disabled: busy,
-              onPress: () => void controller.runGitMutation('git.unstage', item)
+              onPress: () => controller.unstageItem(item)
             }
           ]
         : []),

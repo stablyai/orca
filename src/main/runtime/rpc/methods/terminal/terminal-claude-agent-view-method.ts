@@ -42,9 +42,9 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
     params: TerminalViewClaudeAgent,
     handler: async (params, { runtime, signal }): Promise<{ view: ClaudeAgentViewResult }> => {
       const inputSource = terminalInputSourceForClient(params.client)
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       const ptyId = leaf?.ptyId
-      const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      const paneKey = runtime.parts.records.getLiveTerminalPaneKey(params.terminal)
       if (!ptyId || !paneKey || isTerminalInputPaused(runtime.parts.views, ptyId, inputSource)) {
         return { view: { status: 'unavailable' } }
       }

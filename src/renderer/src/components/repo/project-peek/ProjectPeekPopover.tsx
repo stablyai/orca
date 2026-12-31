@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 const ProjectPeek = lazy(() =>
   import('./ProjectPeek').then((module) => ({ default: module.ProjectPeek }))

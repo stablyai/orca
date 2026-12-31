@@ -91,6 +91,10 @@ it.each([
 
 it.each([
   ['## Use `{{x}}`\n`` ` !a.png! ``', 'h2. Use {{\\{\\{x&#125;&#125;}}\n\n{{` \\!a.png!}}'],
+  [
+    '| <code data-jira>{color:red}\\\\\\|x</code> |\n| - |',
+    '||{{\\{color:red&#125;&#92;&#124;x}}||'
+  ],
   ['## Why[^1]\n\n| a | b |\n|:-|-:|\n| c | d |', 'h2. Why\\[\\^1\\]\n\n||a||b||\n|c|d|'],
   ['```\n{code}\na\n{code}\n```', '{noformat}\n{code}\na\n{code}\n{noformat}'],
   [

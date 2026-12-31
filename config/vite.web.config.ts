@@ -12,6 +12,7 @@ import { createPdfjsViewerAssetsPlugin } from './build-plugins/pdfjs-viewer-asse
 import { createInlinedWasmAssetsPlugin } from './build-plugins/inlined-wasm-assets.ts'
 import { createPierreHighlightsCoreAliasPlugin } from './build-plugins/pierre-highlights-core-alias.ts'
 import { createPierreDiffsShikiStubPlugin } from './build-plugins/pierre-diffs-shiki-stub.ts'
+import { createWebClientDevEntryPlugin } from './build-plugins/web-client-dev-entry.ts'
 import { createXtermDevRebuildPlugin } from './build-plugins/xterm-dev-rebuild.ts'
 import { createViteCacheRetentionPlugin } from './build-plugins/vite-cache-retention.ts'
 import {
@@ -45,6 +46,7 @@ export default defineConfig({
     createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
     createPierreHighlightsCoreAliasPlugin(),
     createPierreDiffsShikiStubPlugin(),
+    createWebClientDevEntryPlugin(),
     createXtermDevRebuildPlugin(),
     createViteCacheRetentionPlugin()
   ],

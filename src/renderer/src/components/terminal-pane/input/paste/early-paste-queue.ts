@@ -340,6 +340,10 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
         }
       : {}),
     isHoldingInput: () => isOpen() || inner.isHoldingInput?.() === true,
+    discardPreconnectInput() {
+      takeHeld()
+      inner.discardPreconnectInput?.()
+    },
     disconnect() {
       reset()
       inner.disconnect()

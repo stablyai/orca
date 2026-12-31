@@ -59,6 +59,8 @@ export function sendPointToPointMessage(args: {
   withSendWarnings: SendReceipt
   /** Links the stored mail to the group member's room turn that sent it. */
   bindGroupMail: (messageId: string) => void
+  /** `joinsWorkersItMails` */
+  joinWorker?: (mail: { to: string; redirectedDispatchId?: string }) => void
 }): { receipt: OrchestrationSendResult; finishPublication?: FinishPublication } {
   const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
@@ -132,6 +134,7 @@ export function sendPointToPointMessage(args: {
       deliveryContract: legacyWorkerDeliveryContract(runtime, deliveryRun, to)
     })
     args.bindGroupMail(msg.id)
+    args.joinWorker?.(args)
     if (isDispatchMutationMessageType(msg.type)) {
       const taskId = parseMessageTaskId(payload)
       const coordinatorMutation = msg.type === 'escalation' || msg.type === 'decision_gate'

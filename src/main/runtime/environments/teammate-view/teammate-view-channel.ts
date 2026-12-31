@@ -18,7 +18,8 @@ import {
   type TeammateViewCaller
 } from '../../../bots/team-share/teammate-view-caller'
 import { teammateViewWindowMode } from '../../../bots/team-share/teammate-rules'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { SessionTabListsPart } from '../../session-tabs/publication/session-tab-lists-part'
 import type { RpcResponse } from '../../rpc/core'
@@ -32,12 +33,11 @@ import { RuntimeBinaryMessageRouter } from '../../rpc/server/runtime-binary-mess
 import { fingerprintAuthenticatedPairingCredential } from '../../rpc/server/pairing/device-principal'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 
-export type TeammateViewHost = {
-  runtime: Pick<
-    OrcaRuntimeService,
-    'bots' | 'onBotsWritten' | 'cleanupSubscriptionsForConnection'
-  > & {
+type TeammateViewHost = {
+  runtime: {
     parts: {
+      events: { subscriptions: Pick<RuntimeEvents['subscriptions'], 'cleanupForConnection'> }
+      bots: Pick<RuntimeBotsPart, 'records' | 'onBotsWritten'>
       host: Pick<RuntimeHostPart, 'getRuntimeId'>
       tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'>
     }
@@ -77,7 +77,7 @@ export function setTeammateViewHost(next: TeammateViewHost | null): void {
   }
   // A share that ends or is declined ends its views' streams, as its devices' sockets end; sharing
   // turned off ends them all.
-  const stopBots = next.runtime.onBotsWritten(() => endViewsWithoutShare(next))
+  const stopBots = next.runtime.parts.bots.onBotsWritten(() => endViewsWithoutShare(next))
   const stopSwitch = onTeamSharingSwitched(() => endViewsWithoutShare(next))
   stopWatchingShares = () => {
     stopBots()
@@ -86,7 +86,7 @@ export function setTeammateViewHost(next: TeammateViewHost | null): void {
 }
 
 function endViewsWithoutShare(current: TeammateViewHost): void {
-  const bots = current.runtime.bots.list()
+  const bots = current.runtime.parts.bots.records.list()
   for (const stream of openStreams) {
     if (!teammateViewCaller(stream.key, bots)) {
       stream.end()
@@ -107,7 +107,8 @@ type ViewCall = { key: PersonWorkspaceKey; caller: TeammateViewCaller; current: 
 function resolveView(selector: string, fromWindow: boolean): ViewCall | null {
   const key = teammateViewKeyOf(selector)
   const current = host
-  const caller = key && current ? teammateViewCaller(key, current.runtime.bots.list()) : null
+  const caller =
+    key && current ? teammateViewCaller(key, current.runtime.parts.bots.records.list()) : null
   return key && current && caller && fromWindow ? { key, caller, current } : null
 }
 
@@ -214,14 +215,14 @@ export async function answerTeammateViewStatus(
 }
 
 /** Where a view's stream sends what it hears: answers as the window keys them, binary, and its end. */
-export type TeammateViewStreamSink = {
+type TeammateViewStreamSink = {
   response: (response: RpcResponse) => void
   binary: (bytes: Uint8Array<ArrayBufferLike>) => void
   /** Once, when the stream ends for any reason but its own `close`. */
   ended: () => void
 }
 
-export type TeammateViewStream = {
+type TeammateViewStream = {
   /** Bytes for the stream's binary channel, as a device's socket sends them. */
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
   /** A call on the stream's own connection, as a device sends one on the stream's socket. */
@@ -254,7 +255,7 @@ export function openTeammateViewStream(
     closed = true
     controller.abort()
     openStreams.delete(stream)
-    view.current.runtime.cleanupSubscriptionsForConnection(connectionId)
+    view.current.runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
     router.deleteConnection(connectionId)
   }
   const end = (): void => {

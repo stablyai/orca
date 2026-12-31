@@ -1,23 +1,23 @@
 // Track evidence for this provider child; the host owns durable subagent records.
 
 import { createHash, randomUUID } from 'node:crypto'
-import type { AgentChildWorkOutcome } from '../../../shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkOutcome } from '#shared/agent-status/child-work/agent-status-child-work'
 import type {
   AgentChildWorkEvidence,
   AgentChildWorkEvidenceHandle
-} from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+} from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   deriveFallbackToolInputPreview,
   deriveToolInputPreview
-} from '../../../shared/agent-hook-listener/tool-input-preview'
+} from '#shared/agent-hook-listener/tool-input-preview'
 import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   AGENT_CHILD_WORK_ID_MAX_LENGTH,
   normalizeChildWorkText
 } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { MAX_SUBAGENT_FIELD_CHARS } from '../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { MAX_SUBAGENT_FIELD_CHARS } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import { boundSubagentLabel } from '../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 import type {
   ProviderTimelineJoin,
@@ -37,6 +37,8 @@ type KnownSubagent = {
   ended?: NativeChatSubagentState
   /** Last known non-terminal state so label/token-only patches do not flip idle back to working. */
   liveState?: 'working' | 'idle'
+  /** Preserved across detach/reattach so tool-call subagents never become stoppable child sessions. */
+  stoppable?: false
 }
 
 type SubagentCall = { call: string; toolName: string; input: string | undefined }
@@ -94,6 +96,12 @@ export class AcpSubagents {
 
   get openIds(): string[] {
     return [...this.known].flatMap(([id, subagent]) => (subagent.ended ? [] : [id]))
+  }
+
+  get openNonStoppableIds(): string[] {
+    return [...this.known].flatMap(([id, subagent]) =>
+      !subagent.ended && subagent.stoppable === false ? [id] : []
+    )
   }
 
   dispose(): void {
@@ -189,6 +197,9 @@ export class AcpSubagents {
       if (!ending && (update.state === 'working' || update.state === 'idle')) {
         subagent.liveState = update.state
       }
+      if (update.stoppable === false) {
+        subagent.stoppable = false
+      }
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {
         const effectiveUpdate =
@@ -256,8 +267,8 @@ function subagentEvidence(
         ...(update.label !== undefined ? { description: boundSubagentLabel(update.label) } : {}),
         ...(update.tokens !== undefined ? { totalTokens: update.tokens } : {}),
         ...(update.ownerId !== undefined ? { ownerId: subagentHandle(update.ownerId).id } : {}),
-        // Hashed handles cannot address provider cancellation.
-        stoppable: handle.id === update.id
+        // Hashed handles and tool-call subagents cannot address provider cancellation.
+        stoppable: update.stoppable !== false && handle.id === update.id
       },
       ...(update.restart ? { restart: true } : {})
     }

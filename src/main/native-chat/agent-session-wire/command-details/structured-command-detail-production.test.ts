@@ -277,6 +277,7 @@ describe('a quiet, already-credited reader and a real membership writer', () => 
       changed: () => {},
       runtime: {
         parts: {
+          bots: { records: { list: () => [] } },
           orchestration: { getOrchestrationDb: () => orchestration },
           chatHost: {
             ensureStructuredAgentSessionHost: async () => {
@@ -284,7 +285,6 @@ describe('a quiet, already-credited reader and a real membership writer', () => 
             }
           }
         },
-        bots: { list: () => [] },
         deleteFolderWorkspace: async () => {}
       }
     } as unknown as BotGroupRuntime

@@ -29,10 +29,11 @@ export function useThreadListRows(
   view: UnifiedSidebarView
 ) {
   const t = useTranslate()
-  const { active, archived, workspaces, currentWorkspace, repoMap, present } = list
+  const { active, snoozed, archived, workspaces, shownWorkspaces, repoMap, present } = list
+  const { offlineCopies } = list
   const { hostIds, projectFilter, records, folded, repos, projectGroups, emptyRepoIds } = list
   const { threadGroupBy } = view
-  const lanes = useThreadListLanes(threadGroupBy, repoMap, active, currentWorkspace)
+  const lanes = useThreadListLanes(threadGroupBy, repoMap, active, shownWorkspaces)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>
     setOpened((keys) => {
@@ -119,6 +120,7 @@ export function useThreadListRows(
             live,
             present,
             arranged,
+            snoozed,
             archived,
             records,
             workspaces,
@@ -127,14 +129,15 @@ export function useThreadListRows(
             archivedLabel: lanes
               ? t('sidebar.unified.doneThreads', 'Threads marked done')
               : t('threads.done', 'Done'),
-            noProjectLabel: t('startPage.noProject', 'No project'),
+            snoozedLabel: t('threads.snooze.section', 'Snoozed'),
             groupBy: threadGroupBy,
             lanes,
             folded: folds,
             opened,
             uncapped: options?.uncapped,
             frontKey,
-            currentWorkspace
+            shownWorkspaces,
+            offlineCopies
           }),
         opened,
         openMore
@@ -144,6 +147,7 @@ export function useThreadListRows(
       live,
       present,
       arranged,
+      snoozed,
       archived,
       records,
       workspaces,
@@ -154,7 +158,8 @@ export function useThreadListRows(
       opened,
       openMore,
       frontKey,
-      currentWorkspace
+      shownWorkspaces,
+      offlineCopies
     ]
   )
   const rows = useMemo(() => build(folded), [build, folded])

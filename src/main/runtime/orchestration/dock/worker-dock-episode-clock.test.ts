@@ -65,8 +65,8 @@ async function hookAt(minute: number, agent: string, payload: Record<string, unk
 function dockAt(minute: number) {
   vi.setSystemTime(START + minute * MINUTE)
   refreshWorkerDockActivity(db, party, {
-    getTerminalProcessIncarnation: () => 'incarnation',
     parts: {
+      records: { getTerminalProcessIncarnation: () => 'incarnation' },
       host: {
         readObservedAgentStatusPaneIdentityFn: () => ({
           kind: 'observed',

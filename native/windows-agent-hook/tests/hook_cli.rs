@@ -29,6 +29,7 @@ struct RunResult {
     code: Option<i32>,
     stdout: Vec<u8>,
     write: io::Result<()>,
+    write_ended: Duration,
     elapsed: Duration,
 }
 
@@ -40,15 +41,16 @@ fn run_hook(mut cmd: Command, input: &[u8], close_stdin: bool, timeout: Duration
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let (mut stdin, mut stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
     let (done_tx, done_rx) = mpsc::channel::<()>();
-    let (write_tx, write_rx) = mpsc::channel::<io::Result<()>>();
+    let (write_tx, write_rx) = mpsc::channel::<(io::Result<()>, Duration)>();
     let input = input.to_vec();
     thread::spawn(move || {
         let res = if input.is_empty() { Ok(()) } else { stdin.write_all(&input).and_then(|()| stdin.flush()) };
+        let ended = start.elapsed();
         if !close_stdin {
             let _ = done_rx.recv();
         }
         drop(stdin);
-        let _ = write_tx.send(res);
+        let _ = write_tx.send((res, ended));
     });
     let (out_tx, out_rx) = mpsc::channel::<io::Result<Vec<u8>>>();
     thread::spawn(move || {
@@ -69,14 +71,22 @@ fn run_hook(mut cmd: Command, input: &[u8], close_stdin: bool, timeout: Duration
     };
     let elapsed = start.elapsed();
     drop(done_tx);
-    let write = write_rx
+    let (write, write_ended) = write_rx
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .unwrap_or_else(|_| panic!("stdin writer did not finish within {timeout:?}"));
     let stdout = out_rx
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .unwrap_or_else(|_| panic!("stdout reader did not finish within {timeout:?}"))
         .unwrap();
-    RunResult { code: status.code(), stdout, write, elapsed }
+    RunResult { code: status.code(), stdout, write, write_ended, elapsed }
+}
+
+/// A helper whose limit is 700 ms stops reading after 300 ms, so a delayed write may find the pipe closed.
+fn assert_written_or_cut_off(run: &RunResult) {
+    if let Err(error) = &run.write {
+        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe, "{error}");
+        assert!(run.write_ended >= Duration::from_millis(300), "stdin closed within {:?}", run.write_ended);
+    }
 }
 
 fn request_complete(buf: &[u8]) -> bool {
@@ -232,7 +242,7 @@ fn post_with_env_payload_posts_on_held_open_stdin() {
     for _ in 0..3 {
         let server = spawn_listener(Some(1), Duration::from_secs(2), no_delay);
         let run = run_jcode(&server.port, "700", b"{\"half\":", false, Duration::from_secs(5));
-        run.write.unwrap();
+        assert_written_or_cut_off(&run);
         assert_eq!(run.code, Some(17));
         reqs = server.join();
         if !reqs.is_empty() { break; }
@@ -365,7 +375,7 @@ fn post_skips_stdin_without_token_and_reports_bounded_cutoff() {
     let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
     let envs = [("ORCA_AGENT_HOOK_PORT", server.port.as_str()), ("ORCA_AGENT_HOOK_TOKEN", "secret")];
     let run = run_hook(hook_cmd(&["post", "codex", "700"], &envs), b"{\"half\":", false, Duration::from_secs(5));
-    run.write.unwrap();
+    assert_written_or_cut_off(&run);
     assert_eq!(run.code, Some(17));
     assert!(run.elapsed < Duration::from_secs(4), "bounded cutoff stalled for {:?}", run.elapsed);
     let reqs = server.join();

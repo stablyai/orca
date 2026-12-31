@@ -12,7 +12,7 @@
 1 src/renderer/src/components/tab-group/workspace-model/useTabGroupWorkspaceModel.ts
 3 src/renderer/src/components/worktree-jump/state/worktree-jump-palette-status-inputs.ts
 1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-coordinator.ts
-4 src/renderer/src/lib/workspace/persistence/session-write-subscriber.ts
+2 src/renderer/src/lib/workspace/persistence/session-write-subscriber.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-browser-tabs.ts
 7 src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts
 7 src/renderer/src/lib/workspace/persistence/workspace-session-hydration-keys.ts

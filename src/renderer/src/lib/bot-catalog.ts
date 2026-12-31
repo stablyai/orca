@@ -25,8 +25,11 @@ import {
   readBotItemsNeedingOwner,
   readBotWaits,
   readBotPairedServerAsk,
+  readBotTeamsEvents,
   readBotWebhooks,
   readBotWorkIntros,
+  readBotWorkSaves,
+  markBotWorkSaves,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
@@ -34,6 +37,7 @@ import {
   readHasSyncedBot,
   readBotHostIds,
   readBotRoster,
+  readPausedBots,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
@@ -101,6 +105,8 @@ export function useBots(
   const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
+
+export const usePausedBots = (): readonly Bot[] => useCatalogRead(readPausedBots)
 
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
@@ -255,6 +261,13 @@ export function useBotWebhooks(hostId: ExecutionHostId | null): boolean | undefi
   return useCatalogRead((): boolean | undefined => (hostId ? readBotWebhooks(hostId) : undefined))
 }
 
+/** Whether the host's Orca Cloud sends events of Teams; undefined while that isn't known, or for no host. */
+export function useBotTeamsEvents(hostId: ExecutionHostId | null): boolean | undefined {
+  return useCatalogRead((): boolean | undefined =>
+    hostId ? readBotTeamsEvents(hostId) : undefined
+  )
+}
+
 /** Whether the host must sign in to Orca again before its bots hear anything; re-read on its bots change. */
 export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
   return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
@@ -263,6 +276,10 @@ export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
 /** Without loading the list, which the sidebar keeps loaded while bots are on. */
 export const useBotWorkIntros = (): ReturnType<typeof readBotWorkIntros> =>
   useSyncExternalStore(subscribeToBotChanges, readBotWorkIntros)
+
+/** The work choices being saved, in every view of the bot. */
+export const useBotWorkSaves = (): ReturnType<typeof readBotWorkSaves> =>
+  useSyncExternalStore(subscribeToBotChanges, readBotWorkSaves)
 
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
@@ -324,9 +341,10 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     undefined,
     hostId
   )
+  markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
+    const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
       updates
     })
@@ -335,7 +353,8 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
-      ...(updates.questions !== undefined && { questions: before?.questions })
+      ...(updates.questions !== undefined && { questions: before?.questions }),
+      ...(updates.paused !== undefined && before && { paused: before.paused })
     }
     publish(
       readHostBots(hostId).map((entry) =>
@@ -346,6 +365,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     )
     throw error
   } finally {
+    markBotWorkSaves(target, updates, false)
     await endUpdate()
   }
 }
@@ -377,7 +397,7 @@ export function editBotMemory(
 
 /** The changes to the bot's MEMORY.md, newest first. */
 export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistoryView[]> {
-  const { rows } = await callBotRpc<{ rows: BotMemoryHistoryView[] }>(bot, 'bots.memory.history', {
+  const { rows } = await callBotRpc(bot, 'bots.memory.history', {
     botId: bot.id
   })
   return rows
@@ -385,16 +405,14 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
-  callBotRpc<{ undone: boolean }>(bot, 'bots.memory.undo', { botId: bot.id, id }).then(
-    ({ undone }) => undone
-  )
+  callBotRpc(bot, 'bots.memory.undo', { botId: bot.id, id }).then(({ undone }) => undone)
 
 /** A new conversation with the bot beside its Chat, on its agent or `agent`, with its preamble. */
 export const startBotSession = (
   bot: BotRef,
   params: Omit<BotSessionStartParams, 'botId'>
 ): Promise<string> =>
-  callBotRpc<{ sessionId: string }>(bot, 'bots.session.start', { ...params, botId: bot.id }).then(
+  callBotRpc(bot, 'bots.session.start', { ...params, botId: bot.id }).then(
     ({ sessionId }) => sessionId
   )
 
@@ -403,9 +421,7 @@ export const takeOverWorkspace = (
   bot: BotRef,
   params: Omit<BotTakeOverParams, 'botId'>
 ): Promise<string> =>
-  callBotRpc<{ sessionId: string }>(bot, 'bots.takeOver', { ...params, botId: bot.id }).then(
-    ({ sessionId }) => sessionId
-  )
+  callBotRpc(bot, 'bots.takeOver', { ...params, botId: bot.id }).then(({ sessionId }) => sessionId)
 
 export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-avatar-rpc'
 

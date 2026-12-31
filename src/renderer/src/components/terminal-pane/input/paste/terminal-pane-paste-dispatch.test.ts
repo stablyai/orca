@@ -166,6 +166,7 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
       await vi.advanceTimersByTimeAsync(1)
     },
     detach: () => transport.detach?.(),
+    discard: () => transport.discardPreconnectInput?.(),
     restart: async () => {
       await transport.connect({ url: '', callbacks: {} })
       transport.earlyPaste?.shellStarted(state.ptyId ?? PTY_ID, true)
@@ -481,6 +482,16 @@ describe('a paste made before the shell is ready', () => {
     pane.state.holding = false
     await pane.restart()
     Object.assign(pane.state, { connected: true, ptyId: started })
+    await pane.attached()
+    pane.print(PASTE_MODE_ON)
+    expect(pane.sent).toEqual([])
+  })
+
+  it('does not run later once Orca said it was not sent', async () => {
+    const pane = createStartingPane({ fresh: false, bound: false })
+    await pane.paste('echo demo\n')
+    pane.discard()
+    Object.assign(pane.state, { ptyId: PTY_ID, holding: false })
     await pane.attached()
     pane.print(PASTE_MODE_ON)
     expect(pane.sent).toEqual([])

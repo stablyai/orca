@@ -26,9 +26,11 @@ function makeHostRuntime(
 ): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated stop/release reads only these runtime hooks.
   return {
-    getTerminalPaneKey: () => null,
-    getTerminalProcessIncarnation: () => null,
     parts: {
+      records: {
+        getTerminalPaneKey: () => null,
+        getTerminalProcessIncarnation: () => null
+      },
       host: {
         getRuntimeId: () => runtimeEpoch
       },
@@ -301,9 +303,11 @@ describe('federated worker stop and release reconciliation after paired host res
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated release reads only these runtime hooks.
     const liveShellRuntime = {
       ...liveShellHost,
-      getTerminalPaneKey: () => 'tab-1:leaf-1',
-      getTerminalProcessIncarnation: () => MINTED_INC,
       parts: {
+        records: {
+          getTerminalPaneKey: () => 'tab-1:leaf-1',
+          getTerminalProcessIncarnation: () => MINTED_INC
+        },
         host: liveShellHost.parts.host,
         orchestration: liveShellHost.parts.orchestration,
         queries: { showTerminal: async () => ({ handle: 'term_mac_1', connected: true }) },

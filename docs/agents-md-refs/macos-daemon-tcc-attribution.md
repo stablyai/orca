@@ -61,6 +61,10 @@ relay stays on Node, and so does every install the switch does not select.
 - **Separate download.** It is a release asset, not part of the app. Selected installs fetch it in the
   background for the running version, and for the next one as soon as an update is offered
   (`daemon-jit-delivery.ts`). It lands beside the Node copies, so macOS sees the same kind of path.
+- **Hourlies.** `publish-hourly-mac-daemon-jit-runtime.yml` compiles the helper beside each hourly. The hourly's app job
+  signs it like the Node helper and notarizes both in one submission, because Apple asks for at most 75 a day. If the
+  helper is late or refused, the app is notarized alone and that hourly stays on Node. Set the repository variable
+  `ORCA_HOURLY_MAC_DAEMON` to `off` to stop all of this.
 - **Nothing downloaded runs early.** `macos-daemon-jit-install.ts` checks the size limits and checksums, unpacks
   regular files only, requires the running app's designated requirement plus notarization, then the sealed
   version and kind. Only then does the self-check run. The `ready-for` file marks a copy that passed.
@@ -84,6 +88,10 @@ sent; launchd starts on Node are a 10% sample with `sample_rate`, so weight them
   ran out of time first).
 - `first_after_update`: absent on the first start that keeps this record, such as a new install.
 - `duration_ms` runs from the first launch step until the daemon answers, including a failed Bun attempt.
+
+`daemon_start_failed` names a `cause` and the `stage` it failed in, on every platform. `startup_timeout` means the
+60 s limit ended the start, so read its `stage`. `duration_ms` runs from the start itself, not from the app's:
+a first terminal can ask for it much later (`on_demand`).
 
 ## Why the helper is `com.stablyai.orca`
 

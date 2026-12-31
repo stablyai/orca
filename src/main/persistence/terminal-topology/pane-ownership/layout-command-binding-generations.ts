@@ -16,7 +16,7 @@ import type {
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../layout-cache-oracle-gate'
 
 function bindingsOf(
   layouts: WorkspaceSessionState['terminalLayoutsByTabId'],
@@ -54,10 +54,7 @@ function reboundFromMaps(
 }
 
 /** Changed/new bindings on panes retained after the write. */
-export function reboundLeafIds(
-  before: WorkspaceSessionState,
-  after: WorkspaceSessionState
-): string[] {
+function reboundLeafIds(before: WorkspaceSessionState, after: WorkspaceSessionState): string[] {
   const prevLayouts = before.terminalLayoutsByTabId
   const nextLayouts = after.terminalLayoutsByTabId
   if (prevLayouts === nextLayouts) {

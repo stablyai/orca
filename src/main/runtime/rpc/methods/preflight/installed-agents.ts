@@ -1,11 +1,12 @@
 import type { z } from 'zod'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '#shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../../orchestration/runtime-orchestration-part'
 import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
-import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PreflightAgentDetection } from '../../../../../shared/rpc-contract/preflight/preflight-params'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { PreflightAgentDetection } from '#shared/rpc-contract/preflight/preflight-params'
 import { getSshHostServerStatus } from '../../../../ssh/host-server/ssh-host-server-status'
 import { SshHostNotServedError } from '../../../../providers/ssh-host-not-served-error'
 import {
@@ -17,10 +18,11 @@ import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-t
 import { agentCommandOverrideDetectionOptions } from '../../../../preflight/installed-agent-detection'
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../workspaces/catalog/workspace-selector-candidates'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 type InstalledAgentsRuntime = {
   parts: {
@@ -40,12 +42,23 @@ type AgentHostRead =
   | { method: 'preflight.installedAgents' }
   | { method: 'preflight.agentModels'; agent: string }
 
+type ReadOnHost<Method extends AgentHostRead['method']> = (
+  host: AgentDetectionHost,
+  workspacePath?: string
+) => Promise<RpcResultByMethod[Method]>
+
+export async function readOnWorkspaceAgentHost<Method extends AgentHostRead['method']>(
+  runtime: InstalledAgentsRuntime,
+  params: z.infer<typeof PreflightAgentDetection>,
+  read: Extract<AgentHostRead, { method: Method }>,
+  onHost: ReadOnHost<Method>
+): Promise<RpcResultByMethod[Method]>
 export async function readOnWorkspaceAgentHost(
   runtime: InstalledAgentsRuntime,
   params: z.infer<typeof PreflightAgentDetection>,
   read: AgentHostRead,
-  onHost: (host: AgentDetectionHost, workspacePath?: string) => Promise<unknown>
-) {
+  onHost: ReadOnHost<AgentHostRead['method']>
+): Promise<RpcResultByMethod[AgentHostRead['method']]> {
   let selectedWorktree: Awaited<ReturnType<WorkspaceLookupsPart['showManagedWorktree']>> | undefined
   let selectedFolder:
     | NonNullable<ReturnType<WorkspaceLookupsPart['resolveManagedFolderWorkspace']>>
@@ -101,7 +114,7 @@ export async function readOnWorkspaceAgentHost(
           { expectedEnvironmentPairingRevision: server.pairingRevision }
         )
       } catch (error) {
-        if (error instanceof OrchestrationError && error.code === 'method_not_found') {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_288)) {
           throw new OrchestrationError(
             'incompatible_runtime',
             read.method === 'preflight.agentModels'

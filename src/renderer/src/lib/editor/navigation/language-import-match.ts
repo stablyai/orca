@@ -51,16 +51,29 @@ export function findPythonNamedBinding(
     : 'submodule'
 }
 
-export async function findLanguageImportMatch(
-  family: LanguageFamilyId,
-  worktreePath: string,
-  relativePath: string,
-  sourceText: string,
-  importText: string,
-  symbolName: string,
-  readFile: DefinitionSearchHost['readFile'],
+type LanguageImportLookup = {
+  family: LanguageFamilyId
+  passive?: boolean
+  worktreePath: string
+  relativePath: string
+  sourceText: string
+  importText: string
+  symbolName: string
+  readFile: DefinitionSearchHost['readFile']
   cacheScopeKey: string
-): Promise<LanguageImportMatch | null> {
+}
+
+export async function findLanguageImportMatch({
+  family,
+  passive,
+  worktreePath,
+  relativePath,
+  sourceText,
+  importText,
+  symbolName,
+  readFile,
+  cacheScopeKey
+}: LanguageImportLookup): Promise<LanguageImportMatch | null> {
   if (family === 'rust') {
     return findRustLocalSymbolImport(importText, relativePath, symbolName)
   }
@@ -77,7 +90,7 @@ export async function findLanguageImportMatch(
     )
   }
   if (family === 'python') {
-    return findPythonAbsoluteSymbolImport(importText, symbolName)
+    return findPythonAbsoluteSymbolImport(importText, symbolName, passive)
   }
   if (family === 'java') {
     return findJavaLocalSymbolImport(sourceText, relativePath, symbolName)

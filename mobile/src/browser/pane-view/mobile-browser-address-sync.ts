@@ -1,9 +1,9 @@
-export type MobileBrowserAddressSyncState = {
+type MobileBrowserAddressSyncState = {
   focused: boolean
   url: string
 }
 
-export type MobileBrowserAddressSyncResult = {
+type MobileBrowserAddressSyncResult = {
   nextState: MobileBrowserAddressSyncState
   shouldSyncValue: boolean
 }

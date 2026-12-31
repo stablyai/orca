@@ -53,6 +53,7 @@ jobs:
       # A proven success masks required work only; advisory routing still uses the full diff.
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
       windows_titlebar: ${{ steps.filter.outputs.windows_titlebar }}
+      native_chat: ${{ steps.filter.outputs.native_chat }}
       mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
       mobile_web_builder: ${{ steps.filter.outputs.mobile_web_builder }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
@@ -145,6 +146,12 @@ jobs:
             -e '^src/renderer/src/(App\.tsx|app-shell/(chrome/|appearance/|AppWorkspaceShell\.tsx)|assets/main\.css|components/tab-bar/)' \
             -e '^(tests/windows-titlebar/|\.github/actions/check-windows-titlebar/|\.github/workflows/(pr|release-javascript)\.yml)' <<< "$CHANGED"; then
             echo 'windows_titlebar=true' >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq \
+            -e '^src/(renderer/src/components/native-chat|shared/native-chat)/' \
+            -e '^src/renderer/src/lib/list-interaction/virtualized-scrolling/(live-scroll-adjustment|programmatic-scroll-marks)\.ts$' \
+            -e '^tests/component-fixtures/(native-chat-turn-scroll\.spec|playwright\.config)\.ts$' <<< "$CHANGED"; then
+            echo 'native_chat=true' >> "$GITHUB_OUTPUT"
           fi
           SCOPE_ARGS=()
           if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
@@ -401,6 +408,10 @@ jobs:
         if: needs.code_paths.outputs.static_analysis == 'true'
         run: node node_modules/oxlint/bin/oxlint --config config/oxlint-dead-classes.json src/renderer
 
+      - name: Enforce that imports are used or allowed
+        if: needs.code_paths.outputs.static_analysis == 'true'
+        run: node node_modules/oxlint/bin/oxlint --config config/oxlint-side-effect-imports.json src
+
       - name: Check Node runtime pin
         if: needs.code_paths.outputs.static_analysis == 'true'
         run: node config/scripts/node-runtime/pin-policy/check-node-runtime-pin.mjs
@@ -433,6 +444,14 @@ jobs:
 
       - uses: ./.github/actions/check-windows-titlebar
         if: needs.code_paths.outputs.windows_titlebar == 'true'
+
+      - name: Check that a running chat never moves the wrong way
+        if: needs.code_paths.outputs.native_chat == 'true'
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec playwright install --only-shell chromium
+          pnpm exec playwright test --config tests/component-fixtures/playwright.config.ts tests/component-fixtures/native-chat-turn-scroll.spec.ts
 
       - wait: process-host-imports
 
@@ -858,6 +877,7 @@ jobs:
       # Why no native-runtime: the page builder is plain Node; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: none
           defer-workspace-build: 'true'
           cache-dependency-path: |
@@ -865,6 +885,7 @@ jobs:
             mobile/pnpm-lock.yaml
 
       # Playwright is ready before the workspace packages build.
+      # The retry action cannot stop a slow root apt and dies with EPERM, so `timeout` ends it first.
       - name: Install WebKit
         id: webkit-install
         background: true
@@ -873,8 +894,9 @@ jobs:
           timeout_minutes: 5
           max_attempts: 3
           command: >-
-            bash .github/scripts/prepare-ubuntu-apt.sh ${{ runner.environment == 'github-hosted' && '--prefer-hosted-mirror' || '' }} &&
-            pnpm exec playwright install --with-deps webkit
+            timeout 4m bash -c "bash .github/scripts/prepare-ubuntu-apt.sh ${{ runner.environment == 'github-hosted' && '--prefer-hosted-mirror' || '' }} &&
+            pnpm exec playwright install --with-deps webkit" ||
+            { sudo killall -9 apt-get apt dpkg || true; sudo dpkg --configure -a || true; exit 1; }
           on_retry_command: bash .github/scripts/prepare-ubuntu-apt.sh
 
       - name: Build internal packages
@@ -1029,6 +1051,7 @@ jobs:
 
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -1267,6 +1290,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           defer-workspace-build: 'true'
 
       - &windows_packages
@@ -1355,6 +1379,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           defer-workspace-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml

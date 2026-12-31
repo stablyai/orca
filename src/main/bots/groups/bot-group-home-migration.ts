@@ -51,8 +51,8 @@ export async function migrateBotGroupHomes(
         throw new Error('The group changed while its home was being restored.')
       }
       const agent =
-        groups.runtime.bots.list().find((bot) => bot.id === legacy.members[0]?.botId)?.agent ??
-        'claude'
+        groups.runtime.parts.bots.records.list().find((bot) => bot.id === legacy.members[0]?.botId)
+          ?.agent ?? 'claude'
       const { anchorSessionId, reservedHome, ...group } = legacy
       let reserved = reservedHome
       if (reservedHome) {
@@ -62,7 +62,8 @@ export async function migrateBotGroupHomes(
           reserved = undefined
         }
       }
-      const home = reserved ?? (await groups.runtime.bots.createGroupHome(legacy.name, agent))
+      const home =
+        reserved ?? (await groups.runtime.parts.bots.records.createGroupHome(legacy.name, agent))
       try {
         if (!isCurrent() || pendingBotWorkResume(groups.runtime) || isHostShuttingDown()) {
           // Keep the anchor until a veto or the next process can finish the migration.

@@ -1,5 +1,5 @@
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState, AppStoreGet } from '../../../types'
 import type { EditorBufferKeepRequest, KeptLateEditWorkspace } from '../buffers/editor-buffer-kept'
 import { flushClosingEditorBuffers } from '../buffers/editor-pending-flush'

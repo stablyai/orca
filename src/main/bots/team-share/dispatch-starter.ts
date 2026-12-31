@@ -3,8 +3,8 @@
 // teammate terminal's id, a worker's own Run, a chat's stamp. Never worked out from what is around.
 import type { Bot } from '#shared/bot-types'
 import { botHomeKey } from '#shared/bots/chats/bot-home-of'
-import type { PersonWorkspaceRef } from '#shared/workspace/identity/person-workspace-key'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
 import type { BotConversationActsForSources } from '../access/bot-conversation-acts-for'
 import { chatPersonOf, runStarter } from './chat-tab-person'
@@ -12,11 +12,10 @@ import { chatPersonOf, runStarter } from './chat-tab-person'
 /** The owner (`owner`), one teammate by account (`botHomeKey`: `account:<id>`), or a starter Orca
  *  cannot name (`no-one`): a worker chat with no Dispatch. A teammate of no agent here (their share
  *  gone) is no one in every Home. */
-export type DispatchStarter = string
+type DispatchStarter = string
 
-export type DispatchStarterSources = BotConversationActsForSources & {
-  /** The teammate whose own terminal a handle names, from its K-minted PTY id alone. */
-  teammateOfTerminalHandle(handle: string): PersonWorkspaceRef | null
+type DispatchStarterSources = BotConversationActsForSources & {
+  parts: { records: Pick<TerminalRecordsPart, 'teammateOfTerminalHandle'> }
 }
 
 /** Whose work a Run a caller starts is, decided as it starts. A teammate's call (their scope, or
@@ -40,7 +39,7 @@ export function dispatchStarterOf(
   }
   if (creator.kind === 'terminal') {
     // A teammate's own terminal is theirs whatever agent runs in it, a chat-reporting one too.
-    const teammate = sources.teammateOfTerminalHandle(creator.handle)
+    const teammate = sources.parts.records.teammateOfTerminalHandle(creator.handle)
     if (teammate) {
       return botHomeKey({ accountId: teammate.accountId })
     }

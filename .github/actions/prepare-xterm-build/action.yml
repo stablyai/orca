@@ -1,5 +1,5 @@
-name: Share the xterm build with ARM checks
-description: Reuse a finished xterm build from the matching Linux ARM toolchain.
+name: Share the xterm build across matching runners
+description: Reuse a finished xterm build from the matching runner image and toolchain.
 
 inputs:
   seed:
@@ -25,7 +25,7 @@ runs:
         console.log(hashPackageInputs(resolve(xterm.dir), xterm))
         NODE
         )
-        echo "key=arm-xterm-v1-$RUNNER_OS-$RUNNER_ARCH-$(node -v)-$deps-$inputs" >> "$GITHUB_OUTPUT"
+        echo "key=xterm-build-v1-$RUNNER_OS-$RUNNER_ARCH-${ImageOS:-hosted}-$(node -v)-$deps-$inputs" >> "$GITHUB_OUTPUT"
         echo "inputs=$inputs" >> "$GITHUB_OUTPUT"
 
     - name: Restore xterm build
@@ -34,31 +34,14 @@ runs:
       with:
         lookup-only: ${{ inputs.seed == 'true' }}
         key: ${{ steps.build.outputs.key }}
-        path: ${{ runner.temp }}/arm-xterm
+        path: ${{ runner.temp }}/xterm-build
 
     - name: Check the complete build before exposing it to the workspace
       if: inputs.seed != 'true' && steps.restore.outputs.cache-hit == 'true'
       shell: bash
       env:
         INPUTS: ${{ steps.build.outputs.inputs }}
-      run: |
-        set -euo pipefail
-        cd "$RUNNER_TEMP/arm-xterm"
-        test -z "$(find build ! -type d ! -type f -print -quit)"
-        find build -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | cmp - SHA256SUMS
-        cd "$GITHUB_WORKSPACE"
-        node --input-type=module <<'NODE'
-        import { statSync } from 'node:fs'
-        import { saveSharedOutput } from './src/packages/xterm/scripts/shared-output-cache.mjs'
-        import { BUNDLE_FILES } from './src/packages/xterm/scripts/xterm-bundles.mjs'
-        const root = process.env.RUNNER_TEMP + '/arm-xterm/build'
-        const required = [...BUNDLE_FILES, 'headless/typings/xterm-headless.d.ts', 'headless/source/tsconfig.json']
-        for (const file of required) {
-          const stat = statSync(root + '/' + file)
-          if (!stat.isFile() || !stat.size) throw new Error('Invalid xterm output ' + file)
-        }
-        saveSharedOutput(process.env.INPUTS, root)
-        NODE
+      run: node .github/actions/prepare-xterm-build/build-cache.mjs restore
 
     - name: Stage the finished xterm output
       if: >-
@@ -68,21 +51,11 @@ runs:
       shell: bash
       env:
         INPUTS: ${{ steps.build.outputs.inputs }}
-      run: |
-        set -euo pipefail
-        mkdir "$RUNNER_TEMP/arm-xterm"
-        node --input-type=module <<'NODE'
-        import { restoreSharedOutput } from './src/packages/xterm/scripts/shared-output-cache.mjs'
-        if (!restoreSharedOutput(process.env.INPUTS, process.env.RUNNER_TEMP + '/arm-xterm/build')) {
-          throw new Error('No finished xterm build to share')
-        }
-        NODE
-        cd "$RUNNER_TEMP/arm-xterm"
-        find build -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS
+      run: node .github/actions/prepare-xterm-build/build-cache.mjs seed
 
     - name: Save xterm build
       if: steps.stage.outcome == 'success'
       uses: actions/cache/save@v5
       with:
         key: ${{ steps.build.outputs.key }}
-        path: ${{ runner.temp }}/arm-xterm
+        path: ${{ runner.temp }}/xterm-build

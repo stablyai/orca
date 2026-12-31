@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { resolveAiVaultSearchSettings } from '../../../../../../shared/ai-vault/search/ai-vault-search-settings'
-import type { AiVaultSearchHostOutcome } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
+import type { AiVaultSearchHostOutcome } from '#shared/ai-vault/search/ai-vault-search-types'
+import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
+import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import type { useAiVaultPanelSearch } from './use-ai-vault-search'
 
 // Keep reasons short to match adjacent host labels; null means the host answered.
@@ -43,18 +44,26 @@ const UNSETTLED_SCOPE_OUTCOMES = new Set<AiVaultSearchHostOutcome['outcome']>([
 // Name hosts lacking the project only when that explains otherwise empty results.
 function describeSkippedHosts(
   hosts: readonly AiVaultSearchHostOutcome[],
-  t: Translate = translate
+  hostOptions: readonly AiVaultHostScopeOption[],
+  t: Translate
 ): string | null {
+  if (hosts.every((entry) => entry.outcome === 'searched')) {
+    return null
+  }
   const anyResolved = hosts.some((entry) => !UNSETTLED_SCOPE_OUTCOMES.has(entry.outcome))
+  const options = new Map(hostOptions.map((option) => [option.id, option]))
   const skipped = hosts.flatMap((entry) => {
     if (entry.outcome === 'scope-unknown' && anyResolved) {
       return []
     }
     const reason = hostSkipReason(entry.outcome, t)
-    const label = getTranslatedExecutionHostLabel(
-      parseExecutionHostId(entry.executionHostId)?.id ?? null
-    )
-    return reason ? [`${label} (${reason})`] : []
+    if (!reason) {
+      return []
+    }
+    const id = canonicalExecutionHostId(entry.executionHostId)
+    const option = id && options.get(id)
+    const label = option ? aiVaultHostScopeLabel(option, t) : getTranslatedExecutionHostLabel(id, t)
+    return [`${label} (${reason})`]
   })
   return skipped.length > 0
     ? t('sessionSearch.panel.hostsSkipped', 'Not searched: {{value0}}', {
@@ -65,13 +74,18 @@ function describeSkippedHosts(
 
 export function AiVaultPanelSearch({
   search,
+  hostOptions,
   noAgents,
   listed,
+  listIncomplete,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
+  hostOptions: readonly AiVaultHostScopeOption[]
   noAgents: boolean
   listed: boolean
+  /** Only listed sessions are matched, and the list is still refreshing. */
+  listIncomplete: boolean
   children: ReactNode
 }) {
   const t = useTranslate()
@@ -170,7 +184,9 @@ export function AiVaultPanelSearch({
     message = t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
   }
   const skippedHosts =
-    response?.kind === 'results' ? describeSkippedHosts(response.hosts ?? [], t) : null
+    response?.kind === 'results' && response.hosts
+      ? describeSkippedHosts(response.hosts, hostOptions, t)
+      : null
   return (
     <>
       {(message || skippedHosts) && (
@@ -179,7 +195,7 @@ export function AiVaultPanelSearch({
           role="status"
         >
           {message && <p>{message}</p>}
-          {skippedHosts && <p>{skippedHosts}</p>}
+          {skippedHosts && <p className="wrap-anywhere">{skippedHosts}</p>}
           {needsLocalConsent ? (
             <>
               {saveError && (
@@ -202,6 +218,17 @@ export function AiVaultPanelSearch({
           ) : null}
         </div>
       )}
+      {/* Its own live region, so a refresh doesn't re-announce the notice above. */}
+      <div role="status" className="text-xs text-muted-foreground">
+        {listIncomplete && !noAgents && (
+          <p className="px-3 py-2">
+            {t(
+              'sessionSearch.panel.listIncomplete',
+              'Session list loading; results may be incomplete.'
+            )}
+          </p>
+        )}
+      </div>
       {children}
       {response?.kind === 'results' && response.page.hasMore && (
         <div className="border-t border-sidebar-border p-2">

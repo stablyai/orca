@@ -32,7 +32,7 @@ function savedChoiceFlags(
 }
 
 /** Saved flags a terminal launch kept; undefined when its recorded launch can't account for one. */
-export function terminalSavedArguments(args: {
+function terminalSavedArguments(args: {
   saved: readonly string[]
   choices?: AgentModelOptionChoices
   requested?: AgentLaunchPreferences
@@ -82,7 +82,7 @@ export function appliedSavedArguments(args: {
       requested: args.requested,
       launchedArgs: terminal?.launchConfig?.agentArgs ?? '',
       launchedOptions: terminal?.ptyId
-        ? args.runtime.terminalRunFacts.readUntypedLaunchSessionOptions(
+        ? args.runtime.parts.records.terminalRunFacts.readUntypedLaunchSessionOptions(
             terminal.ptyId,
             terminal.incarnationId ?? null
           )

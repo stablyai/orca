@@ -1,4 +1,3 @@
-import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { normalizeAgentLaunchChoices } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import {
   hasLegacyMatchTerminalSidebar,
@@ -61,38 +60,6 @@ export function stripRetiredWebChatSettings(
     'experimentalNativeChat',
     'experimentalStructuredNativeChat',
     'openAgentTabsInChatByDefault'
-  ]) {
-    Reflect.deleteProperty(current, key)
-  }
-  return current
-}
-
-/** Browser-local keys that unrelated host settings.update replies must not overwrite. */
-/** A host's omitted keys here may have only some fields, and are still merged as if they had them all. */
-export function stripBrowserLocalRuntimeSettings(
-  settings: Omit<HostSettingsReply, 'sourceControlAi' | 'voice' | 'workspaceCleanupPolicy'>
-): Partial<GlobalSettings> {
-  const current = stripRetiredWebChatSettings(settings)
-  for (const key of [
-    'nativeChatAutoContinueAfterUsageLimit',
-    'agentDefaultSurface',
-    'nativeChatProviders',
-    'voice',
-    'hostNotifications',
-    'newTabMenuLayout',
-    'floatingTerminalNewTabMenuLayout',
-    'terminalThemeDark',
-    'terminalThemeLight',
-    'terminalUseSeparateLightTheme',
-    'terminalScrollbackRows',
-    'terminalWordSeparator',
-    'terminalCopyTrimsGutter',
-    'defaultWorktreeHostId',
-    'terminalRemotePredictiveEcho',
-    'terminalRemotePredictiveEchoStyle',
-    'hostSettingOverrides',
-    // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
-    'hostSettingWrites'
   ]) {
     Reflect.deleteProperty(current, key)
   }
@@ -278,13 +245,4 @@ export function isSameRuntimeEnvironment(
     (current.pairingRevision ?? current.createdAt) ===
       (requested.pairingRevision ?? requested.createdAt)
   )
-}
-
-export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSettings>): void {
-  delete settings.worktreeCardDetailsRow
-  delete settings.experimentalWorktreeCardV2
-  delete settings.worktreeCardStyleInSettings
-  delete settings.experimentalNewWorktreeCardStyle
-  delete settings.workspaceDir
-  delete settings.nestWorkspaces
 }

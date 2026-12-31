@@ -59,6 +59,7 @@ jobs:
 
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: node
           node-version: '24'
       - wait: full-source
