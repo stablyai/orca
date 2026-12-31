@@ -1,7 +1,7 @@
 // The agent picks still being saved on rooms' member chats. A room tab unmounts its composer as soon as
 // another tab shows, so they live here for the composer that opens the room next.
 
-export type BotGroupMemberChat = { hostId: string; sessionId: string }
+type BotGroupMemberChat = { hostId: string; sessionId: string }
 
 /** One member chat's pick, as it is saved. */
 export type PickSave = {
