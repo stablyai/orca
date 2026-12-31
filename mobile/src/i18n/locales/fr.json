@@ -3862,7 +3862,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Échec de l'approbation du script d'archivage.",
       "keptUnconfirmed": "Impossible de vérifier avec Git, donc Orca a conservé l’espace de travail.",
-      "keptListed": "Git répertorie un checkout à cet emplacement, donc Orca a conservé l’espace de travail."
+      "keptListed": "Git répertorie un checkout à cet emplacement, donc Orca a conservé l’espace de travail.",
+      "archiveScriptChanged": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script."
     }
   },
   "navigation": {
@@ -6856,6 +6857,8 @@
       "loadGitLabTasksFailed": "Échec du chargement des tâches GitLab",
       "loadGitHubTasksFailed": "Échec du chargement des tâches GitHub",
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
+      "linearCredentialLocked": "Impossible de déchiffrer l’identifiant Linear enregistré. Autorisez l’accès au trousseau ou reconnectez Linear.",
+      "loadLinearIssuesFailed": "Impossible de charger les tickets Linear. Réessayez.",
       "loadMoreGitHubTasksFailed": "Échec du chargement de plus de tâches GitHub",
       "loadTasksFailed": "Échec du chargement des tâches",
       "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues",
@@ -7319,6 +7322,7 @@
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
       "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
       "chatMoveInProgress": "Le déplacement de cette discussion est en cours. Aucun message n’a été envoyé.",
+      "gitIndexLocked": "Le fichier index.lock de Git bloque cet espace de travail, Orca a donc ignoré cette exécution. Attendez que Git ait terminé. Si aucune commande Git n’est en cours ici, supprimez le fichier et réessayez. Pour le trouver, exécutez ceci dans l’espace de travail : git rev-parse --git-path index.lock",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
@@ -10079,6 +10083,7 @@
         "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
+        "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."

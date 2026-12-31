@@ -7319,8 +7319,8 @@
             "copyTerminalId": "Terminal Kimliğini Kopyala",
             "2cf85a6a55": "Bölme kimliğini kopyala",
             "06c2b0f043": "Bölme boyutlarını eşitle",
-            "98bccf4fa2": "Terminali Aşağı Böl",
-            "20e565d865": "Terminali Sağa Böl",
+            "98bccf4fa2": "Bölmeyi Aşağı Böl",
+            "20e565d865": "Bölmeyi Sağa Böl",
             "8a7ddb8b8a": "Ajan Oturumunu Fork'la…",
             "0a82b0608c": "Hızlı Komut Ekle…",
             "9528a65ef8": "Hızlı komut yok",
@@ -7730,8 +7730,8 @@
             "20baa43c05": "Yok",
             "60f958ec75": "Sekmeyi Sabitle",
             "417722e9c2": "Sekme Sabitlemesini Kaldır",
-            "splitTerminalRight": "Terminali sağa böl",
-            "splitTerminalDown": "Terminali aşağı böl"
+            "splitTerminalRight": "Bölmeyi sağa böl",
+            "splitTerminalDown": "Bölmeyi aşağı böl"
           },
           "TabBar": {
             "b1a132357f": "Yeni sekme",
@@ -19795,8 +19795,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Düşünüyor…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Terminali Aşağı Böl",
-            "e370fa8c2b": "Terminali Sağa Böl",
+            "ca2cfbf188": "Bölmeyi Aşağı Böl",
+            "e370fa8c2b": "Bölmeyi Sağa Böl",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Edit",
             "0d93c298a7": "throw src/auth",
@@ -30378,8 +30378,8 @@
       "terminalToggleNativeChat": "Sohbet arayüzü ile terminal arasında geçiş yap",
       "terminalClosePane": "Etkin bölmeyi kapat",
       "terminalCopySessionId": "Oturum Kimliğini Kopyala",
-      "terminalSplitRight": "Terminali sağa böl",
-      "terminalSplitDown": "Terminali aşağı böl",
+      "terminalSplitRight": "Bölmeyi sağa böl",
+      "terminalSplitDown": "Bölmeyi aşağı böl",
       "terminalSwitchInputSource": "Giriş kaynağını / dilini değiştir (yerel)",
       "newAgentTab": "Yeni {{agent}} sekmesi",
       "eca3c9fdd7": "1–9 numaralı sekmeyi seç",
@@ -31317,6 +31317,7 @@
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
       "mailSenderNotConfirmed": "Yeni bir e-posta bu kuralla eşleşti ancak Orca, Gmail'in denetimlerinden göndereni doğrulayamadığı için atlandı.",
       "chatMoveInProgress": "Bu sohbet taşınıyor. Mesaj gönderilmedi.",
+      "gitIndexLocked": "Git'in index.lock dosyası bu çalışma alanını engellediği için Orca bu çalıştırmayı atladı. Git'in bitmesini bekleyin. Burada çalışan bir Git komutu yoksa dosyayı silip yeniden deneyin. Dosyayı bulmak için çalışma alanında şunu çalıştırın: git rev-parse --git-path index.lock",
       "sessionBusy": "Oturum meşgul",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
@@ -33137,12 +33138,12 @@
       "hideOlder": "Eski kayıtları gizle",
       "noMessages": "Henüz mesaj yok",
       "searchPerson": "{{name}} adlı kişinin sohbetlerinde ara",
-      "searchOwn": "Sohbetlerinde ara",
+      "searchOwn": "Sohbetlerinizde ara",
       "noneFromPerson": "{{name}} adlı kişiden sohbet yok.",
-      "noneFromYou": "Senden sohbet yok.",
+      "noneFromYou": "Sizden sohbet yok.",
       "filter": {
         "label": "Kişiye göre filtrele",
-        "you": "Sen",
+        "you": "Siz",
         "everyone": "Herkes"
       },
       "kindConnector": "{{source}} sohbeti",
@@ -34581,6 +34582,7 @@
         "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
+        "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; bir bot en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp tekrar deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "signedOut": "Slack’i bağlamak için Orca Cloud’da oturum açın.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
@@ -35374,12 +35376,6 @@
       "copyHowToAsk": "{{text}} metnini kopyala",
       "forOnHost": "{{host}} üzerindeki {{name}} için",
       "for": "{{name}} için"
-    },
-    "lookAroundEvery": {
-      "every4h": "08.00–20.00 arasında dört saatte bir",
-      "every2h": "08.00–20.00 arasında iki saatte bir",
-      "twiceDaily": "Günde iki kez, 08.00 ve 13.00'te",
-      "mornings": "Her sabah saat 08.00'de"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
