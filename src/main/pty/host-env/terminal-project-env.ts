@@ -1,11 +1,11 @@
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
-import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '../../../../shared/shell/wsl/wsl-env'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import type { Store } from '../../../persistence/loading-store/store'
+import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '#shared/shell/wsl/wsl-env'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { Store } from '../../persistence/loading-store/store'
 import {
   mergeProjectEnvDefaults,
   resolveProjectRuntimeContext
-} from '../../../runtime/project-context/project-runtime-context-resolver'
+} from '../../runtime/project-context/project-runtime-context-resolver'
 
 function hasProjectSecretStoreMethods(
   store: unknown
