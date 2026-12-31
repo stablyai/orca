@@ -25807,6 +25807,7 @@
         "waitForBackgroundTasks": "Aguarde a conclusão das tarefas em segundo plano.",
         "messagesUnsettled": "Uma mensagem enviada anteriormente ainda não foi confirmada.",
         "settleEarlierMessage": "Aguarde o envio da sua mensagem anterior ou tente enviá-la novamente.",
+        "botPaused": "Este bot está pausado.",
         "queueTooLarge": "Há texto demais aguardando na fila.",
         "shrinkQueue": "Exclua uma mensagem da fila ou aguarde o envio de uma delas e tente novamente.",
         "messageTooLarge": "Ela ultrapassa o limite de 256 KB por mensagem.",
@@ -26744,7 +26745,8 @@
         "rewindStays": "As mensagens que já estão no Slack permanecem lá.",
         "switch": "Publicar este chat no Slack",
         "tooltipOff": "Suas mensagens ficam no Orca",
-        "tooltipOn": "Suas mensagens e as respostas de {{bot}} também são publicadas nesta thread do Slack"
+        "tooltipOn": "Suas mensagens e as respostas de {{bot}} também são publicadas nesta thread do Slack",
+        "changeFailed": "Não foi possível alterar a opção de publicar no Slack. Tente novamente."
       },
       "typedBy": {
         "anotherComputer": "outro computador",
@@ -28914,10 +28916,10 @@
     },
     "toastFallbacks": {
       "worktreeCreateFailed": "Não foi possível criar a árvore de trabalho.",
-      "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma ramificação existente em Criar a partir de e tente novamente.",
-      "baseBranchLookupFailedTitle": "Não foi possível consultar a ramificação base",
-      "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a ramificação base padrão deste repositório.",
-      "baseBranchLookupFailedHelp": "Tente novamente ou selecione uma ramificação base em Criar a partir de.",
+      "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
+      "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",
+      "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a branch base padrão deste repositório.",
+      "baseBranchLookupFailedHelp": "Tente novamente ou selecione uma branch base em Criar a partir de.",
       "filesDropFailed": "Falha ao soltar os arquivos.",
       "filesUploadFailed": "Falha ao enviar os arquivos.",
       "filesResolveDroppedFailed": "Falha ao resolver os arquivos soltos.",
@@ -30087,6 +30089,7 @@
       "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
     },
     "archiveTrust": {
+      "changedKept": "O script de arquivamento não foi executado: orca.yaml mudou depois da sua aprovação. O espaço de trabalho foi mantido. Exclua-o novamente para revisar o novo script.",
       "deletedApproveTitle": "Aprovar o script de arquivamento de {{repo}}?",
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
