@@ -10,7 +10,7 @@ import {
   slackConfigTokenKind,
   slackTeamState
 } from '#shared/connector-bot-slack-contract'
-import { inAnySlackWorkspace, slackOrcaLimit } from '#shared/bots/slack-orca-setup'
+import { inAnySlackWorkspace, slackOffersOnly } from '#shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
@@ -177,7 +177,7 @@ export function MobileBotSlackSetup(props: {
     />
   )
   const overLimitTeam =
-    step.kind === 'failed' && slackOrcaLimit(step.detail) ? step.teamId : undefined
+    step.kind === 'failed' && slackOffersOnly(step.detail) ? step.teamId : undefined
   const mark = <MobileConnectorLogo source="slack" size={28} />
   const body = (() => {
     switch (step.kind) {

@@ -6,7 +6,7 @@ import {
   slackErrorParts,
   type SlackErrorSource
 } from '#shared/connector-bot-slack-contract'
-import { slackOrcaLimit } from '#shared/bots/slack-orca-setup'
+import { SLACK_APP_LIMIT, slackOrcaLimit } from '#shared/bots/slack-orca-setup'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
@@ -41,6 +41,12 @@ export function botSlackErrorMessage(
     case 'slack_unavailable':
       return translate('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
+      if (reason === SLACK_APP_LIMIT) {
+        return translate(
+          'bots.slack.errors.appLimit',
+          'This Slack workspace has reached its limit of apps. Remove one in Slack or upgrade the Slack plan, then try again.'
+        )
+      }
       if (slackOrcaLimit(reason)) {
         return translate(
           'bots.slack.errors.orcaLimit',
