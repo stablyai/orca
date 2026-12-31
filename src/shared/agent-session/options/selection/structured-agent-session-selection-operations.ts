@@ -27,6 +27,10 @@ export type SelectionOperation = {
   adoptsModel?: false
   /** The effort a model settles on, shown and sent with it until the host answers. */
   showsEffort?: string
+  implicitSpeed?: boolean
+  fastServiceTier?: string
+  saveWithModel?: boolean
+  modelPicks?: Map<string, SelectionOperation>
   transmitted: boolean
   outcome?: SelectionOutcome
   request?: Promise<SelectionOutcome>
@@ -36,18 +40,112 @@ export type SelectionOperation = {
   nextPending?: SelectionOperation
 }
 
+type RememberSelection = (
+  picks: RememberedPicks,
+  speed: Pick<SelectionOperation, 'implicitSpeed' | 'fastServiceTier'>
+) => Promise<void> | void
+
+function createSelectionMemory(
+  remember: RememberSelection,
+  isCurrent: () => boolean,
+  latest: ReadonlyMap<string, number>,
+  agent?: string
+) {
+  let adopted = 0
+  let pending: Promise<void> | undefined
+  const remembered = new Map<string, number>()
+  const isLatest = (op: SelectionOperation) => latest.get(op.key) === op.identity
+  const memoryKey = (key: string, model: string) => {
+    // A late reply for the previous Codex model must not undo a newer speed.
+    if (agent === 'codex' && (key === 'serviceTier' || key === 'fastMode')) {
+      return 'serviceTier'
+    }
+    return key === 'model' ? key : JSON.stringify([model, key])
+  }
+  const save = async (operation: SelectionOperation) => {
+    const { outcome, modelPicks: group } = operation
+    const model =
+      operation.key === 'model' && outcome?.kind === 'accepted'
+        ? (outcome.options.model ?? operation.model)
+        : operation.model
+    if (!model || !STRUCTURED_LAUNCH_SEED_OPTION_IDS.some((id) => id === operation.key)) {
+      return
+    }
+    if (group) {
+      // A bot must save the model and its options in one update, regardless of reply order.
+      await Promise.all([...group.values()].map((op) => op.result))
+      if (!isCurrent() || operation.modelPicks !== group) {
+        return
+      }
+      operation.modelPicks = undefined
+    }
+    const modelAccepted = outcome?.kind === 'accepted' && (!group || isLatest(operation))
+    const choices = modelAccepted ? [operation] : []
+    if (group) {
+      choices.push(...group.values())
+    }
+    const picks: RememberedPicks[number][] = []
+    const speed: Pick<SelectionOperation, 'implicitSpeed' | 'fastServiceTier'> = {}
+    for (const op of choices) {
+      if (
+        op.outcome?.kind !== 'accepted' ||
+        (op !== operation && !isLatest(op)) ||
+        (op.implicitSpeed && !modelAccepted)
+      ) {
+        continue
+      }
+      const value = decodeStructuredAgentSessionOptionValue(
+        op.key,
+        op.outcome.options[op.key] ?? op.value
+      )
+      const key = memoryKey(op.key, model)
+      if (value === null || (remembered.get(key) ?? 0) >= op.identity) {
+        continue
+      }
+      if (op.implicitSpeed) {
+        speed.implicitSpeed = true
+      } else {
+        remembered.set(key, op.identity)
+        if (op.key === 'serviceTier' && op.value === value && value === op.fastServiceTier) {
+          speed.fastServiceTier = value
+        }
+      }
+      const adopt = op === operation && op.adoptsModel !== false && adopted <= op.identity
+      if (adopt) {
+        adopted = op.identity
+      }
+      picks.push({
+        modelId: model,
+        optionId: op.key,
+        value,
+        ...(!adopt ? { adoptModelAsLaunchDefault: false } : {})
+      })
+    }
+    if (picks.length) {
+      // A bot compares each edit against its saved launch before deciding to write it.
+      const write = () => (isCurrent() ? remember(picks, speed) : undefined)
+      if (agent === 'codex') {
+        pending = (pending ? pending.then(write) : Promise.resolve(write())).catch(() => undefined)
+      } else {
+        await write()
+      }
+    }
+  }
+  return { save, clear: () => remembered.clear() }
+}
+
 /** Finite operation precedence above a queried host answer; no mutation reply installs a base. */
 export function createStructuredSessionSelectionController(
-  remember: (picks: RememberedPicks) => void,
-  isCurrent: () => boolean = () => true
+  remember: RememberSelection,
+  isCurrent: () => boolean = () => true,
+  agent?: string
 ) {
   let sequence = 0
   let revision = 0
-  let adopted = 0
   const inFlight = new Set<Promise<SelectionOutcome>>()
   const operations = new Map<number, SelectionOperation>()
   const latest = new Map<string, number>()
-  const remembered = new Map<string, number>()
+  const memory = createSelectionMemory(remember, isCurrent, latest, agent)
   const terminal = new Set<number>()
   let terminalRevision = 0
   // Local untransmitted choices can be replaced; only live requests hold admission.
@@ -87,39 +185,13 @@ export function createStructuredSessionSelectionController(
       terminal.add(operation.identity)
       terminalRevision = revision + 1
     }
-    if (outcome.kind === 'accepted') {
-      const model =
-        operation.key === 'model' ? (outcome.options.model ?? operation.model) : operation.model
-      const value = decodeStructuredAgentSessionOptionValue(
-        operation.key,
-        outcome.options[operation.key] ?? operation.value
-      )
-      const key = operation.key === 'model' ? 'model' : JSON.stringify([model, operation.key])
-      if (
-        model &&
-        value !== null &&
-        STRUCTURED_LAUNCH_SEED_OPTION_IDS.some((id) => id === operation.key) &&
-        (remembered.get(key) ?? 0) < operation.identity
-      ) {
-        remembered.set(key, operation.identity)
-        const adopt = operation.adoptsModel !== false && adopted <= operation.identity
-        if (adopt) {
-          adopted = operation.identity
-        }
-        try {
-          remember([
-            {
-              modelId: model,
-              optionId: operation.key,
-              value,
-              ...(!adopt ? { adoptModelAsLaunchDefault: false } : {})
-            }
-          ])
-        } catch {
-          /* Remembering never gates selection. */
-        }
-      }
-    } else if (outcome.kind !== 'unknown') {
+    if (
+      operation.modelPicks ||
+      (outcome.kind === 'accepted' && !operation.saveWithModel && !operation.implicitSpeed)
+    ) {
+      void memory.save(operation).catch(() => undefined)
+    }
+    if (outcome.kind !== 'accepted' && outcome.kind !== 'unknown') {
       operations.delete(operation.identity)
     }
     notify()
@@ -158,7 +230,7 @@ export function createStructuredSessionSelectionController(
       model: string | null,
       offers?: (key: string, value: string) => boolean,
       onIssue?: (operation: SelectionOperation) => void,
-      adoptsModel?: false
+      source?: Pick<SelectionOperation, 'adoptsModel' | 'implicitSpeed' | 'fastServiceTier'>
     ): SelectionOperation {
       if (!isCurrent()) {
         const outcome = { kind: 'superseded' } as const
@@ -173,6 +245,7 @@ export function createStructuredSessionSelectionController(
           resolve: () => {}
         }
       }
+      const selected = agent === 'codex' ? operations.get(latest.get('model') ?? -1) : undefined
       for (const previous of currentOperations()) {
         if (
           !previous.transmitted &&
@@ -193,10 +266,23 @@ export function createStructuredSessionSelectionController(
         key,
         value,
         model: key === 'model' ? value : model,
-        ...(adoptsModel === false && key !== 'model' ? { adoptsModel } : {}),
+        ...(key !== 'model' ? source : undefined),
         transmitted: false,
         result,
         resolve
+      }
+      if (selected && selected.model === operation.model) {
+        if (key === 'model') {
+          operation.modelPicks = selected.modelPicks
+          selected.modelPicks = undefined
+        } else if (
+          !selected.outcome &&
+          STRUCTURED_LAUNCH_SEED_OPTION_IDS.some((id) => id === key)
+        ) {
+          selected.modelPicks ??= new Map()
+          selected.modelPicks.set(key, operation)
+          operation.saveWithModel = true
+        }
       }
       operation.previousPending = pendingTail
       if (pendingTail) {
@@ -296,7 +382,7 @@ export function createStructuredSessionSelectionController(
       }
       operations.clear()
       latest.clear()
-      remembered.clear()
+      memory.clear()
       terminal.clear()
       pendingCounts.clear()
       notify()

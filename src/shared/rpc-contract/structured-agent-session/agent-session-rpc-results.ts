@@ -110,6 +110,7 @@ export type AgentSessionRpcResults = {
     /** `hostUnsupported`: the agent's terminal transcript cannot move into a chat there. */
     reason?: StructuredAgentCreateSupportReason | 'hostUnsupported'
     seedOptions?: Record<string, string>
+    inheritsChatSpeed?: boolean
   }
   'agentSession.currentRequests': AgentSessionCurrentRequestsPiece
   'agentSession.delete': OrcaChatDeleteResult

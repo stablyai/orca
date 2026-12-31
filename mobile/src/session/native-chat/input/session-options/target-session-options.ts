@@ -1,3 +1,4 @@
+import { listedOptionValue } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -68,11 +69,13 @@ export function buildTargetSessionOptions(args: {
           }
         ]
       : []
-  for (const opt of agentPickerEntryOptions(entry, modelId, 'chat')) {
+  const seed = !p.model ? host?.seed : undefined
+  const tier = p.serviceTier ?? seed?.serviceTier
+  for (const opt of agentPickerEntryOptions(entry, modelId, 'chat', tier)) {
     if (!TARGET_IDS.has(opt.id)) {
       continue
     }
-    const seeded = !p.model ? host?.seed?.[opt.id] : undefined
+    const seeded = listedOptionValue(opt, seed?.[opt.id])
     const picked =
       opt.id === 'fastMode'
         ? p.fastMode
@@ -107,7 +110,7 @@ export function buildTargetSessionOptions(args: {
         candidate !== undefined && choices.some((choice) => choice.value === candidate)
           ? candidate
           : undefined
-      const validPicked = validChoice(picked)
+      const validPicked = validChoice(listedOptionValue(opt, picked))
       const currentValue =
         validPicked ?? validChoice(seeded) ?? (opt.kind.defaultValue || undefined)
       descriptors.push({

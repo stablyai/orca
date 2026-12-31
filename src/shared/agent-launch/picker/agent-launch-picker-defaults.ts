@@ -29,9 +29,12 @@ export function agentPickerChoiceSeeds(
   const profile = projectAgentLaunchProfile(agent, settings, { target: 'structured' })
   const { model, permissionMode, ...options } =
     structuredLaunchSeedOptions(settings, agent, source) ?? {}
+  const { serviceTier, fastMode } = settings?.agentLaunchChoices?.codex?.options ?? {}
+  const inheritsChatSpeed = source === 'chat' && agent === 'codex' && !serviceTier && !fastMode
   return {
     terminal: profile.choices,
     structured: {
+      ...(inheritsChatSpeed ? { inheritsChatSpeed } : {}),
       ...(model ? { model } : {}),
       options,
       ...(isAgentChatPermissionChoice(permissionMode) ? { permissionMode } : {})

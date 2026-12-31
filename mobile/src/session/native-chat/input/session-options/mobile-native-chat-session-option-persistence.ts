@@ -1,22 +1,39 @@
 import { translate } from '../../../../i18n/mobile-i18n'
 import { isMobileMethodUnavailableError } from '../../../../transport/rpc/mobile-method-unavailable'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
-import type { NativeChatSessionOptionSettingsMutation } from '#shared/native-chat/input/native-chat-session-options'
+import { readRuntimeStatusProbe } from '../../../../transport/connection/runtime-status-probe'
+import {
+  AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY,
+  codexSpeedPick,
+  type NativeChatSessionOptionSettingsMutation
+} from '#shared/native-chat/input/native-chat-session-options'
 import type { StructuredSessionOptionPick } from '#shared/agent-session/options/structured-agent-session-options'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionOptionsWrite } from './mobile-native-chat-options-operations'
+
+type SpeedPick = { implicitSpeed?: boolean; fastServiceTier?: string }
 
 // Forward session-scoped picks to the owning host so bot chats keep their model without altering global defaults.
 function writeMobileNativeChatSessionOptions(
   client: RpcClient,
   mutation: NativeChatSessionOptionSettingsMutation,
-  onFailed: (message: string) => void
+  onFailed: (message: string) => void,
+  speed?: SpeedPick
 ): Promise<void> {
   if (mutation.type !== 'apply-picks' || !mutation.sessionId?.trim()) {
     return Promise.resolve()
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog names the five TUI agents and the two settable option shapes; the composer's own types are wider, and narrowing either here would change the bytes main put on the wire.
-  const params = mutation as Parameters<typeof nativeChatSessionOptionsWrite.request>[1]
+  const fastServiceTier = speed?.fastServiceTier
+  const pick: NativeChatSessionOptionSettingsMutation =
+    !speed?.implicitSpeed &&
+    codexSpeedPick(mutation) &&
+    readRuntimeStatusProbe(client)?.capabilities?.includes(
+      AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY
+    )
+      ? { ...mutation, explicitSpeed: true, ...(fastServiceTier && { fastServiceTier }) }
+      : mutation
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the composer supplies a validated agent and option pair with wider static types.
+  const params = pick as Parameters<typeof nativeChatSessionOptionsWrite.request>[1]
   return nativeChatSessionOptionsWrite
     .request(client, params)
     .then((reply) => {
@@ -45,6 +62,7 @@ export function persistMobileStructuredOptionPicks(args: {
   picks: readonly StructuredSessionOptionPick[]
   sessionId?: string | null
   onFailed: (message: string) => void
+  speed?: SpeedPick
 }): Promise<void> {
   const { agent, client, picks, sessionId, onFailed } = args
   if (!client || picks.length === 0) {
@@ -59,6 +77,7 @@ export function persistMobileStructuredOptionPicks(args: {
       picks: [...picks],
       ...(normalizedSessionId ? { sessionId: normalizedSessionId } : {})
     },
-    onFailed
+    onFailed,
+    args.speed
   )
 }

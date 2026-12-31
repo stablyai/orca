@@ -197,6 +197,12 @@ export function botLaunchWithPicks(
     if (pick.adoptModelAsLaunchDefault !== false) {
       adopt(pick.modelId)
     } else if (model !== pick.modelId) {
+      // Standard is valid even when a bot inherits its model.
+      const off = pick.optionId === 'serviceTier' && pick.value === 'default'
+      if (!model && agent === 'codex' && off && (options.serviceTier || options.fastMode)) {
+        delete options.fastMode
+        options.serviceTier = 'default'
+      }
       // An option for a model the bot does not run is not the bot's to keep.
       continue
     }

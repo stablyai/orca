@@ -30,6 +30,7 @@ export type NativeChatComposerDraftImage = {
 /** Another agent picked in the chat, which the next accepted send switches to. */
 export type NativeChatComposerTargetSelection = StructuredAgentSessionTargetSelection & {
   readonly modelLabel?: string
+  readonly fastTier?: boolean
   /** The chat's running agent when this pick was made; stale picks stop applying once the chat moves. */
   readonly pickedFromAgent?: string
   readonly pickedOnHost?: ExecutionHostId
@@ -239,6 +240,8 @@ function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection
     ...(typeof value.permissionMode === 'string' ? { permissionMode: value.permissionMode } : {}),
     ...(typeof value.modelLabel === 'string' ? { modelLabel: value.modelLabel } : {}),
     ...(pickedOnHost ? { pickedOnHost } : {}),
+
+    ...(typeof value.fastTier === 'boolean' ? { fastTier: value.fastTier } : {}),
     ...(typeof value.pickedFromAgent === 'string' ? { pickedFromAgent: value.pickedFromAgent } : {})
   }
 }

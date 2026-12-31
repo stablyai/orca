@@ -76,7 +76,8 @@ export type NativeChatHarnessSwitchControl = {
     agent: string,
     options?: Readonly<Record<string, string>>,
     modelLabel?: string,
-    confirmedHomeSwitch?: boolean
+    confirmedHomeSwitch?: boolean,
+    fastTier?: boolean
   ) => Promise<boolean>
   /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -307,7 +308,8 @@ export function useNativeChatHarnessSwitch(args: {
       agent: string,
       options?: Readonly<Record<string, string>>,
       modelLabel?: string,
-      confirmedHomeSwitch?: boolean
+      confirmedHomeSwitch?: boolean,
+      fastTier?: boolean
     ): Promise<boolean> => {
       if (unavailable) {
         return agent === activeAgent
@@ -325,6 +327,7 @@ export function useNativeChatHarnessSwitch(args: {
               ...(options ? { options } : {}),
               ...(modelLabel ? { modelLabel } : {}),
               pickedOnHost: hostId,
+              fastTier,
               pickedFromAgent: activeAgent
             }
       const clearingOtherHost =

@@ -3,6 +3,12 @@ import { modelPickerSections } from '#shared/agent-session/options/model-catalog
 import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
+  listedOptionDefault,
+  listedOptionValue
+} from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import {
+  type agentPickerEntryOptions,
+  type agentPickerModels,
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
 } from '#shared/agent-launch/picker/agent-launch-picker-catalog'
@@ -11,6 +17,7 @@ import {
   textActionArgumentsOwnEffort
 } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
+import { agentPickerLiveSpeed } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
 import { terminalIgnoresEffort } from './agent-model-start-detail'
 import { translate } from '@/i18n/i18n'
@@ -20,10 +27,6 @@ import type {
   SessionOptionDescriptor,
   SessionOptionSelectChoice
 } from '#shared/native-chat/input/native-chat-session-options'
-import type {
-  agentPickerEntryOptions,
-  agentPickerModels
-} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
   AgentPickerEntry,
   AgentPickerDraft,
@@ -128,6 +131,7 @@ export function agentLaunchSetupOptionRows(
     )
       ? effort
       : undefined
+  const speed = agentPickerLiveSpeed(draft)
   const rows: SessionOptionDescriptor[] = options
     .filter((option) => !sharedEffort || option.id !== 'effort')
     .map((option) => {
@@ -136,22 +140,20 @@ export function agentLaunchSetupOptionRows(
         (!draft.textChanges?.includes('effort') || entry.textGeneration.effortArgumentsUnrecognized)
       const liveModel = models.find((model) => model.id === currentModel)
       const current =
-        argumentsView.choices.options?.[option.id] ??
-        // Settings saved before Ultracode was a choice of its own hold it as the level.
-        (option.id === 'ultracode' && argumentsView.choices.options?.effort === ULTRACODE_EFFORT
-          ? 'true'
-          : undefined) ??
-        (currentModel &&
-        !defaultsPending &&
-        (!draft.delegated?.includes(option.id) || option.id === 'serviceTier')
-          ? option.kind.type === 'boolean'
-            ? String(option.kind.defaultValue)
-            : option.id === 'effort'
-              ? liveModel?.defaultEffort
-              : option.kind.defaultIsCliDefault
-                ? option.kind.defaultValue
-                : undefined
-          : undefined)
+        option.id === 'serviceTier' && speed
+          ? speed.tier
+          : (argumentsView.choices.options?.[option.id] ??
+            // Settings saved before Ultracode was a choice of its own hold it as the level.
+            (option.id === 'ultracode' && argumentsView.choices.options?.effort === ULTRACODE_EFFORT
+              ? 'true'
+              : undefined) ??
+            (currentModel &&
+            !defaultsPending &&
+            (!draft.delegated?.includes(option.id) || option.id === 'serviceTier')
+              ? option.id === 'effort'
+                ? liveModel?.defaultEffort
+                : listedOptionDefault(option, argumentsView.choices.options?.fastMode)
+              : undefined))
       if (argumentsView.context.analysis.opaqueKeys.has(option.id)) {
         return argumentsOwnedRow(option.id, option.label, option.category, t)
       }
@@ -190,7 +192,7 @@ export function agentLaunchSetupOptionRows(
                       !option.kind.choices.some((choice) => choice.value === current)
                     ? [...option.kind.choices, { value: current, label: current }]
                     : option.kind.choices,
-                currentValue: effortInArguments ? 'arguments' : current
+                currentValue: effortInArguments ? 'arguments' : listedOptionValue(option, current)
               },
         valueSource: valueKnown ? 'default' : 'unknown',
         transport: 'agent-session',

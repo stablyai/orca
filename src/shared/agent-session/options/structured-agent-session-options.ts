@@ -25,6 +25,8 @@ import {
   enrichStructuredAgentEfforts
 } from './model-catalog/agent-session-model-efforts'
 import { structuredAgentSessionRememberedPickModel } from './selection/structured-agent-session-remembered-pick-model'
+import { codexListedFastTier } from '../../native-chat/input/session-options/codex-chat-speed'
+import { structuredAgentSessionDescribedModel } from './view/structured-agent-session-option-snapshot'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type {
   AgentSessionAcceptedInputSources,
@@ -304,6 +306,7 @@ export type StructuredSessionOptionPick = {
   optionId: string
   value: SessionOptionValue
   adoptModelAsLaunchDefault?: boolean
+  fastServiceTier?: string
 }
 
 /** Persist only reseedable IDs, using provider-committed values after reconciliation. Effort-only picks adopt their controls’ model
@@ -318,18 +321,27 @@ export function structuredAgentSessionOptionPicks(
   }
   const remembered = structuredAgentSessionRememberedPickModel(state, committed.model, existingChat)
   if (!remembered) {
-    return []
+    // The listed row identifies the Fast control without becoming a model pick.
+    const row =
+      state.record.agent === 'codex' &&
+      committed.serviceTier === 'default' &&
+      state.catalog.models.find(codexListedFastTier)
+    const off = { optionId: 'serviceTier', value: 'default', adoptModelAsLaunchDefault: false }
+    return row ? [{ modelId: row.id, ...off }] : []
   }
   return STRUCTURED_LAUNCH_SEED_OPTION_IDS.flatMap((optionId) => {
     const value = committed[optionId]
     if (value === undefined) {
       return []
     }
+    const model =
+      optionId === 'serviceTier' && structuredAgentSessionDescribedModel(state, remembered.modelId)
+    const speed = model && { fastServiceTier: codexListedFastTier(model) }
     const decoded = decodeStructuredAgentSessionOptionValue(optionId, value)
     return decoded === null ||
       (typeof decoded === 'string' && !decoded.trim()) ||
       encodeStructuredAgentSessionOptionValue(optionId, decoded) === null
       ? []
-      : [{ ...remembered, optionId, value: decoded }]
+      : [{ ...remembered, optionId, value: decoded, ...speed }]
   })
 }

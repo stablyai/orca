@@ -1,3 +1,6 @@
+import { isFastServiceTier } from '../model-catalog/structured-agent-session-discovered-model'
+import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
+
 /** A model's standard tier, which every model runs. */
 export const STANDARD_SERVICE_TIER = 'default'
 
@@ -6,6 +9,7 @@ export const STANDARD_SERVICE_TIER = 'default'
 export function effectiveServiceTier(input: {
   tier: string
   modelTiers: readonly string[] | undefined
+  fastServiceTier?: string
   listedTiers: readonly string[]
   reported: boolean
 }): string {
@@ -13,27 +17,34 @@ export function effectiveServiceTier(input: {
   if (tier === STANDARD_SERVICE_TIER || !modelTiers || modelTiers.includes(tier)) {
     return tier
   }
+  // A legacy Fast toggle can reach create before the client knows the model's native tier id.
+  if (tier === 'fast' && input.fastServiceTier && modelTiers.includes(input.fastServiceTier)) {
+    return input.fastServiceTier
+  }
   return input.reported && !input.listedTiers.includes(tier) ? tier : STANDARD_SERVICE_TIER
 }
 
-type TieredModel = { id: string; serviceTiers?: readonly { value: string }[] }
+type TieredModel = Pick<AgentSessionModelOption, 'id' | 'isDefault' | 'serviceTiers'>
 const modelTierValues = (model: TieredModel | undefined) =>
   model?.serviceTiers?.map((choice) => choice.value)
 
-/** The tier a chat at rest runs under its saved model; one no model lists is the agent's configured tier. */
+/** Resolve a saved Fast pick under the chat’s model or its listed default. */
 export function savedEffectiveServiceTier(
   saved: { model?: string; serviceTier?: string },
   models: readonly TieredModel[]
 ): string | undefined {
+  const fast = saved.serviceTier === 'fast'
+  const model = saved.serviceTier
+    ? models.find((entry) => (saved.model ? entry.id === saved.model : fast && entry.isDefault))
+    : undefined
   return (
     saved.serviceTier &&
     effectiveServiceTier({
       tier: saved.serviceTier,
-      modelTiers: saved.model
-        ? modelTierValues(models.find((entry) => entry.id === saved.model))
-        : undefined,
-      listedTiers: models.flatMap((entry) => modelTierValues(entry) ?? []),
-      reported: true
+      modelTiers: modelTierValues(model),
+      fastServiceTier: fast ? model?.serviceTiers?.find(isFastServiceTier)?.value : undefined,
+      listedTiers: fast ? [] : models.flatMap((entry) => modelTierValues(entry) ?? []),
+      reported: !fast
     })
   )
 }

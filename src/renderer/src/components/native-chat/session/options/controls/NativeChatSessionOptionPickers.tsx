@@ -9,6 +9,7 @@ import {
   sessionOptionDispatchUnconfirmed,
   type SessionOptionDescriptor,
   type SessionOptionsCliUpdate,
+  type SessionOptionPickerWrite,
   type SessionOptionsSurface,
   type SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
@@ -100,7 +101,7 @@ type SessionOptionPopoverProps = {
   /** Only the descriptor being saved holds its write controls. */
   pendingIds: ReadonlySet<string>
   request: NativeChatOptionPickerRequest | null
-  onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+  onSet: SessionOptionPickerWrite
   onAction: (descriptor: SessionOptionDescriptor) => void
   focusComposer?: () => void
   harnessSwitch?: NativeChatHarnessSwitchControl | null
@@ -239,7 +240,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
       ? nativeChatSessionOptionDisabledReason(options[0]?.disabledReason, say)
       : null
 
-  const set = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
+  const set: SessionOptionPickerWrite = (descriptor, value, write) => {
     if (pendingIds.has(descriptor.id)) {
       return
     }
@@ -249,7 +250,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
       descriptor.valueSource === 'default' ||
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
     ) {
-      props.onSet(descriptor, value)
+      props.onSet(descriptor, value, write)
     }
   }
 
@@ -459,11 +460,11 @@ function NativeChatSessionOptionPickersInner({
         pendingIds={new Set(pending.keys())}
         request={pickerRequest ?? null}
         {...popover}
-        onSet={(descriptor, value) =>
+        onSet={(descriptor, value, write) =>
           runSessionOptionSurfaceCall(
             { id: descriptor.id, value },
             markPending(descriptor.id),
-            () => surface.setOption(descriptor.id, value)
+            () => surface.setOption(descriptor.id, value, write)
           )
         }
         onAction={(descriptor) =>

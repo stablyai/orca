@@ -157,6 +157,7 @@ export async function readAgentPickerLaunchSupport(
   const { model, permissionMode, ...options } =
     parseStructuredLaunchSeedOptions(support.seedOptions) ?? {}
   return {
+    ...(support.inheritsChatSpeed === true && { inheritsChatSpeed: true }),
     ...(model ? { model } : {}),
     options,
     ...(isAgentChatPermissionChoice(permissionMode) ? { permissionMode } : {})

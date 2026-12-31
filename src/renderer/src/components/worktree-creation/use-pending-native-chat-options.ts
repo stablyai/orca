@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { codexChatSpeed } from '#shared/native-chat/input/session-options/codex-chat-speed'
 import { useAppStore } from '@/store'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
 import { encodeStructuredAgentSessionOptionValue } from '#shared/agent-session/options/selection/structured-agent-session-option-codec'
@@ -19,14 +21,15 @@ export function usePendingNativeChatOptions(
   const agent = pendingCreationChatAgent(entry)
   const creationId = entry?.creationId
   const creating = entry?.status === 'creating'
-  const { target, snapshot, demandModelCatalog, chosenModel } = useNewChatOptionSnapshot({
-    scope: creationId,
-    agent,
-    picks: pendingCreationChatOptions(entry),
-    executionHostId,
-    worktreeId,
-    locked: entry?.chatInputHandedOff === true
-  })
+  const { target, snapshot, demandModelCatalog, chosenModel, launchSeed } =
+    useNewChatOptionSnapshot({
+      scope: creationId,
+      agent,
+      picks: pendingCreationChatOptions(entry),
+      executionHostId,
+      worktreeId,
+      locked: entry?.chatInputHandedOff === true
+    })
   const surface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => snapshot,
@@ -44,16 +47,22 @@ export function usePendingNativeChatOptions(
           encoded !== null &&
           snapshot.some((option) => option.id === id && option.settable)
         ) {
+          const options = pendingCreationChatOptions(current)
+          const speed =
+            agent === 'codex' && id === 'model' && !options?.model && !codexChatSpeed(options)
+              ? codexChatSpeed(launchSeed)
+              : undefined
+          const pick = { ...speed, [id]: encoded }
           if (current.chatLaunchPick) {
-            store.updatePendingWorktreeCreation(current.creationId, {
+            appStoreActions.updatePendingWorktreeCreation(current.creationId, {
               chatLaunchPick: {
                 agent: current.chatLaunchPick.agent,
-                options: { ...current.chatLaunchPick.options, [id]: encoded }
+                options: { ...current.chatLaunchPick.options, ...pick }
               }
             })
           } else {
-            store.updatePendingWorktreeCreation(current.creationId, {
-              chatSessionOptions: { [id]: encoded }
+            appStoreActions.updatePendingWorktreeCreation(current.creationId, {
+              chatSessionOptions: pick
             })
           }
           if (agent && target && (id === 'model' || id === 'effort')) {
@@ -70,7 +79,7 @@ export function usePendingNativeChatOptions(
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [agent, chosenModel, creating, creationId, demandModelCatalog, snapshot, target]
+    [agent, chosenModel, creating, creationId, demandModelCatalog, launchSeed, snapshot, target]
   )
   const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
   return { surface, snapshot, harnessSwitch }

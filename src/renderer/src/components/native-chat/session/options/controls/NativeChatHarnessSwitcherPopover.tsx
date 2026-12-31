@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { Button } from '@/components/ui/button'
+import { isFastServiceTier } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -28,7 +29,7 @@ import { agentPickerEffectiveChoices } from '#shared/agent-launch/picker/agent-l
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
-  SessionOptionValue
+  SessionOptionPickerWrite
 } from '#shared/native-chat/input/native-chat-session-options'
 import {
   sessionOptionsCliUpdateFromView,
@@ -46,7 +47,7 @@ import {
   liveHarnessPick,
   mergeLiveActiveCatalog,
   modelRowStillLoading,
-  switchModelLabel,
+  switchModel,
   switchOptionsFromChoices
 } from './native-chat-harness-switcher-options'
 
@@ -98,7 +99,7 @@ type NativeChatHarnessSwitcherPopoverProps = {
   pendingIds: ReadonlySet<string>
   cliUpdate?: SessionOptionsCliUpdate
   onActiveCliUpdated?: () => void
-  onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+  onSetOption: SessionOptionPickerWrite
   onClose: () => void
   onNotePick: () => void
 }
@@ -301,10 +302,11 @@ function HarnessSwitcherBody({
   const applyActive = (
     picked: Record<string, string> | undefined,
     entry?: AgentPickerEntry,
-    modelPicked?: boolean
+    modelPicked?: boolean,
+    speedPicked?: boolean
   ) => {
-    const writes = liveHarnessPick(picked, live, entry, modelPicked)
-    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
+    const writes = liveHarnessPick(picked, live, entry, modelPicked, speedPicked)
+    const apply = () => writes.forEach(([row, next, options]) => onSetOption(row, next, options))
     const switched = harnessSwitch.switchTo(activeAgent)
     // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
     if (!harnessSwitch.pickedTargetSelection && !harnessSwitch.clearingPick) {
@@ -359,8 +361,10 @@ function HarnessSwitcherBody({
       const picked = choices
         ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
         : undefined
-      const label = entry && choices ? switchModelLabel(entry, choices) : undefined
-      track(harnessSwitch.switchTo(agent, picked, label))
+      const listed = entry && choices ? switchModel(entry, choices) : undefined
+      const tier = listed?.serviceTiers?.find((item) => item.value === picked?.serviceTier)
+      const fast = tier && isFastServiceTier(tier)
+      track(harnessSwitch.switchTo(agent, picked, listed?.label, undefined, fast))
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
@@ -368,7 +372,7 @@ function HarnessSwitcherBody({
     const picked = choices
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
-    applyActive(picked, entry, modelPicked)
+    applyActive(picked, entry, modelPicked, chat?.speedPicked)
   }
   return (
     <AgentLaunchPickerDropdown

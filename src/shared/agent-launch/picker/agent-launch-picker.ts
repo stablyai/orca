@@ -54,7 +54,7 @@ export type AgentPickerEntry = {
   surfaces: AgentPickerSurface[]
   defaultSurface: AgentPickerSurface
   terminal: AgentDedicatedChoices
-  structured: AgentDedicatedChoices
+  structured: AgentDedicatedChoices & { inheritsChatSpeed?: boolean }
   arguments?: string | null
   catalog: AgentSessionModelCatalogResult
   coherentCatalog?: boolean
@@ -83,6 +83,8 @@ export type AgentPickerDraft = {
   arguments?: string | null
   pendingArguments?: string
   delegated?: readonly string[]
+  speedPicked?: true
+  liveSpeed?: { model?: string; tier?: string }
   literalKeys?: readonly string[]
   textChanges?: readonly ('model' | 'effort')[]
   acceptedEdits?: { choices: AgentChoicePatch; arguments?: string | null }

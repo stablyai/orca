@@ -88,8 +88,9 @@ export function normalizeCodexMessageOptions(
     options.serviceTier = effectiveServiceTier({
       tier,
       modelTiers: model.serviceTiers,
+      fastServiceTier: model.fastServiceTier,
       listedTiers: input.listedServiceTiers,
-      reported: tier === input.reportedServiceTier
+      reported: tier !== 'fast' && tier === input.reportedServiceTier
     })
   }
   if (options.effort && model?.efforts?.length) {

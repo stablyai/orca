@@ -14,7 +14,9 @@ it('keeps an explicit model choice when a later effort change is accepted first'
       }) ?? saved
   })
   const model = controller.issue('model', 'new', 'old')
-  const effort = controller.issue('effort', 'high', 'new', undefined, undefined, false)
+  const effort = controller.issue('effort', 'high', 'new', undefined, undefined, {
+    adoptsModel: false
+  })
   await controller.transmit(effort, async () => ({ kind: 'accepted', options: { effort: 'high' } }))
   expect(saved.codex?.interactive?.model).toBe('old')
 
