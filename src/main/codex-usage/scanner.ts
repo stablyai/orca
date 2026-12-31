@@ -16,6 +16,7 @@ import type {
   CodexUsageSession
 } from './types'
 
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   createUsageScanCheckpointClock,
   UsageScanReadBudget,
@@ -23,6 +24,7 @@ import {
 } from '../usage/source-input/usage-scan-pacing'
 
 const YIELD_EVERY_FILES = 10
+const MAX_SCAN_ATTEMPTS = 5
 
 const { finalizeSessions, mergeSessions, mergeDailyAggregates, sortDailyAggregates } =
   codexUsageAggregation
@@ -52,16 +54,45 @@ function orderRolloutsByCreation(paths: string[]): void {
   }
 }
 
+type CodexUsageScanResult = {
+  processedFiles: CodexUsagePersistedFile[]
+  sessions: CodexUsageSession[]
+  dailyAggregates: CodexUsageDailyAggregate[]
+}
+
 export async function scanCodexUsageFiles(
   worktrees: CodexUsageWorktreeRef[],
   previousProcessedFiles: CodexUsagePersistedFile[],
   onFilesScanned?: (count: number) => void,
   onCheckpoint?: UsageScanCheckpoint<CodexUsagePersistedFile>
-): Promise<{
-  processedFiles: CodexUsagePersistedFile[]
-  sessions: CodexUsageSession[]
-  dailyAggregates: CodexUsageDailyAggregate[]
-}> {
+): Promise<CodexUsageScanResult> {
+  let savedFiles = previousProcessedFiles
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await scanListedCodexUsageFiles(
+        worktrees,
+        savedFiles,
+        onFilesScanned,
+        async (files) => {
+          savedFiles = files
+          await onCheckpoint?.(files)
+        }
+      )
+    } catch (error) {
+      // Archiving moves a rollout: skipping it would hand the turns it shares to a fork, so list again.
+      if (!isDefinitiveAbsence(error) || attempt === MAX_SCAN_ATTEMPTS) {
+        throw error
+      }
+    }
+  }
+}
+
+async function scanListedCodexUsageFiles(
+  worktrees: CodexUsageWorktreeRef[],
+  previousProcessedFiles: CodexUsagePersistedFile[],
+  onFilesScanned: ((count: number) => void) | undefined,
+  onCheckpoint: UsageScanCheckpoint<CodexUsagePersistedFile>
+): Promise<CodexUsageScanResult> {
   const files = await listCodexSessionFiles()
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
   // Share the per-cwd attribution cache across all files in this scan.
@@ -194,7 +225,7 @@ export async function scanCodexUsageFiles(
     await parseAndPublish(filePath, resumeByPath.get(filePath))
     await readBudget.consume(readBytesByPath.get(filePath) ?? 0)
     // A pending reclaim must finish first: a checkpoint would erase the lost owner that triggers it.
-    if (onCheckpoint && !lostOwnerKeys && checkpointDue()) {
+    if (!lostOwnerKeys && checkpointDue()) {
       // Unparsed files keep their previous record, so ownership matches a scan that stopped here.
       await onCheckpoint(
         files.flatMap(
