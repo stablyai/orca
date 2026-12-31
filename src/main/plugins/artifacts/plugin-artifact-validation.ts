@@ -5,6 +5,10 @@ import {
   PLUGIN_SYNTAX_CONFIGURATION_MAX_BYTES,
   PLUGIN_SYNTAX_GRAMMAR_MAX_BYTES
 } from '../../../shared/plugins/artifacts/plugin-syntax-artifact'
+import {
+  PLUGIN_NAVIGATION_GRAMMAR_MAX_BYTES,
+  PLUGIN_NAVIGATION_QUERY_MAX_BYTES
+} from '#shared/plugins/artifacts/plugin-navigation-grammar-artifact'
 import { parsePluginVmRecipeArtifact } from '../../../shared/plugins/artifacts/plugin-vm-recipe-artifact'
 import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
 import { PLUGIN_NEW_FILE_TEMPLATE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-new-file-contribution'
@@ -14,6 +18,7 @@ import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { readPluginSyntaxNavigation } from './plugin-syntax-navigation-files'
 import {
   PLUGIN_WORKER_ENTRY_MAX_BYTES,
   readContainedPluginArtifactBytes,
@@ -109,6 +114,16 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
         `syntax "${syntax.id}" configuration`,
         syntax.configuration,
         PLUGIN_SYNTAX_CONFIGURATION_MAX_BYTES
+      ),
+      ...declaredFile(
+        `syntax "${syntax.id}" navigation grammar`,
+        syntax.navigation?.grammar,
+        PLUGIN_NAVIGATION_GRAMMAR_MAX_BYTES
+      ),
+      ...declaredFile(
+        `syntax "${syntax.id}" definitions query`,
+        syntax.navigation?.definitions,
+        PLUGIN_NAVIGATION_QUERY_MAX_BYTES
       )
     ])
   ]
@@ -213,6 +228,16 @@ export async function validatePluginInstallContent(
   const fonts = await validatePluginFontArtifacts(rootDir, manifest)
   if (!fonts.ok) {
     return fonts
+  }
+  for (const syntax of manifest.contributes.syntaxes) {
+    if (!syntax.navigation) {
+      continue
+    }
+    try {
+      await readPluginSyntaxNavigation(rootDir, syntax.navigation)
+    } catch (error) {
+      return { ok: false, error: `syntax "${syntax.id}": ${errorMessage(error)}` }
+    }
   }
   const vmRecipeIds = new Set<string>()
   for (const contribution of manifest.contributes.vmRecipes) {

@@ -5,6 +5,7 @@ import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { findReachablePrivateMembers } from './document-symbol-nesting'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
+import { installPluginNavigationGrammars } from './plugin-navigation-grammars'
 import {
   resolveGrammarForFile,
   SUPPORTED_NAVIGATION_MONACO_LANGUAGES
@@ -292,6 +293,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
     }
   )
 
+  const disposePluginGrammars = installPluginNavigationGrammars()
   const extraDisposables = [
     ...registerExtraNavigationProviders(monaco, {
       resolveModelNavContext,
@@ -306,6 +308,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
     for (const disposable of extraDisposables) {
       disposable.dispose()
     }
+    disposePluginGrammars()
     clearPendingNavigationRestore()
     disposeNavigationPreviewModels()
   }

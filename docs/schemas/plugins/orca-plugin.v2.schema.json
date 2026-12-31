@@ -1133,6 +1133,11 @@
           "maxLength": 1024,
           "pattern": "^[^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ](?:[\\\\/][^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ])*$"
         },
+        "navigation": {
+          "description": "Adds code navigation. Languages Orca already navigates keep its own.",
+          "x-orca-since": "1.4.330",
+          "$ref": "#/$defs/SyntaxNavigation"
+        },
         "extensions": {
           "default": [],
           "description": "File-name suffixes, with the dot, this language opens, ignoring case. A longer suffix such as `.excalidraw.json` wins over a shorter one, and a file named only the suffix never matches. At most 32.",
@@ -1176,6 +1181,39 @@
       ],
       "additionalProperties": false,
       "description": "Syntax highlighting for one language."
+    },
+    "SyntaxNavigation": {
+      "type": "object",
+      "properties": {
+        "grammar": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ](?:[\\\\/][^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ])*$",
+          "description": "Tree-sitter parser built with `tree-sitter build --wasm`. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused.",
+          "x-orca-since": "1.4.330",
+          "examples": [
+            "navigation/tree-sitter-gleam.wasm"
+          ]
+        },
+        "definitions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ](?:[\\\\/][^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ])*$",
+          "description": "Tree-sitter query file. `@name` captures the name of each definition; `@outline_name` captures names only Go to Symbol lists. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused.",
+          "x-orca-since": "1.4.330",
+          "examples": [
+            "navigation/definitions.scm"
+          ]
+        }
+      },
+      "required": [
+        "grammar",
+        "definitions"
+      ],
+      "additionalProperties": false,
+      "description": "Go to Definition, Find References and Go to Symbol for one language."
     },
     "CustomEditorContribution": {
       "type": "object",

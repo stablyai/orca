@@ -1,3 +1,8 @@
+import {
+  matchPluginFile,
+  pluginFileMatchRank,
+  type PluginFileMatch
+} from '#shared/plugins/contributions/plugin-file-match'
 import { NAVIGABLE_PLUGIN_SYNTAX_LANGUAGE_IDS } from '../../monaco-languages/plugin-syntax-slot-pool'
 import {
   TS_COMMON_DEFINITIONS,
@@ -13,7 +18,15 @@ import {
   BASH_DEFINITIONS
 } from './language-definition-queries'
 
+/** A plugin language, by syntax id and revision, so an update never reuses an older parser. */
+export type PluginGrammarId = `plugin:${string}`
+
+export function isPluginGrammarId(id: string): id is PluginGrammarId {
+  return id.startsWith('plugin:')
+}
+
 export type TreeSitterGrammarId =
+  | PluginGrammarId
   | 'typescript'
   | 'tsx'
   | 'javascript'
@@ -27,7 +40,9 @@ export type TreeSitterGrammarId =
   | 'php'
   | 'bash'
 
-export type LanguageFamilyId =
+export type LanguageFamilyId = BuiltInLanguageFamilyId | PluginGrammarId
+
+export type BuiltInLanguageFamilyId =
   | 'ecmascript'
   | 'python'
   | 'go'
@@ -42,6 +57,9 @@ export type LanguageFamilyId =
 export type GrammarSpec = {
   id: TreeSitterGrammarId
   family: LanguageFamilyId
+}
+
+type BuiltInGrammarSpec = GrammarSpec & {
   monacoLanguageIds: readonly string[]
   extensions: readonly string[]
   loadWasmUrl: () => Promise<{ default: string }>
@@ -49,7 +67,15 @@ export type GrammarSpec = {
   definitionQuery: string
 }
 
-export const GRAMMAR_SPECS: readonly GrammarSpec[] = [
+export type PluginGrammarSource = { wasm: Uint8Array; definitionQuery: string }
+
+export type PluginGrammarSpec = GrammarSpec &
+  PluginFileMatch & {
+    id: PluginGrammarId
+    load: () => Promise<PluginGrammarSource | null>
+  }
+
+export const GRAMMAR_SPECS: readonly BuiltInGrammarSpec[] = [
   {
     id: 'typescript',
     family: 'ecmascript',
@@ -148,12 +174,12 @@ export const GRAMMAR_SPECS: readonly GrammarSpec[] = [
   }
 ]
 
-const SPEC_BY_ID = new Map<TreeSitterGrammarId, GrammarSpec>(
+const SPEC_BY_ID = new Map<TreeSitterGrammarId, BuiltInGrammarSpec>(
   GRAMMAR_SPECS.map((spec) => [spec.id, spec])
 )
 
-const SPEC_BY_EXTENSION = new Map<string, GrammarSpec>()
-const SPEC_BY_MONACO_ID = new Map<string, GrammarSpec>()
+const SPEC_BY_EXTENSION = new Map<string, BuiltInGrammarSpec>()
+const SPEC_BY_MONACO_ID = new Map<string, BuiltInGrammarSpec>()
 for (const spec of GRAMMAR_SPECS) {
   for (const ext of spec.extensions) {
     SPEC_BY_EXTENSION.set(ext, spec)
@@ -169,8 +195,32 @@ export const SUPPORTED_NAVIGATION_MONACO_LANGUAGES: readonly string[] = [
   ...NAVIGABLE_PLUGIN_SYNTAX_LANGUAGE_IDS
 ]
 
-export function getGrammarSpec(id: TreeSitterGrammarId): GrammarSpec {
+export function getGrammarSpec(id: TreeSitterGrammarId): BuiltInGrammarSpec {
   return SPEC_BY_ID.get(id)!
+}
+
+let pluginSpecs: readonly PluginGrammarSpec[] = []
+
+export function setPluginGrammarSpecs(specs: readonly PluginGrammarSpec[]): void {
+  pluginSpecs = specs
+}
+
+export function findPluginGrammarSpec(id: unknown): PluginGrammarSpec | undefined {
+  return pluginSpecs.find((spec) => spec.id === id)
+}
+
+function matchPluginGrammar(filePath: string): PluginGrammarSpec | null {
+  let best: PluginGrammarSpec | null = null
+  let bestRank = 0
+  for (const spec of pluginSpecs) {
+    const rank = pluginFileMatchRank(matchPluginFile(filePath, spec))
+    // Same winner as highlighting: the lower id on a tie.
+    if (rank > bestRank || (rank > 0 && rank === bestRank && best && spec.id < best.id)) {
+      best = spec
+      bestRank = rank
+    }
+  }
+  return best
 }
 
 function getFileExtension(filePath: string): string {
@@ -181,6 +231,13 @@ function getFileExtension(filePath: string): string {
 }
 
 export function getFamilyIncludePattern(family: LanguageFamilyId): string {
+  const plugin = findPluginGrammarSpec(family)
+  if (plugin) {
+    // Without a pattern the search covers every file, and ranking drops other languages.
+    return plugin.filenames.every((name) => /^[\w .+-]+$/.test(name))
+      ? [...plugin.extensions.map((ext) => `*${ext}`), ...plugin.filenames].join(',')
+      : ''
+  }
   const globs: string[] = []
   for (const spec of GRAMMAR_SPECS) {
     if (spec.family !== family) {
@@ -201,6 +258,10 @@ export function resolveGrammarForFile(
   const byExt = ext ? SPEC_BY_EXTENSION.get(ext) : undefined
   if (byExt) {
     return byExt
+  }
+  const plugin = matchPluginGrammar(filePath)
+  if (plugin) {
+    return plugin
   }
   if (monacoLanguageId) {
     return SPEC_BY_MONACO_ID.get(monacoLanguageId) ?? null

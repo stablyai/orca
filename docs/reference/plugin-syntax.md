@@ -28,6 +28,34 @@ A plugin adds highlighting for a language through `contributes.syntaxes` in `orc
   brackets that fit in 8 characters.
 - A plugin can contribute up to 16 syntaxes. Scope names must be unique within the plugin.
 
+## Code navigation
+
+Orca already has Go to Definition for some languages. A syntax can add it for another one with
+`navigation`:
+
+```json
+"navigation": {
+  "grammar": "navigation/tree-sitter-typst.wasm",
+  "definitions": "navigation/definitions.scm"
+}
+```
+
+- `grammar` is a tree-sitter parser built with `tree-sitter build --wasm` (at most 8 MiB).
+- `definitions` is a tree-sitter query (at most 256 KiB). Capture the name of each definition as
+  `@name`, or as `@outline_name` to list it only in Go to Symbol:
+
+  ```scheme
+  (function_declaration name: (identifier) @name)
+  ```
+
+- This turns on Go to Definition, Peek, Find References, hover, symbol highlights and Go to Symbol
+  in File. Definitions are matched by name: first in the same file, then across the workspace.
+  Imports are not followed, so a common name can list several results.
+- A language Orca already navigates keeps Orca's own parser.
+- The parser must be a plain one. Orca refuses a module that exports anything else or links another
+  library, and the plugin card shows the error. A query that does not match its parser turns
+  navigation off for that language and logs the reason; highlighting keeps working.
+
 ## How Orca uses it
 
 - While a plugin is enabled, its syntax colors every file whose name or extension it declares,

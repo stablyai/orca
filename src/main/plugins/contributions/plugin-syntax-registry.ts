@@ -4,10 +4,15 @@ import type {
   PluginGrammarArtifact,
   PluginLanguageConfiguration,
   PluginSyntaxMetadata,
+  PluginSyntaxNavigationPayload,
   PluginSyntaxPayload
 } from '#shared/plugins/artifacts/plugin-syntax-artifact'
 import { errorMessage } from '#shared/errors/error-message'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
+import {
+  readPluginSyntaxNavigation,
+  type PluginSyntaxNavigationFiles
+} from '../artifacts/plugin-syntax-navigation-files'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -16,6 +21,8 @@ type SyntaxEntry = PluginSyntaxMetadata & {
   scopeName: string
   grammar: PluginGrammarArtifact
   configuration: PluginLanguageConfiguration
+  /** Re-read and re-checked on each use, so idle parsers hold no memory. */
+  readNavigation: (() => Promise<PluginSyntaxNavigationFiles>) | null
 }
 
 async function loadSyntax(
@@ -40,7 +47,16 @@ async function loadSyntax(
         PLUGIN_SYNTAX_CONFIGURATION_MAX_BYTES
       )
     : '{}'
+  const { navigation } = contribution
+  const readNavigation = navigation
+    ? () => readPluginSyntaxNavigation(plugin.rootDir, navigation)
+    : null
   try {
+    const hash = createHash('sha256').update(grammarText).update('\0').update(configurationText)
+    if (readNavigation) {
+      const { grammar, definitions } = await readNavigation()
+      hash.update('\0').update(grammar).update('\0').update(definitions)
+    }
     return {
       id: `plugin:${plugin.pluginKey}/${contribution.id}`,
       pluginKey: plugin.pluginKey,
@@ -48,12 +64,9 @@ async function loadSyntax(
       extensions: contribution.extensions.map((extension) => extension.toLowerCase()),
       filenames: contribution.filenames.map((filename) => filename.toLowerCase()),
       // Why: open files re-tokenize when a plugin update changes the grammar they use.
-      revision: createHash('sha256')
-        .update(grammarText)
-        .update('\0')
-        .update(configurationText)
-        .digest('hex')
-        .slice(0, 32),
+      revision: hash.digest('hex').slice(0, 32),
+      navigation: readNavigation !== null,
+      readNavigation,
       scopeName: contribution.scopeName,
       grammar: parsePluginGrammarArtifact(grammarText, contribution.scopeName),
       configuration: parsePluginLanguageConfiguration(configurationText)
@@ -83,14 +96,17 @@ export class PluginSyntaxRegistry {
   }
 
   list(): PluginSyntaxMetadata[] {
-    return this.valid().map(({ id, pluginKey, label, extensions, filenames, revision }) => ({
-      id,
-      pluginKey,
-      label,
-      extensions,
-      filenames,
-      revision: this.pluginRevisions.get(pluginKey) ?? revision
-    }))
+    return this.valid().map(
+      ({ id, pluginKey, label, extensions, filenames, revision, navigation }) => ({
+        id,
+        pluginKey,
+        label,
+        extensions,
+        filenames,
+        revision: this.pluginRevisions.get(pluginKey) ?? revision,
+        navigation
+      })
+    )
   }
 
   error(pluginKey: string): string | null {
@@ -132,6 +148,15 @@ export class PluginSyntaxRegistry {
         this.pluginRevisions.set(pluginKey, hash.digest('hex').slice(0, 32))
       }
     }
+  }
+
+  async loadNavigation(id: string): Promise<PluginSyntaxNavigationPayload | null> {
+    const entry = this.valid().find((candidate) => candidate.id === id)
+    if (!entry?.readNavigation) {
+      return null
+    }
+    const { grammar, definitions } = await entry.readNavigation()
+    return { grammarBase64: grammar.toString('base64'), definitions }
   }
 
   load(id: string): PluginSyntaxPayload | null {

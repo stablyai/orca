@@ -93,6 +93,9 @@ export function registerPluginHandlers(
   handleContentPacks('plugins:loadSyntax', (id) =>
     typeof id === 'string' ? contentPacks.syntaxes.load(id) : null
   )
+  handleContentPacks('plugins:loadSyntaxNavigation', (id) =>
+    typeof id === 'string' ? contentPacks.syntaxes.loadNavigation(id) : null
+  )
   ipc.handle('plugins:consent', async (_event, args: unknown) => {
     await pluginService.whenReady()
     const parsed = parsePluginConsentArgs(args)

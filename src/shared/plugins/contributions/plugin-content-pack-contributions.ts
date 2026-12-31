@@ -12,7 +12,8 @@ import {
   pluginFieldDoc,
   pluginPathFieldDoc,
   PLUGIN_MANIFEST_V2_SINCE,
-  PLUGIN_SCHEMA_SINCE_V1
+  PLUGIN_SCHEMA_SINCE_V1,
+  PLUGIN_SYNTAX_NAVIGATION_SINCE
 } from '../manifest/plugin-schema-field-docs'
 import { pluginFileMatchFields } from './plugin-file-match'
 
@@ -164,6 +165,31 @@ export const pluginGrammarScopeSchema = lazyZodSchema(() =>
     .regex(/^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+$/, 'must be a TextMate scope name')
 )
 
+const pluginSyntaxNavigationSchema = lazyZodSchema(() =>
+  z
+    .object({
+      grammar: pluginRelativePathSchema.meta(
+        pluginPathFieldDoc(
+          'Tree-sitter parser built with `tree-sitter build --wasm`.',
+          PLUGIN_SYNTAX_NAVIGATION_SINCE,
+          ['navigation/tree-sitter-gleam.wasm']
+        )
+      ),
+      definitions: pluginRelativePathSchema.meta(
+        pluginPathFieldDoc(
+          'Tree-sitter query file. `@name` captures the name of each definition; `@outline_name` captures names only Go to Symbol lists.',
+          PLUGIN_SYNTAX_NAVIGATION_SINCE,
+          ['navigation/definitions.scm']
+        )
+      )
+    })
+    .strict()
+    .meta({
+      id: 'SyntaxNavigation',
+      description: 'Go to Definition, Find References and Go to Symbol for one language.'
+    })
+)
+
 /** One highlighted language: the files it claims and its TextMate grammar. */
 export const pluginSyntaxContributionSchema = lazyZodSchema(() =>
   z
@@ -197,6 +223,14 @@ export const pluginSyntaxContributionSchema = lazyZodSchema(() =>
             'Language configuration JSON file: comments, brackets and auto-closing pairs.',
             PLUGIN_MANIFEST_V2_SINCE,
             ['syntaxes/language-configuration.json']
+          )
+        ),
+      navigation: pluginSyntaxNavigationSchema
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            'Adds code navigation. Languages Orca already navigates keep its own.',
+            PLUGIN_SYNTAX_NAVIGATION_SINCE
           )
         ),
       ...pluginFileMatchFields('this language', PLUGIN_MANIFEST_V2_SINCE, {
