@@ -123,15 +123,20 @@ export function getDeleteWorktreeDirtyChangeCounts(
 
 /** Force waives what the dialog showed: listed changes, or that they could not be checked. */
 export function confirmsForcedDelete(
-  item: Pick<Worktree, 'id' | 'hostId'>,
+  repos: readonly Repo[],
+  item: Pick<Worktree, 'id' | 'hostId' | 'repoId' | 'runtimeOwnerEnvironmentId'>,
   dirtyChanges: {
     checkStates: ReadonlyMap<string, DeleteWorktreeChangeCheckState>
     counts: ReadonlyMap<string, number>
   }
 ): boolean {
   const key = item.hostId ? getWorktreeHostIdentity(item) : item.id
+  if (dirtyChanges.counts.has(key)) {
+    return true
+  }
   const checkState = dirtyChanges.checkStates.get(key)
-  return dirtyChanges.counts.has(key) || (checkState !== 'checking' && checkState !== 'complete')
+  // A folder has no change check; a Git row without one, such as one restamped while open, was never shown.
+  return checkState ? checkState === 'unavailable' : isFolderWorkspaceDelete(repos, item)
 }
 
 export type DeleteWorktreeDirtyFile = {

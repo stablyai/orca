@@ -97,7 +97,8 @@ it('keeps changes the confirmed dialog did not show', async () => {
   const listed = makeTarget('listed', '/ws/listed')
   const late = makeTarget('late', '/ws/late')
   const slow = makeTarget('slow', '/ws/slow')
-  const targets = [listed, late, slow]
+  const unchecked = makeTarget('unchecked', '/ws/unchecked')
+  const targets = [listed, late, slow, unchecked]
   const shown = {
     checkStates: new Map([
       [listed.id, 'complete' as const],
@@ -108,13 +109,13 @@ it('keeps changes the confirmed dialog did not show', async () => {
   }
   useAppStore.setState({
     worktreesByRepo: { repo: targets },
-    // All three have changed files, which Git removes only when forced.
+    // All of them have changed files, which Git removes only when forced.
     removeWorktree: async (_target, force) =>
       force ? { ok: true } : { ok: false, error: 'It has changed files.' }
   })
   const removal = runWorktreeDeletesInParallel(targets, {
     force: true,
-    mayForce: (target) => confirmsForcedDelete(target, shown)
+    mayForce: (target) => confirmsForcedDelete([], target, shown)
   })
   await vi.runAllTimersAsync()
   expect((await removal).map(({ id }) => id)).toEqual([listed.id])
