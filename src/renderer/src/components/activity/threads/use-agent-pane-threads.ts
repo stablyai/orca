@@ -1,8 +1,21 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  useAppStoreWithHostStatuses,
+  useAppStoreWithHostStatusesWhen
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import type { Bot } from '#shared/bot-types'
+import { botOfWorkspace } from '../inbox/activity-inbox-bot-workspace'
+import {
+  resolveActivityBotProjectFallback,
+  resolveBotProjectGroup,
+  selectBotProjectGroupKey
+} from '../thread-list/activity-bot-project-resolution'
 import { isRunningActivityState } from '../events/activity-event-state'
 import {
   useAgentPaneThreadsDefaultHostId,
@@ -46,6 +59,9 @@ const EMPTY_CHILD_CLASSIFICATION: {
 }
 const EMPTY_THREADS: AgentPaneThread[] = []
 const EMPTY_GROUPS: ActivityThreadGroup[] = []
+const NO_BOTS: readonly Bot[] = []
+const subscribeNoop = () => () => {}
+const readNoBots = (): readonly Bot[] => NO_BOTS
 
 const selectPairedHostStatusesIfFiltered = (s: AppState, statuses: RuntimeStatuses) =>
   s.agentsHideWorkspacesFromOtherDevices ? statuses : null
@@ -189,6 +205,71 @@ export function useAgentPaneThreads(args: {
     () => ({ ...unscopedStoreData, defaultHostId }),
     [unscopedStoreData, defaultHostId]
   )
+  const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], (state) =>
+    badgeOnly ? false : selectBotsEnabled(state)
+  )
+  const needsBotProjectResolution =
+    !badgeOnly && botsEnabled && (groupBy === 'project' || agentsFilterRepoIds.length > 0)
+  const bots = useSyncExternalStore(
+    needsBotProjectResolution ? subscribeToBotChanges : subscribeNoop,
+    needsBotProjectResolution ? readBots : readNoBots
+  )
+  // oxlint-disable-next-line app-store-performance/no-wildcard-subscription -- reads bot workspace ancestry and project setups to derive a memoized primitive key
+  const botProjectKey = useAppStoreWithHostStatusesWhen(
+    needsBotProjectResolution,
+    (state, statuses) => selectBotProjectGroupKey(state, statuses, bots),
+    ''
+  )
+  const resolveBotProjectRepoIds = useMemo(() => {
+    if (!needsBotProjectResolution || agentsFilterRepoIds.length === 0 || bots.length === 0) {
+      return undefined
+    }
+    return (thread: Pick<AgentPaneThread, 'worktree' | 'repo'>): readonly string[] | null => {
+      if (thread.repo !== null || !botProjectKey) {
+        return null
+      }
+      const state = useAppStore.getState()
+      const bot = botOfWorkspace(state, bots, thread.worktree)
+      if (!bot) {
+        return null
+      }
+      return (
+        resolveBotProjectGroup({
+          bot,
+          projects: state.projects,
+          projectHostSetups: state.projectHostSetups,
+          repoMap: storeData.repoMap
+        })?.repoIds ?? null
+      )
+    }
+  }, [
+    needsBotProjectResolution,
+    agentsFilterRepoIds.length,
+    bots,
+    botProjectKey,
+    storeData.repoMap
+  ])
+  const resolveBotProject = useMemo(() => {
+    if (!needsBotProjectResolution || groupBy !== 'project' || bots.length === 0) {
+      return undefined
+    }
+    return (thread: AgentPaneThread): { key: string; label: string } | null => {
+      if (thread.repo !== null || !botProjectKey) {
+        return null
+      }
+      const state = useAppStore.getState()
+      const bot = botOfWorkspace(state, bots, thread.worktree)
+      if (!bot) {
+        return null
+      }
+      return resolveActivityBotProjectFallback({
+        bot,
+        projects: state.projects,
+        projectHostSetups: state.projectHostSetups,
+        repoMap: storeData.repoMap
+      })
+    }
+  }, [needsBotProjectResolution, groupBy, bots, botProjectKey, storeData.repoMap])
 
   const selectedPaneKeyIsLive =
     selectedPaneKey === null || allThreads.some((thread) => thread.paneKey === selectedPaneKey)
@@ -207,7 +288,8 @@ export function useAgentPaneThreads(args: {
           hideWorkspacesFromOtherDevices,
           pairedDeviceIdsByEnvironment,
           hideAutomationGeneratedWorkspaces,
-          hideCliCreatedWorkspaces
+          hideCliCreatedWorkspaces,
+          resolveBotProjectRepoIds
         },
         exemptPaneKey: effectiveSelectedPaneKey
       }),
@@ -221,6 +303,7 @@ export function useAgentPaneThreads(args: {
       pairedDeviceIdsByEnvironment,
       hideAutomationGeneratedWorkspaces,
       hideCliCreatedWorkspaces,
+      resolveBotProjectRepoIds,
       effectiveSelectedPaneKey
     ]
   )
@@ -280,8 +363,11 @@ export function useAgentPaneThreads(args: {
   )
 
   const visibleThreadGroups = useMemo(
-    () => (badgeOnly ? EMPTY_GROUPS : buildActivityThreadGroups(visibleThreads, groupBy)),
-    [visibleThreads, groupBy, badgeOnly]
+    () =>
+      badgeOnly
+        ? EMPTY_GROUPS
+        : buildActivityThreadGroups(visibleThreads, groupBy, undefined, resolveBotProject),
+    [visibleThreads, groupBy, badgeOnly, resolveBotProject]
   )
 
   return {
