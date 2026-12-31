@@ -27,6 +27,7 @@ const CODEX_SYSTEM_PROXY_CACHE_TTL_MS = 60_000
 const FAILED_PAC_PROXY_TTL_MS = 5 * 60 * 1000
 const MAX_FAILED_PAC_PROXIES = 16
 const MAX_PAC_ATTEMPTS = 3
+const CODEX_CA_ENV_KEYS = ['CODEX_CA_CERTIFICATE', 'SSL_CERT_FILE', 'SSL_CERT_DIR']
 const DIRECT_ROUTE_KEY = '__direct__'
 
 // Exclude 407 regardless of proxy/client wording (e.g. reqwest "proxy authorization required" or "unsuccessful tunnel (407)").
@@ -75,6 +76,17 @@ function readHttpsProxyKey(env: NodeJS.ProcessEnv): string | null {
   return null
 }
 
+function readAgentCaEnv(agentEnv: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
+  const caEnv: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(agentEnv ?? {})) {
+    const name = process.platform === 'win32' ? key.toUpperCase() : key
+    if (CODEX_CA_ENV_KEYS.includes(name)) {
+      caEnv[name] = value
+    }
+  }
+  return caEnv
+}
+
 /** The host env a Codex launch gets when its agent env names an HTTPS proxy; null keeps the app-wide route. */
 export function resolveCodexAgentProxyEnv(
   baseEnv: NodeJS.ProcessEnv,
@@ -82,7 +94,7 @@ export function resolveCodexAgentProxyEnv(
 ): NodeJS.ProcessEnv | null {
   const agentEnv = resolveTuiAgentLaunchEnv('codex', settings)
   return readHttpsProxyKey(buildLaunchProxyEnv(undefined, agentEnv))
-    ? { ...baseEnv, ...buildLaunchProxyEnv(settings, agentEnv) }
+    ? { ...baseEnv, ...readAgentCaEnv(agentEnv), ...buildLaunchProxyEnv(settings, agentEnv) }
     : null
 }
 

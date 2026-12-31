@@ -140,45 +140,64 @@ it('never sends a login unattended when its config names another endpoint', asyn
 it.each([
   {
     name: 'usage read',
+    agentProxy: 'http://127.0.0.1:7890',
+    requestProxy: 'http://127.0.0.1:7890',
+    send: (options: { codexHomePath: string; networkProxySettings: object }) =>
+      fetchCodexRateLimits(options)
+  },
+  {
+    name: 'usage read over socks5h',
+    agentProxy: 'socks5h://127.0.0.1:7890',
+    requestProxy: 'socks5://127.0.0.1:7890',
     send: (options: { codexHomePath: string; networkProxySettings: object }) =>
       fetchCodexRateLimits(options)
   },
   {
     name: 'reset redemption',
+    agentProxy: 'http://127.0.0.1:7890',
+    requestProxy: 'http://127.0.0.1:7890',
     send: (options: { codexHomePath: string; networkProxySettings: object }) =>
       consumeCodexRateLimitResetCredit({ ...options, idempotencyKey: 'key-agent-proxy' }).catch(
         () => null
       )
   }
-])('never sends a login past the Codex agent proxy when it is down: $name', async ({ send }) => {
-  spawn.mockImplementation(() =>
-    createFakeAppServerChild((req, emitStdout) => {
-      emitStdout(
-        JSON.stringify(
-          req.method === 'initialize'
-            ? { id: req.id, result: {} }
-            : { id: req.id, error: { code: -32601, message: 'Method not found' } }
+])(
+  'never sends a login past the Codex agent proxy when it is down: $name',
+  async ({ agentProxy, requestProxy, send }) => {
+    spawn.mockImplementation(() =>
+      createFakeAppServerChild((req, emitStdout) => {
+        emitStdout(
+          JSON.stringify(
+            req.method === 'initialize'
+              ? { id: req.id, result: {} }
+              : { id: req.id, error: { code: -32601, message: 'Method not found' } }
+          )
         )
-      )
-    })
-  )
-  proxiedFetch.mockRejectedValue(new TypeError('net::ERR_PROXY_CONNECTION_FAILED'))
-  await send({
-    codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
-    networkProxySettings: {
-      httpProxyUrl: 'http://app-wide.test:8080',
-      agentDefaultEnv: {
-        codex: { HTTPS_PROXY: 'http://127.0.0.1:7890', NO_PROXY: 'localhost,127.0.0.1' }
+      })
+    )
+    proxiedFetch.mockRejectedValue(new TypeError('net::ERR_PROXY_CONNECTION_FAILED'))
+    await send({
+      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+      networkProxySettings: {
+        httpProxyUrl: 'http://app-wide.test:8080',
+        agentDefaultEnv: {
+          codex: {
+            HTTPS_PROXY: agentProxy,
+            NO_PROXY: 'localhost,127.0.0.1',
+            CODEX_CA_CERTIFICATE: '/agent-ca.pem'
+          }
+        }
       }
-    }
-  })
-  expect(spawn.mock.calls[0]?.[0].env).toMatchObject({
-    HTTPS_PROXY: 'http://127.0.0.1:7890',
-    https_proxy: 'http://127.0.0.1:7890'
-  })
-  expect(proxiedFetch.mock.calls[0]?.[0]).toEqual({
-    httpProxyUrl: 'http://127.0.0.1:7890',
-    httpProxyBypassRules: 'localhost;127.0.0.1'
-  })
-  expect(httpFetch).not.toHaveBeenCalled()
-})
+    })
+    expect(spawn.mock.calls[0]?.[0].env).toMatchObject({
+      HTTPS_PROXY: agentProxy,
+      https_proxy: agentProxy,
+      CODEX_CA_CERTIFICATE: '/agent-ca.pem'
+    })
+    expect(proxiedFetch.mock.calls[0]?.[0]).toEqual({
+      httpProxyUrl: requestProxy,
+      httpProxyBypassRules: 'localhost;127.0.0.1'
+    })
+    expect(httpFetch).not.toHaveBeenCalled()
+  }
+)

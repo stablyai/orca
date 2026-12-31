@@ -20,8 +20,10 @@ import {
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import {
   buildConfiguredProxyEnv,
+  firstNonEmptyEnv,
   getProxyBypassRulesFromEnvironment,
-  getProxyUrlFromEnvironment
+  getProxyUrlFromEnvironment,
+  PROXY_ENV_KEYS
 } from '../../../../shared/network/network-proxy'
 import {
   CODEX_FILE_AUTH_STORE_ARGS,
@@ -65,7 +67,13 @@ export async function requestCodexBackend(
   if (!agentProxyEnv) {
     return client.fetch(url, request)
   }
-  const proxy = getProxyUrlFromEnvironment(agentProxyEnv)
+  // Chromium has no socks5h scheme; its socks5 already resolves names at the proxy.
+  const proxy = getProxyUrlFromEnvironment({
+    HTTPS_PROXY: firstNonEmptyEnv(agentProxyEnv, PROXY_ENV_KEYS)?.replace(
+      /^socks5h:\/\//i,
+      'socks5://'
+    )
+  })
   // Fail closed: the login must never leave on the app-wide route when Codex has its own proxy.
   if (!client.fetchThroughProxy || !proxy.value) {
     throw new Error('Proxy settings are invalid')
