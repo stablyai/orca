@@ -1,4 +1,5 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
 import { ptySizes } from './visibility-state'
 
 export type PtyGrid = { cols: number; rows: number }
@@ -46,15 +47,15 @@ export function resolveCommittedPtySize(args: {
   return resolveAttachedPtySize(args) ?? args.requested
 }
 
-type HeadlessReflow = ((ptyId: string, cols: number, rows: number) => void) | undefined
+type HeadlessReflow = Pick<HeadlessScreensPart, 'reflowHeadlessTerminalToPtyGrid'> | undefined
 
 /** Early bytes may create an 80x24 model; always reflow because seeding skips an existing model. */
 export function reflowHeadlessTerminalToCommittedGrid(args: {
   result: Pick<PtySpawnResult, 'id'>
   committedSize: PtyGrid
-  reflowHeadlessTerminalToPtyGrid: HeadlessReflow
+  screens: HeadlessReflow
 }): void {
-  args.reflowHeadlessTerminalToPtyGrid?.(
+  args.screens?.reflowHeadlessTerminalToPtyGrid(
     args.result.id,
     args.committedSize.cols,
     args.committedSize.rows
@@ -69,7 +70,7 @@ export function commitAttachedPtySize(args: {
   >
   requested: PtyGrid
   cachedBeforeAttach: PtyGrid | undefined
-  reflowHeadlessTerminalToPtyGrid: HeadlessReflow
+  screens: HeadlessReflow
 }): PtyGrid {
   const committedSize = resolveCommittedPtySize(args)
   ptySizes.set(args.result.id, committedSize)
@@ -80,7 +81,7 @@ export function commitAttachedPtySize(args: {
 /** A rendererless attach has no pane request, so commit only geometry the attach proved. */
 export function commitRuntimeAttachedPtySize(
   result: PtySpawnResult,
-  reflowHeadlessTerminalToPtyGrid: HeadlessReflow
+  screens: HeadlessReflow
 ): void {
   const committedSize = resolveAttachedPtySize({
     result,
@@ -91,7 +92,7 @@ export function commitRuntimeAttachedPtySize(
     reflowHeadlessTerminalToCommittedGrid({
       result,
       committedSize,
-      reflowHeadlessTerminalToPtyGrid
+      screens
     })
   }
 }

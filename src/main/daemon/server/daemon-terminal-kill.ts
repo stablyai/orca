@@ -4,7 +4,7 @@ import type { TerminalHost } from '../terminal-host/terminal-host'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function handleDaemonTerminalKill(
   clientId: string,

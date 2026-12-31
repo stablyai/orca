@@ -4,20 +4,20 @@
 // The chain below (PTY holder, view report, then any live full window)
 // runs only while no resolver is installed.
 
-import type { PtyRendererDelivery } from '../ipc/pty/session'
+import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import {
   isPtyRendererWindowLive,
   resolvePtyHolderWindow
 } from '../ipc/pty/delivery/pty-window-holder'
 
 /** Matches AppWindowEntry's window identity and delivery surface without requiring Electron types in tests. */
-export type WorkspaceOwnerWindowEntry = {
+type WorkspaceOwnerWindowEntry = {
   readonly windowKey: string
   readonly window: PtyRendererDelivery
 }
 
 // The adapter maps worktreeId to a WorkspaceIdentity and returns the window owning it, or null when closed.
-export type WorkspaceOwnerWindowResolver = (
+type WorkspaceOwnerWindowResolver = (
   worktreeId: string,
   ptyId?: string | null
 ) => WorkspaceOwnerWindowEntry | null
@@ -47,7 +47,14 @@ export type ResolveRevealTargetWindowArgs = {
 }
 
 function isSameWindow(a: PtyRendererDelivery | null, b: PtyRendererDelivery | null): boolean {
-  return Boolean(a && b && (a === b || a.webContents === b.webContents))
+  return Boolean(
+    a &&
+    b &&
+    (a === b ||
+      (isPtyRendererWindowLive(a) &&
+        isPtyRendererWindowLive(b) &&
+        (a.webContents === b.webContents || a.webContents.id === b.webContents.id)))
+  )
 }
 
 /**

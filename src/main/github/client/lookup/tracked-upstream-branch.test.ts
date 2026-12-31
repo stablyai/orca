@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../../git/command-runner/git-exec-options'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import {
   createLinkedWorktreeFixture,
   fixtureGit,
@@ -103,4 +103,25 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     expect(changed.remoteName).toBe('origin')
     expect(callsIn(worktreePath)).toHaveLength(3)
   })
+
+  it.each([
+    { pushDefault: 'simple', expected: { ...mainSource, pushBranchName: null } },
+    { pushDefault: 'upstream', expected: { ...mainSource, pushBranchName: null } },
+    { pushDefault: 'tracking', expected: { ...mainSource, pushBranchName: null } },
+    { pushDefault: 'current', expected: mainSource },
+    { pushDefault: 'simple', pushRemote: 'fork', expected: linkedSource },
+    { pushDefault: 'simple', pushRemote: ORIGIN_URL, expected: mainSource }
+  ])(
+    'claims a push head for two merge values only where Git would push ($pushDefault, pushRemote $pushRemote)',
+    async ({ pushDefault, pushRemote, expected }) => {
+      const { repoPath } = fixture
+      fixtureGit(repoPath, 'config', 'branch.feature.merge', 'refs/heads/other')
+      fixtureGit(repoPath, 'config', '--add', 'branch.feature.merge', 'refs/heads/feature')
+      fixtureGit(repoPath, 'config', 'push.default', pushDefault)
+      if (pushRemote) {
+        fixtureGit(repoPath, 'config', 'branch.feature.pushRemote', pushRemote)
+      }
+      await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(expected)
+    }
+  )
 })

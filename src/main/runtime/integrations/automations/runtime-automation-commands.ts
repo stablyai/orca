@@ -1,15 +1,16 @@
-import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { BeforeManualRun } from '../../../automations/dispatch/automation-run-place'
+import type { AutomationsChangedPayload } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AutomationOwnerPrecondition,
   AutomationDestination,
   AutomationUpdatePreconditions
-} from '../../../../shared/automations/ownership/automation-owner-precondition'
-import type { Automation } from '../../../../shared/automations/automation-definition'
+} from '#shared/automations/ownership/automation-owner-precondition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationRunStarter,
   ReadonlyAutomationRun
-} from '../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
@@ -18,7 +19,7 @@ import {
   automationChangePublications,
   type AutomationChangeSelector,
   type AutomationListResult
-} from '../../../../shared/automations/ownership/automation-list-scope'
+} from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationService } from '../../../automations/automation-service'
 import type { MoveRunChat } from '../../../automations/run-history/run-writer'
 import type { RuntimeAutomationController } from './runtime-automation-controller'
@@ -33,11 +34,11 @@ type DeferredAutomationScheduler = Pick<AutomationService, 'externalProbePriorit
   load(): Promise<unknown>
 }
 
-export type RuntimeAutomationCommandsHost = {
+type RuntimeAutomationCommandsHost = {
   controller: RuntimeAutomationController
   store: Pick<RuntimeStore, 'automationChangeSelector'> | null
   notifyAutomationsChanged(payload: AutomationsChangedPayload): void
-  /** A serve or orcad host (session-window-graph.ts), whose signed-out copy names it. */
+  /** A serve or orcad host (runtime-host-part.ts), whose signed-out copy names it. */
   servesWithoutWindow(): boolean
 }
 
@@ -126,7 +127,7 @@ export class RuntimeAutomationCommands {
   }
 
   private changeSelector(id: string): AutomationChangeSelector | null {
-    return this.host.store?.automationChangeSelector?.(id) ?? null
+    return this.host.store?.automationChangeSelector(id) ?? null
   }
 
   /** A store that cannot name the affected host degrades to one unscoped authority event. */
@@ -233,11 +234,12 @@ export class RuntimeAutomationCommands {
   runNow(
     id: string,
     expectedOwner?: AutomationOwnerPrecondition,
-    startedBy?: AutomationRunStarter
+    startedBy?: AutomationRunStarter,
+    beforeRun?: BeforeManualRun
   ): Promise<AutomationRun> {
     return this.withProbePriority(async () => {
       await this.loadDeferredScheduler()
-      return this.host.controller.runNow(id, expectedOwner, startedBy)
+      return this.host.controller.runNow(id, expectedOwner, startedBy, beforeRun)
     })
   }
 

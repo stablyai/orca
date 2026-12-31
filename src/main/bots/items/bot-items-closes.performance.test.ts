@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import { BotItemsStore } from './bot-items-store'
-import type { BotItemBotActor } from '../bot-items-input'
+import type { BotItemBotActor } from './bot-items-input'
 
 const HOME: BotItemBotActor = { kind: 'bot', botId: 'b1', chatId: 'home' }
 const directories: string[] = []

@@ -17,7 +17,7 @@ import {
   recordJournalLegacyFailure,
   writeMeta
 } from './journal-legacy-reconcile-marks'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type JournalLegacyCompare = { sessionId: string; revision: string }
 

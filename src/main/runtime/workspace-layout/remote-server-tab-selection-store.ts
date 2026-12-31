@@ -1,12 +1,12 @@
 // Which tab each group shows on paired servers. Its own file, so a tab switch never re-serializes
 // the unsaved drafts and browser pages in the desktop overlay.
 
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type {
   PureClientDesktopOverlayPatch,
   PureClientTabSelection
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
 import { PerServerJsonFile } from './per-server-json-file'
 
 export const REMOTE_SERVER_TAB_SELECTION_FILE_NAME = 'remote-server-tab-selection.json'
@@ -79,6 +79,10 @@ export class RemoteServerTabSelectionStore {
 
   initialize(profileDirectory: string): void {
     this.file.initialize(profileDirectory)
+  }
+
+  flushPending(): Promise<void> {
+    return this.file.flushPending()
   }
 
   ready(): Promise<void> {

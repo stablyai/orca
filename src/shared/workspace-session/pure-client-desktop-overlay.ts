@@ -1,5 +1,11 @@
+import type { BrowserPageAnnotation } from '../browser/element-grab/browser-grab-types'
 import type { BrowserPage } from '../browser/workspaces/browser-workspace-types'
 import type { PersistedOpenFile } from './workspace-session-state-types'
+
+export type PureClientBrowserAnnotations = {
+  readonly worktreeId: string
+  readonly annotations: readonly BrowserPageAnnotation[]
+}
 
 export type PureClientDesktopBrowserTabMeta = {
   readonly sessionProfileId?: string | null
@@ -15,10 +21,11 @@ export type PureClientTabSelection = {
 }
 
 /** Desktop-only state for a pure-client paired server that never lives on the server:
- *  local webview pages (browserRuntimeEnvironmentId === null), unsaved editor drafts and shown tabs. */
+ *  local webview pages (browserRuntimeEnvironmentId === null), unsaved editor drafts, browser annotations, and shown tabs. */
 export type PureClientDesktopOverlay = {
   readonly browserPagesByWorkspace?: Readonly<Record<string, readonly BrowserPage[]>>
   readonly browserTabMetaByWorkspace?: Readonly<Record<string, PureClientDesktopBrowserTabMeta>>
+  readonly browserAnnotationsByPageId?: Readonly<Record<string, readonly BrowserPageAnnotation[]>>
   readonly openFilesWithDrafts?: Readonly<Record<string, readonly PersistedOpenFile[]>>
   readonly tabSelectionByWorktree?: Readonly<Record<string, PureClientTabSelection>>
 }
@@ -38,6 +45,8 @@ export type PureClientDesktopOverlayPatch = {
   readonly browserPagesRemove?: readonly string[]
   readonly browserTabMetaSet?: Readonly<Record<string, PureClientDesktopBrowserTabMeta>>
   readonly browserTabMetaRemove?: readonly string[]
+  readonly browserAnnotationsSet?: Readonly<Record<string, PureClientBrowserAnnotations>>
+  readonly browserAnnotationsRemove?: readonly string[]
   readonly draftsSet?: Readonly<Record<string, PureClientDraft>>
   readonly draftsRemove?: readonly string[]
   /** Of `draftsRemove`: saved or discarded here, so no other window's tab takes the text over. */
@@ -45,6 +54,10 @@ export type PureClientDesktopOverlayPatch = {
   /** Texts this window reopened as files of their own, by the file they were typed in. */
   readonly draftsRecovered?: Readonly<Record<string, readonly string[]>>
   readonly tabSelectionSet?: Readonly<Record<string, PureClientTabSelection>>
+  /** Workspaces this window no longer has at all: nobody closed their tabs, so main keeps what they held. */
+  readonly workspacesGone?: readonly string[]
+  /** Workspaces the user removed here: the only thing that deletes what they held. */
+  readonly workspacesRemoved?: readonly string[]
 }
 
 /** Stable per-tab key for an editor draft inside a pure-client desktop overlay patch. */

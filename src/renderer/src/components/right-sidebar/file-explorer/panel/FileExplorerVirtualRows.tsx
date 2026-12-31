@@ -2,7 +2,7 @@ import React from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { FileExplorerRow, type FileExplorerRowProps } from './FileExplorerRow'
@@ -11,12 +11,16 @@ import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-dec
 import {
   getPathDecoration,
   shouldShowIgnoredDecoration
-} from '../../../../../../shared/git/status/git-path-decoration'
-import type { DirCache, FileExplorerOperationOwner, TreeNode } from '../tree/file-explorer-types'
+} from '#shared/git/status/git-path-decoration'
+import type {
+  DirCache,
+  FileExplorerOperationOwner,
+  TreeNode
+} from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerShownReadError } from '../tree/use-file-explorer-shown-read-error'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 
 type NodeActions = {
@@ -63,7 +67,7 @@ type FileExplorerVirtualRowsProps = NodeActions & {
   onDragTargetChange: (dir: string | null) => void
   onDragSourceChange: (path: string | null) => void
   onDragExpandDir: (dirPath: string) => void
-  onNativeDragTargetChange: (dir: string | null) => void
+  onNativeDragTargetChange: React.Dispatch<React.SetStateAction<string | null>>
   onNativeDragExpandDir: (dirPath: string) => void
   dropTargetDir: string | null
   dragSourcePath: string | null

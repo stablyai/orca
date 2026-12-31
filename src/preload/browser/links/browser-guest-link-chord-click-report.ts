@@ -1,4 +1,4 @@
-import type { BrowserGuestLinkChordClick } from '../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import type { BrowserGuestLinkChordClick } from '#shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 
 /** Electron omits modifiers on guest mouse events, so the isolated world reports trusted Shift+Cmd/Ctrl primary clicks. */
 export function installBrowserGuestLinkChordClickReport(

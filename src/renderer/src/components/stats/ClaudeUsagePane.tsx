@@ -227,7 +227,7 @@ export function ClaudeUsagePane(): React.JSX.Element {
               summary,
               t
             )}
-            value={formatCost(summary?.estimatedCostUsd ?? null)}
+            value={formatCost(summary?.estimatedCostUsd ?? null, intlLocale)}
             icon={<Coins className="size-4" />}
           />
         </div>

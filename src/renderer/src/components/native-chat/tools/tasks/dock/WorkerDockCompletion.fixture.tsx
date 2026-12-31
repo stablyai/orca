@@ -3,23 +3,21 @@ import { botPanelPage, fixtureCos } from '../../../../../component-fixtures/fixt
 import { stubBots } from '../../../../../component-fixtures/fixture-bots'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { Button } from '@/components/ui/button'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import NativeChatView from '../../../NativeChatView'
 import {
   getOrCreateStructuredReadOwner,
   retireStructuredAgentSessionReadOwner,
   structuredReadOwnerKey
-} from '../../../session/structured/read/structured-agent-session-read-owner-registry'
+} from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type {
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadSnapshot
-} from '../../../session/structured/read/structured-agent-session-read-owner-contract'
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { folderWorkspaceKey } from '../../../../../../../shared/workspace/identity/workspace-scope'
-import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  WorkerDockEntry,
-  WorkerDockSnapshot
-} from '../../../../../../../shared/orchestration/dock/worker-dock'
+} from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { WorkerDockEntry, WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 
 const local = { kind: 'local' } as const
 const source = 'f34c616a-a277-4d31-9311-a083e140be11'
@@ -48,7 +46,9 @@ function completionFixture(isBot: boolean) {
     },
     setup: () => {
       stubBots(
-        isBot ? [{ ...fixtureCos, name: 'Release assistant', chatSessionId: sessionId }] : []
+        isBot ? [{ ...fixtureCos, name: 'Release assistant', chatSessionId: sessionId }] : [],
+        undefined,
+        { results: { 'pairedServerAsks.list': { cards: [] } } }
       )
       const nonce = Date.now()
       const message = (sequence: number, text: string): AgentJournalRenderItem => ({
@@ -84,6 +84,7 @@ function completionFixture(isBot: boolean) {
         retainHistory: noSubscription,
         subscribeCommandsChanged: noSubscription,
         trimHistory: () => {},
+        keepPageFrom: () => {},
         dispose: () => {},
         loadOlder: async () => 'exhausted',
         admit: async () => {},
@@ -175,7 +176,7 @@ function completionFixture(isBot: boolean) {
       }
     },
     render: () => (
-      <>
+      <ConfirmationDialogProvider>
         <Button onClick={() => finish()}>Complete fixture worker</Button>
         <div className="h-[640px]">
           <NativeChatView
@@ -188,7 +189,7 @@ function completionFixture(isBot: boolean) {
             isFocusedGroup
           />
         </div>
-      </>
+      </ConfirmationDialogProvider>
     )
   })
 }

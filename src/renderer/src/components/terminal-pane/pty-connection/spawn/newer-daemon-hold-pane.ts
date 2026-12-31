@@ -1,7 +1,7 @@
 import {
   holdPaneForNewerDaemon,
   type HeldPaneReopenOutcome
-} from '../../session-restore/newer-daemon/newer-daemon-hold-state'
+} from '@/store/terminals/ownership/newer-daemon-hold-state'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'

@@ -4,30 +4,30 @@
  * browser tabs are retained on disk for a downgrade, but the host's partition now holds the live
  * copies under the same tab ids, so they must leave before the host partitions merge in.
  */
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { HostSessionSlices } from '../../lib/workspace/persistence/workspace-session-host-split'
 import {
   folderWorkspaceKey,
   isWorkspaceKey,
   normalizeWorkspaceSessionKeyToWorkspaceId
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   filterWorkspaceRows,
   workspaceIdsNamedByPartition
-} from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import { mergeWorkspaceSessionRecordField } from '../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import { mergeWorkspaceSessionRecordField } from '#shared/workspace-session/workspace-session-host-records'
 import type { AppState } from '../types'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { drawnTabsSession } from './wsl-moved-folder-chats'
-import { wslMovedLocalChatIds } from './wsl-moved-host-chat-copies'
+import { wslMovedLocalChatIds } from '@/runtime/workspace-layout/server/wsl-moved-host-chat-copies'
 import { isWslMovedChatTab, movedProjectForKey } from './wsl-moved-projects'
 
 // The tab bar alone: hydration picks a chat-only workspace's focus from its groups.
@@ -64,9 +64,20 @@ export function withoutWslMovedLocalRows(
       isMoved(owner) && tabs.length > 0 ? [normalizeWorkspaceSessionKeyToWorkspaceId(owner)] : []
     )
   )
-  const chatRows = withLocalChatHost(
-    filterWorkspaceRows(chats, (workspaceId) => withChats.has(workspaceId))
-  )
+  // The tab bar is keyed by workspace, so it needs no second index of every terminal and file.
+  const kept = <T>(rows: Record<string, T>): [string, T][] =>
+    withChats.size === 0
+      ? []
+      : Object.entries(rows).filter(([owner]) =>
+          withChats.has(normalizeWorkspaceSessionKeyToWorkspaceId(owner))
+        )
+  const chatRows = {
+    unifiedTabs: Object.fromEntries(
+      kept(chats.unifiedTabs ?? {}).map(([owner, tabs]) => [owner, tabs.map(withLocalChatHost)])
+    ),
+    tabGroups: chats.tabGroups && Object.fromEntries(kept(chats.tabGroups)),
+    tabGroupLayouts: chats.tabGroupLayouts && Object.fromEntries(kept(chats.tabGroupLayouts))
+  }
   for (const field of CHAT_TAB_FIELDS) {
     mergeWorkspaceSessionRecordField(rest, field, chatRows)
   }
@@ -74,19 +85,8 @@ export function withoutWslMovedLocalRows(
 }
 
 /** Chats saved before tabs named their computer: beside a host's tabs, only that name tells them apart. */
-function withLocalChatHost(session: WorkspaceSessionState): WorkspaceSessionState {
-  return {
-    ...session,
-    unifiedTabs: Object.fromEntries(
-      Object.entries(session.unifiedTabs ?? {}).map(([owner, tabs]) => [
-        owner,
-        tabs.map((tab): Tab => ({
-          ...tab,
-          executionHostId: tab.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-        }))
-      ])
-    )
-  }
+function withLocalChatHost(tab: Tab): Tab {
+  return { ...tab, executionHostId: tab.executionHostId ?? LOCAL_EXECUTION_HOST_ID }
 }
 
 /** A host's partition without its dead copies of chats this computer keeps. */
@@ -107,7 +107,7 @@ function withoutHostChatCopies(
  * A moved folder's kept chats join the tab bar of the host partition naming the same key. Left in
  * the local partition they would win that key and park the host's tabs.
  */
-export function withWslMovedFolderChatsOnHosts(
+function withWslMovedFolderChatsOnHosts(
   slices: HostSessionSlices,
   projects: readonly WslMovedProject[]
 ): HostSessionSlices {

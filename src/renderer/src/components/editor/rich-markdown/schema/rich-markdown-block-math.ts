@@ -1,22 +1,24 @@
 import { BlockMath } from '@tiptap/extension-mathematics'
-import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '#shared/markdown/markdown-math-rules'
 import { registerMarkdownOutsideCodeTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import { typesetMathOnceMounted } from './rich-markdown-inline-math'
 
 const FORMULA = /\$\$([^$]+)\$\$/y
 const BLANK_LINE = /\n[ \t]*\n/
+// A backtick in `\text{…}` is a quote mark, so it opens no code span over the closing `$$`.
+const QUOTE_IN_BRACES = /\{[^{}]*`/
 const INDENT = /^ {1,3}(?=\$\$)/
 
-/**
- * Where display math ends the paragraph before it. Marked cuts the paragraph at this position, so a `$$` that opens
- * no formula (a shell PID, a price range) must not be reported: the cut would be saved as a line break.
- */
-function findBlockMathStart(source: string): number {
+/** Marked cuts the paragraph here and saves the cut as a line break, so skip a `$$` that opens no formula. */
+function findBlockMathStart(source: string, isInlineCode = (_position: number) => false): number {
   let position = source.indexOf('$$')
   while (position !== -1) {
     FORMULA.lastIndex = position
-    const latex = FORMULA.exec(source)?.[1]
-    if (latex !== undefined) {
+    const latex = isInlineCode(position) ? undefined : FORMULA.exec(source)?.[1]
+    if (
+      latex !== undefined &&
+      (!isInlineCode(FORMULA.lastIndex - 2) || QUOTE_IN_BRACES.test(latex))
+    ) {
       const lineBreak = source.lastIndexOf('\n', position)
       if (lineBreak !== -1 && /^ {0,3}$/.test(source.slice(lineBreak + 1, position))) {
         return lineBreak + 1

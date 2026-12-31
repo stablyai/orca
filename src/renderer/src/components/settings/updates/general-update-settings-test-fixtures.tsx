@@ -1,8 +1,8 @@
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
-import type { ReleaseBuild } from '../../../../../shared/updater/release-channel'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import type { ReleaseBuild } from '#shared/updater/release-channel'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { GeneralSupportStarAction } from '../general/GeneralSupportSection'
 import { GeneralUpdateSettingsSection } from './GeneralUpdateSettingsSection'
 

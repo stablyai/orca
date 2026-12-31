@@ -9,9 +9,9 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
-import { botHomeRoots, botHomes, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botHomeRoots, botHomes, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ExternalConversationLink
@@ -33,7 +33,10 @@ import {
   readSessionParties,
   type SessionPartyReader
 } from '../../runtime/orchestration/addressing/session-party-reader'
-import { botChatRecordEmpty, botChatRecordRow } from '../../runtime/rpc/methods/bots-chats'
+import {
+  botChatRecordEmpty,
+  botChatRecordRow
+} from '../../runtime/rpc/methods/bots/chats/chat-list'
 import { automationRuns, type BotActivityHost } from '../work/bot-activity-host'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
@@ -96,7 +99,7 @@ export function botChatInputsKey(inputs: BotChatInputs): string {
       run.terminalPaneKey ?? null,
       inputs.automationById.get(run.automationId)?.name ?? null
     ]),
-    inputs.links.map((l) => [l.sessionId, l.source, l.place ?? null, l.title ?? null])
+    inputs.links.map((l) => [l.sessionId, l.source, l.place ?? l.appName ?? null, l.title ?? null])
   ])
 }
 
@@ -249,9 +252,10 @@ export function buildBotChatBase(
     }
   }
   for (const link of inputs.links) {
+    const label = link.place ?? link.appName
     originBySessionId.set(rootOf(link.sessionId), {
       origin: Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source) ? link.source : 'side',
-      ...(link.place ? { label: link.place } : {}),
+      ...(label ? { label } : {}),
       ...(link.title ? { title: link.title } : {})
     })
   }

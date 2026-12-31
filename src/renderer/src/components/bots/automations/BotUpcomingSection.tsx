@@ -10,13 +10,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { openBotAutomations } from './bot-automation-open'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { UpNextState } from '../../../../../shared/bots/look-around/bot-look-around'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { UpNextState } from '#shared/bots/look-around/bot-look-around'
 import { AutomationDeleteDialog } from '../../automations/authoring/AutomationDeleteDialogs'
-import { persistConfirmationSkipPreference } from '../../dismiss/confirmation/confirmation-skip-preference'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { BotPanelSection } from '../panel/BotPanelSection'
-import { useBotPanelFold } from '../panel/use-bot-panel-fold'
+import { useBotPanelFold } from '@/lib/bots/panel/use-bot-panel-fold'
 import {
   AUTOMATION_CARD_CAP,
   botAutomationCardView,

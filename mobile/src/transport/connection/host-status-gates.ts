@@ -32,6 +32,8 @@ export type HostStatusGates = {
   runtimeSource?: RpcClient | null
   /** The executing host's OS; absent when unknown. */
   hostPlatform?: NodeJS.Platform
+  /** The paired Windows host's configured terminal shell; absent when unreported. */
+  terminalWindowsShell?: string | null
   /** Whether and how the host updates itself; absent from hosts that predate it. */
   hostUpdateSupport?: HostUpdateSupport
   /** This phone paired with a desktop link, so the host shows it no chats; absent from hosts that predate it. */
@@ -48,10 +50,7 @@ type LoadedHostStatusGates = Omit<HostStatusGates, 'statusPending'> & {
   client: RpcClient
 }
 
-export type HostProtocolWindow = Pick<
-  HostStatusReply,
-  'protocolVersion' | 'minCompatibleMobileVersion'
->
+type HostProtocolWindow = Pick<HostStatusReply, 'protocolVersion' | 'minCompatibleMobileVersion'>
 
 const EMPTY_HOST_CAPABILITIES: string[] = []
 // Keep sentinel identity stable for consumers; explicit undefined keys match salvaged reply fields and mean oldest host/no floor.
@@ -70,7 +69,7 @@ const UNREADABLE_STATUS_GATES: Omit<HostStatusGates, 'statusPending'> = {
 }
 
 /** What a readable status means to this client: the verdict is this build's own window check. */
-export function hostStatusGatesFromStatus(
+function hostStatusGatesFromStatus(
   status: HostStatusReply
 ): Omit<HostStatusGates, 'statusPending'> {
   return {
@@ -90,6 +89,9 @@ export function hostStatusGatesFromStatus(
       ? { hostInstallationId: status.hostDescriptor.installationId }
       : {}),
     ...(status.hostPlatform ? { hostPlatform: status.hostPlatform } : {}),
+    ...(status.terminalWindowsShell !== undefined
+      ? { terminalWindowsShell: status.terminalWindowsShell }
+      : {}),
     ...(status.remoteUpdateSupport ? { hostUpdateSupport: status.remoteUpdateSupport } : {}),
     ...(status.agentSessionsHidden === true ? { agentSessionsHidden: true as const } : {})
   }
@@ -258,6 +260,9 @@ export function useHostStatusGates(args: {
       ...(statusRefreshed ? { statusRefreshed: true as const } : {}),
       ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
       ...(proven.hostPlatform ? { hostPlatform: proven.hostPlatform } : {}),
+      ...(proven.terminalWindowsShell !== undefined
+        ? { terminalWindowsShell: proven.terminalWindowsShell }
+        : {}),
       ...(proven.hostUpdateSupport ? { hostUpdateSupport: proven.hostUpdateSupport } : {}),
       ...(proven.agentSessionsHidden ? { agentSessionsHidden: true as const } : {})
     })

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { resolveProjectExecutionRuntime } from '../../../shared/execution-host/project-execution-runtime'
-import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
+import type { LocalWindowsRuntimePreference } from '#shared/execution-host/project-runtime-preference'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   convertWslDriveProjectToWindowsGit,
   type WslDriveProjectDeps
@@ -46,7 +46,10 @@ function setup(
     }
     return ''
   })
-  const deps: WslDriveProjectDeps = {
+  // The already-on-Windows-Git pair view reads records through this hook, defaulting to the real reader.
+  const deps: WslDriveProjectDeps & {
+    readWorktreeRecords: () => Promise<{ entry: string; link: string }[]>
+  } = {
     getProjects: () => [project],
     getRepos: () => [repo],
     resolveRuntime: (p) =>
@@ -60,6 +63,7 @@ function setup(
       }),
     runWindowsGit,
     readWorktreeLinks: async () => options.links ?? [],
+    readWorktreeRecords: async () => [],
     driveMapsIntoWsl: () => options.mappedIntoWsl === true
   }
   const writes = (): string[][] =>

@@ -1,7 +1,7 @@
 import type {
   AgentSenderAssociation,
   AgentSenderPublication
-} from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 import {
   HostPartDraft,
   wholeHostRowsFor,

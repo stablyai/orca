@@ -30,6 +30,7 @@ import type {
   RuntimeGitLocalBranches,
   RuntimeGitSwitchResult
 } from '../../worktree/catalog/runtime-worktree-contracts'
+import type { StaleWorktreeBaseRetryResult } from '../../worktree/base-refs/stale-worktree-base'
 import type { WorktreeAtRiskLocalFiles } from '../../worktree/removal/at-risk-local-files'
 
 export type RuntimeGenerateCommitMessageResult =
@@ -93,6 +94,7 @@ export type GitRpcResults = {
   'git.remoteCommitUrl': string | null
   'git.remoteFileUrl': string | null
   'git.resolveConflict': Ok
+  'git.retryStaleBase': StaleWorktreeBaseRetryResult
   'git.revert': GitCommitActionResult
   'git.sequencerAbort': { ok: boolean }
   'git.sequencerContinue': GitCommitActionResult | { ok: boolean }

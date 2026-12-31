@@ -1,4 +1,5 @@
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
+import { OMP_LAUNCH_REQUIRED_VALUES } from '../../../agent-launch/permissions/omp-launch-option-names'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { optionCatalogAgent } from '../option-catalog-agent'
 
@@ -76,7 +77,7 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--thinking',
     '--workload'
   ],
-  // Pi 1.5.0 parseArgs (dist/cli/args.js); --mode, --use-theme, --tui-mode refuse dash-leading values.
+  // Pi 1.12.0 parseArgs (dist/cli/args.js) and --agent-dir; --mode, --use-theme, --tui-mode refuse dash-leading values.
   pi: [
     '--provider',
     '--model',
@@ -89,6 +90,7 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--session-id',
     '--fork',
     '--session-dir',
+    '--agent-dir',
     '--models',
     '--tools',
     '-t',
@@ -102,6 +104,8 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--prompt-template',
     '--theme'
   ],
+  // OMP 19.8.14 src/cli/flag-tables.ts consumes dash-leading values for these string flags.
+  omp: OMP_LAUNCH_REQUIRED_VALUES,
   cursor: [
     '--api-key',
     '-H',
@@ -164,6 +168,12 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
   ]
 }
 
+const AGENT_REQUIRED_VALUE_OPTIONS_MAP = new Map<string, readonly string[]>(
+  Object.entries(AGENT_REQUIRED_VALUE_OPTIONS).filter(
+    (entry): entry is [string, readonly string[]] => Array.isArray(entry[1])
+  )
+)
+
 export function agentArgTerminatorIndex(
   agent: AgentType,
   tokens: readonly string[],
@@ -218,11 +228,5 @@ export function removeAgentArgOption(
 
 /** Shared required-operand facts for terminal parsing, including CLI-sharing teams. */
 export function agentRequiredValueOptions(agent: string): readonly string[] {
-  const value: unknown = Object.getOwnPropertyDescriptor(
-    AGENT_REQUIRED_VALUE_OPTIONS,
-    optionCatalogAgent(agent)
-  )?.value
-  return Array.isArray(value) && value.every((item): item is string => typeof item === 'string')
-    ? value
-    : []
+  return AGENT_REQUIRED_VALUE_OPTIONS_MAP.get(optionCatalogAgent(agent)) ?? []
 }

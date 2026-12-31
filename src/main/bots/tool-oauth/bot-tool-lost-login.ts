@@ -2,10 +2,10 @@
 // id (a deleted or older-layout file, a moved home folder) or what is stored doesn't open here (a
 // reset keychain). What its server offers decides how the owner replaces it: Orca's sign-in, or its
 // key entered again.
-import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import type { BotToolProblem, BotToolServer } from '#shared/bot-tools'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   botToolCredentialsTransaction,
   type BotToolCredentialsReader
@@ -17,7 +17,7 @@ import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now, requireSignInKeyring } from './bot-tool-oauth'
 import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
-export type BotToolLostLogin = 'missing' | 'unreadable'
+type BotToolLostLogin = 'missing' | 'unreadable'
 
 /** How a lost login is replaced: Orca's sign-in, or the key again; null while the server can't say. */
 export type BotToolLostLoginFix = 'sign-in' | 'key' | null
@@ -117,7 +117,7 @@ function cachedFix(url: string): CachedFix {
   return entry
 }
 
-export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
   if (isInsecureOAuthUrl(url)) {
     return Promise.resolve('key')
   }
@@ -231,9 +231,4 @@ export async function adoptLostBotToolSignIn(
 export function _resetLostBotToolLoginsForTests(): void {
   fixes.clear()
   probeDeadlineMs = PROBE_DEADLINE_MS
-}
-
-/** Test-only: a shorter probe deadline, so a test can wait it out. */
-export function _setLostBotToolLoginProbeDeadlineForTests(ms: number): void {
-  probeDeadlineMs = ms
 }

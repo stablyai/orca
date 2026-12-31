@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import { decodeStructuredValue } from '../../../../shared/runtime/structured-json-codec'
+import { decodeStructuredValue } from '#shared/runtime/structured-json-codec'
 import type {
   WslTranscriptFsProcessRequest,
   WslTranscriptFsProcessResponse
@@ -13,7 +13,7 @@ export function markStructuredJsonWslTranscriptFsChild(child: ChildProcess): voi
 
 export type SlotDisposition = 'idle' | 'pin' | 'pinned' | 'close'
 
-export type ActiveCall = {
+type ActiveCall = {
   id: number
   resolve: (value: unknown) => void
   reject: (error: unknown) => void

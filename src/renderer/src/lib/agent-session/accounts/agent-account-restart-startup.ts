@@ -38,14 +38,10 @@ import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
 export {
-  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
   isWindowsCodexRestartKeptRunning,
   notifyWindowsCodexRestartKeptOldAccount,
-  readWindowsCodexRestartRefusal,
-  settleKeptWindowsCodexRestartPty,
-  showWindowsCodexRestartRefusal,
-  windowsCodexRestartRefusalText
+  showWindowsCodexRestartRefusal
 } from './windows-codex-restart-refusal'
 
 export type AgentAccountRestartStartup = {
@@ -121,6 +117,9 @@ export function resolveAgentAccountRestartResumeStartup(
   const sleeping = state.sleepingAgentSessionsByPaneKey[paneKey]
   const agentType = entry?.agentType ?? sleeping?.agent
   if (agentType !== agent) {
+    return null
+  }
+  if (agent === 'claude' && entry?.executionHost === 'shared') {
     return null
   }
   const providerSession =

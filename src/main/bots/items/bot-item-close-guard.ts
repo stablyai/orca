@@ -5,13 +5,13 @@ import {
   parseBotItemPrRef,
   type BotItemLinkView,
   type BotItemPullRequest
-} from '../../../shared/bots/items/bot-items'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+} from '#shared/bots/items/bot-items'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   botItemOpenWork,
   hasBotItemOpenWork,
   type BotItemOpenWork
-} from '../../../shared/bots/items/bot-item-open-work'
+} from '#shared/bots/items/bot-item-open-work'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import type { HostPRCacheStore } from '../../github/pull-requests/refresh/host-pr-cache-recording'
 import { noteMainRecordedPREntry } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
@@ -24,7 +24,7 @@ import {
 } from './bot-item-pr-refresh-pool'
 import type { BotItemRecord } from './bot-items-schema'
 
-export { disposePrRefreshPool, type LivePrCheckResult, type LivePrRefresher }
+export { disposePrRefreshPool, type LivePrCheckResult }
 
 const PR_TIMEOUT_MS = 8_000
 const PR_MAX_REFRESHES = 10
@@ -40,7 +40,7 @@ const GitHubPullSchema = lazyZodSchema(() =>
   })
 )
 
-export type OptionalGitHubCacheStore = Pick<HostPRCacheStore, 'getGitHubCache'> &
+type OptionalGitHubCacheStore = Pick<HostPRCacheStore, 'getGitHubCache'> &
   Partial<Pick<HostPRCacheStore, 'setGitHubCache'>>
 
 const isWritableCacheStore = (

@@ -1,9 +1,9 @@
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { ORCA_BROWSER_PARTITION } from '../../../../../shared/browser/browser-session-partition'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
-import { holdsUnsavedText } from '../../../../../shared/workspace-session/repeated-editor-files'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { ORCA_BROWSER_PARTITION } from '#shared/browser/browser-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import { holdsUnsavedText } from '#shared/workspace-session/repeated-editor-files'
 import { isHostBoundOpenFile } from '../worktrees/orcad-source-draft-rename'
 import { isOrcadSourceTabHost } from './orcad-source-workspace-session-eligibility'
 import {
@@ -180,7 +180,7 @@ function withoutTabs(group: TabGroup, tabIds: ReadonlySet<string>): TabGroup {
   return { ...group, tabOrder, ...(recentTabIds ? { recentTabIds } : {}), activeTabId }
 }
 
-export function isOrcaProfileBrowserDefaultPartition(partition: string): boolean {
+function isOrcaProfileBrowserDefaultPartition(partition: string): boolean {
   return (
     partition === ORCA_BROWSER_PARTITION ||
     (partition.startsWith('persist:orca-profile-') &&

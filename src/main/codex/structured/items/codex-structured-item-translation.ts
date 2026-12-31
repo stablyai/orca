@@ -10,12 +10,13 @@ import {
 import {
   toolExecutionMetadata,
   toolWebSearchResults
-} from '../../../../shared/native-chat/tools/native-chat-tool-identity'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/native-chat/tools/native-chat-tool-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
+import { codexDelegatedPromptBody } from './codex-delegated-prompt'
 import { codexImageItemBody } from './codex-image-item-translation'
 import { commandActionFacts } from './codex-command-action-class'
 import {
@@ -23,7 +24,7 @@ import {
   type CodexHelperName
 } from './codex-collab-agent-item-translation'
 import { codexItemRunState } from './codex-item-run-state'
-import { codexFileChangePatch } from './codex-file-change-patch'
+import { codexFileChangePatch, codexFileChangesInPatchOrder } from './codex-file-change-patch'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 import { journalReasoningBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
@@ -51,8 +52,13 @@ export function codexMessageBlocks(item: CodexThreadItem): NativeChatBlock[] {
       continue
     }
     const record = part as Record<string, unknown>
-    if (record.type === 'image' && typeof record.url === 'string') {
-      blocks.push({ type: 'image-ref', url: record.url })
+    if (record.type === 'image') {
+      // Codex can name an image only by a file ID, which Orca cannot load; keep a bare marker.
+      blocks.push(
+        typeof record.url === 'string' && record.url.trim()
+          ? { type: 'image-ref', url: record.url }
+          : { type: 'image-ref' }
+      )
     } else if (record.type === 'localImage' && typeof record.path === 'string') {
       blocks.push({ type: 'image-ref', path: record.path })
     }
@@ -116,7 +122,7 @@ function fileChangeToolCall(item: CodexThreadItem, output?: string): CodexJourna
 }
 
 function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
-  const changes = Array.isArray(item.changes)
+  const recorded = Array.isArray(item.changes)
     ? item.changes.flatMap((change) => {
         const record = typeof change === 'object' && change !== null ? readRecord(change) : {}
         const path = readString(record, 'path')
@@ -124,6 +130,7 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
         return path && diff ? [{ path, diff, kind: record.kind }] : []
       })
     : []
+  const changes = codexFileChangesInPatchOrder(recorded)
   if (changes.length === 0 || codexItemRunState(item) !== 'completed') {
     return fileChangeToolCall(item)
   }
@@ -227,6 +234,10 @@ export function codexJournalItem(
       handled: true
     }
   }
+  const delegatedPrompt = codexDelegatedPromptBody(item)
+  if (delegatedPrompt) {
+    return { body: delegatedPrompt, handled: true }
+  }
   if (item.type === 'commandExecution') {
     return commandItem(item)
   }
@@ -275,7 +286,7 @@ export function codexItemBody(item: CodexThreadItem): AgentJournalItemBody | nul
   return codexJournalItem(item).body
 }
 
-export function codexStreamingMessageBody(text: string): AgentJournalItemBody {
+function codexStreamingMessageBody(text: string): AgentJournalItemBody {
   return {
     kind: 'message',
     role: 'assistant',

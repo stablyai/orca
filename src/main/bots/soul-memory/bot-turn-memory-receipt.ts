@@ -1,14 +1,14 @@
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotMemoryRecord } from './bot-memory-record'
-import { botMemoryLineFact } from '../../../shared/bot-memory-line-fact'
-import { botMemoryChange, onlyBotMemoryFactsChanged } from '../../../shared/bot-memory-lines'
+import { botMemoryLineFact } from '#shared/bot-memory-line-fact'
+import { botMemoryChange, onlyBotMemoryFactsChanged } from '#shared/bot-memory-lines'
 import {
   botMemoryUpdatedNoteBody,
   type BotMemoryUpdatedNote
-} from '../../../shared/bots/soul-memory/bot-memory-updated-note'
+} from '#shared/bots/soul-memory/bot-memory-updated-note'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 
 export type BotTurnMemorySnapshot = {
@@ -18,7 +18,7 @@ export type BotTurnMemorySnapshot = {
 }
 
 /** A net result, using the same fact comparison as history; never pair unrelated add/remove rows. */
-export function botTurnMemoryReceipt(
+function botTurnMemoryReceipt(
   botId: string,
   before: BotTurnMemorySnapshot,
   memory: string | null,

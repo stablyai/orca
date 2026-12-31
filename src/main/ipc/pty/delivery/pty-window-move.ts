@@ -1,4 +1,5 @@
-import type { PtyIpcSession, PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
+import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
@@ -28,7 +29,7 @@ import {
 } from './lifecycle-reset'
 
 /** Releases the outgoing slot's credit, accounting, and view marks for one detached PTY. */
-export function detachPtyFromSlot(
+function detachPtyFromSlot(
   session: PtyIpcSession,
   id: string,
   previousSlot: PtyWindowDeliverySlot | null,

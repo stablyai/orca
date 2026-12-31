@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Live check of every app in BOT_MCP_APPS, at each of its sites. Usage: node bot-app-catalog-smoke.mjs [report.json]
 import { writeFileSync } from 'node:fs'
-import { BOT_MCP_APPS, botMcpAppUrl } from '../../../src/shared/bots/bot-mcp-apps.ts'
+import { BOT_MCP_APPS, botMcpAppUrl } from '../../../src/shared/bots/connectors/bot-mcp-apps.ts'
 import { checkApp } from './app-kind-check.mjs'
 import { createGuardedClient } from './guarded-request.mjs'
 

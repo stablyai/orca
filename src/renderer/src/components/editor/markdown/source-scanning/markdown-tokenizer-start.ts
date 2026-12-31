@@ -1,8 +1,8 @@
-import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
+import type { MarkdownCodeSpanScanner } from '#shared/markdown/markdown-code-span-runs'
 import {
   createMarkdownCodeSpanScanner,
   skipMarkdownBacktickRun
-} from '../../../../../../shared/markdown/markdown-code-span-scanner'
+} from '#shared/markdown/markdown-code-span-scanner'
 
 type MarkdownTokenizerStart = (source: string) => number | void
 
@@ -12,7 +12,7 @@ const startCursorFactories = new WeakMap<
   (input: string) => MarkdownTokenizerStart
 >()
 
-export function registerMarkdownTokenizerStart(marker: string, start: (source: string) => number) {
+function registerMarkdownTokenizerStart(marker: string, start: (source: string) => number) {
   startMarkers.set(start, marker)
   return start
 }
@@ -59,38 +59,36 @@ export function registerMarkdownLookbehindTokenizerStart(
   return registerMarkdownTokenizerStart(marker, start)
 }
 
-/** A lookbehind start that also ignores markers in inline code, which only the text before a suffix can show. */
+/** A lookbehind start that can ask, for ascending positions, whether one is in inline code. */
 export function registerMarkdownOutsideCodeTokenizerStart(
   marker: string,
-  start: (source: string) => number,
+  start: (source: string, isInlineCode?: (position: number) => boolean) => number,
   lookbehindLength: number
 ) {
   startCursorFactories.set(start, (input) => {
-    const prose = maskInlineCode(input)
-    return createMarkdownTokenizerStartSearchCursor(
-      (source) => start(prose.slice(input.length - source.length)),
-      lookbehindLength
-    )
+    let codeSpans: MarkdownCodeSpanScanner | undefined
+    return createMarkdownTokenizerStartSearchCursor((source) => {
+      codeSpans ??= createMarkdownCodeSpanScanner(input)
+      const offset = input.length - source.length
+      // Marked passes a block without its first character, which can open a code span.
+      const isInlineCode = createInlineCodeCheck(input, codeSpans, Math.max(0, offset - 1))
+      return start(source, (position) => isInlineCode(offset + position))
+    }, lookbehindLength)
   })
   return registerMarkdownTokenizerStart(marker, start)
 }
 
-/** Blank out code spans without moving anything after them. */
-function maskInlineCode(input: string): string {
-  const parts: string[] = []
-  let codeSpans: MarkdownCodeSpanScanner | undefined
-  let textStart = 0
-  let index = input.indexOf('`')
-  while (index !== -1) {
-    codeSpans ??= createMarkdownCodeSpanScanner(input)
-    const end = codeSpans.findSpanEnd(index)
-    if (end !== null) {
-      parts.push(input.slice(textStart, index), '`'.repeat(end - index))
-      textStart = end
+function createInlineCodeCheck(input: string, codeSpans: MarkdownCodeSpanScanner, from: number) {
+  let run = input.indexOf('`', from)
+  let codeEnd = from
+  return (position: number): boolean => {
+    while (run !== -1 && run < position && codeEnd <= position) {
+      const end = codeSpans.findSpanEnd(run)
+      codeEnd = end ?? codeEnd
+      run = input.indexOf('`', end ?? skipMarkdownBacktickRun(input, run))
     }
-    index = input.indexOf('`', end ?? skipMarkdownBacktickRun(input, index))
+    return position < codeEnd
   }
-  return parts.join('') + input.slice(textStart)
 }
 
 function createMarkdownTokenizerStartSearchCursor(

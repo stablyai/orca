@@ -2,16 +2,17 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
-} from '../../../../src/shared/terminal/predictive-echo/contracts'
+} from '#shared/terminal/predictive-echo/contracts'
 import {
   DEFAULT_PREDICTIVE_ECHO_MODE,
   DEFAULT_PREDICTIVE_ECHO_STYLE,
   normalizePredictiveEchoMode,
   normalizePredictiveEchoStyle
-} from '../../../../src/shared/terminal/predictive-echo/settings'
+} from '#shared/terminal/predictive-echo/settings'
 import { useShellStorage } from '../../platform/shell-storage/shell-storage'
 import { multiGetAsyncStorage } from '../../storage/async-storage-batch'
 import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const MODE_KEY = 'orca:terminalPredictiveEchoMode'
 const STYLE_KEY = 'orca:terminalPredictiveEchoStyle'
@@ -34,8 +35,6 @@ let pendingStyleWrites = 0
 let writeChain: Promise<void> = Promise.resolve()
 const listeners = new Set<() => void>()
 let mirroredUnsubs: (() => void)[] | null = null
-const noopSubscribe = () => () => {}
-
 function publish(nextMode: PredictiveEchoMode, nextStyle: PredictiveEchoStyle): void {
   if (nextMode === snapshot.mode && nextStyle === snapshot.style) {
     return
@@ -101,7 +100,7 @@ const readSnapshot = () => snapshot
 export function useTerminalPredictiveEchoSettings(): MobileTerminalPredictiveEchoSettings {
   const shellStorage = useShellStorage()
   const saved = useSyncExternalStore(
-    shellStorage === null ? subscribe : noopSubscribe,
+    shellStorage === null ? subscribe : subscribeToNothing,
     readSnapshot,
     readSnapshot
   )
