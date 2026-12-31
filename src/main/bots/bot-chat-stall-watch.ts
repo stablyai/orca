@@ -43,6 +43,8 @@ export class BotChatStallWatch {
       /** A bot chat with an agent to move to; no other chat is watched. */
       watches: (sessionId: string) => boolean
       hung: (sessionId: string, turn: HungBotTurn) => void
+      /** When the chat's planned Codex sleep ends, or ended; it writes no journal row. */
+      sleepingUntil?: (sessionId: string) => number | undefined
     },
     private readonly journal: ChatModelWaitJournal = hostJournal,
     private readonly setTimer: Timer = unrefTimer,
@@ -116,6 +118,10 @@ export class BotChatStallWatch {
   /** Whether `turn` is still the silent one: same turn, no tool or prompt since, past the limit. */
   stillHung(sessionId: string, turn: HungBotTurn): boolean {
     const watch = this.watches.get(sessionId)
+    if (watch && this.countSleep(sessionId, watch)) {
+      watch.fired = undefined
+      this.schedule(sessionId, watch)
+    }
     return (
       watch !== undefined &&
       this.quiet(watch)?.turnItemId === turn.turnItemId &&
@@ -227,11 +233,22 @@ export class BotChatStallWatch {
     }, delay)
   }
 
+  /** The silent stretch starts when a planned sleep ends, as for a worker's model wait. */
+  private countSleep(sessionId: string, watch: Watch): boolean {
+    const sleepEnd = this.deps.sleepingUntil?.(sessionId) ?? 0
+    if (sleepEnd <= watch.activityAt) {
+      return false
+    }
+    watch.activityAt = Math.min(sleepEnd, this.now())
+    return true
+  }
+
   private elapsed(sessionId: string, watch: Watch): void {
     const turn = this.watches.get(sessionId) === watch ? this.stalled(watch) : undefined
     if (!turn) {
       return
     }
+    this.countSleep(sessionId, watch)
     if (this.now() - watch.activityAt < BOT_CHAT_STALL_MS) {
       this.schedule(sessionId, watch)
       return
