@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type JSX } from 'react'
-import { FEATURE_TIPS } from '../../../../shared/feature-education/feature-tips'
-import type { BuiltInUiLanguage } from '../../../../shared/i18n/ui-language'
+import { FEATURE_TIPS } from '#shared/feature-education/feature-tips'
+import type { BuiltInUiLanguage } from '#shared/i18n/ui-language'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import {

@@ -3,7 +3,7 @@
 // build and the installed app each answer for their own list.
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
-import type { McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
+import type { McpFileAgent } from '#shared/mcp-servers/mcp-servers'
 import type { ManagedTomlMarkers } from '../../agent-hooks/installation/configuration/managed-toml-ownership'
 import { cmdShimArguments } from '../../windows/windows-cmd-shim-command'
 

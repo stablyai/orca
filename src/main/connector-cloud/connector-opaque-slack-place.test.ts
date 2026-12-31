@@ -16,8 +16,8 @@ vi.mock('../bots/chats/bot-chat-session', () => ({
   })
 }))
 
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { ConnectorConversation } from '../../shared/connectors/connector-cloud-contract'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ConnectorConversation } from '#shared/connectors/connector-cloud-contract'
 import { findLink, writeLink } from '../external-conversations/external-conversation-links'
 import { replyTargetOf } from '../external-conversations/external-conversation-types'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'

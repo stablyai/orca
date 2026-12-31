@@ -10,23 +10,23 @@ import { translate } from '@/i18n/i18n'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
-} from '../../../../../shared/bot-runtime-capabilities'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   lastVerifiedRuntimeStatus,
   isRuntimeHostContactRevoked
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
 import {
   BotRemoteOfferCreateParams,
   type BotOfferKey,
   type BotOfferSourceState
-} from '../../../../../shared/rpc-contract/bot-remote-offer-params'
+} from '#shared/rpc-contract/bot-remote-offer-params'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 

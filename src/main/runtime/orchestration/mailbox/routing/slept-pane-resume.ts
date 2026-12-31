@@ -12,7 +12,7 @@ export type SleptPaneResume = {
   launchToken?: string
 }
 
-export type SleptPaneResumerHost = {
+type SleptPaneResumerHost = {
   mainHoldsPane(worktreeId: string, paneKey: string): boolean
   isGraphReady(): boolean
   getNotifier(): Pick<RuntimeNotifier, 'resumeSleepingAgents'> | null

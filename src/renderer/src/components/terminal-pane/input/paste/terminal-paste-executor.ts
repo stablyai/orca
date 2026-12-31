@@ -1,8 +1,8 @@
-import { yieldToEventLoop as yieldToEventLoopTask } from '../../../../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop as yieldToEventLoopTask } from '#shared/concurrency/event-loop-yield'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
-} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { iterateTerminalPastePlanChunks } from './terminal-paste-chunks'
 import { createRedactedPasteExecutionDiagnostic } from './terminal-paste-diagnostics'
 import {
@@ -25,6 +25,10 @@ type ExecuteTerminalPastePlanArgs = {
   writePty?: (data: string, signal?: AbortSignal) => boolean | Promise<boolean>
   writePtyBatch?: (chunks: readonly string[], signal?: AbortSignal) => boolean | Promise<boolean>
   isTargetCurrent?: () => boolean
+  /** True when a starting shell's queue took the paste. */
+  hold?: () => boolean
+  /** Read when the chunks go out: the shell can become ready after the plan was made. */
+  isPasteMode?: () => boolean
   canContinue?: () => boolean
   isHoldingInput?: () => boolean
   yieldToEventLoop?: () => Promise<void>
@@ -48,6 +52,8 @@ async function executeTerminalPastePlanNow(
     writePty,
     writePtyBatch,
     isTargetCurrent,
+    hold,
+    isPasteMode,
     canContinue,
     isHoldingInput,
     yieldToEventLoop = yieldToEventLoopTask,
@@ -65,6 +71,9 @@ async function executeTerminalPastePlanNow(
 
   if (plan.mode === 'reject') {
     return finish('rejected', 0, plan.rejectReason ?? 'paste-rejected')
+  }
+  if (hold?.()) {
+    return finish('pasted', 0)
   }
   if (isTargetCurrent && !isTargetCurrent()) {
     return finish('cancelled', 0, 'stale-target')
@@ -117,7 +126,9 @@ async function executeTerminalPastePlanNow(
   }
 
   const writeChunks = async (): Promise<ChunkedPasteOutcome> => {
-    const chunks = iterateTerminalPastePlanChunks(plan)
+    const bracketed =
+      plan.bracketed || (!plan.windowsInputRecordNewline && isPasteMode?.() === true)
+    const chunks = iterateTerminalPastePlanChunks({ ...plan, bracketed })
     for (const chunk of chunks) {
       if (isTargetCurrent && !isTargetCurrent()) {
         return { status: 'cancelled', reason: 'stale-target' }
@@ -193,7 +204,7 @@ type ChunkedPasteOutcome = {
   reason?: TerminalPasteExecutionReason
 }
 
-export function getTerminalPasteOperationTimeoutMs(plan: TerminalPastePlan): number {
+function getTerminalPasteOperationTimeoutMs(plan: TerminalPastePlan): number {
   // Allow remote acknowledged-write backpressure without loosening local paste timeout budgets.
   return plan.target.runtime.kind === 'remote-runtime'
     ? TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS

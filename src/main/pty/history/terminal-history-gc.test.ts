@@ -24,7 +24,7 @@ vi.mock('../../filesystem/host-tree-removal', () => ({
   removeHostTree: removeHostTreeMock
 }))
 
-import * as eventLoopYield from '../../../shared/concurrency/event-loop-yield'
+import * as eventLoopYield from '#shared/concurrency/event-loop-yield'
 import {
   cancelPendingHistoryTreeRemovalRetries,
   flushPendingWorktreeHistoryDeletions
@@ -37,7 +37,7 @@ import {
 } from './terminal-history-gc'
 import { getKnownWorktreeIdsForHistoryGc } from './history-gc-worktree-ids'
 import { hashWorktreeId } from './terminal-history-id'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 const GC_MIN_AGE_MS = 5 * 60 * 1000
 const PENDING_DELETE_DIR_NAME = '.pending-delete'

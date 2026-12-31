@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useState } from 'react'
 import { Check } from 'lucide-react'
 import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/class-names'
 import { useRepoLabelsBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { useTranslate } from '@/i18n/use-translate'
-import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
+import { getGitHubLabelColor } from '#shared/github/work-items/label-colors'
 
 export function LabelsEditor({
   owner,

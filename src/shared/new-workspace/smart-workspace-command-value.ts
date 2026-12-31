@@ -1,4 +1,4 @@
-export type SmartWorkspaceCommandRowKind =
+type SmartWorkspaceCommandRowKind =
   | 'use-name'
   | 'create-branch'
   | 'github'
@@ -8,7 +8,7 @@ export type SmartWorkspaceCommandRowKind =
   | 'jira'
   | 'jira-account'
 
-export type SmartWorkspaceCommandRow = {
+type SmartWorkspaceCommandRow = {
   kind: SmartWorkspaceCommandRowKind
   value: string
 }

@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/launch/environment-overlay'
 
 // Strip inherited account pins so only the session record selects the Keychain identity.
 export function withoutInheritedClaudeConfigDir(

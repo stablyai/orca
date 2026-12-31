@@ -1,17 +1,17 @@
 // Prefer precise chat file paths over recall: missed link is tolerable, false prose/version tap is broken navigation.
 
-import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
+import { parseFileLinkLocation } from '#shared/file-links/file-link-location'
+import type { FileLinkExists } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import {
   decodeNativeChatLiteralFileHref,
   isMarkdownFileLinkPath,
   parseNativeChatLineFragment
-} from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   detectTerminalFileUriLinks,
   parseTerminalFileUriDestination
-} from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
-import { splitAtProseUrlTerminators } from '../../../../../src/shared/text/prose-url-boundary'
+} from '#shared/terminal/links/terminal-file-uri-link'
+import { splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import {
   FILE_PATH_CANDIDATE_PATTERN,
   INVALID_CODE_SPAN_NAME_CHAR,
@@ -20,7 +20,7 @@ import {
   isValidFileUriLeadingBoundary
 } from './markdown-file-path-boundaries'
 
-export type FilePathSegment =
+type FilePathSegment =
   | { type: 'text'; value: string }
   | { type: 'file'; value: string; path: string }
 

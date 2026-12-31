@@ -105,7 +105,7 @@ type Props = {
   disabled: boolean
   chosenIds: string[]
   toggle: (key: BrowserImportCategory, checked: boolean) => void
-  toggleExtension?: (id: string, checked: boolean) => void
+  toggleExtension: (id: string, checked: boolean) => void
 }
 
 export function BrowserDataImportCategoryList({
@@ -128,7 +128,9 @@ export function BrowserDataImportCategoryList({
   if (sources.blockedByPolicy) {
     return <ImportPolicyNotice />
   }
-  const choices = preview.extensions ?? []
+  const choices =
+    selection.extensions && !preview.needsExtensionNames ? (preview.extensions ?? []) : []
+  const chosen = new Set(chosenIds)
   const siteLabel =
     scope.mode === 'chosen'
       ? t('browser.cookieRefresh.rowSiteCount', '{{count}} sites', {
@@ -222,10 +224,11 @@ export function BrowserDataImportCategoryList({
                 />
               </Collapse>
             )}
-            {extensions && toggleExtension && (
+            {extensions && (
               <Collapse open={checked}>
                 <ul
                   className="pb-1 pl-7"
+                  aria-busy={preview.needsExtensionNames}
                   aria-label={t('browser.import.extensions.list', 'Extensions to install')}
                 >
                   {choices.map((item) => (
@@ -235,7 +238,7 @@ export function BrowserDataImportCategoryList({
                           strongEdge
                           flat
                           className="mt-0.5"
-                          checked={chosenIds.includes(item.id)}
+                          checked={chosen.has(item.id)}
                           disabled={disabled}
                           onCheckedChange={(next) => {
                             if (!next && chosenIds.length === 1) {

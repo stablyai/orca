@@ -13,6 +13,7 @@ export type SourceControlFileFilterState = {
 
 export type SourceControlPathEntry = {
   path: string
+  oldPath?: string
 }
 
 export function isSourceControlFileFilterQueryTooLarge(
@@ -44,5 +45,8 @@ export function filterSourceControlPathEntries<T extends SourceControlPathEntry>
     return entries
   }
   const query = toComposedSearchQuery(filter.normalizedFilter)
-  return entries.filter((entry) => includesComposedSearchText(entry.path.toLowerCase(), query))
+  const matches = (path: string): boolean => includesComposedSearchText(path.toLowerCase(), query)
+  return entries.filter(
+    ({ path, oldPath }) => matches(path) || (oldPath !== undefined && matches(oldPath))
+  )
 }

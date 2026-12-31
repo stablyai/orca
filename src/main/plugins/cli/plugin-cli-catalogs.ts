@@ -17,7 +17,7 @@ type CatalogDeps = {
   service: Parameters<typeof assertPluginSystemEnabled>[0]
 }
 
-export function pluginCliCatalogEntry(state: PluginMarketplaceSourceState): PluginCliCatalogEntry {
+function pluginCliCatalogEntry(state: PluginMarketplaceSourceState): PluginCliCatalogEntry {
   return {
     id: state.id,
     url: state.source.url,
