@@ -1,0 +1,97 @@
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
+index 20d0a06840d6..df71090d350a 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-flow-control.ts
+@@ -51,7 +51,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
+     const imageBefore = stream.recoveryImage
+     try {
+       // Replace client history after dropped output; its retained history no longer reaches this screen.
+-      const carriesHistory = linkHasRoomForHistory(stream)
++      const carriesHistory = !stream.repeatsImage && linkHasRoomForHistory(stream)
+       const takeImage = () =>
+         takeImageAndReadAhead(stream, () =>
+           serializeBudgetedRequestedSnapshot(
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-recovery-flood.test.ts i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-recovery-flood.test.ts
+index 961d734acf79..f4682c3fce04 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-recovery-flood.test.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-recovery-flood.test.ts
+@@ -3,7 +3,6 @@ import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-pr
+ import { connectionWithSixBytesOfCredit } from './terminal-multiplex-connection-fixture'
+ 
+ const SCREEN = 'the screen'
+-const SCREEN_WITH_HISTORY = `history, ${SCREEN}`
+ const nextTurn = () => new Promise((resolve) => setImmediate(resolve))
+ 
+ async function openFlooded(whileImageIsTaken = '') {
+@@ -13,16 +12,13 @@ async function openFlooded(whileImageIsTaken = '') {
+   const stream = await connection.open(1)
+   const { ingestion, output, screens } = runtime.parts
+   const print = (text: string): void => void ingestion.onPtyData(stream.ptyId, text, Date.now())
+-  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+-    async (_id, opts) => {
+-      const seq = output.outputSequences.of(stream.ptyId)
+-      print(whileImageIsTaken)
+-      const data = opts?.scrollbackRows ? SCREEN_WITH_HISTORY : SCREEN
+-      return { data, cols: 80, rows: 24, seq, source: 'headless' }
+-    }
+-  )
++  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async () => {
++    const seq = output.outputSequences.of(stream.ptyId)
++    print(whileImageIsTaken)
++    return { data: SCREEN, cols: 80, rows: 24, seq, source: 'headless' }
++  })
+   const images = (): number =>
+-    events.filter((event) => Array.isArray(event) && event[1] === SCREEN_WITH_HISTORY).length
++    events.filter((event) => Array.isArray(event) && event[1] === SCREEN).length
+   stream.ackPendingOutputOverflowed = true
+   return { ...connection, stream, print, images }
+ }
+@@ -37,7 +33,7 @@ it('sends an image although more output comes in every turn than it reads', asyn
+   expect(images()).toBe(1)
+ })
+ 
+-it('sends the next image, with history, when the viewer has the last one, not later and not before', async () => {
++it('sends the next image when the viewer has the last one, not later and not before', async () => {
+   const { state, stream, receive, images } = await openFlooded('x'.repeat(300 * 1024))
+   void state.sendAckRecoverySnapshot(stream)
+   const settle = async (): Promise<void> => {
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-recovery-image.ts i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-recovery-image.ts
+index e305ad822767..6841ef472872 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-recovery-image.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-recovery-image.ts
+@@ -319,8 +319,10 @@ export function holdOutputLostAfterSnapshot(
+ ): boolean {
+   if (stream.droppedThroughSeq <= snapshotSeq) {
+     stream.droppedThroughSeq = 0
++    stream.repeatsImage = false
+     return false
+   }
++  stream.repeatsImage = true
+   // An image gets no ACK. The one for an empty frame behind it paces them, so a slow link does not queue them.
+   connection.sendAckGatedOutput(stream, standInOutputFrame(''))
+   stream.ackRecoveryAwaitedBytes = stream.ackInFlightBytes
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
+index eff595b42ba2..60629826f905 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-stream-initialization.ts
+@@ -75,6 +75,7 @@ export async function initializeMultiplexStream(
+     recoveryImage: null,
+     unreadOutput: null,
+     droppedThroughSeq: 0,
++    repeatsImage: false,
+     pendingOutput: [],
+     pendingOutputBytes: 0,
+     pendingOutputOverflowed: false,
+diff --git c/src/main/runtime/rpc/methods/terminal/terminal-stream-types.ts i/src/main/runtime/rpc/methods/terminal/terminal-stream-types.ts
+index 117191134725..697d67a6c8e5 100644
+--- c/src/main/runtime/rpc/methods/terminal/terminal-stream-types.ts
++++ i/src/main/runtime/rpc/methods/terminal/terminal-stream-types.ts
+@@ -136,6 +136,8 @@ export type TerminalMultiplexStream = {
+   droppedThroughSeq: number
+   /** The viewer asked for an image and has got none since; a pause can end the recovery image that was to answer it. */
+   owesImage?: boolean
++  /** The last recovery image already lacked output that was dropped behind it, so another one follows. */
++  repeatsImage: boolean
+   pendingOutput: TerminalOutputChunk[]
+   pendingOutputBytes: number
+   pendingOutputOverflowed: boolean

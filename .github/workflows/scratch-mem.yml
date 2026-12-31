@@ -1,0 +1,144 @@
+# SCRATCH, never merged: memory of the packed server during a flood in one terminal and after it (lab/mem)
+name: scratch mem
+on:
+  push:
+    branches: [nwparker/scratch-picture-merged]
+    paths: [lab/mem.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { builds: '${{ steps.m.outputs.builds }}', rows: '${{ steps.m.outputs.rows }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: jq -r '"builds=\(if .buildRun == "" then [.commits|keys[]] else [] end|tojson)", "rows=\(.rows|tojson)"' lab/mem.json >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 6,
+        matrix: { arm: '${{ fromJSON(needs.plan.outputs.builds) }}', runtime: [node, bun] }
+      }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      {
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        TARGET: linux-x64-glibc,
+        ARM: '${{ matrix.arm }}',
+        RT: '${{ matrix.runtime }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: scratch, sparse-checkout: lab, persist-credentials: false }
+      - id: c
+        run: echo "commit=$(jq -r --arg a "$ARM" '.commits[$a]' scratch/lab/mem.json)" >> "$GITHUB_OUTPUT"; cp -r scratch/lab "$RUNNER_TEMP/lab"
+      - uses: actions/checkout@v6
+        with: { ref: '${{ steps.c.outputs.commit }}', persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { cache-pnpm-store: 'false' }
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: matrix.runtime == 'bun'
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Put in the probe
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          if [ "$ARM" = nohist ]; then git apply -v "$RUNNER_TEMP/lab/mem/nohist.patch"; fi
+          python3 -I "$RUNNER_TEMP/lab/mem/patch.py" .; git diff --stat
+          [ "$(git diff --name-only | wc -l)" = "$([ "$ARM" = nohist ] && echo 7 || echo 2)" ]
+      - name: Build and pack the server
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          if [ "$RT" = bun ]; then
+            node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+            node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+            node config/scripts/native-build/build-journal-file-lock.mjs
+            node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+            export ORCA_ORCAD_STANDALONE_BUN=1; kind=standalone-bun
+          else
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+            export ORCA_ORCAD_STANDALONE_BUN=0; kind=node
+          fi
+          pnpm build:orcad-template --targets "$TARGET"
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime $kind --out-dir out/orca-server
+          node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz
+          sha256sum out/orca-server/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'mem-server-${{ matrix.arm }}-${{ matrix.runtime }}',
+            path: out/orca-server/orca-server-linux-x64.tar.gz,
+            compression-level: 0,
+            if-no-files-found: error,
+            retention-days: 14
+          }
+  measure:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 8,
+        matrix: { row: '${{ fromJSON(needs.plan.outputs.rows) }}', runtime: [node, bun] }
+      }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      {
+        GH_TOKEN: '${{ github.token }}',
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        DO_NOT_TRACK: '1',
+        RT: '${{ matrix.runtime }}',
+        ROW: '${{ matrix.row }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { node-version: '24', cache-pnpm-store-lookup-only: 'true' }
+      - name: Lay out the servers and the apps
+        run: |
+          set -euo pipefail
+          export TREES="$RUNNER_TEMP/trees"; mkdir "$RUNNER_TEMP/out"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"
+          run=$(jq -r .buildRun lab/mem.json); [ -n "$run" ] || run=$GITHUB_RUN_ID
+          for arm in $(jq -r '.commits|keys[]' lab/mem.json); do
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n "mem-server-$arm-$RT" -D "$RUNNER_TEMP/dl-$arm"
+            mkdir "$RUNNER_TEMP/$arm"; tar -xzf "$RUNNER_TEMP/dl-$arm/orca-server-linux-x64.tar.gz" -C "$RUNNER_TEMP/$arm" --strip-components=1
+            sha256sum "$RUNNER_TEMP/dl-$arm/orca-server-linux-x64.tar.gz" | tee -a "$RUNNER_TEMP/out/servers.txt"
+          done
+          [ "$(cut -d' ' -f1 "$RUNNER_TEMP/out/servers.txt" | sort -u | wc -l)" = "$(jq '.commits|length' lab/mem.json)" ]
+          bash lab/seeds/trees.sh "$(jq -r .apps.main lab/mem.json)" "$(jq -r .apps.ours lab/mem.json)" | tee "$RUNNER_TEMP/out/trees.txt"
+          export MODULES_TREE="$TREES/ours"
+          for app in main ours; do bash lab/mem/client.sh "$TREES/$app" $app; done
+          sha256sum lab/mem/app-*.cjs | tee -a "$RUNNER_TEMP/out/servers.txt"; nproc; free -m
+      - name: Flood, then idle, the builds in turn
+        run: |
+          set -euo pipefail
+          read -r name rate delay <<< "$ROW"; kind=${name%-*}; bad=0
+          # 40 Mbit/s and 50 ms there and back; the server and the app talk over this device only.
+          if [[ "$name" == *-slow ]]; then sudo tc qdisc add dev lo root netem delay 25ms rate 40mbit limit 10000; tc qdisc show dev lo | tee "$OUT/link.txt"; fi
+          for i in $(seq "$(jq .runs lab/mem.json)"); do for mode in natural forced; do for arm in $(jq -r '.commits|keys[]' lab/mem.json); do
+            app=ours; [ $arm = main ] && app=main
+            timeout 400 node lab/mem/one.mjs "$RUNNER_TEMP/$arm" "$PWD/lab/mem/app-$app.cjs" $kind $rate $delay $mode "$OUT/$name.$arm.$mode$i.json" || bad=1
+          done; done; done
+          python3 -I lab/mem/table.py "$OUT"/$name.*.json | tee "$OUT/table.txt"
+          exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'mem-${{ strategy.job-index }}',
+            path: '${{ runner.temp }}/out',
+            retention-days: 14
+          }
