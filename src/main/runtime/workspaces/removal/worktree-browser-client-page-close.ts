@@ -23,14 +23,10 @@ export function closeClientHostedBrowserPagesForWorktree(
     return
   }
   for (const page of openPages) {
-    void (async () => {
-      if (!browser.hostLeases.queueAwayPageClose(page.browserPageId, page.placement)) {
-        await closeRuntimeBrowserClientPage(browser.hostLeases, {
-          browserPageId: page.browserPageId,
-          placement: page.placement
-        })
-      }
-    })().catch((error) => {
+    void closeRuntimeBrowserClientPage(browser.hostLeases, {
+      browserPageId: page.browserPageId,
+      placement: page.placement
+    }).catch((error) => {
       console.warn('[browser-host-lease] removed worktree could not close its client page:', {
         browserPageId: page.browserPageId,
         worktreeId,
