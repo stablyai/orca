@@ -26098,6 +26098,17 @@
         "text": "Bu proje {{distro}} ana makinesine taşındı, bu nedenle yeni sohbetler orada başlar.",
         "open": "Orada yeni sohbet"
       },
+      "move": {
+        "continuesOn": "{{computer}} üzerinde devam ediyor",
+        "connect": "Bağlan",
+        "tryAgain": "Tekrar dene",
+        "keepHere": "Burada tut",
+        "notThere": "Sohbet {{computer}} üzerinde değil.",
+        "cannotReach": "{{computer}} bilgisayarına ulaşılamıyor. Sohbet zaten orada olabilir.",
+        "movingTo": "{{computer}} bilgisayarına taşınıyor…",
+        "unpaired": "Bu sohbet, artık eşleştirilmemiş olan {{computer}} üzerinde.",
+        "deleted": "Bu sohbet {{computer}} üzerinde silindi."
+      },
       "terminalInstall": {
         "installing": "{{agent}} yükleniyor",
         "terminal": "Bir terminalde yüklenir.",

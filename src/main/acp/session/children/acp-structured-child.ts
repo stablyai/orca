@@ -122,7 +122,7 @@ export function isAcpPermissionModeRefusedByPolicy(
     requested &&
     isAutoPermissionOmitted(
       session.options.configOptions,
-      session.options.permissionConfigId(),
+      session.options.permissionConfigId(session.permissionModes),
       requested
     )
   )
