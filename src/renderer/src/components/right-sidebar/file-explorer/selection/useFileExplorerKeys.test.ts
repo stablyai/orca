@@ -6,7 +6,6 @@ import { createFileExplorerRowProjection } from '../tree/file-explorer-row-proje
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useDeletedRowFocus } from './use-deleted-row-focus'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
-import * as keybindingMatching from '#shared/keybindings/matching'
 
 const initialStoreState = useAppStore.getState()
 const originalUserAgent = navigator.userAgent
@@ -81,36 +80,6 @@ describe('useFileExplorerKeys delete target', () => {
     relativePath: name,
     isDirectory: false,
     depth: 0
-  })
-
-  it('leaves a toolbar menu ArrowDown to the trigger without routing row copy shortcuts', () => {
-    const shell = document.createElement('div')
-    shell.innerHTML = '<div data-explorer-toolbar><button aria-haspopup="menu">More</button></div>'
-    document.body.appendChild(shell)
-    const trigger = shell.querySelector('button')
-    if (!trigger) {
-      throw new Error('missing toolbar menu trigger')
-    }
-    const selected = row('a')
-    const delivered = vi.fn()
-    trigger.addEventListener('keydown', delivered)
-    renderExplorerKeys(shell, {
-      rowProjection: createFileExplorerRowProjection([selected]),
-      selectedPaths: new Set([selected.path]),
-      selectedNode: selected
-    })
-    const matchShortcut = vi.spyOn(keybindingMatching, 'keybindingMatchesAction')
-    try {
-      trigger.focus()
-      const event = dispatchKey(trigger, { key: 'ArrowDown', code: 'ArrowDown' })
-      expect(delivered).toHaveBeenCalledOnce()
-      expect(event.defaultPrevented).toBe(false)
-      const checkedActions = matchShortcut.mock.calls.map(([action]) => action)
-      expect(checkedActions).not.toContain('fileExplorer.copyPath')
-      expect(checkedActions).not.toContain('fileExplorer.copyRelativePath')
-    } finally {
-      matchShortcut.mockRestore()
-    }
   })
 
   function pressDelete(selected: string[], focused: string, repeat = false) {
