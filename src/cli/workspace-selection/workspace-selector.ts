@@ -5,7 +5,11 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { assertLocalCwdWorktreeSelector } from '../hosts/local-environment-selector'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
-import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { callerWslFolder } from './caller-cwd-containment'
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
@@ -102,8 +106,7 @@ export async function getOptionalWorktreeSelector(
   cwd: string,
   client: RuntimeClient
 ): Promise<string | undefined> {
-  // An unset variable (--worktree "$WT") must fail, not widen the command to every workspace.
-  const value = getPresentStringFlag(flags, name)
+  const value = getOptionalStringFlag(flags, name)
   if (!value) {
     return undefined
   }

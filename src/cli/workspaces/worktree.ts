@@ -81,7 +81,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
     const result = await client.call('worktree.list', {
-      repo: getPresentStringFlag(flags, 'repo'),
+      repo: getOptionalStringFlag(flags, 'repo'),
       limit: getOptionalPositiveIntegerFlag(flags, 'limit')
     })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
@@ -234,7 +234,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...linearIssueLink,
       // An explicit empty value clears the stored comment.
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
-      workspaceStatus: getPresentStringFlag(flags, 'workspace-status'),
+      workspaceStatus: getPresentNonBlankStringFlag(flags, 'workspace-status'),
       ...readFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true
