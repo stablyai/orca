@@ -120,6 +120,7 @@ export function useComposerQuickAgent(
     choicePending
   )
   const projectId = noProject.active ? null : cardProps.selectedProjectId
+  const startsVm = !noProject.active && Boolean(cardProps.selectedEphemeralVmRecipeId)
   const hostId = agentRows?.target.workspace.executionHostId
   const repoId = agentRows?.target.workspace.repoId
   const original = quickAgentPick?.target
@@ -169,6 +170,10 @@ export function useComposerQuickAgent(
       return undefined
     }
     const { agent, surface, draft, launch } = quickAgentPick
+    // A VM has no host to compare yet; provisioning checks whether it can open the picked surface.
+    if (startsVm && !target) {
+      return { agent, surface }
+    }
     if (!target || (!pickIsForTarget && !pickIsForHost)) {
       return { agent }
     }
@@ -191,7 +196,7 @@ export function useComposerQuickAgent(
       draft: pickIsForTarget ? draft : pickerDraftForOtherProject(draft),
       launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs)
     }
-  }, [quickAgentPick, target, pickIsForTarget, pickIsForHost])
+  }, [quickAgentPick, startsVm, target, pickIsForTarget, pickIsForHost])
   const activePick = scopedPick?.agent === quickAgent ? scopedPick : undefined
   // A pick from another host drops its surface, but a custom agent only runs as a chat.
   const quickAgentSurface =
