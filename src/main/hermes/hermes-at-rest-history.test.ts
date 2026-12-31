@@ -291,6 +291,25 @@ async function adoptedChat(sessionId: string, saved: readonly (readonly [string,
 }
 
 describe('Hermes at-rest history refresh', () => {
+  it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
+    const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const tool = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp,
+                             display_order, message_uid, active, compacted)
+       VALUES (?, 'tool', ?, 'check', ?, ?, 'result', ?, ?)`
+    )
+    tool.run(chat.providerSessionId, 'All checks passed', BASE_TS + 2, 2, 0, 1)
+    tool.run(chat.providerSessionId, 'Shortened', BASE_TS + 2, 3, 0, 1)
+    tool.run(chat.providerSessionId, 'Shortened again', BASE_TS + 2, 4, 1, 0)
+
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    expect(bodies.filter((body) => body.kind === 'message' && body.role === 'tool')).toMatchObject([
+      { blocks: [{ type: 'tool-result', callId: 'check', output: 'All checks passed' }] }
+    ])
+  })
+
   // Rows 3 and 4 are stored again as 5 and 6, then as 7 and 8; a journal may hold any of them.
   it.each([
     [3, 4],

@@ -1,6 +1,6 @@
 // Single-poller-per-token getUpdates long-polling manager with persisted offset and conflict/auth halts.
-import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
-import { errorMessage } from '../../shared/errors/error-message'
+import type { TelegramPollState } from '#shared/connector-bot-telegram-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import { abortableDelay } from './telegram-abortable-delay'
 import { ALBUM_POLL_MS, foldTelegramAlbums, type TelegramAlbumWaits } from './telegram-albums'
 import {

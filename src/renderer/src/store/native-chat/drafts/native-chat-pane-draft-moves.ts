@@ -1,5 +1,5 @@
-import { ReverseIndexedMap } from '../../../../../shared/collections/reverse-indexed-map'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   deferredRemovals,
   dirtyScopes,

@@ -39,6 +39,17 @@ describe('argv prompt separator (#48072)', () => {
   })
 })
 
+describe('home folder in typed arguments', () => {
+  it.each([
+    ['--add-dir ~/notes', 'posix', "claude '--add-dir' ~/'notes' '--' 'Reply OK'"],
+    ["--add-dir ~/'My Notes'", 'posix', "claude '--add-dir' ~/'My Notes' '--' 'Reply OK'"],
+    ["--name '~/Work Log'", 'posix', "claude '--name' '~/Work Log' '--' 'Reply OK'"],
+    ['--add-dir ~/notes', 'powershell', "claude '--add-dir' '~/notes' '--' 'Reply OK'"]
+  ] as const)('%s in %s', (agentArgs, shell, launchCommand) => {
+    expect(promptLaunch(agentArgs, shell)).toBe(launchCommand)
+  })
+})
+
 describe('PowerShell typographic single quotes (#57253)', () => {
   it('reads a doubled typographic quote inside a single-quoted literal as one', () => {
     const parsed = tokenizeStartupCommand(
@@ -46,6 +57,21 @@ describe('PowerShell typographic single quotes (#57253)', () => {
       'powershell'
     )
     expect(parsed.ok && parsed.tokens).toEqual(['Bob\u2019s \u2018x\u201A\u201B'])
+  })
+})
+
+describe('backslashes in POSIX double quotes', () => {
+  it.each([
+    [String.raw`"In German.\nShort."`, String.raw`In German.\nShort.`],
+    [String.raw`"\.env$"`, String.raw`\.env$`],
+    [String.raw`"\$5 \"x\" \\"`, '$5 "x" \\']
+  ])('%s', (typed, word) => {
+    const parsed = tokenizeStartupCommand(typed, 'posix')
+    expect(parsed).toMatchObject({
+      ok: true,
+      tokens: [word],
+      spans: [{ divergesFromShell: false }]
+    })
   })
 })
 

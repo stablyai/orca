@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto'
-import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
   structuredAgentSessionRuntimePermission,
   structuredAgentSessionRuntimeSteering
 } from '../options/structured-agent-session-ran-options'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   normalizeOptionalField,
   AGENT_MODEL_MAX_LENGTH
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
 
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 import type {
@@ -20,14 +20,14 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionProviderSessionMetadata } from '../publication/history/structured-agent-session-history-result'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
-import { isAgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type {
   StructuredAgentSessionStatusFeedDeps,
   StatusPublication
 } from './structured-agent-session-status-feed-deps'
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
 
 export function structuredAgentSessionStatusSummary({
   sessionId,
@@ -171,7 +171,7 @@ export function structuredSummaryHostProgram(
 
 type StructuredSummaryNaming = Pick<
   AgentSessionStatusSummary,
-  'conversationName' | 'namingError' | 'conversationNameSource' | 'forkedFrom'
+  'conversationName' | 'namingError' | 'conversationNameSource' | 'forkedFrom' | 'unused'
 >
 
 /** The record's name, its provenance, and the failure to replace it only while that is still the
@@ -194,7 +194,9 @@ export function structuredSummaryConversationNaming(
     ...(record.conversationNameSource === 'user' ? { conversationNameSource: 'user' as const } : {})
   }
   if (!name) {
-    return provenance
+    return record.lastTurn || record.providerContextBoundary || record.rewind
+      ? provenance
+      : { ...provenance, unused: true }
   }
   return failure?.forName === name
     ? {
@@ -220,6 +222,7 @@ export function renamedStructuredStatusSummary(
     namingError: _error,
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
+    unused: _unused,
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,

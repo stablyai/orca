@@ -1,3 +1,4 @@
+import { onProviderRelayQuit } from './provider-relay-pooled-chats'
 import { registerAgentProcess } from '../memory/agent-process-registry'
 import type {
   ManagedProviderProcess,
@@ -112,7 +113,12 @@ export function relayedManagedProcess(
       return lastCloseResult
     }
     if (!observed) {
-      await child.close()
+      const closing = child.close()
+      const quit = Promise.withResolvers<boolean>()
+      const off = handOffOnQuit && onProviderRelayQuit(() => quit.resolve(true))
+      if (await Promise.race([closing, quit.promise]).finally(off)) {
+        return { root: 'live', tree: null }
+      }
       // The daemon's close ladder is bounded; a host that stops answering proves nothing.
       const timer = Promise.withResolvers<void>()
       const timeout = setTimeout(timer.resolve, RELAY_CLOSE_WAIT_MS)

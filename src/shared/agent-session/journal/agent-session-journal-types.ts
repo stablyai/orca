@@ -99,6 +99,16 @@ export type AgentJournalMessageItem = {
   completedAt?: number
 } & AgentJournalBotMessageFields
 
+/** A message on its way to the agent, never stored. `beside`: the same message with its worker mail
+ *  as one line each in `blocks`, for an agent that takes the mail apart from the words. `text` is
+ *  the workers' words, `orca` what Orca wrote around them. */
+export type OutgoingAgentMessage = AgentJournalMessageItem & {
+  beside?: {
+    blocks: NativeChatBlock[]
+    mail: { id: string; text: string; orca: string }
+  }
+}
+
 export type AgentJournalToolCallState = 'running' | 'completed' | 'failed'
 
 /** How a call that did not finish on its own ended, finer than its `failed` state. Persisted and
@@ -251,6 +261,8 @@ export type AgentJournalApprovalItem = {
   personOnly?: true
   /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
   declineFeedback?: true
+  /** The provider asked about a command and did not say which: `detail` is at most its reason. */
+  withoutCommand?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution

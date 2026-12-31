@@ -3,7 +3,7 @@ import { DRAG_HOLD_PREVIEW_MS } from '@/components/tab-group/drag/workspace-hold
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { guardPanePreviewFocus } from './pending-pane-drop-focus'
 
 /** Keep the pane's identity under the pointer even after its header unmounts. */

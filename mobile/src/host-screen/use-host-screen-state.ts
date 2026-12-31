@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import type { ExecutionHostHealth } from '../../../src/shared/execution-host/execution-host-health'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostHealth } from '#shared/execution-host/execution-host-health'
 import { storedHostDescriptor, type HostStoredDescriptor } from './identity/host-stored-identity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -10,13 +10,13 @@ import {
   type MobileViewState
 } from '../worktree/workspace-list/workspace-view-settings'
 
-import type { ServedProjectSections } from '../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
+import type { ServedProjectSections } from '#shared/sidebar-list/catalog/project-section-catalog-schema'
 import type { SectionRepo, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import {
   NO_SERVER_WORKSPACES,
   type ServerWorkspaces
 } from '../worktree/execution-hosts/server-workspaces'
-import type { ProjectGroup } from '../../../src/shared/project/groups/project-group-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { cachedHostWorktrees } from './catalog/host-list-queries'
 import { cachedHostView, useHostViewMemory } from './view-settings/host-view-memory'
 
@@ -44,7 +44,14 @@ export function useHostScreenState(
   )
   const [error, setError] = useState('')
   // Keep action errors separate from identity errors so a failed action cannot replace the list and its recovery controls.
-  const [actionError, setActionError] = useState('')
+  const [otherActionError, setOtherActionError] = useState('')
+  // Kept apart so a new mute clears only its own error; both share one notice.
+  const [muteError, setMuteError] = useState('')
+  const actionError = muteError || otherActionError
+  const setActionError = useCallback((message: string) => {
+    setMuteError('')
+    setOtherActionError(message)
+  }, [])
   const [lastKnownWorktrees, setLastKnownWorktrees] = useState<Worktree[]>(initialCache ?? [])
   const [search, setSearch] = useState('')
   const [view, setView] = useState<MobileViewState>(
@@ -106,6 +113,7 @@ export function useHostScreenState(
     setConfirmRemoveHost,
     setHostProjectGroups,
     setActionError,
+    setMuteError,
     setError,
     setHostLabelById,
     setHostHealthById,

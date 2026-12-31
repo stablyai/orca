@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
-import { normalizeGitHubLinkQuery } from '../../../../../shared/new-workspace/github-links'
+import { normalizeGitHubLinkQuery } from '#shared/new-workspace/github-links'
 import {
   findGitHubIssueOrPRLinkInText,
   parseGitHubIssueOrPRLink
-} from '../../../../../shared/github/repositories/links'
+} from '#shared/github/repositories/links'
 import {
   lookupGitHubWorkItemByOwnerRepoForSource,
   lookupGitHubWorkItemForSource
@@ -35,6 +35,7 @@ export function useSmartWorkspaceGithubSearch({
     repoBackedSearchTargets,
     selectedRepo,
     githubSourceContext,
+    githubTitleType,
     repos,
     getCachedWorkItems,
     fetchWorkItems,
@@ -141,6 +142,41 @@ export function useSmartWorkspaceGithubSearch({
         stale = true
       }
     }
+    // Why: a search held by a pending source save is obsolete, not empty; re-read once it settles, unless cleaned up.
+    const controller = new AbortController()
+    const readCurrent = <T>(read: () => Promise<T | undefined>) =>
+      useAppStore.getState().githubSourceCollections.readCurrent(
+        repoBackedSearchTargets.map((target) => target.repo),
+        read,
+        controller.signal
+      )
+    let partial = false
+    const searchOptions = {
+      ...(retrying ? { force: true, noCache: true, wakeWslDistro: true } : {}),
+      onPartial: () => {
+        partial = true
+      }
+    }
+    const searchAcrossRepos = (query: string) =>
+      readCurrent(() =>
+        fetchWorkItemsAcrossRepos(
+          repoBackedSearchTargets.map((target) => ({
+            repoId: target.repo.id,
+            path: target.repo.path,
+            executionHostId: target.repo.executionHostId,
+            sourceContext: target.githubSourceContext
+          })),
+          RESULT_LIMIT,
+          RESULT_LIMIT,
+          query,
+          searchOptions
+        )
+      ).then((result) => {
+        if (!stale && result) {
+          setFailed(partial || (result.requestFailureCount ?? result.failedCount) > 0)
+          setGithubItems(result.items)
+        }
+      })
     if (directNumber !== null) {
       setGithubLoading(true)
       const intent =
@@ -168,15 +204,21 @@ export function useSmartWorkspaceGithubSearch({
         )
       )
       void request
-        .then((items) => {
-          if (!stale) {
-            setFailed(items.some((item) => item.status === 'rejected'))
-            setGithubItems(
-              items
-                .flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []))
-                .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-                .slice(0, RESULT_LIMIT)
-            )
+        .then(async (items) => {
+          if (stale) {
+            return
+          }
+          const lookupFailed = items.some((item) => item.status === 'rejected')
+          const found = items
+            .flatMap((item) => (item.status === 'fulfilled' && item.value ? [item.value] : []))
+            .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+            .slice(0, RESULT_LIMIT)
+          setFailed(lookupFailed)
+          setGithubItems(found)
+          // `#2488` names an item, but a bare 2488 may come from a title like "[APP-2488] Add export".
+          const number = debouncedQuery.trim()
+          if (found.length === 0 && !lookupFailed && /^\d+$/.test(number)) {
+            await searchAcrossRepos(githubTitleType ? `is:${githubTitleType} ${number}` : number)
           }
         })
         .catch(() => {
@@ -192,26 +234,12 @@ export function useSmartWorkspaceGithubSearch({
         })
       return () => {
         stale = true
+        controller.abort()
       }
     }
 
     const trimmed = normalizedGhQuery.query.trim()
     const query = trimmed ? normalizedGhQuery.query : ''
-    // Why: a search held by a pending source save is obsolete, not empty; re-read once it settles, unless cleaned up.
-    const controller = new AbortController()
-    const readCurrent = <T>(read: () => Promise<T | undefined>) =>
-      useAppStore.getState().githubSourceCollections.readCurrent(
-        repoBackedSearchTargets.map((target) => target.repo),
-        read,
-        controller.signal
-      )
-    let partial = false
-    const searchOptions = {
-      ...(retrying ? { force: true, noCache: true, wakeWslDistro: true } : {}),
-      onPartial: () => {
-        partial = true
-      }
-    }
     if (repoBackedSearchTargets.length === 1) {
       const target = repoBackedSearchTargets[0]
       const cached = getCachedWorkItems(
@@ -252,26 +280,7 @@ export function useSmartWorkspaceGithubSearch({
         })
     } else {
       setGithubLoading(true)
-      void readCurrent(() =>
-        fetchWorkItemsAcrossRepos(
-          repoBackedSearchTargets.map((target) => ({
-            repoId: target.repo.id,
-            path: target.repo.path,
-            executionHostId: target.repo.executionHostId,
-            sourceContext: target.githubSourceContext
-          })),
-          RESULT_LIMIT,
-          RESULT_LIMIT,
-          query,
-          searchOptions
-        )
-      )
-        .then((result) => {
-          if (!stale && result) {
-            setFailed(partial || (result.requestFailureCount ?? result.failedCount) > 0)
-            setGithubItems(result.items)
-          }
-        })
+      void searchAcrossRepos(query)
         .catch(() => {
           if (!stale) {
             setFailed(true)
@@ -299,6 +308,7 @@ export function useSmartWorkspaceGithubSearch({
     repos,
     repoBackedSearchTargets,
     githubSourceContext,
+    githubTitleType,
     selectedRepo,
     crossRepoSwitchTarget,
     shouldQueryGithub,

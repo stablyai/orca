@@ -2,29 +2,29 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   isCrossStoreParentBotOwned,
   type BotWorkspacePlace
-} from '../../../shared/bots/work/bot-spawned-agent-mute'
+} from '#shared/bots/work/bot-spawned-agent-mute'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey,
   type WorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import type { Bot } from '../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { WorkspaceBotOwner, Worktree } from '../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceBotOwner, Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { knownHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 
 const REMOTE_BOT_HOME = '\0remote-bot-home'
 
-export type ResolvedWorkspaceBotOwner =
+type ResolvedWorkspaceBotOwner =
   | {
       kind: 'bot'
       installationId?: string
@@ -65,7 +65,7 @@ type BotOwnerRow = Pick<Worktree, 'id' | 'hostId' | 'instanceId' | 'botOwner'> &
   lineage?: { origin?: string } | null
 }
 
-export type BotOwnerWorkspaceInput = {
+type BotOwnerWorkspaceInput = {
   workspaceId: string
   executionHostId?: ExecutionHostId
   botOwner?: WorkspaceBotOwner

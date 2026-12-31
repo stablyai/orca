@@ -1,5 +1,5 @@
 import React from 'react'
-import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { ShortcutCommandBlock } from './ShortcutCommandBlock'
 import type { ShortcutRowsByGroup } from './ShortcutFilterRail'

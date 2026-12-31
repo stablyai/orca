@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
@@ -13,6 +13,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { automationResultNoteOf } from '#shared/bots/automations/bot-automation-result-note'
 import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
 import { createBotTurnContext } from '../../bots/turns/bot-turn-context'
 import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
@@ -22,6 +23,11 @@ import {
   openTestAgentSessionDatabase
 } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
+import {
+  installConnectorPostNotes,
+  notePostsInChat
+} from '../../external-conversations/connector-post-note'
+import { setStructuredAgentSessionHost } from './host/structured-agent-session-registry'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
 
@@ -137,6 +143,91 @@ it('a refused send leaves the change for the next send', async () => {
 })
 
 afterEach(() => vi.useRealTimers())
+
+/** A bot's chat on a real journal, which `restart` closes and opens again. */
+async function chatOnDisk() {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-own-post-'))
+  const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'dm' }))
+  const { sessionId } = record
+  const open = async () =>
+    AgentSessionJournal.open({
+      database: await openTestAgentSessionDatabase(directory),
+      identity: {
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      }
+    })
+  let journal = await open()
+  const close = async () => {
+    await journal.close()
+    await closeTestAgentSessionDatabase(directory)
+  }
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await close()
+    await rm(directory, { recursive: true, force: true })
+  })
+  const store = { getConversation: () => ({ ...record, currentFence: 1 }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: noting a post reads only these members.
+  setStructuredAgentSessionHost({
+    deps: { store },
+    conversation: async () => ({ journal })
+  } as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat is given, so only the bots are read.
+  installConnectorPostNotes({ getBots: () => [{ id: 'bot-1', name: 'Nora' }] } as never)
+  return {
+    restart: async () => {
+      await close()
+      journal = await open()
+    },
+    note: (...texts: string[]) =>
+      notePostsInChat(
+        'telegram',
+        { sessionId, bot: { kind: 'bot', botId: 'bot-1' } },
+        texts.map((said, at) => ({ id: said, botId: 'bot-1', text: said, at, from: 'home' }))
+      ),
+    /** The posts whose row may say that the bot read them. */
+    saidRead: async () => {
+      const { items } = await journal.reads.automationResultNotes()
+      const notes = items.flatMap(({ body }) =>
+        body.kind === 'status' ? (automationResultNoteOf(body) ?? []) : []
+      )
+      return notes.filter((note) => note.readWith && !note.untold).map((note) => note.result)
+    },
+    /** The posts the agent is told of with the person's `answer`. */
+    told: async (answer: string) => {
+      const body = words(answer)
+      const ride = structuredAgentSessionRideAlong({ sessionId, journal }, submission('user'), body)
+      await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
+      return text(ride.outgoing(body).blocks).match(/Post \d+\?/g) ?? []
+    }
+  }
+}
+
+it('tells the bot its own first message once, also when Orca restarts around the answer', async () => {
+  const bot = await chatOnDisk()
+  await bot.note('Post 1?')
+  await bot.restart()
+  // The same post can be handed over again, as when it is remembered for a topic too.
+  await bot.note('Post 1?')
+  expect(await bot.told('Yes')).toEqual(['Post 1?'])
+  await bot.restart()
+  await bot.note('Post 1?')
+  expect(await bot.told('Thanks')).toEqual([])
+})
+
+it('tells the bot the 5 newest of its own messages, and never the older ones later', async () => {
+  const bot = await chatOnDisk()
+  await bot.note(...Array.from({ length: 40 }, (_, index) => `Post ${index + 1}?`))
+  const newest = ['Post 36?', 'Post 37?', 'Post 38?', 'Post 39?', 'Post 40?']
+  expect(await bot.told('Yes')).toEqual(newest)
+  await bot.restart()
+  expect(await bot.told('And thanks')).toEqual([])
+  expect(await bot.saidRead()).toEqual(newest)
+})
 
 it('names a quota-stopped workflow run until it is resumed or the chat succeeds', async () => {
   const LIMIT = "You've hit your session limit · resets 6:13pm (Asia/Singapore)"

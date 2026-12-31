@@ -1,3 +1,4 @@
+import { posixCommandSteps } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { commandMarkAgent } from '../output/command-finish-arbiter'
 import { TerminalCommandPaint, type CommandPaintMarks } from './terminal-command-paint'
@@ -11,6 +12,8 @@ export type TerminalReportHolder = Parameters<typeof commandMarkAgent>[0] & {
 
 export type TerminalCommandPaintRecord = TerminalReportHolder & {
   commandPaint?: TerminalCommandPaint
+  /** The command it was started with goes on after its first program (`claude; make`). */
+  launchHasMoreSteps?: boolean
 }
 
 /** `normalizedText` is the chunk as the tail buffer received it (pending escapes resolved). */
@@ -24,11 +27,27 @@ export function observeTerminalCommandPaint(
   return record.commandPaint.observe(data, normalizedText, at, record)
 }
 
+/** These only prepare the shell for what follows. */
+const PREPARES = /^(cd|pushd|export|unset|set)\s/
+/** These run steps of their own in the shell itself. */
+const RUNS_MORE = /^((builtin|command)\s+)?(eval|source|\.)\s/
+
+/** Whether a shell given this may have more to run after the agent in it; `cd app && claude` has not. */
+export function goesOnAfterAgent(command: string): boolean {
+  const steps = posixCommandSteps(command)
+    .map((step) => step.trim())
+    .filter(Boolean)
+  return (
+    steps.slice(0, -1).some((step) => !PREPARES.test(step)) || RUNS_MORE.test(steps.at(-1) ?? '')
+  )
+}
+
 /** Only an explicit launch command has a start to wait on; a bare shell has none. */
 export function awaitTerminalLaunchPaint(
   record: TerminalCommandPaintRecord,
   command: string | null | undefined
 ): void {
+  record.launchHasMoreSteps = !!command?.trim() && goesOnAfterAgent(command)
   if (!command?.trim()) {
     return
   }

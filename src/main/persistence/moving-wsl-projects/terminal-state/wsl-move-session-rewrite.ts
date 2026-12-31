@@ -102,7 +102,7 @@ export function wslMoveReleasedSessionFocusPatch(
 // Restart hints for local PTYs; the host decides what to start for its own terminals.
 const UNSEEDED_FIELDS: ReadonlySet<string> = new Set(['activeWorktreeIdsOnShutdown'])
 
-export type WslMoveHostSessionSeed = {
+type WslMoveHostSessionSeed = {
   session: WorkspaceSessionState
   workspaceIds: string[]
 }

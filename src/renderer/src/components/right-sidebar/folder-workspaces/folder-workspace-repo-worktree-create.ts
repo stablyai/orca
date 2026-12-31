@@ -5,19 +5,19 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { SETUP_DECISION_REQUIRED } from '@/lib/workspace/creation/pending-worktree-creation'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
-import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
-import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
+import { pickCheckedSetupApproval } from '#shared/worktree/creation/approved-setup-hashes'
+import { setupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store/index'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE } from '../../../../../shared/new-workspace/worktree-create-collision'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE } from '#shared/new-workspace/worktree-create-collision'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const pendingCreates = new Set<string>()
 const pendingListeners = createListenerSet()
@@ -129,7 +129,7 @@ async function createWhileStillInFolder(
       options: {
         executionHostId: hostId,
         branchIntent: 'create-exact',
-        ...pickApprovedSetupHashes(confirmedSetup)
+        ...pickCheckedSetupApproval(confirmedSetup)
       }
     })
     toast.success(

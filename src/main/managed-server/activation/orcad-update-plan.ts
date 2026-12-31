@@ -1,18 +1,18 @@
-import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import {
   ORCAD_UPDATE_CHATS_RUNNING_CODE,
   ORCAD_UPDATE_LEGACY_CHATS_CODE,
   ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   countOrcadTerminals,
   describeOrcadLiveWork,
   orcadUpdateChatBlockers,
   isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   assessOrcadLiveDaemonCrossing,
   describeDaemonProtocols

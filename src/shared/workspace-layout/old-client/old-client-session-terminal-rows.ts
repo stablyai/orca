@@ -12,7 +12,7 @@ import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-
 import type { DesktopLayoutView, LayoutContentFacts } from '../persistence/workspace-layout-beside'
 import type { LayoutTerminalTab, WorkspaceLayout } from '../workspace-layout-model'
 
-export type TerminalRowScope = {
+type TerminalRowScope = {
   workspace: WorkspaceLayout
   view: Pick<DesktopLayoutView, 'panes'>
   facts: Pick<LayoutContentFacts, 'terminalRows'>

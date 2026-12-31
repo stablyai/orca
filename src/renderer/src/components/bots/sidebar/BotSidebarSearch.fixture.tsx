@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { Bot } from '../../../../../shared/bot-types'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
-import { mascotAvatar, type BotMascotId } from '../../../../../shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '#shared/bots/sidebar/bot-sidebar-view'
+import { mascotAvatar, type BotMascotId } from '#shared/bot-avatar'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from '../../sidebar/SidebarBotsSplit'
 import { SidebarContentViewport } from '../../sidebar/SidebarContentViewport'
@@ -20,9 +20,9 @@ import {
   repo,
   worktree
 } from '../../sidebar/worktree-list/grouping/worktree-list-groups-test-fixtures'
-import { worktreeWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setRendererUiLanguage } from '@/i18n/i18n'
-import type { SupportedUiLocale } from '../../../../../shared/i18n/ui-locale'
+import type { SupportedUiLocale } from '#shared/i18n/ui-locale'
 
 function bot(id: string, name: string, mascot: BotMascotId, order: number, paused = false): Bot {
   return {

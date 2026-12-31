@@ -6,18 +6,18 @@ import { workerDockSession } from './worker-dock-source'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isAgentStatusFresh
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   createSessionWorkerLivenessReader,
   structuredWorkerSessionIdOf
 } from '../workers/lifecycle/session-worker-liveness'
 import { chatAssigneeSessionId } from '../workers/lifecycle/chat-assignee'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { mintFleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
+import { sessionWorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockActivity = {
   episode: string

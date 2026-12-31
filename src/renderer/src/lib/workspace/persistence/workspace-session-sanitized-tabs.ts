@@ -1,5 +1,5 @@
-import { pendingAgentLaunchPane } from '../../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { pendingAgentLaunchPane } from '#shared/agent-launch/contracts/agent-launch-pane-verdict'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
 import { withShownTerminalTitles, type SavedTitleOptions } from './workspace-session-live-titles'
 

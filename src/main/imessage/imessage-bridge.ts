@@ -1,5 +1,6 @@
 import { canonicalPeer } from '#shared/imessage-address'
 import type { Bot } from '#shared/bot-types'
+import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -15,8 +16,10 @@ import {
   drainLocalReplies,
   isLocalDirectDeliveryId,
   LOCAL_POST_DELIVERY_PREFIX,
-  localReplyText
+  localReplyText,
+  sentOutboxPost
 } from '../external-conversations/local-connector-replies'
+import { noteConnectorPost } from '../external-conversations/connector-post-note'
 import type { Binding, Transport } from './imessage-transport'
 import type { SelfRow } from './chat-db-reader'
 
@@ -180,7 +183,17 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       })
       if (result.outcome !== 'accepted') {
         console.warn('[imessage] admission failed', result.outcome, result.reason)
-        return
+        const sentence =
+          result.outcome === 'refused' && connectorRefusalSentence(result, process.platform)
+        const told =
+          sentence &&
+          (await reply(row.key, `refused:${row.key}`, sentence).catch((e: unknown) =>
+            console.warn('[imessage] refusal notice failed', e)
+          ))
+        // Once told, the person sends again: a later try here would answer twice.
+        if (told !== 'submitted' && told !== 'already-attempted') {
+          return
+        }
       }
     }
     if (active) {
@@ -249,6 +262,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const result = isPost
         ? await reply(undefined, `answer:${id}`, text)
         : await post(request, `answer:${id}`, text)
+      const sent = result === 'submitted' && sentOutboxPost(row, botId, text)
+      if (sent) {
+        await noteConnectorPost(key, sent)
+      }
       // 'unknown-request' is permanent (pruned request); 'not-ready' is transient (Messages signed out / -600).
       return (
         result === 'submitted' || result === 'already-attempted' || result === 'unknown-request'

@@ -31,13 +31,20 @@ import {
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
-function prefetchLinearIssueList(state: AppState, sourceContext: TaskSourceContext | null): void {
-  // Why: TaskPage no longer exposes Linear preset filters; keep prefetch aligned with the default unsearched issue list.
-  const allTeamsList = { kind: 'list', filter: 'all' } as const
-  const tickedTeamIds = linearTeamIdsForHost(
+function tickedLinearTeamIds(
+  state: AppState,
+  sourceContext: TaskSourceContext | null
+): string[] | undefined {
+  return linearTeamIdsForHost(
     state.getCachedLinearTeams(undefined, { sourceContext }) ?? [],
     new Set(storedLinearTeamSelection(state.settings?.defaultLinearTeamSelection))
   )
+}
+
+function prefetchLinearIssueList(state: AppState, sourceContext: TaskSourceContext | null): void {
+  // Why: TaskPage no longer exposes Linear preset filters; keep prefetch aligned with the default unsearched issue list.
+  const allTeamsList = { kind: 'list', filter: 'all' } as const
+  const tickedTeamIds = tickedLinearTeamIds(state, sourceContext)
   const extent = tickedTeamIds
     ? linearListExtent(LINEAR_TASK_PREFETCH_LIMIT, (limit) => {
         const cached = state.getCachedLinearIssues({ ...allTeamsList, limit }, { sourceContext })
@@ -215,7 +222,12 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
           data.openLinearSourceContext?.provider === 'linear' ? data.openLinearSourceContext : null
         if (query) {
           state.prefetchLinearIssues(
-            { kind: 'search', query, limit: LINEAR_TASK_PREFETCH_LIMIT },
+            {
+              kind: 'search',
+              query,
+              limit: LINEAR_TASK_PREFETCH_LIMIT,
+              teamIds: tickedLinearTeamIds(state, sourceContext)
+            },
             { sourceContext }
           )
         } else {

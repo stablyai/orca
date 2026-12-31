@@ -157,8 +157,8 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
 }
 
 /** A reattach to process `incarnationId` can't revive or replace what main proved about it. Else a
- *  retired note proves the launch gone; anything else is unknown, returned when a foreground check
- *  of the note may settle it. */
+ *  retired note proves the launch gone; anything else is unknown. Returned when a foreground check
+ *  may settle who runs there now. */
 export function recordReattachedLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | undefined,
@@ -170,7 +170,7 @@ export function recordReattachedLaunch(
   }
   if (note === null && incarnationId) {
     retireLaunch(pty, incarnationId)
-    return null
+    return pty.launchEvidence ?? null
   }
   // A finish can beat the foreground read. Keep the token for retirement only.
   const pending: LaunchEvidence = {

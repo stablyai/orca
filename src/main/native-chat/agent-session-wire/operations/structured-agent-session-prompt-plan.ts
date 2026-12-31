@@ -1,4 +1,4 @@
-import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionPromptResult } from '#shared/agent-session/agent-session-wire'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import {

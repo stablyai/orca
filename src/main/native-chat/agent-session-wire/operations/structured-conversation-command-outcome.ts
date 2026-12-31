@@ -4,12 +4,12 @@ import {
   type ProviderDiagnostic
 } from '#shared/agent-session/failures/agent-session-failure'
 
-export type StructuredConversationCommandOutcome = {
+type StructuredConversationCommandOutcome = {
   outcome: 'success' | 'failure' | 'cancellation'
   failure?: AgentSessionFailureFact
 }
 
-export type StructuredCompactionEvidence = {
+type StructuredCompactionEvidence = {
   /** Claude boundary or Codex compaction item. */
   compacted: boolean
   interruptRequested: boolean

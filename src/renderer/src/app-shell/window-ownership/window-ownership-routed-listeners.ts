@@ -3,7 +3,11 @@ import { isLinkOpenModifier, takeLinkOpenOrder } from '@/lib/links/link-open-req
 import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import type { WindowWorkspaceRef } from '../../../../shared/window-ownership/window-claims'
-import type { OwnershipAgentLaunchRequest } from '../../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  OwnershipAgentLaunchRequest,
+  OwnershipNotesSendTargetsQuery,
+  OwnershipSendNotesToAgentRequest
+} from '../../../../shared/window-ownership/window-ownership-contracts'
 import type { createOwnerWindowAgentLaunchHandler } from './window-ownership-agent-launch-listener'
 
 /** Listen in any full window for cross-window bot open requests routed by main. */
@@ -118,6 +122,35 @@ export function installWindowOwnershipAgentLaunchListener(unsubs: (() => void)[]
       handlers.bind((module, request: OwnershipAgentLaunchRequest) => {
         handler ??= module.createOwnerWindowAgentLaunchHandler(ownership)
         void handler.handle(request)
+      })
+    )
+  )
+}
+
+/** Answer sibling windows' active-session queries and cross-window note sends for split workspaces. */
+export function installWindowOwnershipNotesSendListener(unsubs: (() => void)[]): void {
+  const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
+  if (
+    !ownership?.onNotesSendTargetsRequest ||
+    !ownership?.replyNotesSendTargets ||
+    !ownership?.onSendNotesToAgentRequest ||
+    !ownership?.replySendNotesToAgent
+  ) {
+    return
+  }
+  const handlers = createLazyEventBridge(() => import('./window-ownership-notes-send-listener'))
+  const replyTargets = ownership.replyNotesSendTargets
+  const replySend = ownership.replySendNotesToAgent
+  unsubs.push(
+    handlers.dispose,
+    ownership.onNotesSendTargetsRequest(
+      handlers.bind((module, query: OwnershipNotesSendTargetsQuery) => {
+        module.handleNotesSendTargetsQuery(query, replyTargets)
+      })
+    ),
+    ownership.onSendNotesToAgentRequest(
+      handlers.bind((module, request: OwnershipSendNotesToAgentRequest) => {
+        void module.handleSendNotesToAgentRequest(request, replySend)
       })
     )
   )

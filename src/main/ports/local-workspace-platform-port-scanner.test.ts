@@ -388,6 +388,109 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     return attributed.map((p) => enrichPort(p, watcher, 'live'))
   }
 
+  it('ignores URLs in a terminal title spanning the buffer boundary', async () => {
+    watcher.ingest('pty-a', `${'x'.repeat(4090)}\x1b]0;`, t0 + 10_000)
+    watcher.ingest('pty-a', '\nhttps://localhost:3000\x07\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual([null])
+
+    // The first bell ends the title even though it falls outside the retained suffix.
+    watcher.ingest('pty-a', '\x1b]0;title', t0 + 11_000)
+    watcher.ingest(
+      'pty-a',
+      `\n\x07${'x'.repeat(4096)}\nhttps://localhost:3000\n\x07\n`,
+      t0 + 11_000
+    )
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://localhost:3000'])
+  })
+
+  it('keeps a split origin when a large PTY chunk finishes its line', async () => {
+    watcher.ingest('pty-a', 'Local: https://localhost:', t0 + 10_000)
+    watcher.ingest('pty-a', `3000\n${'x'.repeat(4096)}`, t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://localhost:3000'])
+  })
+
+  it.each(['first', 'last', 'after a scan'])(
+    'uses the server URL when a second terminal prints %s',
+    async (order) => {
+      const mention = () => watcher.ingest('pty-b', 'API_URL=https://api:3000\n')
+      setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+      if (order === 'first') {
+        mention()
+      }
+      watcher.ingest('pty-a', 'Local: http://localhost:3000\n')
+      if (order === 'after a scan') {
+        await scanRows(3000)
+      }
+      if (order !== 'first') {
+        mention()
+      }
+      expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['http://localhost:3000'])
+    }
+  )
+
+  it.each(['no previous scan', 'a previous scan of another port'])(
+    'rejects a stale URL on a silent restart after a partial scan with %s',
+    async (prior) => {
+      if (prior === 'a previous scan of another port') {
+        watcher.reconcileWorkspaces(new Map([[worktreeId, [{ port: 4000, pid: 4001 }]]]))
+      }
+      watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 10_000)
+      // Incomplete workspace resolution still enriches live rows without reconciling a snapshot.
+      watcher.lookup(worktreeId, 3000, 5001, { terminalPtyId: 'pty-a', creationTimeMs: t0 + 9_000 })
+      watcher.ingest('pty-b', 'API_URL=https://api:3000\n', t0 + 20_000)
+
+      setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(30) }])
+      expect((await scanRows(3000)).map(advertisedOrigin)).toEqual([null])
+    }
+  )
+
+  it('rejects a stale URL its own terminal printed before a partial scan of another server', async () => {
+    watcher.reconcileWorkspaces(new Map([[worktreeId, [{ port: 4000, pid: 4001 }]]]))
+    watcher.ingest('pty-a', 'Local: https://old.test:3000\n', t0 + 10_000)
+    watcher.ingest('pty-b', 'Local: http://stale.test:3000\n', t0 + 20_000)
+    watcher.lookup(worktreeId, 3000, 5001, { terminalPtyId: 'pty-a', creationTimeMs: t0 + 9_000 })
+
+    setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(30) }])
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual([null])
+  })
+
+  it('rejects a stale URL when IPv4 changes hands while IPv6 keeps listening', () => {
+    const first = { port: 3000, host: '127.0.0.1', pid: 5001, terminalPtyId: 'pty-a' }
+    const other = { port: 3000, host: '::1', pid: 6001, terminalPtyId: 'pty-c' }
+    const next = { ...first, pid: 8001, terminalPtyId: 'pty-b', creationTimeMs: t0 + 30_000 }
+    watcher.reconcileWorkspaces(new Map([[worktreeId, [first]]]))
+    watcher.ingest('pty-b', 'API_URL=https://api:3000\n', t0 + 20_000)
+    watcher.reconcileWorkspaces(new Map([[worktreeId, [first, other]]]))
+    watcher.reconcileWorkspaces(new Map([[worktreeId, [next, other]]]))
+
+    expect(watcher.lookup(worktreeId, 3000, next.pid, next)).toBeUndefined()
+  })
+
+  it('follows a new server whose banner arrived before the scan saw the new PID', async () => {
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    watcher.ingest('pty-a', 'Local: https://old.test:3000\n', t0 + 10_000)
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://old.test:3000'])
+
+    watcher.ingest('pty-b', 'API_URL=https://api:3000\n', t0 + 20_000)
+    setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(29) }])
+    watcher.ingest('pty-a', 'API_URL=https://api:3000\n', t0 + 30_000)
+    watcher.ingest(
+      'pty-b',
+      'Local: http://localhost:3000\nNetwork: http://192.168.1.20:3000\n',
+      t0 + 31_000
+    )
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['http://localhost:3000'])
+  })
+
+  it('keeps the custom host when a first listener starts between two banners', async () => {
+    watcher.ingest('pty-a', 'Local: https://app.test:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(11) }])
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 12_000)
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://app.test:3000'])
+  })
+
   it('keeps a reprinted HTTPS origin when the same PTY starts a new listener PID', async () => {
     watcher.ingest('pty-a', '- Local: https://localhost:3000\n', t0 + 10_000)
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
@@ -486,6 +589,44 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect(scan(5002)).toBeUndefined()
     watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 50_000)
     expect(scan(5002)).toBe('http://localhost:3000')
+  })
+
+  describe('when scans name no terminal, as on Linux', () => {
+    const reconcile = (pid: number) =>
+      watcher.reconcileWorkspaces(new Map([[worktreeId, [{ port: 3000, pid }]]]))
+    const lookup = (pid: number) => watcher.lookup(worktreeId, 3000, pid, { pid })?.origin
+
+    it('keeps the banner of a restarted server through a partial scan', () => {
+      reconcile(5001)
+      watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
+      expect(lookup(5002)).toBe('https://localhost:3000')
+    })
+
+    it('keeps the reprinted banner when the server from a partial scan restarts', () => {
+      watcher.ingest('pty-a', 'Local: https://app.test:3000\n', t0 + 10_000)
+      expect(lookup(5001)).toBe('https://app.test:3000')
+      watcher.ingest('pty-a', 'Local: https://app.test:3000\n', t0 + 20_000)
+      reconcile(5002)
+      expect(lookup(5002)).toBe('https://app.test:3000')
+    })
+
+    it.each(['before', 'after'])(
+      'ends a mention printed %s a partial scan when its server restarts',
+      (order) => {
+        const mention = () =>
+          watcher.ingest('pty-b', 'API_URL=http://localhost:3000\n', t0 + 10_000)
+        if (order === 'before') {
+          mention()
+        }
+        watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
+        expect(lookup(5001)).toBe('https://localhost:3000')
+        if (order === 'after') {
+          mention()
+        }
+        reconcile(5002)
+        expect(lookup(5002)).toBeUndefined()
+      }
+    )
   })
 
   it('re-pins an SSH reprint to the new listener after a scan without a PID', () => {

@@ -4,7 +4,7 @@ import {
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL,
   type ReleaseChannel
-} from '../../shared/updater/release-channel'
+} from '#shared/updater/release-channel'
 import { isWindowsArm64 } from '../windows-arm64'
 
 type GenericUpdateFeedOptions = {

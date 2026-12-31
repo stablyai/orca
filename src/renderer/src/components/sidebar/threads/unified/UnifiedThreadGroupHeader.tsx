@@ -22,6 +22,8 @@ import {
 import { SectionHeaderCollapseAffordance } from '../../worktree-list/rows/SectionHeaderCollapseAffordance'
 import { SectionHeaderIcon } from '../../worktree-list/rows/SectionHeaderIcon'
 import type { ProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
+import { FolderGroupWslBridgeOfflineIndicator } from '@/components/sidebar/worktree-list/rows/FolderGroupWslBridgeOfflineIndicator'
+import { ThreadHeadingWslMark } from './ThreadWslMarks'
 import { ThreadMarkGlyph } from './ThreadMarkGlyph'
 import { isSectionKey, type ThreadListHeader } from './unified-thread-rows'
 
@@ -34,12 +36,15 @@ const createInProjectGroup = (group: ProjectGroup): void =>
 /** The workspace list's project heading, without its drag handle. */
 export function UnifiedThreadGroupHeader({
   row,
+  offline,
   projectGroups,
   projectActions,
   groupDialogs,
   onToggleAll
 }: {
   row: ThreadListHeader
+  /** The ended WSL bridge left its project offline. */
+  offline: boolean
   projectGroups: readonly ProjectGroup[]
   projectActions: RepoHeaderProjectActions
   groupDialogs: ProjectGroupDialogs
@@ -118,6 +123,16 @@ export function UnifiedThreadGroupHeader({
               {row.label}
             </span>
             <SectionHeaderCollapseAffordance collapsed={row.folded} besideTitle onToggle={toggle} />
+            {repo ? (
+              <ThreadHeadingWslMark repo={repo} offline={offline} />
+            ) : projectGroup && offline ? (
+              <FolderGroupWslBridgeOfflineIndicator
+                group={projectGroup}
+                label={row.label}
+                hostId={getRepoExecutionHostId(projectGroup)}
+                onDelete={groupDialogs.handleDeleteProjectGroup}
+              />
+            ) : null}
           </div>
           {row.mark || row.count !== undefined ? (
             // Ends where the rows' corners end.

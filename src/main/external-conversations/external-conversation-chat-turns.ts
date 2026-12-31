@@ -1,6 +1,6 @@
-import type { AgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { chatPaneKey, liveLinkAgent, type ChatNews } from './external-conversation-chat'
 import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
@@ -83,7 +83,7 @@ export class ChatTurns {
     this.turnOf(paneKey) !== null || this.settling.has(paneKey)
 
   private readonly notifySettled = (...links: (ExternalConversationLink | undefined)[]): void =>
-    new Set(links.flatMap((l) => (l?.source === 'slack' ? [l.externalId] : []))).forEach((id) =>
+    new Set(links.flatMap((l) => (l ? [l.externalId] : []))).forEach((id) =>
       this.deps.turnEndSettled?.(id)
     )
 
@@ -114,9 +114,15 @@ export class ChatTurns {
   private readonly asked = (link: ExternalConversationLink): boolean =>
     opensRequest(link, this.deps.turnOpener(link.sessionId))
 
+  /** Whether the chat only runs a `/compact`: its end is never told, so it is no turn here. */
+  private runsCommand(paneKey: string): boolean {
+    const sessionId = this.deps.linkedFor(paneKey)?.link.sessionId
+    return sessionId !== undefined && this.deps.runsCommand?.(sessionId) === true
+  }
+
   /** A watch's snapshot tells of a turn begun before it, which is that turn from then on. */
   adopt(paneKey: string): number | null {
-    const at = this.turnOf(paneKey)
+    const at = this.runsCommand(paneKey) ? null : this.turnOf(paneKey)
     if (at !== null) {
       this.remember(paneKey, at)
       // A turn adopted for its prompt stays adopted: its end tells no words.
@@ -176,6 +182,9 @@ export class ChatTurns {
       void (previous === 'working' && !this.turnBusy(paneKey) && this.notifySettled(linked.link))
       return
     }
+    if (this.runsCommand(paneKey)) {
+      return
+    }
     if (
       // Resumed from an answered prompt: the same turn.
       (open !== undefined && (previous === 'blocked' || previous === 'waiting')) ||
@@ -213,6 +222,9 @@ export class ChatTurns {
       return
     }
     this.leadState.set(paneKey, lead.state)
+    if (this.runsCommand(paneKey)) {
+      return
+    }
     this.startedAt.set(paneKey, lead.stateStartedAt)
     this.dates.started(paneKey, lead.stateStartedAt, this.openerOf(paneKey) ?? null)
     this.tell(paneKey, linked, lead.stateStartedAt)

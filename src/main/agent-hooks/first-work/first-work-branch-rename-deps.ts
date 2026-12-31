@@ -1,3 +1,4 @@
+import type { FirstWorkBranchRenameEvent } from './first-work-branch-rename-event'
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -41,6 +42,10 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
       error: string | null,
       failureOutput?: AgentGenerationFailureOutput | null
     ) => void
-    resolveWorktreeIdForTab: (tabId: string) => string | undefined
+    resolveWorktreeIdForTab: (
+      tabId: string,
+      event: FirstWorkBranchRenameEvent
+    ) => string | undefined
+    isAgentOfOtherWorkspace?: (worktreeId: string, event: FirstWorkBranchRenameEvent) => boolean
     onRenamed: (repoId: string) => void
   }
