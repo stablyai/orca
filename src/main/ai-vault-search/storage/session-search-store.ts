@@ -62,13 +62,8 @@ export class SessionSearchStore {
     }
   ) {
     this.db = openSessionSearchDatabase(path)
-    try {
-      ensureSessionSearchQuerySchema(this.db)
-      upgradeSessionSearchTitleIndex(this.db)
-    } catch (error) {
-      this.db.close()
-      throw error
-    }
+    ensureSessionSearchQuerySchema(this.db)
+    upgradeSessionSearchTitleIndex(this.db)
     seedSessionSearchDeletedRows(this.db)
     this.orphanCleanup = new SessionSearchOrphanCleanup(
       this.db,

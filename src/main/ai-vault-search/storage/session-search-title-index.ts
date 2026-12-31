@@ -50,8 +50,8 @@ export function upgradeSessionSearchTitleIndex(db: SyncDatabase): void {
   if (!hasLegacyTitleTokenizer(db)) {
     return
   }
-  db.exec('BEGIN IMMEDIATE')
   try {
+    db.exec('BEGIN IMMEDIATE')
     // Another writer may have upgraded the index while we waited for the lock.
     if (hasLegacyTitleTokenizer(db)) {
       db.exec('DROP TABLE session_titles_fts')
@@ -64,6 +64,10 @@ export function upgradeSessionSearchTitleIndex(db: SyncDatabase): void {
     if (db.isTransaction) {
       db.exec('ROLLBACK')
     }
-    throw error
+    // The previous index still answers searches; the next writer open tries again.
+    console.warn(
+      '[ai-vault-search] title index upgrade failed:',
+      error instanceof Error ? error.name : 'IndexError'
+    )
   }
 }

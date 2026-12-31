@@ -39,23 +39,39 @@ type TitleMatches = {
   fit: (session: SessionRow) => AiVaultTitleFit
 }
 
-/** A SQL test every title holding the folded term passes, for the pass that reads sessions. LIKE folds ASCII only, so a term with other cased letters spells both cases in a GLOB. */
+// Other letters that fold to the same one, besides its own uppercase.
+const OTHER_CASE_FORMS: Record<string, string> = {
+  i: '\u0130',
+  k: '\u212a',
+  å: '\u212b',
+  θ: '\u03f4',
+  σ: '\u03c2',
+  ω: '\u2126',
+  ǆ: '\u01c5',
+  ǉ: '\u01c8',
+  ǌ: '\u01cb',
+  ǳ: '\u01f2'
+}
+
+/** A SQL test for titles holding the folded term. LIKE folds ASCII only, so a term with other cased letters spells every case in a GLOB. An all-ASCII term keeps the faster LIKE; the title index finds its rare forms such as the Kelvin sign. */
 function titlePrefilter(term: string): { sql: string; value: string } {
   const chars = [...term]
-  if (chars.every((char) => char < '\u0080' || char.toLowerCase() === char.toUpperCase())) {
+  const likeFolds = (char: string): boolean =>
+    !OTHER_CASE_FORMS[char] && (char < '\u0080' || char.toLowerCase() === char.toUpperCase())
+  if (chars.every((char) => char < '\u0080') || chars.every(likeFolds)) {
     return { sql: `title LIKE ? ESCAPE '\\'`, value: `%${term.replace(/[\\%_]/g, '\\$&')}%` }
   }
   const glob = chars.map((char) => {
-    // Terms spell a final ς as σ; the stored title may hold either.
-    if (char === 'σ') {
-      return '[σςΣ]'
+    // İ folds to i and this mark; the stored title may hold them as one letter.
+    if (char === '\u0307') {
+      return '*'
     }
     const upper = char.toUpperCase()
     if (upper === char) {
       return '*?['.includes(char) ? `[${char}]` : char
     }
     // A letter whose other case is several letters (ß) is left to the JS check.
-    return [...upper].length === 1 ? `[${char}${upper}]` : '?'
+    return [...upper].length === 1 ? `[${char}${upper}${OTHER_CASE_FORMS[char] ?? ''}]` : '?'
   })
   return { sql: 'title GLOB ?', value: `*${glob.join('')}*` }
 }
