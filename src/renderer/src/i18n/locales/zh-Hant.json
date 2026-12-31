@@ -11934,8 +11934,7 @@
           "682293cadf": "在左側邊欄頂部顯示 Orca Mobile 按鈕。",
           "d4f2b65f30": "在側邊欄中顯示 Orca Mobile 按鈕。",
           "49089c92b3": "顯示 Orca Mobile 按鈕",
-          "signInOutro": "，然後在下方登入或配對。",
-          "accountAccessNote": "已登入你帳戶的手機可以開啟這台電腦。"
+          "signInAsOutro": "，然後以 {{email}} 登入，或在下方配對。"
         },
         "NotificationsPane": {
           "2772d2f257": "當觸發工作樹已經可見時跳過通知。",
@@ -19400,6 +19399,7 @@
           "androidHelp": {
             "guide": "安裝指南"
           },
+          "openAppAndSignIn": "開啟 Orca Mobile，以 <strong>{{email}}</strong> 登入，或掃描此 QR 碼。",
           "scanWithApp": "開啟 Orca Mobile，然後掃描此 QR 碼。"
         },
         "MobilePage": {

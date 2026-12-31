@@ -11935,8 +11935,7 @@
           "682293cadf": "Die Orca Mobile-Schaltfläche oben in der linken Seitenleiste anzeigen.",
           "d4f2b65f30": "Die Orca-Mobile-Verknüpfung in der Seitenleiste anzeigen.",
           "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen",
-          "signInOutro": ", dann melde dich unten an oder kopple es.",
-          "accountAccessNote": "Smartphones, die bei deinem Konto angemeldet sind, können diesen Computer öffnen."
+          "signInAsOutro": ", dann melde dich als {{email}} an oder kopple es unten."
         },
         "NotificationsPane": {
           "2772d2f257": "Benachrichtigungen überspringen, wenn der auslösende Worktree bereits sichtbar ist.",
@@ -19401,6 +19400,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
+          "openAppAndSignIn": "Orca Mobile öffnen und als <strong>{{email}}</strong> anmelden oder diesen Code scannen.",
           "scanWithApp": "Orca Mobile öffnen und diesen Code scannen."
         },
         "MobilePage": {

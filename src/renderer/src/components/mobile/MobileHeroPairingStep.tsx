@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
+import { Trans } from 'react-i18next'
 import { ChevronDown, CircleAlert, Check, Copy, RefreshCw } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { cn } from '../../lib/class-names'
@@ -15,9 +16,11 @@ import { MobileRelayMintFailureNotice } from './mobile-relay-mint-failure-notice
 import { WindowsFirewallNotice } from './WindowsFirewallNotice'
 import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
-import { translate } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { phoneSignInEmail } from '#shared/orca-profiles/phone-sign-in-availability'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /** Why: one full sentence per device kind so translators own word order and punctuation. */
 function pairDeviceHeading(t: Translate = translate): string {
@@ -142,6 +145,8 @@ export function MobileHeroPairingStep({
   const networkDisclosurePinned = selectedAddressIsCustom
   // A browser client has no interface list; the server it is paired to picks the address.
   const showNetworkRow = !isPairedWebClientWindow()
+  const accountEmail = useAppStoreKey('orcaProfileAuthStatus', phoneSignInEmail)
+  const signInEmail = isPairedWebClientWindow() ? null : accountEmail
   const emptyQrMessage =
     !pairLoading && pairQrDataUrl == null
       ? emptyPairingQrMessage(
@@ -209,9 +214,21 @@ export function MobileHeroPairingStep({
         </div>
         <h2 className="mp-h2">{pairDeviceHeading(t)}</h2>
         <p className="mp-lead-sm">
-          {t(
-            'auto.components.mobile.MobileHero.scanWithApp',
-            'Open Orca Mobile and scan this code.'
+          {signInEmail ? (
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'auto.components.mobile.MobileHero.openAppAndSignIn',
+                'Open Orca Mobile and sign in as <strong>{{email}}</strong>, or scan this code.'
+              )}
+              values={{ email: signInEmail }}
+              components={{ strong: <strong /> }}
+            />
+          ) : (
+            t(
+              'auto.components.mobile.MobileHero.scanWithApp',
+              'Open Orca Mobile and scan this code.'
+            )
           )}
         </p>
         <MachineNameField id="mobile-hero-machine-name" className="mp-pairing-machine" />
