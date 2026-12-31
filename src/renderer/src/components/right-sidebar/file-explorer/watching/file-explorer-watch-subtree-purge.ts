@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { ProcessFileExplorerFsPayloadArgs } from './file-explorer-watch-reconcile'
 import {
   clearRemovedFileExplorerTargets,
@@ -8,7 +8,7 @@ import {
   type BatchPathFate,
   type BatchStructure
 } from './file-explorer-watcher-reconcile'
-import { resolveCachedDirPath } from './file-explorer-watch-path'
+import { resolveCachedDirPath } from '@/lib/files/explorer/file-explorer-watch-path'
 
 const EMPTY_PURGED_KEYS: ReadonlySet<string> = new Set()
 

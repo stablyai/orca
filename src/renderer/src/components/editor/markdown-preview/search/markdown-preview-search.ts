@@ -1,5 +1,5 @@
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
@@ -32,12 +32,16 @@ const previewHighlights = createDomTextSearchHighlights({
 /** Per-preview identity for the highlight maps; only compared by reference. */
 export type MarkdownPreviewSearchInstance = DomTextSearchInstance
 
+const PREVIEW_SCOPE: DomTextSearchScope = {
+  matchOptions: { foldFinalSigma: true },
+  joinedTextSelector: 'code'
+}
 const DOCUMENT_ONLY_SCOPE: DomTextSearchScope = {
+  ...PREVIEW_SCOPE,
   rejectElement: (element) =>
     element.closest(
       '.markdown-annotation-controls,[data-orca-export-hide],.code-block-copy-btn,.mermaid-block'
-    ) !== null,
-  joinedTextSelector: 'code'
+    ) !== null
 }
 
 export function clearMarkdownPreviewSearchHighlights(
@@ -55,7 +59,7 @@ export function applyMarkdownPreviewSearchHighlights(
   const ranges = findDomTextSearchRanges(
     root,
     query,
-    options.documentOnly ? DOCUMENT_ONLY_SCOPE : {}
+    options.documentOnly ? DOCUMENT_ONLY_SCOPE : PREVIEW_SCOPE
   )
   previewHighlights.setMatches(instanceId, ranges)
   return ranges
@@ -64,13 +68,7 @@ export function applyMarkdownPreviewSearchHighlights(
 export function setActiveMarkdownPreviewSearchMatch(
   instanceId: MarkdownPreviewSearchInstance,
   matches: readonly Range[],
-  activeIndex: number,
-  options: { scrollIntoView?: boolean } = {}
+  activeIndex: number
 ): void {
-  const active = activeIndex >= 0 ? matches[activeIndex] : undefined
-  previewHighlights.setActive(instanceId, active)
-
-  if (active && options.scrollIntoView !== false) {
-    active.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
-  }
+  previewHighlights.setActive(instanceId, activeIndex >= 0 ? matches[activeIndex] : undefined)
 }

@@ -1,8 +1,7 @@
-// Stopped WSL hosts still list their projects after a restart: seed rows from the desktop's saved answer.
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+// Seed what unreached hosts last listed: a stopped WSL host's rows, and which projects a paired server lacks.
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { HostRepoCatalogSnapshot } from '../../../../shared/execution-host/host-repo-catalog-snapshot'
+import type { HostRepoCatalogSeed } from '../../../../shared/execution-host/host-repo-catalog-snapshot'
 import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getRepoRowIdentity } from './repo-host-identity'
@@ -15,9 +14,9 @@ import {
 } from './saved-host-catalog-rows'
 
 /** Adds saved rows the store lacks; the host's next live list replaces them like any other row. */
-export function withHostCatalogSnapshotRepos(
+function withHostCatalogSnapshotRepos(
   repos: readonly Repo[],
-  snapshots: Readonly<Record<string, HostRepoCatalogSnapshot>>,
+  snapshots: Readonly<Record<string, HostRepoCatalogSeed>>,
   removedEnvironmentIds: ReadonlySet<string>,
   hasLiveList: (hostId: string) => boolean = () => false
 ): readonly Repo[] {
@@ -25,7 +24,11 @@ export function withHostCatalogSnapshotRepos(
   const added: Repo[] = []
   for (const [environmentId, snapshot] of Object.entries(snapshots)) {
     const hostId = toRuntimeExecutionHostId(environmentId)
-    if (isRemovedRuntimeHostId(hostId, removedEnvironmentIds) || hasLiveList(hostId)) {
+    if (
+      snapshot.openWorkspacesOnly ||
+      isRemovedRuntimeHostId(hostId, removedEnvironmentIds) ||
+      hasLiveList(hostId)
+    ) {
       continue
     }
     const target = { kind: 'environment' as const, environmentId }
@@ -44,14 +47,14 @@ export function withHostCatalogSnapshotRepos(
 
 /** Run before any live host catalog request, so that answer can drop a project deleted on the host. */
 export async function seedReposFromHostCatalogSnapshots(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Promise<void> {
   const list = window.api?.repos?.listHostCatalogSnapshots
   if (typeof list !== 'function') {
     return
   }
-  let snapshots: Record<string, HostRepoCatalogSnapshot>
+  let snapshots: Record<string, HostRepoCatalogSeed>
   try {
     snapshots = await list()
   } catch (error) {
@@ -60,10 +63,15 @@ export async function seedReposFromHostCatalogSnapshots(
     return
   }
   set((s) => {
-    for (const environmentId of Object.keys(snapshots)) {
+    for (const [environmentId, snapshot] of Object.entries(snapshots)) {
       const hostId = toRuntimeExecutionHostId(environmentId)
       if (!isRemovedRuntimeHostId(hostId, s.removedRuntimeEnvironmentIds)) {
-        noteSavedRepoCatalogSeeded(get, hostId)
+        const target = { kind: 'environment' as const, environmentId }
+        // No folder path until the host answers: the sidebar stats it there, which can wake a stopped one.
+        const projectGroups = (snapshot.projectGroups ?? []).map((group) =>
+          adoptFromEndpoint(target, { kind: 'projectGroup', row: { ...group, parentPath: null } })
+        )
+        noteSavedRepoCatalogSeeded(get, hostId, snapshot.repos, projectGroups)
       }
     }
     const repos = withHostCatalogSnapshotRepos(

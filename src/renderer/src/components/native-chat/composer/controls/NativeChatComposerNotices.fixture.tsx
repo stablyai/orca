@@ -1,3 +1,5 @@
+import { i18n } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatComposerNotices } from './NativeChatComposerNotices'
 import { structuredSessionNotices } from '../../messages/notices/native-chat-structured-session-notices'
@@ -187,3 +189,95 @@ export const codexTooOldUpdating = cliTooOld('running')
 export const codexTooOldUpdateFailed = cliTooOld('failed')
 export const codexTooOldOnServer = cliTooOld('idle', 'Build server')
 export const antigravityTooOldUpdate = cliTooOld('idle', 'this computer', 'antigravity')
+
+function movedProject(width: number, hostListsIt = true) {
+  return defineFixture({
+    width,
+    render: () => (
+      <div className="native-chat-appearance p-4">
+        <NativeChatComposerNotices
+          notices={structuredSessionNotices({
+            launch: { lifecycle: 'failed', failure: null, retry: () => {} },
+            agentLabel: 'Claude',
+            sessionError: null,
+            composerError: null,
+            movedProject: {
+              chat: { distro: 'Ubuntu' },
+              action: hostListsIt
+                ? { label: 'New chat there', primary: true, onClick: () => {} }
+                : undefined
+            }
+          })}
+        />
+      </div>
+    )
+  })
+}
+
+export const movedProjectWide = movedProject(720)
+export const movedProjectNarrow = movedProject(360)
+export const movedProjectNotListed = movedProject(720, false)
+
+function runWslAsHost(width: number) {
+  return defineFixture({
+    width,
+    render: () => (
+      <div className="native-chat-appearance p-4">
+        <NativeChatComposerNotices
+          notices={structuredSessionNotices({
+            launch: { lifecycle: 'failed', failure: null, retry: () => {} },
+            agentLabel: 'Claude',
+            wslHostOffer: {
+              distro: 'Ubuntu',
+              projectKind: 'repo',
+              projectId: 'project',
+              hostReady: false
+            },
+            sessionError: null,
+            composerError: null
+          })}
+        />
+      </div>
+    )
+  })
+}
+
+export const wslAsHost = runWslAsHost(720)
+export const wslAsHostNarrow = runWslAsHost(352)
+
+/** The line of a chat that was deleted on the other computer. */
+function MovedChatCopy(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <NativeChatComposerNotices
+      notices={[
+        {
+          key: 'chat-move',
+          kind: 'move',
+          text: t('components.native-chat.move.deleted', 'This chat was deleted on {{computer}}.', {
+            computer: 'studio-server'
+          }),
+          action: {
+            label: t('components.native-chat.move.continueInCopy', 'Continue in a copy'),
+            wraps: true,
+            onClick: () => {}
+          }
+        }
+      ]}
+    />
+  )
+}
+
+export const movedChatCopyWide = defineFixture({ width: 720, render: () => <MovedChatCopy /> })
+// The box of three panes side by side.
+export const movedChatCopyNarrowFrench = defineFixture({
+  width: 240,
+  interact: async () => {
+    await i18n.changeLanguage('fr')
+  },
+  render: () => (
+    <div className="w-[172px]">
+      <MovedChatCopy />
+    </div>
+  )
+})

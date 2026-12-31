@@ -1,8 +1,8 @@
-import type { AutomationPrecheck } from '../../shared/automations/automation-definition'
+import type { AutomationPrecheck } from '#shared/automations/automation-definition'
 import {
   DEFAULT_AUTOMATION_PRECHECK_TIMEOUT_SECONDS,
   MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS
-} from '../../shared/automations/launch/automation-precheck'
+} from '#shared/automations/launch/automation-precheck'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -13,6 +13,10 @@ type PrecheckFlags = {
 
 export function readPrecheckFlags(flags: Map<string, string | boolean>): PrecheckFlags {
   const timeoutSeconds = getOptionalPositiveIntegerFlag(flags, 'precheck-timeout')
+  // An explicit empty value is not "omitted": create would default to 60s and edit would keep the saved timeout.
+  if (flags.has('precheck-timeout') && timeoutSeconds === undefined) {
+    throw new RuntimeClientError('invalid_argument', 'Invalid numeric value for --precheck-timeout')
+  }
   if (timeoutSeconds !== undefined && timeoutSeconds > MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -33,7 +37,7 @@ export function readPrecheckFlags(flags: Map<string, string | boolean>): Prechec
  *  drop a timeout the automation was created with. */
 export function resolvePrecheck(
   { command, timeoutSeconds }: PrecheckFlags,
-  savedPrecheck: AutomationPrecheck | null
+  savedPrecheck: AutomationPrecheck | null | undefined
 ): AutomationPrecheck | null | undefined {
   if (command === undefined) {
     if (timeoutSeconds === undefined) {

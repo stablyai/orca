@@ -1,3 +1,4 @@
+import { shouldEqualizeTerminalSplits } from '@/lib/terminal/layout/terminal-split-preference'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -8,7 +9,7 @@ import { closeAfterLastPaneRefusal } from './layout-owner-last-pane-refusal'
 function sendPaneCloseToLayoutOwner(
   pane: { worktreeId: string; tabId: string; leafId: string },
   on: {
-    /** Main cannot close it: close as today. */
+    /** Main cannot close it: the window closes it itself. */
     asToday: () => void
     /** Main refused the pane as its last. */
     lastPane: () => void
@@ -21,7 +22,7 @@ function sendPaneCloseToLayoutOwner(
   const forget = expectPaneToClose(tabId, leafId, 'user')
   const sent = sendLayoutCommandToOwner(
     pane.worktreeId,
-    { type: 'closePane', tabId, leafId },
+    { type: 'closePane', tabId, leafId, equalize: shouldEqualizeTerminalSplits() },
     {
       apply: (result) => {
         on.accepted?.()

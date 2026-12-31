@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setSecretStore, type SecretStore } from '../../../../shared/secure-storage/secret-store'
+import { setSecretStore, type SecretStore } from '#shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import {
   readSessionCookieSnapshotOutcome,

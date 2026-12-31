@@ -1,6 +1,6 @@
 import { createContext } from 'react'
-import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
-import type { MobileDictationEngineShown } from '../hooks/mobile-dictation-session-state'
+import type { MobileDictationMeter } from './recording/mobile-dictation-meter'
+import type { MobileDictationEngineShown } from './recording/mobile-dictation-session-state'
 
 export type MobileDictationLive = {
   readonly meter: MobileDictationMeter

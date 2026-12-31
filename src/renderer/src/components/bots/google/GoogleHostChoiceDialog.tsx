@@ -15,8 +15,8 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botErrorMessage } from '../bot-presentation'
+import type { Bot } from '#shared/bot-types'
+import { botErrorMessage } from '../core/bot-presentation'
 import { importGoogleApp } from './google-connect-client'
 import {
   startGoogleSetupInChat,

@@ -1,10 +1,8 @@
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import {
-  resolveDaemonUnixSocketPath,
-  shortDaemonSocketDir
-} from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+import type { RuntimeTransportMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { shortDaemonSocketDir } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
+import { resolveDaemonUnixSocketPath } from '../../../daemon/endpoint/publication/daemon-unix-socket-path'
 
 // MUST match createRuntimeTransportMetadata's o-${pid}-${suffix}.sock naming; unit tests enforce parity.
 export const RUNTIME_SOCKET_NAME_REGEX = /^o-(\d+)-[A-Za-z0-9_-]+\.sock$/

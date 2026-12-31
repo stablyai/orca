@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { CodexResetCreditExpectedScope } from '../../../../src/shared/agent-accounts/codex/codex-reset-credit-scope'
+import type { CodexResetCreditExpectedScope } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -11,8 +11,10 @@ import {
   requestCodexResetCredit
 } from './codex-reset-credit'
 import { useRuntimeCapability } from '../../transport/connection/use-runtime-capability'
-import { CODEX_RESET_CREDIT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
-import { getCodexAccountDisplayLabel } from '../../../../src/shared/agent-accounts/codex-account-display-label'
+import { CODEX_RESET_CREDIT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import { getCodexAccountDisplayLabel } from '#shared/agent-accounts/codex-account-display-label'
+import { isWriteUnconfirmed } from '../../transport/rpc/remembered-write'
+import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 
 type CodexResetDialog = { title: string; message: string }
 
@@ -28,23 +30,27 @@ function describeScope(
   if (scope.target.runtime === 'host') {
     return identity != null
       ? {
-          label: t('components.useCodexResetCreditAction.hostAccount', '{{identity}} on the host', {
-            identity
-          }),
+          label: t(
+            'components.useCodexResetCreditAction.hostAccount',
+            '{{identity}} on your computer',
+            {
+              identity
+            }
+          ),
           message: t(
             'components.useCodexResetCreditAction.hostAccountConfirmMessage',
-            'This spends one earned reset for {{identity}} on the host and immediately resets eligible rate-limit windows.',
+            'This spends one earned reset for {{identity}} on your computer and immediately resets eligible rate-limit windows.',
             { identity }
           )
         }
       : {
           label: t(
             'components.useCodexResetCreditAction.hostSelectedAccount',
-            'the selected managed account on the host'
+            'the selected managed account on your computer'
           ),
           message: t(
             'components.useCodexResetCreditAction.hostSelectedAccountConfirmMessage',
-            'This spends one earned reset for the selected managed account on the host and immediately resets eligible rate-limit windows.'
+            'This spends one earned reset for the selected managed account on your computer and immediately resets eligible rate-limit windows.'
           )
         }
   }
@@ -136,7 +142,7 @@ export function useCodexResetCreditAction({
             ),
             message: translate(
               'components.useCodexResetCreditAction.detailsChangedMessage',
-              'The account or reset offer changed before the host contacted Codex. Review the updated details, then confirm again.'
+              'The account or reset offer changed before your computer contacted Codex. Review the updated details, then confirm again.'
             )
           })
           return
@@ -148,7 +154,12 @@ export function useCodexResetCreditAction({
             'components.useCodexResetCreditAction.resetFailed',
             'Could not reset rate limits'
           ),
-          message: error instanceof Error ? error.message : String(error)
+          message: isWriteUnconfirmed(error)
+            ? translate(
+                'automations.mobile.outcomeUnknown',
+                'Your computer may have done this. Refresh to check before trying again.'
+              )
+            : hostRpcErrorText(error, translate)
         })
       } finally {
         inFlightRef.current = false

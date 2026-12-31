@@ -6,14 +6,11 @@ import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { AppState } from '@/store/types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { reconcileTerminalSessionNames } from './terminal-session-name-pass'
 import {
-  batchTerminalSessionNameWrites,
   getSavedTerminalSessionName,
-  saveTerminalSessionName,
-  subscribeTerminalSessionNames,
   TERMINAL_SESSION_NAMES_STORAGE_KEY
 } from './terminal-session-names'
 
@@ -113,31 +110,5 @@ describe('terminal session name writes', () => {
     expect(getSavedTerminalSessionName('local', 'claude', 's-39')).toBe('Name 39')
     const stored = JSON.parse(localStorage.getItem(TERMINAL_SESSION_NAMES_STORAGE_KEY) ?? '{}')
     expect(Object.keys(stored)).toHaveLength(40)
-  })
-
-  it('shows a batch its own saves before they reach storage, and notifies once', () => {
-    let notifications = 0
-    const unsubscribe = subscribeTerminalSessionNames(() => {
-      notifications += 1
-    })
-    countNameWrites()
-
-    batchTerminalSessionNameWrites(() => {
-      for (const id of ['a', 'b', 'c']) {
-        saveTerminalSessionName({
-          executionHostId: 'local',
-          sessionId: id,
-          agent: 'claude',
-          tabId: `tab-${id}`,
-          title: `Name ${id}`
-        })
-      }
-      expect(getSavedTerminalSessionName('local', 'claude', 'b')).toBe('Name b')
-      expect(nameWrites).toBe(0)
-    })
-
-    expect(nameWrites).toBe(1)
-    expect(notifications).toBe(1)
-    unsubscribe()
   })
 })

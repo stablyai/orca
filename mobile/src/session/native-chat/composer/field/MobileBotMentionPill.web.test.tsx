@@ -20,7 +20,7 @@ vi.mock('../../../../i18n/use-mobile-translation', () => ({
   useMobileUiLocale: () => 'en'
 }))
 
-import { collidingBotMentionNames } from '../../../../../../src/shared/bots/bot-mention-targets'
+import { collidingBotMentionNames } from '#shared/bots/chats/bot-mention-targets'
 import { paletteForScheme } from '../../../../theme/mobile-theme'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { MentionBot, MentionBots } from '../menus/use-mobile-native-chat-mention-bots'

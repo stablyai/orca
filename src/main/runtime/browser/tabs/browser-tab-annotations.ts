@@ -1,9 +1,9 @@
-import type { BrowserPageAnnotation } from '../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import type {
   BrowserTabAnnotationsResult,
   BrowserTabInfo
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { isHostReachableDocument } from '../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import { isHostReachableDocument } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { BrowserError } from '../../../browser/browser-error'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
@@ -18,8 +18,8 @@ export function readSavedBrowserPageAnnotations(
   browserPageId: string
 ): BrowserPageAnnotation[] {
   // Page ids are unique across hosts, and a bridged SSH page has no worktree row here.
-  for (const hostId of store?.getWorkspaceSessionHostIds?.() ?? []) {
-    const pages = store?.getWorkspaceSession?.(hostId)?.browserPagesByWorkspace ?? {}
+  for (const hostId of store?.getWorkspaceSessionHostIds() ?? []) {
+    const pages = store?.getWorkspaceSession(hostId).browserPagesByWorkspace ?? {}
     for (const workspacePages of Object.values(pages)) {
       const page = workspacePages.find((candidate) => candidate.id === browserPageId)
       if (page) {

@@ -9,6 +9,8 @@ export type TerminalScrollIntent = {
   viewportY: number
   baseY: number
   revision: number
+  /** The reader has used a full-screen app since this normal-buffer pin was made. */
+  usedInAlternateScreen?: boolean
 }
 
 // Stable leaf pins survive remount, unlike terminal WeakMaps. Strong string keys require explicit release only when the leaf is gone permanently.
@@ -45,12 +47,4 @@ export function writeKeyedTerminalScrollIntentBinding(
 export function releaseTerminalScrollIntentKey(key: TerminalScrollIntentKey): void {
   terminalScrollIntentByKey.delete(key)
   terminalScrollIntentBindingByKey.delete(key)
-}
-
-/** Retention probe for the leak tests. */
-export function readTerminalScrollIntentKeyRetention(): { intents: number; bindings: number } {
-  return {
-    intents: terminalScrollIntentByKey.size,
-    bindings: terminalScrollIntentBindingByKey.size
-  }
 }

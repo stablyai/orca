@@ -1,7 +1,7 @@
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
-import { monotonicNow } from '../../../../shared/concurrency/deadline-settle-notifier'
-import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { assertClientConnected } from './daemon-session-owner-attach'
 import type { OwnerInventory } from './daemon-session-owner-inventory'
 import type { DaemonSessionOwnerResolution } from './daemon-session-owner-resolution'
@@ -11,7 +11,7 @@ type DaemonAttachOwnerLookupOptions = Pick<
   'expectedIncarnationId' | 'expectedIncarnationIsAuthoritative' | 'signal'
 > & { sessionId: string }
 
-export type DaemonAttachOwnerLookupPort<T extends IPtyProvider> = {
+type DaemonAttachOwnerLookupPort<T extends IPtyProvider> = {
   timeoutMs: number
   inventory: () => Promise<OwnerInventory<T>>
   currentEpoch: () => number

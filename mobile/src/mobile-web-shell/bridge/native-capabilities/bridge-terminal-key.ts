@@ -19,7 +19,7 @@ export const BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY = 'terminal-key-rail-claim'
 export const BRIDGE_TERMINAL_KEY_FRAME = 'terminalKey'
 
 /** Terminal keys the rail can send; the page applies its held modifiers, as its own key row does. */
-export const BRIDGE_TERMINAL_KEY_IDS = [
+const BRIDGE_TERMINAL_KEY_IDS = [
   'escape',
   'tab',
   'shiftTab',
@@ -32,9 +32,9 @@ export const BRIDGE_TERMINAL_KEY_IDS = [
 ] as const
 
 /** Sticky modifiers: a tap applies to the next key, a double tap keeps it on. */
-export const BRIDGE_TERMINAL_MODIFIER_IDS = ['ctrl', 'alt', 'shift'] as const
+const BRIDGE_TERMINAL_MODIFIER_IDS = ['ctrl', 'alt', 'shift'] as const
 
-export const BRIDGE_TERMINAL_TOOLBAR_KEY_IDS = [
+const BRIDGE_TERMINAL_TOOLBAR_KEY_IDS = [
   'toggleKeyboard',
   'toggleDisplayMode',
   'toggleInputMode',

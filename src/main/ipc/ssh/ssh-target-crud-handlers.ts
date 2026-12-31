@@ -6,7 +6,7 @@ import type {
   SshTargetAddResult,
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import {
   listUserSshConfigHostSummaries,
   resolveUserSshConfigHost
@@ -14,10 +14,10 @@ import {
 import {
   getManagedOrcadClaimEnvironmentIds,
   getManagedOrcadFenceEnvironmentId
-} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { readSavedRuntimeEnvironmentIds } from '../runtime-environments/catalog/runtime-environment-saved-ids'
+} from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { errorMessage } from '#shared/errors/error-message'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { readSavedRuntimeEnvironmentIds } from '../../runtime/environments/catalog/runtime-environment-saved-ids'
 import { listPendingManagedOrcadMigrations } from '../../managed-server/lifecycle/orcad-managed-migration-status'
 import { loadedManagedOrcadTunnels } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
 import { rotateSshProviderAuthority } from '../../ssh/connection/authority/ssh-provider-authority'
@@ -30,17 +30,23 @@ import {
   isManagedOrcadSshTarget,
   isRuntimeOwnedSshTarget
 } from '../../ssh/targets/ssh-target-runtime-ownership'
-import { connectionManager } from './ssh-ipc-context'
+import { connectionManager } from '../../ssh/application/ssh-application-context'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
-import { runTargetLifecycle, targetLifecycleInFlight } from './ssh-target-lifecycle-queue'
+import {
+  runTargetLifecycle,
+  targetLifecycleInFlight
+} from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-access/runtime-ssh-target-fingerprint'
-import { removeRegisteredSshTarget } from './ssh-session-teardown'
-import { prepareSshProjectRemoval, type ConfirmedSshProjects } from './ssh-target-project-removal'
+import { removeRegisteredSshTarget } from '../../ssh/application/ssh-session-teardown'
+import {
+  prepareSshProjectRemoval,
+  type ConfirmedSshProjects
+} from '../../workspaces/removal/ssh-target-project-removal'
 import {
   requestDesktopBrowserBridgeReconcile,
   setDesktopBrowserBridgeHostStopped
-} from '../browser/desktop-browser-bridge-reconcile'
-import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 // Add/import can re-adopt orphaned workspaces; report them so the renderer refreshes repo ownership.
 function takeRepoReadoptions(): SshRepoReadoption[] {
@@ -71,6 +77,7 @@ function publishRepoReadoptions(repoReadoptions: SshRepoReadoption[]): SshRepoRe
 function omitRendererSshTargetGeneration<
   T extends {
     generation?: unknown
+    portPinned?: unknown
     pendingWorkspaceCleanup?: unknown
     orcadProvisioning?: unknown
     orcadFence?: unknown
@@ -86,6 +93,7 @@ function omitRendererSshTargetGeneration<
 ): Omit<
   T,
   | 'generation'
+  | 'portPinned'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
@@ -98,6 +106,7 @@ function omitRendererSshTargetGeneration<
 > {
   const {
     generation: _generation,
+    portPinned: _portPinned,
     pendingWorkspaceCleanup: _pendingWorkspaceCleanup,
     orcadProvisioning: _orcadProvisioning,
     orcadFence: _orcadFence,
@@ -172,11 +181,12 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
     setDesktopBrowserBridgeHostStopped(id, false)
   }
   const environmentId = getManagedOrcadFenceEnvironmentId(updated ?? undefined)
-  if (environmentId && updated) {
-    // Edited managed hosts need fresh tunnels and transports; unserved hosts have no managed route to redial.
-    const redial =
-      !allowsDirectSshRelay(updated) &&
-      (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
+  if (
+    environmentId &&
+    updated &&
+    (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
+  ) {
+    const redial = !allowsDirectSshRelay(updated)
     void runTargetLifecycle(id, async () => {
       await loadedManagedOrcadTunnels()?.close(environmentId)
       if (redial) {

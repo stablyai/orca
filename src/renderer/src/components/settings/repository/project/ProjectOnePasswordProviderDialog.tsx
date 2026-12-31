@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
-import type { ProjectOnePasswordConnector } from '../../../../../../shared/project/project-types'
+import type { ProjectOnePasswordConnector } from '#shared/project/project-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
@@ -36,10 +38,15 @@ export function ProjectOnePasswordProviderDialog({
   onDisconnect
 }: ProjectOnePasswordProviderDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const [vault, setVault] = useState(initialConfig?.vault ?? '')
-  const [account, setAccount] = useState(initialConfig?.account ?? '')
+  const [initialVault] = useState(initialConfig?.vault ?? '')
+  const [initialAccount] = useState(initialConfig?.account ?? '')
+  const [vault, setVault] = useState(initialVault)
+  const [account, setAccount] = useState(initialAccount)
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => vault !== initialVault || account !== initialAccount
+  )
 
   const verifyCommand = account.trim() ? `op whoami --account ${account.trim()}` : 'op whoami'
 
@@ -57,7 +64,7 @@ export function ProjectOnePasswordProviderDialog({
       setSaving(false)
     } catch (error) {
       setSaving(false)
-      setErrorText(error instanceof Error ? error.message : String(error))
+      setErrorText(errorMessage(error))
     }
   }
 
@@ -69,13 +76,13 @@ export function ProjectOnePasswordProviderDialog({
       setSaving(false)
     } catch (error) {
       setSaving(false)
-      setErrorText(error instanceof Error ? error.message : String(error))
+      setErrorText(errorMessage(error))
     }
   }
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent size="form" busy={saving}>
+      <DialogContent size="form" busy={saving} onInteractOutside={guardOutsideDismiss}>
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">

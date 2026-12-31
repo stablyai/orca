@@ -1,5 +1,7 @@
 import { posix } from 'node:path'
-import type { ForkFallbackValue } from '../../../../shared/terminal/daemon/daemon-tcc-denial-capture'
+import type { ForkFallbackValue } from '#shared/terminal/daemon/daemon-tcc-denial-capture'
+import { DaemonStartError } from '../../launch/daemon-start-error'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type MacDaemonForkReason = Exclude<ForkFallbackValue, 'none' | 'unknown'>
 
@@ -31,8 +33,12 @@ export function fallBackToFork(
   deadlineMs: number
 ): { kind: 'fallback'; reason: MacDaemonForkReason } {
   if (Date.now() > deadlineMs) {
-    const base = error instanceof Error ? error.message : String(error)
-    throw new Error(`macOS launchd fallback failed (${reason}): ${base}`, { cause: error })
+    const base = errorMessage(error)
+    throw new DaemonStartError(
+      'launchd_deadline',
+      `macOS launchd fallback failed (${reason}): ${base}`,
+      { cause: error }
+    )
   }
   setLastMacDaemonForkReason(reason)
   console.warn(

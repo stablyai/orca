@@ -4,8 +4,8 @@ import * as z from 'zod'
 import type {
   PairingRelay,
   PairingOffer
-} from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { hashRelayCredential } from '../../../src/shared/remote-runtime/relay/relay-credential-hash'
+} from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { hashRelayCredential } from '#shared/remote-runtime/relay/relay-credential-hash'
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 
@@ -20,7 +20,8 @@ export const MobileRelayPairingJournalMetadataSchema = z
         name: z.string().min(1),
         endpoint: z.string().min(1),
         publicKeyB64: z.string().min(1),
-        lastConnected: z.number().int().nonnegative()
+        lastConnected: z.number().int().nonnegative(),
+        openedBy: z.string().optional()
       })
       .strict(),
     relay: z
@@ -67,6 +68,7 @@ export function createMobileRelayPairingJournal(args: {
   offer: PairingOffer & { relay: PairingRelay }
   hostId: string
   hostName: string
+  openedBy?: string
   now?: number
   randomBytes?: (length: number) => Uint8Array
 }): MobileRelayPairingJournal {
@@ -86,7 +88,8 @@ export function createMobileRelayPairingJournal(args: {
         name: args.hostName,
         endpoint: args.offer.endpoint,
         publicKeyB64: args.offer.publicKeyB64,
-        lastConnected: args.now ?? Date.now()
+        lastConnected: args.now ?? Date.now(),
+        openedBy: args.openedBy
       },
       relay: relayMetadata,
       installReqId,

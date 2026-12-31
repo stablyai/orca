@@ -2,7 +2,7 @@
 import { createRef } from 'react'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { botMentionToken } from '../../../../../../shared/bots/bot-mention-context'
+import { botMentionToken } from '#shared/bots/turns/bot-mention-context'
 import {
   NativeChatBotMentionTargetContext,
   type NativeChatBotMentionTarget

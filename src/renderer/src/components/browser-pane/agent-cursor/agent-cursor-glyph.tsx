@@ -8,7 +8,7 @@ export function AgentCursorGlyph({ className }: { className?: string }): React.J
     <svg viewBox="0 0 22 24" className={className} aria-hidden="true" focusable="false">
       <path
         d={AGENT_CURSOR_GLYPH_PATH}
-        className="fill-foreground stroke-background"
+        className="fill-foreground stroke-background forced-colors:[forced-color-adjust:none] forced-colors:fill-[CanvasText] forced-colors:stroke-[Canvas]"
         strokeWidth={2.5}
         strokeLinejoin="round"
         paintOrder="stroke"

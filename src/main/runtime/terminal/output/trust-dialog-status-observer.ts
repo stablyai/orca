@@ -1,8 +1,8 @@
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
 import { startupDialogPrompt, startupDialogReason } from './startup-dialog-screen'
 
 // Cell-diff painters (Claude's Ink) replace spaces with cursor moves, so match one key-row word, not the phrase.

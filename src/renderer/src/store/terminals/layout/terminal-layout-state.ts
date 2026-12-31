@@ -1,13 +1,13 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { terminalLayoutEqual } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-equality'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { terminalLayoutEqual } from '#shared/workspace-layout/terminal-topology/terminal-layout-equality'
 import {
   normalizeTerminalLayoutPtyOwnership,
   resolveTerminalLayoutPtyOwnershipTransfers
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+} from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+import type { TerminalSlice } from '../terminal-state'
 import {
   resolvePrimaryLayoutPtyId,
   uniquePtyIds,
@@ -15,10 +15,11 @@ import {
 } from '../pty/terminal-pty-identities'
 import { transferNormalizedTerminalLayoutPtyOwnership } from '../hydration/workspace-terminal-hydration-patch'
 import { recordChatPaneInLayoutOwner } from './terminal-chat-pane-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalLayoutActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   TerminalSlice,
   | 'replaceTerminalLayoutPanePtyId'

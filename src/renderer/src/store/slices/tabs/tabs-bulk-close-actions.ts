@@ -5,15 +5,16 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { editorTabsRetirement } from '../editor/tabs/editor-tab-retirement'
 import { editorTabWorkspace } from '../editor/tabs/workspace-editor-files'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabsSlice } from './tabs-slice-contract'
 import { findGroupForTab, findTabAndWorktree } from './tab-group-state'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTabsBulkCloseActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'closeUnifiedTabs' | 'closeOtherTabs' | 'closeTabsToRight' | 'closeTabsToLeft'> {
   return {
-    closeUnifiedTabs: (tabIds) => {
+    closeUnifiedTabs: (tabIds, opts) => {
       const before = get()
       const selected = new Set(tabIds)
       const workspaceIds = new Set(
@@ -39,13 +40,14 @@ export function createTabsBulkCloseActions(
           set,
           get,
           before,
-          tabs.filter((tab) => !waiting.includes(tab))
+          tabs.filter((tab) => !waiting.includes(tab)),
+          opts
         )()
       }
       if (waiting.length === 0) {
         return
       }
-      const retire = editorTabsRetirement(set, get, before, waiting)
+      const retire = editorTabsRetirement(set, get, before, waiting, opts)
       const retireAfterAnswers = (): void => {
         const pending = waiting.filter((tab) => isPendingTab(tab.id)).map((tab) => tab.id)
         if (pending.length > 0) {

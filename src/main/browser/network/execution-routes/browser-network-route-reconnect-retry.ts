@@ -3,7 +3,7 @@ import {
   nextBrowserHostReconnectDelay
 } from '../../client-hosts/leases/browser-host-lease-reconnect-delay'
 
-export type BrowserNetworkRouteAddress = { host: string; port: number }
+type BrowserNetworkRouteAddress = { host: string; port: number }
 
 export async function retryBrowserNetworkRouteReconnect(options: {
   reconnect: () => Promise<BrowserNetworkRouteAddress>

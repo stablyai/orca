@@ -11,4 +11,13 @@ describe('originPatternCovers', () => {
     expect(originPatternCovers('*://localhost:3000/*', 'http://localhost:3000/*')).toBe(false)
     expect(originPatternCovers('*://localhost/*', '*://localhost:3000/*')).toBe(false)
   })
+
+  it('never reports file access or an invalid pattern as granted by <all_urls>', () => {
+    expect(originPatternCovers('<all_urls>', '<all_urls>')).toBe(true)
+    expect(originPatternCovers('<all_urls>', 'https://example.com/*')).toBe(true)
+    expect(originPatternCovers('<all_urls>', 'file:///*')).toBe(false)
+    expect(originPatternCovers('file:///*', 'file:///*')).toBe(false)
+    expect(originPatternCovers('<all_urls>', 'chrome://*/*')).toBe(false)
+    expect(originPatternCovers('<all_urls>', 'not-a-pattern')).toBe(false)
+  })
 })

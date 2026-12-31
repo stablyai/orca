@@ -3,7 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DROID_ACP_DIALECT } from '../acp/acp-dialects/droid-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverDroidInstructions } from '../acp/launch/acp-instructions'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory

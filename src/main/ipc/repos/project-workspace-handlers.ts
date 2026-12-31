@@ -26,7 +26,7 @@ import {
   getCompanionFileDiff,
   pushCompanionMember
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 
 export function registerProjectWorkspaceHandlers(
   mainWindow: BrowserWindow | null,
@@ -36,13 +36,13 @@ export function registerProjectWorkspaceHandlers(
   const secretStore = getHostProjectSecretBindingStore()
 
   ipc.handle('projects:create', (_event, args: ProjectCreateArgs): Project => {
-    const project = store.createProject(args)
+    const project = store.parts.projects.createProject(args)
     notifyReposChanged(mainWindow)
     return project
   })
 
   ipc.handle('projects:deleteStandalone', (_event, args: { projectId: string }): Project | null => {
-    const removed = store.deleteStandaloneProject({ projectId: args.projectId })
+    const removed = store.parts.projects.deleteStandaloneProject({ projectId: args.projectId })
     if (removed) {
       notifyReposChanged(mainWindow)
     }

@@ -1,7 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
-import type { SFTPWrapper } from 'ssh2'
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { refreshManagedScriptIfPresent } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -12,7 +11,6 @@ import {
   removeCodexHooksExclusively,
   removeCodexAccountHooks
 } from './codex-hook-local-maintenance'
-import { installCodexHooksRemote } from './codex-hook-remote-install'
 import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
@@ -99,7 +97,7 @@ export class CodexHookService {
       if (action === 'none') {
         return
       }
-      // The probe settled after the install; the distro may have stopped since (E9).
+      // The probe settled after the install; the distro may have stopped since.
       const distro = resolvedPlan?.wslDistro ?? wslPlan?.wslDistro
       if (!distro || (await isWslHookDistroBlocked(distro))) {
         return
@@ -275,14 +273,6 @@ export class CodexHookService {
       (home) => this.getStatus(home),
       configPreparation
     )
-  }
-
-  installRemote(
-    sftp: SFTPWrapper,
-    remoteHome: string,
-    options?: { codexHomeDir?: string; deferTrustUntilConfigToml?: boolean }
-  ): Promise<AgentHookInstallStatus> {
-    return installCodexHooksRemote(sftp, remoteHome, options)
   }
 
   refreshRuntimeUserHooks(

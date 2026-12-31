@@ -6,7 +6,7 @@ import { orderingTimestampMs, timestampMs } from '../../parsing/session-record-t
 
 const HISTORY_MATCH_WINDOW_MS = 2_000
 
-export type AntigravityHistoryEntry = {
+type AntigravityHistoryEntry = {
   timestampMs: number
   workspace: string
 }
@@ -164,7 +164,10 @@ export function findAntigravityIndexedWorkspace(
   }
 ): string | null {
   if (index.byId.has(session.sessionId)) {
-    return index.byId.get(session.sessionId) ?? null
+    // Null means the recorded paths conflict (e.g. resumed from another folder); fall back to WorkspaceURIs.
+    return (
+      index.byId.get(session.sessionId) ?? index.workspaceUriPathById.get(session.sessionId) ?? null
+    )
   }
   // WorkspaceURIs paths are last because they are not canonicalized (/tmp vs /private/tmp).
   return (

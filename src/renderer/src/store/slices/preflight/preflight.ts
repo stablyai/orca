@@ -11,7 +11,7 @@ import type {
 } from '../../../../../preload/api/preflight/preflight-api'
 import type { AppState } from '../../types'
 import type { LocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** The host a preflight answer came from, so a card can save to the host it shows. */
 export type PreflightStatusHost = { target: RuntimeClientTarget; followsWorkspace: boolean }
@@ -134,7 +134,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     const localPreflightCheck = window.api?.preflight?.check
     const request = (
       runtimeTarget.kind === 'environment'
-        ? callRuntimeRpc<PreflightStatus>(runtimeTarget, 'preflight.check', force ? { force } : {})
+        ? callRuntimeRpc(runtimeTarget, 'preflight.check', force ? { force } : {})
         : localPreflightCheck
           ? localPreflightCheck(preflightArgs)
           : Promise.reject(new Error('Desktop preflight API is unavailable.'))

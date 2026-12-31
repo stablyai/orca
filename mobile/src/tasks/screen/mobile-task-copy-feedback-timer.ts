@@ -1,4 +1,4 @@
-export type MobileTaskCopyFeedbackTimerRef = {
+type MobileTaskCopyFeedbackTimerRef = {
   current: ReturnType<typeof setTimeout> | null
 }
 

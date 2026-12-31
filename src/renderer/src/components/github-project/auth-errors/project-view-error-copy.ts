@@ -1,10 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 import {
   ghAuthLoginCommand,
   ghAuthRefreshCommand
-} from '../../../../../shared/github/projects/project-gh-auth-commands'
+} from '#shared/github/projects/project-gh-auth-commands'
 
 type ProjectViewErrorCopyContext = {
   /** Host of the failing surface, used when an older host omits `error.host`. */
@@ -85,6 +85,8 @@ function reasonCopy(error: GitHubProjectViewError, t: Translate = translate): st
         'Unexpected REST response: {{detail}}',
         { detail }
       )
+    case 'assignees_not_changed':
+      return t('auto.components.TaskPage.ca63694b4c', 'Failed to update assignees.')
     case undefined:
       return undefined
   }

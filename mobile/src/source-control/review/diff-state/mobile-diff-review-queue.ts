@@ -1,10 +1,10 @@
-import { compareFileNames } from '../../../../../src/shared/file-listing/file-name-sort'
+import { compareFileNames } from '#shared/file-listing/file-name-sort'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type {
   DiffComment,
   DiffReviewScope,
   MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+} from '#shared/file-review/diff-comment-types'
 import type {
   MobileGitBranchChangeEntry,
   MobileGitChangedFile
@@ -14,7 +14,7 @@ import {
   isMobileGitStageableEntry,
   isMobileGitUnstageableEntry
 } from '../../changes/mobile-git-status'
-import type * as GitStatus from '../../../../../src/shared/git/status/git-status-types'
+import type * as GitStatus from '#shared/git/status/git-status-types'
 import type { MobileGitStatusEntry } from '../../git/git-status-reply-schema'
 import {
   buildMobileDiffIdentity,
@@ -62,7 +62,7 @@ export type MobileDiffReviewQueueItem = {
   changedSinceReview: boolean
 }
 
-export type BuildMobileDiffReviewQueueInput = {
+type BuildMobileDiffReviewQueueInput = {
   worktreeId: string
   statusEntries: readonly MobileGitStatusEntry[]
   branchEntries: readonly MobileGitBranchChangeEntry[]
@@ -134,9 +134,9 @@ function isGeneratedOrLockFile(filePath: string): boolean {
     normalized.endsWith('yarn.lock') ||
     normalized.endsWith('bun.lockb') ||
     normalized.endsWith('.lock') ||
-    normalized.includes('/dist/') ||
+    /(?:^|\/)(?:dist|coverage)\//.test(normalized) ||
+    // Nested only: a root build/ is often authored source.
     normalized.includes('/build/') ||
-    normalized.includes('/coverage/') ||
     normalized.endsWith('.generated.ts') ||
     normalized.endsWith('.generated.tsx')
   )

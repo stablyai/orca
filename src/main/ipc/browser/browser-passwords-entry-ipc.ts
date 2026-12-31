@@ -4,7 +4,7 @@ import type {
   BrowserPasswordProtectedActionResult,
   BrowserPasswordEntryDetailsResult,
   BrowserPasswordEntryEditResult
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import { toBrowserPasswordOrigin } from '../../browser-passwords/browser-password-origin'
 import { confirmBrowserPasswordOwner } from '../../browser-passwords/browser-password-reauth'
 import type { BrowserPasswordStoreResult } from '../../browser-passwords/browser-password-vault-file'
@@ -38,6 +38,9 @@ function editFailure(result: BrowserPasswordStoreResult<unknown>): BrowserPasswo
 }
 
 export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  let pendingClipboardClear: ReturnType<typeof setTimeout> | null = null
+  let clipboardClearGeneration = 0
+
   handleBrowserPasswordsChannel(
     'browserPasswords:getEntryDetails',
     async (event, raw): Promise<BrowserPasswordEntryDetailsResult> => {
@@ -79,14 +82,20 @@ export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = 
       }
       const copied = password.value
       await clipboard.writeText(copied)
-      setTimeout(() => {
+      if (pendingClipboardClear !== null) {
+        clearTimeout(pendingClipboardClear)
+      }
+      const generation = ++clipboardClearGeneration
+      pendingClipboardClear = setTimeout(() => {
+        pendingClipboardClear = null
         // Why compare first: never wipe something the user copied afterwards.
         void clipboard.readText().then((current) => {
-          if (current === copied) {
+          if (generation === clipboardClearGeneration && current === copied) {
             clipboard.clear()
           }
         })
-      }, CLIPBOARD_CLEAR_MS).unref?.()
+      }, CLIPBOARD_CLEAR_MS)
+      pendingClipboardClear.unref?.()
       return { ok: true }
     },
     ipc

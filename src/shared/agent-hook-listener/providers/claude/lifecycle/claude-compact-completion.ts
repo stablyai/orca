@@ -5,7 +5,7 @@ import type { AgentProviderSessionMetadata } from '../../../../agent-session/lif
 import { agentProviderSessionsEqual } from '../../../../agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentHookSource } from '../../../transport/agent-hook-relay'
 
-export type ClaudeCompactCompletionOwner = {
+type ClaudeCompactCompletionOwner = {
   source?: AgentHookSource
   connectionId: string | null
   providerSession?: AgentProviderSessionMetadata
@@ -13,7 +13,7 @@ export type ClaudeCompactCompletionOwner = {
   payload: { agentType?: string }
 }
 
-export type ClaudeCompactCompletionIncoming = {
+type ClaudeCompactCompletionIncoming = {
   source?: AgentHookSource
   connectionId: string | null
   providerPromptId?: string
@@ -76,4 +76,64 @@ export function resolveLegacyCompactTrigger(
     return compactTrigger
   }
   return payloadState === 'done' ? 'manual' : undefined
+}
+
+/** Reads and validates Claude's compact trigger; returns null for malformed PreCompact/PostCompact hooks. */
+export function readClaudeCompactTrigger(
+  source: AgentHookSource,
+  eventName: unknown,
+  hookPayload: Record<string, unknown>
+): 'manual' | 'auto' | undefined | null {
+  if (source !== 'claude' || (eventName !== 'PreCompact' && eventName !== 'PostCompact')) {
+    return undefined
+  }
+  return hookPayload.trigger === 'manual' || hookPayload.trigger === 'auto'
+    ? hookPayload.trigger
+    : null
+}
+
+/** Admits a local manual PostCompact, consuming its prompt slot and retaining the summarized prompt label. */
+export function admitLocalClaudeCompactCompletion(
+  state: {
+    claudeConsumedCompactPromptIdByPaneKey: Map<string, string>
+    lastPromptByPaneKey: Map<string, string>
+  },
+  source: AgentHookSource,
+  eventName: unknown,
+  compactTrigger: 'manual' | 'auto' | undefined,
+  paneKey: string,
+  previousStatus: (ClaudeCompactCompletionOwner & { payload: { prompt?: string } }) | undefined,
+  providerPromptId: string | undefined,
+  providerSession: AgentProviderSessionMetadata | undefined,
+  deferOwnershipToClient: boolean
+): boolean {
+  if (source !== 'claude' || eventName !== 'PostCompact' || compactTrigger !== 'manual') {
+    return true
+  }
+  if (!deferOwnershipToClient) {
+    if (
+      isClaudeCompactCompletionConsumed(
+        state.claudeConsumedCompactPromptIdByPaneKey,
+        paneKey,
+        providerPromptId
+      ) ||
+      !canAcceptClaudeCompactCompletion(previousStatus, {
+        source: 'claude',
+        connectionId: null,
+        providerPromptId,
+        providerSession
+      })
+    ) {
+      return false
+    }
+    markClaudeCompactCompletionConsumed(
+      state.claudeConsumedCompactPromptIdByPaneKey,
+      paneKey,
+      providerPromptId
+    )
+  }
+  if (previousStatus?.payload.prompt && !state.lastPromptByPaneKey.has(paneKey)) {
+    state.lastPromptByPaneKey.set(paneKey, previousStatus.payload.prompt)
+  }
+  return true
 }

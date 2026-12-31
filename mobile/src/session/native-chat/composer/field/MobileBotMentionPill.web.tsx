@@ -1,13 +1,13 @@
 import { memo, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Image as ImageIcon, Server } from 'lucide-react-native'
-import { botChatIdLabel } from '../../../../../../src/shared/bots/bot-mention-context'
-import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
+import { botChatIdLabel } from '#shared/bots/turns/bot-mention-context'
+import { botInitial } from '#shared/bots/avatars/bot-avatar-fallback'
 import {
   deriveBotMentionHostBadge,
   shouldShowBotMentionChipHost
-} from '../../../../../../src/shared/bots/bot-mention-targets'
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+} from '#shared/bots/chats/bot-mention-targets'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { MiddleEllipsisText } from '../../../../components/text/MiddleEllipsisText.web'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -91,7 +91,7 @@ export const MobilePromptPill = memo(function MobilePromptPill({
 })
 
 /** An attached photo's `[Image #N]` in the field, named as its thumbnail is numbered. */
-export const MobileImageReferencePill = memo(function MobileImageReferencePill({
+const MobileImageReferencePill = memo(function MobileImageReferencePill({
   number,
   selected,
   colors,

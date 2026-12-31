@@ -3,6 +3,7 @@ import type { BuiltInEditorId } from '../../editor/launch/open-in-applications'
 
 export type ShellOpenExternalEditorRequest = {
   path: string
+  isDirectory?: boolean
   /** Id of a persisted Open In application; main launches its saved command. */
   openInApplicationId?: string
   builtInEditorId?: BuiltInEditorId

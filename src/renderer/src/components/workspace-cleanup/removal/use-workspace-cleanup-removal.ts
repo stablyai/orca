@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
   resolveWorkspaceCleanupRemovalHostId
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { getWorktreeDeleteStateKey } from '@/store/slices/worktrees/teardown/worktree-delete-state'
 import type {
   WorkspaceCleanupFailure,
@@ -221,7 +221,7 @@ export function useWorkspaceCleanupRemoval({
         setConfirmCandidates([])
       }
     }
-    const reportBrowseResult = (result: WorkspaceCleanupRemoveResult): void => {
+    const reportBrowseResult = (result: WorkspaceCleanupRemoveResult): boolean => {
       const settlement = browseAttempt.settle(result)
       for (const entry of [...settlement.failures, ...(settlement.keptReplacementFolders ?? [])]) {
         clearQueuedDeleteState(entry.worktreeId, entry.executionHostId)
@@ -230,6 +230,10 @@ export function useWorkspaceCleanupRemoval({
         setRowFailures((current) => mergeWorkspaceCleanupRowFailures(current, settlement))
         onDeselect(settlement.removedIdentities)
       }
+      return (
+        !result.keptReplacementFolders?.length &&
+        settlement.removedIdentities.length === result.removedIdentities.length
+      )
     }
     const handleRemovalError = (): void => {
       runReporter.onError()
@@ -269,8 +273,8 @@ export function useWorkspaceCleanupRemoval({
         onResult: (result) => {
           runReporter.onResult(result)
           settle()
-          reportBrowseResult(result)
-          if (mountedRef.current && result.failures.length === 0) {
+          const allRemovalsCurrent = reportBrowseResult(result)
+          if (mountedRef.current && result.failures.length === 0 && allRemovalsCurrent) {
             onBatchComplete?.()
           }
         },

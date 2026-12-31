@@ -3,9 +3,9 @@ import { recomputeOn } from '@/lib/recompute-on'
 import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -17,6 +17,7 @@ import { BrowserHomePageSetting } from './BrowserHomePageSetting'
 import { BrowserDefaultZoomSetting } from './BrowserDefaultZoomSetting'
 import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
 import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
+import { BrowserImportHostReady } from '@/components/browser-pane/import/use-browser-import-sources'
 import { BrowserUseSetup } from './use/BrowserUsePane'
 import { BrowserSearchEngineSetting } from './BrowserSearchEngineSetting'
 import { BrowserLinkRoutingGroup } from './routing/BrowserLinkRoutingGroup'
@@ -40,12 +41,12 @@ import {
   resolveBrowserHomePageDraftState
 } from './browser-home-page-draft-state'
 import { buildSidebarHostOptions } from '../../sidebar/worktree-list/controls/sidebar-host-options'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
@@ -194,17 +195,13 @@ export function BrowserPane({
     activeBrowserSessionProfileId,
     t
   )
+  const hostReady =
+    selectedBrowserSessionHostId === (browserSessionHostIdOverride ?? settingsFocusedHostId)
   useEffect(() => {
-    const requestedHostId = browserSessionHostIdOverride ?? settingsFocusedHostId
-    if (selectedBrowserSessionHostId !== requestedHostId) {
+    if (!hostReady) {
       void setBrowserSessionHostId(selectedBrowserSessionHostId)
     }
-  }, [
-    browserSessionHostIdOverride,
-    selectedBrowserSessionHostId,
-    setBrowserSessionHostId,
-    settingsFocusedHostId
-  ])
+  }, [hostReady, selectedBrowserSessionHostId, setBrowserSessionHostId])
   const selectBrowserSessionHost = useCallback(
     (hostId: ExecutionHostId) => {
       void setBrowserSessionHostId(hostId)
@@ -251,7 +248,7 @@ export function BrowserPane({
     matchesSettingsSearch(searchQuery, [getBrowserExtensionsSearchEntry()]) &&
     selectedBrowserSessionHostId === LOCAL_EXECUTION_HOST_ID
 
-  return (
+  const pane = (
     <div ref={setBrowserPaneRootNode} className="space-y-10">
       {showBrowserUse ? (
         <SettingsGroup>
@@ -415,4 +412,5 @@ export function BrowserPane({
       <BrowserNewProfileDialog hostId={newProfileHost} onClose={() => setNewProfileHost(null)} />
     </div>
   )
+  return <BrowserImportHostReady value={hostReady}>{pane}</BrowserImportHostReady>
 }

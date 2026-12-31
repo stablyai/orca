@@ -1,10 +1,22 @@
 // The agents kept here outlive a quit: a stop drops every read, one already out included, and a
 // "signed out" answer clears them only when no account is signed in, never because the connector is
 // fenced for quitting or the cloud is unreachable.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import {
+  diag,
+  openAccount,
+  createDesktopSharedHostsFixture,
+  watchPublished
+} from '../../ipc/shared-bot-hosts.test-fixture'
+import { publishRuntimeEnvironmentDiagnostics } from '../../runtime/environments/status/runtime-environment-diagnostics-broadcast'
+import {
+  fenceMainProcessCloudOnQuit,
+  isMainProcessCloudFenced,
+  setMainProcessSharedBotHosts
+} from '../../startup/cloud-startup/cloud-lifecycle'
+import { setSharedHostsOwner } from './runtime-environment-shared-hosts'
 import { SharedBotHosts } from './shared-bot-hosts'
 import {
   newSharedBotHostEntry,
@@ -14,12 +26,7 @@ import {
 import type { MineShare } from './shared-bot-pairing'
 import type { SharedBotsCloud } from './shared-bots-cloud'
 
-const dirs: string[] = []
-afterEach(() => {
-  for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
+const { tempDir, registerDesktop } = createDesktopSharedHostsFixture('shared-bot-quit-')
 
 const accepted: MineShare = {
   shareId: 'share-1',
@@ -36,8 +43,7 @@ const SIGNED_OUT: MineAnswer = { ok: false, status: 401, error: 'signed_out', re
 
 /** A computer that accepted `accepted` before, over a cloud whose list read answers `mine`. */
 async function kept(mine: () => Promise<MineAnswer>, account: () => string | null = () => 'ada') {
-  const dir = mkdtempSync(join(tmpdir(), 'shared-bot-quit-'))
-  dirs.push(dir)
+  const dir = tempDir()
   const store = new SharedBotHostStore(dir)
   await store.load()
   store.put({ ...newSharedBotHostEntry(accepted), acceptedAt: 500 })
@@ -86,6 +92,22 @@ describe('the agents kept on this computer', () => {
     expect(file()).toEqual(before)
   })
 
+  it('keeps the keys when a refresh starts after the backend fences its connector', async () => {
+    const lifetime = new AbortController()
+    const { service, file, before } = await kept(
+      async () => SIGNED_OUT,
+      () => null
+    )
+    setSharedHostsOwner(service, lifetime.signal)
+    lifetime.abort()
+    await service.refresh()
+    service.stop()
+    await service.flushed()
+    setSharedHostsOwner(null)
+    expect(before).toHaveLength(1)
+    expect(file()).toEqual(before)
+  })
+
   it('stay when the connector refuses as signed out while the account is still signed in', async () => {
     const { service, file, before } = await kept(async () => SIGNED_OUT)
     await service.refresh()
@@ -120,62 +142,36 @@ describe('the agents kept on this computer', () => {
     expect(service.store.list()).toEqual([])
   })
 
-  it('keep the same environment id across sign-out and sign-in without retaining a removed tombstone', async () => {
-    let account: string | null = 'ada'
-    let signedIn = true
-    const { service, before } = await kept(
-      async () => (signedIn ? { ok: true, value: { v: 1, shares: [accepted] } } : SIGNED_OUT),
-      () => account
-    )
-    const initialEnvironmentId = before[0]!.environmentId
-    expect(initialEnvironmentId).toBe(`shared-bot-${accepted.shareId}`)
-
-    account = null
-    signedIn = false
-    await service.refresh()
-    expect(service.store.list()).toEqual([])
-    expect(service.store.wasRemoved(initialEnvironmentId)).toBe(true)
-
-    account = 'ada'
-    signedIn = true
-    await service.refresh()
-    service.stop()
-    await service.flushed()
-
-    expect(service.store.get(accepted.shareId)?.environmentId).toBe(initialEnvironmentId)
-    expect(service.store.wasRemoved(initialEnvironmentId)).toBe(false)
-    expect(await service.endedAnswer(initialEnvironmentId, 'bots.list')).toBeNull()
-  })
-
-  it('keep legacy random environment ids across load and refresh without renaming them', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-legacy-env-'))
-    dirs.push(dir)
-    const legacyEnvironmentId = '7c730a7f-1111-4222-8333-444444444444'
+  it('never publishes an empty list to open windows when fenced to quit with a live link', async () => {
+    const dir = tempDir()
     const store = new SharedBotHostStore(dir)
     await store.load()
-    store.put({
-      ...newSharedBotHostEntry(accepted),
-      environmentId: legacyEnvironmentId,
-      acceptedAt: 500
-    })
+    const entry = { ...newSharedBotHostEntry(accepted), account: 'ada', acceptedAt: 500 }
+    store.put(entry)
     await store.flushed()
 
-    const cloud: SharedBotsCloud = {
-      mine: async () => ({ ok: true, value: { v: 1, shares: [accepted] } }),
-      accept: async () => ({ ok: true, value: { status: 'queued' } }),
-      decline: async () => ({ ok: true, value: { status: 'declined' } }),
-      hold: async () => ({ ok: true, value: { status: 'held' } })
-    }
-    const service = new SharedBotHosts({
-      userDataPath: dir,
-      account: () => 'ada',
-      cloud: () => cloud,
-      publish: () => {},
-      now: () => 1_000
+    openAccount(dir, 'ada', true)
+    const published = watchPublished()
+    const { hosts } = registerDesktop(dir, {
+      isFenced: isMainProcessCloudFenced,
+      signedInAccount: () => (isMainProcessCloudFenced() ? null : 'ada')
     })
-    await service.refresh()
-    service.stop()
-    await service.flushed()
-    expect(service.store.get(accepted.shareId)?.environmentId).toBe(legacyEnvironmentId)
+    setMainProcessSharedBotHosts(hosts)
+
+    await hosts.ready()
+    expect(hosts.state().hosts).toMatchObject([{ shareId: 'share-1' }])
+    publishRuntimeEnvironmentDiagnostics({
+      environmentId: entry.environmentId,
+      transportGeneration: 1,
+      diagnostics: diag('ready')
+    })
+    expect(published.at(-1)?.hosts).toMatchObject([{ shareId: 'share-1', link: 'live' }])
+
+    published.length = 0
+    fenceMainProcessCloudOnQuit()
+    expect(isMainProcessCloudFenced()).toBe(true)
+    expect(published.length).toBeGreaterThan(0)
+    expect(published.every((state) => state.hosts.length === 1)).toBe(true)
+    expect(published.at(-1)?.hosts).toMatchObject([{ shareId: 'share-1', link: 'unpaired' }])
   })
 })

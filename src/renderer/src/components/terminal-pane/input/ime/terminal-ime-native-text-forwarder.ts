@@ -6,6 +6,7 @@ import {
   type ImeReleaseKeyEvent
 } from './terminal-ime-kitty-commit-encoding'
 import { getLayoutCharacterForCode } from '../../../../lib/keyboard-layout/layout-base-character'
+import { isHangulJamoKeyText } from './hangul-jamo-key'
 import { installTerminalImeRetainedHangulCommit } from './terminal-ime-retained-hangul-commit'
 import { installTerminalImeCompositionTransaction } from './terminal-ime-composition-transaction'
 
@@ -45,7 +46,7 @@ const MODIFIER_KEYDOWN_KEYS = new Set([
   'Fn'
 ])
 
-export type ImeNativeTextKeyEvent = {
+type ImeNativeTextKeyEvent = {
   type: string
   key: string
   code?: string
@@ -59,7 +60,7 @@ export type ImeNativeTextKeyEvent = {
   getModifierState?: (key: string) => boolean
 }
 
-export type TerminalImeNativeTextForwarder = IDisposable & {
+type TerminalImeNativeTextForwarder = IDisposable & {
   /** Claim the key lifecycle by bypassing xterm; input later forwards the committed text through sendInput. */
   claimKeyEvent: (event: ImeNativeTextKeyEvent) => boolean
 }
@@ -104,6 +105,8 @@ export function installTerminalImeNativeTextForwarder(args: {
   sendInput: (data: string) => void
   /** Read negotiated flags once per commit; keydown ownership stays protocol-blind. Omission means no negotiating pane. */
   getKittyKeyboardFlags?: () => number
+  /** Bytes the terminal sends, so a jamo xterm sent itself can still be erased when rebuilt (#9738). */
+  subscribeToTerminalData?: (listener: (data: string) => void) => IDisposable
 }): TerminalImeNativeTextForwarder {
   if (!args.terminalElement) {
     return {
@@ -116,14 +119,16 @@ export function installTerminalImeNativeTextForwarder(args: {
   let pendingCommit: PendingCommit | null = null
   // Rollover and repeat leave multiple keys held; each needs its own release record.
   const claimedKeyRecords = new Map<string, ClaimedKeyRecord>()
-  const retainedHangulCommit = installTerminalImeRetainedHangulCommit({
-    terminalElement,
-    sendInput: args.sendInput,
-    getKittyKeyboardFlags: () => args.getKittyKeyboardFlags?.() ?? 0
-  })
   const compositionTransaction = installTerminalImeCompositionTransaction({
     terminalElement,
     sendInput: args.sendInput
+  })
+  // Installed before the input listener below so it observes commits the forwarder then swallows or skips.
+  const retainedHangulCommit = installTerminalImeRetainedHangulCommit({
+    ...args,
+    terminalElement,
+    getKittyKeyboardFlags: () => args.getKittyKeyboardFlags?.() ?? 0,
+    getPendingCompositionText: compositionTransaction.pendingText
   })
 
   const findClaimedRecordId = (event: ImeNativeTextKeyEvent): string | null => {
@@ -270,7 +275,10 @@ export function installTerminalImeNativeTextForwarder(args: {
     if (compositionTransaction.isPending() && event.inputType === 'insertText' && pendingCommit) {
       settleCommit(pendingCommit, null)
       pendingCommit = null
-      event.stopImmediatePropagation()
+      // macOS: xterm must see a jamo here, or the next IME input flushes the syllable without it (#88540).
+      if (!(args.subscribeToTerminalData && event.data && isHangulJamoKeyText(event.data))) {
+        event.stopImmediatePropagation()
+      }
       return
     }
     const commit = pendingCommit

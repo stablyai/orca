@@ -1,3 +1,14 @@
+import { pairedTeammateView } from './paired-teammate-view'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
+import {
+  backendUsageTransport,
+  documentIpcEnabled,
+  serverPreviewEnabled,
+  invokeDirect,
+  onStream,
+  sendStream,
+  unsubscribeStream
+} from '../../usage/backend-port-client'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -31,6 +42,9 @@ import {
   type WslOrcadAccountNotAppliedEvent
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import {
+  closeRuntimeEnvironmentSubscriptions,
+  type RuntimeEnvironmentSubscriptionEvent,
+  type RuntimeEnvironmentSubscriptionIpc,
   subscribeRuntimeEnvironmentFromPreload,
   cancelRuntimeEnvironmentSubscriptionFromPreload,
   type RuntimeEnvironmentSubscriptionHandle
@@ -40,7 +54,65 @@ import { managedOrcadApi } from './managed-orcad-api'
 import { runtimePortForwardsApi } from './runtime-port-forwards-api'
 import { getWslHostsApi } from '../wsl/wsl-hosts-api'
 
+let detach: (() => void) | undefined
+const direct: RuntimeEnvironmentSubscriptionIpc = {
+  invoke(channel, args) {
+    if (serverPreviewEnabled) {
+      if (channel === 'runtimeEnvironments:unsubscribe') {
+        return unsubscribeStream({ t: 'tp', c: 'terminalPreview:serverClose', p: args })
+      }
+      return channel === 'runtimeEnvironments:subscribe'
+        ? invokeDirect('terminalPreview:serverOpen', args)
+        : Promise.resolve(false)
+    }
+    return channel === 'runtimeEnvironments:unsubscribe'
+      ? unsubscribeStream({ t: 'server', c: channel, p: args })
+      : invokeDirect(channel, args)
+  },
+  send(channel, args) {
+    const sent = serverPreviewEnabled
+      ? sendStream({ t: 'tp', c: 'terminalPreview:serverFrame', p: args })
+      : sendStream({ t: 'server', c: channel, p: args })
+    if (!sent) {
+      throw new Error('Server stream disconnected.')
+    }
+  },
+  on(channel, listener) {
+    detach = onStream(serverPreviewEnabled ? 'terminalPreview:serverEvent' : channel, (event) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the saved server endpoint sends events on this port channel.
+      listener(undefined, event as RuntimeEnvironmentSubscriptionEvent)
+    )
+  },
+  removeListener() {
+    detach?.()
+    detach = undefined
+  }
+}
+
+const bindTeammateView = (args: { view: string; environmentId: string }): Promise<void> =>
+  ipcRenderer.invoke('runtimeEnvironments:bindTeammateView', args)
+const pairedView = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? pairedTeammateView(bindTeammateView) : null
+
+if (pairedView) {
+  backendUsageTransport.onConnectionChanged((connected, state) => {
+    if (!connected && !state?.initial) {
+      pairedView.disconnected()
+      if (documentIpcEnabled || serverPreviewEnabled) {
+        closeRuntimeEnvironmentSubscriptions(direct)
+      }
+    }
+  })
+}
+
+function invokeServer<T>(channel: string, args: { selector: string }): Promise<T> {
+  const wait = pairedView?.pending(args.selector)
+  return wait ? wait(() => ipcRenderer.invoke(channel, args)) : ipcRenderer.invoke(channel, args)
+}
+
+const serverSubscriptionIpc = documentIpcEnabled || serverPreviewEnabled ? direct : ipcRenderer
+
 export const runtimeEnvironmentsApi = {
+  ...(serverPreviewEnabled ? { previewOnly: true as const } : {}),
   desktopCreatedChatIds: (): Promise<string[]> =>
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
@@ -81,8 +153,10 @@ export const runtimeEnvironmentsApi = {
     pairingCode: string
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:repairFromPairingCode', args),
-  bindTeammateView: (args: { view: string; environmentId: string }): Promise<void> =>
-    ipcRenderer.invoke('runtimeEnvironments:bindTeammateView', args),
+  bindTeammateView: pairedView?.open ?? bindTeammateView,
+  ...(pairedView
+    ? { restoreTeammateViews: pairedView.restore, releaseTeammateView: pairedView.release }
+    : {}),
   resolve: (args: { selector: string }): Promise<PublicKnownRuntimeEnvironment> =>
     ipcRenderer.invoke('runtimeEnvironments:resolve', args),
   remove: (args: { selector: string }): Promise<RuntimeEnvironmentRemoval> =>
@@ -95,14 +169,14 @@ export const runtimeEnvironmentsApi = {
     selector: string
     timeoutMs?: number
   }): Promise<RuntimeRpcResponse<RuntimeStatus>> =>
-    ipcRenderer.invoke('runtimeEnvironments:connect', args),
+    invokeServer('runtimeEnvironments:connect', args),
   getStatus: (args: {
     selector: string
     timeoutMs?: number
     observeOnly?: true
     force?: true
   }): Promise<RuntimeRpcResponse<RuntimeStatus>> =>
-    ipcRenderer.invoke('runtimeEnvironments:getStatus', args),
+    invokeServer('runtimeEnvironments:getStatus', args),
   onSharedControlDiagnostics: (
     callback: (event: {
       environmentId: string
@@ -153,14 +227,19 @@ export const runtimeEnvironmentsApi = {
     params?: unknown
     timeoutMs?: number
     responseTimeoutMs?: number
+    chatImage?: boolean
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
     background?: boolean
     wake?: boolean
+    personAsked?: boolean
+    directSendQueuedAt?: number
     orchestrationRequestId?: string
-  }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
+  }): Promise<RuntimeRpcResponse<unknown>> => invokeServer('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
-    cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
+    pairedView?.cancel(args.subscriptionId)
+      ? Promise.resolve()
+      : cancelRuntimeEnvironmentSubscriptionFromPreload(serverSubscriptionIpc, args.subscriptionId),
   subscribe: async (
     args: {
       subscriptionId?: string
@@ -172,6 +251,7 @@ export const runtimeEnvironmentsApi = {
       expectedEnvironmentRuntimeId?: string
       background?: boolean
       wake?: boolean
+      personAsked?: boolean
     },
     callbacks: {
       onResponse: (response: RuntimeRpcResponse<unknown>) => void
@@ -179,8 +259,12 @@ export const runtimeEnvironmentsApi = {
       onError?: (error: { code: string; message: string }) => void
       onClose?: () => void
     }
-  ): Promise<RuntimeEnvironmentSubscriptionHandle> =>
-    subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks),
+  ): Promise<RuntimeEnvironmentSubscriptionHandle> => {
+    const wait = pairedView?.pending(args.selector)
+    const subscribe = () =>
+      subscribeRuntimeEnvironmentFromPreload(serverSubscriptionIpc, args, callbacks)
+    return wait ? wait(subscribe, args.subscriptionId) : subscribe()
+  },
   managedOrcad: managedOrcadApi,
   portForwards: runtimePortForwardsApi,
   wslHosts: getWslHostsApi()

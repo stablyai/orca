@@ -1,3 +1,4 @@
+import type { UiLanguage } from '../../i18n/ui-language'
 import type { DictationTerm } from './dictation-dictionary'
 import { DICTATION_CLEANUP_PROMPT_OPENING } from '../../text-generation/text-task-prompt-openings'
 import {
@@ -26,7 +27,7 @@ const MAX_PROMPT_TERMS = 200
 
 export type DictationCleanupResult =
   | { status: 'cleaned'; text: string; agentLabel: string; model: string; elapsedMs: number }
-  /** `reason` is the agent's English failure for the log and older readers; the codes let the microphone test translate it. */
+  /** `reason` is the agent's English failure for older readers, never the log; the codes let the microphone test translate it. */
   | ({ status: 'failed'; reason: string } & Omit<TextGenerationFailureFields, 'error'>)
   | { status: 'timed-out' }
   /** The user skipped it. */
@@ -79,10 +80,10 @@ export function activeDictationCorrectionWord(
 
 /** What the host's text passes need from its settings for one dictation. */
 export function dictationTextSettingsFor(
-  settings: SourceControlAiSettingsInput & { voice?: VoiceSettings }
-): Partial<DictationTextSettings> | undefined {
+  settings: SourceControlAiSettingsInput & { voice?: VoiceSettings; uiLanguage?: UiLanguage }
+): Partial<DictationTextSettings> {
   const cue = activeDictationCorrectionWord(settings)
-  return cue ? { ...settings.voice, correctionWord: cue } : settings.voice
+  return { ...settings.voice, uiLanguage: settings.uiLanguage, correctionWord: cue }
 }
 
 export function buildDictationCleanupPrompt(input: {

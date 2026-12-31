@@ -1,7 +1,12 @@
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 // Build slices without set: pending window commands keep tabs as drawn (including removal/placement); other tabs and order follow main, retaining hidden chat launch slots.
 
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type {
+  Tab,
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { pruneTabGroupLayoutForGroups } from '../../slices/tabs/tabs-hydration'
 import { isAgentSessionSlotTabId } from '../../../../../shared/agent-session/view/agent-session-slot-tab-id'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
@@ -96,7 +101,9 @@ function heldGroups(
   const existingById = new Map(existing.map((group) => [group.id, group]))
   const builtIds = new Set(built.map((group) => group.id))
   const reconcile = (main: TabGroup | undefined, drawn: TabGroup | undefined): TabGroup[] => {
-    if (heldGroupIds.has((main ?? drawn)!.id)) {
+    // An older server's frame can put the first tab into a group the window made and holds as empty.
+    const mainFillsIt = drawn !== undefined && main?.tabOrder.some((id) => !heldIds.has(id))
+    if (heldGroupIds.has((main ?? drawn)!.id) && !mainFillsIt) {
       return drawn ? [drawn] : []
     }
     if (!touches(main) && !touches(drawn)) {
@@ -218,7 +225,7 @@ export function withHeldTabsAsDrawn(
     const layout = overFrame
       ? overFrame.tree
       : layoutHeld || regrouped
-        ? state.layoutByWorktree[key]
+        ? (placement?.tree ?? drawnTree(state.layoutByWorktree[key], groups))
         : next.layoutByWorktree[key]
     const terminals = entityIds(heldTabs, (tab) => tab.contentType === 'terminal')
     const browsers = entityIds(heldTabs, (tab) => tab.contentType === 'browser')
@@ -241,9 +248,10 @@ export function withHeldTabsAsDrawn(
     const drawnFiles = new Set(
       state.openFiles.filter((file) => file.worktreeId === key).map((file) => file.id)
     )
-    const activeGroupIdByWorktree = heldGroupIds.size
-      ? withKey(next.activeGroupIdByWorktree, key, heldFocus(state, next, key, groups))
-      : next.activeGroupIdByWorktree
+    const activeGroupIdByWorktree =
+      heldGroupIds.size || !next.activeGroupIdByWorktree[key]
+        ? withKey(next.activeGroupIdByWorktree, key, heldFocus(state, next, key, groups))
+        : next.activeGroupIdByWorktree
     next = {
       ...next,
       unifiedTabsByWorktree: withKey(
@@ -287,7 +295,15 @@ export function withHeldTabsAsDrawn(
 
 const idOf = (record: { id: string }): string => record.id
 
-/** While a group's create or close is held, focus stays where the window put it. */
+/** The window's tree without the leaves of groups no longer shown. */
+function drawnTree(
+  tree: TabGroupLayoutNode | undefined,
+  groups: readonly TabGroup[]
+): TabGroupLayoutNode | undefined {
+  return tree && (pruneTabGroupLayoutForGroups(tree, new Set(groups.map(idOf))) ?? undefined)
+}
+
+/** While a group's create or close is held, or main names no focus, it stays as the window has it. */
 function heldFocus(
   state: LayoutFrameStoreState,
   built: LayoutFrameSlices,

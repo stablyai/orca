@@ -1,5 +1,5 @@
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeStatusCompatible } from './runtime-protocol-compat'
 
 /** The capability as last probed, without waiting (for synchronous terminal replies); null before
@@ -22,6 +22,8 @@ export const RUNTIME_CAPABILITY_STATUS_TTL_MS = 60_000
 export type RuntimeCompatibilityCacheEntry = {
   check: Promise<void>
   failedAt: number | null
+  previousFailure?: RuntimeCompatibilityCacheEntry
+  directSendQueuedAt?: number
   // False while probing so recovery can drop a doomed pending compatibility check.
   provenCompatible: boolean
   status: RuntimeStatus | null
@@ -32,6 +34,8 @@ export type RuntimeCompatibilityCacheEntry = {
   /** Probed for an automatic caller (tagged background): its machine never woke an idle host for
    *  it, so its refusal is no verdict for a person's call, which may wake the host. */
   background?: true
+  /** Its probe could wake an idle WSL host, so its failure may be that wake's, not a joiner's. */
+  wslWake?: true
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()
@@ -67,6 +71,19 @@ export function compatibilityEntry(
   }
 }
 
+// A pending failure may predate this send. Other readers must not inherit its retry window.
+export function canJoinCompatibilityCheck(
+  entry: RuntimeCompatibilityCacheEntry,
+  queuedAt?: number
+): boolean {
+  if (entry.provenCompatible) {
+    return true
+  }
+  return queuedAt === undefined
+    ? entry.directSendQueuedAt === undefined || entry.failedAt !== null
+    : entry.directSendQueuedAt !== undefined && queuedAt <= entry.directSendQueuedAt
+}
+
 export function getCachedRuntimeCompatibilityCheck(
   environmentId: string,
   options: { reuseRecentCompatibilityFailure?: boolean }
@@ -87,6 +104,14 @@ export function getCachedRuntimeCompatibilityCheck(
   }
   runtimeCompatibilityChecks.delete(environmentId)
   runtimeCompatibilityChecks.set(environmentId, cached)
+  const failure = cached.previousFailure
+  if (
+    options.reuseRecentCompatibilityFailure &&
+    failure?.failedAt != null &&
+    Date.now() - failure.failedAt < RECENT_RUNTIME_COMPATIBILITY_FAILURE_TTL_MS
+  ) {
+    return failure
+  }
   return cached
 }
 
@@ -94,7 +119,12 @@ export function rememberRuntimeEnvironmentCompatibility(
   environmentId: string,
   entry: RuntimeCompatibilityCacheEntry
 ): void {
-  const previousStatus = runtimeCompatibilityChecks.get(environmentId)?.status ?? null
+  const previous = runtimeCompatibilityChecks.get(environmentId)
+  const previousStatus = previous?.status ?? null
+  // Catalog reads can still reuse the outage while a chat send checks for recovery.
+  if (entry.directSendQueuedAt !== undefined && previous) {
+    entry.previousFailure = previous.failedAt !== null ? previous : previous.previousFailure
+  }
   // Why: saved/removed remote runtimes can churn through unique ids in long
   // renderer sessions; compatibility cache entries should not grow forever.
   runtimeCompatibilityChecks.delete(environmentId)
@@ -142,6 +172,18 @@ export function clearRecentRuntimeCompatibilityFailure(
     if (observedStatus && answersPendingProbe && isRuntimeStatusCompatible(observedStatus)) {
       rememberRuntimeEnvironmentCompatibility(trimmed, compatibilityEntry(observedStatus))
     }
+  }
+}
+
+export function invalidateRuntimeCompatibilityStatusIfStale(
+  environmentId: string,
+  staleRuntimeId?: string
+): void {
+  const trimmed = environmentId.trim()
+  const cached = trimmed ? runtimeCompatibilityChecks.get(trimmed) : undefined
+  if (cached?.provenCompatible && (staleRuntimeId ?? null) === (cached.status?.runtimeId ?? null)) {
+    runtimeCompatibilityChecks.delete(trimmed)
+    notifyRuntimeCompatibilityStatusChanged(trimmed)
   }
 }
 

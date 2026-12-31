@@ -1,39 +1,41 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  countPerFile,
+  isProductTypeScriptPath,
+  readTrackedSourcesMatching,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../../ratchet-baseline/strip-comments.mjs'
 
 // Ratchet retirements lacking exit proof and ownership drops outside finishPtyShutdown downward: both can lose the stop handle while processes live.
 
 const BASELINE_PATH = 'config/unproven-pty-retirement-baseline.txt'
 const SCAN_ROOTS = ['src']
 const UNPROVEN_RETIREMENT = /\bPtyRetirementWithoutProof\.because\(|\bptyOwnership\.delete\(/g
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
 
 export function isScannedPath(rel) {
   return (
-    /\.(ts|tsx)$/.test(rel) &&
-    !/\.(test|spec)\.tsx?$/.test(rel) &&
-    !/(?:^|[/.-])(?:test-fixture|test-support|test-harness|fixtures?)(?:[/.-]|$)|__fixtures__/.test(
-      rel
-    ) &&
+    isProductTypeScriptPath(rel) &&
     // The one evidence-taking ownership drop.
     rel !== 'src/main/ipc/pty/provider/liveness.ts'
   )
 }
 
-export function countUnprovenPtyRetirements(sourceText) {
-  return sourceText.replace(COMMENT, ' ').match(UNPROVEN_RETIREMENT)?.length ?? 0
+export function countUnprovenPtyRetirements(sourceText, file) {
+  return stripComments(sourceText, file).match(UNPROVEN_RETIREMENT)?.length ?? 0
 }
 
 export function collectUnprovenPtyRetirementCounts(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
-    const count = countUnprovenPtyRetirements(source)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
+  return countPerFile(
+    readTrackedSourcesMatching(
+      root,
+      SCAN_ROOTS,
+      ['PtyRetirementWithoutProof.because(', 'ptyOwnership.delete('],
+      isScannedPath
+    ),
+    countUnprovenPtyRetirements
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {

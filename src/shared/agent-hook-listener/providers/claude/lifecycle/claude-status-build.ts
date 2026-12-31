@@ -24,6 +24,7 @@ export function buildClaudeStatusPayload(
     /** A new prompt_id opened the turn on this event, ahead of its prompt event. */
     opensTurn?: boolean
     sessionBoundary?: boolean
+    hasEarlierTurns?: boolean
     claudeTaskWakeupPending?: ParsedAgentStatusPayload['claudeTaskWakeupPending']
   }
 ): ParsedAgentStatusPayload | null {
@@ -55,6 +56,7 @@ export function buildClaudeStatusPayload(
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     interrupted: mainAgentTurnInterrupted(mainAgentRecord),
     sessionBoundary: options.sessionBoundary,
+    hasEarlierTurns: options.hasEarlierTurns,
     turnCompletedAt: mainAgentRecord?.turnCompletedAt,
     subagents: claudeRosterToSnapshots(
       state.claudeSubagentRosterByPaneKey.get(paneKey),
@@ -63,7 +65,9 @@ export function buildClaudeStatusPayload(
     // Only a row its background shells hold open names them; a turn in progress does not.
     backgroundCommands:
       options.workingMode === 'monitoring'
-        ? state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
+        ? state.claudeRunningNonAgentTasksByPaneKey
+            .get(paneKey)
+            ?.flatMap(({ command }) => command ?? [])
         : undefined,
     mainAgent: mainAgentRecord ? claudeMainAgentStatusForPayload(mainAgentRecord) : undefined
   })

@@ -1,16 +1,16 @@
 import type React from 'react'
 import { useCallback } from 'react'
-import type { DropdownActionKind } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
+import type { DropdownActionKind } from '#shared/source-control/dropdown/source-control-dropdown-item-types'
 import type { SourceControlCommitAction } from '../commit/use-commit-action'
 import { handleSourceControlCommitShortcut } from '../commit/commit-shortcut'
 import type { SourceControlFileListing } from '../listing/use-file-listing'
 import type { SourceControlConflictAbort } from '../sync/use-conflict-abort'
 import type { SourceControlRebaseContinue } from '../sync/use-rebase-continue'
-import type { SourceControlRemoteActionRunner } from '../sync/use-remote-action-runner'
+import type { SourceControlCommitFlows } from '../commit/use-commit-flows'
 import type { SourceControlActionModel } from './use-action-model'
 import type { SourceControlHostedReviewCreation } from './use-hosted-review-creation'
 import type { CreatePrIntentRunOptions } from './use-create-pr-intent-run'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 /** Share the in-flight guard across primary/dropdown/header actions and the commit shortcut. */
 export function useSourceControlActionDispatch({
@@ -42,9 +42,9 @@ export function useSourceControlActionDispatch({
   isCreatingPr: boolean
   primaryAction: SourceControlActionModel['primaryAction']
   prGenerating: boolean
-  runCompoundCommitAction: SourceControlRemoteActionRunner['runCompoundCommitAction']
+  runCompoundCommitAction: SourceControlCommitFlows['runCompoundCommitAction']
   runCreatePrIntent: (options?: CreatePrIntentRunOptions) => Promise<void>
-  runRemoteAction: SourceControlRemoteActionRunner['runRemoteAction']
+  runRemoteAction: SourceControlCommitFlows['runRemoteAction']
 }) {
   const handleActionInvoke = useCallback(
     (kind: DropdownActionKind): void => {
@@ -164,5 +164,3 @@ export function useSourceControlActionDispatch({
     handleSourceControlKeyDown
   }
 }
-
-export type SourceControlActionDispatch = ReturnType<typeof useSourceControlActionDispatch>

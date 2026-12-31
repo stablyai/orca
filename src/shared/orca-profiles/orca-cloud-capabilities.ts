@@ -1,6 +1,6 @@
 import type { OrcaCloudTeamPolicy } from './orca-cloud-team-policy'
 
-export type OrcaCloudCapabilityFlags = Record<string, boolean>
+type OrcaCloudCapabilityFlags = Record<string, boolean>
 
 export type OrcaCloudCapabilities = {
   flags: OrcaCloudCapabilityFlags
@@ -29,3 +29,9 @@ export const ORCA_CLOUD_LARK_CONNECTOR_FLAG = 'bots.larkConnector'
 
 /** Telegram connector off switch: on when absent, off for an account Orca Cloud sends false to. */
 export const ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG = 'bots.telegramConnector'
+
+/**
+ * One Relay link per computer for the agents it shares, resolved per account; absent means off. The
+ * owner's account and the teammate's must both have it, else each shared agent keeps its own link.
+ */
+export const ORCA_CLOUD_SHARED_HOST_ONE_LINK_FLAG = 'bots.sharedHostOneLink'

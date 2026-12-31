@@ -6,12 +6,15 @@ import {
   type GitHubRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { translate } from '@/i18n/i18n'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { GitHubChecksTabState } from '../../github/github-checks-tab-state'
-import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import {
+  codeHostErrorText,
+  isCodeHostUnavailable
+} from '@/lib/source-control/remote/code-host-error-copy'
 
 /** The checks tab mints one of these per context; only its reference identity is ever read. */
 type ChecksContextOwner = GitHubChecksTabState['contextOwner']
@@ -44,7 +47,7 @@ export async function rerunPullRequestChecks(args: {
   args.setRerunningOwner(rerunContextOwner)
   try {
     const result = args.runtimeHost
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
+      ? await callRuntimeRpc(
           { kind: 'environment', environmentId: args.runtimeHost.environmentId },
           'github.rerunPRChecks',
           {
@@ -73,6 +76,10 @@ export async function rerunPullRequestChecks(args: {
     }
     if (!result.ok) {
       toast.error(codeHostErrorText(result))
+      // Other runs may have started; a partial start carries no code.
+      if (!isCodeHostUnavailable(result)) {
+        await args.handleRefresh(rerunContextOwner)
+      }
       return
     }
     toast.success(

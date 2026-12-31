@@ -1,5 +1,5 @@
-import type { ConnectorEvent } from '../../shared/connectors/connector-cloud-contract'
-import { CONNECTOR_AUDIENCE_EVENTS_VERSION } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorEvent } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_AUDIENCE_EVENTS_VERSION } from '#shared/connectors/connector-cloud-contract'
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ConnectorFailure } from './connector-cloud-request'
 import type { ConnectorTurnEvents } from './connector-turn-events'

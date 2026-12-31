@@ -4,6 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check, Copy, Ellipsis, Send } from 'lucide-react-native'
 import { spacing } from '../theme/mobile-theme'
 import { useThemedStyles } from '../theme/themed-styles'
+import { TransientToast } from '../components/feedback/TransientToast'
+import type { TransientToastAction } from '../components/feedback/toast-content'
 import { ConnectionLog } from '../components/host-connection/ConnectionLog'
 import { ListRow } from '../components/list/ListGroup'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -48,9 +50,7 @@ function sendLabel(t: Translate, state: DiagnosticsSubmissionState | 'idle'): st
     case 'sending':
       return t('diagnostics.connectionDiagnosticsView.sending', 'Sending…')
     case 'sent':
-      return t('diagnostics.connectionDiagnosticsView.sent', 'Diagnostics sent')
-    case 'failed':
-      return t('diagnostics.connectionDiagnosticsView.retrySending', 'Retry sending')
+      return t('diagnostics.connectionDiagnosticsView.sent', 'Report sent to Orca')
     case 'idle':
       return t('diagnostics.connectionDiagnosticsView.sendReport', 'Send report to Orca')
   }
@@ -64,11 +64,11 @@ export function ConnectionDiagnosticsView({
   hostName,
   state,
   reconnectAttempts,
-  copied,
   copyDiagnostics,
   diagnosis,
   submissionState,
   sendDiagnostics,
+  toast,
   entries,
   onBack
 }: {
@@ -80,11 +80,11 @@ export function ConnectionDiagnosticsView({
   hostName: string
   state: ConnectionState
   reconnectAttempts: number
-  copied: boolean
   copyDiagnostics: () => Promise<void>
   diagnosis: ConnectionDiagnosis | null
   submissionState: DiagnosticsSubmissionState | 'idle'
   sendDiagnostics: () => Promise<void>
+  toast: { message: string | null; action: TransientToastAction | null }
   entries: readonly ConnectionLogEntry[]
   onBack: () => void
 }) {
@@ -152,7 +152,7 @@ export function ConnectionDiagnosticsView({
                 key="status"
                 title={
                   !hasHost
-                    ? t('diagnostics.connectionDiagnosticsView.noHosts', 'No paired hosts.')
+                    ? t('diagnostics.connectionDiagnosticsView.noHosts', 'No computers paired yet.')
                     : canPickHost
                       ? status
                       : hostName
@@ -171,12 +171,17 @@ export function ConnectionDiagnosticsView({
             </SettingsSection>
             <View style={styles.log}>
               {entries.length > 0 ? (
-                <ConnectionLog entries={[...entries]} title={hostName} fillAvailableHeight />
+                <ConnectionLog
+                  key={selectedHostId}
+                  entries={[...entries]}
+                  title={hostName}
+                  fillAvailableHeight
+                />
               ) : (
                 <Text style={styles.emptyText}>
                   {t(
                     'diagnostics.connectionDiagnosticsView.noEvents',
-                    'No connection events yet. Events appear as the app dials this host.'
+                    'No connection events yet. They appear as the app tries to connect to this computer.'
                   )}
                 </Text>
               )}
@@ -184,7 +189,7 @@ export function ConnectionDiagnosticsView({
           </>
         ) : (
           <Text style={styles.emptyText}>
-            {t('diagnostics.connectionDiagnosticsView.noHosts', 'No paired hosts.')}
+            {t('diagnostics.connectionDiagnosticsView.noHosts', 'No computers paired yet.')}
           </Text>
         )}
       </View>
@@ -197,10 +202,8 @@ export function ConnectionDiagnosticsView({
           [
             {
               id: 'copy',
-              label: copied
-                ? t('common.copied', 'Copied')
-                : t('diagnostics.connectionDiagnosticsView.copyReport', 'Copy report'),
-              icon: copied ? Check : Copy,
+              label: t('diagnostics.connectionDiagnosticsView.copyReport', 'Copy report'),
+              icon: Copy,
               onPress: () => void copyDiagnostics()
             },
             ...(canSend
@@ -221,6 +224,7 @@ export function ConnectionDiagnosticsView({
           ]
         ]}
       />
+      <TransientToast message={toast.message} action={toast.action} bottomInset={insets.bottom} />
       {canPickHost ? (
         <PickerModal
           visible={hostPickerOpen}

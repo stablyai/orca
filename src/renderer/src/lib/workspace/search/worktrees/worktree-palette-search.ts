@@ -9,13 +9,11 @@ import type {
   PaletteDocumentRank
 } from '../../../../../../shared/palette-match/palette-document'
 import {
-  buildWorktreePaletteDocuments,
   WORKTREE_PALETTE_BRANCH_FIELD_ID,
   WORKTREE_PALETTE_HOST_FIELD_ID,
   WORKTREE_PALETTE_NAME_FIELD_ID,
   WORKTREE_PALETTE_REPO_FIELD_ID
 } from './worktree-palette-document'
-import type { WorktreePaletteDocumentSources } from './worktree-palette-document'
 import {
   applyWorktreeCommentSnippet,
   type PaletteSupportingKind
@@ -32,7 +30,7 @@ import {
 } from '../palette-repo-resolution'
 import {
   matchWorktreePaletteTaskUrl,
-  parseCmdJTaskSourceUrl
+  parseCmdJWorktreeSearchUrl
 } from './worktree-palette-task-url-match'
 import {
   createPaletteSearchContext,
@@ -42,7 +40,7 @@ import {
 } from '../../../../../../shared/palette-match/palette-ranking'
 import type { HiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
-export type PaletteMatchedField = 'displayName' | 'branch' | 'repo' | 'host' | PaletteSupportingKind
+type PaletteMatchedField = 'displayName' | 'branch' | 'repo' | 'host' | PaletteSupportingKind
 
 export type PaletteSupportingText = {
   labelKind: PaletteSupportingKind
@@ -153,7 +151,7 @@ function toSupportingText(match: PaletteDocumentMatch): PaletteSupportingText | 
   }
 }
 
-export function toWorktreePaletteSearchResult(
+function toWorktreePaletteSearchResult(
   worktreeId: string,
   match: PaletteDocumentMatch,
   worktreeHostId?: Worktree['hostId'],
@@ -189,7 +187,7 @@ export function toWorktreePaletteSearchResult(
   }
 }
 
-export type WorktreePaletteSearchArgs = {
+type WorktreePaletteSearchArgs = {
   worktrees: readonly Worktree[]
   query: string
   documents: ReadonlyMap<string, PaletteDocument>
@@ -224,7 +222,7 @@ export function searchWorktreeDocuments(args: WorktreePaletteSearchArgs): Palett
     )
   }
 
-  const taskSourceUrl = parseCmdJTaskSourceUrl(args.query.trim())
+  const taskSourceUrl = parseCmdJWorktreeSearchUrl(args.query)
   const results: PaletteSearchResult[] = []
   for (const worktree of args.worktrees) {
     if (taskSourceUrl) {
@@ -268,22 +266,4 @@ export function searchWorktreeDocuments(args: WorktreePaletteSearchArgs): Palett
     }
   }
   return results
-}
-
-/** Convenience entry point that prepares documents inline. */
-export function searchWorktrees(
-  worktrees: readonly Worktree[],
-  query: string,
-  repoMap: ReadonlyMap<string, Repo>,
-  sources: Omit<WorktreePaletteDocumentSources, 'repoMap'> = {}
-): PaletteSearchResult[] {
-  const documentSources: WorktreePaletteDocumentSources = { ...sources, repoMap }
-  return searchWorktreeDocuments({
-    worktrees,
-    query,
-    documents: buildWorktreePaletteDocuments(worktrees, documentSources),
-    repoMap,
-    repoMapByHostIdentity: sources.repoMapByHostIdentity,
-    checksReviewByWorktree: sources.checksReviewByWorktree
-  })
 }

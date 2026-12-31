@@ -3,22 +3,23 @@ import { botTarget } from '@/lib/bot-hosts'
 import { Plus, Webhook } from 'lucide-react'
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { Button } from '@/components/ui/button'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useNow } from '@/lib/window-activity/use-now'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
-import { BotConnectorRowFrame } from '../BotConnectorRow'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { BotConnectorSection } from '../bot-connector-people'
+import type { Bot } from '#shared/bot-types'
+import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
+import { BotConnectorRowFrame } from '../connectors/BotConnectorRow'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
 import { askBotInChat } from './ask-bot-in-chat'
 import { useBotWebhooks, WEBHOOK_AGO_TICK_MS } from './use-webhook-data'
 import { webhookSetUpDraft } from './use-webhooks-connector'
 import { WebhookHookRow } from './WebhookHookRow'
-import { signedOutConnectorFace } from '../orca-cloud-sign-in'
-import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
+import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 
 function rowFace(
   hooks: readonly WebhookSummary[],
@@ -61,60 +62,65 @@ export function BotWebhooksCard({
   const read = useBotWebhooks(botTarget(bot), bot.id)
   const now = useNow(WEBHOOK_AGO_TICK_MS)
   const signedOut = useOrcaCloudSignedOut(bot.hostId)
-  // Without webhooks on the cloud or this Orca, or with none made yet, there is no row.
-  if (read.status !== 'ready' || read.value.length === 0) {
-    return null
-  }
-  const hooks = read.value
-  const face = signedOut
-    ? {
-        ...signedOutConnectorFace(),
-        description: t('bots.webhooks.pausedSignedOut', '{{hooks}} · paused while signed out', {
-          hooks: hooks.map((hook) => hook.automationName).join(', ')
-        })
-      }
-    : rowFace(hooks, now)
-  return (
-    <BotConnectorRowFrame
-      icon={<Webhook className="size-4" />}
-      name={title ?? t('bots.webhooks.name', 'Webhooks')}
-      description={face.description}
-      status={face.status}
-      // Hooks are paused and deleted one by one inside, so the menu stays empty.
-      actions={{}}
-    >
-      <BotConnectorSection title={t('bots.webhooks.howToCall', 'How to call')}>
-        <p className="mb-4 text-xs leading-5 text-muted-foreground">
-          <BotHowToAsk
-            text={t(
-              'bots.webhooks.howToCallText',
-              'Any tool or script can POST to a hook’s URL. Each hook starts one automation, and its results go wherever that automation sends them. To add one, tell {{bot}} <code>Set up a webhook that…</code>',
-              { bot: bot.name, ...HOW_TO_ASK_ESCAPED }
-            )}
-          />
-        </p>
-      </BotConnectorSection>
-      <BotConnectorSection
-        title={t('bots.webhooks.hooks', 'Hooks')}
-        count={hooks.length}
-        action={
-          <Button variant="ghost" size="xs" onClick={() => askBotInChat(bot, webhookSetUpDraft())}>
-            <Plus />
-            {t('bots.webhooks.addInChat', 'Add in chat')}
-          </Button>
+  const hooks = read.status === 'ready' && read.value.length > 0 ? read.value : null
+  const faceOf = (hooks: readonly WebhookSummary[]) =>
+    signedOut
+      ? {
+          ...signedOutConnectorFace(),
+          description: t('bots.webhooks.pausedSignedOut', '{{hooks}} · paused while signed out', {
+            hooks: hooks.map((hook) => hook.automationName).join(', ')
+          })
         }
-      >
-        {hooks.map((hook) => (
-          <WebhookHookRow
-            key={hook.hookId}
-            target={botTarget(bot)}
-            summary={hook}
-            refreshError={read.refreshError}
-            bot={bot}
-            defaultOpen={hooks.length === 1}
-          />
-        ))}
-      </BotConnectorSection>
-    </BotConnectorRowFrame>
+      : rowFace(hooks, now)
+  return (
+    <CollapsePresence value={hooks && { hooks, face: faceOf(hooks) }}>
+      {({ hooks, face }) => (
+        <BotConnectorRowFrame
+          icon={<Webhook className="size-4" />}
+          name={title ?? t('bots.webhooks.name', 'Webhooks')}
+          description={face.description}
+          status={face.status}
+          // Hooks are paused and deleted one by one inside, so the menu stays empty.
+          actions={{}}
+        >
+          <BotConnectorSection title={t('bots.webhooks.howToCall', 'How to call')}>
+            <p className="mb-4 text-xs leading-5 text-muted-foreground">
+              <BotHowToAsk
+                text={t(
+                  'bots.webhooks.howToCallText',
+                  'Any tool or script can POST to a hook’s URL. Each hook starts one automation, and its results go wherever that automation sends them. To add one, tell {{bot}} <code>Set up a webhook that…</code>',
+                  { bot: bot.name, ...HOW_TO_ASK_ESCAPED }
+                )}
+              />
+            </p>
+          </BotConnectorSection>
+          <BotConnectorSection
+            title={t('bots.webhooks.hooks', 'Hooks')}
+            count={hooks.length}
+            action={
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => askBotInChat(bot, webhookSetUpDraft())}
+              >
+                <Plus />
+                {t('bots.webhooks.addInChat', 'Add in chat')}
+              </Button>
+            }
+          >
+            {hooks.map((hook) => (
+              <WebhookHookRow
+                key={hook.hookId}
+                target={botTarget(bot)}
+                summary={hook}
+                refreshError={read.status === 'ready' ? read.refreshError : null}
+                bot={bot}
+                defaultOpen={hooks.length === 1}
+              />
+            ))}
+          </BotConnectorSection>
+        </BotConnectorRowFrame>
+      )}
+    </CollapsePresence>
   )
 }

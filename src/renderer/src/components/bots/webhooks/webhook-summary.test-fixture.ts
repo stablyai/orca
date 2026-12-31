@@ -1,8 +1,5 @@
 // Hook summaries and calls shaped as the host serves them, for tests and fixture screenshots.
-import type {
-  WebhookCallRow,
-  WebhookSummary
-} from '../../../../../shared/rpc-contract/webhooks-params'
+import type { WebhookCallRow, WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 
 export const FIXTURE_HOOK_ID = 'wh_7Kx2pQ9mT4vB8nLc'
 

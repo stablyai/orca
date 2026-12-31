@@ -2,10 +2,10 @@ import { isAbsolute, join } from 'node:path'
 import type {
   LocalBaseRefRefreshResult,
   LocalBaseRefUpdateSuggestion
-} from '../../../../shared/worktree/base-refs/base-ref-drift-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { createCoalescingKeyedRunner } from '../../../../shared/concurrency/coalescing-keyed-runner'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { createCoalescingKeyedRunner } from '#shared/concurrency/coalescing-keyed-runner'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
 import {
   fastForwardCheckedOutLocalBaseBranch,
   fastForwardLocalBaseBranch,
@@ -13,7 +13,7 @@ import {
   toLocalBaseRefRefreshResult,
   type LocalBaseBranchFastForwardOutcome,
   type LocalBaseBranchGit
-} from '../../../../shared/worktree/base-refs/local-base-branch-fast-forward'
+} from '#shared/worktree/base-refs/local-base-branch-fast-forward'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { hasLinkedPlaceholderHead, isSamePath, readGitDirState } from './git-dir-branch-state'
 import { resolveAliasedBranch, resolveBranchCheckouts } from './branch-checkout-resolution'

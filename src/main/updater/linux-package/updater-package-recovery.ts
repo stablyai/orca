@@ -3,6 +3,7 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import {
   getTrackedLinuxPackageArtifact,
   clearTrackedLinuxPackageArtifact,
+  evictInvalidTrackedLinuxPackageArtifact,
   resolveLinuxPackageInstallInstructions,
   resolveLinuxPackageRevealTarget,
   type LinuxPackageArtifact,
@@ -10,14 +11,14 @@ import {
 } from './linux-package-update-recovery'
 import type {
   LinuxPackageInstallInstructions,
-  LinuxPackageInstallRecovery
-} from '../../../shared/updater/update-status-types'
-import { UpdaterInstallSupport } from '../lifecycle/updater-install-support'
+  LinuxPackageInstallRecovery,
+  UpdateStatus
+} from '#shared/updater/update-status-types'
 import {
   updaterCodedMessage,
   updaterFailureText,
   type UpdaterFailureCode
-} from '../../../shared/updater/updater-failure-copy'
+} from '#shared/updater/updater-failure-copy'
 
 const LINUX_PACKAGE_RECOVERY_CODES: Record<
   LinuxPackageRecoveryUnavailableReason,
@@ -41,17 +42,23 @@ const RECOVERY_CLEARING_REASONS: LinuxPackageRecoveryUnavailableReason[] = [
   'hash-mismatch'
 ]
 
-export abstract class UpdaterPackageRecovery extends UpdaterInstallSupport {
-  protected getActiveLinuxPackageRecovery(): LinuxPackageInstallRecovery | null {
-    if (this.currentStatus.state !== 'error') {
-      return null
+/** The Copy Command and Show Package actions on the manual-install card for deb and rpm hosts. */
+export class LinuxPackageRecoveryActions {
+  constructor(
+    private readonly updater: {
+      getStatus: () => UpdateStatus
+      sendStatus: (status: UpdateStatus) => void
     }
-    return this.currentStatus.recovery?.kind === 'linux-package-install'
-      ? this.currentStatus.recovery
+  ) {}
+
+  private getActiveLinuxPackageRecovery(): LinuxPackageInstallRecovery | null {
+    const status = this.updater.getStatus()
+    return status.state === 'error' && status.recovery?.kind === 'linux-package-install'
+      ? status.recovery
       : null
   }
 
-  protected recordLinuxPackageRecoveryUnavailable(
+  private recordLinuxPackageRecoveryUnavailable(
     recovery: LinuxPackageInstallRecovery,
     reason: LinuxPackageRecoveryUnavailableReason
   ): void {
@@ -63,7 +70,7 @@ export abstract class UpdaterPackageRecovery extends UpdaterInstallSupport {
   }
 
   /** Whether the card this action was invoked from still owns both the status and the artifact. */
-  protected isCurrentLinuxPackageRecovery(
+  private isCurrentLinuxPackageRecovery(
     recovery: LinuxPackageInstallRecovery,
     artifact: LinuxPackageArtifact | null
   ): boolean {
@@ -73,7 +80,7 @@ export abstract class UpdaterPackageRecovery extends UpdaterInstallSupport {
     )
   }
 
-  protected assertCurrentLinuxPackageRecovery(
+  private assertCurrentLinuxPackageRecovery(
     recovery: LinuxPackageInstallRecovery,
     artifact: LinuxPackageArtifact | null
   ): void {
@@ -82,22 +89,28 @@ export abstract class UpdaterPackageRecovery extends UpdaterInstallSupport {
     }
   }
 
-  protected failLinuxPackageRecovery(
+  private async failLinuxPackageRecovery(
     recovery: LinuxPackageInstallRecovery,
     artifact: LinuxPackageArtifact | null,
     reason: LinuxPackageRecoveryUnavailableReason
-  ): never {
+  ): Promise<never> {
     this.assertCurrentLinuxPackageRecovery(recovery, artifact)
     this.recordLinuxPackageRecoveryUnavailable(recovery, reason)
     const coded = updaterCodedMessage(LINUX_PACKAGE_RECOVERY_CODES[reason])
     if (RECOVERY_CLEARING_REASONS.includes(reason)) {
+      if (artifact && (reason === 'hash-mismatch' || reason === 'not-regular')) {
+        await evictInvalidTrackedLinuxPackageArtifact(artifact, () =>
+          this.isCurrentLinuxPackageRecovery(recovery, artifact)
+        )
+        this.assertCurrentLinuxPackageRecovery(recovery, artifact)
+      }
       clearTrackedLinuxPackageArtifact()
-      this.sendStatus({ state: 'error', ...coded, version: recovery.version })
+      this.updater.sendStatus({ state: 'error', ...coded, version: recovery.version })
     }
     throw new Error(coded.message)
   }
 
-  protected async getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
+  async getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
     const recovery = this.getActiveLinuxPackageRecovery()
     if (!recovery) {
       throw new Error('No package install recovery is available.')
@@ -120,13 +133,13 @@ export abstract class UpdaterPackageRecovery extends UpdaterInstallSupport {
           message: updaterFailureText(LINUX_PACKAGE_RECOVERY_CODES[result.reason])
         }
       }
-      this.failLinuxPackageRecovery(recovery, artifact, result.reason)
+      return await this.failLinuxPackageRecovery(recovery, artifact, result.reason)
     }
     this.assertCurrentLinuxPackageRecovery(recovery, artifact)
     return { ok: true, command: result.command, packageFileName: result.packageFileName }
   }
 
-  protected async showLinuxPackage(): Promise<void> {
+  async showLinuxPackage(): Promise<void> {
     const recovery = this.getActiveLinuxPackageRecovery()
     if (!recovery) {
       throw new Error('No package install recovery is available.')
@@ -139,14 +152,14 @@ export abstract class UpdaterPackageRecovery extends UpdaterInstallSupport {
     })
     const result = await resolveLinuxPackageRevealTarget(recovery)
     if (!result.ok) {
-      this.failLinuxPackageRecovery(recovery, artifact, result.reason)
+      return await this.failLinuxPackageRecovery(recovery, artifact, result.reason)
     }
     this.assertCurrentLinuxPackageRecovery(recovery, artifact)
     // The installed app host owns this path, independent of workspace SSH/WSL hosts.
     try {
       shell.showItemInFolder(result.path)
     } catch {
-      this.failLinuxPackageRecovery(recovery, artifact, 'read-failed')
+      await this.failLinuxPackageRecovery(recovery, artifact, 'read-failed')
     }
   }
 }
