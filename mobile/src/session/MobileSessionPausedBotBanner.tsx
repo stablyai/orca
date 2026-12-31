@@ -18,7 +18,6 @@ export function MobileSessionPausedBotBanner({
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const message = t('bots.pausedBanner', 'Paused. Nothing runs for you until you turn it back on.')
   const resume = async () => {
     try {
       const params = { botId: routeBot!.bot.id, updates: { paused: false } }
@@ -34,9 +33,9 @@ export function MobileSessionPausedBotBanner({
       {routeBot ? (
         <HostRouteNoticeBanner
           leading={<Pause size={16} color={colors.textSecondary} />}
-          message={message}
+          message={t('automations.botPaused', '{{bot}} is paused', { bot: routeBot.bot.name })}
+          cutName={routeBot.bot.name}
           action={{ label: t('bots.webhooks.resume', 'Resume'), onPress: () => void resume() }}
-          actionBeside
         />
       ) : null}
     </Presence>
