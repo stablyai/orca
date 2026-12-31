@@ -3952,7 +3952,7 @@
           "copilotCachedGhSignedOut": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. 새로 고치려면 `gh auth login`으로 로그인하세요.",
           "copilotCachedGhMissing": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. GitHub CLI를 설치하고 로그인하면 새로 고칠 수 있습니다.",
           "copilotCachedGhMismatch": "@{{copilotLogin}}의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. GitHub CLI는 @{{ghLogin}}(으)로 로그인되어 있습니다.",
-          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로 고치지 못했습니다.",
+          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로고침하지 못했습니다.",
           "copilotCachedWslGhSetup": "WSL({{distro}})의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. Windows GitHub CLI에 @{{login}}(으)로 로그인하면 새로 고칠 수 있습니다."
         }
       },
@@ -9580,7 +9580,7 @@
         "workspaceBoardStatus": {
           "todo": "할 일",
           "inProgress": "진행 중",
-          "inReview": "검토 중",
+          "inReview": "리뷰 중",
           "done": "완료"
         },
         "AddProjectMenu": {
@@ -15532,7 +15532,7 @@
           "allInstalledTitle": "카탈로그의 모든 플러그인이 설치되었습니다",
           "showInstalled": "설치된 플러그인 보기",
           "namedSourceFailedTitle": "{{value0}}을(를) 불러오지 못했습니다.",
-          "namedSourceStaleTitle": "{{value0}}을(를) 새로 고치지 못했습니다.",
+          "namedSourceStaleTitle": "{{value0}}을(를) 새로고침하지 못했습니다.",
           "results": "결과",
           "allPlugins": "모든 플러그인"
         },
@@ -27442,7 +27442,9 @@
         "distroListUnavailable": "Windows에서 설치된 WSL 배포판 목록을 가져오지 못했습니다. 잠시 후 다시 시도하세요.",
         "wsl1": "{{distro}}은(는) Orca에서 더 이상 지원하지 않는 WSL 1을 사용합니다. Windows 터미널에서 다음 명령으로 WSL 2로 변환하세요: {{command}}",
         "notRegistered": "{{distro}}은(는) 설치된 WSL 배포판이 아닙니다. Windows 터미널에서 {{command}}을(를) 실행해 설치된 배포판을 확인하거나, 다시 설치한 후 재시도하세요.",
-        "sshManaged": "{{distro}}에서 이미 “{{server}}”의 Orca 서버가 실행 중이며, 이 컴퓨터는 SSH로 해당 서버에 연결합니다. 먼저 해당 서버를 제거하세요. WSL 호스트로 옮기는 기능은 아직 지원되지 않습니다.",
+        "serverManagedOverSsh": "{{distro}}의 Orca 서버가 “{{server}}”(으)로 저장되어 있고 이 컴퓨터가 SSH로 관리하는 동안에는 Orca가 그 배포판에 WSL 호스트를 설정할 수 없습니다. 이 서버는 설정 → 원격 Orca 서버에서 찾을 수 있습니다. 대신 WSL 호스트를 사용하려면 해당 서버에서 열려 있는 파일을 저장하고 서버의 터미널과 채팅 탭을 닫으세요. 그런 다음 해당 서버에서 ‘중지…’를 선택하고 {{distro}}을(를) 다시 추가하세요. 서버의 프로젝트와 채팅은 배포판에 그대로 남습니다. 탭과 저장하지 않은 편집기 텍스트 중 이 컴퓨터에 해당 서버용으로 보관된 것은 사라집니다.",
+        "serverPairedByLink": "{{distro}}의 Orca 서버가 이 컴퓨터와 페어링한 “{{server}}”(으)로 저장되어 있는 동안에는 Orca가 해당 배포판에 WSL 호스트를 설정할 수 없습니다. 이 서버는 설정 → 원격 Orca 서버에서 찾을 수 있습니다.",
+        "serverSavedHere": "{{distro}}의 Orca 서버가 이 컴퓨터에 “{{server}}”(으)로 저장되어 있는 동안에는 Orca가 해당 배포판에 WSL 호스트를 설정할 수 없습니다.",
         "nodeDownload": "Orca가 {{distro}} 호스트용 Node.js를 다운로드하지 못했습니다. 네트워크 또는 프록시를 확인하거나 Node.js 다운로드 미러를 설정하세요.",
         "nodeDownloadMirrorTried": "Orca가 {{distro}} 호스트용 Node.js를 다운로드하지 못했습니다. Node.js 다운로드 미러에서도 다운로드하지 못했습니다. 네트워크 또는 프록시와 미러 설정을 확인하세요.",
         "diskFull": "{{distro}}에 Orca 서버용 디스크 여유 공간이 부족합니다. {{distro}}의 공간을 확보한 후 다시 시도하세요.",
@@ -30339,7 +30341,7 @@
       "eca3c9fdd7": "탭 1–9 선택",
       "53ae577e44": "브라우저에서 앞으로 이동",
       "324e886c0f": "이전 변경으로 이동",
-      "196b416429": "사이드바 전환",
+      "196b416429": "사이드바 표시/숨기기",
       "82c1bf448c": "에이전트 대시보드 전환",
       "9cb1023d40": "리뷰 노트 추가",
       "57c4fb0edd": "워크트리 기록 앞으로",
@@ -30347,7 +30349,7 @@
       "02dd0f77a0": "워크트리 기록 뒤로",
       "bb3beaeef6": "크기 재설정",
       "258e7f75ec": "컨텍스트 복사",
-      "e0d7e6b665": "오른쪽 사이드바 전환",
+      "e0d7e6b665": "오른쪽 사이드바 표시/숨기기",
       "1d2c86248c": "워크스페이스 삭제",
       "69b2b72c98": "페이지 요소에 주석 달기",
       "6a99c55b2d": "파일 저장",
@@ -31740,7 +31742,7 @@
         "rerunRejected": "체크를 다시 실행하지 못했습니다 — {{detail}}",
         "rerunFailed": "체크를 다시 실행하지 못했습니다: {{detail}}",
         "reviewBodyRequired": "이 리뷰를 제출하려면 댓글을 작성하세요.",
-        "reviewHeadChanged": "제출하기 전에 PR을 새로 고치고 최신 커밋을 리뷰하세요.",
+        "reviewHeadChanged": "제출하기 전에 PR을 새로고침하고 최신 커밋을 리뷰하세요.",
         "reviewOwnPullRequest": "GitHub에서는 본인의 PR을 승인하거나 변경을 요청할 수 없습니다.",
         "reviewPendingElsewhere": "GitHub에서 이 PR에 진행 중인 리뷰가 있습니다. 먼저 GitHub에서 제출하거나 버리세요."
       },
