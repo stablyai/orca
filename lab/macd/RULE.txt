@@ -465,6 +465,11 @@ INTEL   Asked for by the coordinator, written before the run: PANES 3, CLEANUP a
           PANES has no such row.) If it takes longer here, that is a FAILED row to report, not a reason to change the limit afterwards.
           MOVED changed, stricter: Restart is pressed only once the hourly's Bun file is there, then a second time after 12 s. First from Node, then from Bun, all rules for each press; both
           times the new service runs on Bun. If the current service isn't on the named runtime before a press, that press is UNANSWERED.
+          RESULT, run 53030264916, job 164204747540, same hourly, macOS 15.8.3 x64: every row passed, 208 of 208, first run. "Restart service" to a working pane: Node 14.8 s (silent), 14.6 s
+          (dismissed); Bun updated from v1.4.329 19.4 s; the hourly's own Bun 19.4 s; limit 25 s. MOVED from Node and from Bun: no notice, the moved service and chat on the same PIDs.
+          CLEANUP as on arm64, with the same gap: the old service had already ended when its file was looked at.
+          Seen, not judged: in MOVED, two CLI sends to the terminal 1 and 8 s after the updated app answered got "runtime_unavailable", effectsApplied false; the next one worked, same
+          shell, 16 s after the app answered. arm64 worked at once. Not compared with an older version; the other update rows send only 90 s after the start.
           (A first draft of PANES 3 and CLEANUP, with v1.4.327 only, stood here beside this one by mistake; removed before any run.)
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one
