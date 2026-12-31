@@ -63,7 +63,11 @@ export async function settleGithubPrMutation(
   if (status.ok === true) {
     return { ok: true, commentId: status.commentId, queued: status.queued }
   }
-  return { ok: false, error: extractMutationError(status.error, method) }
+  return {
+    ok: false,
+    error: extractMutationError(status.error, method),
+    bodyNotSent: status.bodyNotSent
+  }
 }
 
 // Boolean-confirmation methods retain the legacy fallback for empty transport/refusal messages.

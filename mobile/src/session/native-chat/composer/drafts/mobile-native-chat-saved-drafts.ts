@@ -43,9 +43,15 @@ export type MobileNativeChatSavedTargetSelection = {
   pickedFromAgent: string
 }
 
-// A message queued while the desktop was out; it comes back paused, never sent by itself.
+/** Why a queued message goes only on a tap: its send didn't go through, it waited too long or its tab was closed, or an edit was left open. */
+export type MobileNativeChatQueuedPause = 'failed' | 'closed' | 'edit'
+
+// A message queued while the desktop was out.
 export type MobileNativeChatSavedQueuedSend = {
   text: string
+  /** What every try is sent under, so the computer takes the message once whoever sends it. */
+  clientMessageId?: string
+  paused?: MobileNativeChatQueuedPause
   alternate?: true
   goal?: true
   skills: readonly AgentJournalSkillRef[]
@@ -54,6 +60,13 @@ export type MobileNativeChatSavedQueuedSend = {
   files: readonly MobileNativeChatSavedFile[]
   targetSelection?: StructuredAgentSessionTargetSelection
 }
+
+/** What tells one queued message from another, however its sending has gone. */
+export const queuedWords = ({
+  clientMessageId: _id,
+  paused: _paused,
+  ...words
+}: MobileNativeChatSavedQueuedSend): string => JSON.stringify(words)
 
 // A group post that failed and came back to the box; sent again unchanged, it keeps this id.
 export type MobileNativeChatUnconfirmedPost = {
@@ -197,8 +210,11 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
     return null
   }
   const targetSelection = parseTarget(send.targetSelection)
+  const { clientMessageId, paused } = send
   return {
     text: send.text,
+    ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
+    ...(paused === 'failed' || paused === 'closed' || paused === 'edit' ? { paused } : {}),
     ...parseSendMode(send),
     skills: parseList(send.skills, parseSkill),
     skillOrigin: typeof send.skillOrigin === 'string' ? send.skillOrigin : null,
