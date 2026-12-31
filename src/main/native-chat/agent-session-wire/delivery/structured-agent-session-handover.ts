@@ -258,8 +258,7 @@ export async function beginSubmissionHandover(
                       requestedAt!,
                       executionOptions,
                       ownsChild,
-                      prepareFresh,
-                      claim,
+                      { prepare: prepareFresh, claim },
                       attempt?.signal
                     )
                   : null

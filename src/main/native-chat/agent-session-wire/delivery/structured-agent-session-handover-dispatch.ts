@@ -21,7 +21,10 @@ import {
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
-import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
+import {
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionInputOwner
+} from './structured-agent-session-input-admission'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   agentSessionFailureFact,
@@ -41,8 +44,7 @@ export async function dispatchSafely(
   requestedAt: number,
   executionOptions: AgentSessionExecutionOptions | undefined,
   isCurrent: () => boolean,
-  prepare: (fence: number) => Promise<AgentJournalMessageItem>,
-  claim: (fence: number) => Promise<void>,
+  owner: StructuredAgentSessionInputOwner,
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
@@ -57,7 +59,7 @@ export async function dispatchSafely(
       ...(admitFreshInput
         ? {
             admitFreshInput: (enqueue, _signal, kind) => {
-              const pending = admitFreshInput(enqueue, signal, prepare, claim, kind)
+              const pending = admitFreshInput(enqueue, signal, owner, kind)
               if (liveTurnId === undefined) {
                 return pending
               }

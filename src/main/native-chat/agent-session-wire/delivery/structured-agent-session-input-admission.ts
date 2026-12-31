@@ -26,12 +26,17 @@ export type StructuredAgentSessionAdmitFreshInput = (
   kind?: 'fresh' | 'steer'
 ) => Promise<StructuredAgentSessionInputAdmission>
 
+/** How the owner of an input readies it for one agent process. */
+export type StructuredAgentSessionInputOwner = {
+  prepare: (fence: number) => Promise<AgentJournalMessageItem>
+  /** Marks the send handed over; throws when it was settled or withdrawn meanwhile. */
+  claim: (fence: number) => Promise<void>
+}
+
 export type StructuredAgentSessionAdmitHostInput = (
   enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0],
   signal: AbortSignal | undefined,
-  prepare: (fence: number) => Promise<AgentJournalMessageItem>,
-  /** Marks the send handed over; throws when it was settled or withdrawn meanwhile. */
-  claim: (fence: number) => Promise<void>,
+  owner: StructuredAgentSessionInputOwner,
   kind?: 'fresh' | 'steer'
 ) => ReturnType<StructuredAgentSessionAdmitFreshInput>
 
