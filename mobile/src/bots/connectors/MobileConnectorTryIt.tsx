@@ -1,6 +1,5 @@
 // A connector setup's last page, the desktop's ConnectorTryIt: how to ask the bot, ready to copy, then Done.
 import type { ReactNode } from 'react'
-import { Check, Copy } from 'lucide-react-native'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -8,6 +7,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { CopyIcon } from '../../components/code-presentation/CopyIcon'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileConnectorTryIt(props: {
   /** Titled as the connector's own page, which Done opens. */
@@ -30,22 +31,23 @@ export function MobileConnectorTryIt(props: {
   const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const { prompt, showToast } = props
   const copy = prompt.copy
-  const copied = copy && copiedText === copy
-  const CopyIcon = copied ? Check : Copy
+  const copied = copy !== undefined && copiedText === copy
   return (
     <>
       {copyAnnouncement}
       <SheetHeader
         title={BOT_CONNECTOR_NAMES[props.connector]}
         subtitle={props.subtitle}
-        trailing={{ label: t('common.done', 'Done'), onPress: props.onDone }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: props.onDone }}
       />
       {props.banner}
       <SettingsSection first title={props.heading} footer={props.footer}>
         <ListRow
           title={prompt.text}
           wrapTitle
-          accessory={copy ? <CopyIcon size={17} color={colors.textSecondary} /> : undefined}
+          accessory={
+            copy ? <CopyIcon copied={copied} size={17} color={colors.textSecondary} /> : undefined
+          }
           accessibilityLabel={
             copied
               ? copiedLabel
@@ -57,7 +59,7 @@ export function MobileConnectorTryIt(props: {
             copy
               ? () =>
                   void copyText(copy, () =>
-                    showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
+                    failToast(showToast, t('bots.settings.copyFailed', 'Couldn’t copy'))
                   )
               : undefined
           }

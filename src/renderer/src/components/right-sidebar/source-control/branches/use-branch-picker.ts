@@ -12,7 +12,7 @@ import {
 import type {
   RuntimeGitLocalBranches,
   RuntimeRepoSearchRefs
-} from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { branchPickerRows, indexLocalBranchRows, type BranchPickerRow } from './branch-picker-rows'
 import { branchPickerReadError } from './branch-picker-read-error'
 

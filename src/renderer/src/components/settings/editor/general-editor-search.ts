@@ -71,7 +71,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.general.search.collapseUnchangedDesc',
-      'Show changes with surrounding lines. Expand hidden lines as needed. View All Changes always collapses unchanged lines.'
+      'Show changes with surrounding lines. Expand hidden lines as needed. “View all” always collapses unchanged lines.'
     ),
     keywords: searchKeywords([
       ['auto.components.settings.general.search.3b5733573e', 'diff'],

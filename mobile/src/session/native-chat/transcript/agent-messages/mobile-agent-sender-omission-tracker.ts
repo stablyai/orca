@@ -1,11 +1,8 @@
-import type { AgentSenderRevision } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
+import type { AgentSenderRevision } from '#shared/orchestration/mailbox/agent-sender-associations'
 
-export const MAX_SENDER_SYNC_FAILURES = 3
+const MAX_SENDER_SYNC_FAILURES = 3
 
-export function isSameEpochOlder(
-  candidate: AgentSenderRevision,
-  baseline: AgentSenderRevision
-): boolean {
+function isSameEpochOlder(candidate: AgentSenderRevision, baseline: AgentSenderRevision): boolean {
   return candidate.epoch === baseline.epoch && candidate.revision < baseline.revision
 }
 

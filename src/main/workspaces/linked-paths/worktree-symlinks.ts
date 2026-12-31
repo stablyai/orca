@@ -17,7 +17,7 @@ import {
 } from './worktree-include-copy-budget'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { getSafeRelativePath } from '../../git/worktrees/content-paths/worktree-symlink-detection'
-import { copyPath } from '../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { resolveContainedTargetParent } from './worktree-target-containment'

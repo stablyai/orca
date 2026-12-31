@@ -1,13 +1,13 @@
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   buildWorkspaceRows,
   type WorkspaceRowsSnapshot
-} from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/sidebar-list/feed-facts/workspace-rows'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { ResolvedWorktreeSnapshot } from '../../workspaces/catalog/runtime-resolved-worktree-cache'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { runtimeVisibleFolderWorkspaces } from '../../workspaces/catalog/runtime-visible-catalog'
 import type {
   ResolvedWorktreeRepoScans,
@@ -44,7 +44,7 @@ function visibilitySettingsKey(store: RuntimeStore): string {
   return settingsKey(store, VISIBILITY_SETTINGS)
 }
 
-export type WorkspaceRowsSources = {
+type WorkspaceRowsSources = {
   store: RuntimeStore | null
   /** Every git repo's scan (cache-aware); the only slow part, never awaited by a publish. */
   scan: () => Promise<ResolvedWorktreeRepoScans>

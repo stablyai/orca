@@ -3,7 +3,7 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { TERMINAL_WORKTREE_HOT_RETAIN_LIMIT } from '@/store/terminals/parking/terminal-hidden-view-parking'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '../../../store/types'
 import {
   runtimeHostStatusEntry,
@@ -18,7 +18,7 @@ import type {
 } from './active-session-subscription'
 
 // Match selected plus hot-retained mounted worktrees; a smaller pool resubscribes on every switch among panes that never park.
-export const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
+const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
 
 type StreamIdentity = {
   connectionGeneration: number

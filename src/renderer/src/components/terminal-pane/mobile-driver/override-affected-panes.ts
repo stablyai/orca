@@ -3,7 +3,7 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 
 // Accept both a transport’s null ID and an unbound lookup’s undefined.
-export type PanePtyResolver = (paneId: number) => string | null | undefined
+type PanePtyResolver = (paneId: number) => string | null | undefined
 
 export function getOverrideAffectedPanes(
   panes: readonly ManagedPane[],

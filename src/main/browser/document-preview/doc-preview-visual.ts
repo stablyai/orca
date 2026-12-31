@@ -10,7 +10,7 @@ import { takeDocPreviewReadIntent } from './doc-preview-read-intent'
 import { translateMain } from '../../i18n/main-i18n'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
-import { isNativeChatVisualPreview } from '../../native-chat/conversation-files/native-chat-visual-guest-location'
+import { isNativeChatVisualPreview } from './native-chat-visual-guest-location'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 export async function nativeChatVisualPreviewResponse(
@@ -53,6 +53,9 @@ export async function nativeChatVisualPreviewResponse(
           { ...takeDocPreviewReadIntent(grant, params.src), signal }
         )
         if (!response.ok) {
+          if (params.literalAmpersands && response.error.code === 'invalid_argument') {
+            return { ok: false, error: response.error.code }
+          }
           return isMethodMissing(response.error, HOSTS_BEFORE.v1_4_292)
             ? 'unsupported'
             : 'unreachable'

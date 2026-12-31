@@ -6,8 +6,8 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { useCallback } from 'react'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-delete-selection'
 import {
   getRepoDialableSshTargetId,

@@ -1,15 +1,17 @@
 import path from 'node:path'
+import { hostRepoCatalogSnapshotFromRepoList } from '#shared/execution-host/host-repo-catalog-snapshot'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   formatQualifiedWindowClaimLabel,
   formatWorkspaceWindowClaimLabel
-} from '../../../shared/window-ownership/window-claim-title-format'
+} from '#shared/window-ownership/window-claim-title-format'
 import {
   workspaceIdentityOf,
   type BotWindowClaim,
@@ -17,23 +19,17 @@ import {
   type WindowClaim,
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
-} from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import {
-  getWorktreePathBasenameFromId,
-  splitWorktreeIdForFilesystem
-} from '../../../shared/worktree/id'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreePathBasenameFromId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 
-export type DescribeWindowClaimTitleOptions = {
+type DescribeWindowClaimTitleOptions = {
   readonly floatingTerminalLabel?: string
 }
 
@@ -67,6 +63,15 @@ export function describeWindowClaimTitles(params: {
     repoNameByHostAndId.set(`${getRepoExecutionHostId(repo)}|${repo.id}`, name)
     if (!repoNameById.has(repo.id)) {
       repoNameById.set(repo.id, name)
+    }
+  }
+  const pairedCatalogs =
+    store?.parts.hostRepoCatalogSnapshots?.getHostRepoCatalogSnapshots?.() ?? {}
+  for (const [environmentId, saved] of Object.entries(pairedCatalogs)) {
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    for (const repo of hostRepoCatalogSnapshotFromRepoList(saved)?.repos ?? []) {
+      const name = repo.displayName.trim() || path.basename(repo.path) || repo.id
+      repoNameByHostAndId.set(`${hostId}|${repo.id}`, name)
     }
   }
 

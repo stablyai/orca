@@ -1,6 +1,6 @@
 import type React from 'react'
 import { AppWindow } from 'lucide-react'
-import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { OpenInApplication } from '#shared/ui-chrome/ui-chrome-types'
 import antigravityIconUrl from '../../../../../shared/agent-icons/antigravity.png?url'
 import cursorIconUrl from '../../../../../shared/agent-icons/cursor.png?url'
 import devinIconUrl from '../../../../../shared/agent-icons/devin.png?url'
@@ -9,7 +9,7 @@ import zedIconUrl from '@/assets/editor-brands/zed.png?url'
 import { cn } from '../../class-names'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import { BUILT_IN_EDITOR_COMMANDS } from '../../../../../shared/editor/launch/open-in-applications'
+import { BUILT_IN_EDITOR_COMMANDS } from '#shared/editor/launch/open-in-applications'
 
 export type OpenInAppPreset = {
   id: string

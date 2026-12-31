@@ -3,11 +3,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getNextSidebarResizeWidth, useSidebarResize } from '@/hooks/useSidebarResize'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import {
-  SIDEBAR_BOTS_MIN_HEIGHT,
-  SIDEBAR_THREADS_MIN_HEIGHT
-} from '../../../../shared/sidebar-bots-height'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { SIDEBAR_BOTS_MIN_HEIGHT, SIDEBAR_THREADS_MIN_HEIGHT } from '#shared/sidebar-bots-height'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import {

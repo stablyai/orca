@@ -1,5 +1,5 @@
 /** Per-token match strength, ordered best to worst. */
-export const PALETTE_MATCH_QUALITIES = [
+const PALETTE_MATCH_QUALITIES = [
   'field-exact',
   'word-exact',
   'field-prefix',
@@ -12,20 +12,20 @@ export const PALETTE_MATCH_QUALITIES = [
 
 export type PaletteMatchQuality = (typeof PALETTE_MATCH_QUALITIES)[number]
 
-export function isFuzzyPaletteMatchQuality(quality: PaletteMatchQuality): boolean {
+function isFuzzyPaletteMatchQuality(quality: PaletteMatchQuality): boolean {
   return quality === 'typo'
 }
 
-export function isExactPaletteMatchQuality(quality: PaletteMatchQuality): boolean {
+function isExactPaletteMatchQuality(quality: PaletteMatchQuality): boolean {
   return quality === 'field-exact' || quality === 'word-exact'
 }
 
-export function isPrefixOrBoundaryPaletteMatchQuality(quality: PaletteMatchQuality): boolean {
+function isPrefixOrBoundaryPaletteMatchQuality(quality: PaletteMatchQuality): boolean {
   return quality === 'field-prefix' || quality === 'word-prefix' || quality === 'boundary-substring'
 }
 
 /** Compare sections using coarse shared strengths; raw domain scores are not comparable. */
-export const PALETTE_RESULT_QUALITY_CLASSES = [
+const PALETTE_RESULT_QUALITY_CLASSES = [
   'exact-intent',
   'exact-visible',
   'visible-prefix',

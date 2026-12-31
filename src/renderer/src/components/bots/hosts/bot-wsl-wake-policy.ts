@@ -1,5 +1,5 @@
 // When New bot wakes a sleeping WSL host on its own, and how long it reads "Waking…".
-import type { WslHostConnectionState } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostConnectionState } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 /** This dialog's wake of one host. `token` names the attempt, so a stale answer can't touch a newer one;
  *  `awaitingMain`: the connect call gave up but main still connects. */

@@ -1,6 +1,12 @@
 import { useCallback } from 'react'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import { addMobileDiffComment } from './mobile-diff-comments'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { lostWriteText } from '../../../query/offline-refusal'
+import {
+  saveNewMobileDiffComment,
+  unansweredNoteId,
+  type NewMobileDiffComment
+} from './mobile-diff-comments'
+import type { LineRange } from '../diff-state/mobile-diff-line-moves'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 
@@ -24,38 +30,37 @@ export function useMobileDiffReviewRangeNote(input: Input) {
     saveReviewNotes
   } = input
   return useCallback(
-    async (range: {
-      startLine: number
-      line: number
-    }): Promise<{ comment: DiffComment } | { error: string | null }> => {
+    async (
+      range: LineRange,
+      pickedAt: LineRange
+    ): Promise<{ comment: DiffComment } | { error: string | null; unansweredId?: string }> => {
       const body = composerBody.trim()
       if (!body || !currentItem || screenState.kind !== 'ready' || currentItem.scope === 'commit') {
         return { error: null }
       }
-      const now = Date.now()
-      const result = addMobileDiffComment(screenState.comments, {
-        id: `mobile-${now}-${Math.random().toString(36).slice(2)}`,
+      const note: NewMobileDiffComment = {
         worktreeId,
         filePath: currentItem.filePath,
         oldPath: currentItem.oldPath,
         ...(range.startLine < range.line ? { startLine: range.startLine } : {}),
         lineNumber: range.line,
+        pickedAt,
         body,
-        createdAt: now,
+        createdAt: Date.now(),
         scope: currentItem.scope,
         diffIdentity: currentItem.diffIdentity,
         unstagedDiffContentId: readUnstagedDiffContentId?.()
-      })
-      if (!result.comment) {
-        return { error: null }
       }
       try {
-        await saveReviewNotes(result.comments)
+        const comment = await saveNewMobileDiffComment(screenState.comments, note, saveReviewNotes)
+        return comment ? { comment } : { error: null }
       } catch (err) {
         // The screen's banner sits under the open sheet, so the sheet shows why nothing was sent.
-        return { error: err instanceof Error ? err.message : null }
+        return {
+          error: lostWriteText(err) ?? (err instanceof Error ? err.message : null),
+          unansweredId: unansweredNoteId(note) ?? undefined
+        }
       }
-      return { comment: result.comment }
     },
     [composerBody, currentItem, readUnstagedDiffContentId, saveReviewNotes, screenState, worktreeId]
   )

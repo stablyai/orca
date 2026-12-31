@@ -208,7 +208,7 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
 }
 
 /** Every view of a shared record holds the same `editorDrafts` entry. */
-export function assertEditorBufferDraftsAgree(
+function assertEditorBufferDraftsAgree(
   index: EditorBufferViewIndex,
   drafts: Readonly<Record<string, string>> | undefined
 ): void {
@@ -222,7 +222,7 @@ export function assertEditorBufferDraftsAgree(
 }
 
 /** Require index/tab agreement, no orphan records, and identical mirror fields/draft entries for every shared view. */
-export function assertEditorBufferRecordsMatchViews(state: EditorBufferState): void {
+function assertEditorBufferRecordsMatchViews(state: EditorBufferState): void {
   const recordIds = new Set(state.openFiles.map((file) => editorBufferIdOfView(state, file.id)))
   const keys = Object.keys(state.editorBuffers)
   if (keys.length !== recordIds.size || keys.some((id) => !recordIds.has(id))) {

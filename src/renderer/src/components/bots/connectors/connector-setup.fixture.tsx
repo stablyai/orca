@@ -4,9 +4,9 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { cancelConnectorConnect } from '@/lib/connector-connect-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import {
   openGitHubInstall,
   resetGitHubInstallForTests,

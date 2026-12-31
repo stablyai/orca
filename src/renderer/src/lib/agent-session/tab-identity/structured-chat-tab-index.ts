@@ -1,5 +1,5 @@
-import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 
 type DirectoryTab = {

@@ -24,7 +24,7 @@ type BrowserRowOwner = Pick<
   hasPendingMetadata(list: string): boolean
 }
 
-export type BrowserRowControls = {
+type BrowserRowControls = {
   mobileBrowserTabs: MobileBrowserTabOwnership
   headlessBrowserTabRows: HeadlessBrowserTabRows
   headlessBrowserTabs: HeadlessBrowserTabReconciliation

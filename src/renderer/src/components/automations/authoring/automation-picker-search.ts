@@ -4,7 +4,7 @@ import {
   composeQuickOpenText,
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 type WorkspaceOption = { displayName: string; branch?: string; project?: string }
 

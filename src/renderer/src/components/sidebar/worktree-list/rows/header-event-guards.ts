@@ -1,7 +1,6 @@
 import type React from 'react'
-import '../drag/project-header-drag'
 import { isRepoHeaderActionTarget } from '../drag/project-header-drag-contract'
-import { isProjectOrPinnedSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { isProjectOrPinnedSectionGroupKey } from '#shared/sidebar-list/sections/group-keys'
 import type { RenderRow } from '../listing/render-row'
 
 export function stopRepoHeaderKeyboardToggle(event: React.KeyboardEvent<HTMLElement>): void {
