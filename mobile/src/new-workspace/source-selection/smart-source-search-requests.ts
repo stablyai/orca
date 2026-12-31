@@ -96,7 +96,7 @@ export async function searchLinearIssues(
         })
       )
   const failure = linearIssueListFailure(collection)
-  if (failure) {
+  if (failure && collection.items.length === 0) {
     throw new Error(failure)
   }
   const found = collection.items
