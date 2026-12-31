@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { automationRunFailure } from '../../../../../shared/automations/history/automation-run-failure-copy'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import { AutomationDetail } from './AutomationDetail'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'

@@ -138,6 +138,8 @@ export type GitStatusResult = {
   // Optional for older consumers; didHitLimit drives the SCM too-many-changes state.
   didHitLimit?: boolean
   statusLength?: number
+  /** Number of rows retained before supplemental index reads. Absent on older hosts. */
+  statusLimit?: number
   // Only computed when the request carried a merge-base OID (the renderer's
   // visibility gate). Omission means deferred, skipped, or an older host.
   branchLineTotal?: GitBranchLineTotal
@@ -146,6 +148,8 @@ export type GitStatusResult = {
   branchLineTotalUnavailable?: string
   // Git's error when status could not be read; empty entries then do not mean a clean tree.
   readError?: string
+  // Distinguishes a folder project from a Git checkout reporting the same error after losing .git.
+  folderProject?: boolean
   // Commit-range rows of a submodule are missing, but its working rows in entries are complete. Older hosts omit it.
   submoduleRangeReadError?: string
 }

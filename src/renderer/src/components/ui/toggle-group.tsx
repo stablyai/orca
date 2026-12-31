@@ -71,8 +71,11 @@ function ToggleGroupItem({
   children,
   variant,
   size,
+  // Why: a wrapping tooltip trigger passes its own open/closed state, which would replace on/off.
+  'data-state': _triggerState,
   ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Item> & ToggleGroupVariantProps) {
+}: React.ComponentProps<typeof ToggleGroupPrimitive.Item> &
+  ToggleGroupVariantProps & { 'data-state'?: string }) {
   const context = React.useContext(ToggleGroupContext)
   const selectedVariant = context.variant || variant
 

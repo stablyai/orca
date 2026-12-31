@@ -2,7 +2,7 @@
 // right against both halves.
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { useIntlLocale } from '@/i18n/use-translate'
-import { middleEllipsis } from '../../../../../shared/text/middle-ellipsis'
+import { middleEllipsis } from '#shared/text/middle-ellipsis'
 
 let measureContext: CanvasRenderingContext2D | null | undefined
 
@@ -20,7 +20,20 @@ function textWidth(text: string, { font, letterSpacing }: MeasuredFont): number 
   return measureContext.measureText(text).width
 }
 
-export function MiddleEllipsisLabel({ text }: { text: string }): React.JSX.Element {
+function measuredFont(style: CSSStyleDeclaration): MeasuredFont {
+  const font =
+    style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  return { font, letterSpacing: style.letterSpacing }
+}
+
+export function MiddleEllipsisLabel({
+  text,
+  tailLength
+}: {
+  text: string
+  /** Characters kept at the end, instead of an even cut. */
+  tailLength?: number
+}): React.JSX.Element {
   const locale = useIntlLocale()
   const ref = useRef<HTMLSpanElement>(null)
   const [box, setBox] = useState<({ width: number } & MeasuredFont) | null>(null)
@@ -30,13 +43,13 @@ export function MiddleEllipsisLabel({ text }: { text: string }): React.JSX.Eleme
       return
     }
     const measure = (width: number): void => {
-      const style = getComputedStyle(element)
+      const { font, letterSpacing } = measuredFont(getComputedStyle(element))
       setBox((previous) =>
         previous?.width === width &&
-        previous.font === style.font &&
-        previous.letterSpacing === style.letterSpacing
+        previous.font === font &&
+        previous.letterSpacing === letterSpacing
           ? previous
-          : { width, font: style.font, letterSpacing: style.letterSpacing }
+          : { width, font, letterSpacing }
       )
     }
     const observer = new ResizeObserver(([entry]) => measure(entry?.contentRect.width ?? 0))
@@ -57,7 +70,12 @@ export function MiddleEllipsisLabel({ text }: { text: string }): React.JSX.Eleme
   const shown =
     box === null || textWidth('', box) === null
       ? text
-      : middleEllipsis(text, (candidate) => (textWidth(candidate, box) ?? 0) <= box.width, locale)
+      : middleEllipsis(
+          text,
+          (candidate) => (textWidth(candidate, box) ?? 0) <= box.width,
+          locale,
+          tailLength
+        )
   // Plain end truncation stays as the fallback until it is measured.
   return (
     <span ref={ref} className="block min-w-0 flex-1 truncate whitespace-pre">

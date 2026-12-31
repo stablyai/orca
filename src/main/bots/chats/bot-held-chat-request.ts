@@ -1,7 +1,7 @@
 // A request bound for a chat whose last turn stopped at a usage limit queues there, and the sender is
 // told why it waits. After any other failure the request runs as the chat's next turn.
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 import { chatHoldsAgentMail } from './bot-chat-mail-hold'
 import { botRequestSentNext, type BotRequestRecord } from '../requests/bot-request-view'
 
@@ -10,7 +10,7 @@ export type HeldChat = { chat: string; home: boolean }
 
 /** The chat a request goes to, when a usage-limited turn holds it; null when none does. */
 export async function failureHeldChat(
-  runtime: OrcaRuntimeService,
+  runtime: ChatHostRuntime,
   chat: string | null,
   home: boolean
 ): Promise<HeldChat | null> {

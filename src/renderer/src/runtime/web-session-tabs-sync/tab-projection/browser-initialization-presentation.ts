@@ -5,8 +5,8 @@ import {
 } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { endBrowserPageInitializationAction } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { useAppStore } from '@/store/index'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
 import {
   getRuntimeEnvironmentRevision,

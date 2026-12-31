@@ -4,24 +4,21 @@ import {
   beforeDeadline,
   DEADLINE_PASSED,
   monotonicNow
-} from '../../shared/concurrency/deadline-settle-notifier'
-import { splitWorktreeId } from '../../shared/worktree/id'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
-import { createRepoRowExecutionHostLookup } from '../../shared/execution-host/worktree-execution-host-resolution'
+} from '#shared/concurrency/deadline-settle-notifier'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import { parseLinuxStartTicks } from '../orcad/instance-lock/parse-linux-start-ticks'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { HOST_COPY, type WorkspacePortHostCopyCode } from '#shared/host-copy/host-copy'
 import type {
   WorkspacePortKillRequest,
   WorkspacePortKillResult,
   WorkspacePortProbe,
   WorkspacePortScanResult
-} from '../../shared/workspace/ports/workspace-ports'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/workspace/ports/workspace-ports'
+import { errorMessage } from '#shared/errors/error-message'
 import { isRuntimeFolderWorkspaceIdForRepo } from '../runtime/workspaces/catalog/runtime-folder-workspace'
 import { advertisedUrlWatcher } from './advertised-url-watcher'
 import { normalizeWorkspacePortProbes } from './local-workspace-port-attribution'
@@ -156,13 +153,14 @@ export async function killWorkspacePort(
   store: PortProbeStore,
   args: WorkspacePortKillRequest,
   getProbes: () => readonly WorkspacePortProbe[] | Promise<readonly WorkspacePortProbe[]> = () =>
-    getStoreWorkspacePortProbes(store)
+    getStoreWorkspacePortProbes(store),
+  protectedPids?: readonly number[]
 ): Promise<WorkspacePortKillResult> {
   const { pid } = args
   if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(args.port)) {
     return refuseWorkspacePortStop('workspacePortInvalidTarget')
   }
-  if (pid === process.pid) {
+  if (pid === process.pid || protectedPids?.includes(pid)) {
     return refuseWorkspacePortStop('workspacePortCannotStopSelf')
   }
 

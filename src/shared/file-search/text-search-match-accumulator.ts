@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { ownRetainedString } from '../text/own-retained-string'
 
 // Bound repeated context so dense search results fit within the SSH message limit.
-export const MAX_LINE_CONTENT_LENGTH = 500
+const MAX_LINE_CONTENT_LENGTH = 500
 const TRUNCATION_MARKER = '…'
 
 type ClampedLineContext = {

@@ -5,8 +5,8 @@ import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/la
 import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import type { PaneSide } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { PaneSide } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { createPaneTabPreview } from './terminal-pane-tab-preview'
 import {
   holdPaneTabMove,
@@ -22,7 +22,8 @@ export function moveTerminalPaneToTab(args: {
   ptyId: string
   targetLeafId: string
   side: PaneSide
-  preview: ReturnType<typeof createPaneTabPreview>
+  preview: Pick<ReturnType<typeof createPaneTabPreview>, 'commit' | 'confirm' | 'restore'>
+  onMoved?: () => void
 }): void {
   const { source, target, leafId, ptyId, targetLeafId, side } = args
   const { worktreeId } = source
@@ -46,6 +47,7 @@ export function moveTerminalPaneToTab(args: {
       return false
     }
     release()
+    args.onMoved?.()
     if (
       !args.preview.confirm() ||
       state.activeWorktreeId !== worktreeId ||

@@ -68,6 +68,7 @@ export const ResolvedSourceControlAiGenerationParams = lazyZodSchema(() =>
     model: z.string(),
     usesOrcaDefaultModel: z.boolean().optional(),
     thinkingLevel: z.string().optional(),
+    usesOrcaDefaultEffort: z.boolean().optional(),
     customPrompt: z.string().optional(),
     commandInputTemplate: z.string().optional(),
     agentArgs: z.string().optional(),
@@ -95,7 +96,9 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
 export const GitDiscoverCommitMessageModels = lazyZodSchema(() =>
   WorktreeSelector.extend({
     agentId: z.string().min(1, 'Missing agent id'),
-    agentCmdOverrides: z.record(z.string(), z.string()).optional()
+    agentCmdOverrides: z.record(z.string(), z.string()).optional(),
+    // Commit/PR generation omits the agent's default Arguments; terminal pickers leave this unset.
+    forTextGeneration: z.boolean().optional()
   })
 )
 
@@ -146,6 +149,10 @@ export const GitPush = lazyZodSchema(() =>
   WorktreeSelector.extend({
     publish: z.boolean().optional(),
     forceWithLease: z.boolean().optional(),
+    /** The remote commit the user saw. Older hosts drop it and force with Git's own lease. */
+    pushLease: z
+      .object({ upstreamName: z.string().min(1), upstreamOid: FullGitObjectId })
+      .optional(),
     pushTarget: GitPushTargetParam.optional()
   })
 )

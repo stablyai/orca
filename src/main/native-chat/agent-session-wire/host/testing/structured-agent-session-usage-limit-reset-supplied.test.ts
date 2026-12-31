@@ -10,6 +10,8 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { manualPickChat } from './structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
+import { reading } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 
 const R = NOW + 60_000
 const R2 = R + 60_000
@@ -113,4 +115,57 @@ it('continues once after a supplied reset time, not before, and stays once acros
   const { journal } = await ctx.rig.host.conversation(SESSION)
   expect((await journal.reads.submission(sent[0]!.clientMessageId))?.dispatchState).toBe('accepted')
   expect(await journal.reads.usageLimitCut()).toBeNull()
+})
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+
+it.each(['unreadable', 'spent briefly'] as const)(
+  'continues once at a distant reset after picking an account that is %s',
+  async (state) => {
+    const { pickB, pass } = await manualPickChat({ reset: NOW + 48 * HOUR })
+    await pickB(2_000)
+    const first = state === 'unreadable' ? null : reading(100, NOW + 3_000, NOW + 30 * MINUTE)
+    expect(await pass(3_000, first)).toEqual([])
+    expect(await pass(25 * HOUR, null)).toEqual([])
+    expect(await pass(47 * HOUR, null)).toEqual([])
+    const sent = await pass(48 * HOUR + 3 * MINUTE, null)
+    expect(sent).toHaveLength(1)
+    expect(await pass(49 * HOUR, null)).toEqual(sent)
+  }
+)
+
+it('continues once when the picked account has room after sleeping across a distant reset', async () => {
+  const { pickB, pass } = await manualPickChat({ reset: NOW + 72 * HOUR, switchingOn: true })
+  await pickB(2_000)
+  const spent = reading(100, NOW + 3_000)
+  spent.weekly!.resetsAt = null
+  expect(await pass(3_000, spent)).toEqual([])
+  expect(await pass(HOUR, spent)).toEqual([])
+  const room = reading(0, NOW + 73 * HOUR, NOW + 100 * HOUR)
+  await pass(73 * HOUR, room)
+  const sent = await pass(73 * HOUR + 3 * MINUTE, room)
+  expect(sent).toHaveLength(1)
+  expect(await pass(74 * HOUR, room)).toEqual(sent)
+})
+
+it('continues once when only a requested reading reveals room after the original reset', async () => {
+  const spent = (now: number) => {
+    const limits = reading(100, now)
+    limits.weekly!.resetsAt = null
+    return limits
+  }
+  const { pickB, pass } = await manualPickChat({
+    reset: NOW + 48 * HOUR,
+    switchingOn: true,
+    refresh: (now) => (now < NOW + 50 * HOUR ? spent(now) : reading(0, now, NOW + 100 * HOUR))
+  })
+  await pickB(2_000)
+  expect(await pass(3_000, spent(NOW + 3_000))).toEqual([])
+  expect(await pass(25 * HOUR)).toEqual([])
+  expect(await pass(48 * HOUR)).toEqual([])
+  expect(await pass(50 * HOUR)).toEqual([])
+  const sent = await pass(50 * HOUR + 30 * MINUTE)
+  expect(sent).toHaveLength(1)
+  expect(await pass(51 * HOUR)).toEqual(sent)
 })

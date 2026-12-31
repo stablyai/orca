@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { BookMarked, Building2, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 
 const ROW = 'flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-sm'
 

@@ -30,11 +30,31 @@ export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
   return {
     // An observer ignoring text and CSI must still track strings and split escapes.
     canSkipTextAndCsi(data: string): boolean {
-      return (
-        !carry &&
-        (!data.includes(ESC) ||
-          (!NON_CSI_RE.test(data) && !UNFINISHED_CSI_RE.test(data.slice(data.lastIndexOf(ESC)))))
-      )
+      if (carry) {
+        return false
+      }
+      const first = data.indexOf(ESC)
+      if (first === -1 || first === data.length - 1) {
+        return first === -1
+      }
+      const end = data.at(-1)
+      if (end === '\\' && data.at(-2) === ESC) {
+        return true
+      }
+      const endsTitle = end === '\x07' || end === '\x9c'
+      if (!endsTitle && data[first + 1] !== '[') {
+        return false
+      }
+      // Don't search backwards through a split graphic. A CSI longer than the carry limit is discarded.
+      const tail = data.length - MAX_CARRIED_ESCAPE_CHARS
+      if (first < tail && !data.includes(ESC, tail)) {
+        return !NON_CSI_RE.test(data)
+      }
+      // A later ESC interrupts any earlier control string. Only its own sequence can still be split.
+      const last = data.lastIndexOf(ESC)
+      return data[last + 1] === '['
+        ? !UNFINISHED_CSI_RE.test(data.slice(last))
+        : endsTitle && data[last + 1] === ']'
     },
     observe(data: string): void {
       const input = carry + data

@@ -1,7 +1,7 @@
 import { ensureBrowserExtensionSupportInitialized } from '../../browser/extensions/browser-extension-support'
 import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
-export const BROWSER_EXTENSION_IPC_CHANNELS = [
+const BROWSER_EXTENSION_IPC_CHANNELS = [
   'browserExtensions:list',
   'browserExtensions:setEnabled',
   'browserExtensions:remove',
@@ -21,7 +21,7 @@ export const BROWSER_EXTENSION_IPC_CHANNELS = [
   'browserExtensions:respondInstallPrompt'
 ] as const
 
-export const BROWSER_EXTENSION_CONTEXT_MENU_IPC_CHANNELS = [
+const BROWSER_EXTENSION_CONTEXT_MENU_IPC_CHANNELS = [
   'browserExtensions:contextMenuClick',
   'browserExtensions:actionContextMenu'
 ] as const

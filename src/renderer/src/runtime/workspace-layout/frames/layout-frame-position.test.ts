@@ -5,6 +5,8 @@ import {
   beginLayoutFramePositions,
   LOCAL_LAYOUT_STREAM,
   noteLayoutFramePosition,
+  endLayoutFramePositions,
+  noteLayoutFrameEpoch,
   redrawLayoutFrames,
   REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS
 } from './layout-frame-position'
@@ -122,6 +124,20 @@ describe('layout-frame-position progress-based stall recovery', () => {
     expect(settled).toEqual(['after-6'])
   })
 
+  it("holds a restarted main's reply until that main's first frame is drawn", () => {
+    beginLayoutFramePositions()
+    noteLayoutFrameEpoch('old')
+    noteLayoutFramePosition(9)
+    endLayoutFramePositions()
+    beginLayoutFramePositions()
+    const shown = vi.fn()
+    afterLayoutFrame(1, shown)
+    noteLayoutFrameEpoch('new')
+    expect(shown).not.toHaveBeenCalled()
+    noteLayoutFramePosition(1)
+    expect(shown).toHaveBeenCalledOnce()
+  })
+
   it('redraws from what main holds, however often, and again when asked before the snapshot', async () => {
     const statuses: string[] = []
     const stream = openLayoutFrameStream(
@@ -160,5 +176,45 @@ describe('layout-frame-position progress-based stall recovery', () => {
       Array.from({ length: 8 }, () => ({ environmentId: 'env' }))
     )
     stream.close()
+  })
+
+  it("settles a restarted server's reply on that server's frame, never on the old run's position", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const oldSeq of [40, 3]) {
+      _resetLayoutFramePositionForTests()
+      const stream = openLayoutFrameStream(
+        { ...LOCAL_LAYOUT_FRAMES, positionKey: 'env', subscribeParams: { environmentId: 'env' } },
+        () => {},
+        () => {}
+      )
+      const snapshot = async (run: string, sourceSeq: number): Promise<void> => {
+        await Promise.resolve()
+        const frame = { type: 'snapshot', epoch: `e-${run}`, seq: 0, workspaces: [] }
+        subscriptions.at(-1)!.callbacks.onEvent({ ...frame, sourceSeq, sourceRuntimeId: run })
+        await Promise.resolve()
+      }
+      await snapshot('old', oldSeq)
+      const settled: string[] = []
+      const reply = (run: string) =>
+        afterLayoutFrame(6, () => settled.push(run), 'env', undefined, run)
+      reply('new')
+      await snapshot('old', 41)
+      expect(settled).toEqual([])
+      await snapshot('new', 5)
+      expect(settled).toEqual([])
+      await snapshot('new', 6)
+      expect(settled).toEqual(['new'])
+
+      // A run whose frames never come holds a reply for two bounds, and later replies not at all.
+      reply('never-streams')
+      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS)
+      await snapshot('new', 7)
+      expect(settled).toEqual(['new'])
+      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS)
+      reply('never-streams')
+      reply('old')
+      expect(settled).toEqual(['new', 'never-streams', 'never-streams', 'old'])
+      stream.close()
+    }
   })
 })

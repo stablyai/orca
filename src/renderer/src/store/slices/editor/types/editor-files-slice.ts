@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { CheckRunDetailsTabPatch } from '@/store/slices/editor/checks/check-run-details-tab'
 import type {
@@ -6,21 +6,23 @@ import type {
   ConflictReviewEntry,
   ConflictReviewState,
   OpenCheckRunDetailsState
-} from '../../../../../../shared/editor/views/editor-tab-view-types'
+} from '#shared/editor/views/editor-tab-view-types'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
   GitCommitCompareSummary
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   BranchCompareLike,
   ClosedEditorTabSnapshot,
   CommitCompareLike,
   EditorOpenTargetOptions,
   EditorTabSelection,
-  OpenFile
+  OpenFile,
+  PullRequestDiffContext,
+  PullRequestFileDiffEntry
 } from './open-file'
 import type { EditorBufferRecords } from '../buffers/editor-buffer-record'
 import type {
@@ -29,7 +31,7 @@ import type {
 } from '../buffers/editor-buffer-kept'
 import type { EditorBufferDetachments, EditorBufferViewIndex } from '../buffers/editor-buffer-views'
 import type { StrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { EditorOpenLinkIntent, EditorOpenResult } from './editor-open-link-intent'
 import type {
   EditorFilePlacement,
@@ -56,6 +58,8 @@ export type OpenFileOptions = {
   selection?: EditorTabSelection
   /** Navigation should skip a reveal if a delayed open lost the active selection. */
   requireSelectionForResult?: boolean
+  /** Wait for the layout owner to confirm the view before returning a file id. */
+  requireShownForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
 }
@@ -96,7 +100,8 @@ export type EditorFilesSlice = {
   /** Opens synchronously unless local file identity needs verification. */
   openFile: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
-    options?: OpenFileOptions
+    options?: OpenFileOptions,
+    isCurrentRequest?: () => boolean
   ) => string | Promise<string | undefined>
   /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame, or the file's id when another window shows it. */
   openFileForLink: (
@@ -106,7 +111,10 @@ export type EditorFilesSlice = {
     onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
     isCurrentRequest?: () => boolean
   ) => EditorOpenResult | null | Promise<EditorOpenResult | null | undefined>
-  openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
+  openNewMarkdownInActiveWorkspace: (
+    groupId: string,
+    options?: { isCurrentRequest: () => boolean }
+  ) => Promise<boolean>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,
     selected?: OpenFile['operationProvenance']
@@ -149,6 +157,7 @@ export type EditorFilesSlice = {
       placementWorkspaceId?: string
       /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
       linkIntent?: EditorOpenLinkIntent | null
+      focusEditor?: boolean
     }
   ) => boolean
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
@@ -164,6 +173,8 @@ export type EditorFilesSlice = {
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
+      /** The file is gone from this path, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
       /** Drops this window's record only: another window still shows the file. */
       recordOnly?: boolean
     }
@@ -223,6 +234,14 @@ export type EditorFilesSlice = {
     worktreePath: string,
     entry: GitBranchChangeEntry,
     compare: CommitCompareLike,
+    language: string,
+    options?: EditorOpenTargetOptions
+  ) => void
+  openPullRequestFileDiff: (
+    worktreeId: string,
+    worktreePath: string,
+    entry: PullRequestFileDiffEntry,
+    pullRequest: PullRequestDiffContext,
     language: string,
     options?: EditorOpenTargetOptions
   ) => void

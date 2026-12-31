@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { Bot } from '../../shared/bot-types'
 import { nativeChatIdleStopMs } from '../../shared/native-chat/settings/native-chat-idle-stop'
 import { ORCAD_WSL_HOST_ENV } from '../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
@@ -77,19 +78,21 @@ export function installHostDaemonProviderRelayRoute(
 }
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
-export async function stopHostStructuredAgentSessionsWithRelayHandback(): Promise<void> {
+export async function stopHostStructuredAgentSessionsWithRelayHandback(
+  trigger: AgentSessionResumeTrigger
+): Promise<void> {
   const { stopStructuredAgentSessionRuntime } =
     await import('../runtime/agent-session/installation/structured-agent-session-runtime')
   const { setStructuredAgentSessionTeardownTrigger } =
     await import('../runtime/agent-session/installation/structured-agent-session-runtime-teardown')
   const { beginProviderRelayQuit, providerRelayDetachesSettled } =
     await import('./app-provider-relays')
-  setStructuredAgentSessionTeardownTrigger('quit')
+  setStructuredAgentSessionTeardownTrigger(trigger)
   // From here a dropped daemon stream means quit: teardown detaches relays instead of closing them.
   beginProviderRelayQuit()
   // Cleanups run one at a time with the daemon disconnect last, so every detach (a shared server's
   // hand-off too, which settles after the runtime stops) lands before it.
-  const shutdown = stopStructuredAgentSessionRuntime({ trigger: 'quit' })
+  const shutdown = stopStructuredAgentSessionRuntime({ trigger })
   const detachesSettled = providerRelayDetachesSettled(shutdown)
   try {
     await shutdown

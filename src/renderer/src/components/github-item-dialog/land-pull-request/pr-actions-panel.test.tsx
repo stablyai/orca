@@ -7,7 +7,7 @@ import {
   clearLastConfirmedClientValues,
   getLastConfirmedClientValue
 } from '@/store/github/task-records/task-page-github-confirmed-client-values'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { PRActionsPanel } from './pr-actions-panel'
 
 const mockConfirm = vi.hoisted(() => vi.fn(async () => true))

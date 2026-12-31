@@ -15,12 +15,17 @@ import {
   FILL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION,
   FOCUS_ELEMENT_FUNCTION,
+  SCROLL_VIEW_FUNCTION,
   SELECT_ALL_ELEMENT_FUNCTION
 } from '../../cdp/input/browser-element-functions'
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import type { AgentBrowserElementCalls } from './agent-browser-element-calls'
+import { dragElement } from './agent-browser-element-drag'
 import type { AgentBrowserKeyCommands } from './agent-browser-key-commands'
+
+// What agent-browser scrolls when no amount is given.
+const DEFAULT_SCROLL_PIXELS = 300
 
 export class AgentBrowserElementCommands {
   constructor(
@@ -96,8 +101,7 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        // agent-browser replies `{ dragged: true, source, target }`.
-        await this.executor.execAgentBrowser(sessionName, ['drag', from, to])
+        await dragElement(this.executor, this.elementCalls, sessionName, from, to)
         return { dragged: { from, to } }
       },
       { elements: [from, to] }
@@ -247,6 +251,22 @@ export class AgentBrowserElementCommands {
     browserPageId?: string
   ): Promise<BrowserScrollResult> {
     return this.executor.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
+      // agent-browser scrolls the window, which app layouts keep still while a panel inside scrolls.
+      const target = await this.elementCalls.captureElement(sessionName, ':root', {
+        pointAtTarget: false
+      })
+      const distance = (direction === 'up' ? -1 : 1) * (amount ?? DEFAULT_SCROLL_PIXELS)
+      const scrolled = await this.elementCalls.callElementFunction(
+        sessionName,
+        target,
+        'the page',
+        'scroll',
+        SCROLL_VIEW_FUNCTION,
+        { args: [distance] }
+      )
+      if (scrolled === true) {
+        return { scrolled: direction }
+      }
       const args = ['scroll', direction]
       if (amount != null) {
         args.push(String(amount))

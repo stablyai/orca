@@ -22,7 +22,7 @@ export type WslDriveProjectBlocker =
   /** New worktrees would be created inside the distro, where Windows Git is slow. */
   | { kind: 'worktree-folder-in-distro'; repoId: string }
 
-export type WslDriveProjectRepoPreview = {
+type WslDriveProjectRepoPreview = {
   repoId: string
   path: string
   /** Windows Git's effective `core.autocrlf`; WSL Git needs the same value to see a clean tree. */

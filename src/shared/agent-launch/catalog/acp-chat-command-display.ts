@@ -1,6 +1,6 @@
 import type { TuiAgent } from './tui-agent'
 
-export type AcpChatCommandSpec = {
+type AcpChatCommandSpec = {
   readonly command: string
   readonly args: readonly string[]
 }

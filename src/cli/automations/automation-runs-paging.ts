@@ -12,9 +12,7 @@ type RunsReply = { runs: readonly AutomationRun[]; nextCursor?: string | null }
 
 type RunsQuery = { automationId?: string; limit: number; cursor?: string }
 
-export type AutomationRunsRpc = (
-  params: Partial<RunsQuery>
-) => Promise<RuntimeRpcSuccess<RunsReply>>
+type AutomationRunsRpc = (params: Partial<RunsQuery>) => Promise<RuntimeRpcSuccess<RunsReply>>
 
 export function automationRunsRpc(client: Pick<RuntimeClient, 'call'>): AutomationRunsRpc {
   return (params) =>

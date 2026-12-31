@@ -6,7 +6,7 @@ import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-record
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../surface/layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { WorkspacePartitionedMap } from './workspace-partitioned-map'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }

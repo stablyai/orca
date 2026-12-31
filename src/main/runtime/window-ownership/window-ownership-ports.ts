@@ -1,28 +1,28 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   ProjectMembershipInput,
   WorkspaceMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
+} from '#shared/window-ownership/project-membership-roots'
 import type {
   PersistedOwnershipWindowRecord,
   RestoreCatalogSnapshot
-} from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-restore'
 import type {
   WindowClaim,
   WindowOwnershipPayload,
   WindowOwnershipSnapshot,
   WindowWorkspaceRef,
   WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+} from '#shared/window-ownership/window-claims'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { MainHeldPtyInputSegment } from '../terminal/pty/pty-window-holder-bridge'
-import type { ReportedEditorFile } from '../../../shared/workspace-layout/workspace-layout-reported-view'
+import type { ReportedEditorFile } from '#shared/workspace-layout/workspace-layout-reported-view'
 import type {
   OtherWindowTabOverview,
   OwnershipMoveFailedNotice,
@@ -30,7 +30,7 @@ import type {
   OwnershipReleaseRequest,
   WindowDropPoint,
   WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 export type MainOwnershipReleaseResponse = {
   readonly transferId: string
@@ -123,8 +123,12 @@ export type WindowOwnershipLayoutPort = {
   readWorkspaceTabOverview?(
     ws: WorkspaceIdentity,
     options?: {
+      /** The caller named this workspace, so it wants this host's tabs even when windows draw another's. */
+      readonly isNamed?: boolean
+      /** `shownAs` reads the window that shows the group under that identity instead of `ws`. */
       readonly reportedEditorFilesForGroup?: (
-        groupId: string
+        groupId: string,
+        shownAs?: WorkspaceIdentity
       ) => Readonly<Record<string, ReportedEditorFile>> | undefined
     }
   ): readonly Omit<OtherWindowTabOverview, 'windowKey'>[]
@@ -159,6 +163,8 @@ export type WindowOwnershipPersistencePort = {
 
 /** Catalog and membership facts supplied by OrcaRuntimeService. */
 export type WindowMembershipInput = ProjectMembershipInput & {
+  readonly initialRowsAvailable?: boolean
+  readonly isListed?: (workspace: WorkspaceIdentity) => boolean
   readonly unavailableWorktrees?: ReadonlySet<WorkspaceIdentity>
   /** Workspaces a paired server's layouts name; main may have no rows for them. */
   readonly listServerWorkspaces?: () => readonly WindowWorkspaceRef[]

@@ -1,7 +1,7 @@
 import type { BigIntStats } from 'node:fs'
-import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { openDirectory } from '#shared/open-directory'
+import { lstat, lstatBigInt } from '../../filesystem/asar-transparent-fs'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
 const MAX_ENTRIES = 200_000
@@ -21,7 +21,7 @@ export async function measureWorkspaceReclaimableBytes(
   }
   try {
     const root = resolve(target.path)
-    const stats = await lstat(root, { bigint: true })
+    const stats = await lstatBigInt(root)
     if (!stats.isDirectory()) {
       return null
     }
@@ -41,7 +41,7 @@ export async function measureWorkspaceReclaimableBytes(
         if (entry.isSymbolicLink() || excluded.has(key)) {
           continue
         }
-        const child = await lstat(path, { bigint: true })
+        const child = await lstatBigInt(path)
         if (child.isDirectory()) {
           pending.push(path)
           bytes += diskBytes(child)

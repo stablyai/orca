@@ -5,7 +5,7 @@ import type {
   TaskFolderMemberInput
 } from './task-folder-types'
 
-export type TaskFolderLayoutOptions = {
+type TaskFolderLayoutOptions = {
   taskRootPath: string
   members: readonly TaskFolderMemberInput[]
   /** When false (default), 0-1 members returns null to preserve the single-repo worktree fast path. */

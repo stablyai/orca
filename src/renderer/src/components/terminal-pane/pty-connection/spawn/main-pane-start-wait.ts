@@ -2,16 +2,18 @@
 
 import { useAppStore } from '@/store/index'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneStartStatus } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import {
   findWslDistroHoldInText,
   wslDistroHoldUserMessage
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
+import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import {
@@ -45,11 +47,20 @@ export function waitsForMainPaneStart(
   }
   const joined = waiting.get(session)
   if (joined) {
+    // The first waiter may use this same connect, and it must stay to attach the pane.
+    const addsConnect = !joined.connects.has(connect)
     joined.connects.add(connect)
     if (onFailed) {
-      joined.failed.add(onFailed)
+      const leaveOnFailure = (reason?: string): void => {
+        joined.failed.delete(leaveOnFailure)
+        if (addsConnect) {
+          joined.connects.delete(connect)
+        }
+        onFailed(reason)
+      }
+      joined.failed.add(leaveOnFailure)
       if (start.status === 'failed') {
-        onFailed(start.reason)
+        leaveOnFailure(start.reason)
       }
     }
     return true
@@ -82,9 +93,12 @@ export function waitsForMainPaneStart(
       showFailure()
       return
     }
-    // A paired server pane that transitioned to sleeping while waiting for a start must stay sleeping;
-    // firing connect() here would spawn a replacement terminal and immediately undo the sleep.
-    if (found?.status === 'sleeping' && session.runtimeEnvironmentId !== null) {
+    // Connecting would undo a paired user's sleep; a start the host put off still needs its first view.
+    if (
+      found?.status === 'sleeping' &&
+      session.runtimeEnvironmentId !== null &&
+      !parseTerminalSpawnDeferral(found.reason ?? '')
+    ) {
       shown = found
       return
     }
@@ -179,13 +193,14 @@ function startFailureMessage(reason: string | undefined): string {
 export function joinsLateMainPaneStart(
   session: MainPaneStartWaitSession,
   reason: string | undefined,
-  connect: () => void
+  connect: () => void,
+  onFailed: (reason?: string) => void
 ): boolean {
   if (!gated(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)) {
     return false
   }
   clearOfflineStartFailure(session, reason)
-  return waitsForMainPaneStart(session, connect)
+  return waitsForMainPaneStart(session, connect, onFailed)
 }
 
 /** The project is back online: what refused the pane is no longer true. */
@@ -198,6 +213,21 @@ export function clearOfflineStartFailure(
   }
 }
 
+/** Says why the pane is empty while its start waits for a host stopped idle; nothing failed. */
+export function showPaneHostIdleStopped(session: PaneSessionBase, waiting: boolean): void {
+  if (session.disposed) {
+    return
+  }
+  const { onPtyErrorRef, onPtyErrorClearedRef } = session.deps
+  if (waiting) {
+    // The wait owns this pane's start now; a reattach refused before it must not be replayed too.
+    session.transport.notifyErrorSurfaceDismissed?.(RUNTIME_IDLE_STOPPED_MESSAGE)
+    onPtyErrorRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
+  } else {
+    onPtyErrorClearedRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
+  }
+}
+
 /** Clear a previously shown main pane-start failure card (e.g. when a late start attaches). */
 export function clearPaneStartFailure(session: PaneSessionBase, reason: string): void {
   if (!session.disposed) {
@@ -207,10 +237,11 @@ export function clearPaneStartFailure(session: PaneSessionBase, reason: string):
 
 /** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
 export function showPaneTerminalEnded(session: PaneSessionBase): void {
-  if (
-    !session.disposed &&
-    useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-  ) {
+  if (session.disposed) {
+    return
+  }
+  session.deps.onPaneStartedRef?.current?.(session.pane.id)
+  if (useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited') {
     session.deps.onPaneProcessDied?.({
       paneId: session.pane.id,
       reason: 'ended',

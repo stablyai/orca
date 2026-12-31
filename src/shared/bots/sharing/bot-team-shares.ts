@@ -2,7 +2,7 @@
 // publishes it in its hello; Orca Cloud mirrors it, resolves invites and relays teammates' accepts.
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { BOT_AGENTS } from '../core/bot-agents'
+import { BotAgentSchema } from '../core/bot-agents'
 import { BotShareViewerRoleFields } from './bot-share-role'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
@@ -34,6 +34,9 @@ export const BotShareSchema = lazyZodSchema(() =>
       name: z.string().min(1).optional(),
       email: BotShareEmailSchema,
       addedAt: z.number(),
+      /** It became an account's before its invite email went out, so Resend may still send it; an
+       *  older host's entry never says. */
+      unemailed: z.literal(true).optional().catch(undefined),
       /** When the teammate accepted it (a device of theirs asked to reach the bot); absent until then. */
       acceptedAt: z.number().optional(),
       /** When the teammate declined it: it stays listed for the owner, as declined, never offered again. */
@@ -44,7 +47,7 @@ export const BotShareSchema = lazyZodSchema(() =>
       homeStartedAt: z.number().optional().catch(undefined),
       /** As Bot.chatAgent; counts only while sessionId is homeSessionId, which older hosts move alone. */
       homeAgent: z
-        .object({ sessionId: z.string().min(1), agent: z.enum(BOT_AGENTS) })
+        .object({ sessionId: z.string().min(1), agent: BotAgentSchema })
         .optional()
         .catch(undefined)
     }),
@@ -155,15 +158,25 @@ export function withBotShareInvites(
   return next
 }
 
-/** The list with those invites marked emailed at `at`; an entry no longer an invite is left as is. */
+/** Whether its invite email is still to go out, as far as the list tells. */
+export function botShareUnemailed(share: BotShare): boolean {
+  return share.kind === 'invite' ? share.emailedAt === undefined : share.unemailed === true
+}
+
+/** The list with those shares marked emailed at `at`; one an account's by now only stops owing it. */
 export function withBotSharesEmailed(
   shares: readonly BotShare[],
   shareIds: ReadonlySet<string>,
   at: number
 ): BotShare[] {
-  return shares.map((share) =>
-    share.kind === 'invite' && shareIds.has(share.shareId) ? { ...share, emailedAt: at } : share
-  )
+  return shares.map((share) => {
+    if (!shareIds.has(share.shareId)) {
+      return share
+    }
+    return share.kind === 'invite'
+      ? { ...share, emailedAt: at }
+      : { ...share, unemailed: undefined }
+  })
 }
 
 /**
@@ -194,7 +207,8 @@ export function withBotShareResolved(
     accountId: resolved.accountId,
     ...(resolved.name ? { name: resolved.name } : {}),
     email: share.email,
-    addedAt: share.addedAt
+    addedAt: share.addedAt,
+    ...(botShareUnemailed(share) ? { unemailed: true } : {})
   }
   return shares.map((entry) => (entry === share ? account : entry))
 }
@@ -289,7 +303,7 @@ export function withBotShareRenewed(
     if (share.shareId !== shareId || share.kind !== 'account' || share.declinedAt === undefined) {
       return share
     }
-    const { acceptedAt: _accepted, declinedAt: _declined, ...rest } = share
+    const { acceptedAt: _accepted, declinedAt: _declined, unemailed: _owed, ...rest } = share
     return { ...rest, ...mint() }
   })
 }

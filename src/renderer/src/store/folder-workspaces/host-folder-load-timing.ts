@@ -1,9 +1,9 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { runtimeHostStatusBlockedReason } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { errorMessage } from '#shared/errors/error-message'
+import { runtimeHostStatusBlockedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type {
   HostFoldersFailureReason,
   HostFoldersTimingBand
-} from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+} from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import {
   RuntimeConnectionChangedBeforeSendError,
   RuntimeRpcCallError
