@@ -24381,7 +24381,8 @@
         "rewindStays": "Slack にすでにあるメッセージはそのまま残ります。",
         "switch": "このチャットを Slack に投稿",
         "tooltipOff": "あなたのメッセージは Orca 内にとどまります",
-        "tooltipOn": "あなたのメッセージと {{bot}} の返信がこの Slack スレッドにも投稿されます"
+        "tooltipOn": "あなたのメッセージと {{bot}} の返信がこの Slack スレッドにも投稿されます",
+        "changeFailed": "Slack への投稿設定を変更できませんでした。もう一度お試しください。"
       },
       "typedBy": {
         "anotherComputer": "別のコンピュータ",

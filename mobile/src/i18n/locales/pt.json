@@ -2651,6 +2651,7 @@
         "reasonEmpty": "Não havia nada para publicar.",
         "reasonTooLong": "A mensagem é longa demais para o Slack.",
         "reasonFile": "Um arquivo é grande demais para o Slack.",
+        "changeFailed": "Não foi possível alterar a configuração de publicação no Slack. Tente novamente.",
         "switch": "Publicar este chat no Slack",
         "delete": "Excluir do Slack",
         "channel": "Também publica na thread de {{channel}}",

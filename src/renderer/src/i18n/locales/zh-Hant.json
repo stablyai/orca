@@ -25518,7 +25518,8 @@
         "rewindStays": "已在 Slack 中的訊息會保留。",
         "switch": "將此聊天張貼到 Slack",
         "tooltipOff": "你的訊息只會留在 Orca",
-        "tooltipOn": "你的訊息與 {{bot}} 的回覆也會張貼到此 Slack 討論串"
+        "tooltipOn": "你的訊息與 {{bot}} 的回覆也會張貼到此 Slack 討論串",
+        "changeFailed": "無法變更 Slack 張貼設定。請再試一次。"
       },
       "typedBy": {
         "anotherComputer": "另一部電腦",

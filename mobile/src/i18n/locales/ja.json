@@ -2601,6 +2601,7 @@
         "reasonEmpty": "投稿する内容がありませんでした。",
         "reasonTooLong": "メッセージが長すぎて Slack に投稿できません。",
         "reasonFile": "ファイルが大きすぎて Slack に投稿できません。",
+        "changeFailed": "Slack への投稿設定を変更できませんでした。もう一度お試しください。",
         "switch": "このチャットを Slack に投稿",
         "delete": "Slack から削除",
         "channel": "{{channel}} のスレッドにも投稿します",

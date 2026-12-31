@@ -24339,7 +24339,8 @@
         "rewindStays": "已发布到 Slack 的消息会保留在 Slack 中",
         "switch": "将此聊天发布到 Slack",
         "tooltipOff": "你的消息只留在 Orca 中",
-        "tooltipOn": "你的消息和 {{bot}} 的回复也会发布到此 Slack 话题"
+        "tooltipOn": "你的消息和 {{bot}} 的回复也会发布到此 Slack 话题",
+        "changeFailed": "无法更改 Slack 发布设置。请重试。"
       },
       "typedBy": {
         "anotherComputer": "另一台电脑",

@@ -2577,6 +2577,7 @@
         "reasonEmpty": "게시할 내용이 없었습니다.",
         "reasonTooLong": "메시지가 너무 길어 Slack에 게시할 수 없습니다.",
         "reasonFile": "파일이 너무 커서 Slack에 게시할 수 없습니다.",
+        "changeFailed": "Slack 게시 설정을 변경하지 못했습니다. 다시 시도하세요.",
         "switch": "이 채팅을 Slack에 게시",
         "delete": "Slack에서 삭제",
         "channel": "{{channel}} 스레드에도 게시",

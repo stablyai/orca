@@ -24248,7 +24248,8 @@
         "rewindStays": "이미 Slack에 있는 메시지는 그대로 남습니다.",
         "switch": "이 채팅을 Slack에 게시",
         "tooltipOff": "메시지가 Orca에만 남습니다",
-        "tooltipOn": "내 메시지와 {{bot}}의 답변이 이 Slack 스레드에도 게시됩니다"
+        "tooltipOn": "내 메시지와 {{bot}}의 답변이 이 Slack 스레드에도 게시됩니다",
+        "changeFailed": "Slack 게시 설정을 변경하지 못했습니다. 다시 시도하세요."
       },
       "typedBy": {
         "anotherComputer": "다른 컴퓨터",
