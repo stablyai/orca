@@ -95,9 +95,15 @@ it('never runs a disabled OpenCode CLI but still finds its saved Go key', async 
     tier: 'opencode-credential-database',
     alternate: { key: 'saved-key', tier: 'opencode-auth-file' }
   })
+  await rm(authFile)
+  expect(await resolveOpenCodeGoApiKey(withoutInlineGoKey)).toEqual({
+    status: 'found',
+    key: 'imported-key',
+    tier: 'opencode-credential-database',
+    alternate: { key: 'env-key', tier: 'environment' }
+  })
   expect(await ranCommands()).toEqual([])
   await rm(databaseFile)
-  await rm(authFile)
 
   disabled.delete('opencode2')
   expect(await resolveOpenCodeGoApiKey(input)).toEqual({

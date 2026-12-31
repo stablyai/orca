@@ -182,7 +182,7 @@ async function readAuthFileGoKey(
 }
 
 /** Settings wins; V1 uses inline/file auth, V2 prefers SQLite, and stored keys outrank the shared env key.
- * For a disabled CLI of unknown version, SQLite wins and a differing V1 key is the alternate.
+ * For a disabled CLI of unknown version, SQLite wins and a differing V1 or env key is the alternate.
  * Undetected backends may use only env; unreadable V2 databases withhold env because it may belong to Zen.
  * An OpenCode 2 Console sign-in comes last: it is often Zen-only and must not mask a working Go key. */
 export async function resolveOpenCodeGoApiKey(input: {
@@ -216,13 +216,19 @@ export async function resolveOpenCodeGoApiKey(input: {
     : await detectOpenCodeCredentialBackend(environment, input.cwd, input.isAgentEnabled)
   const backend = detected?.backend
   const versionUnknown = detected?.source === 'disabled-cli'
+  const fromEnvironment = trimmedKey(environment[OPENCODE_API_KEY_ENV])
   let databaseUnreadable = false
   let consoleLogin: OpenCodeConsoleLogin | undefined
   if (backend === 'v2') {
     const fromDatabase = await readOpenCodeCredentialDatabaseGoKey(environment)
     if (fromDatabase.status === 'found') {
-      // OpenCode 2 imports auth.json once, so 1.x may since have saved a newer key there.
-      const alternate = versionUnknown ? await readOpenCodeV1GoKey(environment, false) : null
+      // OpenCode 2 imports auth.json once, so 1.x may since use a newer key or only the env key.
+      const environmentKey: OpenCodeGoStoredKey | null = fromEnvironment
+        ? { key: fromEnvironment, tier: 'environment' }
+        : null
+      const alternate = versionUnknown
+        ? ((await readOpenCodeV1GoKey(environment, false)) ?? environmentKey)
+        : null
       return {
         ...fromDatabase,
         tier: 'opencode-credential-database',
@@ -242,7 +248,6 @@ export async function resolveOpenCodeGoApiKey(input: {
   if (stored) {
     return { status: 'found', ...stored, ...(consoleLogin && { consoleLogin }) }
   }
-  const fromEnvironment = trimmedKey(environment[OPENCODE_API_KEY_ENV])
   // Without an enabled CLI the backend is only a hint, so its unreadable database keeps the env key.
   if (fromEnvironment && databaseUnreadable && detected?.source === 'enabled-cli') {
     return { status: 'credential-database-unreadable' }
