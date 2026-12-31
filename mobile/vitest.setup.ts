@@ -11,8 +11,7 @@ vi.mock('react-native-svg', () => ({
   LinearGradient: 'LinearGradient',
   Path: 'Path',
   Rect: 'Rect',
-  Stop: 'Stop',
-  SvgXml: 'SvgXml'
+  Stop: 'Stop'
 }))
 
 // The reserved-regions module is iOS-only native code; tests run as a platform without it.
