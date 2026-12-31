@@ -176,6 +176,14 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
       counts: [{ liveSessions: 2, liveRelays: 1 }, { liveSessions: null }]
     },
     {
+      name: 'a kept chat found after a failed count',
+      refuseFirstFor: 'remove' as const,
+      counts: [
+        { liveSessions: null, answered: true as const },
+        { liveSessions: 2, liveRelays: 1, answered: true as const }
+      ]
+    },
+    {
       name: 'an unanswered count before a restart',
       refuseFirstFor: 'restart' as const,
       counts: [{ liveSessions: null }]

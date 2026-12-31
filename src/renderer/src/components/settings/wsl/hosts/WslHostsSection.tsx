@@ -33,6 +33,10 @@ import {
 import { Button } from '../../../ui/button'
 import { WslMoveUnfinishedNotice } from '../../../wsl-move/WslMoveUnfinishedNotice'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  dismissWslHostRefusal,
+  wslHostRefusalToast
+} from '@/runtime/hosts/wsl/wsl-host-refusal-toast'
 import { WslHostRow } from './WslHostRow'
 import { useWslHostConnectOnLaunch } from './use-wsl-host-connect-on-launch'
 import { WslHostsEnabledSetting } from './WslHostsEnabledSetting'
@@ -80,6 +84,7 @@ export function WslHostsSection({
       return
     }
     setConnectingId(environmentId)
+    dismissWslHostRefusal(environmentId)
     try {
       // Update retries a deferred or skipped update behind the terminal check; Force passes it.
       await api.connect({
@@ -94,8 +99,7 @@ export function WslHostsSection({
       // The main process's message is for the user; Electron's wrapper and the class name aren't.
       toast.error(
         readIpcErrorDetail(error) ?? String(error),
-        // A refused restart names what to do first, which takes longer than a toast lasts.
-        intent === 'restart-as-wsl-host' ? { duration: Infinity } : undefined
+        intent === 'restart-as-wsl-host' ? wslHostRefusalToast(environmentId) : undefined
       )
     } finally {
       setConnectingId(null)
