@@ -249,11 +249,7 @@ export function createMobileCrashStore(deps: {
           ({ at, build }) =>
             at >= match.from &&
             at <= match.to &&
-            (build === null ||
-              match.build === undefined ||
-              build === match.build ||
-              // A caller sure only of the build number passes that alone.
-              build.endsWith(` ${match.build}`))
+            (build === null || match.build === undefined || build === match.build)
         )
         if (echo === -1) {
           return false
