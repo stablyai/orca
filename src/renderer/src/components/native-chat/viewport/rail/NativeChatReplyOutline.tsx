@@ -8,7 +8,11 @@ import { cn } from '@/lib/class-names'
 const REPLY = '[data-native-chat-message-author="agent"] [data-native-chat-find-entry]'
 const HEADINGS = 'h1,h2,h3,h4,h5,h6'
 
-type Section = { node: HTMLElement; level: number; title: string }
+// Repeated titles and streamed edits keep separate, stable buttons for each mounted heading.
+const headingKeys = new WeakMap<HTMLElement, number>()
+let nextHeadingKey = 1
+
+type Section = { key: number; node: HTMLElement; level: number; title: string }
 type Outline = { sections: Section[]; active: number }
 const CLOSED: Outline = { sections: [], active: 0 }
 
@@ -45,7 +49,12 @@ function readOutline(scroller: HTMLElement, open: boolean): Outline | null {
     if (node.getBoundingClientRect().top <= viewport.top + 24) {
       active = sections.length
     }
-    sections.push({ node, level: Number(node.tagName[1]), title })
+    let key = headingKeys.get(node)
+    if (key === undefined) {
+      key = nextHeadingKey++
+      headingKeys.set(node, key)
+    }
+    sections.push({ key, node, level: Number(node.tagName[1]), title })
   }
   return sections.length > 0 ? { sections, active } : null
 }
@@ -61,6 +70,36 @@ function sameOutline(a: Outline | null, b: Outline | null): boolean {
     (section, index) =>
       section.node === b.sections[index].node && section.title === b.sections[index].title
   )
+}
+
+function observeOutline(
+  scroller: HTMLElement,
+  open: boolean,
+  onChange: (next: Outline | null) => void
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const refresh = (): void => {
+    timer = undefined
+    onChange(readOutline(scroller, open))
+  }
+  // Coalesce streaming chunks and window changes without waiting for a long answer to finish.
+  const schedule = (): void => {
+    if (timer === undefined) {
+      timer = setTimeout(refresh, 100)
+    }
+  }
+  const changes = new MutationObserver(schedule)
+  changes.observe(scroller, { childList: true, subtree: true, characterData: open })
+  const sizes = new ResizeObserver(schedule)
+  sizes.observe(scroller)
+  scroller.addEventListener('scroll', schedule)
+  refresh()
+  return () => {
+    clearTimeout(timer)
+    changes.disconnect()
+    sizes.disconnect()
+    scroller.removeEventListener('scroll', schedule)
+  }
 }
 
 export type NativeChatReplyOutlineProps = {
@@ -81,31 +120,12 @@ export function NativeChatReplyOutline({
     if (!scroller) {
       return
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const refresh = (): void => {
-      timer = undefined
-      const next = readOutline(scroller, open)
+    return observeOutline(scroller, open, (next) => {
       setOutline((previous) => (sameOutline(previous, next) ? previous : next))
       if (!next) {
         setOpen(false)
       }
-    }
-    // Coalesce streaming chunks and window changes without waiting for a long answer to finish.
-    const schedule = (): void => {
-      timer ??= setTimeout(refresh, 100)
-    }
-    const changes = new MutationObserver(schedule)
-    changes.observe(scroller, { childList: true, subtree: true, characterData: open })
-    const sizes = new ResizeObserver(schedule)
-    sizes.observe(scroller)
-    scroller.addEventListener('scroll', schedule)
-    refresh()
-    return () => {
-      clearTimeout(timer)
-      changes.disconnect()
-      sizes.disconnect()
-      scroller.removeEventListener('scroll', schedule)
-    }
+    })
   }, [scrollRef, open])
   useEffect(() => {
     activeButton.current?.scrollIntoView({ block: 'nearest' })
@@ -146,7 +166,7 @@ export function NativeChatReplyOutline({
         align="start"
         sideOffset={6}
         tone="menu"
-        className="w-64 p-1"
+        className="w-64"
         aria-label={label}
       >
         <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{label}</div>
@@ -154,9 +174,9 @@ export function NativeChatReplyOutline({
           aria-label={label}
           className="scrollbar-sleek max-h-72 overflow-y-auto overscroll-contain"
         >
-          {sections.map(({ node, title, level }, index) => (
+          {sections.map(({ key, node, title, level }, index) => (
             <button
-              key={index}
+              key={key}
               type="button"
               ref={active === index ? activeButton : undefined}
               aria-current={active === index ? 'location' : undefined}
