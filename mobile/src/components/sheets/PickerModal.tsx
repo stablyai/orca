@@ -281,7 +281,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
         zIndex: 1,
         // To the sheet's edges, so what passes under it is not cut off in a box.
         marginHorizontal: -layout.groupInset,
-        paddingHorizontal: layout.groupInset
+        paddingHorizontal: layout.groupInset,
+        // The gap below, as its own: rows pass under it instead of touching the search.
+        paddingBottom: spacing.sm,
+        marginBottom: -spacing.sm
       }
     : {},
   content: {
