@@ -1,5 +1,6 @@
 import * as Linking from 'expo-linking'
 import type { QueryClient } from '@tanstack/react-query'
+import { takeThreadPutAside } from '../../agents/threads/put-aside-notices'
 import { crashApp, crashNativeCode } from '../../diagnostics/crash/crash-test-parts'
 import { appUpdateChecker } from '../../app-update/app-update-runtime'
 import { retryPendingHostCredentialCleanup } from '../../host-catalog/host-store'
@@ -141,6 +142,8 @@ export async function serveAppAct(
     }
     case 'check-update':
       return { done: true, value: await appUpdateChecker.checkNow() }
+    case 'put-aside-shown':
+      return { done: takeThreadPutAside(act) }
     case 'dismiss-sent-workspace':
       dismissSentWorkspace(act.id)
       return { done: true }

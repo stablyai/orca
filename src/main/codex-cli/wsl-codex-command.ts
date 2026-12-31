@@ -14,7 +14,7 @@ export function buildWslCodexAvailabilityScript(): string {
   return [buildCodexPathLookup(), '[ -n "$resolved" ]'].join('\n')
 }
 
-export type WslCodexIdentityProbe = {
+type WslCodexIdentityProbe = {
   args: string[]
   /** The `<path>\n<version>` payload, or null when the fence never appeared. */
   readStdout: (stdout: string) => string | null

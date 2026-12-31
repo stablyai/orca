@@ -4,18 +4,19 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
-} from '../../../src/shared/automations/automation-run-row-words'
+} from '#shared/automations/automation-run-row-words'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Copy, Ellipsis, SquareTerminal } from 'lucide-react-native'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { getAutomationRunContent } from '../../../src/shared/automations/history/automation-run-content'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getAutomationRunOccurrenceAt } from '#shared/automations/history/automation-run'
+import { getAutomationRunContent } from '#shared/automations/history/automation-run-content'
 import { mobileSessionRouteTarget } from '../session/mobile-session-route'
 import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { MobileMarkdown } from '../components/markdown/MobileMarkdown'
@@ -24,7 +25,12 @@ import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { mobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
-import { automationRunErrorText, automationRunStatusLabel } from './automation-run-presentation'
+import {
+  automationRunErrorText,
+  automationRunStartedAt,
+  automationRunStatusLabel,
+  runMatchesOutcome
+} from './automation-run-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation } from './use-automation-runs'
@@ -36,6 +42,7 @@ import {
   useNativeChatTextSettingsFollowingShell
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { failToast } from '../components/feedback/fail-toast'
 
 export function AutomationRunDetails(props: {
   run: MobileAutomationRun
@@ -64,6 +71,7 @@ export function AutomationRunDetails(props: {
     history.scope
   )
   const run = full.run
+  const startedAt = automationRunStartedAt(run)
   const runError = automationRunErrorText(run, t)
   const [opening, setOpening] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
@@ -198,11 +206,18 @@ export function AutomationRunDetails(props: {
           />
           <ListRow
             title={
-              run.startedAt !== null
+              startedAt !== null
                 ? t('automations.mobile.started', 'Started')
                 : t('automations.mobile.scheduledFor', 'Scheduled for')
             }
-            value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
+            value={mobileUsageLimitClock(
+              startedAt ??
+                (runMatchesOutcome(run, 'skipped')
+                  ? getAutomationRunOccurrenceAt(run)
+                  : run.scheduledFor),
+              openedAt,
+              intlLocale
+            )}
           />
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
           {workspace ? (
@@ -300,7 +315,8 @@ function AutomationRunMenu(props: { runId: string; showToast: (message: string) 
               onPress: () =>
                 void clipboard.writeText(props.runId).then(
                   () => props.showToast(t('common.copied', 'Copied')),
-                  () => props.showToast(t('automations.mobile.copyFailed', 'Couldn’t copy'))
+                  () =>
+                    failToast(props.showToast, t('automations.mobile.copyFailed', 'Couldn’t copy'))
                 )
             }
           ]
@@ -309,3 +325,4 @@ function AutomationRunMenu(props: { runId: string; showToast: (message: string) 
     </>
   )
 }
+asNavBarButton(AutomationRunMenu)

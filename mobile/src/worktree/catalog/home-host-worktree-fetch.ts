@@ -22,7 +22,7 @@ import {
 } from './home-worktree-info'
 import { noteRowSnoozes } from '../../agents/threads/thread-snooze-deadlines'
 import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
-import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
+import type { WorkspaceLineage } from '#shared/worktree/lineage-types'
 import { workspaceLineageRead } from '../../bots/core/host-bots-operations'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import {

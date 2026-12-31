@@ -6,7 +6,7 @@ const POWERSHELL_TIMEOUT_MS = 3_000
 
 type PowerShellRunner = (script: string, timeoutMs: number) => Promise<string>
 
-export type WindowsDefaultRouteEnvironment = {
+type WindowsDefaultRouteEnvironment = {
   platform: NodeJS.Platform
   systemRoot?: string
   runPowerShell?: PowerShellRunner
@@ -44,7 +44,7 @@ $names = @(Get-NetRoute -ErrorAction Stop | Where-Object { $_.State -eq 'Alive' 
 ConvertTo-Json -InputObject $names -Compress`
 }
 
-export function createPowerShellRunner(systemRoot?: string): PowerShellRunner {
+function createPowerShellRunner(systemRoot?: string): PowerShellRunner {
   const powershellPath = windowsPowerShellPath(
     systemRoot !== undefined ? { SystemRoot: systemRoot } : process.env
   )

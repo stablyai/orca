@@ -7,10 +7,10 @@ import {
   type ReactNode
 } from 'react'
 import { View } from 'react-native'
-import type { AgentMessageSender } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
-import { foldedMailSenderLabel } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
-import { agentSenderIdentities } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
-import { workerActivityBadgeLabel } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import { foldedMailSenderLabel } from '#shared/agent-session/view/messages/folded-mail-card'
+import { agentSenderIdentities } from '#shared/orchestration/mailbox/agent-sender-resolution'
+import { workerActivityBadgeLabel } from '#shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {

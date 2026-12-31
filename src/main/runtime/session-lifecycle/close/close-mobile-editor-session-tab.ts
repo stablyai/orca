@@ -18,7 +18,7 @@ import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-a
 
 export type MobileEditorSessionTab = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
 
-export type MobileEditorSessionCloseOps = {
+type MobileEditorSessionCloseOps = {
   closeSessionTabInWindow?: (tabId: string, worktreeId: string) => void | Promise<void>
   ownsMainLayoutTab: (worktreeId: string, tabId: string) => boolean
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>

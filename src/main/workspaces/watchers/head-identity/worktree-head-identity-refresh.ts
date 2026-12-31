@@ -62,7 +62,7 @@ export type WorktreeHeadIdentityRefreshState = {
 }
 
 // External update-ref can bypass scoped watcher events; full rereads bound missed heads and scoping mistakes.
-export const HEAD_IDENTITY_FULL_REBASELINE_INTERVAL_MS = 60_000
+const HEAD_IDENTITY_FULL_REBASELINE_INTERVAL_MS = 60_000
 
 export function createWorktreeHeadIdentityRefreshState(): WorktreeHeadIdentityRefreshState {
   return {

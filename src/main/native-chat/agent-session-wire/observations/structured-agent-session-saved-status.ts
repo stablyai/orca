@@ -172,13 +172,11 @@ export class StructuredAgentSessionSavedStatus {
   }
 }
 
-export type SavedStructuredStatusPublisher = (
+type SavedStructuredStatusPublisher = (
   record: AgentSessionConversationView,
   markerAt?: number
 ) => void
-export type SavedStructuredStatusGroup = (
-  visit: (publish: SavedStructuredStatusPublisher) => void
-) => void
+type SavedStructuredStatusGroup = (visit: (publish: SavedStructuredStatusPublisher) => void) => void
 
 export function createSavedStructuredStatusGroup(
   readDeps: () => {

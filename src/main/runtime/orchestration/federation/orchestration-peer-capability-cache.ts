@@ -23,11 +23,11 @@ type CapabilityProbe = {
   status: Promise<PeerStatus>
 }
 
-export type PeerCapabilityDecision = CapabilityState & {
+type PeerCapabilityDecision = CapabilityState & {
   cached: boolean
 }
 
-export class OrchestrationPeerCapabilityCache {
+class OrchestrationPeerCapabilityCache {
   private readonly states = new Map<string, Map<RuntimeCapability, CapabilityState>>()
   private readonly statusCapabilities = new Map<string, StatusCapabilityState>()
   private readonly probes = new Map<string, CapabilityProbe>()

@@ -1,4 +1,4 @@
-import { sealComputerCode } from '../../../src/shared/bots/sharing/bot-team-share-seal'
+import { sealComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as primitives } from '../transport/encryption/mobile-paired-e2ee-primitives'
 import { pairingRelay } from './pairing-relay-fixture'
 
