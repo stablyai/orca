@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { hasHtmlFenceCandidate } from '../../shared/markdown/html-document-fences'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { hasHtmlFenceCandidate } from '#shared/markdown/html-document-fences'
 import {
   CONNECTOR_REPLY_MAX_FILES,
   type ConnectorActionArgs
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import {
   CONNECTOR_REPLY_CLOUD_FILES,
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE,
   CONNECTOR_REPLY_UNAVAILABLE
-} from '../../shared/rpc-contract/connectors/connector-params'
+} from '#shared/rpc-contract/connectors/connector-params'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -19,7 +19,7 @@ import { readReplyNotes } from './bot-reply-notes'
 import { readReplyChoices } from './bot-reply-choices'
 import { readReplyCard } from './bot-reply-card'
 import { leaveThread } from './bot-reply-leave-thread'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   localFile,
   newPostId,
@@ -36,8 +36,7 @@ import {
   formatOffered,
   formatReply,
   REPLY_REFUSALS,
-  type BotReplyResult,
-  type ConnectorReply
+  type BotReplyResult
 } from './bot-reply-format'
 
 // The host retries an unavailable cloud itself, waiting out Retry-After, so the call can take a while.
@@ -67,12 +66,13 @@ type ActResponse =
 async function replyAct(
   client: HandlerContext['client'],
   sessionId: string,
-  args: ConnectorActionArgs
+  args: ConnectorActionArgs,
+  localPath?: string
 ): Promise<RuntimeRpcSuccess<ActionResult & { place?: string }>> {
   const answer = await client
     .call<ActResponse>(
       'connector.act',
-      { sessionId, verb: 'reply', args },
+      { sessionId, verb: 'reply', args, ...(localPath ? { localPath } : {}) },
       { timeoutMs: REPLY_TIMEOUT_MS }
     )
     .catch(refusalOf)
@@ -100,7 +100,7 @@ async function replyWithFiles(
 > {
   try {
     const localFiles = files.map(({ path, name }) => ({ path, name }))
-    const posted = await client.call<ConnectorReply & { posts?: number }>(
+    const posted = await client.call(
       'connector.reply',
       { ...caller, replyId: randomUUID(), ...withText(text), files: localFiles },
       { timeoutMs: FILE_REPLY_TIMEOUT_MS }
@@ -135,7 +135,7 @@ async function stageReplyFiles(
   const staged: string[] = []
   for (const file of files) {
     const postId = newPostId()
-    const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId })
+    const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId }, file.path)
     if (!slot.result.upload) {
       throw new RuntimeClientError(
         'cloud_lacks_direct_files',
@@ -219,11 +219,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
     const reacted =
       emoji && sessionId
         ? await client
-            .call<{ ok: true }>(
-              'connector.react',
-              { sessionId, emoji },
-              { timeoutMs: REPLY_TIMEOUT_MS }
-            )
+            .call('connector.react', { sessionId, emoji }, { timeoutMs: REPLY_TIMEOUT_MS })
             .catch(refusalOf)
         : undefined
     // With files, local connectors send during connector.reply; cloud chats redirect to direct upload.
@@ -241,7 +237,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
         ? await settledReply(client, sessionId, { card, postId: newPostId() })
         : undefined
     const reply = (pagesAsFiles: boolean) =>
-      client.call<ConnectorReply>(
+      client.call(
         'connector.reply',
         // Minted once here, so Orca Cloud posts it once however often the host retries.
         {

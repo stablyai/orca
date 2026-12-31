@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import type { WebContents } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { MjpegFrameStream } from '../../emulator/mjpeg-frame-stream'
@@ -6,10 +6,11 @@ import {
   simulatorClipboardSyncTicket,
   watchSimulatorClipboard
 } from '../../emulator/simulator-host-clipboard'
-import { isTrustedClipboardSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
+import type { EmulatorSenderTrust } from './emulator-handler-group'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 type FrameStreamSession = {
+  owner: WebContents
   stream: MjpegFrameStream
   disposeLifetime: () => void
   unwatchClipboard: () => void
@@ -36,14 +37,14 @@ function frameToArrayBuffer(frame: Buffer<ArrayBufferLike>): ArrayBuffer {
 
 export function registerEmulatorFrameStreamHandlers(
   resolveIosDeviceForStreamUrl: (streamUrl: string) => string | null | undefined,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  { isWindow, isTrustedClipboardSender }: EmulatorSenderTrust
 ): void {
   ipc.handle(
     'emulator:frameStreamStart',
     (event, args: { streamUrl: string; streamKey?: string }): { streamId: string } => {
       const owner = event.sender
-      const ownerWindow = BrowserWindow.fromWebContents(owner)
-      if (!ownerWindow) {
+      if (!isWindow(owner)) {
         throw new Error('Emulator frame stream must originate from a BrowserWindow.')
       }
 
@@ -61,7 +62,7 @@ export function registerEmulatorFrameStreamHandlers(
         unwatchClipboard?.()
         unwatchClipboard = null
       }
-      // Main owns MJPEG sockets so Chromium NetworkService restarts cannot interrupt long-lived streams.
+      // The host owns MJPEG sockets so Chromium NetworkService restarts cannot interrupt long-lived streams.
       const stream = new MjpegFrameStream(
         args.streamUrl,
         {
@@ -90,6 +91,7 @@ export function registerEmulatorFrameStreamHandlers(
       const lifetime = abortWhenRendererGone(owner)
       const onRendererGone = (): void => stopFrameStream(streamId)
       sessions.set(streamId, {
+        owner,
         stream,
         disposeLifetime: () => {
           lifetime.signal.removeEventListener('abort', onRendererGone)
@@ -108,7 +110,9 @@ export function registerEmulatorFrameStreamHandlers(
     }
   )
 
-  ipc.handle('emulator:frameStreamStop', (_event, args: { streamId: string }) => {
-    stopFrameStream(args.streamId)
+  ipc.handle('emulator:frameStreamStop', (event, args: { streamId: string }) => {
+    if (sessions.get(args.streamId)?.owner === event.sender) {
+      stopFrameStream(args.streamId)
+    }
   })
 }

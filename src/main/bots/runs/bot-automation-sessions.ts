@@ -1,12 +1,14 @@
 // Where an agent's automation run's prompt goes: a new conversation in the agent's home, a Home Chat, or a chat it names.
 import { randomUUID } from 'node:crypto'
-import type { Bot } from '../../../shared/bot-types'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   dispatchRejectedByTransientStartFailure,
   wireRefusalIsTransientStartFailure
-} from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { AutomationRetryableStartError } from '../../automations/launch/automation-launch'
 import type {
   BotAutomationSessions,
@@ -20,10 +22,10 @@ import { runtimeBotChats, startBotSession, type botChatSessions } from '../chats
 import { botMessageBody, type BotRunFields } from './bot-run-message-body'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatIsIdle, stopChat } from '../../external-conversations/external-conversation-chat'
-import { botChatTakingMail } from '../../runtime/rpc/methods/bots-chat-reach'
+import { botChatTakingMail } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 import { botChatGone } from '../../runtime/integrations/automations/runtime-automation-target'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
-import { botHomes } from '../../../shared/bots/chats/bot-home-of'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHomes } from '#shared/bots/chats/bot-home-of'
 import { sendBotGroupAutomationRun } from '../groups/bot-group-automation-run'
 import { runtimeBotGroups } from '../groups/bot-group-runtime'
 import { automationHome } from '../access/bot-conversation-acts-for'
@@ -215,7 +217,13 @@ export function runtimeBotAutomationSessions(
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
-    homeOf: (bot, target) => automationHome(runtime, bot, target)
+    homeOf: (bot, target) => {
+      const refusal = automationPersonRefusal(runtime, bot, target)
+      if (refusal) {
+        throw new Error(refusal)
+      }
+      return automationHome(runtime, bot, target)
+    }
   })
   return {
     ...sessions,
@@ -231,6 +239,27 @@ export function runtimeBotAutomationSessions(
         .catch((error: unknown) => console.warn('[bots] could not release a finished run', error))
     }
   }
+}
+
+/** Why an automation can't run for its person now: the team that gave them the bot no longer does. One
+ *  the owner resumed after removing their share runs. */
+export function automationPersonRefusal(
+  runtime: OrcaRuntimeService,
+  bot: Pick<Bot, 'id' | 'shares'>,
+  target: Pick<AutomationBotTarget, 'home'> | undefined
+): string | null {
+  const accountId = target?.home
+  const throughTeam = bot.shares?.some(
+    (share) =>
+      share.kind === 'account' && share.accountId === accountId && isTeamShareId(share.shareId)
+  )
+  if (!accountId || !throughTeam) {
+    return null
+  }
+  const access = runtime.parts.bots.records.shareRoles.accessOf({ botId: bot.id, accountId })
+  return access === 'none' || access === 'paused'
+    ? 'The person this automation is for no longer has this bot.'
+    : null
 }
 
 async function reconcileLimitedBackgroundRuns(

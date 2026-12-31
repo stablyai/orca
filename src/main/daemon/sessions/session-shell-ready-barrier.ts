@@ -1,5 +1,5 @@
-import { shellReadyMarkerComesFromLineEditor } from '../../../shared/terminal/output/shell-ready-marker-timing'
-import { extractOnlyTerminalQueryReplies } from '../../../shared/terminal/protocol/queries/terminal-query-reply'
+import { shellReadyMarkerComesFromLineEditor } from '#shared/terminal/output/shell-ready-marker-timing'
+import { extractOnlyTerminalQueryReplies } from '#shared/terminal/protocol/queries/terminal-query-reply'
 import {
   installDeviceAttributesResponder,
   STARTUP_DA1_RESPONSE
@@ -83,7 +83,7 @@ export class SessionShellReadyBarrier {
       // Answer startup DA1 locally so shells waiting for it can reach their ready marker.
       this.releaseDeviceAttributesResponder = installDeviceAttributesResponder({
         parser: responderParser,
-        response: STARTUP_DA1_RESPONSE,
+        response: () => STARTUP_DA1_RESPONSE,
         reply: (data) => this.deps.subprocess.write(data)
       })
       deps.installDeviceAttributesFilter()
@@ -115,6 +115,11 @@ export class SessionShellReadyBarrier {
     return this._state
   }
 
+  /** The PID the shell printed while starting; null when it printed none. */
+  get startupShellPid(): number | null {
+    return this.shellStartupPid
+  }
+
   /** Keep startup commands queued through the post-marker flush window. */
   get isGatingWrites(): boolean {
     return this._state === 'pending' || this.postReadyFlushGate.isPending
@@ -123,6 +128,10 @@ export class SessionShellReadyBarrier {
   /** A startup command still waits for the shell; it may start an agent with no other event. */
   get hasQueuedInput(): boolean {
     return this.preReadyStdinQueue.length > 0
+  }
+
+  get hasHeldOutput(): boolean {
+    return this.promptMarks.hasHeldOutput
   }
 
   /** Queues `data` when the gate is closed; false means the caller must write it through. */

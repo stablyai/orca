@@ -1,8 +1,8 @@
 // What a look-around run may do: read. Enforced where tools are called and where Orca's own
 // commands are answered, never by asking the model. Anything not listed is refused.
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { CLI_GLOBAL_VALUE_FLAGS, cliPositionalWords } from '../../shared/cli/cli-argument-boundary'
-import { availableChatAppCommands } from '../../shared/connectors/chat-app-registry'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { CLI_GLOBAL_VALUE_FLAGS, cliPositionalWords } from '#shared/cli/cli-argument-boundary'
+import { CHAT_APPS } from '#shared/connectors/chat-app-registry'
 import {
   chainParts,
   characterRefusal,
@@ -35,10 +35,10 @@ export const REPLY_ONLY_REFUSAL = 'A tidy-up only replies: everything it needs i
 /** Read-only commands, by program then subcommand words; the subcommand must come first. */
 const READ_COMMANDS: Record<string, readonly (readonly string[])[]> = {
   orca: [
-    ...availableChatAppCommands().flatMap((app) =>
+    ...Object.values(CHAT_APPS).flatMap(({ command, verbs }) =>
       (['find', 'read', 'check'] as const)
-        .filter((verb) => !app.verbs || app.verbs.includes(verb))
-        .map((verb) => [app.command!, verb])
+        .filter((verb) => !verbs || verbs.includes(verb))
+        .flatMap((verb) => (command === null ? [] : [[command, verb]]))
     ),
     ['bot', 'connectors'],
     ['bot', 'list'],
@@ -252,6 +252,10 @@ const READ_TOOLS: ReadonlySet<string> = new Set([
   'ToolSearch'
 ])
 
+/** Orca's own in-session server, whose one tool saves a suggestion without a shell. */
+export const LOOK_AROUND_SUGGEST_SERVER = 'orca-suggestions'
+export const LOOK_AROUND_SUGGEST_TOOL = `mcp__${LOOK_AROUND_SUGGEST_SERVER}__suggest`
+
 /** Claude's shell tools; PowerShell is Claude Code's shell on Windows. */
 const SHELL_TOOLS: ReadonlyMap<string, LookAroundShell> = new Map([
   ['Bash', 'bash'],
@@ -289,14 +293,14 @@ export function lookAroundShellDecision(
 /** Claude's PreToolUse answer: an explicit allow, so a read never waits on a prompt nobody sees;
  *  a refusal names what was refused, so the model doesn't retry variants of it. */
 export function lookAroundToolDecision(toolName: string, input: unknown): LookAroundToolDecision {
-  if (READ_TOOLS.has(toolName)) {
+  if (READ_TOOLS.has(toolName) || toolName === LOOK_AROUND_SUGGEST_TOOL) {
     return { decision: 'allow' }
   }
   const shell = SHELL_TOOLS.get(toolName)
   if (shell && typeof input === 'object' && input !== null && 'command' in input) {
     return lookAroundShellDecision(input.command, [shell])
   }
-  // MCP tools, writes, web fetches, subagents and anything new.
+  // Other MCP tools, writes, web fetches, subagents and anything new.
   return {
     decision: 'deny',
     reason: `Looking around can only read: the ${toolName} tool isn't allowed. Reads run through Read, Grep, Glob, Bash or PowerShell; suggest anything else as a next step instead.`

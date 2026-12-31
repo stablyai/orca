@@ -7,12 +7,14 @@ export type NativeChatTranscriptScrollOptions = {
   contentRef: RefObject<HTMLDivElement | null>
   /** Pass a count to follow row changes synchronously in addition to observed resizes. */
   itemCount: number | undefined
+  /** Changes when a batch of rows lands, which pins the end at once instead of gliding to it. */
+  landing?: string
   isWorking: boolean
   /** Whether the list draws a row after the transcript (live activity or a wait). */
   showsTailRow: boolean
   isVisible: boolean
-  /** Changes when a settled turn opens or closes. */
-  expandedTurnIds?: ReadonlySet<string>
+  /** Changes only when the reader toggles a settled turn. */
+  turnToggleRevision?: number
   alignToViewportTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   isAlignPending: () => boolean
   scrollToEnd: () => void
@@ -22,6 +24,8 @@ export type NativeChatTranscriptScrollOptions = {
   reconcileReaderScroll: (isTakingOver: boolean) => void
   onLeaveEnd?: () => void
   onReturnToEnd?: (reason?: 'send') => void
+  /** A turn toggle or shrinking content, not the reader's own movement, brought back the end. */
+  onToggleResumesFollowing?: () => void
   /** Identifies the transcript shown; changing it resets scroll/follow refs for the incoming chat. */
   transcriptKey?: string
 }
@@ -38,6 +42,8 @@ export type NativeChatTranscriptScroll = {
   scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   /** A reader gesture left the end: the only thing besides a row jump that stops following. */
   readerLeavesEnd: () => void
+  /** Stops following without browsing older history; the result follows again if the end is still there. */
+  holdPlace: () => () => void
   isFollowingEnd: () => boolean
   forwardedGesture: (gesture: ReaderGesture) => void
 }

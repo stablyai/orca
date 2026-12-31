@@ -7,7 +7,7 @@ type TerminalMouseEncoding = 'default' | 'sgr' | 'sgr-pixels'
 
 type PrivateModeParams = (number | number[])[]
 
-export type TerminalMouseEncodingTrackerTarget = {
+type TerminalMouseEncodingTrackerTarget = {
   parser?: {
     registerCsiHandler?: (
       id: { prefix?: string; final: string },

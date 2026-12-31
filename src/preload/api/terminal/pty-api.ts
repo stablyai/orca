@@ -1,54 +1,55 @@
-import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
-import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
-import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { PaintedRestorePane } from '../../../shared/terminal/replay/painted-restore-ack'
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { PtyMainBufferSnapshot } from '#shared/terminal/replay/pty-main-buffer-snapshot'
+import type { TerminalColdRestore } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { PaintedRestorePane } from '#shared/terminal/replay/painted-restore-ack'
 import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
-} from '../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
-import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
-import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
+import type { ResourceViewAdmission } from '#shared/diagnostics/resource-view-admission'
+import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type {
   TerminalLaunchResult,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { TerminalInputKind } from '../../../shared/terminal/input/terminal-input-kind'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { StartupCommandDelivery } from '#shared/agent-launch/startup/codex-startup-delivery'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import type {
   TerminalLeafMoveRequest,
   TerminalLeafMoveResult
-} from '../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type {
   PtyListedSession,
   PtySessionListScope
-} from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import type { PtyMainDeliveryDiagnostics } from '../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+} from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyMainDeliveryDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import type {
   PtyRendererDeliveryHealthReply,
   PtyRendererDeliveryStateReport
-} from '../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
+} from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
 import type {
   AgentKind,
   LaunchSource,
   RequestKind
-} from '../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
-import type { SessionOptionValue } from '../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { TerminalViewAttributes } from '#shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import type { AgentPaneLaunchRequest } from '#shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import type { PtyManagementApi } from './pty-management-api'
 import type { PtyPaneAttachApi } from './pty-pane-attach-api'
 import type { PtyStreamEventsApi } from './pty-stream-events-api'
-import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { CodexSharedServerStatus } from '#shared/agent-launch/startup/codex-shared-server-command'
 import type {
   NewerDaemonHeldScreen,
   NewerDaemonReopenResult
-} from '../../../shared/terminal/daemon/newer-daemon-hold'
+} from '#shared/terminal/daemon/newer-daemon-hold'
 
 export type PtyApi = PtyPaneAttachApi &
   PtyStreamEventsApi & {
@@ -110,6 +111,7 @@ export type PtyApi = PtyPaneAttachApi &
         snapshotKittyKeyboardFlags?: number
         snapshotTerminalOwner?: 'shell'
         snapshotSeq?: number
+        earlyOutput?: EarlyAttachOutput
         isReattach?: boolean
         isAlternateScreen?: boolean
         replay?: string
@@ -175,6 +177,15 @@ export type PtyApi = PtyPaneAttachApi &
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
     onDeliveryReset?: (listener: () => void) => () => void
+    onInputAvailability?: (listener: (available: boolean) => void) => () => void
+    refuseLineSuffix?: (id: string, data: string) => boolean
+    refuseUnboundInput?: (id: string, data: string | { endsLine: boolean }) => boolean
+    bindInterruptedLine?: (previous: string, id: string) => void
+    reportLostPreviewInput?: (id: string) => void
+    /** Runs once typing reaches terminals again; at once when it already does. */
+    whenInputReturns?: (run: () => void) => void
+    onLostPreviewInput?: (listener: (id: string) => void) => () => void
+    onDroppedReconnectInput?: (listener: (ptyIds: string[]) => void) => () => void
     onReconnected?: (listener: () => void) => () => void
     /** Distinguishes a detached pty:data listener from a dead push channel. */
     getPtyDataListenerCount: () => number
@@ -182,6 +193,8 @@ export type PtyApi = PtyPaneAttachApi &
     rendererDispatcherReady: () => void
     setActiveRendererPty: (id: string, active: boolean) => void
     setRendererPtyVisible: (id: string, visible: boolean) => void
+    /** The user opened a pane that is still attaching: its history no longer waits behind hidden ones. */
+    prioritizeRestore: (id: string) => void
     /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
     setHiddenRendererPty: (
       id: string,

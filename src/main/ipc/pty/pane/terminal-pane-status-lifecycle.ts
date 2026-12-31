@@ -1,4 +1,4 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import {
   createLazyTerminalTabLookup,
@@ -6,17 +6,17 @@ import {
 } from '../../../persistence/restoring-sessions/pane-identity-migration'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { paneKeyPtyId } from '../../../pty/pane/key-state'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { getRegisteredPtyPid } from '../../../memory/pty-registry'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { getProviderForPty } from '../../../providers/pty/registry'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { isRemoteExecutionHostPtyId } from '../../../../shared/execution-host/remote-execution-host-pty-id'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 import {
   confirmRootShellAloneFromProcessTable,
   paneAgentProcess
@@ -68,10 +68,11 @@ export function bindTerminalPaneStatusLifecycle(
   store: Store | undefined
 ): void {
   agentHookServer.setTerminalPaneLifecycle({
-    retireSavedRecord: (paneKey, exitedAt) => runtime?.retireExitedPaneResume(paneKey, exitedAt),
-    agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
+    retireSavedRecord: (paneKey, exitedAt) =>
+      runtime?.parts.resume.retireExitedPaneResume(paneKey, exitedAt),
+    agentExited: (paneKey) => runtime?.parts.workers.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
-      (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
+      (await runtime?.parts.workers.observeWorkerModelWait(paneKey, wait)) ?? false,
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false
@@ -79,7 +80,7 @@ export function bindTerminalPaneStatusLifecycle(
       try {
         const launchOf = () => {
           const { ptyId } = resolvePanePty(runtime, paneKey)
-          return ptyId ? runtime.getLaunchStatementForPty(ptyId, agent) : null
+          return ptyId ? runtime.parts.launches.getLaunchStatementForPty(ptyId, agent) : null
         }
         // A typed agent holds no launch, and a shell without command marks (cmd.exe) says nothing
         // when it quits, so the proof stands on its own; a launch replaced meanwhile voids it.
@@ -102,11 +103,11 @@ export function bindTerminalPaneStatusLifecycle(
     },
     readSavedRecord: (paneKey) => {
       try {
-        const worktreeId = runtime?.getTerminalWorktreeIdForPaneKey(paneKey)
+        const worktreeId = runtime?.parts.records.getTerminalWorktreeIdForPaneKey(paneKey)
         if (!worktreeId) {
           return undefined
         }
-        return runtime?.getWorkspaceSessionForWorktree(worktreeId)
+        return runtime?.parts.sessions.getWorkspaceSessionForWorktree(worktreeId)
           ?.sleepingAgentSessionsByPaneKey?.[paneKey]
       } catch {
         return undefined
@@ -120,7 +121,7 @@ export function bindTerminalPaneStatusLifecycle(
         )
       }
       try {
-        const pane = runtime?.resolveTerminalPane(paneKey)
+        const pane = runtime?.parts.queries.resolveTerminalPane(paneKey)
         return pane?.ptyId === ptyId && (!incarnationId || pane.incarnationId === incarnationId)
       } catch {
         return false
@@ -131,7 +132,7 @@ export function bindTerminalPaneStatusLifecycle(
       let incarnationId = ptyId ? ptyIncarnationById.get(ptyId) : undefined
       if (!ptyId && runtime) {
         try {
-          const pane = runtime.resolveTerminalPane(paneKey)
+          const pane = runtime.parts.queries.resolveTerminalPane(paneKey)
           ptyId = pane.ptyId ?? undefined
           incarnationId = pane.incarnationId ?? undefined
         } catch {
@@ -140,12 +141,16 @@ export function bindTerminalPaneStatusLifecycle(
       }
       return (
         ptyId !== undefined &&
-        (runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ??
+        (runtime?.parts.records.intentionalPtyStops
+          .claimExit(ptyId, incarnationId)
+          .includes('reversible') ??
           false)
       )
     },
     isReversibleStop: (ptyId, incarnationId) =>
-      runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ?? false,
+      runtime?.parts.records.intentionalPtyStops
+        .claimExit(ptyId, incarnationId)
+        .includes('reversible') ?? false,
     isPlaced: (row) => isTerminalPanePlaced(store, row)
   })
   agentHookServer.pruneUnplacedPanes()
@@ -162,7 +167,7 @@ function resolvePanePty(
   if (ptyId) {
     return { ptyId, incarnationId: ptyIncarnationById.get(ptyId) ?? null }
   }
-  const pane = runtime.resolveTerminalPane(paneKey)
+  const pane = runtime.parts.queries.resolveTerminalPane(paneKey)
   return { ptyId: pane.ptyId ?? null, incarnationId: pane.incarnationId ?? null }
 }
 
@@ -186,7 +191,7 @@ async function paneShellAlone(
     // Input during the proof (desktop, CLI or mobile) may start the next agent (`codex resume`)
     // after the table was read; run facts skip a terminal's automatic query replies.
     const inputStamp = (ptyId: string): number | null =>
-      runtime.terminalRunFacts.readLastInputAt(ptyId)
+      runtime.parts.records.terminalRunFacts.readLastInputAt(ptyId)
     const inputBefore = inputStamp(pane.ptyId)
     const shellAlone = await confirmShellAlone(pane.ptyId, pane.incarnationId ?? undefined, agent)
     const current = resolvePanePty(runtime, paneKey)

@@ -5,12 +5,12 @@ import { appStoreActions } from '@/store/actions'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { WslUncPathSubject } from '../../../../shared/file-access/wsl-paths'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/execution-host/execution-host'
+import type { WslUncPathSubject } from '#shared/file-access/wsl-paths'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import { useWslBridgeOfflineSubject } from './use-wsl-bridge-offline-distro'
 import { useWslMoveRefusesRepo } from './use-wsl-move-refuses-repo'
 import {
@@ -18,7 +18,6 @@ import {
   wslBridgeOfflineProjectRepoIds,
   type WslBridgeOfflineNextStep
 } from './wsl-bridge-offline'
-import { removeWslMoveLeftOutFolder } from './wsl-move-left-out-project'
 
 /** An offline project as the marks, the strip and the workspace menu show it. */
 export type WslBridgeOfflineProject = {
@@ -74,7 +73,12 @@ function useFolderWorkspaceWslBridgeOffline(
 ): WslBridgeOfflineProject {
   const t = useTranslate()
   const drivePath = drive ? wslBridgeOfflineDrivePath(folder.folderPath) : null
-  const onRemove = (): void => void removeWslMoveLeftOutFolder(folder.id, folder.name)
+  const onRemove = (): void =>
+    appStoreActions.openModal('confirm-remove-folder', {
+      folderWorkspaceId: folder.id,
+      displayName: folder.name,
+      hostId: LOCAL_EXECUTION_HOST_ID
+    })
   return {
     distro,
     drive: drive

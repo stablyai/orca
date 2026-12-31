@@ -5,12 +5,13 @@ import {
   applyWindowPageLimit,
   deriveAdvertisedTotalPages,
   resolveEmptyPageOutcome
-} from '../../../../src/shared/work-items/work-item-empty-page'
-import { hasRepoWithFullPage } from '../../../../src/shared/work-items/work-item-pagination'
+} from '#shared/work-items/work-item-empty-page'
+import { hasRepoWithFullPage } from '#shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
 import { githubRowsPerRepo } from './github-task-order'
 import { useCallback, useState } from 'react'
+import { useAskedRefresh } from '../../components/list/use-asked-refresh'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
@@ -38,6 +39,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     loadLinearContext,
     loadTasks,
     loading,
+    repoListReload,
     revalidating,
     selectedHostedRepos,
     setError,
@@ -51,6 +53,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     setLinearConnectState,
     setLinearConnected,
     setRetryingGithubSourceRepoPaths,
+    setShowFilterSheet,
     setShowLinearConnect,
     setVisibleProviders,
     taskUiReady,
@@ -109,6 +112,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
         setLinearConnectState('idle')
         setLinearConnectError('')
         setShowLinearConnect(false)
+        setShowFilterSheet(false)
         setError(err.message)
         return
       }
@@ -356,6 +360,12 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       tasksSupported
     ]
   )
+  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
+  const refreshTasks = useCallback(() => {
+    void repoListReload().catch(() => {})
+    return loadTasks({ silent: true, wakeWslDistro: true })
+  }, [loadTasks, repoListReload])
+  const [pullingTasks, pullTasks] = useAskedRefresh(refreshTasks)
   return {
     ...model,
     connectLinearAccount,
@@ -369,6 +379,9 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     githubCanShowPagination,
     githubCanRetryPage,
     handleGitHubPageChange,
+    refreshTasks,
+    pullingTasks,
+    pullTasks,
     retryGitHubPage: () => handleGitHubPageChange(githubPages.length, true)
   }
 }

@@ -247,7 +247,8 @@ function importWorkerState(
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
-    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
+    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId,
+    followUpOf: dispatch.followUpOf
   })
   // The server's Dispatch and worker never leave a terminal state, so an item behind one already
   // recorded (as a failed start's answer records it) is older, Task and all: it changes nothing.
@@ -258,10 +259,8 @@ function importWorkerState(
   ) {
     return undefined
   }
-  const record = recordRemoteDispatchState(
-    db,
-    dispatch.id,
-    state.removed
+  const record = recordRemoteDispatchState(db, dispatch.id, {
+    ...(state.removed
       ? // The server deleted it without a stop, as any reset does; keep circuit_broken if already tripped.
         {
           status: [dispatch.status, known.status].includes('circuit_broken')
@@ -276,8 +275,10 @@ function importWorkerState(
           worker_state: dispatch.workerState,
           last_failure: dispatch.lastFailure,
           agent: dispatch.agent
-        }
-  )
+        }),
+    dispatched_at: dispatch.dispatchedAt,
+    completed_at: dispatch.completedAt
+  })
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)

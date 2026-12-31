@@ -76,6 +76,39 @@ export function usageLimitNotedBefore(runs: readonly LookAroundRun[], sessionId:
   return index !== -1 && usageLimitAlreadyNoted(runs.slice(0, index))
 }
 
+/** A nightly run's failure is no news once an earlier one notified, back to a night that finished
+ *  without a usage-limit stop; the ordinary failure that turns the nightly run off still is. */
+export function nightlyRunFailureIsQuiet(
+  state: Runs,
+  sessionId: string,
+  usageLimited: boolean
+): boolean {
+  const index = state.runs.findIndex((run) => run.sessionId === sessionId)
+  if (index === -1) {
+    return false
+  }
+  const earlier = state.runs
+    .slice(0, index)
+    .filter((run) => run.endedAt !== undefined && run.asleep !== true)
+  const nightFinished = earlier.findLastIndex(
+    (run, at) => run.error === undefined && !retriedLimitStop(run, earlier[at - 1])
+  )
+  return (
+    // A quiet usage-limit stop follows one that notified, which the capped history may have dropped.
+    earlier.slice(nightFinished + 1).some((run) => run.alerted === true || run.usageLimited) &&
+    (usageLimited || failureStreak(state.runs, index).failed + 1 < LOOK_FAILURES_TO_TURN_OFF)
+  )
+}
+
+/** Whether a scheduled run was the same night's retry of one a usage limit stopped. */
+function retriedLimitStop(run: LookAroundRun, previous: LookAroundRun | undefined): boolean {
+  return (
+    run.scheduledAt !== undefined &&
+    previous?.usageLimited !== undefined &&
+    previous.startedAt >= run.scheduledAt
+  )
+}
+
 export function failedLooksInARow(state: Runs): number {
   return failureStreak(state.runs, state.runs.length).failed
 }

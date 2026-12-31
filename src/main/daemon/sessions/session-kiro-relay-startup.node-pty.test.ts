@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
+import { buildStartupCommandSubmission } from '#shared/shell/launch/startup-command-submission'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { Session } from './session'
 

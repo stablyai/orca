@@ -16,17 +16,17 @@ import {
   setSshTargetRegistryStore,
   setSshTargetMutations
 } from '../../ssh/targets/ssh-target-registry'
-import { setCurrentRuntime, setPersistedStore } from './ssh-ipc-context'
+import { setCurrentRuntime, setPersistedStore } from '../../ssh/application/ssh-application-context'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import type { SshOperation } from '../../ssh/application/ssh-application-requests'
-import { composeWorktreeId } from '../../../shared/worktree/id'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { flushPendingWorktreeHistoryDeletions } from '../../pty/history/terminal-history-deletion'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
 import * as historyPaths from '../../pty/history/terminal-history-paths'
 import { withProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
-import { prepareSshProjectRemoval } from './ssh-target-project-removal'
+import { prepareSshProjectRemoval } from '../../workspaces/removal/ssh-target-project-removal'
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-claim-'))

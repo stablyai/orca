@@ -13,11 +13,6 @@ import {
   resolveTerminalLinkRuntimeEnvironmentId,
   resolveTerminalRuntimeHandle
 } from '../links/http/terminal-http-link-source-owner'
-import {
-  getTerminalFileOpenHint,
-  getTerminalUrlOpenHint,
-  terminalUrlOpenHintOptionsFor
-} from '../links/terminal-link-open-hints'
 import type { LinkHandlerDeps } from '../links/files/terminal-link-handlers'
 import type { TerminalPathExistsCache } from '../links/files/terminal-path-exists-cache'
 import type { TerminalLinkActionContext } from '../links/terminal-link-action-request'
@@ -37,7 +32,7 @@ import { resolveQueuedInitialCwd } from './queued-initial-cwd'
 import { resolveTerminalHomePathFromEnv } from './terminal-home-path'
 import { extractUncHost } from '../host-files/unc-host'
 
-export type TerminalPaneMountPreparation = {
+type TerminalPaneMountPreparation = {
   container: HTMLDivElement
   expandedStyleSnapshots: Map<HTMLElement, { display: string; flex: string }>
   paneTransports: UseTerminalPaneLifecycleDeps['paneTransportsRef']['current']
@@ -50,9 +45,7 @@ export type TerminalPaneMountPreparation = {
   ptyDeps: PtyConnectionDeps
   deferredSplitHandoffs: Map<number, DeferredSplitPaneHandoffHandle>
   unregisterRuntimeTab: () => void
-  fileOpenLinkHint: string
   getPaneLinkCwd: (paneId: number) => string
-  getUrlOpenLinkHint: (paneId: number) => string
   getHttpLinkSourceOwnerForPane: (
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>
@@ -221,16 +214,6 @@ export function prepareTerminalPaneMount(
     getPtyIdForPane: (paneId) => paneTransports.get(paneId)?.getPtyId() ?? null,
     getTabWideAgentHintLeafId: deps.getTabWideAgentHintLeafId
   })
-  const fileOpenLinkHint = getTerminalFileOpenHint()
-  const getUrlOpenLinkHint = (paneId: number): string =>
-    getTerminalUrlOpenHint({
-      ...terminalUrlOpenHintOptionsFor(
-        deps.settingsRef.current,
-        getHttpLinkSourceOwnerForPane(paneId),
-        canOpenOwnedBrowserForPane(paneId)
-      ),
-      showActions: terminalLinkClickBehaviorFor(deps.settingsRef.current) === 'actions'
-    })
   return {
     container,
     expandedStyleSnapshots,
@@ -244,9 +227,7 @@ export function prepareTerminalPaneMount(
     ptyDeps,
     deferredSplitHandoffs,
     unregisterRuntimeTab,
-    fileOpenLinkHint,
     getPaneLinkCwd,
-    getUrlOpenLinkHint,
     getHttpLinkSourceOwnerForPane,
     canOpenOwnedBrowserForPane,
     getHttpLinkActionDestinations,

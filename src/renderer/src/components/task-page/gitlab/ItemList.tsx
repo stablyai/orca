@@ -7,6 +7,10 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
+import { IconTaskStartSplit } from '@/components/bots/send-to-bot/IconTaskStartSplit'
+import { SendToBotMenuItem } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { gitlabSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
@@ -14,12 +18,12 @@ import {
   buildGitLabWorkItemWorkspaceIndex,
   findGitLabWorkItemWorkspace
 } from '@/lib/work-items/gitlab/gitlab-work-item-workspace-attachment'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 export function TaskPageGitLabItemList({
   groups
 }: {
@@ -30,6 +34,7 @@ export function TaskPageGitLabItemList({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const { gitlabEmptyState } = groups.gitlabPage
   const { openGitLabDetailPage } = groups.codeHostDetail
   const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems } = groups.gitlabList
@@ -140,17 +145,26 @@ export function TaskPageGitLabItemList({
                 {item.updatedAt ? new Date(item.updatedAt).toLocaleDateString(intlLocale) : ''}
               </span>
               <div className="flex items-center justify-end gap-1">
-                <GitLabItemWorkspaceButton
-                  item={item}
-                  hasAttachedWorkspace={
-                    findGitLabWorkItemWorkspace(
-                      workspaceIndex,
-                      item,
-                      getWorkItemRepo(repos, item)
-                    ) !== null
+                <IconTaskStartSplit
+                  menu={
+                    hasReachableBot ? (
+                      <SendToBotMenuItem target={gitlabSendTarget(item, 'list')} />
+                    ) : null
                   }
-                  onOpenOrCreate={handleOpenOrUseGitLabItem}
-                />
+                >
+                  <GitLabItemWorkspaceButton
+                    item={item}
+                    variant={hasReachableBot ? 'ghost-on-accent' : 'ghost'}
+                    hasAttachedWorkspace={
+                      findGitLabWorkItemWorkspace(
+                        workspaceIndex,
+                        item,
+                        getWorkItemRepo(repos, item)
+                      ) !== null
+                    }
+                    onOpenOrCreate={handleOpenOrUseGitLabItem}
+                  />
+                </IconTaskStartSplit>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -173,10 +187,12 @@ export function TaskPageGitLabItemList({
 
 function GitLabItemWorkspaceButton({
   item,
+  variant,
   hasAttachedWorkspace,
   onOpenOrCreate
 }: {
   item: GitLabWorkItem
+  variant: 'ghost' | 'ghost-on-accent'
   hasAttachedWorkspace: boolean
   onOpenOrCreate: (item: GitLabWorkItem) => void
 }): React.JSX.Element {
@@ -198,7 +214,7 @@ function GitLabItemWorkspaceButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          variant="ghost"
+          variant={variant}
           size="icon-xs"
           data-contextual-tour-target="tasks-start-workspace"
           onClick={(event) => {

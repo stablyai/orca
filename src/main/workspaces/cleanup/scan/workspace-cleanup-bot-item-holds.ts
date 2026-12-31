@@ -99,7 +99,7 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
       dispatches.add(id)
     }
     const hostId = summary.executionHostId ?? summary.hostId ?? getRepoExecutionHostId(repo)
-    const meta = store.peekWorktreeMetaForHost?.(summary.worktreeId, hostId)
+    const meta = store.peekWorktreeMetaForHost(summary.worktreeId, hostId)
     if (meta?.automationProvenance) {
       automations.add(meta.automationProvenance.automationId)
     }
@@ -122,7 +122,7 @@ export function collectWorktreeBotItemsCleanupQuery(args: {
 export function readWorktreeBotItemsCleanupHolds(
   args: Parameters<typeof collectWorktreeBotItemsCleanupQuery>[0] & { runtime: OrcaRuntimeService }
 ): Promise<BotItemsCleanupHolds> {
-  const botItemsHost = args.runtime.botItems
+  const botItemsHost = args.runtime.parts.bots.botItems
   return readBotItemsCleanupHolds({
     ...collectWorktreeBotItemsCleanupQuery(args),
     existingStore: botItemsHost ? () => botItemsHost.existingStore(false) : undefined

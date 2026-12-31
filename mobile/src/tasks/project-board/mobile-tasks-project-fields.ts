@@ -1,32 +1,19 @@
 import {
   projectContentField,
   projectContentFieldLabel
-} from '../../../../src/shared/github/projects/project-content-field'
+} from '#shared/github/projects/project-content-field'
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { GitHubProjectTable as SharedGitHubProjectTable } from '../../../../src/shared/github/projects/project-types'
-import {
-  isIterationCurrent,
-  type ProjectGroup
-} from '../../../../src/shared/github/projects/project-group-sort'
+import type { GitHubProjectTable as SharedGitHubProjectTable } from '#shared/github/projects/project-types'
+import { isIterationCurrent, type ProjectGroup } from '#shared/github/projects/project-group-sort'
 
 import type { ProjectSortOverride } from '../task-list/mobile-tasks-options'
 import type {
   GitHubProjectField,
-  GitHubProjectFieldMutationValue,
-  GitHubProjectFieldValue,
   GitHubProjectRow,
   GitHubProjectTable
 } from '../mobile-tasks-view-state-types'
 
-export function editableProjectFields(table: GitHubProjectTable | null): GitHubProjectField[] {
-  return (
-    table?.selectedView.fields?.filter((field) =>
-      ['TEXT', 'NUMBER', 'DATE', 'SINGLE_SELECT', 'ITERATION'].includes(field.dataType)
-    ) ?? []
-  )
-}
-
-export function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
+function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
   const value = row.fieldValuesByFieldId?.[field.id]
   if (!value) {
     return 'Empty'
@@ -112,23 +99,6 @@ export function projectFieldVisibilityKey(table: GitHubProjectTable | null): str
   return `${table.project.id}:${table.selectedView.id}`
 }
 
-export function projectFieldDraftValue(row: GitHubProjectRow, field: GitHubProjectField): string {
-  const value = row.fieldValuesByFieldId?.[field.id]
-  if (!value) {
-    return ''
-  }
-  if (value.kind === 'text') {
-    return value.text
-  }
-  if (value.kind === 'number') {
-    return String(value.number)
-  }
-  if (value.kind === 'date') {
-    return value.date
-  }
-  return ''
-}
-
 export function normalizeProjectTableForMobileSort(
   table: GitHubProjectTable,
   rows: GitHubProjectRow[],
@@ -179,38 +149,4 @@ export function projectGroupMeta(t: Translate, group: ProjectGroup): string {
     }
   }
   return parts.join(' · ')
-}
-
-export function optimisticProjectFieldValue(
-  field: GitHubProjectField,
-  value: GitHubProjectFieldMutationValue
-): GitHubProjectFieldValue {
-  if (value.kind === 'single-select' && field.kind === 'single-select') {
-    const option = field.options.find((entry) => entry.id === value.optionId)
-    return {
-      kind: 'single-select',
-      fieldId: field.id,
-      optionId: value.optionId,
-      name: option?.name ?? 'Selected',
-      color: option?.color ?? 'GRAY'
-    }
-  }
-  if (value.kind === 'iteration' && field.kind === 'iteration') {
-    const iteration = field.iterations.find((entry) => entry.id === value.iterationId)
-    return {
-      kind: 'iteration',
-      fieldId: field.id,
-      iterationId: value.iterationId,
-      title: iteration?.title ?? 'Iteration',
-      startDate: iteration?.startDate ?? '',
-      duration: iteration?.duration ?? 0
-    }
-  }
-  if (value.kind === 'number') {
-    return { kind: 'number', fieldId: field.id, number: value.number }
-  }
-  if (value.kind === 'date') {
-    return { kind: 'date', fieldId: field.id, date: value.date }
-  }
-  return { kind: 'text', fieldId: field.id, text: value.kind === 'text' ? value.text : '' }
 }

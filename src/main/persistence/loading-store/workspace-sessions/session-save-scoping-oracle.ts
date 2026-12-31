@@ -4,14 +4,14 @@ import {
   diffJsonValues,
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
-import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { orderTerminalRowsByTabGroups } from '#shared/workspace-layout/terminal-topology/terminal-row-order'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../../terminal-topology/layout-cache-oracle-gate'
 import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import {
   collectMembershipRewrites,

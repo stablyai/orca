@@ -7,8 +7,8 @@ import {
   botToolSignInFailureWords,
   botToolSignInPastedQuery,
   type BotToolSignInFailure
-} from '../../../../src/shared/bot-tool-sign-in'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+} from '#shared/bot-tool-sign-in'
+import { errorMessage } from '#shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { useSignInLinkCopy, type SignInLinkCopy } from './use-sign-in-link-copy'
@@ -23,6 +23,7 @@ import {
   type PhoneOwnTool,
   type PhoneSignInAttempt
 } from './bot-tool-operations'
+import { sleep } from '#shared/timers/sleep'
 
 type Waiting = Extract<PhoneSignInAttempt, { state: 'waiting' }>
 
@@ -44,7 +45,6 @@ export type BotToolPhoneSignIn = {
   cancel: () => void
 } & SignInLinkCopy
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const messageOf = (error: unknown) => botFailureMessage(error) ?? errorMessage(error)
 
 export function useBotToolPhoneSignIn(args: {

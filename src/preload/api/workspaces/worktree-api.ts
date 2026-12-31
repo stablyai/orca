@@ -1,11 +1,13 @@
-import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
+import type { DiffCommentBaseMutation } from '#shared/file-review/diff-comment-mutation'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
-} from '../../../shared/folder-workspaces/folder-workspace-create'
-import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
-import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
-import type { SparsePresetFailure } from '../../../shared/worktree/creation/sparse-preset-failure'
+} from '#shared/folder-workspaces/folder-workspace-create'
+import type { ConfirmedDraft } from '#shared/workspace-session/confirmed-drafts'
+import type { WorktreeUnreadChange } from '#shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
+import type { WorkspaceMetadataSet } from '#shared/worktree/metadata/workspace-metadata-set'
+import type { SparsePresetFailure } from '#shared/worktree/creation/sparse-preset-failure'
 import type {
   ForgetRemovedWorktreesForExecutionHostArgs,
   ForgetRemovedWorktreesForExecutionHostResult,
@@ -15,47 +17,47 @@ import type {
   ListDetectedWorktreesArgs,
   ListKnownWorktreesForExecutionHostArgs,
   ProviderRequestId
-} from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
+import type { NestedWorktreeRemovalApproval } from '#shared/worktree/removal/nested-removal'
 import type {
   ArchiveHookOverride,
   ArchiveHookSkipped
-} from '../../../shared/worktree/removal/archive-hook-removal-gate'
-import type { WorktreeRemovalRefusedReply } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/worktree/removal/archive-hook-removal-gate'
+import type { WorktreeRemovalRefusedReply } from '#shared/worktree/removal/structured-session-teardown-refusal'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   BranchAutoRenameAttemptEvent,
   BranchAutoRenameRetryAvailability,
   BranchAutoRenameDismissResult,
   BranchAutoRenameRetryResult
-} from '../../../shared/worktree/branch-auto-rename-attempt'
+} from '#shared/worktree/branch-auto-rename-attempt'
 import type {
   WorkspaceSleepOutcome,
   WorkspaceSleepRequest
-} from '../../../shared/workspace/lifecycle/workspace-sleep'
-import type { RetiredNameRegistry } from '../../../shared/worktree/naming/retired-name-registry'
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import type { RetiredNameRegistry } from '#shared/worktree/naming/retired-name-registry'
 import type {
   FolderWorkspacePathStatus,
   FolderWorkspacePathStatusRequest
-} from '../../../shared/folder-workspaces/folder-workspace-path-status'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/folder-workspaces/folder-workspace-path-status'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
-} from '../../../shared/worktree/base-refs/base-ref-drift-types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
 import type {
   AdoptProvisionedRootArgs,
   CreateWorktreeArgs,
   CreateWorktreeProgressEvent,
   CreateWorktreeResult,
-  ForceDeleteWorktreeBranchResult,
+  ForceDeleteWorktreeBranchReply,
   RemoveWorktreeResult,
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult,
   SparsePreset
-} from '../../../shared/worktree/create-types'
-import type { WorkspaceLineage, WorktreeLineage } from '../../../shared/worktree/lineage-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+} from '#shared/worktree/create-types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type {
   DetectedWorktreeListResult,
   GitHubPrStartPoint,
@@ -64,7 +66,7 @@ import type {
   GitWorktreeInfo,
   Worktree,
   WorktreeHeadIdentity
-} from '../../../shared/worktree/types'
+} from '#shared/worktree/types'
 
 export type WorktreeApi = {
   /** Retired names prevent path reuse; fully spent tiers are compacted into a watermark. */
@@ -150,11 +152,12 @@ export type WorktreeApi = {
       worktreeId: string
       branchName: string
       expectedHead: string
+      supportsBranchRecovery?: true
       hostId?: ExecutionHostId
       runtimeOwner?: { runtimeId: string; cleanupId?: string }
     },
     beforeSend?: () => void
-  ) => Promise<ForceDeleteWorktreeBranchResult>
+  ) => Promise<ForceDeleteWorktreeBranchReply>
   updateMeta: (args: {
     worktreeId: string
     executionHostId?: ExecutionHostId
@@ -210,6 +213,7 @@ export type WorktreeApi = {
   ) => () => void
   onMetadataSet?: (callback: (set: WorkspaceMetadataSet) => void) => () => void
   onUnreadChanged?: (callback: (change: WorktreeUnreadChange) => void) => () => void
+  onDiffCommentsChanged?: (callback: (change: WorktreeDiffCommentsChange) => void) => () => void
   onBaseStatus: (callback: (data: WorktreeBaseStatusEvent) => void) => () => void
   onRemoteBranchConflict: (
     callback: (data: WorktreeRemoteBranchConflictEvent) => void
@@ -249,6 +253,8 @@ export type FolderWorkspacesApi = {
     folderWorkspaceId: string
     runHooks?: boolean
     allowFailedArchiveHook?: boolean
+    /** Unsaved texts the user confirmed discarding; main refuses while it holds any other. */
+    confirmedDrafts?: readonly ConfirmedDraft[]
   }) => Promise<
     | boolean
     | {

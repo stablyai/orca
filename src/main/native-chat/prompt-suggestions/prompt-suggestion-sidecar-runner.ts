@@ -1,18 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { planAgentBinary } from '../../../shared/agent-launch/startup/agent-command-plan'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
-import { getCommitMessageAgentSpec } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import type { PromptSuggestionPredictorConfig } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { planAgentBinary } from '#shared/agent-launch/startup/agent-command-plan'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import { getCommitMessageAgentSpec } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import type { PromptSuggestionPredictorConfig } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import {
   buildSidecarPromptSuggestionTaskPrompt,
   PROMPT_SUGGESTION_SYSTEM_INSTRUCTION,
   sanitizeSidecarPromptSuggestion
-} from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
+} from '#shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
 import { runGenerationRequest } from '../../text-generation/agent-generation-request'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'

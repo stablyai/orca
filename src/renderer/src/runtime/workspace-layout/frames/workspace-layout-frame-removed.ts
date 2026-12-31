@@ -10,17 +10,24 @@ import {
   flushPurgedWorkspaceEdits,
   noticeRemovedUnsavedFiles
 } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { isWorkspaceReleasingInThisWindow } from '@/runtime/window-ownership/releasing-workspaces'
+import { workspaceIdentityForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import {
+  editorTabShowsFile,
+  sameEditorFile
+} from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { marksWorkspaceMissing } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import {
   delayedEditorViewIds,
   flushClosingEditorBuffers
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isEntityOpenPending } from '../intents/layout-owner-pending-tabs'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** Another client can close a tab right after typing here: its editor hands its text over first. */
-function flushTabsClosedOnServer(
+function flushTabsClosedElsewhere(
   state: AppState,
   changed: readonly string[],
   cache: WorkspaceLayoutCache
@@ -31,7 +38,6 @@ function flushTabsClosedOnServer(
   }
   const closed = state.openFiles.filter(
     (file) =>
-      file.runtimeEnvironmentId &&
       changed.includes(file.worktreeId) &&
       views.includes(file.id) &&
       !cache[file.worktreeId]?.tabs.some(({ entityId }) =>
@@ -56,10 +62,8 @@ export function keepMissingTexts(
   cache: WorkspaceLayoutCache
 ): AppState {
   const keys = [...changed]
-  flushTabsClosedOnServer(store.getState(), keys, cache)
-  const missing = keys.filter((key) =>
-    Object.values(cache[key]?.editorDrafts ?? {}).some((draft) => draft.workspaceMissing)
-  )
+  flushTabsClosedElsewhere(store.getState(), keys, cache)
+  const missing = keys.filter((key) => marksWorkspaceMissing(cache[key]))
   // A text recovered already has a tab there, while the waiting copies still carry the mark.
   const isDropped = ({ id, worktreeId, ...file }: OpenFile): boolean =>
     missing.includes(worktreeId) &&
@@ -85,8 +89,30 @@ export function keepMissingTexts(
   return store.getState()
 }
 
-export function createRemovedWorkspaces() {
+function tabEntityIds(state: AppState, keys: readonly string[]): Set<string> {
+  return new Set(
+    keys.flatMap((key) => (state.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.entityId))
+  )
+}
+
+/** Another file can hold equal text, so the text alone does not tell. */
+function isTextShownAfter(before: AppState, patch: Partial<AppState>, file: OpenFile): boolean {
+  const text = before.editorDrafts[file.id]
+  return (
+    text !== undefined &&
+    (patch.openFiles ?? []).some(
+      (shown) =>
+        patch.editorDrafts?.[shown.id] === text &&
+        sameEditorFile(shown, file) &&
+        getExecutionHostIdForWorktree(before, shown.worktreeId) ===
+          getExecutionHostIdForWorktree(before, file.worktreeId)
+    )
+  )
+}
+
+export function createRemovedWorkspaces(store: { getState: () => AppState }) {
   const removed = new Set<string>()
+  let taken: string[] = []
   return {
     /** Before the frame is noted: `shown` still names what the store draws. */
     noteFrame(
@@ -94,10 +120,16 @@ export function createRemovedWorkspaces() {
       after: WorkspaceLayoutCache,
       shown: ReadonlySet<string>
     ): void {
-      for (const [key, prev] of previous) {
-        if (prev !== undefined && !Object.hasOwn(after, key) && shown.has(key)) {
-          removed.add(key)
-        }
+      const gone = [...previous].flatMap(([key, prev]) =>
+        prev !== undefined && !Object.hasOwn(after, key) && shown.has(key) ? [key] : []
+      )
+      if (gone.length > 0) {
+        gone.forEach((key) => removed.add(key))
+        // Not in the flush: its builds already read the store.
+        flushPurgedWorkspaceEdits(
+          store.getState(),
+          gone.map((id) => ({ id }))
+        )
       }
     },
     /** The removed ones still absent that the source owns, as builds of this flush. */
@@ -106,15 +138,31 @@ export function createRemovedWorkspaces() {
       owns: (key: string) => boolean,
       workspaceBuilt: string[]
     ): void {
-      if (removed.size === 0) {
-        return
+      taken = [...removed].filter((key) => !cache[key] && owns(key))
+      workspaceBuilt.push(...taken)
+      removed.clear()
+    },
+    /** Notices the unsaved texts `patch` closes with them; for the same store write. */
+    noticeTexts(before: AppState, patch: Partial<AppState>): Partial<AppState> {
+      // Moving to another window looks the same, and that window shows the texts.
+      const gone = taken.filter((key) => {
+        const hostId = getExecutionHostIdForWorktree(before, key)
+        return !isWorkspaceReleasingInThisWindow(workspaceIdentityForRenderer(key, hostId))
+      })
+      taken = []
+      if (gone.length === 0 || !patch.openFiles) {
+        return {}
       }
-      for (const key of removed) {
-        if (!cache[key] && owns(key)) {
-          workspaceBuilt.push(key)
+      const closed = tabEntityIds(before, gone)
+      patch.openFiles.forEach((file) => closed.delete(file.id))
+      // A renamed workspace shows them again under its new key.
+      for (const file of before.openFiles) {
+        if (closed.has(file.id) && isTextShownAfter(before, patch, file)) {
+          closed.delete(file.id)
         }
       }
-      removed.clear()
+      const editorBufferKeepRequest = noticeRemovedUnsavedFiles(before, closed)
+      return editorBufferKeepRequest ? { editorBufferKeepRequest } : {}
     },
     clear: (): void => removed.clear()
   }

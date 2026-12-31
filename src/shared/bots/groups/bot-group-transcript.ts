@@ -19,6 +19,15 @@ export type ReadRoom = (query: {
   replyRange?: BotGroupReplyRange
 }) => Promise<BotGroupTranscript>
 
+/** Whether the loaded posts hold the page's first one, so none are missing between them. */
+function joinsPage(current: BotGroupTranscript, page: BotGroupTranscript): boolean {
+  const first = page.messages[0]
+  return (
+    !first ||
+    current.messages.some(({ id, sequence }) => id === first.id && sequence === first.sequence)
+  )
+}
+
 export async function readBotGroupTranscript(
   read: ReadRoom,
   current: BotGroupTranscript | null,
@@ -38,7 +47,7 @@ export async function readBotGroupTranscript(
     current?.group.hostId === page.group.hostId &&
     current.group.id === page.group.id &&
     sameMembers(current.group, page.group) &&
-    (current.messages.at(-1)?.sequence ?? 0) >= first
+    joinsPage(current, page)
       ? current
       : null
   const range: BotGroupReplyRange = {
@@ -65,21 +74,22 @@ export function earlierBotGroupPage(
   onError: (error: unknown) => void,
   isCurrent: () => boolean
 ) {
-  let loading = false
-  return async (data: BotGroupTranscript | null) => {
-    if (!isCurrent() || loading || !data?.hasEarlier) {
-      return
-    }
-    loading = true
+  let loading: Promise<boolean> | null = null
+  const load = async (data: BotGroupTranscript): Promise<boolean> => {
     const before = data.messages[0]?.sequence
     const page = await readBotGroupTranscript(read, null, before, isCurrent).catch(
       (error: unknown) => isCurrent() && onError(error)
     )
-    loading = false
+    loading = null
     if (page && isCurrent()) {
       apply({ kind: 'earlier', page })
     }
+    return Boolean(page && acceptsEarlierBotGroupPage(data, page))
   }
+  /** Whether the page joins `data`; one refused for its group ends a search. A call while one is read
+   *  waits for that one. */
+  return (data: BotGroupTranscript | null): Promise<boolean> =>
+    isCurrent() && data?.hasEarlier ? (loading ??= load(data)) : Promise.resolve(false)
 }
 
 function mergeReplies(current: BotGroupTranscript, incoming: BotGroupTranscript) {
@@ -142,6 +152,18 @@ function acceptance(current: BotGroupTranscript, group: BotGroup): 'stale' | 'me
       : 'members'
 }
 
+export function acceptsEarlierBotGroupPage(
+  current: BotGroupTranscript,
+  page: BotGroupTranscript
+): boolean {
+  return (
+    page.beforeSequence === current.messages[0]?.sequence &&
+    page.group.id === current.group.id &&
+    page.group.hostId === current.group.hostId &&
+    acceptance(current, page.group) === 'same'
+  )
+}
+
 /** The one place a room's loaded transcript changes, shared by desktop and mobile. */
 export function reduceBotGroupTranscript(
   current: BotGroupTranscript | null,
@@ -153,6 +175,17 @@ export function reduceBotGroupTranscript(
   if (action.kind === 'sent') {
     return { ...current, messages: upsert(current.messages, [action.message]) }
   }
+  if (action.kind === 'earlier') {
+    return acceptsEarlierBotGroupPage(current, action.page)
+      ? {
+          ...current,
+          hasEarlier: action.page.hasEarlier,
+          // Loaded lines are newer: one may have moved down since this page was read.
+          messages: upsert(action.page.messages, current.messages),
+          replies: mergeReplies(current, action.page)
+        }
+      : current
+  }
   const group = action.kind === 'group' ? action.group : action.page.group
   const accepted = acceptance(current, group)
   if (accepted === 'stale') {
@@ -162,10 +195,7 @@ export function reduceBotGroupTranscript(
     case 'recent': {
       const { page } = action
       // Older pages stay only while they still join the new page and no member left, since leaving rewrites their turns.
-      const joins =
-        page.messages.length === 0 ||
-        current.messages.some((message) => message.id === page.messages[0].id)
-      return accepted === 'same' && joins
+      return accepted === 'same' && joinsPage(current, page)
         ? {
             ...current,
             group: recentGroup(current.group, group),
@@ -175,18 +205,6 @@ export function reduceBotGroupTranscript(
           }
         : page
     }
-    case 'earlier':
-      return accepted === 'same' &&
-        action.page.beforeSequence === current.messages[0]?.sequence &&
-        group.id === current.group.id &&
-        group.hostId === current.group.hostId
-        ? {
-            ...current,
-            hasEarlier: action.page.hasEarlier,
-            messages: upsert(current.messages, action.page.messages),
-            replies: mergeReplies(current, action.page)
-          }
-        : current
     case 'group':
       // A member change waits for the next read, which brings the rows that change rewrote.
       return accepted === 'same' ? { ...current, group } : current

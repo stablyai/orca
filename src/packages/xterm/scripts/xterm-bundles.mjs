@@ -1,3 +1,17 @@
+export const SOURCE_DIRECTORIES = ['src', 'typings', 'addons']
+
+/** Package-relative paths, shared by the staging copy and its build fingerprint. */
+export function isXtermBuildInput(file) {
+  const parts = file.split('/')
+  if (!SOURCE_DIRECTORIES.includes(parts[0])) {
+    return parts[0] !== 'tests'
+  }
+  return (
+    !file.endsWith('.test.ts') &&
+    !parts.some((part) => ['node_modules', 'lib', 'out', 'test'].includes(part))
+  )
+}
+
 const NODE_MODULES = ['fs', 'path', 'stream', 'util']
 const ADDONS = [
   { name: 'fit', entry: 'FitAddon' },

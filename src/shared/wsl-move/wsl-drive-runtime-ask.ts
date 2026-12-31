@@ -11,7 +11,7 @@ import type { Project } from '../project/project-types'
 import type { Repo } from '../repository/repo-types'
 
 /** "Not now" holds every one of these asks back this long. */
-export const WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
+const WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** One snooze for all the asks, so a "Not now" never just reveals the next card. */
 export type WslDriveRuntimeAskState = {
@@ -29,7 +29,7 @@ export type WslDriveRuntimeAskSetting = {
   wslDriveRuntimeAsk?: WslDriveRuntimeAskState
 }
 
-export type WslDriveRuntimeAskSettings = WslDriveRuntimeAskSetting & {
+type WslDriveRuntimeAskSettings = WslDriveRuntimeAskSetting & {
   localWindowsRuntimeDefault?: GlobalWindowsRuntimeDefault
 }
 
@@ -44,6 +44,8 @@ export type WslDriveRuntimeAskProject = {
   hasWslFolder: boolean
   /** Another distro one of its workspaces runs in, by its `\\wsl.localhost` path; null when none. */
   otherDistro: string | null
+  /** Orca's Git already runs on Windows; only its terminals and agents are in WSL. */
+  runsWindowsGit: boolean
 }
 
 export type AskProject = Pick<
@@ -59,7 +61,7 @@ export type DriveShares = Readonly<Record<string, string | null>>
 const DRIVE_PATH = /^([A-Za-z]):[\\/]/
 
 /** A local drive (not one mapped to a `\\wsl.localhost` or `\\wsl$` share), known without a read. */
-export function isKnownWindowsDrivePath(path: string, shares: DriveShares): boolean {
+function isKnownWindowsDrivePath(path: string, shares: DriveShares): boolean {
   const letter = DRIVE_PATH.exec(path)?.[1]?.toUpperCase()
   if (!letter) {
     return false
@@ -83,7 +85,7 @@ function isWslFolderPath(path: string, shares: DriveShares): boolean {
 }
 
 /** True while a "Not now" holds; a lapse further away than the snooze means the clock went back. */
-export function wslDriveRuntimeAskSnoozed(
+function wslDriveRuntimeAskSnoozed(
   settings: WslDriveRuntimeAskSettings | null | undefined,
   now: number
 ): boolean {
@@ -109,10 +111,6 @@ export function wslDistroOf(
   return resolution.runtime.kind === 'wsl' ? resolution.runtime.distro : undefined
 }
 
-/**
- * Orca's Git already runs on Windows, terminals kept in WSL by choice (converted from a UNC
- * drive path, or Use Git for Windows): the card would only offer to move it again.
- */
 function runsWindowsGit(project: AskProject): boolean {
   // Normalized, as the runtime reads it: a malformed WSL pin runs Git in WSL after all.
   const preference = normalizeProjectRuntimePreference(project.localWindowsRuntimePreference)
@@ -149,7 +147,7 @@ export function wslDriveRuntimeAskProjects(input: {
       continue
     }
     const distro = wslDistroOf(project, input.settings.localWindowsRuntimeDefault)
-    if (distro !== undefined && !runsWindowsGit(project)) {
+    if (distro !== undefined) {
       const remote = onDrive.find((repo) => repo.gitRemoteIdentity?.remoteUrl)?.gitRemoteIdentity
       asks.push({
         projectId: project.id,
@@ -157,7 +155,8 @@ export function wslDriveRuntimeAskProjects(input: {
         distro,
         cloneUrl: remote?.remoteUrl ?? null,
         hasWslFolder: inWsl.length > 0,
-        otherDistro: otherInferredDistro(local, input.worktreePathsByRepo ?? {}, distro)
+        otherDistro: otherInferredDistro(local, input.worktreePathsByRepo ?? {}, distro),
+        runsWindowsGit: runsWindowsGit(project)
       })
     }
   }
@@ -199,10 +198,7 @@ export function wslDriveRuntimeAskDriveLetters(input: {
   const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
   const letters = new Set<string>()
   for (const project of input.projects) {
-    if (
-      wslDistroOf(project, input.settings.localWindowsRuntimeDefault) === undefined ||
-      runsWindowsGit(project)
-    ) {
+    if (wslDistroOf(project, input.settings.localWindowsRuntimeDefault) === undefined) {
       continue
     }
     for (const id of project.sourceRepoIds) {

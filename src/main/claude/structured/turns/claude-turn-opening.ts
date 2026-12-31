@@ -4,7 +4,7 @@ import {
   claudeText,
   type ClaudeMessageEnvelope
 } from '../journal/claude-structured-item-translation'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import {
   claudeProviderResumedTurnTimingAnchor,
@@ -69,6 +69,16 @@ export function claudeStreamTurnStartSource(
     : null
 }
 
+export type ClaudeTurnOrigin = Pick<ClaudeCurrentTurn, 'originTurnItemId' | 'originCallIds'>
+
+/** One unknown call (an empty side) makes the whole list unknown. */
+export function mergeClaudeOriginCalls(
+  known: readonly string[] | undefined,
+  added: readonly string[] | undefined
+): string[] {
+  return known?.length && added?.length ? [...new Set([...known, ...added])] : []
+}
+
 /** Root output opens once; a started send lifts suppression, otherwise the provider resumed on its own. */
 export function createClaudeTurnOpener(deps: {
   isTurnOpen: () => boolean
@@ -76,11 +86,19 @@ export function createClaudeTurnOpener(deps: {
   startedSend: () => ClaudeStartedSend | null
   open: (turn: ClaudeCurrentTurn, observedAt: number) => void
 }) {
-  let pendingOrigin: string | undefined
+  let pendingOrigin: ClaudeTurnOrigin | undefined
   return {
-    noteOrigin: (origin: string | undefined) => {
-      if (!deps.isTurnOpen() && origin) {
-        pendingOrigin = origin
+    noteOrigin: (origin: ClaudeTurnOrigin | undefined) => {
+      if (!deps.isTurnOpen() && origin?.originTurnItemId) {
+        pendingOrigin = pendingOrigin
+          ? {
+              ...origin,
+              originCallIds: mergeClaudeOriginCalls(
+                pendingOrigin.originCallIds,
+                origin.originCallIds
+              )
+            }
+          : origin
       }
     },
     clearOrigin: () => {
@@ -98,7 +116,7 @@ export function createClaudeTurnOpener(deps: {
       if ((!send && deps.isSuppressed()) || deps.isTurnOpen()) {
         return
       }
-      const originTurnItemId = send ? undefined : pendingOrigin
+      const origin = send ? undefined : pendingOrigin
       pendingOrigin = undefined
       deps.open(
         {
@@ -109,7 +127,7 @@ export function createClaudeTurnOpener(deps: {
           userItemId: send
             ? agentJournalSubmissionKey(send.clientMessageId)
             : claudeProviderResumedTurnTimingAnchor(source.sessionId, source.uuid),
-          ...(originTurnItemId ? { originTurnItemId } : {})
+          ...origin
         },
         observedAt
       )

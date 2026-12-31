@@ -67,6 +67,8 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
     'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}',
   wslBridgeOfflineDrive:
     'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.',
+  wslBridgeOfflineDriveWorkspace:
+    'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
   botsOff: 'Bots are turned off in Settings, so Orca skipped this run.',
   botsOffByTeam: 'Bots are turned off by your team, so Orca skipped this run.',
   botMissing: 'The bot this automation runs as no longer exists.',
@@ -74,6 +76,9 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botPaused: '{{bot}} is paused, so Orca skipped this run.',
   earlierRunQueued:
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
+  mailSenderNotConfirmed:
+    "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+  chatMoveInProgress: 'This chat is being moved. No message was sent.',
   sessionBusy: 'Session busy',
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
   newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',
@@ -121,6 +126,7 @@ export function automationRunFailure(
     | 'wslDistroStopped'
     | 'wslBridgeOffline'
     | 'wslBridgeOfflineDrive'
+    | 'wslBridgeOfflineDriveWorkspace'
     | 'managedHostServer'
     | 'botPaused'
     | AutomationLaunchStepTimeoutCode
@@ -133,7 +139,7 @@ export function automationRunFailure(
   params: { setupState: string }
 ): AutomationRunFailure
 export function automationRunFailure(
-  errorCode: 'wslDistroStopped' | 'wslBridgeOfflineDrive',
+  errorCode: 'wslDistroStopped' | 'wslBridgeOfflineDrive' | 'wslBridgeOfflineDriveWorkspace',
   params: { distro: string }
 ): AutomationRunFailure
 export function automationRunFailure(

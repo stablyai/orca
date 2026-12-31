@@ -2,16 +2,16 @@ import { useMemo, useState } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatSettledTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { AgentSessionLatestTurn } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentHostClock } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { selectStructuredAgentTurnBars } from '../../../../../../shared/agent-session/view/structured-agent-session-turn-timing'
-import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentHostClock } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { selectStructuredAgentTurnBars } from '#shared/agent-session/view/structured-agent-session-turn-timing'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   stepStructuredAgentTurnClock,
   type StructuredAgentTurnClockLatch
-} from '../../../../../../shared/native-chat/transcript/turns/structured-agent-turn-clock-anchor'
+} from '#shared/native-chat/transcript/turns/structured-agent-turn-clock-anchor'
 
 /** Use journal durations and latch host-to-client clock conversion once per live turn to avoid clock skew. */
 export function useStructuredAgentTurnTiming(
@@ -27,10 +27,16 @@ export function useStructuredAgentTurnTiming(
     hostClock?: StructuredAgentHostClock | null
   },
   turnId: string | null
-): { settledTurns: NativeChatSettledTurns; workingStartedAt: number | null } {
+): {
+  settledTurns: NativeChatSettledTurns
+  workingStartedAt: number | null
+  stopTaken: boolean
+  /** Client minus host clock, held for the turn; absent when its host sent no clock. */
+  hostClockOffsetMs?: number
+} {
   // Turn timing never reads reply text, so a streaming reply keeps the memo.
   const rows = rowsBesideStreamedText(items)
-  const { settledTurns, runningTiming } = useMemo(
+  const { settledTurns, runningTiming, stopTaken } = useMemo(
     () => selectStructuredAgentTurnBars(rows, submissions, turnId, latestTurn),
     [rows, submissions, turnId, latestTurn]
   )
@@ -46,5 +52,8 @@ export function useStructuredAgentTurnTiming(
   if (step.latch !== latch) {
     setLatch(step.latch)
   }
-  return { settledTurns, workingStartedAt: step.workingStartedAt }
+  const { firstSeenAt, hostNow } = step.latch ?? {}
+  const hostClockOffsetMs =
+    firstSeenAt === undefined || hostNow === undefined ? undefined : firstSeenAt - hostNow
+  return { settledTurns, workingStartedAt: step.workingStartedAt, stopTaken, hostClockOffsetMs }
 }

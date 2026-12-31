@@ -118,8 +118,16 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
     return clampStr(acc.text, max);
   }
 
+  // Non-rendered metadata subtrees hold raw source, not visible page text.
+  var NON_RENDERED_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
+
+  function isNonRenderedTextTag(node) {
+    return Boolean(node && NON_RENDERED_TEXT_TAGS.has(node.localName));
+  }
+
   function getBoundedText(el, max) {
     try {
+      if (isNonRenderedTextTag(el)) return '';
       var doc = pickerFrameDom.ownerDocument(el) || document;
       var walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       var acc = createTextAccumulator();
@@ -128,6 +136,10 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
       while (node && acc.text.length < max + 20 && inspected < TEXT_NODE_SCAN_LIMIT) {
         inspected++;
         appendTextSeparator(acc);
+        if (isNonRenderedTextTag(pickerFrameDom.parentNode(node))) {
+          node = walker.nextNode();
+          continue;
+        }
         var remaining = max + 20 - acc.text.length - (acc.pendingSpace ? 1 : 0);
         if (remaining <= 0) break;
         appendNormalizedText(acc, sliceCodeUnits(node.nodeValue || '', remaining), max);

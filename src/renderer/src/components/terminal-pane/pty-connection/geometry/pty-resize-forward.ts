@@ -1,5 +1,5 @@
 import { refreshPtyCellSize, trackPtyCellSize } from './pty-cell-size'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
@@ -92,7 +92,7 @@ export function installPtyResizeForward(session: PtyResizeForwardSession): void 
   const gridResize = session.pane.terminal.onResize(({ cols, rows }) => {
     session.gridDriftProbe.noteGeometryChange()
     session.predictiveEcho?.onResize()
-    if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
+    if (session.suppressStructuralReplayPtyResize || session.viewportClaim.isResizingTerminal) {
       return
     }
     session.forwardPtyResize(cols, rows)

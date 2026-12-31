@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { installServeSimControlOriginPolicy } from '../emulator/serve-sim-control-origin'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
@@ -9,6 +10,7 @@ import {
 } from '../../shared/orca-profiles/orca-profiles'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { areFloatingWorkspaceShortcutsActive } from '../../shared/settings/floating-workspace-cohort'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { CrashReportStore } from '../crash-reporting/reports/crash-report-store'
@@ -27,13 +29,45 @@ import {
   KEYBINDINGS_IPC_CHANNELS,
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
-import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
+import { registerFloatingWorkspacePickers } from '../ipc/app'
+import { setBunAotRuntimePrestageHandler } from '../bun-runtime/bun-aot-runtime-lifecycle'
+import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
 import {
+  PET_IPC_CHANNELS,
+  EXPORT_IPC_CHANNELS,
+  FEEDBACK_IPC_CHANNELS,
+  registerLazyPetHandlers,
+  registerLazyExportHandlers,
+  registerLazyFeedbackHandlers
+} from '../ipc/register-core-handlers/lazy-rare-ipc-handlers'
+import {
+  GOOGLE_SETUP_IPC_CHANNELS,
+  TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
+  registerLazyGoogleSetupHandlers,
+  registerLazyTerminalRenderDesyncEvidenceHandlers
+} from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import {
+  CUSTOM_APP_ICON_CHANNELS,
+  SETTINGS_IMPORT_CHANNELS,
+  registerLazySettingsImportAndAppIconHandlers
+} from '../ipc/settings/lazy-settings-import-and-app-icon-ipc'
+import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
+import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
+import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
+import {
+  COMPUTER_USE_PERMISSION_CHANNELS,
+  DIAGNOSTICS_CHANNELS,
+  registerLazyDiagnosticsHandlers,
+  registerLazyComputerUsePermissionHandlers,
   DEVELOPER_PERMISSION_CHANNELS,
   registerLazyDeveloperPermissionHandlers
 } from '../ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers'
 import {
+  OAUTH_LOOPBACK_IPC_CHANNELS,
+  registerLazyOauthLoopbackHandlers,
   CLI_IPC_CHANNELS,
+  DASHBOARD_POPOUT_IPC_CHANNELS,
+  registerLazyDashboardHandlers,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerNativeUIHandlers } from '../ipc/ui'
@@ -52,8 +86,10 @@ import {
   UPDATER_IPC_CHANNELS
 } from '../updater/lifecycle/updater-ipc-handlers'
 import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
+import { setCoreDiagnosticsReader } from '../observability/index'
 import { registerBackendDesktopActions } from './backend-desktop-actions'
 import { mainProcessState as state } from './main-process-state'
+import { restartApp } from './quit/app-relaunch'
 
 export type RegisterBackendNativeIpcOptions = {
   nativeSettings: NativeSettingsProjection
@@ -61,7 +97,8 @@ export type RegisterBackendNativeIpcOptions = {
   profileUserDataPath?: string
   homePath?: string
   onQuit?: () => void
-  onBeforeRelaunch?: () => void | Promise<void>
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
+  registerFirstSettingsSnapshot?: (listener: (settings: Readonly<GlobalSettings>) => void) => void
 }
 
 const NATIVE_MEMORY_IPC_CHANNELS = [
@@ -69,8 +106,22 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
   'memory:countHiddenBrowserPages'
 ] as const
 const DIRECT_NATIVE_CHANNELS = [
+  ...PET_IPC_CHANNELS,
+  ...EXPORT_IPC_CHANNELS,
+  ...FEEDBACK_IPC_CHANNELS,
+  ...GOOGLE_SETUP_IPC_CHANNELS,
+  ...TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
+  ...DIAGNOSTICS_CHANNELS,
+  ...COMPUTER_USE_PERMISSION_CHANNELS,
+  ...OAUTH_LOOPBACK_IPC_CHANNELS,
+  'diagnostics:readFrameWindowState',
+  'app:pickFloatingMarkdownDocument',
+  'app:pickFloatingWorkspaceDirectory',
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
+  'app:relaunch',
+  'app:restart',
+  ...(process.platform === 'win32' ? ['app:restartAsAdministrator'] : []),
   'orcaProfiles:list',
   'settings:listFonts',
   ...NATIVE_MEMORY_IPC_CHANNELS
@@ -121,6 +172,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const { nativeSettings, canonicalUserDataPath } = options
   let disposed = false
 
+  installServeSimControlOriginPolicy(
+    session.defaultSession,
+    app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  )
   registerLazyBrowserHubHandlers((hub, registrar) =>
     hub.registerBrowserHandlers(nativeSettings, registrar)
   )
@@ -136,6 +191,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     ...DIRECT_NATIVE_CHANNELS,
     ...KEYBINDINGS_IPC_CHANNELS,
     ...CLI_IPC_CHANNELS,
+    ...DASHBOARD_POPOUT_IPC_CHANNELS,
     ...DEVELOPER_PERMISSION_CHANNELS
   ])
 
@@ -156,7 +212,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       getHiddenActionIds: () => hiddenKeybindingActionIds(nativeSettings.getSettings())
     })
   let keybindings = createKeybindings()
-  let hydratedKeybindings = false
   state.core.keybindings = keybindings
   registerLazyKeybindingHandlers(keybindings)
   const syncFloating = () =>
@@ -187,31 +242,34 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const crashReports = (state.crashReports ??= CrashReportStore.fromUserData(canonicalUserDataPath))
   registerLazyCrashReportingHandlers(crashReports)
   registerUpdaterHandlers()
-  const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
-    if (!hydratedKeybindings) {
-      hydratedKeybindings = true
-      const prevFloating = keybindings.committedFloatingWorkspaceShortcutsActive()
-      const prevOverrides = JSON.stringify(keybindings.getOverrides())
-      keybindings = createKeybindings(settings)
-      state.core.keybindings = keybindings
-      removeHandlers(KEYBINDINGS_IPC_CHANNELS)
-      registerLazyKeybindingHandlers(keybindings)
-      unsubscribeFloatingKeybindingSync()
-      unsubscribeFloatingKeybindingSync = syncFloating()
-      const next = keybindings.getSnapshot()
-      if (
-        prevFloating !== next.floatingWorkspaceShortcutsActive ||
-        JSON.stringify(keybindings.getOverrides()) !== prevOverrides
-      ) {
-        void import('../keybindings/keybindings-broadcast')
-          .then(({ broadcastKeybindingsChanged }) => {
-            if (!disposed && state.core.keybindings === keybindings) {
-              broadcastKeybindingsChanged(next)
-            }
-          })
-          .catch(() => {})
-      }
+  const hydrateKeybindings = (settings: Readonly<GlobalSettings>): void => {
+    if (unsubscribeFloatingKeybindingSync || disposed) {
+      return
     }
+    const prevOverrides = JSON.stringify(keybindings.getOverrides())
+    const prevFloating = keybindings.committedFloatingWorkspaceShortcutsActive()
+    keybindings = createKeybindings(settings)
+    state.core.keybindings = keybindings
+    removeHandlers(KEYBINDINGS_IPC_CHANNELS)
+    registerLazyKeybindingHandlers(keybindings)
+    unsubscribeFloatingKeybindingSync = syncFloating()
+    const next = keybindings.getSnapshot()
+    if (
+      prevFloating !== next.floatingWorkspaceShortcutsActive ||
+      JSON.stringify(keybindings.getOverrides()) !== prevOverrides
+    ) {
+      void import('../keybindings/keybindings-broadcast')
+        .then(({ broadcastKeybindingsChanged }) => {
+          if (!disposed && state.core.keybindings === keybindings) {
+            broadcastKeybindingsChanged(next)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+  let unsubscribeFloatingKeybindingSync: (() => void) | undefined
+  options.registerFirstSettingsSnapshot?.(hydrateKeybindings)
+  const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
     }
@@ -224,9 +282,24 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       })
     }
   })
-  let unsubscribeFloatingKeybindingSync = syncFloating()
 
+  registerLazyOauthLoopbackHandlers()
+  registerLazyGoogleSetupHandlers()
+  registerLazyTerminalRenderDesyncEvidenceHandlers()
+  registerLazyFeedbackHandlers()
+  registerLazyExportHandlers()
+  registerLazyPetHandlers()
+  registerLazySettingsImportAndAppIconHandlers(nativeSettings)
+  const coreCalls = createBackendDesktopCoreCalls(state.backend)
+  registerFloatingWorkspacePickers(coreCalls.trustFloatingDirectory)
+  setBunAotRuntimePrestageHandler((version) =>
+    coreCalls.prestageBunAotRuntime(version).catch(() => {})
+  )
+  setCoreDiagnosticsReader(coreCalls.flushDiagnostics)
+  registerLazyDiagnosticsHandlers()
+  registerLazyComputerUsePermissionHandlers()
   registerLazyCliHandlers()
+  registerLazyDashboardHandlers(nativeSettings, () => keybindings)
   registerLazyDeveloperPermissionHandlers()
   const registeredWslStubs = process.platform !== 'win32'
   if (registeredWslStubs) {
@@ -240,7 +313,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
     const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
       import('../window/visibility/resource-view-admission'),
-      import('../perf-notices/perf-notice-signals')
+      import('../perf-notices/hidden-browser-pages')
     ])
     ipc.handle('memory:resourceWindowVisible', (event) =>
       isResourceWindowVisible(BrowserWindow.fromWebContents(event.sender))
@@ -252,7 +325,33 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
   registerLazyNativeChatFrameCaptureHandler()
-  const disposeDesktopActions = registerBackendDesktopActions(state.backend)
+  const disposeDesktopActions = registerBackendDesktopActions(state.backend, nativeSettings)
+  ipcMain.handle('app:restart', async (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized app:restart sender')
+    }
+    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+      return
+    }
+    await restartApp('renderer-request')
+  })
+  if (process.platform === 'win32') {
+    ipcMain.handle('app:restartAsAdministrator', async (event) => {
+      if (!isFullTrustRendererSender(event.sender)) {
+        throw new Error('Unauthorized app:restartAsAdministrator sender')
+      }
+      const { prepareBackendAdministratorRestart } =
+        await import('./quit/windows-administrator-restart')
+      await restartApp('windows-administrator', await prepareBackendAdministratorRestart())
+    })
+  }
+  ipcMain.handle('app:relaunch', async (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized app:relaunch sender')
+    }
+    // Use normal quit so will-quit flushes pending UI writes and waits for the old backend to exit.
+    await restartApp('renderer-request')
+  })
   const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
     onQuit: options.onQuit,
     onBeforeRelaunch: options.onBeforeRelaunch
@@ -264,7 +363,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     disposed = true
     unsubscribeNativeSettings()
-    unsubscribeFloatingKeybindingSync()
+    unsubscribeFloatingKeybindingSync?.()
     unsubscribeKeepAwakePolicy()
     unsubscribeAgentAwakeChanged()
     unsubscribeBrowserKeybindings()
@@ -275,6 +374,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     if (state.core.keybindings === keybindings) {
       state.core.keybindings = null
     }
+    setBunAotRuntimePrestageHandler(null)
+    setCoreDiagnosticsReader(null)
     disposeDesktopActions()
     disposeNativeApp()
     disposeNativeUI()
@@ -283,6 +384,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     removeHandlers([
       ...DIRECT_NATIVE_CHANNELS,
+      ...SETTINGS_IMPORT_CHANNELS,
+      ...CUSTOM_APP_ICON_CHANNELS,
       ...FILESYSTEM_DOWNLOAD_CHANNELS,
       ...BROWSER_HUB_IPC_CHANNELS,
       'browser:session:clientRouteImportSources',
@@ -290,6 +393,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
+      ...DASHBOARD_POPOUT_IPC_CHANNELS,
       'nativeChat:captureFrame',
       ...DEVELOPER_PERMISSION_CHANNELS,
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])

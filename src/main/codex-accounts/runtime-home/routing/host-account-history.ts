@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { CodexAccountHistoryPasses } from '../../../codex/history/shared-store/codex-account-history-passes'
 import type { Store } from '../../../persistence/loading-store/store'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'

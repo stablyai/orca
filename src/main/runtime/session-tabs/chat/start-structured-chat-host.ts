@@ -86,7 +86,7 @@ function accountDeps({
 
 /** Who hears what a chat does: mail, workers, the crew, bots, notifications and the chat's own tab. */
 function sessionEventDeps(
-  { host, orchestration, events, bots, mail, chats, workers }: StructuredChatHostDeps,
+  { host, orchestration, events, bots, mail, chats, workers, threads }: StructuredChatHostDeps,
   { chatWorkerEvents }: ChatHostOwner
 ) {
   const { structuredSessionMail } = mail
@@ -94,11 +94,16 @@ function sessionEventDeps(
     refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
       chats().refreshStructuredConversationTabTitle(workspaceId, sessionId),
     onStructuredRequestFailureForErrorMail: (failure) => chatWorkerEvents.requestFailed(failure),
+    chatLaunch: () => chats().structuredAgentSessionLaunchContinuation.continued,
     onStructuredIdleProviderDeathForMail: (death) => chatWorkerEvents.providerDiedIdle(death),
     onStructuredUserClosedProviderForMail: (closed) => chatWorkerEvents.closedByUser(closed),
     notifyCrewChanges: (change) => orchestration.crewChanges.notify(change),
     onStructuredSessionStatusForMail: (summary) => structuredSessionMail.onStatus(summary),
-    onStructuredSessionTabHidden: (sessionId) => structuredSessionMail.onTabHidden(sessionId),
+    onSessionTabsChanged: () => events.worktreeRowsChanges?.changed(),
+    onStructuredSessionTabHidden: (sessionId) => {
+      structuredSessionMail.onTabHidden(sessionId)
+      threads().chatTabHidden(sessionId)
+    },
     structuredChatMessageOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
     redriveRestoredStructuredMail: () => mail.redriveRestoredStructuredMail(),
     workerAutoReleaseActivity: workers().workerAutoReleaseActivity,
@@ -112,6 +117,6 @@ function sessionEventDeps(
     // Gives installed bots' older background chats their rows once the chat host is up.
     backfillBotBackgroundChats: () => backfillInstalledBotBackgroundChats(() => bots.wiredBots()),
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
-    reconcileStructuredPromptAttention: (state) => events.promptSettlements.settle(state)
+    settleStructuredPrompts: (state) => events.promptSettlements.settle(state)
   } satisfies Partial<ChatHostBootstrap>
 }

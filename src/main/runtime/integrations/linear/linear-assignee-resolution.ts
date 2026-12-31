@@ -1,4 +1,4 @@
-import { isLinearUuid } from '../../../../shared/linear/uuid'
+import { isLinearUuid } from '#shared/linear/uuid'
 import { linearError } from '../../../linear/issues/context/linear-access-errors'
 import {
   getViewerForWorkspaceOrThrow as getLinearViewerForWorkspaceOrThrow,

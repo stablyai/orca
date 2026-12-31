@@ -1,12 +1,12 @@
 import type {
   AgentJournalSubmission,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import type { ResolveDispatchInput } from '../../agent-session-journal/journal-store-contracts'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 
 /** Finite synchronous evidence supplied to the pure recovery policies. */
 export type UnopenedSendJournal = {

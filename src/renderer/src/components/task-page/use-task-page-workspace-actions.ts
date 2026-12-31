@@ -18,8 +18,8 @@ import {
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {

@@ -36,12 +36,12 @@ export function createOrchestrationRpcHarness() {
     db = new OrchestrationDb(path)
     dbOpen = true
     runtime = new OrcaRuntimeService(store)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_coord' ? coordinatorPaneKey : null
     )
     vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
-      runtime.getTerminalPaneKey(handle)
+      runtime.parts.records.getTerminalPaneKey(handle)
     )
     vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
       handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
@@ -111,7 +111,7 @@ export function createOrchestrationRpcHarness() {
   function reopenDatabase(): OrchestrationDb {
     db.close()
     db = new OrchestrationDb(databasePath)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     return db
   }
 

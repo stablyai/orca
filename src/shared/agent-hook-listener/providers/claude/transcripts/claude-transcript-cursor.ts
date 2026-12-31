@@ -24,7 +24,7 @@ export type ClaudeTranscriptCursor = {
   decoding?: { text: string; checkpoint: ClaudeTranscriptInput; lf: boolean }
   record?: { value: Record<string, unknown>; application: ClaudeTranscriptApplication }
 }
-export type ClaudeTranscriptConsumer = {
+type ClaudeTranscriptConsumer = {
   current: () => boolean
   reset: () => void
   consume: (
@@ -50,21 +50,26 @@ export function clearClaudeTranscriptCursor(cursor: ClaudeTranscriptCursor): voi
   cursor.utf8 = new StringDecoder('utf8')
 }
 
-/** Jump to the newest chunk; the partial first line is discarded as malformed. `onlyUnread` keeps a started cursor's place. */
-export async function skipClaudeTranscriptHistory(
-  cursor: ClaudeTranscriptCursor,
-  onlyUnread: boolean
-): Promise<void> {
-  if (onlyUnread && cursor.identity !== undefined) {
-    return
-  }
-  const size = await stat(cursor.path).then(
+export function claudeTranscriptSize(path: string): Promise<number> {
+  return stat(path).then(
     (stats) => stats.size,
     () => 0
   )
-  if (size - cursor.offset > CHUNK_BYTES) {
+}
+
+/** Jump to the newest chunk; the partial first line is discarded as malformed. `unreadFrom` keeps a started cursor's place and every byte after that offset. */
+export async function skipClaudeTranscriptHistory(
+  cursor: ClaudeTranscriptCursor,
+  unreadFrom?: number
+): Promise<void> {
+  if (unreadFrom !== undefined && cursor.identity !== undefined) {
+    return
+  }
+  const size = await claudeTranscriptSize(cursor.path)
+  const start = Math.min(size - CHUNK_BYTES, unreadFrom ?? size)
+  if (start > cursor.offset) {
     clearClaudeTranscriptCursor(cursor)
-    cursor.offset = size - CHUNK_BYTES
+    cursor.offset = start
   }
 }
 

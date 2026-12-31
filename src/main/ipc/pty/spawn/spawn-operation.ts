@@ -21,10 +21,10 @@ import {
   reserveIdlePaneSpawn
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-size-seed'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { forgetSwapAccount, releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   admitColdRestoreReattach,
   captureSavedResumeCleanup,
@@ -72,7 +72,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
   const args = ctx.args
   ctx.preAdoptedStablePane = args.adoptedStablePane ?? null
   ctx.paneSpawnOperation = args.paneSpawnOperation
-  // From here this start owns the dead binding: its catch retires it on any failure.
+  // From here this start owns the dead binding: its catch retires it once anything may have run.
   const keptByCaller = takeReplacedPaneOwner(args.paneSpawnOperation)
   ctx.replacedPaneOwner ??= keptByCaller ?? null
   const replacementKey = adapter.replace ? resolveEarlyPaneSpawnReservationKey(args) : null
@@ -99,7 +99,10 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
   const inherit = (adopted: Parameters<typeof adoptedOutcome>[0]) => {
     adapter.adoption?.().validateAttach?.(adopted.result.id)
     const outcome = adoptedOutcome(adopted)
-    Object.assign(outcome.result, ctx.deps.runtime?.getTerminalLaunchResult?.(outcome.result.id))
+    Object.assign(
+      outcome.result,
+      ctx.deps.runtime?.parts.launches.getTerminalLaunchResult(outcome.result.id)
+    )
     return finish(outcome)
   }
   const complete = async (operation: PaneSpawnOperation): Promise<PtySpawnOutcome> => {
@@ -125,6 +128,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       retirePreparation(adapter)
       adapter.releaseHiddenMark?.()
       ctx.resumeAdmission = null
+      ctx.providerReached = undefined
       ctx.startAdmission = undefined
       ctx.preparedProvisionalExecutionContext = false
       ctx.deferredStartupPromise = undefined
@@ -142,7 +146,8 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
         ctx.expectedWslDistro
       )
       await captureSavedResumeCleanup(
-        runtime,
+        runtime?.parts.agents,
+        runtime?.parts.resume,
         ctx.deps.store,
         facts.savedResumePaneKey ?? null,
         ctx.resumeAdmission,
@@ -152,7 +157,9 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     if (!ctx.result.isReattach) {
       Object.assign(ctx.result, savedResumeResult(ctx.resumeAdmission))
     }
+    const replaced = ctx.replacedPaneOwner
     const outcome = await adapter.commit()
+    forgetSwapAccount(replaced)
     const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
     if (outcome.kind === 'registration-exited' || ctx.result.isReattach || refusal) {
       ctx.movedResumeClaim?.settleFailure(false)
@@ -170,8 +177,8 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
         refusal &&
         refusal.verdict !== 'unverifiable'
       ) {
-        void runtime
-          ?.forgetRefusedSavedResume?.(
+        void runtime?.parts.resume
+          .forgetRefusedSavedResume(
             args.worktreeId,
             facts.savedResumePaneKey,
             refusal.refused,
@@ -180,13 +187,13 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
           .catch((error: unknown) => console.warn('[pty] refused resume cleanup failed', error))
       }
       if (!ctx.result.isReattach) {
-        runtime?.rememberSavedTerminalLaunchResult?.(outcome.result.id, outcome.result)
+        runtime?.parts.launches.rememberSavedTerminalLaunchResult(outcome.result.id, outcome.result)
       }
     }
     // Read again: a refused launch drops its options with its command.
     const launchSessionOptions = adapter.facts().launchSessionOptions
     if (outcome.kind === 'committed' && !ctx.result.isReattach && launchSessionOptions) {
-      runtime?.terminalRunFacts?.noteLaunchSessionOptions(
+      runtime?.parts.records.terminalRunFacts.noteLaunchSessionOptions(
         ctx.result.id,
         ctx.result.incarnationId ?? null,
         launchSessionOptions
@@ -296,7 +303,10 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     cancelRegistration(ctx)
     restoreProvisionalPtySize(ctx)
     if (ctx.replacedPaneOwner) {
-      await releaseStoppedPaneBinding(ctx.deps.store, ctx.replacedPaneOwner)
+      await releaseBindingOfFailedStart(ctx.deps.store, ctx.replacedPaneOwner, {
+        providerReached: ctx.providerReached === true,
+        error
+      })
     }
     // Every failure settles the exact reservation so later starts can acquire it.
     rejectPaneSpawnReservation(ctx.paneSpawnReservationKey, ctx.paneSpawnReservation, error)

@@ -197,6 +197,12 @@ const COPY: Record<
         distro
       })
     ),
+  wslBridgeOfflineDriveWorkspace: (params) =>
+    withParam(params, 'distro', (distro) =>
+      translate('wslMove.offline.driveProjectRefusal', EN.wslBridgeOfflineDriveWorkspace, {
+        distro
+      })
+    ),
   botsOff: () => translate('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: () => translate('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: () => translate('automations.runFailures.botMissing', EN.botMissing),
@@ -209,6 +215,10 @@ const COPY: Record<
     ),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  mailSenderNotConfirmed: () =>
+    translate('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
+  chatMoveInProgress: () =>
+    translate('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params) =>
     withSeconds(params, (seconds) =>

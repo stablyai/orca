@@ -11,6 +11,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   action,
   menuKind,
   tooltipSide,
+  iconClassName = 'size-3.5',
   onResumeInNewChat,
   onResumeInNewCli,
   cliPending = false
@@ -18,6 +19,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   action: 'resume' | 'copy'
   menuKind: 'dropdown' | 'context'
   tooltipSide: 'left' | 'right'
+  iconClassName?: string
   onResumeInNewChat?: (event: Event) => void
   onResumeInNewCli?: (event: Event) => void
   cliPending?: boolean
@@ -28,7 +30,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
     <>
       {onResumeInNewChat ? (
         <Item onSelect={onResumeInNewChat}>
-          <MessagesSquare className="size-3.5" />
+          <MessagesSquare className={iconClassName} />
           {t(
             'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
             'Resume in New Chat'
@@ -40,9 +42,9 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
           <TooltipTrigger asChild>
             <Item onSelect={onResumeInNewCli} disabled={cliPending} aria-busy={cliPending}>
               {cliPending ? (
-                <LoadingSpinner className="size-3.5" />
+                <LoadingSpinner className={iconClassName} />
               ) : (
-                <SquareTerminal className="size-3.5" />
+                <SquareTerminal className={iconClassName} />
               )}
               {action === 'resume'
                 ? t(

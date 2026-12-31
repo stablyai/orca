@@ -124,25 +124,28 @@ export function getPowerShellOmpShellWrapper(): string {
 if ($env:ORCA_OMP_STATUS_EXTENSION -or -not (Test-Path Function:omp)) {
     function Global:omp {
         Set-StrictMode -Off
-        $ext = $env:ORCA_OMP_STATUS_EXTENSION
-        $exe = @(Get-Command omp -Type Application,ExternalScript -ea 0)[0].Source
-        $argv = $args
-        if ('${skip}'.Split(' ') -notcontains $args[0] -and [IO.File]::Exists($ext)) {
-            $argv = '--extension', $ext + $args
-            if ($args[0] -eq 'launch') { $argv[0], $argv[1], $argv[2] = 'launch', '--extension', $ext }
+        $x = $env:ORCA_OMP_STATUS_EXTENSION
+        $e = @(Get-Command omp -Type Application,ExternalScript -ea 0)[0].Source
+        $a = $args
+        if ('${skip}'.Split(' ') -notcontains $args[0] -and [IO.File]::Exists($x)) {
+            $a = '--extension', $x + $args
+            if ($args[0] -eq 'launch') { $a[0], $a[1], $a[2] = 'launch', '--extension', $x }
         }
-        if ($args -match '[\\r\\n]') {
-            if ($exe -match '\\.(bat|cmd)$') {
-                $dir = Split-Path $exe
-                $exe = if ([IO.File]::ReadAllText($exe) -match 'dp0%?\\\\([^"]*@oh-my-pi\\\\[^"]+)"' -and
-                    [IO.File]::Exists(($js = "$dir/$($Matches[1])"))) {
-                    @(Get-Command "$dir/bun.exe", bun.exe, "$dir/node_modules/bun/bin/bun.exe" -Type Application -ea 0)[0].Source
-                }
-                $argv = @($js) + $argv
+        if ($args -match '[\\r\\n]' -and $e -match '\\.(bat|cmd)$') {
+            $d = Split-Path $e
+            $e = if ([IO.File]::ReadAllText($e) -match 'dp0%?\\\\([^"]*@oh-my-pi\\\\[^"]+)"' -and
+                [IO.File]::Exists(($j = "$d/$($Matches[1])"))) {
+                @(Get-Command "$d/bun.exe", bun.exe, "$d/node_modules/bun/bin/bun.exe" -Type Application -ea 0)[0].Source
             }
+            $a = @($j) + $a
         }
-        if ($exe) { $argv = @(__OrcaEscapeNativeArgs $exe $argv); & $exe @argv } else {
-            $global:LASTEXITCODE = 127
+        if ($e) {
+            $a = @(__OrcaEscapeNativeArgs $e $a)
+            $global:LASTEXITCODE = 1
+            if ($MyInvocation.ExpectingInput) { $input | & $e @a } else { & $e @a }
+            $global:__ox = $LASTEXITCODE
+        } else {
+            $global:__ox = $global:LASTEXITCODE = 127
             Write-Error "omp not found, or its batch file cuts multi-line prompts"
         }
     }

@@ -1,6 +1,7 @@
 import { piRpcIdle, piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 
 type IdleCheckDeps = {
+  rootExited?: () => boolean
   request: () => Promise<unknown>
   prepareObservation?: () => (state: PiRpcState) => void
   current: (revision: number) => boolean
@@ -16,7 +17,7 @@ export class PiRpcIdleCheck {
 
   schedule(revision: number, attempt = 0): void {
     queueMicrotask(() => {
-      if (this.ended || !this.deps.current(revision)) {
+      if (this.ended || !this.deps.current(revision) || this.deps.rootExited?.()) {
         return
       }
       const observe = this.deps.prepareObservation?.()
@@ -33,7 +34,7 @@ export class PiRpcIdleCheck {
           }
         })
         .catch((error: unknown) => {
-          if (this.ended || !this.deps.current(revision)) {
+          if (this.ended || !this.deps.current(revision) || this.deps.rootExited?.()) {
             return
           }
           if (attempt >= 2) {

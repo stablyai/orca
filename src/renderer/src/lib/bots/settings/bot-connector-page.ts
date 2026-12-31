@@ -9,7 +9,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let openPage: string | null = null
 const listeners = createListenerSet()
@@ -104,3 +104,6 @@ export function useBotRowOpen(
   }, [])
   return [row.open, setOpen] as const
 }
+
+/** Why this person changes no connector in the list; null when they can. Rows then only show their state. */
+export const ConnectorMemberReason = createContext<string | null>(null)
