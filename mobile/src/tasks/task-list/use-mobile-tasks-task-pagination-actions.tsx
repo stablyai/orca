@@ -19,6 +19,7 @@ import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import { linearAccountConnect } from './mobile-task-list-operations'
 import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 
 export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel) {
   const {
@@ -249,12 +250,17 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
           ]
         })
       try {
-        const readPage = (page: number) =>
-          fetchGitHubItemsPage(client, requestRepos, page, isCurrent, { wakeWslDistro: retry })
+        const readPage = async (page: number) => {
+          const read = await fetchGitHubItemsPage(client, requestRepos, page, isCurrent, {
+            wakeWslDistro: retry
+          })
+          const failed = read.failedRepoIds.length > 0 && (await failedWithConnection(client))
+          return failed || !isCurrent() ? null : read
+        }
         // A row that moved up onto the last loaded page is on no later one.
         if (githubPagesShifted && targetPage > 0) {
           const lastLoaded = await readPage(targetPage - 1)
-          if (!isCurrent()) {
+          if (!lastLoaded) {
             return
           }
           append(lastLoaded.items)
@@ -269,7 +275,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
           setGithubPagesShifted(false)
         }
         const page = await readPage(targetPage)
-        if (!isCurrent()) {
+        if (!page) {
           return
         }
         // A repo already missing rows on page one must not stall the rest.
