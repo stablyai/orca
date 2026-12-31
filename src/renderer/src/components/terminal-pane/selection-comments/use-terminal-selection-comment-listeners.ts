@@ -3,18 +3,20 @@ import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { hasVisibleOverlay, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { readTerminalClipboardSelection } from '../clipboard/terminal-clipboard-selection-text'
 import { hasPendingTerminalImeComposition } from '../input/ime/terminal-ime-composition-route'
-import { isEditableTarget } from '../input/keyboard/terminal-keyboard-shortcut-matching'
+import { openCreateSelectionCommentDraftWithAnchor } from './terminal-selection-comment-draft-sync'
 import { normalizeSelectedQuote } from './terminal-selection-comment-model'
 import {
-  shouldSubmitPendingCommentsOnTerminalEnter,
-  updateTypedPromptDraftPresence
+  isTerminalEnterInputTarget,
+  shouldSubmitPendingCommentsOnTerminalEnter
 } from './terminal-selection-comment-policy'
+import { terminalSelectionCommentRuntime } from './terminal-selection-comment-runtime'
 import { terminalSelectionCommentStore } from './terminal-selection-comment-store'
 
 export type SelectionCommentRuntimeFlags = {
   eligible: boolean
   isActive: boolean
   isVisible: boolean
+  isChatViewCovered: boolean
   searchOpen: boolean
   contextMenuOpen: boolean
   waitingOnPromptOrPermission: boolean
@@ -25,8 +27,6 @@ export function useTerminalSelectionCommentListeners({
   paneKey,
   eligible,
   latestRef,
-  typedPromptDraftRef,
-  submissionInFlightRef,
   refreshViewport,
   onTriggerSubmit
 }: {
@@ -34,8 +34,6 @@ export function useTerminalSelectionCommentListeners({
   paneKey: string
   eligible: boolean
   latestRef: React.RefObject<SelectionCommentRuntimeFlags>
-  typedPromptDraftRef: React.RefObject<string>
-  submissionInFlightRef: React.RefObject<boolean>
   refreshViewport: () => void
   onTriggerSubmit: () => void
 }): void {
@@ -93,7 +91,9 @@ export function useTerminalSelectionCommentListeners({
         if (!quote || !range) {
           return
         }
-        const opened = terminalSelectionCommentStore.openCreateDraft(paneKey, {
+        const opened = openCreateSelectionCommentDraftWithAnchor({
+          paneKey,
+          terminal: pane.terminal,
           quote,
           startLine: range.start.y,
           endLine: range.end.y,
@@ -106,7 +106,11 @@ export function useTerminalSelectionCommentListeners({
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || isEditableTarget(event.target)) {
+      if (
+        event.defaultPrevented ||
+        !(event.target instanceof Node) ||
+        !isTerminalEnterInputTarget(event.target, pane.terminal.element)
+      ) {
         return
       }
       if (hasPendingTerminalImeComposition(pane.terminal.element)) {
@@ -121,7 +125,7 @@ export function useTerminalSelectionCommentListeners({
           eligible: current.eligible,
           pendingCommentCount: storeSnapshot.comments.length,
           composerOpen: storeSnapshot.draft !== null,
-          submissionInFlight: submissionInFlightRef.current,
+          submissionInFlight: terminalSelectionCommentRuntime.isSubmissionInFlight(paneKey),
           hasExternalModalOrOverlay: hasExternalOverlay,
           agentWaitingOnPromptOrPermission: current.waitingOnPromptOrPermission,
           event
@@ -135,13 +139,10 @@ export function useTerminalSelectionCommentListeners({
     }
 
     const dataDisposable = pane.terminal.onData((data) => {
-      if (submissionInFlightRef.current) {
+      if (terminalSelectionCommentRuntime.isSubmissionInFlight(paneKey)) {
         return
       }
-      typedPromptDraftRef.current = updateTypedPromptDraftPresence(
-        typedPromptDraftRef.current,
-        data
-      )
+      terminalSelectionCommentRuntime.observeTerminalInput(paneKey, data)
     })
 
     pane.container.addEventListener('pointerdown', onPointerDown, { capture: true })
@@ -164,8 +165,6 @@ export function useTerminalSelectionCommentListeners({
     pane.container,
     pane.terminal,
     paneKey,
-    refreshViewport,
-    submissionInFlightRef,
-    typedPromptDraftRef
+    refreshViewport
   ])
 }

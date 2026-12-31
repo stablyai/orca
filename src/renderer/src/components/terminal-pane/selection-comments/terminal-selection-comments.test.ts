@@ -5,12 +5,14 @@ import {
   computeVisibleCommentMarkers
 } from './terminal-selection-comment-geometry'
 import {
+  createInitialPromptPresenceState,
+  hasPromptPresence,
   isAgentWaitingOnPromptOrPermission,
   isSelectionCommentEligibleTerminal,
   resolveComposerKeyIntent,
   shouldAbortPendingCommentSubmitAfterPaste,
   shouldSubmitPendingCommentsOnTerminalEnter,
-  updateTypedPromptDraftPresence
+  updatePromptPresence
 } from './terminal-selection-comment-policy'
 import { createTerminalSelectionCommentStore } from './terminal-selection-comment-store'
 
@@ -175,7 +177,11 @@ describe('createTerminalSelectionCommentStore', () => {
       endLine: 3,
       selectionRange
     })
-    expect(store.closeDraft('term-a')).toEqual({ preserved: null, hadDraft: true })
+    expect(store.closeDraft('term-a')).toEqual({
+      preserved: null,
+      hadDraft: true,
+      mode: 'create'
+    })
     expect(store.getComments('term-a')).toEqual([])
 
     store.openCreateDraft('term-a', {
@@ -562,6 +568,8 @@ describe('terminal selection comment eligibility and interaction policy', () => 
       ptyId: 'pty-1',
       providerSessionId: 'sess-1',
       paneMounted: true,
+      isAgentForeground: true,
+      isPtyLocked: false,
       agentWaitingOnPromptOrPermission: false,
       hasExternalModalOrOverlay: false
     }
@@ -594,19 +602,22 @@ describe('terminal selection comment eligibility and interaction policy', () => 
   })
 
   it('tracks whether the user already typed prompt text and resets on submit or cancel', () => {
-    let draft = ''
-    draft = updateTypedPromptDraftPresence(draft, 'Why?')
-    expect(draft).toBe('Why?')
-    draft = updateTypedPromptDraftPresence(draft, '\x7f')
-    expect(draft).toBe('Why')
-    draft = updateTypedPromptDraftPresence(draft, '\x1b[A')
-    expect(draft).toBe('Why')
-    draft = updateTypedPromptDraftPresence(draft, '\r')
-    expect(draft).toBe('')
-    draft = updateTypedPromptDraftPresence('hello', '\x03')
-    expect(draft).toBe('')
-    draft = updateTypedPromptDraftPresence('hello', '\x15')
-    expect(draft).toBe('')
+    let draft = createInitialPromptPresenceState()
+    draft = updatePromptPresence(draft, 'Why?')
+    expect(draft.charCount).toBe(4)
+    expect(hasPromptPresence(draft)).toBe(true)
+    draft = updatePromptPresence(draft, '\x7f')
+    expect(draft.charCount).toBe(3)
+    draft = updatePromptPresence(draft, '\x1b[A')
+    expect(draft.charCount).toBe(3)
+    draft = updatePromptPresence(draft, '\r')
+    expect(hasPromptPresence(draft)).toBe(false)
+    expect(
+      hasPromptPresence(updatePromptPresence(updatePromptPresence(draft, 'hello'), '\x03'))
+    ).toBe(false)
+    expect(
+      hasPromptPresence(updatePromptPresence(updatePromptPresence(draft, 'hello'), '\x15'))
+    ).toBe(false)
   })
 })
 

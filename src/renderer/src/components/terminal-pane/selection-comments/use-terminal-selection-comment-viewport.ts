@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { IMarker } from '@xterm/xterm'
+import { useCallback, useEffect, useState } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import type { RectBox } from './terminal-selection-comment-geometry'
+import type { CommentAnchorResolution, RectBox } from './terminal-selection-comment-geometry'
 import type { TerminalSelectionComment } from './terminal-selection-comment-model'
+import { terminalSelectionCommentRuntime } from './terminal-selection-comment-runtime'
 
 export type TerminalSelectionViewportSnapshot = {
   viewportY: number
@@ -11,12 +11,13 @@ export type TerminalSelectionViewportSnapshot = {
   screenRect: RectBox
   containerSize: { width: number; height: number }
   topInset: number
-  resolvedStartLines: ReadonlyMap<string, number>
+  draftAnchor: CommentAnchorResolution | undefined
+  commentAnchors: ReadonlyMap<string, CommentAnchorResolution>
 }
 
 function readViewportSnapshot(
   pane: ManagedPane,
-  markers: ReadonlyMap<string, IMarker>
+  paneKey: string
 ): TerminalSelectionViewportSnapshot | null {
   const screenEl = pane.terminal.element?.querySelector('.xterm-screen')
   if (!(screenEl instanceof HTMLElement)) {
@@ -36,12 +37,6 @@ function readViewportSnapshot(
     .getComputedStyle(pane.container)
     .getPropertyValue('--orca-pane-top-banner-offset')
   const parsedTopInset = Number.parseFloat(topInsetRaw)
-  const resolvedStartLines = new Map<string, number>()
-  for (const [commentId, marker] of markers) {
-    if (!marker.isDisposed && marker.line >= 0) {
-      resolvedStartLines.set(commentId, marker.line)
-    }
-  }
   return {
     viewportY: pane.terminal.buffer.active.viewportY,
     cols: pane.terminal.cols,
@@ -57,17 +52,20 @@ function readViewportSnapshot(
       height: containerRect.height
     },
     topInset: Number.isFinite(parsedTopInset) ? parsedTopInset : 0,
-    resolvedStartLines
+    draftAnchor: terminalSelectionCommentRuntime.readDraftAnchor(paneKey),
+    commentAnchors: terminalSelectionCommentRuntime.readCommentAnchors(paneKey)
   }
 }
 
 export function useTerminalSelectionCommentViewport({
   pane,
+  paneKey,
   eligible,
   comments,
   hasDraft
 }: {
   pane: ManagedPane
+  paneKey: string
   eligible: boolean
   comments: readonly TerminalSelectionComment[]
   hasDraft: boolean
@@ -77,51 +75,28 @@ export function useTerminalSelectionCommentViewport({
 } {
   const [viewportSnapshot, setViewportSnapshot] =
     useState<TerminalSelectionViewportSnapshot | null>(null)
-  const markersByCommentIdRef = useRef<Map<string, IMarker>>(new Map())
 
   const refreshViewport = useCallback(() => {
-    const next = readViewportSnapshot(pane, markersByCommentIdRef.current)
+    const next = readViewportSnapshot(pane, paneKey)
     if (next) {
       setViewportSnapshot(next)
     }
-  }, [pane])
+  }, [pane, paneKey])
 
-  // Sync live xterm markers so line indicators survive scrollback trimming.
+  // Ensure any comment created without a draft marker gets a pane-owned anchor; never dispose on visibility unmount.
   useEffect(() => {
-    const markers = markersByCommentIdRef.current
-    const activeIds = new Set(comments.map((item) => item.id))
-    for (const [commentId, marker] of markers) {
-      if (!activeIds.has(commentId)) {
-        marker.dispose()
-        markers.delete(commentId)
-      }
-    }
-    const buffer = pane.terminal.buffer.active
-    if (buffer.type === 'normal') {
-      const cursorLine = buffer.baseY + buffer.cursorY
-      for (const item of comments) {
-        if (!markers.has(item.id)) {
-          const marker = pane.terminal.registerMarker(item.startLine - cursorLine)
-          if (marker) {
-            markers.set(item.id, marker)
-          }
-        }
-      }
+    for (const item of comments) {
+      terminalSelectionCommentRuntime.ensureCommentAnchor(
+        paneKey,
+        pane.terminal,
+        item.id,
+        item.startLine
+      )
     }
     if (comments.length > 0 || hasDraft) {
       refreshViewport()
     }
-  }, [comments, hasDraft, pane.terminal, refreshViewport])
-
-  useEffect(() => {
-    const markers = markersByCommentIdRef.current
-    return () => {
-      for (const marker of markers.values()) {
-        marker.dispose()
-      }
-      markers.clear()
-    }
-  }, [])
+  }, [comments, hasDraft, pane.terminal, paneKey, refreshViewport])
 
   const hasOverlayContent = comments.length > 0 || hasDraft
   useEffect(() => {

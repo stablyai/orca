@@ -15,6 +15,7 @@ import {
 } from '../layout/split/deferred-split-pane-handoff'
 import { isTerminalTabPresent } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { clearTerminalFontSizeOverride } from '../appearance/terminal-font-size-overrides'
+import { terminalSelectionCommentRuntime } from '../selection-comments/terminal-selection-comment-runtime'
 import { terminalSelectionCommentStore } from '../selection-comments/terminal-selection-comment-store'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
@@ -124,8 +125,10 @@ export function cleanupTerminalPaneMount(args: {
     // Cleanup also covers transports removed by a racing close.
     discardDeferredSplitPaneHandoffsForTab(tabId)
     for (const pane of manager.getPanes()) {
+      const disposedPaneKey = makePaneKey(tabId, pane.leafId)
       clearTerminalFontSizeOverride(pane.leafId)
-      terminalSelectionCommentStore.disposeTerminal(makePaneKey(tabId, pane.leafId))
+      terminalSelectionCommentStore.disposeTerminal(disposedPaneKey)
+      terminalSelectionCommentRuntime.disposeTerminal(disposedPaneKey)
     }
   }
   for (const binding of panePtyBindingsRef.current.values()) {

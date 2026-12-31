@@ -2,7 +2,11 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import type { KeybindingPlatform } from '#shared/keybindings/types'
-import { appendTypedDraftText } from '../input/draft/typed-draft-text'
+
+const BRACKETED_PASTE_START = '\x1b[200~'
+const BRACKETED_PASTE_END = '\x1b[201~'
+const NON_TERMINAL_CONTROL_SELECTOR =
+  'button, a, input, textarea:not(.xterm-helper-textarea), select, [role="button"], [contenteditable=""], [contenteditable="true"]'
 
 type SelectionCommentEligibilityInput = {
   settingEnabled: boolean
@@ -139,6 +143,37 @@ export function resolveComposerKeyIntent(input: ComposerKeyIntentInput): Compose
   return { type: 'native' }
 }
 
+type EnterTargetElementLike = {
+  closest?: (selector: string) => unknown
+}
+
+type TerminalContainerLike<TNode> = {
+  contains(node: TNode): boolean
+}
+
+function isTargetElementLike(value: unknown): value is EnterTargetElementLike {
+  return typeof value === 'object' && value !== null
+}
+
+/** Restricts Enter submission to xterm input targets, never comment overlay controls or buttons. */
+export function isTerminalEnterInputTarget<TNode>(
+  target: TNode,
+  terminalElement: TerminalContainerLike<TNode> | null | undefined
+): boolean {
+  if (!terminalElement || !isTargetElementLike(target)) {
+    return false
+  }
+  if (typeof target.closest === 'function') {
+    if (target.closest('[data-terminal-selection-comments-ui]')) {
+      return false
+    }
+    if (target.closest(NON_TERMINAL_CONTROL_SELECTOR)) {
+      return false
+    }
+  }
+  return terminalElement.contains(target)
+}
+
 type TerminalEnterSubmitInput = {
   eligible: boolean
   pendingCommentCount: number
@@ -187,17 +222,22 @@ export type PendingCommentSubmitGuardSnapshot = {
   ptyId: string | null
   providerSessionId: string | null
   paneMounted: boolean
+  isAgentForeground: boolean
+  isPtyLocked: boolean
   agentWaitingOnPromptOrPermission: boolean
   hasExternalModalOrOverlay: boolean
 }
 
-/** Aborts sending Enter after paste if the session changed or a permission dialog appeared mid-submit. */
+/** Aborts sending Enter after paste if the session/foreground changed, mobile locked PTY, or a dialog appeared. */
 export function shouldAbortPendingCommentSubmitAfterPaste(
   before: PendingCommentSubmitGuardSnapshot,
   after: PendingCommentSubmitGuardSnapshot
 ): boolean {
   return (
+    !before.isAgentForeground ||
     !after.paneMounted ||
+    !after.isAgentForeground ||
+    after.isPtyLocked ||
     after.agentWaitingOnPromptOrPermission ||
     after.hasExternalModalOrOverlay ||
     after.paneKey !== before.paneKey ||
@@ -206,15 +246,148 @@ export function shouldAbortPendingCommentSubmitAfterPaste(
   )
 }
 
-const TYPED_PROMPT_DRAFT_LIMIT = 128
+export type PromptPresenceState = {
+  charCount: number
+  inBracketedPaste: boolean
+  pendingEscapeTail: string
+  lastChunkResetPrompt: boolean
+}
 
-/** Tracks whether the user currently has typed prompt text waiting before the cursor in the terminal. */
-export function updateTypedPromptDraftPresence(currentDraft: string, data: string): string {
+export function createInitialPromptPresenceState(): PromptPresenceState {
+  return {
+    charCount: 0,
+    inBracketedPaste: false,
+    pendingEscapeTail: '',
+    lastChunkResetPrompt: false
+  }
+}
+
+export function hasPromptPresence(state: PromptPresenceState): boolean {
+  return state.charCount > 0
+}
+
+function isPrintableCodePoint(codePoint: number): boolean {
+  return codePoint >= 0x20 && (codePoint < 0x7f || codePoint >= 0xa0)
+}
+
+function consumeEscapeSequenceLength(
+  text: string,
+  start: number
+): { length: number; isDeleteKey: boolean } {
+  const next = text.charCodeAt(start + 1)
+  if (Number.isNaN(next)) {
+    return { length: 1, isDeleteKey: false }
+  }
+  // CSI sequence: ESC [ <params> <intermediate> <final 0x40..0x7E>
+  if (next === 0x5b) {
+    let cursor = start + 2
+    while (cursor < text.length) {
+      const byte = text.charCodeAt(cursor)
+      if (byte >= 0x40 && byte <= 0x7e) {
+        const sequence = text.slice(start, cursor + 1)
+        return { length: cursor - start + 1, isDeleteKey: sequence === '\x1b[3~' }
+      }
+      cursor += 1
+    }
+    return { length: text.length - start, isDeleteKey: false }
+  }
+  // SS3 sequence: ESC O <final>
+  if (next === 0x4f) {
+    return { length: Math.min(3, text.length - start), isDeleteKey: false }
+  }
+  // OSC sequence: ESC ] ... BEL or ST
+  if (next === 0x5d) {
+    let cursor = start + 2
+    while (cursor < text.length) {
+      if (text.charCodeAt(cursor) === 0x07) {
+        return { length: cursor - start + 1, isDeleteKey: false }
+      }
+      if (text.charCodeAt(cursor) === 0x1b && text.charCodeAt(cursor + 1) === 0x5c) {
+        return { length: cursor - start + 2, isDeleteKey: false }
+      }
+      cursor += 1
+    }
+    return { length: text.length - start, isDeleteKey: false }
+  }
+  return { length: 2, isDeleteKey: false }
+}
+
+/** Tracks remaining prompt length without truncation, including bracketed paste payloads while ignoring nav escapes. */
+export function updatePromptPresence(
+  previous: PromptPresenceState,
+  data: string
+): PromptPresenceState {
   if (!data) {
-    return currentDraft
+    return previous.lastChunkResetPrompt ? { ...previous, lastChunkResetPrompt: false } : previous
   }
-  if (data === '\r' || data === '\n' || data === '\x03' || data === '\x15') {
-    return ''
+  const combined = previous.pendingEscapeTail ? previous.pendingEscapeTail + data : data
+  let charCount = previous.charCount
+  let inBracketedPaste = previous.inBracketedPaste
+  let pendingEscapeTail = ''
+  let lastChunkResetPrompt = false
+  let index = 0
+
+  while (index < combined.length) {
+    const code = combined.charCodeAt(index)
+    if (inBracketedPaste) {
+      if (code === 0x1b) {
+        const remaining = combined.slice(index)
+        if (remaining.startsWith(BRACKETED_PASTE_END)) {
+          inBracketedPaste = false
+          index += BRACKETED_PASTE_END.length
+          continue
+        }
+        if (BRACKETED_PASTE_END.startsWith(remaining)) {
+          pendingEscapeTail = remaining
+          break
+        }
+      }
+      const codePoint = combined.codePointAt(index) ?? code
+      const step = codePoint > 0xffff ? 2 : 1
+      if (isPrintableCodePoint(codePoint)) {
+        charCount += 1
+      }
+      index += step
+      continue
+    }
+
+    if (code === 0x1b) {
+      const remaining = combined.slice(index)
+      if (remaining.startsWith(BRACKETED_PASTE_START)) {
+        inBracketedPaste = true
+        index += BRACKETED_PASTE_START.length
+        continue
+      }
+      if (BRACKETED_PASTE_START.startsWith(remaining)) {
+        pendingEscapeTail = remaining
+        break
+      }
+      const escaped = consumeEscapeSequenceLength(combined, index)
+      if (escaped.isDeleteKey) {
+        charCount = Math.max(0, charCount - 1)
+      }
+      index += escaped.length
+      continue
+    }
+
+    if (code === 0x0d || code === 0x0a || code === 0x03 || code === 0x15) {
+      charCount = 0
+      lastChunkResetPrompt = true
+      index += 1
+      continue
+    }
+    if (code === 0x7f || code === 0x08 || code === 0x17) {
+      charCount = Math.max(0, charCount - 1)
+      index += 1
+      continue
+    }
+    const codePoint = combined.codePointAt(index) ?? code
+    const step = codePoint > 0xffff ? 2 : 1
+    if (isPrintableCodePoint(codePoint)) {
+      charCount += 1
+    }
+    index += step
   }
-  return appendTypedDraftText(currentDraft, data, TYPED_PROMPT_DRAFT_LIMIT)
+
+  return { charCount, inBracketedPaste, pendingEscapeTail, lastChunkResetPrompt }
 }

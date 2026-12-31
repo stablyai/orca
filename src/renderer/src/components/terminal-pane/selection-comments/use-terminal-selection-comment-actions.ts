@@ -1,30 +1,37 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import { hasVisibleOverlay, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store/index'
 import { copyTerminalSelection } from '../clipboard/terminal-selection-copy'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import {
+  closeSelectionCommentDraftWithAnchor,
+  commitSelectionCommentDraftWithAnchor,
+  openEditSelectionCommentDraftWithAnchor
+} from './terminal-selection-comment-draft-sync'
+import {
   isAgentWaitingOnPromptOrPermission,
+  isSelectionCommentEligibleTerminal,
   type PendingCommentSubmitGuardSnapshot
 } from './terminal-selection-comment-policy'
+import { terminalSelectionCommentRuntime } from './terminal-selection-comment-runtime'
 import { terminalSelectionCommentStore } from './terminal-selection-comment-store'
 import { submitTerminalSelectionComments } from './terminal-selection-comment-submit'
 import type { SelectionCommentRuntimeFlags } from './use-terminal-selection-comment-listeners'
 
-async function runWithSubmissionLock(
-  lockRef: React.RefObject<boolean>,
-  setSubmitting: React.Dispatch<React.SetStateAction<boolean>>,
+async function runWithPaneSubmissionLock(
+  paneKey: string,
   work: () => Promise<void>
 ): Promise<void> {
-  lockRef.current = true
-  setSubmitting(true)
+  if (!terminalSelectionCommentRuntime.tryAcquireSubmissionLock(paneKey)) {
+    return
+  }
   try {
     await work()
   } finally {
-    lockRef.current = false
-    setSubmitting(false)
+    terminalSelectionCommentRuntime.releaseSubmissionLock(paneKey)
   }
 }
 
@@ -36,8 +43,6 @@ export function useTerminalSelectionCommentActions({
   managerRef,
   paneTransportsRef,
   latestRef,
-  typedPromptDraftRef,
-  submissionInFlightRef,
   refreshViewport
 }: {
   pane: ManagedPane
@@ -47,51 +52,86 @@ export function useTerminalSelectionCommentActions({
   managerRef: React.RefObject<PaneManager | null>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   latestRef: React.RefObject<SelectionCommentRuntimeFlags>
-  typedPromptDraftRef: React.RefObject<string>
-  submissionInFlightRef: React.RefObject<boolean>
   refreshViewport: () => void
 }) {
-  const [submitting, setSubmitting] = useState(false)
+  const subscribeSubmitting = useCallback(
+    (listener: () => void) =>
+      terminalSelectionCommentRuntime.subscribeSubmissionState(paneKey, listener),
+    [paneKey]
+  )
+  const getSubmittingSnapshot = useCallback(
+    () => terminalSelectionCommentRuntime.isSubmissionInFlight(paneKey),
+    [paneKey]
+  )
+  const submitting = useSyncExternalStore(subscribeSubmitting, getSubmittingSnapshot)
 
   const readGuardSnapshot = useCallback((): PendingCommentSubmitGuardSnapshot => {
-    const currentStatus = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
+    const storeState = useAppStore.getState()
+    const currentStatus = storeState.agentStatusByPaneKey.get(paneKey)
     const mounted =
       managerRef.current
         ?.getPanes()
         .some((candidate) => candidate.id === pane.id && candidate.leafId === pane.leafId) === true
     const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId() ?? null
+    const isAgentForeground = isSelectionCommentEligibleTerminal({
+      settingEnabled: storeState.settings?.terminalSelectionCommentsEnabled === true,
+      isChatViewCovered: latestRef.current.isChatViewCovered,
+      foregroundAgent: storeState.paneForegroundAgentByPaneKey[paneKey],
+      agentStatus: currentStatus,
+      launchConfigAgentType: storeState.agentLaunchConfigByPaneKey[paneKey]?.identity.agentType,
+      terminalTitle: storeState.runtimePaneTitlesByTabId[tabId]?.[pane.id] ?? null
+    })
     return {
       paneKey,
       ptyId,
       providerSessionId: currentStatus?.providerSession?.id ?? null,
       paneMounted: mounted,
+      isAgentForeground,
+      isPtyLocked: ptyId !== null && isPtyLocked(ptyId),
       agentWaitingOnPromptOrPermission: isAgentWaitingOnPromptOrPermission(currentStatus),
       hasExternalModalOrOverlay:
         hasVisibleOverlay({ ignoreContaining: pane.container }) || isModalBackdropShown()
     }
-  }, [managerRef, pane.container, pane.id, pane.leafId, paneKey, paneTransportsRef])
+  }, [
+    latestRef,
+    managerRef,
+    pane.container,
+    pane.id,
+    pane.leafId,
+    paneKey,
+    paneTransportsRef,
+    tabId
+  ])
 
   const runSubmitComments = useCallback(async () => {
-    if (submissionInFlightRef.current) {
-      return
-    }
     const pending = terminalSelectionCommentStore.getComments(paneKey)
     if (pending.length === 0) {
       return
     }
-    await runWithSubmissionLock(submissionInFlightRef, setSubmitting, async () => {
+    await runWithPaneSubmissionLock(paneKey, async () => {
+      const currentPending = terminalSelectionCommentStore.getComments(paneKey)
+      if (currentPending.length === 0) {
+        return
+      }
       await submitTerminalSelectionComments({
-        comments: pending,
-        hasTypedTerminalPromptText: typedPromptDraftRef.current.trim().length > 0,
+        comments: currentPending,
+        hasTypedTerminalPromptText: terminalSelectionCommentRuntime.hasTypedPromptText(paneKey),
         pane,
         tabId,
         worktreeId,
         getManager: () => managerRef.current,
         getPaneTransports: () => paneTransportsRef.current,
         readGuardSnapshot,
-        onSubmitted: () => {
-          terminalSelectionCommentStore.clearComments(paneKey)
-          typedPromptDraftRef.current = ''
+        onSubmitted: (submittedVersions) => {
+          const removed = terminalSelectionCommentStore.removeSubmittedComments(
+            paneKey,
+            submittedVersions
+          )
+          terminalSelectionCommentRuntime.disposeCommentAnchors(
+            paneKey,
+            removed.map((item) => item.id)
+          )
+          terminalSelectionCommentRuntime.resetPromptPresence(paneKey)
         },
         shouldFocusAfterSubmit: () => latestRef.current.isActive && latestRef.current.isVisible
       })
@@ -103,9 +143,7 @@ export function useTerminalSelectionCommentActions({
     paneKey,
     paneTransportsRef,
     readGuardSnapshot,
-    submissionInFlightRef,
     tabId,
-    typedPromptDraftRef,
     worktreeId
   ])
 
@@ -123,14 +161,14 @@ export function useTerminalSelectionCommentActions({
   )
 
   const onCommitDraft = useCallback(() => {
-    terminalSelectionCommentStore.commitDraft(paneKey)
+    commitSelectionCommentDraftWithAnchor(paneKey)
     pane.terminal.clearSelection()
     pane.terminal.focus()
   }, [pane.terminal, paneKey])
 
   const onCloseDraft = useCallback(
     (restoreTerminalFocus: boolean) => {
-      terminalSelectionCommentStore.closeDraft(paneKey)
+      closeSelectionCommentDraftWithAnchor(paneKey)
       if (restoreTerminalFocus) {
         pane.terminal.focus()
       }
@@ -142,8 +180,11 @@ export function useTerminalSelectionCommentActions({
     const activeDraft = terminalSelectionCommentStore.getDraft(paneKey)
     if (activeDraft?.mode === 'edit') {
       terminalSelectionCommentStore.deleteComment(paneKey, activeDraft.commentId)
+      terminalSelectionCommentRuntime.disposeCommentAnchor(paneKey, activeDraft.commentId)
+      terminalSelectionCommentRuntime.clearPastedBatch(paneKey)
     } else if (activeDraft?.mode === 'create') {
       terminalSelectionCommentStore.discardCreateDraft(paneKey)
+      terminalSelectionCommentRuntime.disposeDraftAnchor(paneKey)
     }
     pane.terminal.focus()
   }, [pane.terminal, paneKey])
@@ -155,7 +196,7 @@ export function useTerminalSelectionCommentActions({
         writeClipboardText: window.api.ui.writeTerminalClipboardText
       }).catch(() => {})
       if (closeEmptyDraft) {
-        terminalSelectionCommentStore.closeDraft(paneKey)
+        closeSelectionCommentDraftWithAnchor(paneKey)
         pane.terminal.focus()
       }
     },
@@ -164,8 +205,7 @@ export function useTerminalSelectionCommentActions({
 
   const onEditComment = useCallback(
     (commentId: string) => {
-      const opened = terminalSelectionCommentStore.openEditDraft(paneKey, commentId)
-      if (opened) {
+      if (openEditSelectionCommentDraftWithAnchor(paneKey, commentId)) {
         refreshViewport()
       }
     },
@@ -174,14 +214,17 @@ export function useTerminalSelectionCommentActions({
 
   const onDeleteComment = useCallback(
     (commentId: string) => {
-      terminalSelectionCommentStore.deleteComment(paneKey, commentId)
+      if (terminalSelectionCommentStore.deleteComment(paneKey, commentId)) {
+        terminalSelectionCommentRuntime.disposeCommentAnchor(paneKey, commentId)
+        terminalSelectionCommentRuntime.clearPastedBatch(paneKey)
+      }
     },
     [paneKey]
   )
 
   const onSendComments = useCallback(() => {
     if (terminalSelectionCommentStore.getDraft(paneKey) !== null) {
-      terminalSelectionCommentStore.commitDraft(paneKey)
+      commitSelectionCommentDraftWithAnchor(paneKey)
     }
     void runSubmitComments()
   }, [paneKey, runSubmitComments])

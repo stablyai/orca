@@ -4,6 +4,11 @@ import {
   type TerminalSelectionRange
 } from './terminal-selection-comment-model'
 
+/** Max composer footprint: 120px textarea cap + 78px header/footer/padding/border. */
+export const TERMINAL_SELECTION_COMPOSER_MAX_SIZE = { width: 288, height: 198 } as const
+
+export type CommentAnchorResolution = { status: 'anchored'; line: number } | { status: 'expired' }
+
 export type RectBox = {
   left: number
   top: number
@@ -112,9 +117,9 @@ export function computeVisibleCommentMarkers(args: {
   viewportY: number
   rows: number
   screenRect: RectBox
-  resolvedStartLines?: ReadonlyMap<string, number>
+  resolvedAnchors?: ReadonlyMap<string, CommentAnchorResolution>
 }): VisibleCommentMarker[] {
-  const { comments, viewportY, rows, screenRect, resolvedStartLines } = args
+  const { comments, viewportY, rows, screenRect, resolvedAnchors } = args
   if (comments.length === 0 || rows <= 0 || screenRect.height <= 0) {
     return []
   }
@@ -123,8 +128,12 @@ export function computeVisibleCommentMarkers(args: {
   const markers: VisibleCommentMarker[] = []
 
   for (const comment of comments) {
-    const resolvedStart = resolvedStartLines?.get(comment.id)
-    const lineDelta = resolvedStart !== undefined ? resolvedStart - comment.startLine : 0
+    const anchor = resolvedAnchors?.get(comment.id)
+    // Suppress inline indicators once scrollback trims away the marked line; keep the comment in the tray.
+    if (anchor?.status === 'expired') {
+      continue
+    }
+    const lineDelta = anchor ? anchor.line - comment.startLine : 0
     const startLine = comment.startLine + lineDelta
     const endLine = Math.max(startLine, comment.endLine + lineDelta)
     if (endLine < viewportY || startLine > viewportEnd) {

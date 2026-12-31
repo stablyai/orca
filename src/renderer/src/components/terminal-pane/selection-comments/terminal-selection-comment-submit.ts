@@ -1,4 +1,3 @@
-import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -20,6 +19,23 @@ import {
   shouldAbortPendingCommentSubmitAfterPaste,
   type PendingCommentSubmitGuardSnapshot
 } from './terminal-selection-comment-policy'
+import {
+  terminalSelectionCommentRuntime,
+  type SubmittedCommentVersion,
+  type TerminalSelectionCommentRuntime
+} from './terminal-selection-comment-runtime'
+
+type SubmitTerminalPaneLike = {
+  id: number
+  leafId: string
+  terminal: {
+    modes: { bracketedPasteMode: boolean }
+    options: { ignoreBracketedPasteMode?: boolean }
+    input: (data: string) => void
+    paste: (text: string) => void
+    focus: () => void
+  }
+}
 
 type SubmitTerminalSelectionCommentsResult =
   | { status: 'empty' }
@@ -27,17 +43,49 @@ type SubmitTerminalSelectionCommentsResult =
   | { status: 'paste-failed' }
   | { status: 'submitted'; count: number }
 
+type SubmitTerminalSelectionCommentsDeps = {
+  pastePayload?: (payload: string, isTargetCurrent: () => boolean) => Promise<boolean>
+  waitForEnterDelay?: (hostPlatform: NodeJS.Platform, pasteBytes: number) => Promise<void>
+  isTargetStillMounted?: () => boolean
+  recordInput?: () => void
+}
+
 type SubmitTerminalSelectionCommentsArgs = {
   comments: readonly TerminalSelectionComment[]
   hasTypedTerminalPromptText: boolean
-  pane: ManagedPane
+  pane: SubmitTerminalPaneLike
   tabId: string
   worktreeId: string
   getManager: () => PaneManager | null
   getPaneTransports: () => Map<number, PtyTransport>
   readGuardSnapshot: () => PendingCommentSubmitGuardSnapshot
-  onSubmitted: () => void
+  onSubmitted: (submittedVersions: readonly SubmittedCommentVersion[]) => void
   shouldFocusAfterSubmit: () => boolean
+  runtime?: TerminalSelectionCommentRuntime
+  deps?: SubmitTerminalSelectionCommentsDeps
+}
+
+function isPreSubmitGuardBlocked(snapshot: PendingCommentSubmitGuardSnapshot): boolean {
+  return (
+    !snapshot.paneMounted ||
+    !snapshot.isAgentForeground ||
+    snapshot.isPtyLocked ||
+    snapshot.agentWaitingOnPromptOrPermission ||
+    snapshot.hasExternalModalOrOverlay
+  )
+}
+
+function isSameSessionTarget(
+  before: PendingCommentSubmitGuardSnapshot,
+  after: PendingCommentSubmitGuardSnapshot
+): boolean {
+  return (
+    after.paneMounted &&
+    after.isAgentForeground &&
+    after.paneKey === before.paneKey &&
+    after.ptyId === before.ptyId &&
+    after.providerSessionId === before.providerSessionId
+  )
 }
 
 /** Pastes formatted pending comments safely into an agent terminal, waits for host ingest, and submits with Enter. */
@@ -51,7 +99,9 @@ export async function submitTerminalSelectionComments({
   getPaneTransports,
   readGuardSnapshot,
   onSubmitted,
-  shouldFocusAfterSubmit
+  shouldFocusAfterSubmit,
+  runtime = terminalSelectionCommentRuntime,
+  deps
 }: SubmitTerminalSelectionCommentsArgs): Promise<SubmitTerminalSelectionCommentsResult> {
   const payload = formatTerminalSelectionComments(comments, {
     appendToExistingPrompt: hasTypedTerminalPromptText
@@ -61,76 +111,107 @@ export async function submitTerminalSelectionComments({
   }
 
   const before = readGuardSnapshot()
-  if (
-    !before.paneMounted ||
-    before.agentWaitingOnPromptOrPermission ||
-    before.hasExternalModalOrOverlay
-  ) {
+  if (isPreSubmitGuardBlocked(before)) {
     return { status: 'aborted' }
   }
 
+  const versions: SubmittedCommentVersion[] = comments.map((item) => ({
+    id: item.id,
+    updatedAt: item.updatedAt
+  }))
   const transport = getPaneTransports().get(pane.id)
-  const ptyId = transport?.getPtyId() ?? null
+  const ptyId = transport?.getPtyId() ?? before.ptyId
   const isTargetCurrent = (): boolean => {
-    if (
-      !isTerminalPanePasteTargetCurrent({
-        manager: getManager(),
-        paneTransports: getPaneTransports(),
-        paneId: pane.id,
+    const mounted = deps?.isTargetStillMounted
+      ? deps.isTargetStillMounted()
+      : isTerminalPanePasteTargetCurrent({
+          manager: getManager(),
+          paneTransports: getPaneTransports(),
+          paneId: pane.id,
+          leafId: pane.leafId,
+          transport,
+          ptyId
+        })
+    return mounted && !shouldAbortPendingCommentSubmitAfterPaste(before, readGuardSnapshot())
+  }
+
+  const alreadyPasted =
+    runtime.readMatchingPastedBatch(
+      before.paneKey,
+      { ptyId: before.ptyId, providerSessionId: before.providerSessionId },
+      versions
+    ) !== null
+
+  if (!alreadyPasted) {
+    let pasted = false
+    if (deps?.pastePayload) {
+      pasted = await deps.pastePayload(payload, isTargetCurrent)
+    } else {
+      const platform = getShortcutPlatform()
+      const planOptions = protectedPanePasteOptions({
+        platform,
+        isWindowsClient: platform === 'win32',
+        worktreeId,
+        tabId,
         leafId: pane.leafId,
-        transport,
-        ptyId
+        transport
       })
-    ) {
-      return false
+      const pasteResult = await pasteTextIntoTerminalPane({
+        planOptions,
+        pane,
+        text: payload,
+        source: 'programmatic',
+        ptyId,
+        runtime: resolveTerminalPasteRuntime({
+          platform,
+          ptyId,
+          transport
+        }),
+        transport,
+        inputKind: 'driving',
+        isTargetCurrent,
+        canContinue: isTargetCurrent
+      })
+      pasted = pasteResult.status === 'pasted'
     }
-    return !shouldAbortPendingCommentSubmitAfterPaste(before, readGuardSnapshot())
-  }
 
-  const platform = getShortcutPlatform()
-  const planOptions = protectedPanePasteOptions({
-    platform,
-    isWindowsClient: platform === 'win32',
-    worktreeId,
-    tabId,
-    leafId: pane.leafId,
-    transport
-  })
+    if (!pasted) {
+      return { status: 'paste-failed' }
+    }
 
-  const pasteResult = await pasteTextIntoTerminalPane({
-    planOptions,
-    pane,
-    text: payload,
-    source: 'programmatic',
-    ptyId,
-    runtime: resolveTerminalPasteRuntime({
-      platform,
-      ptyId,
-      transport
-    }),
-    transport,
-    inputKind: 'driving',
-    isTargetCurrent,
-    canContinue: isTargetCurrent
-  })
+    const pasteBytes = new TextEncoder().encode(payload).byteLength
+    const hostPlatform =
+      transport?.getRemotePlatform?.() ??
+      resolvePasteIngestHostPlatform(ptyId ? remotePtyOwnerMachineForPtyId(ptyId) : null)
+    const waitForDelay = deps?.waitForEnterDelay ?? waitForAgentPasteEnterDelay
+    await waitForDelay(hostPlatform, pasteBytes)
 
-  if (pasteResult.status !== 'pasted') {
-    return { status: 'paste-failed' }
-  }
-
-  const pasteBytes = new TextEncoder().encode(payload).byteLength
-  const hostPlatform =
-    transport?.getRemotePlatform?.() ??
-    resolvePasteIngestHostPlatform(ptyId ? remotePtyOwnerMachineForPtyId(ptyId) : null)
-  await waitForAgentPasteEnterDelay(hostPlatform, pasteBytes)
-
-  if (!isTargetCurrent()) {
+    if (!isTargetCurrent()) {
+      // Preserve paste progress only when the same target session/PTY still holds the pasted text.
+      if (isSameSessionTarget(before, readGuardSnapshot())) {
+        runtime.recordPastedBatch({
+          paneKey: before.paneKey,
+          ptyId: before.ptyId,
+          providerSessionId: before.providerSessionId,
+          versions
+        })
+      } else {
+        runtime.clearPastedBatch(before.paneKey)
+      }
+      return { status: 'aborted' }
+    }
+  } else if (!isTargetCurrent()) {
     return { status: 'aborted' }
   }
 
   pane.terminal.input('\r')
-  recordTerminalUserInputForLeaf(tabId, pane.leafId)
-  onSubmitted()
+  if (deps?.recordInput) {
+    deps.recordInput()
+  } else {
+    recordTerminalUserInputForLeaf(tabId, pane.leafId)
+  }
+  runtime.clearPastedBatch(before.paneKey)
+  onSubmitted(versions)
   if (shouldFocusAfterSubmit()) {
     pane.terminal.focus()
   }
