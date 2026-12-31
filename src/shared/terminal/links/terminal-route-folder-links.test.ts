@@ -99,21 +99,29 @@ it.each([
 const FILE_FRAME = '  File "/home/dev/projects/longer/src/'
 
 it.each([
-  [`${FILE_FRAME}app.py", line 339, in create`, 40, 10, 1, 339],
+  [`${FILE_FRAME}app.py", line 339, in create`, 40, 10, 1, { line: 339 }],
   // A number, word or other path at the row edge goes on in the next soft-wrapped row.
-  [`${FILE_FRAME}app.py", line 339, in some_function_with_a_long_name`, 40, 10, 1, 339],
-  [`${FILE_FRAME}app.py", line 12345678901234567890`, 40, 10, 1, null],
-  [`${FILE_FRAME}on.tsx#L10 and then text that goes on in another row`, 40, 10, 1, 10],
-  [`${FILE_FRAME}app.py", line 339 see /tmp/very/lo/n.ts line 12 x`, 40, 28, 2, 12],
-  [`${FILE_FRAME}app.py", line 339, in create_12345678`, 40, 10, 1, 339],
+  [`${FILE_FRAME}app.py", line 339, in some_function_with_a_long_name`, 40, 10, 1, { line: 339 }],
+  [`${FILE_FRAME}app.py", line 12345678901234567890`, 40, 10, 1, { line: null }],
+  [`${FILE_FRAME}on.tsx#L10 and then text that goes on in another row`, 40, 10, 1, { line: 10 }],
+  [`${FILE_FRAME}app.py", line 339 see /tmp/very/lo/n.ts line 12 x`, 40, 28, 2, { line: 12 }],
+  [`${FILE_FRAME}app.py", line 339, in create_12345678`, 40, 10, 1, { line: 339 }],
   // A compact JSON number is a value, not a line.
-  ['{"/home/dev/projects/longer/abcdef/src/app.ts":95}', 40, 10, 1, null],
+  ['{"/home/dev/projects/longer/abcdef/src/app.ts":95}', 40, 10, 1, { line: null }],
   [
     '{"/home/dev/projects/longer/abcdef/src/app.ts":87.5,"lib/b.ts":87,"lib/c.ts":3}',
     40,
     10,
     1,
-    null
+    { line: null }
+  ],
+  // A Markdown label's target is not part of its path.
+  [
+    '- [/home/dev/projects/longer/src/components/app.ts](https://github.com/a/b/blob/main/app.ts#L4) now',
+    44,
+    10,
+    1,
+    { pathText: '/home/dev/projects/longer/src/components/app.ts', line: null }
   ],
   // Only the soft-wrapped line reads the whole line of a path that starts after the joined one.
   [
@@ -121,23 +129,20 @@ it.each([
     35,
     26,
     3,
-    123
+    { line: 123 }
   ]
-])(
-  'reads the line of the path in %s at %i columns, cell %i,%i',
-  async (output, cols, x, y, line) => {
-    const terminal = new Terminal({ cols, rows: 5, allowProposedApi: true })
-    try {
-      await new Promise<void>((resolve) => terminal.write(output, resolve))
-      const { links } = findTerminalFileLinksAtBufferPosition(
-        terminal.buffer.active,
-        { x, y },
-        terminal.cols
-      )
-      // A click uses the first of several equal paths.
-      expect(links[0]).toMatchObject({ line })
-    } finally {
-      terminal.dispose()
-    }
+])('reads the path and line in %s at %i columns, cell %i,%i', async (output, cols, x, y, link) => {
+  const terminal = new Terminal({ cols, rows: 5, allowProposedApi: true })
+  try {
+    await new Promise<void>((resolve) => terminal.write(output, resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x, y },
+      terminal.cols
+    )
+    // A click uses the first of several equal paths.
+    expect(links[0]).toMatchObject(link)
+  } finally {
+    terminal.dispose()
   }
-)
+})

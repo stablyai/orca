@@ -108,7 +108,10 @@ export function extractLogicalLineFileLinkReadings(
     isInJoinedPath(link) && !(hardWrapped && NAMED_RELATIVE_FOLDER_PATTERN.test(link.pathText))
   return {
     links: readings.links.filter(isOffered),
-    guesses: readings.guesses.filter(isOffered),
+    // Why: each spaced-path guess into the text after the joined path would cost a host file check.
+    guesses: readings.guesses.filter(
+      (guess) => isOffered(guess) && guess.endIndex <= joinedPathEnd
+    ),
     repoRootGuesses: readings.repoRootGuesses.filter(isInJoinedPath)
   }
 }

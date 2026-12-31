@@ -22,7 +22,7 @@ const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
   'u'
 )
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
-const JSON_NUMBER_AFTER_PATH_PATTERN = /^["']:\d/
+const NOT_A_LINE_AFTER_PATH_PATTERN = /^(?:["']:\d|\][([])/
 
 export function isHardWrappedPathFragment(text: string): boolean {
   return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
@@ -157,8 +157,8 @@ export function withHardWrappedRowRest(
   prefix: HardWrappedPathFragmentRow,
   nextLine: TerminalLinkBufferLine | undefined
 ): HardWrappedPathFragmentRow {
-  // Why: in compact JSON (`{"src/a.ts":95}`) the number is a value, and the key's opening is not in the joined text.
-  if (JSON_NUMBER_AFTER_PATH_PATTERN.test(row.text.slice(prefix.text.length))) {
+  // Why: a compact JSON key (`{"src/a.ts":95}`) and a Markdown label (`[src/a.ts](url)`) lost their opening, so the rest reads as a line or more path.
+  if (NOT_A_LINE_AFTER_PATH_PATTERN.test(row.text.slice(prefix.text.length))) {
     return prefix
   }
   // Why: the soft-wrapped next row may continue the last number (`line 33` + `9`).
