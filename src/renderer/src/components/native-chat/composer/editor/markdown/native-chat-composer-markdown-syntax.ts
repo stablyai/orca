@@ -7,7 +7,7 @@ import {
   openingFence,
   type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
-import { literalDelimiter } from '../../../../../../../shared/markdown/markdown-literal-delimiter'
+import { literalDelimiter } from '#shared/markdown/markdown-literal-delimiter'
 import { remarkSkipImpossibleGfm } from '../../../../../../../shared/markdown/remark-gfm-probes'
 import { doubleTildeStrikethrough } from '../../../../../../../shared/markdown/comment-markdown-remark-plugins'
 
