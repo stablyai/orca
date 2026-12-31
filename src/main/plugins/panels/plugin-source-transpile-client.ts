@@ -13,7 +13,7 @@ import type {
 import { errorMessage } from '#shared/errors/error-message'
 
 /** A file still transpiling after this is cut short: its worker is terminated and replaced. */
-export const PLUGIN_SOURCE_MODULE_BUDGET_MS = 2_000
+const PLUGIN_SOURCE_MODULE_BUDGET_MS = 2_000
 /** A new worker not ready after this is terminated, so one that never comes up still fails. */
 const WORKER_BOOT_BUDGET_MS = 10_000
 /** Retire the warm transpiler isolate after idle so one-shot plugin loads do not pin a V8 isolate. */
@@ -25,7 +25,7 @@ export type PluginSourceTranspile = (
 ) => Promise<PluginSourceTranspiled>
 
 /** The part of a worker the client uses, so tests can inject their own thread. */
-export type PluginSourceTranspileWorker = Omit<WorkerRequestTransport, 'removeAllListeners'>
+type PluginSourceTranspileWorker = Omit<WorkerRequestTransport, 'removeAllListeners'>
 
 const WORKER_ENTRY_FILENAME = 'plugin-source-transpile-worker-entry.js'
 

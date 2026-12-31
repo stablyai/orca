@@ -1,4 +1,4 @@
-import { AUTOMATION_ORPHAN_ISSUES as EN } from '../../../src/shared/automations/ownership/automation-list-scope'
+import { AUTOMATION_ORPHAN_ISSUES as EN } from '#shared/automations/ownership/automation-list-scope'
 import type { Translate } from '../i18n/mobile-i18n'
 
 const COPY: Record<string, (t: Translate) => string> = {

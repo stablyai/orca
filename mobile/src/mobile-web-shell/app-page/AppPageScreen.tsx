@@ -6,15 +6,19 @@ import {
   type OrcaMobileWebShellViewHandle
 } from '../../../modules/orca-mobile-web-shell/src/index'
 import { parseMobileWebShellLoadState } from '../../../modules/orca-mobile-web-shell/src/load-state'
+import { NATIVE_APP_LOG_ID } from '../../diagnostics/native-render-log'
 import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { tagComputerFrame } from '../bridge/app-page/computer-frames'
+import { recordShellLifecycleLine } from '../diagnostics/shell-lifecycle-line-recorder'
+import { pageFaultLine } from '../diagnostics/shell-lifecycle-log'
 import { createBridgeHost } from '../host-bridge/bridge-host'
 import { playPageHaptic } from '../native-capabilities/page-haptics'
 import { usePageFoldDivision } from '../page-geometry/page-fold-division'
+import { usePageFontScale } from '../page-geometry/page-font-scale'
 import { cancelledShellNavigationTarget } from '../routing/cancelled-navigation-target'
 import { useShellPageBack } from '../routing/use-shell-page-back'
 import type { AppPageGeneration } from './app-page-generation'
@@ -89,6 +93,7 @@ export function AppPageScreen({
   const navigation = useNavigation()
   const connections = useRpcClientContext()
   const colorScheme = useMobileColorScheme()
+  const fontScale = usePageFontScale()
   const uiLocale = useMobileUiLocale()
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
   const fold = usePageFoldDivision(generation.routeGrants)
@@ -115,6 +120,7 @@ export function AppPageScreen({
     keyboardInset,
     fold,
     colorScheme,
+    fontScale,
     uiLocale,
     serveNativeVerb,
     waiting,
@@ -172,6 +178,7 @@ export function AppPageScreen({
       pageGeometry: now.fold.geometry,
       foldDivision: now.fold.division,
       colorScheme: now.colorScheme,
+      fontScale: now.fontScale,
       uiLocale: now.uiLocale,
       readAppFacts: () => latestRef.current.facts,
       readClientIdentity: () => null,
@@ -192,7 +199,10 @@ export function AppPageScreen({
       },
       onExternalLink: openUrl,
       onHaptic: playPageHaptic,
-      onPageFault: (error) => recovery.onFault(error.message),
+      onPageFault: (error, { contained }) =>
+        contained
+          ? recordShellLifecycleLine(NATIVE_APP_LOG_ID, pageFaultLine(error, contained))
+          : recovery.onFault(error.message),
       onPageReady: () => {},
       onPagePainted: () => {
         recovery.onPainted()
@@ -230,8 +240,8 @@ export function AppPageScreen({
     facts,
     refreshStorage: storage.refresh,
     colorScheme,
+    fontScale,
     uiLocale,
-    keyboardInset,
     fold,
     route: { pathname, params: params ?? {} }
   })

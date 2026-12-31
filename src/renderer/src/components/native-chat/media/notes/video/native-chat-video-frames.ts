@@ -7,7 +7,7 @@ import {
 /** The PNG bytes of clean frames one viewer keeps at once. Each is at most the notes-image byte
  *  limit and at most nine are kept, so this is a backstop that is checked rather than assumed; the
  *  window's ledger holds every viewer's frames to the same total. */
-export const NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES = NATIVE_CHAT_MEDIA_FRAMES_MAX_BYTES
+const NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES = NATIVE_CHAT_MEDIA_FRAMES_MAX_BYTES
 
 /** A note's time: the playhead to the millisecond, so the same paused frame always matches. */
 export function nativeChatVideoNoteTime(currentTime: number): number {

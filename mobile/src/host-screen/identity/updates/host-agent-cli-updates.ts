@@ -4,14 +4,14 @@ import {
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
-} from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   agentCliUpdateRunAfter,
   callAgentCliUpdateRun,
   type AgentCliUpdateRun
-} from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
 import {
@@ -44,7 +44,7 @@ import {
   type InFlightCheck
 } from './host-agent-cli-updates-state'
 import { hostOrcaUpdateKeyOwnedBy } from './host-orca-update-transport'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Reopening Edit computer soon after reuses the answer; the host reads up to 17 CLI versions per check.
 const CHECK_REUSE_MS = 10_000

@@ -62,12 +62,12 @@ export type HostWorktreeInfo = {
   agents?: readonly HomeAgentEntry[]
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
-  deletesSeen?: number
+  writesSeen?: number
   botHomeWorktreeIds?: readonly string[]
   lineageStores?: MobileLineageStores
   wslWorkspaces?: readonly {
     hostId: MobileRelayHost['hostId']
-    deletesSeen?: number
+    writesSeen?: number
     rows: readonly Worktree[]
   }[]
   /** The hosts listed here through it whose threads it passes changes on to. */
@@ -99,6 +99,9 @@ function rowPullRequest({ linkedPR }: AgentWorkspace): HomeAgentEntry['pullReque
     : undefined
 }
 
+/** A sparse or faulty row can leave its words out, and lists read them as text. */
+const textOf = (value: unknown): string => (typeof value === 'string' ? value : '')
+
 export function appendHomeAgentEntries(
   entries: HomeAgentEntry[],
   worktree: AgentWorkspace,
@@ -116,9 +119,9 @@ export function appendHomeAgentEntries(
     const agent = agents[i]
     entries.push({
       worktreeId: worktree.worktreeId,
-      workspaceName: bot?.name || worktree.displayName || worktree.repo,
-      repo: worktree.repo,
-      branch: worktree.branch,
+      workspaceName: bot?.name || textOf(worktree.displayName) || textOf(worktree.repo),
+      repo: textOf(worktree.repo),
+      branch: textOf(worktree.branch),
       agent,
       ...(pullRequest ? { pullRequest } : {}),
       ...(bot ? { bot } : {})
@@ -143,7 +146,7 @@ export type HomeWorktreeRead = {
     | {
         totalWorktrees: number
         activeCount: number
-        deletesSeen?: number
+        writesSeen?: number
         agents: readonly HomeAgentEntry[]
         unreadWorktreeIds?: readonly string[]
         botHomeWorktreeIds?: readonly string[]
@@ -175,7 +178,8 @@ export function homeWorktreeInfo(
       ? { hostId, totalWorktrees: 0, activeCount: 0, catalogUnavailable: true }
       : undefined
   }
-  const live = isLive(hostId, read.dataUpdatedAt)
+  // A stored copy keeps counts alone, so even one written on this connection lists no agents.
+  const live = isLive(hostId, read.dataUpdatedAt) ? data.catalog : undefined
   const agents = data.agents.length > 0 ? data.agents : undefined
   return {
     hostId,
@@ -183,10 +187,10 @@ export function homeWorktreeInfo(
     activeCount: data.activeCount,
     ...(live ? { agents: data.agents } : agents ? { lastSeenAgents: agents } : {}),
     ...(live && data.unreadWorktreeIds ? { unreadWorktreeIds: data.unreadWorktreeIds } : {}),
-    ...(live && data.catalog
+    ...(live
       ? {
-          rows: failed ? withoutEmptyChatRows(data.catalog.worktrees) : data.catalog.worktrees,
-          deletesSeen: data.deletesSeen,
+          rows: failed ? withoutEmptyChatRows(live.worktrees) : live.worktrees,
+          writesSeen: data.writesSeen,
           botHomeWorktreeIds: data.botHomeWorktreeIds
         }
       : {}),

@@ -16,7 +16,7 @@ const TASK_SUBTYPES: ReadonlySet<string> = new Set([
   'task_notification'
 ])
 
-export type ClaudeSubagentTaskFrame = {
+type ClaudeSubagentTaskFrame = {
   /** Canonical, resume-stable ID. */
   taskId: string
   /** Resumes mint new tool IDs, making each an alias. */

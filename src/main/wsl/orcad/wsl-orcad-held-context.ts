@@ -28,7 +28,7 @@ const KERNEL_MARKER = '__ORCA_WSL_KERNEL__ '
 const HOME_MARKER = '__ORCA_WSL_HOME__ '
 const LIBC_MARKER = '__ORCA_WSL_LIBC__'
 // The libc probe goes last: its output may span lines, so it takes everything after its marker.
-export const WSL_HOST_FACTS_COMMAND = `printf '${KERNEL_MARKER}%s\\n${HOME_MARKER}%s\\n' "$(uname -r)" "$HOME"; ${WSL_ACCOUNT_FACTS_COMMAND}; ${UNAME_PLATFORM_PROBE_COMMAND}; printf '\\n%s\\n' '${LIBC_MARKER}'; ${LINUX_LIBC_FIRST_PROBE}`
+const WSL_HOST_FACTS_COMMAND = `printf '${KERNEL_MARKER}%s\\n${HOME_MARKER}%s\\n' "$(uname -r)" "$HOME"; ${WSL_ACCOUNT_FACTS_COMMAND}; ${UNAME_PLATFORM_PROBE_COMMAND}; printf '\\n%s\\n' '${LIBC_MARKER}'; ${LINUX_LIBC_FIRST_PROBE}`
 
 type WslHostFacts = WslAccountFacts & {
   kernel: string
@@ -41,7 +41,7 @@ type WslHostFacts = WslAccountFacts & {
  * Accepts only the exact shape the facts command prints; anything else (startup noise, a HOME
  * with a newline) returns null so the caller probes each fact on its own.
  */
-export function readWslHostFacts(output: string): WslHostFacts | null {
+function readWslHostFacts(output: string): WslHostFacts | null {
   const lines = output.split('\n')
   const [
     kernelLine = '',
@@ -82,7 +82,7 @@ function withPlatform(platform: RemoteHostPlatform | null): { platform?: RemoteH
 }
 
 /** Refuses an unpinned host's unpaired account (#49180); true is only a hint the pinned account's key changed. */
-export function refuseUnpairedHostAccount(
+function refuseUnpairedHostAccount(
   distro: string,
   facts: WslAccountFacts,
   pairedKey: string | undefined
@@ -99,7 +99,7 @@ export function refuseUnpairedHostAccount(
 }
 
 /** WSL 1 runs no Linux kernel, so the pinned Node and its pty cannot run there. */
-export function isWsl1KernelRelease(release: string): boolean {
+function isWsl1KernelRelease(release: string): boolean {
   return /^\d+\.\d+\.\d+-\d+-Microsoft$/.test(release.trim())
 }
 
