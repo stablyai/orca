@@ -290,6 +290,12 @@ function CustomizerRow({
             event.preventDefault()
           }
         }}
+        onPointerLeave={(event) => {
+          // Why: a reveal scroll slides rows under a resting pointer, and Radix would then drop the moved row's focus.
+          if (event.currentTarget !== document.activeElement) {
+            event.preventDefault()
+          }
+        }}
         // Why: Radix also selects through click() when a press on another row is released here.
         onPointerUp={() => {
           selectedByKeyboard.current = false
