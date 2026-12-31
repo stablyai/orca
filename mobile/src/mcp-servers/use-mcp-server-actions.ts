@@ -2,8 +2,8 @@
 // file, Move, Remove), shows the host's answer at once, and says it applies to new sessions with a
 // Restart action once the host can count the terminals still on the old list.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BotToolInput } from '../../../src/shared/bot-tools'
-import { mcpMoveRemovesFrom, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
+import type { BotToolInput } from '#shared/bot-tools'
+import { mcpMoveRemovesFrom, type McpFileAgent } from '#shared/mcp-servers/mcp-servers'
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { useOptimisticSwitches } from '../components/controls/use-optimistic-switches'
 import type { Translate } from '../i18n/mobile-i18n'

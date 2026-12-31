@@ -15,7 +15,7 @@ import {
   activeMobileNativeChatPrompt,
   useMobilePromptTypingDeferral
 } from '../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { groupStylesSheet } from './mobile-bot-group-styles'

@@ -28,7 +28,7 @@ import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 
-export type PeerMailRuntime = {
+type PeerMailRuntime = {
   parts: {
     bots: Pick<RuntimeBotsPart, 'records'>
     records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'>

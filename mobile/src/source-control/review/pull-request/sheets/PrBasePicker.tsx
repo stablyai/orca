@@ -8,7 +8,7 @@ import { MobileSearchField } from '../../../../components/controls/MobileSearchF
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { hostedReviewBaseLabel } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
 
 // The Create PR sheet's base picker: desktop's ref search, as branch names.
 export function PrBasePicker({
