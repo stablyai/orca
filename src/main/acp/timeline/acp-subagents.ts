@@ -190,6 +190,7 @@ export class AcpSubagents {
         subagent.run = `acp-child-run:${randomUUID()}`
         subagent.ended = undefined
         subagent.liveState = undefined
+        subagent.stoppable = undefined
         subagent.replyDigest = undefined
         subagent.calls = undefined
       }
@@ -202,9 +203,15 @@ export class AcpSubagents {
       }
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {
+        const preserveState = update.state === undefined && subagent.liveState !== undefined
+        const preserveNonStoppable = subagent.stoppable === false && update.stoppable !== false
         const effectiveUpdate =
-          update.state === undefined && subagent.liveState !== undefined
-            ? { ...update, state: subagent.liveState }
+          preserveState || preserveNonStoppable
+            ? {
+                ...update,
+                ...(preserveState ? { state: subagent.liveState } : {}),
+                ...(preserveNonStoppable ? { stoppable: false as const } : {})
+              }
             : update
         this.pending.push(subagentEvidence(effectiveUpdate, subagent.run, at))
       }
