@@ -36846,6 +36846,7 @@
     "toastFailedCount_other": "{{count}} güncelleme başarısız oldu",
     "toastClose": "Kapat",
     "queued": "Kuyrukta",
+    "verificationUnavailable": "Orca, {{agent}} için yüklü sürümü en son yayımlanan sürümle karşılaştıramadı.",
     "unreadAfterUpdate": "Orca, güncellemeden sonra {{location}} konumundaki programın sürümünü okuyamadı.",
     "readsVersion": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor.",
     "readsBehindLatest": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}.",

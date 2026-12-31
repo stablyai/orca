@@ -37492,6 +37492,7 @@
     "toastFailedCount_many": "{{count}} atualizações falharam",
     "toastClose": "Fechar",
     "queued": "Na fila",
+    "verificationUnavailable": "O Orca não conseguiu comparar a versão instalada de {{agent}} com a versão mais recente.",
     "unreadAfterUpdate": "O Orca não conseguiu ler a versão de {{location}} após a atualização.",
     "readsVersion": "O Orca lê o {{agent}} {{version}} de {{location}}.",
     "readsBehindLatest": "O Orca lê o {{agent}} {{version}} de {{location}}; a versão mais recente é {{latest}}.",

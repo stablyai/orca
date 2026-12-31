@@ -36810,6 +36810,7 @@
     "hideList": "收起列表",
     "manualSection": "需手动更新",
     "queued": "已排队",
+    "verificationUnavailable": "Orca 无法将已安装的 {{agent}} 版本与最新发布的版本进行比较。",
     "unreadAfterUpdate": "更新后，Orca 无法读取 {{location}} 的版本",
     "readsVersion": "Orca 从 {{location}} 读取到 {{agent}} {{version}}",
     "readsBehindLatest": "Orca 从 {{location}} 读取到 {{agent}} {{version}}；最新版本为 {{latest}}",

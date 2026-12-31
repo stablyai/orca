@@ -37476,6 +37476,7 @@
     "toastFailedCount_many": "{{count}} mises à jour ont échoué",
     "toastClose": "Fermer",
     "queued": "En file d'attente",
+    "verificationUnavailable": "Orca n’a pas pu comparer la version installée de {{agent}} à la dernière version publiée.",
     "unreadAfterUpdate": "Orca n'a pas pu lire la version de {{location}} après la mise à jour.",
     "readsVersion": "Orca lit {{agent}} {{version}} depuis {{location}}.",
     "readsBehindLatest": "Orca lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}.",

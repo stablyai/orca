@@ -43,3 +43,12 @@ export function agentCliUnwritableInstallNote(
     { agent: AGENT_CLI_PRODUCT_NAMES[agent], directory }
   )
 }
+
+export function agentCliUpdateUnverifiedNote(agent: AgentCliUpdateAgent): string {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return translate(
+    'agentCliUpdate.verificationUnavailable',
+    'Orca could not verify the installed version of {{agent}} against the latest release.',
+    { agent: AGENT_CLI_PRODUCT_NAMES[agent] }
+  )
+}

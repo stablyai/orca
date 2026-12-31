@@ -272,7 +272,8 @@ async function updateAgentCli(
       return await verifyLocal(local, cli, found, initial.targetVersion, result)
     }
     const updated = found ?? cli
-    const after = await installedVersion(agent, updated, 'fresh')
+    const after =
+      !found && agent === 'mistral-vibe' ? null : await installedVersion(agent, updated, 'fresh')
     const target = run.auto?.targetVersion
     if (target) {
       if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
@@ -281,18 +282,6 @@ async function updateAgentCli(
       return { ok: true, version: after }
     }
     const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-    if (
-      agent === 'mistral-vibe' &&
-      (!found || !after || !latest || !isValidAppVersion(after) || !isValidAppVersion(latest))
-    ) {
-      return {
-        ok: false,
-        output:
-          result.stoppedBecause ??
-          "Couldn't verify the installed Mistral Vibe version against the latest release.",
-        command
-      }
-    }
     const answer = await manualUpdateResult(agent, updated, after, latest, result, command, npm)
     return answer.ok && after ? { ...answer, version: after } : answer
   } finally {

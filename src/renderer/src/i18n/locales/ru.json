@@ -38117,6 +38117,7 @@
     "toastFailedCount_many": "Неудачных обновлений: {{count}}",
     "toastClose": "Закрыть",
     "queued": "В очереди",
+    "verificationUnavailable": "Orca не удалось сравнить установленную версию {{agent}} с последней выпущенной версией.",
     "unreadAfterUpdate": "После обновления Orca не удалось прочитать версию из {{location}}.",
     "readsVersion": "Orca видит {{agent}} {{version}} в {{location}}.",
     "readsBehindLatest": "Orca видит {{agent}} {{version}} в {{location}}; последняя версия — {{latest}}.",

@@ -1,9 +1,15 @@
-import { agentCliVersionReadNote } from './agent-cli-version-read-note'
+import {
+  agentCliVersionReadNote,
+  agentCliUpdateUnverifiedNote
+} from './agent-cli-version-read-note'
 import type {
   AgentCliUpdateAgent,
   AgentCliUpdateRunResult
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../shared/app-lifecycle/identity/app-version'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import type { UpdaterRun } from './agent-cli-updater-process'
 import { npmFailureReason, stripNpmTempLogPointers, type NpmRunLogs } from './agent-cli-npm-failure'
@@ -45,6 +51,16 @@ export async function manualUpdateResult(
     .map((text) => plainUpdaterOutput(text))
     .filter(Boolean)
     .join('\n')
+  if (
+    agent === 'mistral-vibe' &&
+    (!after || !latest || !isValidAppVersion(after) || !isValidAppVersion(latest))
+  ) {
+    return {
+      ok: false,
+      output: [agentCliUpdateUnverifiedNote(agent), output].filter(Boolean).join('\n\n'),
+      command
+    }
+  }
   // The version decides when readable: a failed run that leaves the CLI at the latest release is done
   // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
   const current =

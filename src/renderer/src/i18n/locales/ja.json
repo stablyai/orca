@@ -36790,6 +36790,7 @@
     "toastFailedCount_other": "{{count}} 件の更新に失敗しました",
     "toastClose": "閉じる",
     "queued": "キュー待ち",
+    "verificationUnavailable": "Orca はインストール済みの {{agent}} のバージョンを最新版と照合できませんでした。",
     "unreadAfterUpdate": "更新後、Orca は {{location}} のバージョンを読み取れませんでした。",
     "readsVersion": "Orca は {{location}} から {{agent}} {{version}} を読み取っています。",
     "readsBehindLatest": "Orca は {{location}} から {{agent}} {{version}} を読み取っています。最新リリースは {{latest}} です。",

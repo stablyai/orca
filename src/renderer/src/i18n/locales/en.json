@@ -36876,6 +36876,7 @@
     "queued": "Queued",
     "failedStatus": "Failed",
     "cliOnHost": "{{cli}} on {{host}}",
+    "verificationUnavailable": "Orca could not verify the installed version of {{agent}} against the latest release.",
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
     "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",

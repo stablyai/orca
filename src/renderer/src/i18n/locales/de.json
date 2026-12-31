@@ -36825,6 +36825,7 @@
     "toastFailedCount_other": "{{count}} Updates fehlgeschlagen",
     "toastClose": "Schließen",
     "queued": "In der Warteschlange",
+    "verificationUnavailable": "Orca konnte die installierte Version von {{agent}} nicht mit der neuesten Version abgleichen.",
     "unreadAfterUpdate": "Orca konnte nach dem Update die Version von {{location}} nicht lesen.",
     "readsVersion": "Orca verwendet {{agent}} {{version}} aus {{location}}.",
     "readsBehindLatest": "Orca verwendet {{agent}} {{version}} aus {{location}}; die neueste Version ist {{latest}}.",

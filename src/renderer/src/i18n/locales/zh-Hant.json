@@ -36817,6 +36817,7 @@
     "toastFailedCount_other": "{{count}} 個更新失敗",
     "toastClose": "關閉",
     "queued": "已排隊",
+    "verificationUnavailable": "Orca 無法將已安裝的 {{agent}} 版本與最新發行的版本進行比較。",
     "unreadAfterUpdate": "更新後，Orca 無法讀取 {{location}} 的版本。",
     "readsVersion": "Orca 從 {{location}} 讀取到 {{agent}} {{version}}。",
     "readsBehindLatest": "Orca 從 {{location}} 讀取到 {{agent}} {{version}}；最新版本為 {{latest}}。",
