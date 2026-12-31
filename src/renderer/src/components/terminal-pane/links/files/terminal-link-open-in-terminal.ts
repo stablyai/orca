@@ -15,11 +15,8 @@ import { getFixedWorkspaceOperationRoute } from '@/lib/workspace/ownership/fixed
 import { resolveWorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { createNewTerminalTab } from '@/lib/workspace/tabs/terminal-tab-create'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  captureWebSessionIntentOwner,
-  matchesWebSessionIntentOwner
-} from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { useAppStore } from '@/store/index'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import {
@@ -46,7 +43,7 @@ export function openInTerminalLinkAction(
     return null
   }
   const environmentId = runtimeTargetEnvironmentId(context.target)
-  const owner = environmentId ? captureWebSessionIntentOwner(environmentId) : null
+  const cwdPairing = captureRuntimeTargetPairing(context.target)
   // A workspace id can exist on two computers. Recheck its owner after the stat.
   const canLaunch = () => {
     const current = useAppStore.getState()
@@ -54,7 +51,7 @@ export function openInTerminalLinkAction(
       getFixedWorkspaceOperationRoute(worktreeId, current) ??
       resolveWorktreeOperationRoute(current, worktreeId)
     return (
-      (!owner || matchesWebSessionIntentOwner(owner)) &&
+      cwdPairing.isCurrent() &&
       route?.runtimeEnvironmentId === environmentId &&
       route.executionHostId === executionHostId &&
       !workspaceMemberReason(current, worktreeId)
@@ -79,6 +76,10 @@ export function openInTerminalLinkAction(
         if (deps.wakeHost) {
           await deps.wakeHost()
           if (!isCurrent()) {
+            return
+          }
+          if (!canLaunch()) {
+            unavailable()
             return
           }
         }
@@ -125,7 +126,7 @@ export function openInTerminalLinkAction(
       }
       createNewTerminalTab(worktreeId, undefined, {
         startupCwd,
-        expectedRuntimeEnvironmentId: environmentId,
+        cwdPairing,
         onSettled: (started) => {
           if (!started && isCurrent()) {
             unavailable()

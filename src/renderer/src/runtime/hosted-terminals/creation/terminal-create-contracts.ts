@@ -11,6 +11,8 @@ import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runti
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
 
 /** `mirroredTabId`: this client's id for a created tab, when the host named it. */
 export type WebRuntimeTerminalCreateOutcome =
@@ -26,6 +28,8 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   /** The Windows shell the terminal runs as, never typed into the host default shell. */
   shell?: string
   cwd?: string
+  /** Renderer-only identity of the host that verified this directory, retained across wake. */
+  cwdPairing?: RuntimeTargetPairing<RuntimeClientTarget>
   trustWorktreeId?: string
   env?: Record<string, string>
   envToDelete?: string[]

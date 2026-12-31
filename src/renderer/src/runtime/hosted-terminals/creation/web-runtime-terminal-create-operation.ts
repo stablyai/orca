@@ -15,6 +15,7 @@ import {
 import { runRemoteAgentSessionLaunch } from './agent-launch/remote-agent-session-launch'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { runtimeTargetEnvironmentId } from '../../rpc/targets/runtime-client-target'
 import { resolveWebRuntimeSessionEnvironmentId } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-routing'
 import { recordWebSessionFocusIntent } from '../../web-session-tabs-sync/navigation/web-session-focus-intent'
 import {
@@ -56,10 +57,25 @@ import {
   agentSessionCreateRequest
 } from './agent-launch/agent-session-create-request'
 
+// A WSL wake can outlive the pairing that verified the directory.
+function resolveTerminalCreateEnvironment(
+  args: CreateWebRuntimeSessionTerminalOnHostArgs
+): string | null {
+  const environmentId = resolveWebRuntimeSessionEnvironmentId(args.environmentId, null)
+  const { cwdPairing } = args
+  if (
+    cwdPairing &&
+    (runtimeTargetEnvironmentId(cwdPairing.target) !== environmentId || !cwdPairing.isCurrent())
+  ) {
+    return null
+  }
+  return environmentId
+}
+
 export async function createWebRuntimeSessionTerminalResult(
   args: CreateWebRuntimeSessionTerminalOnHostArgs
 ): Promise<CreatedWebRuntimeSessionTerminal> {
-  const environmentId = resolveWebRuntimeSessionEnvironmentId(args.environmentId, null)
+  const environmentId = resolveTerminalCreateEnvironment(args)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     return {
       outcome: {
@@ -72,7 +88,10 @@ export async function createWebRuntimeSessionTerminalResult(
     }
   }
   const intentOwner = captureWebSessionIntentOwner(environmentId)
-  const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
+  const callEnvironment = captureRuntimeEnvironmentCall(
+    environmentId,
+    args.cwdPairing?.revision ?? intentOwner.pairingRevision
+  )
 
   let workspaceSelectionRollback: WebRuntimeSessionWorkspaceSelectionRollback | null = null
   if (args.selectWorktree !== false) {
@@ -215,9 +234,11 @@ export async function createWebRuntimeSessionTerminalResult(
         })
       }
     } else {
+      const params = await buildPlainCreateTerminalParams(environmentId, args)
+      args.cwdPairing?.assertCurrent()
       const response = await callEnvironment({
         method: 'session.tabs.createTerminal',
-        params: await buildPlainCreateTerminalParams(environmentId, args),
+        params,
         timeoutMs: 15_000
       })
       const created = unwrapRuntimeRpcResult(
