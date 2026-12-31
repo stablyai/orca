@@ -12,7 +12,10 @@ export type UpdaterApi = {
   getVersion: () => Promise<string>
   getStatus: () => Promise<UpdateStatus>
   check: (options?: UpdateCheckOptions) => Promise<void>
+  /** A self-built app shows its update card instead. */
   download: () => Promise<void>
+  /** Packaged from source on macOS, so no official release can replace it. */
+  isSelfBuilt: () => Promise<boolean>
   /** `afterDownload` waits when the restart would cut running work. */
   quitAndInstall: (options?: { afterDownload: true }) => Promise<QuitAndInstallAdmission>
   /** Desktop-only. Read-only preview of a manual restart for `expectedVersion`. */

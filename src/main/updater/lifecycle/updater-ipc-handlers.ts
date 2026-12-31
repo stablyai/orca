@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/updater/update-status-types'
 import { RELEASE_CHANNELS, type ReleaseChannel } from '../../../shared/updater/release-channel'
 import { isFullTrustUIRenderer } from '../../ipc/ui'
+import { loadSourceBuild } from '../../local-builds/source-build'
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-slot'
@@ -23,7 +24,8 @@ export const UPDATER_IPC_CHANNELS = [
   'updater:snoozeRequiredUpdate',
   'updater:getLinuxPackageInstallInstructions',
   'updater:showLinuxPackage',
-  'updater:listBuilds'
+  'updater:listBuilds',
+  'updater:isSelfBuilt'
 ] as const
 
 export function registerUpdaterHandlers(): void {
@@ -37,7 +39,16 @@ export function registerUpdaterHandlers(): void {
     await ensureAutoUpdaterConfigured()
     return (await loadUpdaterService()).checkForUpdatesFromMenu(options)
   })
-  ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
+  ipcMain.handle('updater:download', async (event) => {
+    const status = getLoadedUpdateStatus()
+    if (status.state === 'available' && status.selfBuilt) {
+      // macOS refuses to replace this app with one signed by someone else, so the card explains it.
+      event.sender.send('updater:clearDismissal')
+      return
+    }
+    ;(await loadUpdaterService()).downloadUpdate()
+  })
+  ipcMain.handle('updater:isSelfBuilt', async () => (await loadSourceBuild()) !== null)
   ipcMain.handle(
     'updater:quitAndInstall',
     async (_event, options?: { afterDownload?: unknown } | null) =>

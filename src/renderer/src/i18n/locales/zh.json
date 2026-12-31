@@ -30092,6 +30092,11 @@
     "remoteUpdateBusy": "此服务器已在更新中。请在更新完成后重新检查",
     "releaseNotReady": {
       "title": "暂无更新"
+    },
+    "selfBuilt": {
+      "available": "这个 Orca 是你自己打包的，无法直接更新成官方版。官方版里没有你的修改。",
+      "official": "下载官方版",
+      "neverAutomatic": "这个 Orca 是你自己打包的，所以更新不会自动安装。"
     }
   },
   "onboarding": {

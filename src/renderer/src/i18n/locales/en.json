@@ -30025,7 +30025,12 @@
       "deadline": "Restart by {{deadline}}. Orca saves your sessions before restarting.",
       "download": "Open downloads"
     },
-    "remoteUpdateBusy": "This server is already updating. Check again once it finishes."
+    "remoteUpdateBusy": "This server is already updating. Check again once it finishes.",
+    "selfBuilt": {
+      "available": "You built this Orca yourself, so it can’t update itself to the official version. That version does not include your changes.",
+      "official": "Download the official version",
+      "neverAutomatic": "You built this Orca yourself, so updates never install by themselves."
+    }
   },
   "jira": {
     "connect": {

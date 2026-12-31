@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -30,6 +30,10 @@ export function AutomaticUpdatesSetting({
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
   )
+  const [selfBuilt, setSelfBuilt] = useState(false)
+  useEffect(() => {
+    void window.api.updater.isSelfBuilt().then(setSelfBuilt).catch(console.error)
+  }, [])
   const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
   const updateSettings = appStoreActions.updateSettingsOrThrow
   const labelId = useId()
@@ -52,7 +56,13 @@ export function AutomaticUpdatesSetting({
       .finally(() => setSaving(false))
   }
 
-  const modeDescription = getAutomaticUpdateModeDescription(effectiveMode, t)
+  const modeDescription =
+    selfBuilt && effectiveMode === 'auto'
+      ? t(
+          'updates.selfBuilt.neverAutomatic',
+          'You built this Orca yourself, so updates never install by themselves.'
+        )
+      : getAutomaticUpdateModeDescription(effectiveMode, t)
   const locked = teamDisabled || teamForced
 
   return (

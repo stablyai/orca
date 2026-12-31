@@ -28,6 +28,16 @@ export function getLocalBuildIdentity() {
   }
 }
 
+/** Tells the packaged app that it is not an official one, and where its source is. */
+function getSourceBuild() {
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+  return {
+    checkout: git('rev-parse', '--show-toplevel'),
+    commit: git('rev-parse', 'HEAD'),
+    uncommitted: git('status', '--porcelain') !== ''
+  }
+}
+
 export function buildMacLocalElectronBuilderArgs({
   env = process.env,
   hostArch = process.arch,
@@ -72,7 +82,8 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
       env: {
         ...process.env,
         ORCA_BUILD_COMMIT: process.env.ORCA_BUILD_COMMIT?.trim() || identity.commit,
-        ORCA_LOCAL_BUILD_VERSION: version
+        ORCA_LOCAL_BUILD_VERSION: version,
+        ORCA_SOURCE_BUILD: JSON.stringify(getSourceBuild())
       },
       stdio: 'inherit'
     }

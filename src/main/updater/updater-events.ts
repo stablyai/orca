@@ -5,6 +5,8 @@ import {
   resetMacInstallState
 } from './mac-install/updater-mac-install'
 import { compareVersions } from './releases/updater-fallback'
+import { getSourceBuild } from '../local-builds/source-build'
+import { releaseOfSourceBuild } from '#shared/updater/source-build'
 import { updateInfoDaemonProtocolError } from './releases/updater-daemon-protocol-hold'
 import { fetchChangelog } from './releases/updater-changelog'
 import { getUnsupportedSystemUpdate } from './releases/updater-system-requirement'
@@ -23,6 +25,11 @@ import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
   AUTO_UPDATE_RETRY_INTERVAL_MS
 } from './lifecycle/updater-state'
+
+function currentRelease(): string {
+  const version = app.getVersion()
+  return getSourceBuild() ? releaseOfSourceBuild(version) : version
+}
 
 export function registerAutoUpdaterHandlers({
   autoUpdater,
@@ -122,7 +129,7 @@ export function registerAutoUpdaterHandlers({
     if (
       !isLocalBuildCheck() &&
       !isPinnedBuildCheck() &&
-      (compareVersions(info.version, app.getVersion()) <= 0 || daemonProtocolError)
+      (compareVersions(info.version, currentRelease()) <= 0 || daemonProtocolError)
     ) {
       clearAvailableUpdateContext()
       if (missingManifestFallback || publishingWindowLastGoodCheck) {

@@ -7,6 +7,7 @@ import {
   requiredMinimumVersion,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
+import { getSourceBuild } from '../../local-builds/source-build'
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import type { UpdateInstallMode } from './updater-state'
 import type { UpdateCheckVariant } from './updater-types'
@@ -74,7 +75,8 @@ export class UpdaterSettings {
   }
 
   isAutomaticDownloadAndInstallEnabled(): boolean {
-    return this.effectiveMode() === 'auto'
+    // An official release would silently replace the changes someone built into this app.
+    return this.effectiveMode() === 'auto' && !getSourceBuild()
   }
 
   checkVariant(options?: UpdateCheckOptions): UpdateCheckVariant {

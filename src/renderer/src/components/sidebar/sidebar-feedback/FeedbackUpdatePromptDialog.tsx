@@ -51,8 +51,16 @@ export function FeedbackUpdatePromptDialog({
     })
   }
 
+  const startUpdate = (): void => {
+    void window.api.updater.download()
+    if (update?.state === 'available' && update.selfBuilt) {
+      // The update card takes over, and this dialog would cover it.
+      onClose()
+    }
+  }
+
   const primaryButton = !update ? null : update.state === 'available' ? (
-    <Button size="sm" onClick={() => void window.api.updater.download()}>
+    <Button size="sm" onClick={startUpdate}>
       {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
     </Button>
   ) : update.state === 'downloading' ? (

@@ -29990,6 +29990,11 @@
     "remoteUpdateBusy": "此伺服器已在更新中。請在更新完成後再檢查一次。",
     "releaseNotReady": {
       "title": "尚無更新"
+    },
+    "selfBuilt": {
+      "available": "這個 Orca 是你自己打包的，無法直接更新成官方版。官方版裡沒有你的修改。",
+      "official": "下載官方版",
+      "neverAutomatic": "這個 Orca 是你自己打包的，所以更新不會自動安裝。"
     }
   },
   "jira": {

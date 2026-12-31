@@ -206,6 +206,7 @@ export function UpdateCardStateContent({
       onUpdate={onUpdate}
       onClose={onDismiss}
       externallyManaged={status.externallyManaged}
+      selfBuilt={status.selfBuilt}
     />
   )
 }

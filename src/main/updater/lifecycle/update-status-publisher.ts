@@ -3,6 +3,7 @@ import { isMissingReleaseArtifactFailure, statusesEqual } from '../releases/upda
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
 import type { UpdateCheckOptions, UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
+import { getSourceBuild } from '../../local-builds/source-build'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import { getRetainedLinuxPackageManualInstallStatus } from '../linux-package/linux-package-downloaded-status'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
@@ -201,7 +202,9 @@ export class UpdateStatusPublisher {
     const preparedStatus: UpdateStatus =
       status.state === 'downloaded' && this.installsOnNormalQuit(status.version)
         ? { ...status, installOnQuit: true }
-        : status
+        : status.state === 'available' && feed.source === 'release' && getSourceBuild()
+          ? { ...status, selfBuilt: true }
+          : status
     const sourcedStatus: UpdateStatus =
       feed.source === 'release'
         ? this.withDelayedUpdate(preparedStatus)

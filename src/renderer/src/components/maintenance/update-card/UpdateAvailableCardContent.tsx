@@ -34,7 +34,8 @@ export function UpdateAvailableContent({
   onMediaLoad,
   onUpdate,
   onClose,
-  externallyManaged = false
+  externallyManaged = false,
+  selfBuilt = false
 }: {
   version: string
   releaseUrl?: string
@@ -47,6 +48,8 @@ export function UpdateAvailableContent({
   onUpdate: () => void
   onClose: () => void
   externallyManaged?: boolean
+  /** Packaged from source: macOS will not let an official release replace it. */
+  selfBuilt?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // The one-time tip carries the continuity note until seen; don't repeat it here.
@@ -130,7 +133,8 @@ export function UpdateAvailableContent({
               <ExternallyManagedNote />
             </div>
           ) : (
-            reassuranceSeen && (
+            reassuranceSeen &&
+            !selfBuilt && (
               <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
                 {t(
                   'auto.components.UpdateCard.b1d867f4fb',
@@ -140,6 +144,14 @@ export function UpdateAvailableContent({
             )
           )}
         </>
+      ) : null}
+      {selfBuilt ? (
+        <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'updates.selfBuilt.available',
+            'You built this Orca yourself, so it can’t update itself to the official version. That version does not include your changes.'
+          )}
+        </p>
       ) : null}
       {effectiveReleaseUrl && (
         <button
@@ -160,6 +172,16 @@ export function UpdateAvailableContent({
         <div className="mt-3">
           <ExternallyManagedNote />
         </div>
+      ) : selfBuilt ? (
+        effectiveReleaseUrl ? (
+          <Button
+            size="sm"
+            className="mt-3 w-full"
+            onClick={(event) => openAppHttpLink(effectiveReleaseUrl, { event })}
+          >
+            {t('updates.selfBuilt.official', 'Download the official version')}
+          </Button>
+        ) : null
       ) : !externallyManaged ? (
         <Button
           variant="default"

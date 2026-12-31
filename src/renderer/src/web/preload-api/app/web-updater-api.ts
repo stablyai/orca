@@ -28,6 +28,7 @@ export function createUpdaterApi(): NonNullable<Partial<PreloadApi>['updater']> 
           'Switching builds is only available in the desktop app.'
         )
       }),
+    isSelfBuilt: () => Promise.resolve(false),
     onStatus: () => noopUnsubscribe,
     onClearDismissal: () => noopUnsubscribe
   }
