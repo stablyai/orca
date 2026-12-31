@@ -81,6 +81,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'wsl_usage_snapshot',
   'automatic_account_switch_attempt',
   'automatic_account_switch_continued',
+  'automation_limit_run_ended',
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
   'automatic_account_switch_provider_changed',

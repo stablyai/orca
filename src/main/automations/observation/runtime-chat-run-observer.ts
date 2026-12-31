@@ -102,7 +102,7 @@ export async function observeAutomationChatRun(
       signal.removeEventListener('abort', abort)
       release?.()
       stopLimit?.()
-      if (result && limit.metLimit) {
+      if (result && limit.failure) {
         reportLimitRun(
           provider,
           'chat',
@@ -110,7 +110,7 @@ export async function observeAutomationChatRun(
             ? 'completed'
             : result.errorCode === 'agentNoResultWithin6h'
               ? 'timed_out'
-              : 'failed'
+              : limit.failure
         )
       }
       stopTurnEnds?.()
@@ -183,10 +183,7 @@ export async function observeAutomationChatRun(
           }
           if (observation?.status === 'dispatch_failed') {
             const next = await limit.after(turnItem?.itemId, submissionId)
-            if (!current()) {
-              continue
-            }
-            if (next === 'waiting') {
+            if (!current() || next === 'waiting') {
               continue
             }
             if (next) {

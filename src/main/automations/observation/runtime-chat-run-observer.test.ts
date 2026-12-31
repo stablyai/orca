@@ -112,6 +112,7 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
 
     journalReads: async () => ({
       turnContinuation: async () => null,
+      usageLimitSweepCut: async () => null,
       requestFailure: async () => {
         if (chat.failureDetail instanceof Error) {
           throw chat.failureDetail

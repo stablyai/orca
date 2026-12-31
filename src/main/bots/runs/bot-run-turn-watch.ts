@@ -29,6 +29,7 @@ import {
 } from './bot-run-background-work'
 import {
   createLimitFollower,
+  type LimitFailure,
   type LimitContinuationHost
 } from '../../automations/observation/limit-continuation'
 import { followCarriedSend } from './bot-run-send-follow'
@@ -49,7 +50,7 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { metLimit?: boolean } & (
+export type BotTurnEnd = { limitFailure?: LimitFailure } & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -346,6 +347,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         disposeJournal = () => {}
         journalChanged.dispose()
         bgWait.stop()
+        stopLimit?.()
         unsubscribe()
       }
       const followed = options?.followsLimit
@@ -378,7 +380,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               'outcome' in end && end.outcome === 'failure'
                 ? await limit?.after(end.turnItemId, send.clientMessageId)
                 : null
-            if (ended || before !== seen()) {
+            if (limit && (ended || before !== seen())) {
               continue
             }
             if (next && next !== 'waiting') {
@@ -392,7 +394,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                 shared && 'outcome' in end && end.outcome === 'success'
                   ? unavailable('shared')
                   : end
-              return limit?.metLimit ? { ...result, metLimit: true } : result
+              return limit?.failure ? { ...result, limitFailure: limit.failure } : result
             }
           }
           while (!ended && seen() === before) {
@@ -401,7 +403,6 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         }
         throw stopped()
       } finally {
-        stopLimit?.()
         dispose()
       }
     }
