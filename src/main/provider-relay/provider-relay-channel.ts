@@ -30,8 +30,6 @@ import type {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 
 const RELAY_REQUEST_TIMEOUT_MS = 10_000
-/** Giving up on a write breaks the agent's input for good, and a stalled daemon still takes it in order. */
-const RELAY_WRITE_TIMEOUT_MS = 120_000
 /** A spawn waits on the agent's launch; the daemon itself bounds it, so this only catches a hung host. */
 const RELAY_SPAWN_TIMEOUT_MS = 30_000
 
@@ -213,8 +211,9 @@ export class ProviderRelayChannel {
       .catch(() => {})
   }
 
+  /** No limit: giving up breaks the agent's input for good, and a stalled daemon still takes the line. */
   write(relayId: string, data: string): Promise<unknown> {
-    return this.client.request('relayWrite', { relayId, data }, RELAY_WRITE_TIMEOUT_MS)
+    return this.client.request('relayWrite', { relayId, data }, null)
   }
 
   /** Batched with this connection's other acks due at the same time. */

@@ -186,7 +186,7 @@ it.skipIf(process.platform === 'win32').each([
 )
 
 it.skipIf(process.platform === 'win32')(
-  'keeps an agent’s input working through a stall longer than any seen, and writes the message once',
+  'keeps an agent’s input working through a ten minute stall, and writes the message once',
   () =>
     withDaemon(async ({ client, addRelay, control }) => {
       const { stdin } = addRelay('typed-to')
@@ -203,7 +203,7 @@ it.skipIf(process.platform === 'win32')(
       socket.pause()
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       child.stdin.write('during the stall\n')
-      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
       socket.resume()
       vi.useRealTimers()
       child.stdin.write('after the stall\n')

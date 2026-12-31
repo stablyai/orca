@@ -1,6 +1,10 @@
 import { Writable } from 'node:stream'
 import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
+import {
+  DaemonConnectionLostError,
+  DaemonRequestNotWrittenError,
+  DaemonRequestTimeoutError
+} from '../daemon/protocol/daemon-errors'
 import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 
 export type RelayState = 'attaching' | 'attached' | 'reattaching' | 'detached' | 'exited'
@@ -11,7 +15,7 @@ const MAX_RETRY_MS = 2_000
 /** A hand-off waits this long, from when it was sent, for a write the daemon hasn't answered: quit has its own deadline. */
 const HAND_OFF_WRITE_MS = 10_000
 
-/** Ends writes the daemon hasn't answered once a hand-off starts; until then they keep their own limit. */
+/** Ends writes the daemon hasn't answered once a hand-off starts; until then they wait for its reply. */
 export class RelayedHandOffWrites {
   private started = false
   private readonly unanswered = new Set<() => void>()
@@ -65,6 +69,14 @@ type RelayedInputTarget = {
   write: (data: string) => Promise<unknown>
 }
 
+/** Its reply never came, so the daemon may have written the line: sending it again could repeat it. */
+function mayHaveBeenWritten(error: unknown): boolean {
+  return (
+    error instanceof DaemonRequestTimeoutError ||
+    (error instanceof DaemonConnectionLostError && !(error instanceof DaemonRequestNotWrittenError))
+  )
+}
+
 /** Writes once attached; a full queue backs off, an attach in flight is waited on, never spun on. */
 async function sendRelayedInput(target: RelayedInputTarget, data: string): Promise<void> {
   const backoff = new RelayInputBackoff()
@@ -83,6 +95,9 @@ async function sendRelayedInput(target: RelayedInputTarget, data: string): Promi
       if (readProviderRelayErrorCode(error) === 'relay_input_full') {
         await backoff.wait()
         continue
+      }
+      if (mayHaveBeenWritten(error)) {
+        throw error
       }
       const waiting = target.reattached()
       if (state === 'reattaching' || state === 'attaching') {
