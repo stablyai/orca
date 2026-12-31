@@ -23,6 +23,7 @@ import {
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import {
   answerBrowserJavaScriptDialog,
+  declineUnseenBrowserPrompt,
   getBrowserJavaScriptDialog,
   watchBrowserJavaScriptDialogs
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
@@ -50,6 +51,7 @@ export async function startBrowserScreencast(
   }
 
   const dbg = webContents.debugger
+  const guestId = webContents.id
   let debuggerLease: ElectronDebuggerLease | null = null
   try {
     debuggerLease = acquireElectronDebugger(webContents, { screencast: true })
@@ -246,6 +248,7 @@ export async function startBrowserScreencast(
     dbg.removeListener('detach', handleDetach as never)
     deviceMetrics.dispose()
     stopWatchingDialogs()
+    declineUnseenBrowserPrompt(guestId)
     stopWatchingHostScale?.()
     debuggerLease?.release()
     debuggerLease = null

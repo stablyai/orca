@@ -24,6 +24,7 @@ type OpenDialog = {
   guest: Electron.WebContents
   dialog: BrowserJavaScriptDialogPrompt
   callback: RunDialogCallback
+  askedInWindow: boolean
 }
 
 type BrowserJavaScriptDialogWatcher = {
@@ -59,6 +60,17 @@ export function answerBrowserJavaScriptDialog(
   releaseDialog(open, guestId)
   open.callback(answer.accept, answer.accept ? answer.promptText : '')
   return true
+}
+
+/** An unseen prompt() would block its page for good. True when it was declined. */
+export function declineUnseenBrowserPrompt(guestId: number): boolean {
+  const open = openDialogs.get(guestId)
+  return (
+    open?.dialog.type === 'prompt' &&
+    !open.askedInWindow &&
+    !dialogWatchers.has(guestId) &&
+    answerBrowserJavaScriptDialog(guestId, { accept: false, promptText: '' })
+  )
 }
 
 export function watchBrowserJavaScriptDialogs(
@@ -107,7 +119,8 @@ function parseAnswer(value: unknown): BrowserJavaScriptDialogAnswer | undefined 
  */
 export function installBrowserJavaScriptDialogs(
   guest: Electron.WebContents,
-  resolveTarget: () => BrowserPagePromptTarget | null
+  resolveTarget: () => BrowserPagePromptTarget | null,
+  leaveHtmlFullscreen?: () => void
 ): void {
   const guestId = guest.id
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WebContents is an EventEmitter; its types list only public events, not Electron's private dialog events.
@@ -140,10 +153,10 @@ export function installBrowserJavaScriptDialogs(
       // Name the frame that asked, as Chrome does, so an embedded page can't speak as the site.
       origin: browserPagePromptOrigin(info.frame?.origin ?? guest.getURL())
     }
-    const open: OpenDialog = { guest, dialog, callback }
+    const open: OpenDialog = { guest, dialog, callback, askedInWindow: false }
     openDialogs.set(guestId, open)
     // With no window to ask in, the dialog waits for an agent or a phone to answer it.
-    openBrowserPagePrompt({
+    const opening = openBrowserPagePrompt({
       kind: 'javascript-dialog',
       requester: guest,
       target: resolveTarget(),
@@ -156,6 +169,14 @@ export function installBrowserJavaScriptDialogs(
         }
       }
     })
+    open.askedInWindow = opening !== 'no-window'
+    if (declineUnseenBrowserPrompt(guestId)) {
+      return
+    }
+    if (dialog.type === 'prompt') {
+      // The window draws the question, under a page in HTML fullscreen.
+      leaveHtmlFullscreen?.()
+    }
     flushStreamedBrowserClipboardCaptureOnDialog(guestId)
     for (const watcher of dialogWatchers.get(guestId) ?? []) {
       watcher.opened(dialog)
