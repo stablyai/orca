@@ -63,7 +63,7 @@ type BotItemInChat = { number: number; key: string; chatId: string }
 export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }
 
 /** A Needs you item, with its row as that chat's note lists it. */
-export type BotNeedsYouItem = BotItemInChat & { line: string }
+export type BotNeedsYouItem = Omit<BotItemInChat, 'key'> & { line: string }
 
 /** In progress with no live worker and no wait linked: nothing will move it on. */
 const nothingRuns = (item: ItemRead): boolean =>
@@ -245,7 +245,6 @@ export function botActiveWorkSection(
       ? [
           {
             number: item.number,
-            key: item.lastEventId,
             chatId: item.chat.id,
             line: needsYouLine(item, agent)
           }

@@ -209,6 +209,9 @@ export function createBotTurnContext(
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {
         noteBotPromptUpdates(entry, home.carried)
+        if (unanswered?.needsYou) {
+          update(sessionId, { needsYou: null })
+        }
         if (!lists || !isCurrent()) {
           return undefined
         }
@@ -219,6 +222,11 @@ export function createBotTurnContext(
         // Even when stale: the receipt is written either way, and must be taken back with the send.
         carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
         noteBotPromptUpdates(entry, home.carried)
+        if (unanswered?.needsYou) {
+          // Another send or a compaction since: which lines the chat has now is unknown.
+          const sure = isCurrent() && given.get(sessionId)?.needsYou === recorded.needsYou
+          update(sessionId, { needsYou: sure ? unanswered.needsYou : null })
+        }
         if (!isCurrent()) {
           return
         }
@@ -283,7 +291,8 @@ export function createBotTurnContext(
         ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
         : null
     },
-    providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
+    providerDisconnected: (sessionId) =>
+      update(sessionId, { lists: unknownBotLists(), needsYou: null }),
     openedInstructions: (id, prompt) => update(id, openedBotPrompt(given.get(id), prompt)),
     compacted: (sessionId, held, liveContext) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)

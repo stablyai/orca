@@ -5,11 +5,16 @@ import type { BotIdleItemInChat } from '../chats/bot-active-work'
 
 const IDLE_MEMO_MAX = 500
 
+/** The Needs you lines a chat has, by item number. */
+export type BotNeedsYouSaid = ReadonlyMap<number, string>
+
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = {
   text: string
   idleKey?: string
   turns?: string
+  /** The chat's Needs you lines once the note is delivered; absent: the note says nothing of them. */
+  needsYou?: BotNeedsYouSaid
   given: () => void
   /** The turn it was given to never ran. */
   unsay?: () => void
@@ -21,7 +26,11 @@ export type BotTurnNoteRead = (
   botId: string,
   message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun' | 'from' | 'command'>,
   clientMessageId?: string,
-  recorded?: { idleItems?: string | null; personTurns?: string | null }
+  recorded?: {
+    idleItems?: string | null
+    personTurns?: string | null
+    needsYou?: BotNeedsYouSaid | null
+  }
 ) => Promise<BotTurnNote | null>
 
 /** `given`, recording `note` as had too. */

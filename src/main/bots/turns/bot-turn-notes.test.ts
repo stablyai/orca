@@ -99,11 +99,12 @@ const runtime = () =>
     }
   }) as never
 
-async function turnText(
+type ChatOptions = { agent?: BotAgent; recentTitle?: string }
+
+function launchedChat(
   sessionId: string,
-  typedBy?: AgentJournalMessageItem['typedBy'],
-  { agent, recentTitle = 'Owner debugging chat' }: { agent?: BotAgent; recentTitle?: string } = {}
-): Promise<string> {
+  { agent, recentTitle = 'Owner debugging chat' }: ChatOptions = {}
+) {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       parts: {
@@ -155,21 +156,32 @@ async function turnText(
     notes.recentChats,
     notes.turnNote
   )
-  context.launched(
-    sessionId,
-    BOT,
-    directory,
-    { soul: '# Bot\n', memory: '# Memory\n' },
-    true,
-    {
-      block: '',
-      name: 'Bot',
-      delivered: true,
-      rebuilt: false,
-      recorded: null
-    },
-    false
-  )
+  const launch = (resumed: boolean) =>
+    context.launched(
+      sessionId,
+      BOT,
+      directory,
+      { soul: '# Bot\n', memory: '# Memory\n' },
+      !resumed,
+      {
+        block: '',
+        name: 'Bot',
+        delivered: !resumed,
+        rebuilt: false,
+        recorded: null
+      },
+      resumed
+    )
+  launch(false)
+  return { context, launch }
+}
+
+async function turnText(
+  sessionId: string,
+  typedBy?: AgentJournalMessageItem['typedBy'],
+  options?: ChatOptions
+): Promise<string> {
+  const { context } = launchedChat(sessionId, options)
   const hi: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
@@ -302,4 +314,107 @@ it.each([
   expect(text.includes('Owner debugging chat')).toBe(row.hearsOwnerChats)
   expect(text.includes('Owner reply')).toBe(row.hearsOwnerChats)
   expect(text.includes('a teammate your owner shared you with')).toBe(viaAccount !== undefined)
+})
+
+it('sends the Needs you list whole once, then only its changes, and whole again whenever the chat may have lost it', async () => {
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const ask = (title: string) => {
+    const { uid } = items.add(
+      {
+        ownerBotId: BOT,
+        chatId: OWNER_CHAT,
+        source: { kind: 'home', title: null },
+        actsForAccounts: null,
+        title,
+        status: 'working',
+        links: []
+      },
+      actor
+    )
+    items.set(uid, { status: 'needs_you', comment: `${title}?` }, actor)
+    return items.get(uid)!
+  }
+  const hi: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'hi' }]
+  }
+  const chatOn = (agent: BotAgent) => {
+    const chat = launchedChat(OWNER_CHAT, { agent })
+    let sends = 0
+    const next: { held: string | null } = { held: 'rules' }
+    const plan = async (id: string) => {
+      const planned = await chat.context.plan(OWNER_CHAT, hi, next.held, id)
+      next.held = 'rules'
+      const text = planned?.text ?? ''
+      const start = text.search(
+        /\[Orca: (your|changes to your) items in Needs you|\[Orca: No longer/
+      )
+      return { planned, note: start < 0 ? '' : text.slice(start) }
+    }
+    const say = async (id = `send-${++sends}`) => {
+      const { planned, note } = await plan(id)
+      planned?.given({ instructionsRecorded: true })
+      return note
+    }
+    return { ...chat, next, plan, say }
+  }
+  const [port, region] = [ask('Which port'), ask('Which region')]
+  const claude = chatOn('claude')
+  const whole = await claude.say()
+  expect(whole).toContain('Which port')
+  expect(whole).toContain('Which region')
+  expect(whole).toContain('bot item set <n>')
+  expect(await claude.say()).toBe('')
+
+  items.set(port.uid, { status: 'working' }, actor)
+  const colour = ask('Which colour')
+  const changes = await claude.say()
+  expect(changes).toContain('Which colour')
+  expect(changes).toContain(`No longer in Needs you here: #${port.number}.`)
+  expect(changes).not.toContain('Which region')
+  expect(await claude.say()).toBe('')
+
+  const lost: Record<string, () => unknown> = {
+    compaction: () => claude.context.compacted!(OWNER_CHAT, undefined),
+    'rewind in place': () => {
+      claude.next.held = null
+    },
+    'agent restart': () => claude.launch(true),
+    'new chat': () => claude.launch(false),
+    disconnect: () => claude.context.providerDisconnected!(OWNER_CHAT),
+    'compaction while a send is under way': async () => {
+      ask('Which font')
+      const { planned } = await claude.plan('racing')
+      claude.context.compacted!(OWNER_CHAT, undefined)
+      planned?.given({ instructionsRecorded: true })
+    },
+    'unconfirmed send': async () => {
+      ask('Which logo')
+      const { planned } = await claude.plan('unconfirmed')
+      planned?.uncertain?.()
+    },
+    'withdrawn send': async () => {
+      ask('Which name')
+      await claude.say('withdrawn')
+      claude.context.unrun!(OWNER_CHAT, 'withdrawn')
+    }
+  }
+  for (const [what, happens] of Object.entries(lost)) {
+    await happens()
+    const again = await claude.say()
+    expect(again, what).toContain('Which region')
+    expect(again, what).toContain('Which colour')
+    expect(await claude.say(), what).toBe('')
+  }
+
+  // Its compactions go unreported, so a change sends every line.
+  const antigravity = chatOn('antigravity')
+  await antigravity.say()
+  items.set(colour.uid, { status: 'working' }, actor)
+  const changed = await antigravity.say()
+  expect(changed).toContain('Which region')
+  expect(changed).toContain(`#${colour.number}`)
+  expect(changed).not.toContain('Which colour')
+  expect(region.status).toBe('needs_you')
 })

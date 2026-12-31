@@ -85,7 +85,6 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     )
   const personTurns = new Map<string, number>()
   const idleSaid = new Map<string, Map<number, string>>()
-  const needsYouSaid = new Map<string, string>()
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
     recentChats: async (botId, sessionId) => {
@@ -129,8 +128,8 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(
-              needsYouSaid,
-              sessionId,
+              recorded?.needsYou,
+              { sessionId, agent },
               work.needsYou,
               cliCommand,
               questions.openAsks
@@ -179,15 +178,12 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
         ...(unanswered?.turns ? { turns: unanswered.turns } : {}),
+        ...(needsYou ? { needsYou: needsYou.said } : {}),
         given: () => {
           unanswered?.given()
-          needsYou?.given()
           idle?.given()
         },
-        unsay: () => {
-          needsYou?.unsay?.()
-          idle?.unsay?.()
-        }
+        unsay: () => idle?.unsay?.()
       }
     }
   }
