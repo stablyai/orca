@@ -37,11 +37,10 @@ import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 
 // Termux under proot --link2symlink: a link's backing file stays in its source's folder and both names point at it.
-const fsFaults = vi.hoisted(() => ({
-  prootLinks: false,
-  linkError: '',
-  linkSources: [] as string[]
-}))
+const fsFaults = vi.hoisted(() => {
+  const linkSources: string[] = []
+  return { prootLinks: false, linkError: '', linkSources }
+})
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
   const path = await import('node:path')

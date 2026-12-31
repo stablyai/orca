@@ -11,8 +11,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  statSync,
-  unlinkSync
+  statSync
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import Database from '../../../sqlite/sync-database'
@@ -189,12 +188,7 @@ function removeAbandonedInitializers(directory: string): void {
       process.kill(pid, 0)
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ESRCH') {
-        const path = join(directory, entry.name)
-        if (entry.isDirectory()) {
-          rmSync(path, { recursive: true, force: true })
-        } else {
-          unlinkSync(path)
-        }
+        rmSync(join(directory, entry.name), { recursive: true, force: true })
       }
     }
   }
