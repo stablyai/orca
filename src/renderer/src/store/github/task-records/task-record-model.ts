@@ -34,9 +34,9 @@ export type AcceptedTask = {
   /** Replaced whenever what the record projects may have changed. */
   stamp: object
 }
-// Project rows carry the first 10 labels and 5 assignees (project-view-query-fragments.ts).
+// Project rows carry the first 10 labels and 10 assignees (project-view-query-fragments.ts).
 export const PROJECT_LABEL_LIMIT = 10
-export const PROJECT_ASSIGNEE_LIMIT = 5
+export const PROJECT_ASSIGNEE_LIMIT = 10
 export const version = (item: GitHubWorkItem | undefined) =>
   item ? Date.parse(item.updatedAt) : Number.NaN
 export const login = (value: string) => value.toLowerCase()
