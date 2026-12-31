@@ -1,5 +1,6 @@
 import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { AppState, AppStoreSet } from '../../../types'
+import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor-buffer-views'
 
 type FrameEditorDraftBaseline = {
@@ -45,18 +46,23 @@ function clearEditorDraftsOf<
 ): TState | Partial<Pick<AppState, 'editorDrafts' | 'frameEditorDraftsByFileId'>> {
   let next = s.editorDrafts
   const touchedIds: string[] = []
+  const deletedIds: string[] = []
   for (const fileId of fileIds) {
     for (const id of [fileId, ...editorBufferSiblingViewIds(s, fileId)]) {
       touchedIds.push(id)
       if (id in next) {
         next = next === s.editorDrafts ? { ...next } : next
         delete next[id]
+        deletedIds.push(id)
       }
     }
   }
   const nextBaselines = markFrameBaselinesLocallyEdited(s.frameEditorDraftsByFileId, touchedIds)
   if (next === s.editorDrafts && nextBaselines === s.frameEditorDraftsByFileId) {
     return s
+  }
+  if (next !== s.editorDrafts) {
+    linkRecordWrite(next, s.editorDrafts, deletedIds)
   }
   return {
     ...(next !== s.editorDrafts ? { editorDrafts: next } : {}),
@@ -114,10 +120,14 @@ export function createEditorDraftState(set: AppStoreSet): EditorDraftState {
         const patch: Partial<Pick<AppState, 'editorDrafts' | 'frameEditorDraftsByFileId'>> = {}
         if (!draftsUnchanged) {
           const next = { ...s.editorDrafts }
+          const changedIds: string[] = []
           for (const id of viewIds) {
-            next[id] = content
+            if (next[id] !== content) {
+              next[id] = content
+              changedIds.push(id)
+            }
           }
-          patch.editorDrafts = next
+          patch.editorDrafts = linkRecordWrite(next, s.editorDrafts, changedIds)
         }
         if (nextBaselines !== s.frameEditorDraftsByFileId) {
           patch.frameEditorDraftsByFileId = nextBaselines

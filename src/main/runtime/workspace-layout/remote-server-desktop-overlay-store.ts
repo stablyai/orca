@@ -371,11 +371,6 @@ export class RemoteServerDesktopOverlayStore {
     this.file.flushOrThrow()
   }
 
-  flushPendingOrThrow(): void {
-    void (this.file.hasPendingWrite() && this.file.flushOrThrow())
-    this.tabSelection?.flushPendingOrThrow()
-  }
-
   remove(environmentId: string, keepsUnread = false): void {
     this.removedHere.forget(environmentId)
     this.recoveredTexts.forgetServer(environmentId)

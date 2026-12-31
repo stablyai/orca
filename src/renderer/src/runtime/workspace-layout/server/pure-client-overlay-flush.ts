@@ -2,8 +2,9 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PureClientDesktopOverlayPatch as Patch } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
+import { changedRecordKeys } from '@/store/keyed-subscriptions/keyed-entity-store'
 import {
-  frameDrawnServerWorkspaceIds,
+  frameDrawnServerEnvsForWorkspace,
   isColdStartFrozenPureClientEnv,
   listFrozenPureClientEnvs,
   onPureClientPartitionFrozenChanged,
@@ -16,9 +17,7 @@ import {
 } from './pure-client-desktop-overlay-sync'
 import { trackDraftChanges } from './ended-editor-drafts'
 
-export type PureClientOverlayUnloadEntry = { readonly environmentId: string; readonly patch: Patch }
-type U = { patch: Patch; rollback: () => void }
-type H = { flush: () => Promise<boolean>; takeUnloadPatch?: () => U | null }
+type H = { flush: () => Promise<boolean> }
 type S = Set<string>
 type Pending = [S, S, S]
 type Sl = [OpenFile[], AppState['strandedEditorDrafts'], AppState['browserPagesByWorkspace']]
@@ -58,20 +57,6 @@ export const flushPureClientDesktopOverlays = async (): Promise<boolean> => (
   (sendAtOnceUntil = performance.now() + 15_000),
   !(await Promise.all([...handlersByEnvironmentId.values()].map((h) => h.flush()))).includes(false)
 )
-export function collectPureClientOverlayUnloadPatches() {
-  const [entries, rbs]: [PureClientOverlayUnloadEntry[], (() => void)[]] = [[], []]
-  const rollback = () => rbs.forEach((rb) => rb())
-  try {
-    handlersByEnvironmentId.forEach((h, environmentId) => {
-      const t = h.takeUnloadPatch?.()
-      void (t && (entries.push({ environmentId, patch: t.patch }), rbs.push(t.rollback)))
-    })
-  } catch (e) {
-    rollback()
-    throw e
-  }
-  return { entries, rollback }
-}
 export const sendsPureClientOverlaysAtOnce = (): boolean => performance.now() < sendAtOnceUntil
 
 const watchedChanged = (a: AppState, b: AppState) =>
@@ -85,11 +70,7 @@ const watchedChanged = (a: AppState, b: AppState) =>
   a.groupsByWorktree !== b.groupsByWorktree ||
   a.activeGroupIdByWorktree !== b.activeGroupIdByWorktree
 const diffKeys = (a: M, b: M, fn: (k: string) => void) =>
-  void (
-    a !== b &&
-    (b && Object.keys(b).forEach((k) => void (a?.[k] !== b[k] && fn(k))),
-    a && Object.keys(a).forEach((k) => void ((!b || !(k in b)) && fn(k))))
-  )
+  void (a !== b && changedRecordKeys(a ?? {}, b ?? {}).forEach(fn))
 
 type Store = { subscribe: (l: (s: AppState) => void) => () => void; getState: () => AppState }
 type Cold = [AppState | null, Pending | null, Sl?]
@@ -150,7 +131,7 @@ export function installFrozenPureClientOverlayOwner(store: Store): () => void {
     const addWt = (wt?: string) => {
       if (wt) {
         ;[oldWt.get(wt), prevWtEnv.get(wt), wtEnv(p, wt), wtEnv(s, wt)].forEach(add)
-        active.forEach((_, id) => void (frameDrawnServerWorkspaceIds(id)?.has(wt) && add(id)))
+        frameDrawnServerEnvsForWorkspace(wt)?.forEach(add)
       }
     }
     const addPg = (k: string) => addWt(pageWtById.get(k))
@@ -163,19 +144,21 @@ export function installFrozenPureClientOverlayOwner(store: Store): () => void {
     diffKeys(p.activeGroupIdByWorktree, s.activeGroupIdByWorktree, addWt)
     diffKeys(p.browserTabsByWorktree, s.browserTabsByWorktree, addWt)
     const [pb, sb] = [p.browserPagesByWorkspace, s.browserPagesByWorkspace]
+    const [removedPageIds, keptPageIds] = pb !== sb ? [new Set<string>(), new Set<string>()] : []
     const hitB = (b: { worktreeId: string; browserRuntimeEnvironmentId?: string | null }) =>
       void (addWt(b.worktreeId), add(b.browserRuntimeEnvironmentId))
     diffKeys(
       pb,
       sb,
       (k) => (
-        pb[k]?.forEach(hitB),
-        sb[k]?.forEach((b) => (hitB(b), pageWtById.set(b.id, b.worktreeId)))
+        pb[k]?.forEach((b) => (hitB(b), removedPageIds?.add(b.id))),
+        sb[k]?.forEach((b) => (hitB(b), keptPageIds?.add(b.id), pageWtById.set(b.id, b.worktreeId)))
       )
     )
     const [ph, sh] = [p.remoteBrowserPageHandlesByPageId, s.remoteBrowserPageHandlesByPageId]
     diffKeys(ph, sh, (k) => (add(ph[k]?.environmentId), add(sh[k]?.environmentId), addPg(k)))
     diffKeys(p.browserAnnotationsByPageId, s.browserAnnotationsByPageId, addPg)
+    removedPageIds?.forEach((id) => void (!keptPageIds?.has(id) && pageWtById.delete(id)))
     return ((prevState = s), hit)
   }
   const noteCold = (s: AppState) => {
@@ -195,6 +178,16 @@ export function installFrozenPureClientOverlayOwner(store: Store): () => void {
   }
   const get = store.getState
   const api = typeof window === 'undefined' ? undefined : window.api?.session
+  const hasDom = typeof window !== 'undefined' && typeof window.addEventListener === 'function'
+  const onBeforeUnload = () => entries.forEach(([sync]) => void sync.flush(get()))
+  let listeningUnload = false
+  const syncUnload = () => {
+    const want = hasDom && entries.size > 0
+    if (want !== listeningUnload) {
+      window[want ? 'addEventListener' : 'removeEventListener']('beforeunload', onBeforeUnload)
+      listeningUnload = want
+    }
+  }
   const send = (e: string, p: Patch) => (
     patchObserversByEnv.get(e)?.forEach((o) => o(p)),
     api?.savePureClientDesktopOverlay?.(e, p)
@@ -220,11 +213,9 @@ export function installFrozenPureClientOverlayOwner(store: Store): () => void {
         readState: get,
         sendPatch: send
       })
-      const h = {
-        flush: () => sync.flush(get()),
-        takeUnloadPatch: () => sync.takeUnloadPatch(get())
-      }
+      const h = { flush: () => sync.flush(get()) }
       entries.set(id, [sync, registerPureClientOverlayHandlers(id, h)])
+      syncUnload()
       void (entries.size === 1 && prevState !== s && indexFiles(s))
       void ((!cs || ch) && sync.sync(s, !cs && force))
     }
@@ -246,7 +237,7 @@ export function installFrozenPureClientOverlayOwner(store: Store): () => void {
     void (!keep && clearCarried(id))
     void (pending.delete(id) && !pending.size && (coldBaseline = null))
     const e = entries.get(id)
-    void (e && (entries.delete(id), e[1](), e[0].dispose()))
+    void (e && (entries.delete(id), e[1](), e[0].dispose(), syncUnload()))
     if (!entries.size && !pending.size) {
       prevState = null
       ;[prevFileById, prevWtEnv, pageWtById].forEach((m) => m.clear())

@@ -236,19 +236,12 @@ export function beginDesktopCoreShutdown(
   // Removal writers and pending pane grids must settle before the profile freezes.
   const pendingDisabledAutomationPersistence = core.pendingDisabledPluginAutomationPersistence
   core.pendingDisabledPluginAutomationPersistence = null
-  const pureClientPartitions = runtime?.parts.layout.remoteServerLayouts.partitions
   const finalSaves = Promise.all([
     paneGridFlush,
     paintLedgerSave,
     removalQuiescence,
     pendingDisabledAutomationPersistence?.catch(() => {}),
     profileCheckpoint.catch(() => {}),
-    pureClientPartitions
-      ?.ready()
-      .then(() => pureClientPartitions.overlay.flushPendingOrThrow())
-      .catch((error) =>
-        console.error('[persistence] Failed to flush pure-client desktop overlay:', error)
-      ),
     finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)

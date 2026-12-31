@@ -1,4 +1,5 @@
 import type { RemoteBrowserPageHandle } from '../browser-slice-contract'
+import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { BrowserInitializationDelivery } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 
 type Handles = Record<string, RemoteBrowserPageHandle>
@@ -107,6 +108,9 @@ export function commitBrowserPageHandleOwnership(
   }
   for (const [delivery, delta] of deltas) {
     delivery.publishedPresentationCount += delta
+  }
+  if (write !== 'hydration') {
+    linkRecordWrite(next, previous, ids)
   }
   writes.delete(next)
   return ids

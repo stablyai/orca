@@ -12,7 +12,6 @@ import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-con
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   createRendererShutdownCheckpointService,
-  createShutdownCheckpointPureClientPartitions,
   type RendererShutdownCapture,
   type ShutdownCheckpointResult
 } from '../core-desktop/renderer-shutdown-checkpoint-service'
@@ -29,7 +28,6 @@ export function installBackendDesktopSync(
   const { store, runtime, registrar } = deps
   const unsubscribeSettings = syncBackendWindowSettings(store, notifyHost)
   const { windowOwnership } = runtime.parts.window
-  const { remoteServerLayouts } = runtime.parts.layout
   const checkpoints = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
@@ -40,8 +38,7 @@ export function installBackendDesktopSync(
       updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
       hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
       runtimeRehydration: windowOwnership.runtimeRehydration
-    },
-    createShutdownCheckpointPureClientPartitions(remoteServerLayouts)
+    }
   )
   registrar.handle(
     BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,

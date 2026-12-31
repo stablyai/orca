@@ -90,8 +90,6 @@ export class PerServerJsonFile<Entry> {
     return this.loaded
   }
 
-  hasPendingWrite = (): boolean => this.dirty || this.flushing !== null
-
   /** `keepsUnread`: what a file that is still unread holds of this server is not removed with it. */
   remove(environmentId: string, keepsUnread = false): boolean {
     this.mutatedEnvs.add(environmentId)

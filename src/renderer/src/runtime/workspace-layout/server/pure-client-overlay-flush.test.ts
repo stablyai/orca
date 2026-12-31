@@ -13,11 +13,12 @@ import {
   isPureClientPartitionFrozenHost,
   setPureClientPartitionFrozen
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { createPureClientFreezeController } from './pure-client-freeze-controller'
 import {
-  collectPureClientOverlayUnloadPatches,
-  installFrozenPureClientOverlayOwner
-} from './pure-client-overlay-flush'
+  createPureClientFreezeController,
+  onOverlayBackendConnection
+} from './pure-client-freeze-controller'
+import { createServerStreamReconciler } from './server-layout-stream-policy'
+import { installFrozenPureClientOverlayOwner } from './pure-client-overlay-flush'
 
 const [ENV, OTHER, WS, FP] = ['env-owner', 'env-cold', 'repo::/srv/ws-1', '/srv/ws-1/a.txt']
 const [HOST, KEY] = [toRuntimeExecutionHostId(ENV), pureClientDraftTabKey(WS, FP)]
@@ -91,13 +92,6 @@ describe('installFrozenPureClientOverlayOwner', () => {
       await tick()
       expect([isPureClientPartitionFrozenHost(HOST), draft()]).toEqual([true, 'after'])
       expect(patches.at(-1)?.workspacesGone).toBeUndefined()
-      store.getState().setEditorDraft(FP, 'quit')
-      const u1 = collectPureClientOverlayUnloadPatches()
-      u1.rollback()
-      const q = [
-        { environmentId: ENV, patch: { draftsSet: { [KEY]: { dirtyDraftContent: 'quit' } } } }
-      ]
-      expect([u1.entries, collectPureClientOverlayUnloadPatches().entries]).toMatchObject([q, q])
       emit(false)
       let res!: (envs: string[]) => void
       const list = () => new Promise<string[]>((r) => (res = r))
@@ -152,6 +146,138 @@ describe('installFrozenPureClientOverlayOwner', () => {
       }
     } finally {
       stop()
+    }
+  })
+
+  it('orders cross-remount failures, discard races, and genuine unfreeze boundaries', async () => {
+    vi.useFakeTimers()
+    type P = PureClientDesktopOverlayPatch
+    const [sent, deferred]: [P[], { res: (v: boolean) => void; rej: (e: Error) => void }[]] = [
+      [],
+      []
+    ]
+    let defer = false
+    const save = (_e: string, p: P) => (
+      sent.push(p),
+      defer
+        ? new Promise<boolean>((res, rej) => void deferred.push({ res, rej }))
+        : Promise.resolve(true)
+    )
+    vi.stubGlobal('window', {
+      api: {
+        ssh: { onBackendConnectionChanged: () => {} },
+        session: { savePureClientDesktopOverlay: save, setPureClientFrozen: () => true }
+      }
+    })
+    const [store, file] = [createTestStore(), fileOf(FP, ENV)]
+    const [base, g] = [
+      store.getInitialState(),
+      [{ id: 'g-1', worktreeId: WS, activeTabId: FP, tabOrder: [FP] }]
+    ]
+    const leave = () => store.setState({ openFiles: [], editorDrafts: {} })
+    const tick = () => vi.advanceTimersByTimeAsync(500)
+    const run = async (
+      body: (
+        ctrl: ReturnType<typeof createPureClientFreezeController>,
+        remount: () => void
+      ) => Promise<(() => void) | void>
+    ) => {
+      void (clearEnvs(), (deferred.length = 0), (sent.length = 0), (defer = false))
+      store.setState(
+        {
+          ...base,
+          workspaceSessionReady: true,
+          hydrationSucceeded: true,
+          groupsByWorktree: { [WS]: g },
+          openFiles: [file],
+          editorDrafts: { [FP]: 'init' }
+        },
+        true
+      )
+      setPureClientPartitionFrozen(ENV, true, { coldStart: true })
+      let stop = installFrozenPureClientOverlayOwner(store)
+      const ctrl = createPureClientFreezeController(ENV, store.getState)
+      ctrl.settle(true, false)
+      await Promise.resolve()
+      try {
+        const afterClose = await body(ctrl, () => {
+          stop()
+          stop = installFrozenPureClientOverlayOwner(store)
+        })
+        void ((defer = false), onOverlayBackendConnection(false, store.getState), ctrl.close(true))
+        afterClose?.()
+        const blk = { snapshot: { verification: 'blocked' as const, retired: false } }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal reconciler fixture
+        const [st, envs] = [new Map([[ENV, blk]]) as never, [{ id: ENV }] as never]
+        const noop = () => ({ close: () => {}, gated: () => new Set<string>() })
+        createServerStreamReconciler(() => st, noop).reconcile(envs, st)
+        void ((sent.length = 0), onOverlayBackendConnection(true, store.getState))
+        await Promise.resolve()
+        return sent.map((p) => p.draftsSet?.[KEY])
+      } finally {
+        stop()
+      }
+    }
+    const newest = [expect.objectContaining({ dirtyDraftContent: 'newest', startedHere: true })]
+    for (const newFirst of [true, false]) {
+      const got = await run(async (_c, remount) => {
+        void ((defer = true), store.getState().setEditorDraft(FP, 'older'))
+        await tick()
+        void (
+          leave(),
+          remount(),
+          store.setState({ openFiles: [file], editorDrafts: { [FP]: 'newest' } })
+        )
+        await tick()
+        leave()
+        const [a, b] = newFirst ? [deferred[1]!, deferred[0]!] : [deferred[0]!, deferred[1]!]
+        void (a.rej(new Error('1')), await Promise.resolve(), b.rej(new Error('2')))
+        await Promise.resolve()
+      })
+      expect(got).toEqual(newest)
+    }
+    expect(
+      await run(async () => {
+        defer = true
+        void (store.getState().clearEditorDraft(FP), store.getState().markFileDirty(FP, false))
+        void (
+          store.getState().markFileDirty(FP, true),
+          store.getState().setEditorDraft(FP, 'newest')
+        )
+        await tick()
+        leave()
+        deferred[1]!.rej(new Error('set2'))
+        await Promise.resolve()
+        deferred[0]!.rej(new Error('end1'))
+        await Promise.resolve()
+      })
+    ).toEqual(newest)
+    expect(
+      await run(async () => {
+        void ((defer = true), store.getState().setEditorDraft(FP, 'older'))
+        await tick()
+        void (
+          store.getState().clearEditorDraft(FP),
+          store.getState().markFileDirty(FP, false),
+          leave()
+        )
+        deferred[1]!.res(true)
+        await Promise.resolve()
+        deferred[0]!.rej(new Error('set1'))
+        await Promise.resolve()
+      })
+    ).toEqual([])
+    for (const afterClose of [false, true]) {
+      expect(
+        await run(async () => {
+          void ((defer = true), store.getState().setEditorDraft(FP, 'older'))
+          await tick()
+          void (leave(), !afterClose && setPureClientPartitionFrozen(ENV, false))
+          deferred[0]!.rej(new Error('lost'))
+          await Promise.resolve()
+          return afterClose ? () => setPureClientPartitionFrozen(ENV, false) : undefined
+        })
+      ).toEqual([])
     }
   })
 })

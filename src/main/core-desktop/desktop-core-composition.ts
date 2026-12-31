@@ -25,10 +25,7 @@ import {
 } from '../startup/runtime-startup/main-process-runtime-service'
 import { loadStoredBotGroups } from '../bots/groups/bot-group-runtime-registry'
 import { desktopAutomationService, loadBotSubsystemsForProfile } from './bot-subsystems-demand'
-import {
-  createRendererShutdownCheckpointService,
-  createShutdownCheckpointPureClientPartitions
-} from './renderer-shutdown-checkpoint-service'
+import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import {
@@ -209,7 +206,6 @@ export async function composeDesktopCore(
     setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
   const { windowOwnership } = runtime.parts.window
-  const { remoteServerLayouts } = runtime.parts.layout
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
@@ -220,8 +216,7 @@ export async function composeDesktopCore(
       updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
       hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
       runtimeRehydration: windowOwnership.runtimeRehydration
-    },
-    createShutdownCheckpointPureClientPartitions(remoteServerLayouts)
+    }
   )
   core.automations = desktopAutomationService(runtime, {
     store,

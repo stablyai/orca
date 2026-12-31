@@ -1,10 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { prepareRendererForAppRestart } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
-import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import {
-  createShutdownCheckpointBeforeUnloadHandler,
-  createShutdownCheckpointGuard
-} from './shutdown-checkpoint-guard'
 import {
   createShutdownCheckpointPersist,
   type ShutdownCheckpointPersistDeps
@@ -106,41 +100,5 @@ describe('createShutdownCheckpointPersist', () => {
 
     expect(createShutdownCheckpointPersist(deps).run).toThrow('snapshot build failed')
     expect(deps.stageBeforeUnloadSync).not.toHaveBeenCalled()
-  })
-
-  it('rolls back staged overlays on checkpoint abort without clearing restart retry budget', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const rb = vi.fn<() => void>()
-    const counts: number[] = []
-    let failSync = true
-    const p = createShutdownCheckpointPersist(
-      makeDeps({
-        collectPureClientOverlays: () => ({
-          entries: [{ environmentId: 'env-1', patch: { draftsSet: {} } }],
-          rollback: rb
-        }),
-        stageBeforeUnloadSync: ({ sessions }) => {
-          counts.push(sessions.length)
-          if (failSync && sessions.length > 0) {
-            throw new Error('full stage failed')
-          }
-        }
-      })
-    )
-    const [g, t] = [createShutdownCheckpointGuard(p.run, p.abandonAttempt), new EventTarget()]
-    t.addEventListener('beforeunload', createShutdownCheckpointBeforeUnloadHandler(g))
-    t.addEventListener(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT, () => {
-      g.abortAfterCheckpointFailure()
-      p.rollbackOverlays()
-    })
-    const opts = { startedEventName: 's', abortedEventName: 'a', awaitCheckpoint: async () => {} }
-    await expect(prepareRendererForAppRestart(t, opts)).rejects.toThrow()
-    await expect(prepareRendererForAppRestart(t, opts)).resolves.toBeUndefined()
-    expect([counts, rb.mock.calls.length]).toEqual([[1, 1, 0], 1])
-    failSync = false
-    p.run()
-    t.dispatchEvent(new Event(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT))
-    expect(rb).toHaveBeenCalledTimes(2)
-    vi.restoreAllMocks()
   })
 })

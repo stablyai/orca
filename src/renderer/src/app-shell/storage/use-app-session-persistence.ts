@@ -162,15 +162,11 @@ export function useAppSessionPersistence(): void {
       isPairedWebClientWindow() ? undefined : () => showShutdownCheckpointFailureToast('reload')
     )
     const reportNativeUnloadFailure = (): void => showShutdownCheckpointFailureToast('reload')
-    const abortShutdownCheckpoint = (): void => {
-      shutdownCheckpoint.abortAfterCheckpointFailure()
-      shutdownCheckpointPersist.rollbackOverlays()
-    }
     window.addEventListener(ORCA_NATIVE_UNLOAD_FAILED_EVENT, reportNativeUnloadFailure)
     window.addEventListener('beforeunload', persistBeforeUnload)
     window.addEventListener(
       ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-      abortShutdownCheckpoint
+      shutdownCheckpoint.abortAfterCheckpointFailure
     )
     window.addEventListener(ORCA_APP_RESTART_ABORTED_EVENT, shutdownCheckpoint.abandonAttempt)
     window.addEventListener(
@@ -183,7 +179,7 @@ export function useAppSessionPersistence(): void {
       window.removeEventListener('beforeunload', persistBeforeUnload)
       window.removeEventListener(
         ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-        abortShutdownCheckpoint
+        shutdownCheckpoint.abortAfterCheckpointFailure
       )
       window.removeEventListener(ORCA_APP_RESTART_ABORTED_EVENT, shutdownCheckpoint.abandonAttempt)
       window.removeEventListener(

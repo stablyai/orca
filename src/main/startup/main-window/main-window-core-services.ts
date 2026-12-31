@@ -191,11 +191,7 @@ async function installMainWindowCoreServices(
       onBeforeUpdateQuit: async () => {
         const { preserveStateBeforeUpdateRestart } =
           await import('../../core-desktop/update-restart-preservation')
-        return preserveStateBeforeUpdateRestart({
-          codexRuntimeHome,
-          store,
-          pureClientPartitions: runtime.parts.layout.remoteServerLayouts.partitions
-        })
+        return preserveStateBeforeUpdateRestart({ codexRuntimeHome, store })
       },
       onBeforeUpdateQuitFailure: 'abort',
       isServeMode: state.isServeMode,

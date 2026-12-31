@@ -6,6 +6,7 @@ import {
   sanitizeBrowserPageAnnotation
 } from '../annotations/browser-page-annotation'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
+import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { AppStoreSet } from '../../../types'
 
 export function createBrowserAnnotationActions(
@@ -28,11 +29,13 @@ export function createBrowserAnnotationActions(
           return s
         }
         const next = [...existing, sanitizeBrowserPageAnnotation(annotation)]
+        const browserAnnotationsByPageId = linkRecordWrite(
+          { ...s.browserAnnotationsByPageId, [annotation.browserPageId]: next },
+          s.browserAnnotationsByPageId,
+          [annotation.browserPageId]
+        )
         return {
-          browserAnnotationsByPageId: {
-            ...s.browserAnnotationsByPageId,
-            [annotation.browserPageId]: next
-          },
+          browserAnnotationsByPageId,
           browserAnnotationMarkerIdsByPageId: retainBrowserAnnotationMarkerIds(
             s.browserAnnotationMarkerIdsByPageId,
             annotation.browserPageId,
@@ -49,13 +52,16 @@ export function createBrowserAnnotationActions(
           return s
         }
         const updated = sanitizeBrowserPageAnnotation({ ...target, ...patch })
+        const nextByPageId = {
+          ...s.browserAnnotationsByPageId,
+          [pageId]: existing.map((annotation) =>
+            annotation.id === annotationId ? updated : annotation
+          )
+        }
         return {
-          browserAnnotationsByPageId: {
-            ...s.browserAnnotationsByPageId,
-            [pageId]: existing.map((annotation) =>
-              annotation.id === annotationId ? updated : annotation
-            )
-          }
+          browserAnnotationsByPageId: linkRecordWrite(nextByPageId, s.browserAnnotationsByPageId, [
+            pageId
+          ])
         }
       }),
     deleteBrowserPageAnnotation: (pageId, annotationId) =>
@@ -71,6 +77,7 @@ export function createBrowserAnnotationActions(
         } else {
           delete nextByPageId[pageId]
         }
+        linkRecordWrite(nextByPageId, s.browserAnnotationsByPageId, [pageId])
         return {
           browserAnnotationsByPageId: nextByPageId,
           browserAnnotationMarkerIdsByPageId: retainBrowserAnnotationMarkerIds(
@@ -89,6 +96,9 @@ export function createBrowserAnnotationActions(
           markers === s.browserAnnotationMarkerIdsByPageId
         ) {
           return s
+        }
+        if (notes !== s.browserAnnotationsByPageId) {
+          linkRecordWrite(notes, s.browserAnnotationsByPageId, [pageId])
         }
         return { browserAnnotationsByPageId: notes, browserAnnotationMarkerIdsByPageId: markers }
       }),
@@ -122,6 +132,7 @@ export function createBrowserAnnotationActions(
         } else {
           delete nextByPageId[pageId]
         }
+        linkRecordWrite(nextByPageId, s.browserAnnotationsByPageId, [pageId])
         return {
           browserAnnotationsByPageId: nextByPageId,
           browserAnnotationMarkerIdsByPageId: retainBrowserAnnotationMarkerIds(

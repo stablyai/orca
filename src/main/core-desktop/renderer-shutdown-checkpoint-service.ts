@@ -7,7 +7,6 @@ import {
 import { recordSessionWriteTrace } from '../observability/session-write-trace'
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
-import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../persistence/loading-store/store'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
@@ -40,38 +39,12 @@ import {
   resolveSessionWriteOwnerGate,
   type RuntimeRehydrationReader
 } from '../runtime/window-ownership/runtime-rehydration-barrier'
-import type { RemoteServerLayoutManager } from '../runtime/workspace-layout/remote-server-layout-client'
-import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 
 export type RendererShutdownCapture = {
   /** `view`: on main-owned layouts, the window's view record of the partition (its saves carry no layout fields). */
   sessions: { state: WorkspaceSessionState; hostId?: ExecutionHostId; view?: unknown }[]
   ui: Partial<PersistedUIState>
-  pureClientOverlays?: readonly { environmentId: string; patch: PureClientDesktopOverlayPatch }[]
 }
-
-export function createShutdownCheckpointPureClientPartitions(
-  layouts: Pick<RemoteServerLayoutManager, 'isRuntimePartitionFrozen' | 'partitions'> &
-    Parameters<typeof applyRemoteDesktopOverlayPatch>[0]
-) {
-  return {
-    isRuntimePartitionFrozen: (hostId: string | null | undefined) =>
-      layouts.isRuntimePartitionFrozen(hostId),
-    stageDesktopOverlayPatch: (
-      environmentId: string,
-      windowKey: string,
-      patch: PureClientDesktopOverlayPatch
-    ) =>
-      layouts.partitions.isAcceptingDesktopOverlay(environmentId)
-        ? (applyRemoteDesktopOverlayPatch(layouts, environmentId, windowKey, patch), true)
-        : false,
-    ready: () => layouts.partitions.ready(),
-    flushPendingOverlayOrThrow: () => layouts.partitions.overlay.flushPendingOrThrow()
-  }
-}
-export type ShutdownCheckpointPureClientPartitions = ReturnType<
-  typeof createShutdownCheckpointPureClientPartitions
->
 
 export type ShutdownCheckpointResult = { ok: boolean }
 
@@ -100,10 +73,7 @@ export type { QuitResumeRecordsFor }
 
 export { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS }
 
-function flushStagedStateWithDeadline(
-  store: Store,
-  pureClientPartitions?: ShutdownCheckpointPureClientPartitions
-): Promise<ShutdownCheckpointResult> {
+function flushStagedStateWithDeadline(store: Store): Promise<ShutdownCheckpointResult> {
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | null = null
   const deadline = new Promise<ShutdownCheckpointResult>((resolve) => {
@@ -115,13 +85,11 @@ function flushStagedStateWithDeadline(
   })
   // Retry superseded staged writes without chasing unrelated mutations beyond the shutdown deadline.
   // Skip synchronous leaf entry hashing here; if shutdown is cancelled or non-quit, the sliced seeder catches up.
-  const flush = Promise.all([
-    store.flushPendingOrThrowAsync({ signal: controller.signal, drainToStableGeneration: false }),
-    pureClientPartitions?.ready().then(() => {
-      controller.signal.throwIfAborted()
-      pureClientPartitions.flushPendingOverlayOrThrow()
+  const flush = store
+    .flushPendingOrThrowAsync({
+      signal: controller.signal,
+      drainToStableGeneration: false
     })
-  ])
     .then((): ShutdownCheckpointResult => ({ ok: true }))
     .catch((error): ShutdownCheckpointResult => {
       console.error('[app] Failed to persist staged renderer state:', error)
@@ -139,8 +107,7 @@ export function createRendererShutdownCheckpointService(
   store: Store,
   quitResumeRecordsFor: QuitResumeRecordsFor = () => [],
   reconnectFactsFor?: ReconnectFactsFor,
-  ownershipFence?: ShutdownCheckpointOwnershipFence,
-  pureClientPartitions?: ShutdownCheckpointPureClientPartitions
+  ownershipFence?: ShutdownCheckpointOwnershipFence
 ): RendererShutdownCheckpointService {
   return {
     stage(capture, senderWindowKey = MAIN_WINDOW_KEY, writer) {
@@ -178,15 +145,6 @@ export function createRendererShutdownCheckpointService(
           seenHosts.clear()
         }
         for (const { state: windowState, hostId, view } of sessions) {
-          if (pureClientPartitions?.isRuntimePartitionFrozen(hostId)) {
-            recordSessionWriteTrace({
-              op: 'shutdown-stage',
-              hostId,
-              outcome: 'skipped',
-              sender: attribution
-            })
-            continue
-          }
           const resolvedHost = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
           if (seenHosts.has(resolvedHost)) {
             flushPending()
@@ -284,13 +242,6 @@ export function createRendererShutdownCheckpointService(
           }
         }
         flushPending()
-        for (const { environmentId, patch } of capture.pureClientOverlays ?? []) {
-          if (
-            !pureClientPartitions?.stageDesktopOverlayPatch(environmentId, senderWindowKey, patch)
-          ) {
-            throw new Error(`Pure-client desktop overlay refused for ${environmentId}`)
-          }
-        }
         if (!isWslMoveWindowWriteHeld() && senderWindowKey === MAIN_WINDOW_KEY) {
           store.updateUI(capture.ui)
         }
@@ -302,10 +253,7 @@ export function createRendererShutdownCheckpointService(
           durable: Promise.resolve({ ok: false })
         }
       }
-      return {
-        staged: { ok: true },
-        durable: flushStagedStateWithDeadline(store, pureClientPartitions)
-      }
+      return { staged: { ok: true }, durable: flushStagedStateWithDeadline(store) }
     }
   }
 }

@@ -655,15 +655,18 @@ describe('flushPureClientDesktopOverlays', () => {
       const [stB, stD] = ['B', 'D'].map((v) => ({ ...init, editorDrafts: { [filePath]: v } }))
       s.sync(stB!)
       await tick(500)
-      const [f1, f2, taken] = [fl(stB!), fl(stB!), s.takeUnloadPatch(stB!)]
-      void (taken?.rollback(), resolveP(false))
-      const r1 = [dOf(taken?.patch), await Promise.all([f1, f2]), await fl(stB!)]
-      expect(r1).toEqual(['B', [false, false], true])
+      const [f1, f2] = [fl(stB!), fl(stB!)]
+      resolveP(false)
+      expect([await Promise.all([f1, f2]), await fl(stB!), dOf(sent.at(-1))]).toEqual([
+        [false, false],
+        true,
+        'B'
+      ])
       const clean = { ...init, openFiles: [{ ...f0, isDirty: false }], editorDrafts: {} }
       void ((mode = 'f'), s.sync(clean))
       const ended = { draftsRemove: [key], draftsEnded: [key] }
       expect([await fl(clean), await fl(clean), sent.at(-1)]).toMatchObject([false, true, ended])
-      void (s.sync(stD!), [1, 2].forEach(() => s.takeUnloadPatch(stD!)?.rollback()))
+      s.sync(stD!)
       await tick(600)
       expect(dOf(sent.at(-1))).toBe('D')
       const gw = (t: string) => ({ ...stD!, groupsByWorktree: { [W]: g1(t) } })
@@ -671,7 +674,7 @@ describe('flushPureClientDesktopOverlays', () => {
       mode = 'f'
       expect([await fl(t2), await fl(t2), tOf(sent.at(-1))]).toEqual([false, true, 'tab-2'])
       mode = 't'
-      expect([await fl(t3), tOf(s.takeUnloadPatch(t3)?.patch)]).toEqual([false, 'tab-3'])
+      expect([await fl(t3), await fl(t3), tOf(sent.at(-1))]).toEqual([false, true, 'tab-3'])
       mode = 'f'
       const pb = { ...t3, ...pageOf('https://b.example', 'p-b'), editorDrafts: stD!.editorDrafts }
       const closed = { ...t3, browserPagesByWorkspace: {}, browserTabsByWorktree: {} }
