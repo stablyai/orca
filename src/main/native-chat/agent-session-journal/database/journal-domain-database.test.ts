@@ -2,12 +2,10 @@ import { createHash } from 'node:crypto'
 import {
   existsSync,
   linkSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  readlinkSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -194,79 +192,6 @@ it.runIf(process.platform !== 'win32')(
     const reopened = open(await initializeJournalDomainDatabase(stateDirectory))
     expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
       record_json: '{"title":"saved chat"}'
-    })
-  }
-)
-
-it.runIf(process.platform !== 'win32')(
-  'recovers a dangling link left by an interrupted start whose temporary folder is gone',
-  async () => {
-    const stateDirectory = directory()
-    const filename = journalDomainDatabasePath(stateDirectory)
-    symlinkSync(
-      join(stateDirectory, '.journal-domain-import-999999-stale1', '.l2s.snapshot.db0001'),
-      filename
-    )
-
-    const db = open(await initializeJournalDomainDatabase(stateDirectory))
-    expect(lstatSync(filename).isSymbolicLink()).toBe(false)
-    expect(db.prepare('SELECT COUNT(*) AS saved FROM agent_session_records').get()).toEqual({
-      saved: 0
-    })
-  }
-)
-
-it.runIf(process.platform !== 'win32')(
-  'refuses every other dangling link and leaves it untouched',
-  async () => {
-    const stateDirectory = directory()
-    const filename = journalDomainDatabasePath(stateDirectory)
-    const missingOwnFolder = join(stateDirectory, 'elsewhere', 'snapshot.db')
-    symlinkSync(missingOwnFolder, filename)
-    await expect(initializeJournalDomainDatabase(stateDirectory)).rejects.toThrow(missingOwnFolder)
-    expect(readlinkSync(filename)).toBe(missingOwnFolder)
-
-    const otherDisk = directory()
-    const initializerOutside = join(
-      otherDisk,
-      '.journal-domain-import-999999-stale1',
-      'snapshot.db'
-    )
-    rmSync(filename)
-    symlinkSync(initializerOutside, filename)
-    await expect(initializeJournalDomainDatabase(stateDirectory)).rejects.toThrow(
-      initializerOutside
-    )
-    expect(readlinkSync(filename)).toBe(initializerOutside)
-    expect(readdirSync(otherDisk)).toEqual([])
-
-    // The folder exists (this process's own, so it is never abandoned): the target is only missing, keep the link.
-    const liveFolder = join(stateDirectory, `.journal-domain-import-${process.pid}-stale1`)
-    mkdirSync(liveFolder)
-    const missingTarget = join(liveFolder, '.l2s.snapshot.db0001')
-    rmSync(filename)
-    symlinkSync(missingTarget, filename)
-    await expect(initializeJournalDomainDatabase(stateDirectory)).rejects.toThrow(missingTarget)
-    expect(readlinkSync(filename)).toBe(missingTarget)
-  }
-)
-
-it.runIf(process.platform !== 'win32')(
-  'recovers a stuck link when the state directory is reached through a symlink',
-  async () => {
-    const realState = directory()
-    const stateDirectory = join(directory(), 'state')
-    symlinkSync(realState, stateDirectory)
-    // proot writes the canonical path into the link, not the path the caller used.
-    symlinkSync(
-      join(realState, '.journal-domain-import-999999-stale1', '.l2s.snapshot.db0001'),
-      journalDomainDatabasePath(stateDirectory)
-    )
-
-    const db = open(await initializeJournalDomainDatabase(stateDirectory))
-    expect(lstatSync(journalDomainDatabasePath(realState)).isSymbolicLink()).toBe(false)
-    expect(db.prepare('SELECT COUNT(*) AS saved FROM agent_session_records').get()).toEqual({
-      saved: 0
     })
   }
 )

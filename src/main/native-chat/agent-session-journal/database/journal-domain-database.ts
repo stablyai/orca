@@ -58,7 +58,6 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     absorbOlderOrcaWrites(stateDirectory, destination)
     return destination
   }
-  removeStuckInitializerLink(stateDirectory, destination)
   refuseMissingLinkTarget(destination)
   const temporary = mkdtempSync(join(stateDirectory, `.journal-domain-import-${process.pid}-`))
   try {
@@ -138,38 +137,6 @@ function refuseMissingLinkTarget(destination: string): void {
       `the chat database ${destination} links to ${target}, which is missing; restore that file, or remove the link to start without the saved chats`
     )
   }
-}
-
-/** Same directory on disk, however either path spells it (a state directory may be a symlink). */
-function isSameDirectory(a: string, b: string): boolean {
-  const first = statSync(a, { throwIfNoEntry: false })
-  const second = statSync(b, { throwIfNoEntry: false })
-  return (
-    first !== undefined &&
-    second !== undefined &&
-    first.dev === second.dev &&
-    first.ino === second.ino
-  )
-}
-
-/** Removes only a link an interrupted start left into its own, now missing, temporary folder. */
-function removeStuckInitializerLink(stateDirectory: string, destination: string): void {
-  if (
-    statSync(destination, { throwIfNoEntry: false }) ||
-    !lstatSync(destination, { throwIfNoEntry: false })?.isSymbolicLink()
-  ) {
-    return
-  }
-  const folder = dirname(resolve(dirname(destination), readlinkSync(destination)))
-  if (
-    !INITIALIZER_DIRECTORY.test(basename(folder)) ||
-    lstatSync(folder, { throwIfNoEntry: false }) ||
-    !isSameDirectory(dirname(folder), stateDirectory)
-  ) {
-    return
-  }
-  unlinkSync(destination)
-  console.warn('[agent-session-journal] removed a chat database link left by an interrupted start')
 }
 
 /** Keep prepared statements in a child frame so they are unreachable before `db.close()` finalizes under Bun. */
