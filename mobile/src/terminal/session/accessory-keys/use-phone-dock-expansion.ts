@@ -30,13 +30,15 @@ export function usePhoneDockExpansion({
   enabled,
   terminalHeight,
   width,
-  keyboardLift
+  keyboardLift,
+  besideRail
 }: {
   controller: PhoneDockExpansionController
   enabled: boolean
   terminalHeight: number
   width: number
   keyboardLift: number
+  besideRail: boolean
 }) {
   const executionHost = useWorkspaceExecutionHost()
   const [routeFocused, setRouteFocused] = useState(false)
@@ -81,6 +83,7 @@ export function usePhoneDockExpansion({
       : phoneDockHeight({
           terminalHeight,
           keyboardLift: lift,
+          besideRail,
           metrics: activeHandle ? terminalKeyboardMetrics.get(activeHandle) : undefined
         })
   const fitted = heightAbove(keyboardLift)

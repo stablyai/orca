@@ -46,6 +46,7 @@ import { isPendingTabListed } from './tabs/pending-new-tab'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
+import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
@@ -190,6 +191,8 @@ export function MobileSessionHeader({
     setHeaderMoreActionsTarget({ scopeKey, tabId: activeSessionTab?.id ?? null })
   }
   const revealSidebar = useHostSidebarReveal()
+  // A terminal's keys fill the side strip, so all but Back stays in the bar.
+  const terminalGround = useTerminalRailGround(controller)
   const besideHostList = useContext(RouteBesideHostListContext)
   const showsBack = !besideHostList || canReturnToChat || chatReturn.canReturn
   const topChrome = useTopChromeSpace()
@@ -231,6 +234,8 @@ export function MobileSessionHeader({
     workerLabel === 'header'
       ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
       : tabStatus
+  const viewSwitch =
+    !routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null
   const leading = (
     <>
       {revealSidebar ? (
@@ -251,7 +256,7 @@ export function MobileSessionHeader({
           onPress={press(handleBack)}
         />
       ) : null}
-      {!routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null}
+      {terminalGround === null ? viewSwitch : null}
     </>
   )
   // The tab is the title; with none open, the workspace is.
@@ -298,6 +303,7 @@ export function MobileSessionHeader({
   )
   const trailing = (
     <>
+      {terminalGround === null ? null : viewSwitch}
       {botItems ? (
         <NavBarButton
           icon={botItems.needsYou > 0 ? ItemsNeedYouIcon : ItemsIcon}
@@ -341,6 +347,7 @@ export function MobileSessionHeader({
             style={[
               // Every tab is one ground from the top: the header sits on the canvas, with no line under it.
               styles.sessionChrome,
+              terminalGround !== null && { backgroundColor: terminalGround },
               topChrome.space && {
                 paddingLeft: topChrome.space.left,
                 paddingRight: topChrome.space.right,
@@ -353,7 +360,11 @@ export function MobileSessionHeader({
               leading={leading}
               center={title}
               trailing={trailing}
-              style={barStyles.inChrome}
+              trailingInBar={terminalGround !== null}
+              style={[
+                barStyles.inChrome,
+                terminalGround !== null && { backgroundColor: terminalGround }
+              ]}
             />
             {showRefreshLine ? <NavBarRefreshLine /> : null}
           </SafeAreaView>

@@ -90,7 +90,12 @@ function Slot({
     <View
       ref={slot === 'tools' ? undefined : host}
       pointerEvents="box-none"
-      style={[slot === 'keys' ? styles.keys : [styles.slot, margins], empty && styles.empty]}
+      style={[
+        slot === 'keys' ? styles.keys : styles.slot,
+        // The key column the app draws for older pages fills the strip.
+        (slot !== 'keys' || drawn.length === 0) && margins,
+        empty && styles.empty
+      ]}
     >
       {slot !== 'tools' ? (
         drawn

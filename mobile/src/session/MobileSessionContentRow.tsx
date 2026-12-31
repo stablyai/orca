@@ -13,6 +13,7 @@ import { stylesSheet } from './mobile-session-styles'
 import type { PendingNewTab } from './tabs/pending-new-tab'
 import { SessionPageStage } from './motion/SessionPageStage'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
+import { TerminalRailScheme } from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import {
   MobileSessionCommandDock,
@@ -160,11 +161,13 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
                 </MobileBotPausedContext.Provider>
               </MobileSessionDockOverlapContext.Provider>
               {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-              <MobileSessionCommandDock
-                controller={controller}
-                terminalHeight={terminalHeight}
-                onOverlapChange={setDockOverlap}
-              />
+              <TerminalRailScheme controller={controller}>
+                <MobileSessionCommandDock
+                  controller={controller}
+                  terminalHeight={terminalHeight}
+                  onOverlapChange={setDockOverlap}
+                />
+              </TerminalRailScheme>
               {opening ? (
                 <PendingTabPage tab={opening} terminals={controller.terminalState.terminals} />
               ) : null}

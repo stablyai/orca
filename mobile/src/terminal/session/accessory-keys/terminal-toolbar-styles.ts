@@ -20,6 +20,12 @@ export const TOOLBAR_KEY_REACH = {
   right: spacing.xxs / 2
 }
 
+/** In the side strip the keys stand against each other. */
+export const RAIL_KEY_REACH = { top: 0, bottom: 0 }
+const RAIL_KEY_HEIGHT = 42
+/** The Shortcuts panel beside the strip, on a screen wide enough to leave the terminal in view. */
+export const RAIL_PANEL_MAX_WIDTH = 420
+
 /** A D-pad key: a 44 pt touch target, as the HIG asks of every control. */
 const DIRECTION_PAD_KEY = 44
 const DIRECTION_PAD_GAP = spacing.xs
@@ -104,6 +110,51 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors, scheme) => (
   customItemText: {
     maxWidth: 120
   },
+  // The pill stood on end in the iPhone Duo's side strip.
+  rail: {
+    flex: 1,
+    minHeight: 0,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md
+  },
+  railCapsule: { flexShrink: 1, minHeight: 0, alignItems: 'stretch', overflow: 'hidden' },
+  railScroll: { flexShrink: 1, minHeight: 0 },
+  railItems: { paddingVertical: spacing.xs },
+  railItem: {
+    width: '100%',
+    minWidth: 0,
+    height: RAIL_KEY_HEIGHT,
+    paddingHorizontal: spacing.xxs
+  },
+  railItemText: {
+    color: colors.textPrimary,
+    fontSize: 14.5,
+    fontWeight: '500',
+    textTransform: 'lowercase'
+  },
+  railItemTextLong: { fontSize: 11 },
+  railCustomText: { fontSize: 11, lineHeight: 13, textAlign: 'center' },
+  railSmartGroup: { height: 'auto', flexDirection: 'column', paddingTop: spacing.sm },
+  railSmartKey: {
+    width: '100%',
+    minWidth: 0,
+    height: 'auto',
+    minHeight: RAIL_KEY_HEIGHT,
+    paddingHorizontal: spacing.xxs
+  },
+  railDivider: {
+    alignSelf: 'center',
+    width: spacing.lgx,
+    height: StyleSheet.hairlineWidth,
+    marginVertical: spacing.xs,
+    backgroundColor: colors.composerBorder
+  },
+  railPad: { height: 112, alignItems: 'stretch' },
+  railPadKeys: { flex: 1 },
+  railPadRow: { flex: 1, flexDirection: 'row' },
+  railPadKey: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  railTrailing: { alignSelf: 'stretch' },
   // An open D-pad or Shortcuts panel: the composer control's fill.
   itemOpen: {
     backgroundColor: colors.composerControl

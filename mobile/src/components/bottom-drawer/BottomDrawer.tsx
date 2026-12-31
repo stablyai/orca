@@ -35,6 +35,7 @@ import {
   SheetFillContext
 } from '../nav-bar/sheet-page-scroll'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { GroundColorSchemeContext } from '../../theme/use-mobile-color-scheme'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
 import { NavRailTab } from '../../layout/nav-rail'
 import { InsideBottomDrawerContext } from './bottom-drawer-modal-host-scope'
@@ -81,15 +82,18 @@ export function BottomDrawer({
 }: Props) {
   // Closed drawers render nothing to avoid Reanimated/Gesture setup in hot paths even when parent mounts them.
   return (
-    <KeyedBottomDrawer
-      {...drawerProps}
-      sheet={visible ? SHOWN : null}
-      sheetKey={sheetKey}
-      onClose={onClose}
-      onAfterClose={onAfterClose}
-    >
-      {() => question ?? children}
-    </KeyedBottomDrawer>
+    // A sheet brings its own ground, so it is in the app's scheme whatever it opens over.
+    <GroundColorSchemeContext value={null}>
+      <KeyedBottomDrawer
+        {...drawerProps}
+        sheet={visible ? SHOWN : null}
+        sheetKey={sheetKey}
+        onClose={onClose}
+        onAfterClose={onAfterClose}
+      >
+        {() => question ?? children}
+      </KeyedBottomDrawer>
+    </GroundColorSchemeContext>
   )
 }
 
