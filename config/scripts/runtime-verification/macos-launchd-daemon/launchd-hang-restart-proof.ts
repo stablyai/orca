@@ -1,6 +1,6 @@
 // One app start per process: the real start, Restart, switch and marker code around the signed terminal services.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -110,6 +110,21 @@ const now = () => {
     beforeGone: state.pid ? !isAlive(state.pid) : null,
     running: services()
   }
+}
+/** Where the service listens: main moves the socket to /tmp when the runtime dir carries the refusal marker. */
+function socket(): void {
+  const dir = getDaemonRuntimeDir()
+  const resolved = getDaemonSocketPath(dir)
+  const usual = join(dir, resolved.split('/').at(-1)!)
+  const owners = spawnSync('/usr/sbin/lsof', ['-t', resolved], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean).map(Number)
+  say('socket', {
+    refused: existsSync(join(dir, '.socket-bind-refused')),
+    short: resolved.startsWith('/tmp/.orca-daemon-'),
+    exists: existsSync(resolved),
+    usualExists: resolved !== usual && existsSync(usual),
+    ownedByService: owners.includes(servicePid()),
+    owners
+  })
 }
 async function open(count: number): Promise<void> {
   for (let i = 0; i < count; i++) {
@@ -293,6 +308,11 @@ async function main(): Promise<void> {
       const file = getDaemonPidPath(getDaemonRuntimeDir())
       const { launchNonce: _dropped, ...record } = JSON.parse(readFileSync(file, 'utf8'))
       writeFileSync(file, JSON.stringify(record))
+    } else if (name === 'refused') {
+      mkdirSync(getDaemonRuntimeDir(), { recursive: true, mode: 0o700 })
+      writeFileSync(join(getDaemonRuntimeDir(), '.socket-bind-refused'), '', { mode: 0o600 })
+    } else if (name === 'socket') {
+      socket()
     } else if (name === 'works') {
       await works()
     }

@@ -2,6 +2,7 @@
 const LAST = 'start restart works'
 const ROWS = {
   'S silent': { steps: ['prepare start open:2 freeze', 'start ask works', LAST], rounds: 3 },
+  'S moved socket': { steps: ['prepare refused start open:2 socket freeze', 'start ask works socket', `${LAST} socket`], rounds: 3, moved: true },
   'Q recovers before the answer': { steps: ['prepare start open:2 freeze', 'start ask:thaw works', LAST], rounds: 3, late: true },
   'T2 recovers in a try': { steps: ['prepare start open:2 freeze', 'start ask:2000 works', LAST], rounds: 1, late: true },
   'T4 recovers in a try': { steps: ['prepare start open:2 freeze', 'start ask:4000 works', LAST], rounds: 1, late: true },
@@ -35,6 +36,14 @@ export function silent({ one, say, verdict }) {
             if (w.running.length !== 1) wrong.push(`${w.running.length} services (${i})`)
           })
           if (!works.length) wrong.push('no terminal check')
+          if (row.moved) {
+            const at = r.pick(r.all, 'socket')
+            if (at.length !== 3) wrong.push(`${at.length} of 3 socket checks`)
+            at.forEach((x, i) => {
+              if (!x.refused || !x.short || !x.exists || x.usualExists || !x.ownedByService) wrong.push(`socket ${i}: ${JSON.stringify(x)}`)
+            })
+            if (!works[0]?.beforeGone) wrong.push('the old service is still there')
+          }
           if (arm === 'fix' && !row.asBase) {
             const [first, second] = ask.questions
             if (first.kind !== 'silent') wrong.push(`first question ${first.kind}`)
@@ -56,6 +65,10 @@ export function silent({ one, say, verdict }) {
               wrong.push('the other process was not left alone')
             }
           }
+          if (row.moved && arm === 'base') {
+            say(`MAIN ${r.label}, recorded only: ${kinds}, ${ask.tookMs} ms, ${wrong.join('; ') || 'nothing wrong'}`)
+            continue
+          }
           verdict(!wrong.length, r.label, wrong.join('; ') || `${kinds}, ${ask.tookMs} ms`)
         }
       }
@@ -64,7 +77,7 @@ export function silent({ one, say, verdict }) {
         const best = (l) => Math.min(...l.map((x) => x.ms))
         verdict(what(seen.base) === what(seen.fix) && seen.fix.length > 0, `${runtime} ${name}: same questions and outcome as before`, `${what(seen.base)} -> ${what(seen.fix)}`)
         verdict(best(seen.fix) - best(seen.base) <= 1500, `${runtime} ${name}: not slower than before`, `${best(seen.base)} -> ${best(seen.fix)} ms`)
-      } else if (name[0] === 'S') {
+      } else if (name[0] === 'S' && !row.moved) {
         verdict(seen.base[0]?.kinds === 'plain adopted' && seen.base[0].ms > 30_000, `${runtime} ${name}: the old way still shows the fault`, JSON.stringify(seen.base[0]))
       }
     }

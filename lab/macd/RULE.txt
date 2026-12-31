@@ -329,6 +329,14 @@ SILENT  Added before any run. The PR that lets one confirmation restart a termin
           4 FAILED. S, one question: arm64 8.7 to 8.8 s Node, 13.8 to 14.0 s Bun (BASE two questions, 45.7 and 51.1 s); Intel 8.8 to 9.4 s Node, 14.2 to 14.7 s Bun (BASE 46.2 and 54.1 s).
           Panes, box and pictures are checked apart in a signed full build of the PR, on Node only because no Bun file can be built for it before a merge.
 
+SILENT 2 Added before its run, asked for by the coordinator: main got #95190 (moves the service's socket to /tmp when the disk refuses it) after the shared build. SILENT again, all rows, same
+          rules and limits, both chips: BASE = main 6a697146216b3c521ffffdc09ebe96991dabef14, FIX = 3274ee22e7613b3ac4f401152771709968b078cf (that main + #94528 + #93937 at 75bd8c47d1e). U is
+          recorded as the known failure if it fails on BASE and FIX alike. One new row, the only place where the two changes meet:
+          S moved socket   ".socket-bind-refused" lies in the runtime dir before the first start, so the service lives at the short /tmp path. Then as S, Node and Bun, FIX three rounds:
+                           one question, at most 20 s, the frozen service ended, exactly one service afterwards, on Node, Bun counted once with ended_by_restart. Three times (before the
+                           freeze, after Restart, after one more Restart): the socket is at the short path, belongs to the running service, and none is at the usual path. Else the row
+                           tests nothing or fails. BASE one round, recorded, not judged. The marker is written by the lab; a disk that really refuses sockets isn't tested.
+
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
           a Restart). One Mac each, macOS 15 arm64, test project only. Two terminals, app closed, service frozen, app opened, the button in the window pressed.
           silent        FIX: the message says the service isn't responding and the terminal may still run, never "Quit and reopen"; one question; the frozen service gone;
