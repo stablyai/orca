@@ -7,38 +7,28 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { usePathname, useRouter, type Href } from 'expo-router'
-import { useSafeAreaFrame } from 'react-native-safe-area-context'
-import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
 import { ListFoldContext, MakeRoomContext } from '../layout/list-fold'
-import { OutsideNavRail } from '../layout/nav-rail-scope'
-import { PaneWidthContext } from '../layout/pane-size'
+import { PanesFrame } from '../layout/PanesFrame.web'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import {
-  BesideHomeContext,
+  BesideListContext,
   setOpensBeside,
   showBeside,
   shownBeside,
   touchBeside,
   useHrefBeside
 } from '../navigation/open-beside.web'
-import { RouteShownContext } from '../navigation/route-shown'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { MobileHomeScreen } from './MobileHomeScreen'
-
-const LIST_WIDTH = 320
 
 /**
  * An iPhone Duo's Home. Opened, its list stands beside the screen it opened; closed, one of them shows
  * at a time. Both stay mounted across a fold, so neither loses its place.
  */
 export function HomePanes({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
   const { width, height } = useWindowDimensions()
-  // The window less its side strip.
-  const room = useSafeAreaFrame().width
   const router = useRouter()
   const client = usePageBridgeClient()
   const pathname = usePathname()
@@ -94,36 +84,25 @@ export function HomePanes({ children }: { children: ReactNode }) {
     [client, href, router]
   )
   return (
-    <View style={styles.row}>
-      <View style={[wide ? styles.list : styles.fill, (wide ? folded : !atHome) && styles.hidden]}>
-        <PaneWidthContext value={wide ? LIST_WIDTH : null}>
-          <RouteShownContext value={wide || atHome}>
-            <OutsideNavRail when={wide}>
-              <ListFoldContext value={fold}>
-                <MobileHomeScreen />
-              </ListFoldContext>
-            </OutsideNavRail>
-          </RouteShownContext>
-        </PaneWidthContext>
-      </View>
-      <View
-        onTouchStart={touchBeside}
-        onKeyDownCapture={touchBeside}
-        style={[styles.fill, wide && !folded && styles.divided, !wide && atHome && styles.hidden]}
-      >
-        <PaneWidthContext value={wide ? room - (folded ? 0 : LIST_WIDTH) : null}>
-          <BesideHomeContext value>
-            <HostSidebarShownContext value={wide}>
-              <MakeRoomContext value={makeRoom}>
-                <BesideFault at={pathname} onFault={onFault}>
-                  {children}
-                </BesideFault>
-              </MakeRoomContext>
-            </HostSidebarShownContext>
-          </BesideHomeContext>
-        </PaneWidthContext>
-      </View>
-    </View>
+    <PanesFrame
+      wide={wide}
+      atList={atHome}
+      folded={folded}
+      onUseScreen={touchBeside}
+      list={
+        <ListFoldContext value={fold}>
+          <MobileHomeScreen />
+        </ListFoldContext>
+      }
+    >
+      <BesideListContext value="/">
+        <MakeRoomContext value={makeRoom}>
+          <BesideFault at={pathname} onFault={onFault}>
+            {children}
+          </BesideFault>
+        </MakeRoomContext>
+      </BesideListContext>
+    </PanesFrame>
   )
 }
 
@@ -147,11 +126,3 @@ class BesideFault extends Component<FaultProps, { faultedAt: string | null }> {
     return this.state.faultedAt === this.props.at ? null : this.props.children
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: { flex: 1, flexDirection: 'row' },
-  list: { width: LIST_WIDTH },
-  fill: { flex: 1, minWidth: 0 },
-  hidden: { display: 'none' },
-  divided: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.separator }
-}))

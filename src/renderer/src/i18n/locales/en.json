@@ -15438,7 +15438,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Pair a phone",
-          "overview": "Generate a QR code, then scan it in Orca Mobile under Pair Desktop.",
+          "generateAndScan": "Generate a QR code, then scan it in Orca Mobile.",
           "step1Title": "Connection",
           "step2Title": "This computer’s address",
           "step2LocalDescription": "The phone must be able to reach this address on Tailscale or Wi‑Fi.",
@@ -19414,7 +19414,7 @@
           "androidHelp": {
             "guide": "Install guide"
           },
-          "openAppAndScan": "Open Orca Mobile, tap <strong>Pair Desktop</strong>, and scan the code."
+          "scanWithApp": "Open Orca Mobile and scan this code."
         },
         "MobilePage": {
           "e17393c6a3": "Phone preview",
@@ -19461,7 +19461,7 @@
             "005afbad3d": "now",
             "04a94cadee": "40 worktrees · 5 active",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "Pair a desktop",
+            "aefd110ea5": "Pair a computer",
             "d08ee9c466": "New workspace",
             "aa44b4a6b2": "Browse your issues and reviews",
             "eda5c8d01b": "Automations",
@@ -33458,7 +33458,8 @@
       "picked": "{{count}} picked",
       "filter": "Filter bots",
       "pickTwo": "Pick 2 or more bots",
-      "sameComputer": "Bots in a group must be on the same computer.",
+      "changeOnGroupComputer": "To add or remove bots that aren't on {{host}}, open this group in Orca there.",
+      "notChangeableHere": "Bots that aren't on the group's computer can't be changed from here.",
       "pairedComputersOnly": "Groups can add bots only from paired computers.",
       "relayedWslUnsupported": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
       "needsLocalBot": "This group needs at least one bot on this computer.",
@@ -35613,7 +35614,13 @@
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
-      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
+      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
+      "deleteChatsUnavailable": "Orca can't open this bot's chats right now, so nothing was deleted.",
+      "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
+      "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
+      "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
+      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",

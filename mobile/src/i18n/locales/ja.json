@@ -3693,6 +3693,7 @@
       "markRead": "既読にする",
       "markUnread": "未読にする",
       "muteNotifications": "通知をミュート",
+      "muteUnconfirmed": "Orca は通知の変更が保存されたことを確認できませんでした。",
       "unmuteNotifications": "通知のミュートを解除",
       "status": "状態",
       "handOff": "引き継ぐ",
@@ -9511,7 +9512,13 @@
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
-      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。",
+      "deleteChatsUnavailable": "現在このボットのチャットを開けないため、何も削除されませんでした。",
+      "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
+      "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
+      "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "automations": {
       "couldNotFinish": "完了できませんでした",
