@@ -34,25 +34,42 @@ export type UnconfirmedDraftChange = {
 }
 
 export const records = new Map<string, DraftRecord>()
-const draftScopesByImageDir = new Map<string, Set<string>>()
+// Sweep callers pass `<store>/<upload id>` and every attachment sits directly inside it.
+const draftScopesByImageDir = new Map<string, Map<string, number>>()
 
-export function draftScopesWithLocalImageIn(uploadDir: string): ReadonlySet<string> | undefined {
+export function draftScopesWithLocalImageIn(
+  uploadDir: string
+): ReadonlyMap<string, number> | undefined {
   return draftScopesByImageDir.get(uploadDir)
 }
 
-function collectLocalImageDirs(images?: readonly NativeChatComposerDraftImage[]): Set<string> {
-  const dirs = new Set<string>()
-  for (const image of images ?? []) {
-    if (image.unavailableName !== undefined || image.connectionId || !image.path) {
-      continue
+function eligibleLocalImagePath(image: NativeChatComposerDraftImage): string | undefined {
+  if (image.unavailableName !== undefined || image.connectionId) {
+    return undefined
+  }
+  return image.path || undefined
+}
+
+function adjustDraftImageDir(scope: string, path: string, delta: number): void {
+  const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  if (slash < 0) {
+    return
+  }
+  const dir = path.slice(0, slash)
+  let scopes = draftScopesByImageDir.get(dir)
+  const next = (scopes?.get(scope) ?? 0) + delta
+  if (next > 0) {
+    if (!scopes) {
+      scopes = new Map()
+      draftScopesByImageDir.set(dir, scopes)
     }
-    for (let i = 0; i < image.path.length; i++) {
-      if (image.path[i] === '/' || image.path[i] === '\\') {
-        dirs.add(image.path.slice(0, i))
-      }
+    scopes.set(scope, next)
+  } else if (scopes) {
+    scopes.delete(scope)
+    if (scopes.size === 0) {
+      draftScopesByImageDir.delete(dir)
     }
   }
-  return dirs
 }
 
 function updateDraftImageDirIndex(
@@ -63,22 +80,57 @@ function updateDraftImageDirIndex(
   if (previous === next || (!previous?.length && !next?.length)) {
     return
   }
-  const prevDirs = collectLocalImageDirs(previous)
-  const nextDirs = collectLocalImageDirs(next)
-  for (const dir of prevDirs) {
-    if (!nextDirs.has(dir)) {
-      const scopes = draftScopesByImageDir.get(dir)
-      scopes?.delete(scope)
-      if (scopes?.size === 0) {
-        draftScopesByImageDir.delete(dir)
+  const prevList = previous ?? []
+  const nextList = next ?? []
+  let start = 0
+  const minLen = Math.min(prevList.length, nextList.length)
+  while (
+    start < minLen &&
+    eligibleLocalImagePath(prevList[start]) === eligibleLocalImagePath(nextList[start])
+  ) {
+    start++
+  }
+  let prevEnd = prevList.length
+  let nextEnd = nextList.length
+  while (
+    prevEnd > start &&
+    nextEnd > start &&
+    eligibleLocalImagePath(prevList[prevEnd - 1]) === eligibleLocalImagePath(nextList[nextEnd - 1])
+  ) {
+    prevEnd--
+    nextEnd--
+  }
+  if (start === prevEnd && start === nextEnd) {
+    return
+  }
+  if (start === prevEnd || start === nextEnd) {
+    const delta = start === prevEnd ? 1 : -1
+    const list = start === prevEnd ? nextList : prevList
+    const end = start === prevEnd ? nextEnd : prevEnd
+    for (let i = start; i < end; i++) {
+      const path = eligibleLocalImagePath(list[i])
+      if (path) {
+        adjustDraftImageDir(scope, path, delta)
       }
     }
+    return
   }
-  for (const dir of nextDirs) {
-    if (!prevDirs.has(dir)) {
-      const scopes = draftScopesByImageDir.get(dir) ?? new Set<string>()
-      scopes.add(scope)
-      draftScopesByImageDir.set(dir, scopes)
+  const deltas = new Map<string, number>()
+  for (let i = start; i < prevEnd; i++) {
+    const path = eligibleLocalImagePath(prevList[i])
+    if (path) {
+      deltas.set(path, (deltas.get(path) ?? 0) - 1)
+    }
+  }
+  for (let i = start; i < nextEnd; i++) {
+    const path = eligibleLocalImagePath(nextList[i])
+    if (path) {
+      deltas.set(path, (deltas.get(path) ?? 0) + 1)
+    }
+  }
+  for (const [path, delta] of deltas) {
+    if (delta !== 0) {
+      adjustDraftImageDir(scope, path, delta)
     }
   }
 }

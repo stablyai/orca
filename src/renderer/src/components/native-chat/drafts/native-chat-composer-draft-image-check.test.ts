@@ -36,12 +36,12 @@ it('marks a deleted image after a draft move and skips unrelated drafts on sweep
   const sharedScope = 'agent-session:shared'
   updateNativeChatComposerDraft(
     fromScope,
-    { text: 'moved', images: [{ id: 'img-moved', path: '/uploads/swept/nested/photo.png' }] },
+    { text: 'moved', images: [{ id: 'img-moved', path: '/uploads/swept/photo.png' }] },
     'immediate'
   )
   updateNativeChatComposerDraft(
     sharedScope,
-    { text: 'win', images: [{ id: 'img-win', path: 'C:\\uploads\\win-dir\\sub\\pic.png' }] },
+    { text: 'win', images: [{ id: 'img-win', path: 'C:\\uploads\\win-dir\\pic.png' }] },
     'immediate'
   )
   for (let i = 0; i < 98; i++) {

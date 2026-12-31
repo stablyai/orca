@@ -186,7 +186,7 @@ export function recheckNativeChatComposerDraftImagesIn(uploadDir: string): void 
   if (!scopes) {
     return
   }
-  for (const scopeKey of Array.from(scopes)) {
+  for (const scopeKey of Array.from(scopes.keys())) {
     const named = readNativeChatComposerDraft(scopeKey).images.filter(
       (image) =>
         image.unavailableName === undefined &&
