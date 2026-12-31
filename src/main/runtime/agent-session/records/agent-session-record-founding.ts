@@ -20,7 +20,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'movedFrom'
   | 'conversationName'
   | 'conversationNameSource'
->
+> & { localCopy?: true }
 
 export function agentSessionRecordIdentityFields(
   identity: AgentSessionRecordIdentity,
@@ -37,9 +37,9 @@ export function agentSessionRecordIdentityFields(
     provider: identity.provider,
     accountHome: identity.accountHome,
     // Released versions hand over the history of a context named this way.
-    ...(identity.movedFrom
+    ...(identity.movedFrom ? { movedFrom: identity.movedFrom } : {}),
+    ...(identity.movedFrom || identity.localCopy
       ? {
-          movedFrom: identity.movedFrom,
           providerContextBoundary: {
             operationId: portableRewindContextId(`move-${identity.sessionId}`),
             afterFence: 0,

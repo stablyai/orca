@@ -15,7 +15,7 @@ import {
   isAntigravityChunkFileName
 } from './session-scanner-antigravity-paths'
 
-export type LstatKindResult = {
+type LstatKindResult = {
   stat: Stats | null
   missing: boolean
   wslFailed: boolean

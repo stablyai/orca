@@ -13,6 +13,7 @@ import {
 import { Pressable, StyleSheet, View, type HostInstance } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { MOVES_ON } from '../../platform/repeat-tap'
 import { SwapFace } from '../motion/ControlSwap'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -108,6 +109,7 @@ export function NavBarButton({
   )
   return (
     <Pressable
+      {...(Icon === ChevronLeft && MOVES_ON)}
       // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
       style={[styles.target, disabled && styles.disabled, covered && styles.covered]}
       onPress={onPress}
@@ -160,6 +162,15 @@ function flatten(node: ReactNode): ReactNode[] {
     isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
       ? flatten(child.props.children)
       : [child]
+  )
+}
+
+/** Whether a bar's side needs room for one button at most; a component of unknown width counts as more. */
+export function fitsOneButton(side: ReactNode): boolean {
+  const [first, ...rest] = flatten(side)
+  return (
+    rest.length === 0 &&
+    (first === undefined || (isValidElement(first) && barButtonTypes.has(first.type)))
   )
 }
 

@@ -3,7 +3,7 @@ import { CapabilityProbeCache } from '../../concurrency/capability-probe-cache'
 // Suppress hot-loop failures while detecting in-place Git upgrades during long sessions.
 const GIT_CAPABILITY_RETRY_INTERVAL_MS = 30 * 60_000
 
-type GitCapability =
+export type GitCapability =
   | 'fetch-no-write-fetch-head'
   | 'for-each-ref-exclude'
   | 'git-hook-run'

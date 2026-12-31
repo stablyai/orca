@@ -36,3 +36,12 @@ it("shows a command's end only when its end is here", () => {
   expect(cut.atEnd).toBe(false)
   expect(cut.text.startsWith('first line\n')).toBe(true)
 })
+
+it('opens an imported, journal-cut command output at its start', () => {
+  // Why: Resume in New Chat imports keep the head and end with the journal truncation marker.
+  const output = `first line\n${'x'.repeat(16_000)}\n[Orca: output truncated \u2014 22824 bytes total, digest 5f4e6b245209]`
+
+  const cut = nativeChatCommandOutputPreview(output)
+  expect(cut.atEnd).toBe(false)
+  expect(cut.text.startsWith('first line\n')).toBe(true)
+})

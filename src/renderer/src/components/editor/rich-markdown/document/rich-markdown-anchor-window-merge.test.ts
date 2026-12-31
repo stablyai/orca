@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
-import { mergeLargeHunkWithAnchors } from './rich-markdown-anchor-window-merge'
-import { mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
+import { mergeLargeHunkWithAnchors } from '#shared/markdown/rich-markdown-source/rich-markdown-anchor-window-merge'
+import {
+  mergeWords3Way,
+  type BaseEdit
+} from '#shared/markdown/rich-markdown-source/rich-markdown-three-way-merge'
 
 type Edit = BaseEdit<string>
 

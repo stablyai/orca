@@ -43,10 +43,12 @@ export function agentComposerHoldsUnsentText(
           ? readMiniMaxCodeComposerDraft(context)
           : null
   const typed = agentDraft ?? readTerminalComposerTypedText(context)
-  // Why the fallback: a Codex draft taller than its composer reads as null typed text (#51750).
-  return Boolean(
-    typed ?? (agent === 'codex' ? detectTerminalComposerDraft(context)?.text : undefined)
-  )
+  if (typed !== null) {
+    return typed !== ''
+  }
+  // Why the fallback: a draft taller than its composer reads as null typed text (#51750).
+  const painted = detectTerminalComposerDraft(context)
+  return painted?.scrolledText !== undefined || (agent === 'codex' && Boolean(painted?.text))
 }
 
 /** `agentComposerHoldsUnsentText` for a refusal with no time limit: text right of the cursor may be
@@ -78,7 +80,10 @@ export function composerDraftCursor(
 
 /** `agentComposerHoldsUnsentText` for a provider snapshot, which has no live cursor context; null when it can't tell. */
 export function providerScreenHoldsUnsentText(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
+  screen: Pick<
+    RuntimeVisibleTerminalState,
+    'lines' | 'draft' | 'composerDraft' | 'composerScrolledPart'
+  > | null,
   agent: TerminalAgent | null,
   isAntigravity: boolean
 ): boolean | null {
@@ -87,6 +92,9 @@ export function providerScreenHoldsUnsentText(
   }
   if (isAntigravity) {
     return providerVisibleScreenHasComposerDraft(screen, agent, true, false)
+  }
+  if (screen.composerScrolledPart !== undefined) {
+    return true
   }
   const holds =
     agent === 'minimax-code' ? miniMaxCodeProjectedDraftHolds(screen.draft) : Boolean(screen.draft)

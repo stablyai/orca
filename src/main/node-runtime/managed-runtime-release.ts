@@ -111,7 +111,7 @@ const runtimeReleaseReceiptSchema = lazyZodSchema(() =>
   })
 )
 
-export type InstalledRuntimeRelease = {
+type InstalledRuntimeRelease = {
   folder: string
   version: string
   current: boolean

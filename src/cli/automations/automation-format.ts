@@ -72,12 +72,12 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
   return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
 }
 
-function formatNextRun(automation: Automation): string {
-  return automation.enabled ? new Date(automation.nextRunAt).toISOString() : 'none'
+function formatNextRun(automation: Automation, botPaused: boolean): string {
+  return automation.enabled && !botPaused ? new Date(automation.nextRunAt).toISOString() : 'none'
 }
 
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.
-function formatWhen(automation: Automation): string {
+function formatWhen(automation: Automation, botPaused: boolean): string {
   const events = (automation.on ?? []).map(describeAutomationEventTrigger)
   if (automation.once) {
     return `${formatOnce(automation)}${events.length > 0 ? `: ${events.join('; ')}` : ''}`
@@ -85,7 +85,7 @@ function formatWhen(automation: Automation): string {
   if (!hasAutomationSchedule(automation)) {
     return events.length > 0 ? `runs on events: ${events.join('; ')}` : 'never runs'
   }
-  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${formatNextRun(automation)}`
+  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${formatNextRun(automation, botPaused)}`
   return events.length > 0 ? `${schedule}  also on ${events.length} event(s)` : schedule
 }
 
@@ -134,6 +134,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
   }
   const hosts = new Map(result.items?.map((item) => [item.automationId, item]) ?? [])
   const fired = new Set(result.firedWaits)
+  const pausedBotIds = new Set(result.pausedBotAutomationIds)
   return result.automations
     .map((automation) => {
       const status = fired.has(automation.id)
@@ -145,13 +146,14 @@ export function formatAutomationList(result: AutomationListPayload): string {
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
       const wontFire = ruleWarnings(result, automation).join('\n')
       const inChat = formatRunsInChat(automation)
-      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation, pausedBotIds.has(automation.id))}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
     .join('\n\n')
 }
 
 export function formatAutomationShow(result: AutomationShowPayload): string {
   const automation = result.automation
+  const botPaused = result.pausedBotAutomationIds?.includes(automation.id) ?? false
   const runContext = automation.runContext ?? null
   const projectLines = runContext
     ? [
@@ -193,7 +195,9 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
           )})`
         : 'none'
     }`,
-    ...(hasAutomationSchedule(automation) ? [`nextRunAt: ${formatNextRun(automation)}`] : []),
+    ...(hasAutomationSchedule(automation)
+      ? [`nextRunAt: ${formatNextRun(automation, botPaused)}`]
+      : []),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.

@@ -5,9 +5,9 @@ import { GLASS_ON } from '../glass/glass-surface'
 import {
   CHAT_UNDER,
   CHAT_UNDER_EVENT,
+  fitListUnder,
+  isChat,
   listFor,
-  refitListUnder,
-  runListUnder,
   screenOf,
   type Header
 } from './list-under-bar.web'
@@ -33,8 +33,6 @@ type Edge = {
   header: Header | null
   stop: () => void
 }
-
-const isChat = (list: HTMLElement): boolean => 'chatEndAnchored' in list.dataset
 
 /** A chat takes itself out from under the bar when something comes in between. */
 const staysUnder = (list: HTMLElement): boolean => !isChat(list) || CHAT_UNDER in list.dataset
@@ -85,19 +83,38 @@ export function ScrollEdge(): ReactNode {
       if (!layer.current || !bar || !screen) {
         return
       }
+      const fit = (now: Edge, list: HTMLElement) => {
+        fill(now)
+        now.header = fitListUnder(list, bar)
+        draw()
+      }
+      // The bar changes height as a filter row comes in, the list as a notice opens between them.
+      // A list's content box is the same under the bar as below it, so fitting it can't loop.
+      const resized = new ResizeObserver(() => {
+        const now = edge.current
+        // A hidden screen measures zero, and is fitted when it shows again.
+        if (now?.list && now.list.clientHeight > 0) {
+          fit(now, now.list)
+        }
+      })
       const take = (event: Event) => {
         const now = edge.current
         const list = listFor(event.target, bar)
         if (!now || !list) {
           return
         }
-        // Again while it stands clear of the bar: a notice between them can go.
-        if (list !== now.list || !now.header) {
-          fill(now)
-          now.list = list
-          now.header = runListUnder(list, bar)
+        if (list === now.list && now.header) {
+          draw()
+          return
         }
-        draw()
+        if (list !== now.list) {
+          if (now.list) {
+            resized.unobserve(now.list)
+          }
+          resized.observe(list)
+          now.list = list
+        }
+        fit(now, list)
       }
       const options = { capture: true, passive: true } as const
       const events = ['pointerdown', 'wheel', 'scroll', CHAT_UNDER_EVENT] as const
@@ -105,13 +122,6 @@ export function ScrollEdge(): ReactNode {
         // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- `stop` below removes it, and this ref calls that when the node goes.
         screen.addEventListener(name, take, options)
       }
-      const resized = new ResizeObserver(() => {
-        const now = edge.current
-        if (now?.list && now.header) {
-          now.header = refitListUnder(now.list, bar)
-          draw()
-        }
-      })
       resized.observe(bar)
       edge.current = {
         bar,

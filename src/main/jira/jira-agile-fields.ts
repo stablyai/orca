@@ -13,7 +13,7 @@ const discoveryExpiresAt = new Map<string, number>()
 const FAILED_DISCOVERY_RETRY_MS = 60_000
 const FIELD_CATALOG_TTL_MS = 10 * 60_000
 
-export function pickAgileFieldIds(fields: readonly JiraRecord[]): JiraAgileFieldIds {
+function pickAgileFieldIds(fields: readonly JiraRecord[]): JiraAgileFieldIds {
   const ids: JiraAgileFieldIds = {}
   const currentEstimateIds: string[] = []
   const otherEstimateIds: string[] = []

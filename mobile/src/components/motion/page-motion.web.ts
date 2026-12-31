@@ -87,9 +87,13 @@ export function takeOverPageMotion(node: HTMLElement): void {
   stoppedAt.delete(node)
 }
 
-function frameOf(state: MotionState, reduceMotion: boolean): PageMotionFrame {
-  const frame: PageMotionFrame = { opacity: state.opacity ?? 1 }
-  if (!reduceMotion) {
+// Only what the caller moves: an opacity that runs from 1 to 1 still takes the blur off glass inside.
+function frameOf(state: MotionState, moved: MotionState, reduceMotion: boolean): PageMotionFrame {
+  const frame: PageMotionFrame = {}
+  if (moved.opacity !== undefined) {
+    frame.opacity = state.opacity ?? 1
+  }
+  if (!reduceMotion && (moved.translateX ?? moved.translateY ?? moved.scale) !== undefined) {
     frame.transform = `translateX(${state.translateX ?? 0}px) translateY(${state.translateY ?? 0}px) scale(${state.scale ?? 1})`
   }
   return frame
@@ -129,8 +133,8 @@ export function useMotionState(
     // Hidden before and after: nothing to watch, so the next entrance starts from the new state.
     const hidden = (previous.state.opacity ?? 1) === 0 && opacity === 0
     const motion = runPageMotion(node, {
-      from: frameOf(previous.state, reduceMotion),
-      to: frameOf(next, reduceMotion),
+      from: frameOf(previous.state, state, reduceMotion),
+      to: frameOf(next, state, reduceMotion),
       timing: hidden
         ? { duration: 0, easing: 'linear' }
         : pageMotionTiming(reduceMotion ? { duration: fadeMs, curve: EASE_OUT } : spec),

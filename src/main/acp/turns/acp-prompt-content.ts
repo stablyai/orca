@@ -50,7 +50,9 @@ class AcpPromptContentError extends Error {
 }
 
 function attachmentProblem(attachment: AgentSessionAttachmentProblem): AcpPromptContentError {
-  return new AcpPromptContentError(agentSessionFailureFact('attachmentInvalid', { attachment }))
+  return new AcpPromptContentError(
+    agentSessionFailureFact('attachmentInvalid', { attachment, neverReachedAgent: true })
+  )
 }
 
 function hostImagePath(block: NativeChatImageRefBlock): string | null {
@@ -120,7 +122,10 @@ async function imageBlock(
     ) {
       return fallback
     }
-    throw error
+    console.warn('[acp-dispatch] attachment could not be read:', error)
+    throw new AcpPromptContentError(
+      agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true })
+    )
   }
   if (data.byteLength === 0) {
     return fallback

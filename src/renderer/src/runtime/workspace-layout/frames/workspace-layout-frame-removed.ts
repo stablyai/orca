@@ -23,6 +23,8 @@ import {
   delayedEditorViewIds,
   flushClosingEditorBuffers
 } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { buildLocalFolderUpgradeRenameState } from '@/store/slices/worktrees/session/local-folder-upgrade-migration'
+import { withRenamedPreviewOwners } from '@/store/slices/editor/file-ids/markdown-preview-owner-rename'
 import { isEntityOpenPending } from '../intents/layout-owner-pending-tabs'
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
@@ -112,6 +114,7 @@ function isTextShownAfter(before: AppState, patch: Partial<AppState>, file: Open
 
 export function createRemovedWorkspaces(store: { getState: () => AppState }) {
   const removed = new Set<string>()
+  const renamed = new Map<string, string>()
   let taken: string[] = []
   return {
     /** Before the frame is noted: `shown` still names what the store draws. */
@@ -130,7 +133,31 @@ export function createRemovedWorkspaces(store: { getState: () => AppState }) {
           store.getState(),
           gone.map((id) => ({ id }))
         )
+        const added = [...previous.keys()].filter((key) => !previous.get(key) && after[key])
+        for (const oldKey of gone) {
+          // Not by tab: a tab moved out of a workspace keeps its id, but joins another group.
+          const groupIds = new Set(previous.get(oldKey)?.groups.map(({ id }) => id))
+          const newKey = added.find((key) => after[key]?.groups.some(({ id }) => groupIds.has(id)))
+          if (newKey) {
+            renamed.set(oldKey, newKey)
+          }
+        }
       }
+    },
+    /** `state` with what the window holds of renamed workspaces moved to their new keys: the frame comes before main's answer does. */
+    renamedPatch(state: AppState, cache: WorkspaceLayoutCache): Partial<AppState> {
+      let patch: Partial<AppState> = {}
+      for (const [oldKey, newKey] of renamed) {
+        // A later frame of this flush can undo it.
+        if (cache[oldKey] || !cache[newKey]) {
+          continue
+        }
+        const current = { ...state, ...patch }
+        const moved = buildLocalFolderUpgradeRenameState(current, oldKey, newKey)
+        patch = { ...patch, ...withRenamedPreviewOwners(current, moved, oldKey, newKey) }
+      }
+      renamed.clear()
+      return patch
     },
     /** The removed ones still absent that the source owns, as builds of this flush. */
     takeInto(
@@ -164,6 +191,9 @@ export function createRemovedWorkspaces(store: { getState: () => AppState }) {
       const editorBufferKeepRequest = noticeRemovedUnsavedFiles(before, closed)
       return editorBufferKeepRequest ? { editorBufferKeepRequest } : {}
     },
-    clear: (): void => removed.clear()
+    clear: (): void => {
+      removed.clear()
+      renamed.clear()
+    }
   }
 }

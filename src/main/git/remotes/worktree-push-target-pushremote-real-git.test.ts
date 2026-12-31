@@ -76,6 +76,24 @@ it('treats a remote that only a branch pushRemote points to as still in use', as
   ])
 })
 
+it('keeps the default push remote after its last review worktree is removed', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-push-default-')
+  const remote = { remoteName: 'pr-alice', remoteUrl: 'https://github.com/alice/orca.git' }
+  git('remote', 'add', remote.remoteName, remote.remoteUrl)
+  git('config', 'remote.pushDefault', remote.remoteName)
+
+  await cleanupUnusedWorktreePushTargetRemoteWithExec(
+    repoPath,
+    composeWorktreeId('repo', join(repoPath, 'slot')),
+    { pushTarget: { ...remote, branchName: 'review', remoteCreated: true } },
+    { getAllWorktreeMeta: () => ({}) },
+    execGit
+  )
+
+  const { stdout } = await execGit(['remote'], repoPath)
+  expect(stdout.trim()).toBe('pr-alice')
+})
+
 it('narrows a reused fork remote only when Orca created it', async () => {
   const { repoPath, git, execGit } = createRealGitRepo('orca-reused-fork-')
   const wide = '+refs/heads/*:refs/remotes/fork/*'

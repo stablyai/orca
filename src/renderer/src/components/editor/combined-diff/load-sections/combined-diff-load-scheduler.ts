@@ -65,10 +65,10 @@ export function createCombinedDiffLoadScheduler({
 
       active += 1
       void loadSection(nextIndex).finally(() => {
-        queued.delete(nextIndex)
         if (disposed || drainVersion !== version) {
           return
         }
+        queued.delete(nextIndex)
         active = Math.max(0, active - 1)
         schedule(() => drain(drainVersion))
       })

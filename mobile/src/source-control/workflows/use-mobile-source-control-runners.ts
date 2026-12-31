@@ -25,6 +25,7 @@ import type {
   RecordMobileCommitFailure
 } from '../commits/mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
+import { runMobileGitSteps } from '../git/use-mobile-git-requests'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 
@@ -45,7 +46,8 @@ type Params = {
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
   setBusyAction: (next: string | null) => void
-  setActionError: (next: string | null) => void
+  /** `lostAction` is the action whose answer the connection took. */
+  setActionError: (next: string | null, lostAction?: string) => void
   /** The last action's error, without the refused files' own. */
   setWorkflowError: (next: string | null) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
@@ -131,7 +133,11 @@ export function useMobileSourceControlRunners(params: Params) {
         }
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
-        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : text))
+        const lost = lostWriteText(err)
+        setActionError(
+          lost ?? (err instanceof Error ? err.message : text),
+          lost === null ? undefined : actionId
+        )
         if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({
@@ -172,15 +178,10 @@ export function useMobileSourceControlRunners(params: Params) {
 
   const runGitSequence = useCallback(
     async (actionId: string, steps: GitStep[], options?: { clearCommitMessage?: string }) => {
-      return await runGitWorkflow(
-        actionId,
-        async () => {
-          for (const step of steps) {
-            await sendGitRequest(step.method, step.params)
-          }
-        },
-        options
-      )
+      return await runGitWorkflow(actionId, () => runMobileGitSteps(sendGitRequest, steps), {
+        ...options,
+        refreshOnError: true
+      })
     },
     [runGitWorkflow, sendGitRequest]
   )

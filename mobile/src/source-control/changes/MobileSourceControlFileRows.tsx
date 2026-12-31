@@ -368,6 +368,9 @@ export function GitFileRow({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const detail = oldPath
+    ? t('sourceControl.fileRows.renamedFrom', 'from {{path}}', { path: oldPath })
+    : undefined
   return (
     <Pressable
       style={[
@@ -380,7 +383,7 @@ export function GitFileRow({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={detail ? `${accessibilityLabel}, ${detail}` : accessibilityLabel}
     >
       {({ pressed }) => (
         <>
@@ -388,11 +391,7 @@ export function GitFileRow({
           <FileRowBody
             status={status}
             path={path}
-            detail={
-              oldPath
-                ? t('sourceControl.fileRows.renamedFrom', 'from {{path}}', { path: oldPath })
-                : undefined
-            }
+            detail={detail}
             added={added}
             removed={removed}
             trailing={trailing}

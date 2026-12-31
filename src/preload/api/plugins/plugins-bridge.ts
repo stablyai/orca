@@ -1,3 +1,4 @@
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import { ipcRenderer } from 'electron'
 import { subscribePluginPanelPush } from './plugin-panel-push-bridge'
 import type {
@@ -29,6 +30,7 @@ import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-en
 import type { PreloadApi } from '../../api-types'
 
 export const pluginsApi = {
+  backendOwned: ORCA_DESKTOP_CORE_OWNER_IS_BACKEND,
   list: (): Promise<PluginHostListEntry[]> => ipcRenderer.invoke('plugins:list'),
   listLanguagePacks: () => ipcRenderer.invoke('plugins:listLanguagePacks'),
   listThemes: () => ipcRenderer.invoke('plugins:listThemes'),

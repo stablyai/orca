@@ -8,7 +8,7 @@ import {
   clearFlushTimerIfIdle,
   invalidatePendingPtyDrainClassification
 } from './flush'
-import { detachPtyHiddenGateStateForWindowMove } from './pty-hidden-delivery-gate'
+import { detachPtyHiddenGateStateForWindowMove } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { writeHeldInputAfterMove } from './pty-held-input-drain'
 import {
   isPtyRendererWindowLive,
@@ -21,7 +21,7 @@ import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys,
   visibleRendererPtySince
-} from './visibility-state'
+} from '../../../pty/delivery/visibility-state'
 import {
   collectPtysHeldBySlot,
   notifyCreditReleased,

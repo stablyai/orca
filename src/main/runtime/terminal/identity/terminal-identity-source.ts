@@ -132,6 +132,10 @@ export class TerminalIdentitySource {
   }
 
   setPtyIncarnationId(record: RuntimePtyWorktreeRecord, value: string | null): void {
+    // Learning an id for the first time is not a process replacement.
+    if (record.incarnationId && value && value !== record.incarnationId) {
+      delete record.customCliLaunch
+    }
     retireReplacedLaunch(record, value)
     this.setPtyField(record, 'incarnationId', value, record.ptyId)
   }

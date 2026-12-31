@@ -156,7 +156,7 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
       seq: Number.NEGATIVE_INFINITY,
       text,
       skills,
-      skillOrigin: null,
+      skillOrigin: send.skillOrigin ?? null,
       images: restoredImages(images),
       files: restoredFiles(files),
       ...(targetSelection ? { targetSelection } : {}),

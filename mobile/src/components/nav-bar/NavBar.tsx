@@ -18,7 +18,12 @@ import { GLASS_ON } from '../glass/glass-surface'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
 import type { ScrollableList } from '../list/list-place'
-import { NavBarButtonGroup, NAV_BAR_BUTTON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+import {
+  NavBarButtonGroup,
+  NAV_BAR_BUTTON_SIZE,
+  fitsOneButton,
+  NavBarButtonOnSheetContext
+} from './NavBarButton'
 import { ScrollEdge } from './ScrollEdge'
 
 export const NAV_BAR_HEIGHT = 54
@@ -126,6 +131,7 @@ export function NavBar({
 }: NavBarProps) {
   const styles = useThemedStyles(stylesSheet)
   const onSheet = useContext(NavBarButtonOnSheetContext)
+  const narrow = fitsOneButton(leading) && fitsOneButton(trailing) && styles.sideNarrow
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
       <View
@@ -138,7 +144,7 @@ export function NavBar({
         ]}
       >
         <View style={styles.bar}>
-          <View style={styles.side}>
+          <View style={[styles.side, narrow]}>
             <NavBarButtonGroup>{leading}</NavBarButtonGroup>
           </View>
           <View style={styles.center}>
@@ -174,7 +180,7 @@ export function NavBar({
               </>
             )}
           </View>
-          <View style={[styles.side, styles.trailing]}>
+          <View style={[styles.side, narrow, styles.trailing]}>
             <NavBarButtonGroup>{trailing}</NavBarButtonGroup>
           </View>
         </View>
@@ -353,6 +359,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  sideNarrow: { minWidth: NAV_BAR_BUTTON_SIZE },
   trailing: {
     justifyContent: 'flex-end'
   },
