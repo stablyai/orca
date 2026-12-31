@@ -29845,10 +29845,10 @@
       "runtimeHostsUnavailable": "Los hosts de ejecución no están disponibles."
     },
     "oldFolder": {
-      "title": "¿Reanudar en la carpeta anterior?",
-      "description": "Este chat se ejecutó en {{folder}}, la carpeta del espacio de trabajo antes de moverse a una unidad de Windows. Si lo reanudas ahí, el agente cambiará los archivos de esa carpeta, no los de tu espacio de trabajo.",
+      "title": "¿Reanudar en la carpeta original?",
+      "description": "Este chat se ejecutó en {{folder}}. Es posible que su espacio de trabajo se haya movido desde entonces a una unidad de Windows. En ese caso, un agente iniciado ahí cambiará archivos que no ves en tu espacio de trabajo.",
       "handOff": "Para continuar en tu espacio de trabajo, usa «{{action}}».",
-      "confirm": "Reanudar en la carpeta anterior"
+      "confirm": "Reanudar en la carpeta original"
     }
   },
   "fileSearch": {

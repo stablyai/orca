@@ -123,7 +123,7 @@
     "resume": {
       "hostConnectionChanged": "Cihaz bağlantısı değişti. İleti dizisini sürdürmeyi yeniden deneyin.",
       "metadataFailed": "Çalışma alanı meta verileri yüklenemedi.",
-      "oldFolder": "Bu ileti dizisi, çalışma alanının bir Windows sürücüsüne taşınmadan önceki klasörü olan {{folder}} içinde çalıştı. O klasörde sürdürmek için bilgisayarınızdaki Orca’yı kullanın."
+      "oldFolder": "Bu ileti dizisi {{folder}} içinde çalıştı ve çalışma alanı o zamandan beri taşınmış olabilir. Sürdürmek için bilgisayarınızdaki Orca’yı kullanın."
     },
     "interrupted": {
       "failed": "Kesintiye uğrayan sohbetler sürdürülemedi.",

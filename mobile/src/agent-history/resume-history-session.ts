@@ -43,7 +43,7 @@ export async function resumeHistorySessionInTerminal(args: {
       status: 'blocked',
       message: translate(
         'agentHistory.resume.oldFolder',
-        'This thread ran in {{folder}}, the workspace’s folder before it moved to a Windows drive. To resume it in that folder, use Orca on your computer.',
+        'This thread ran in {{folder}}, and its workspace may have moved since. To resume it, use Orca on your computer.',
         { folder: session.cwd }
       )
     }

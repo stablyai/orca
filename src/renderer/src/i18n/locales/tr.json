@@ -28622,10 +28622,10 @@
       "runtimeHostsUnavailable": "Çalışma zamanı ana makineleri kullanılamıyor."
     },
     "oldFolder": {
-      "title": "Eski klasörde sürdürülsün mü?",
-      "description": "Bu sohbet, çalışma alanının bir Windows sürücüsüne taşınmadan önceki klasörü olan {{folder}} içinde çalıştı. Orada sürdürürseniz ajan, çalışma alanınızdaki dosyaları değil o klasördeki dosyaları değiştirir.",
+      "title": "Özgün klasörde sürdürülsün mü?",
+      "description": "Bu sohbet {{folder}} içinde çalıştı. Çalışma alanı o zamandan beri bir Windows sürücüsüne taşınmış olabilir. Taşındıysa orada başlatılan bir ajan, çalışma alanınızda görmediğiniz dosyaları değiştirir.",
       "handOff": "Çalışma alanınızda devam etmek için “{{action}}” seçeneğini kullanın.",
-      "confirm": "Eski klasörde sürdür"
+      "confirm": "Özgün klasörde sürdür"
     }
   },
   "common": {

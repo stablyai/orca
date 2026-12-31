@@ -28558,10 +28558,10 @@
     "subagentSessions": "子智能体会话",
     "taskAssigned": "已指派任务",
     "oldFolder": {
-      "title": "在旧文件夹中恢复？",
-      "description": "此聊天曾在 {{folder}} 中运行，这是工作区移到 Windows 驱动器之前的文件夹。如果在那里恢复，智能体会更改该文件夹中的文件，而不是你工作区中的文件。",
+      "title": "在原始文件夹中恢复？",
+      "description": "此聊天曾在 {{folder}} 中运行。其工作区之后可能已移到 Windows 驱动器。如果已移动，在那里启动的智能体会更改你在工作区中看不到的文件。",
       "handOff": "要在你的工作区中继续，请使用“{{action}}”。",
-      "confirm": "在旧文件夹中恢复"
+      "confirm": "在原始文件夹中恢复"
     }
   },
   "common": {

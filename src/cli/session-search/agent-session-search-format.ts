@@ -34,7 +34,7 @@ function formatHit(hit: AiVaultSearchHit): string {
     ? [`    resume: ${oneLine(hit.resumeCommand)}`]
     : hit.movedTo !== undefined
       ? [
-          `    no resume command: this chat ran in ${oneLine(hit.cwd ?? '')}, the workspace's folder before it moved to a Windows drive`
+          `    no resume command: this chat's folder ${oneLine(hit.cwd ?? '')} may have moved to a Windows drive`
         ]
       : []
   return [header, evidence, ...resume].join('\n')

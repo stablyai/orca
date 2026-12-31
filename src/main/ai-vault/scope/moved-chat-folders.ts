@@ -23,7 +23,7 @@ import {
 import { isFolderInReach } from './moved-folder-reach'
 import { movedFoldersOf } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-rekey'
 
-export type ChatFolderMove = { movedAt: number; folders: MovedFolders }
+type ChatFolderMove = { movedAt: number; folders: MovedFolders }
 
 type ChatRow = Pick<AiVaultSession, 'cwd'> &
   Partial<

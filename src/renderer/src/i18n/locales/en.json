@@ -28652,10 +28652,10 @@
       "runtimeHostsUnavailable": "Runtime hosts are unavailable."
     },
     "oldFolder": {
-      "title": "Resume in the old folder?",
-      "description": "This chat ran in {{folder}}, the workspace’s folder before it moved to a Windows drive. If you resume it there, the agent changes the files in that folder, not the ones in your workspace.",
+      "title": "Resume in the original folder?",
+      "description": "This chat ran in {{folder}}. Its workspace may have moved to a Windows drive since. If it has, an agent started there changes files you don’t see in your workspace.",
       "handOff": "To go on in your workspace, use “{{action}}”.",
-      "confirm": "Resume in the old folder"
+      "confirm": "Resume in the original folder"
     }
   },
   "common": {

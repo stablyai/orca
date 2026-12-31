@@ -6,7 +6,10 @@ import {
 import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useContext, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
+import {
+  ConfirmationDialogContext,
+  type ConfirmationDialogContextValue
+} from '@/lib/confirmation/confirmation-dialog-context'
 import {
   buildAiVaultResumeCopyCommandForWorktree,
   buildAiVaultResumeStartupForWorktree
@@ -55,10 +58,23 @@ type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
 const sessionToStart = (
   session: AiVaultSession,
   worktreeId: string | undefined,
-  confirm: Parameters<typeof historySessionToStart>[1]
+  confirm: ConfirmationDialogContextValue | null
 ): Promise<AiVaultSession | null> =>
   historySessionToStart(session, confirm, {
     canHandOff: canContinueAiVaultSessionInNewSession(session, worktreeId)
+  })
+
+const confirmThen = (
+  confirm: ConfirmationDialogContextValue | null,
+  onAgreed: () => void
+): ConfirmationDialogContextValue | null =>
+  confirm &&
+  (async (options) => {
+    const agreed = await confirm(options)
+    if (agreed) {
+      onAgreed()
+    }
+    return agreed
   })
 
 const prepareContinuation = async (
@@ -115,14 +131,18 @@ export function useAiVaultSessionLaunchActions({
         return
       }
       const targetId = worktreeId ?? activeWorktreeId ?? activeWorktree?.id
-      let isCurrent = (): boolean => true
+      let isCurrent = beginAsyncClipboardCopy()
       let command: string
       try {
-        const allowed = await sessionToStart(session, targetId, confirm)
+        const allowed = await sessionToStart(
+          session,
+          targetId,
+          // Agreeing is a newer request than anything copied while the question was open.
+          confirmThen(confirm, () => (isCurrent = beginAsyncClipboardCopy()))
+        )
         if (!allowed) {
           return
         }
-        isCurrent = beginAsyncClipboardCopy()
         const preparedSession = await prepareAiVaultSessionForCopy(
           allowed,
           agentCmdOverrides?.[session.agent]

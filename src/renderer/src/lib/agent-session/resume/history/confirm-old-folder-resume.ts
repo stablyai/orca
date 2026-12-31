@@ -41,11 +41,11 @@ async function confirmOldFolderResume(
   }
   const explanation = translate(
     'aiVault.oldFolder.description',
-    'This chat ran in {{folder}}, the workspace’s folder before it moved to a Windows drive. If you resume it there, the agent changes the files in that folder, not the ones in your workspace.',
+    'This chat ran in {{folder}}. Its workspace may have moved to a Windows drive since. If it has, an agent started there changes files you don’t see in your workspace.',
     { folder: session.cwd }
   )
   return confirm({
-    title: translate('aiVault.oldFolder.title', 'Resume in the old folder?'),
+    title: translate('aiVault.oldFolder.title', 'Resume in the original folder?'),
     description: options.canHandOff
       ? `${explanation} ${translate(
           'aiVault.oldFolder.handOff',
@@ -59,7 +59,7 @@ async function confirmOldFolderResume(
         )}`
       : explanation,
     descriptionClassName: '[overflow-wrap:anywhere]',
-    confirmLabel: translate('aiVault.oldFolder.confirm', 'Resume in the old folder'),
+    confirmLabel: translate('aiVault.oldFolder.confirm', 'Resume in the original folder'),
     initialFocus: 'cancel',
     ignoresOpeningGesture: true,
     signal: options.signal

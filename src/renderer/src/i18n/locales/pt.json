@@ -467,10 +467,10 @@
       "runtimeHostsUnavailable": "Os hosts de runtime estão indisponíveis."
     },
     "oldFolder": {
-      "title": "Retomar na pasta antiga?",
-      "description": "Este chat foi executado em {{folder}}, a pasta do espaço de trabalho antes de ser movido para uma unidade do Windows. Se você o retomar lá, o agente alterará os arquivos dessa pasta, não os do seu espaço de trabalho.",
+      "title": "Retomar na pasta original?",
+      "description": "Este chat foi executado em {{folder}}. O espaço de trabalho dele pode ter sido movido para uma unidade do Windows desde então. Nesse caso, um agente iniciado lá alterará arquivos que você não vê no seu espaço de trabalho.",
       "handOff": "Para continuar no seu espaço de trabalho, use “{{action}}”.",
-      "confirm": "Retomar na pasta antiga"
+      "confirm": "Retomar na pasta original"
     }
   },
   "checksPanel": {

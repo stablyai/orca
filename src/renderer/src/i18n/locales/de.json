@@ -28622,10 +28622,10 @@
       "runtimeHostsUnavailable": "Laufzeit-Hosts sind nicht verfügbar."
     },
     "oldFolder": {
-      "title": "Im alten Ordner fortsetzen?",
-      "description": "Dieser Chat lief in {{folder}}, dem Ordner des Arbeitsbereichs vor dem Umzug auf ein Windows-Laufwerk. Wenn du ihn dort fortsetzt, ändert der Agent die Dateien in diesem Ordner, nicht die in deinem Arbeitsbereich.",
+      "title": "Im ursprünglichen Ordner fortsetzen?",
+      "description": "Dieser Chat lief in {{folder}}. Sein Arbeitsbereich ist seitdem möglicherweise auf ein Windows-Laufwerk umgezogen. In dem Fall ändert ein dort gestarteter Agent Dateien, die du in deinem Arbeitsbereich nicht siehst.",
       "handOff": "Um in deinem Arbeitsbereich weiterzumachen, nutze „{{action}}“.",
-      "confirm": "Im alten Ordner fortsetzen"
+      "confirm": "Im ursprünglichen Ordner fortsetzen"
     }
   },
   "common": {
