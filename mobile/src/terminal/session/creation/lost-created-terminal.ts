@@ -1,3 +1,4 @@
+import { sleep } from '#shared/timers/sleep'
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
 import { lostTabDeadline } from '../../../session/tabs/pending-new-tab'
 import { reconnectedAfterLostReply } from '../../../transport/rpc/lost-reply'
@@ -24,14 +25,15 @@ export async function findLostCreatedTerminals(
   }
   const until = lostTabDeadline(lost.sentAt)
   while (lost.isCurrent() && Date.now() < until) {
-    await scope.tabReconciliation.fetchSessionTabs()
+    // A slow list can't hold the empty page up, and the stream may name the tab first.
+    await Promise.race([scope.tabReconciliation.fetchSessionTabs(), sleep(until - Date.now())])
     const made = scope.tabState.sessionTabsRef.current.filter(
       (tab) => tab.type === 'terminal' && !lost.openBefore.has(tab.id)
     )
     if (made.length > 0) {
       return made
     }
-    await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY_MS))
+    await sleep(LOOK_EVERY_MS)
   }
   return []
 }
