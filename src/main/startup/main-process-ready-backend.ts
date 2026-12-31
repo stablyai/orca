@@ -47,7 +47,10 @@ import {
   forwardSystemPowerSignalsToBackend
 } from '../ipc/runtime-client/backend-host-signals'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
-import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
+import {
+  createBackendShutdownCheckpointService,
+  flushBackendOnSessionEnd
+} from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import {
@@ -58,7 +61,7 @@ import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-cor
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
-import { sendToAllFullWindows } from '../window/app-window-routing'
+import { sendToAllFullWindows, sendToMainWindow } from '../window/app-window-routing'
 import { createBackendWindowHostBridge } from '../window/ownership/backend-window-host-bridge'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
@@ -202,6 +205,7 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
+  powerMonitor.on('shutdown', () => flushBackendOnSessionEnd(backend))
   const disposeAwayStatus = installBackendAwayStatus(backend)
   setMainTelemetryForwarder((name, props) => {
     if (mainTrackDisposed || state.isQuitting) {
@@ -343,6 +347,9 @@ export async function initializeBackendOwnedMainProcessReady(
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
+    if (connected && state.deepLinks.hasPendingBotLink()) {
+      sendToMainWindow('ui:botLinkPending')
+    }
     if (!connected) {
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
