@@ -44,7 +44,7 @@ export class RemoteBrowserSocksServer {
     this.server.maxConnections = BROWSER_NETWORK_TUNNEL_MAX_STREAMS
   }
 
-  listen(port = 0): Promise<{ host: string; port: number }> {
+  listen(): Promise<{ host: string; port: number }> {
     if (this.state === 'closing' || this.state === 'closed') {
       return Promise.reject(new Error('Browser SOCKS server is closed'))
     }
@@ -56,7 +56,7 @@ export class RemoteBrowserSocksServer {
       // A close() during the check must not leave a listener behind.
       () =>
         this.state === 'starting'
-          ? this.bind(port)
+          ? this.bind()
           : Promise.reject(new Error('Browser SOCKS server is closed')),
       (error: unknown) => {
         this.state = 'closed'
@@ -66,7 +66,7 @@ export class RemoteBrowserSocksServer {
     return this.listenPromise
   }
 
-  private bind(port: number): Promise<{ host: string; port: number }> {
+  private bind(): Promise<{ host: string; port: number }> {
     return new Promise((resolve, reject) => {
       const onError = (error: Error): void => {
         this.state = 'closed'
@@ -76,7 +76,7 @@ export class RemoteBrowserSocksServer {
       this.server.once('error', onError)
       // Held before the first connection can arrive; closeServer releases it.
       this.releaseOwnerLookup = holdSocksClientOwnerLookup()
-      this.server.listen(port, '127.0.0.1', () => {
+      this.server.listen(0, '127.0.0.1', () => {
         this.server.off('error', onError)
         const address = this.server.address()
         if (!address || typeof address === 'string') {

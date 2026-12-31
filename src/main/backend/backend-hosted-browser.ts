@@ -16,13 +16,13 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime/environment
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../runtime/environments/connections/runtime-environment-capability-evidence'
 import { onRuntimeEnvironmentRemoved } from '../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime/environments/connections/runtime-environment-transport-generation'
-
 import { getRuntimeEnvironmentStatusSnapshot } from '../runtime/environments/connections/runtime-environment-request-connections'
 import { getRuntimeEnvironmentStatus } from '../runtime/environments/status/runtime-environment-status-probe'
 import { answersTeammateViewHere } from '../runtime/environments/teammate-view/teammate-view-channel'
 import { linkTeammateView } from '../runtime/environments/teammate-view/teammate-view-browser-host'
 
 type Handle = {
+  environmentId: string
   abort: AbortController
   stop: () => void
   subscription?: RemoteRuntimeTransportSubscription
@@ -39,7 +39,14 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
     handles.delete(id)
     handle.stop()
     handle.abort.abort()
-    handle.subscription?.close()
+    if (handle.subscription) {
+      for (const other of handles.values()) {
+        if (other.environmentId === handle.environmentId) {
+          other.route?.suspend()
+        }
+      }
+      handle.subscription.close()
+    }
     await handle.route?.close()
   }
 
@@ -85,8 +92,6 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
             }
             throw error
           })
-      case 'suspend':
-        return current?.route?.suspend()
       case 'reconnect':
         if (!current?.route) {
           throw new Error('Browser route closed')
@@ -96,6 +101,7 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
     if (current) {
       throw new Error('Duplicate browser handle')
     }
+    const { environmentId } = call
     const abort = new AbortController()
     const send = (event: HostedEvent) => control.call(HOSTED_BROWSER_EVENT, event, abort.signal)
     const notify = (event: HostedEvent) => {
@@ -104,9 +110,9 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
         .catch(() => {})
     }
     // First control connection after restart also advances transport generation, without retiring the pairing.
-    const incarnation = getRuntimeEnvironmentCapabilityIncarnation(call.environmentId)
-    const retire = (environmentId: string) => {
-      if (environmentId === call.environmentId) {
+    const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environmentId)
+    const retire = (removed: string) => {
+      if (removed === environmentId) {
         void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
         void close(id).catch(() => {})
       }
@@ -114,7 +120,7 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
     const offRemoval = onRuntimeEnvironmentRemoved(retire)
     const offGeneration = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
       if (
-        retired === call.environmentId &&
+        retired === environmentId &&
         (getRuntimeEnvironmentCapabilityIncarnation(retired) !== incarnation ||
           isRuntimeEnvironmentManuallyDisconnected(retired))
       ) {
@@ -122,6 +128,7 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
       }
     })
     const handle: Handle = {
+      environmentId,
       abort,
       stop() {
         offRemoval()
@@ -135,29 +142,29 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
       signal.throwIfAborted()
       if (call.op === 'route') {
         const route = new PairedRuntimeBrowserNetworkRoute({
-          environmentId: call.environmentId,
+          environmentId,
           connection: () => resolve(call, abort.signal),
           lease: call.lease,
           executionHost: call.executionHost,
           executionHostRevision:
             call.executionHost.kind === 'native' ? call.executionHost.revision : 0,
-          port: call.port,
           onUnavailable: (error) => notify({ id, op: 'unavailable', message: error.message })
         })
         handle.route = route
         return await route.start()
       }
       // Placement normally establishes the host's protocol and relay link. A fresh core has neither.
+      const { timeoutMs } = call
       const started = performance.now()
       let connection = await resolve(call, abort.signal)
       if (
-        !answersTeammateViewHere(call.environmentId) &&
-        !getRuntimeEnvironmentStatusSnapshot(call.environmentId)?.status
+        !answersTeammateViewHere(environmentId) &&
+        !getRuntimeEnvironmentStatusSnapshot(environmentId)?.status
       ) {
         const status = await getRuntimeEnvironmentStatus(
           root,
-          call.environmentId,
-          call.timeoutMs,
+          environmentId,
+          timeoutMs,
           {
             observeOnly: true,
             signal: abort.signal,
@@ -170,7 +177,7 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
         }
         connection = await resolve(call, abort.signal)
       }
-      const remaining = Math.ceil(call.timeoutMs - (performance.now() - started))
+      const remaining = Math.ceil(timeoutMs - (performance.now() - started))
       if (remaining <= 0) {
         throw new RemoteRuntimeClientError(
           'runtime_timeout',
@@ -178,7 +185,7 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
         )
       }
       const subscription = await subscribePreparedRemoteRuntimeTransport(
-        call.environmentId,
+        environmentId,
         connection,
         'browser.clientHost.attach',
         call.params,
@@ -198,15 +205,6 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
       return subscription.requestId
     } catch (error) {
       await close(id)
-      if (
-        call.op === 'route' &&
-        call.port &&
-        error instanceof Error &&
-        'code' in error &&
-        error.code === 'EADDRINUSE'
-      ) {
-        return { occupied: true }
-      }
       if (call.op === 'lease' && error instanceof RemoteRuntimeClientError) {
         return { code: error.code, message: error.message }
       }

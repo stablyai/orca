@@ -11,11 +11,21 @@ type Listener = { receive(event: HostedEvent): unknown; lost(): void }
 const listeners = new Map<string, Listener>()
 let current: BackendPortRpc | undefined
 
+const changes = new Set<() => void>()
+export const hostedBrowserAvailability = {
+  ready: () => !!current,
+  watch(listener: () => void) {
+    changes.add(listener)
+    return () => changes.delete(listener)
+  }
+}
+
 export function hostedBrowserDisconnected(control: BackendPortRpc): void {
   if (control !== current) {
     return
   }
   current = undefined
+  changes.forEach((wake) => wake())
   const previous = [...listeners.values()]
   listeners.clear()
   for (const listener of previous) {
@@ -28,6 +38,7 @@ export function hostedBrowserReady(control: BackendPortRpc): void {
     hostedBrowserDisconnected(current)
   }
   current = control
+  changes.forEach((wake) => wake())
 }
 
 export function hostedBrowserEvent(control: BackendPortRpc, params: unknown): unknown {
@@ -58,19 +69,16 @@ export function openHostedHandle(listener: Listener) {
       if (!live()) {
         throw disconnected()
       }
-      try {
-        const result = await control.call(HOSTED_BROWSER, { ...request, id })
-        if (!live()) {
-          throw disconnected()
-        }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private socket service answers the matching operation.
-        return result as T
-      } catch (error) {
-        if (!live()) {
-          throw disconnected()
-        }
-        throw error
+      const result = await control
+        .call(HOSTED_BROWSER, { ...request, id })
+        .catch((error: unknown) => {
+          throw live() ? error : disconnected()
+        })
+      if (!live()) {
+        throw disconnected()
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private socket service answers the matching operation.
+      return result as T
     },
     async close() {
       if (!live()) {

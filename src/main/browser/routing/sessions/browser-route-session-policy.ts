@@ -122,5 +122,8 @@ export function sameBrowserRouteProxyEndpoint(
   left: BrowserRouteProxyEndpoint,
   right: BrowserRouteProxyEndpoint
 ): boolean {
+  if (left.bindSession || right.bindSession) {
+    return left === right
+  }
   return left.host === right.host && left.port === right.port
 }

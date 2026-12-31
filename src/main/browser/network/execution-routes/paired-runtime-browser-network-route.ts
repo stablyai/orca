@@ -17,7 +17,6 @@ import { toError } from '#shared/errors/to-error'
 const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
 
 type PairedRuntimeBrowserNetworkRouteOptions = {
-  port?: number
   environmentId?: string
   connection: PairedRuntimeConnection | (() => Promise<PairedRuntimeConnection>)
   lease: BrowserHostLeaseAuthority
@@ -49,6 +48,7 @@ export class PairedRuntimeBrowserNetworkRoute {
   private readonly recoveryGraceMs: number
   private readonly recoveryRetryDelayMs: number
   private lastTunnelGeneration = 0
+  private suspension = 0
   private started = false
   private closed = false
 
@@ -86,6 +86,7 @@ export class PairedRuntimeBrowserNetworkRoute {
     if (this.closed) {
       return
     }
+    this.suspension++
     this.cancelRecovery()
     const transport = this.transport
     this.transport = null
@@ -114,7 +115,7 @@ export class PairedRuntimeBrowserNetworkRoute {
         throw new Error('Browser network route outbound memory admission failed')
       }
       await this.connectTransport()
-      const address = await this.socks.listen(this.options.port)
+      const address = await this.socks.listen()
       if (this.closed || !this.transport?.tunnel) {
         throw new Error('Browser network route closed during startup')
       }
@@ -141,9 +142,14 @@ export class PairedRuntimeBrowserNetworkRoute {
       throw new Error('Browser network route memory lease is unavailable')
     }
     const { lease, environmentId, connection, executionHost, executionHostRevision } = this.options
+    const suspension = this.suspension
+    const target = typeof connection === 'function' ? await connection() : connection
+    if (this.closed || suspension !== this.suspension) {
+      throw new Error('Browser network route transport was superseded')
+    }
     const transport = new PairedRuntimeBrowserNetworkTransport({
       environmentId,
-      connection,
+      connection: target,
       attach: browserNetworkTunnelAttach(
         lease,
         executionHost ?? {

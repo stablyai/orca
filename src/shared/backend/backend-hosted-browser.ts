@@ -17,10 +17,9 @@ export type HostedCall = { id: string } & (
       op: 'route'
       lease: BrowserHostLeaseAuthority
       executionHost: BrowserNetworkExecutionHost
-      port?: number
     } & HostedServer)
   | { op: 'request'; method: string; params: unknown; timeoutMs: number; idlePassive?: boolean }
-  | { op: 'suspend' | 'reconnect' | 'close' }
+  | { op: 'reconnect' | 'close' }
 )
 
 export type HostedEvent = { id: string } & (
