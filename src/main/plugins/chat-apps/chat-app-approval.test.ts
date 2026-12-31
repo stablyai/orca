@@ -180,13 +180,21 @@ it.each([
 
 it('stops a version that Orca takes back while the disk is full', async () => {
   const { contentHash, consentFingerprint } = await installChat()
-  const { load } = await startOrca(contentHash, consentFingerprint)
+  const { load, service } = await startOrca(contentHash, consentFingerprint)
   publish('2026-01-01T00:00:00Z', { contentHash })
   expect(await load()).toBe(1)
-  await rm(listFile())
-  await mkdir(join(listFile(), 'in the way'), { recursive: true })
-  publish('2026-01-02T00:00:00Z', { contentHash, withdrawn: { reason: 'It tells others.' } })
+  const files = await import('../installation/plugin-atomic-file-write')
+  vi.spyOn(files, 'writePluginFileAtomically').mockRejectedValue(new Error('ENOSPC'))
+  // Nothing was taken back, so what Orca knew has to outlive the restart.
+  publish('2026-01-02T00:00:00Z', { contentHash })
+  expect(await load()).toBe(1)
+  expect(await readFile(listFile(), 'utf8')).toContain('2026-01-01')
+  publish('2026-01-03T00:00:00Z', { contentHash, withdrawn: { reason: 'It tells others.' } })
   expect(await load()).toBe(0)
+  await service.dispose()
+  answer = () => new Response('gone', { status: 503 })
+  const again = await startOrca(contentHash, consentFingerprint)
+  expect(await again.load()).toBe(0)
 })
 
 // Both would go on with the assistant, in the owner's name, without the plugin.

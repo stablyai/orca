@@ -65,6 +65,14 @@ export function mergeApprovedChatApps(
   return { ...fetched, plugins: [...byFiles.values()] }
 }
 
+/** Whether `next` takes back files that `current` still allows. */
+export function takesFilesBack(current: ApprovedChatApps, next: ApprovedChatApps): boolean {
+  return next.plugins.some(
+    ({ pluginKey, contentHash, withdrawn }) =>
+      withdrawn && findApprovedChatApp(current, pluginKey, contentHash)?.withdrawn === undefined
+  )
+}
+
 /** `current` with the withdrawals of a list that Orca refuses for its date: a wrong clock or a wrong
  *  date must not keep a version running that was taken back. */
 export function withWithdrawalsOf(
