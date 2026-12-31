@@ -39,7 +39,7 @@ import {
   withHostSetupWaitEnded
 } from './wsl-move-orchestrator-host-setup-wait'
 
-export type WslMoveSettleStep = Pick<
+type WslMoveSettleStep = Pick<
   WslMoveOrchestratorStepContext,
   'ports' | 'record' | 'changedUnder' | 'commit'
 > & {

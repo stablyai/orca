@@ -4,7 +4,7 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { comparableLocalPath } from '../../filesystem/comparable-local-path'
 
-export type LinkedIssueLookupArgs = {
+type LinkedIssueLookupArgs = {
   worktreeId?: string
   worktreePath: string
   repoId?: string

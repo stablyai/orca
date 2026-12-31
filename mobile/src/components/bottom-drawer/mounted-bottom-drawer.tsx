@@ -62,6 +62,7 @@ import {
   type DrawerPosition
 } from './use-bottom-drawer-drag'
 import { useDrawerPageLayers } from './drawer-progress-motion'
+import { useFocusHandBack } from './use-focus-hand-back'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -73,6 +74,9 @@ export type MountedBottomDrawerProps = {
   onClose: () => void
   /** A user dismissal starts or the drawer reopens by drag or request. */
   onDismissChange?: (dismissing: boolean) => void
+  /** Runs as the sheet starts to leave, by any way out, so the field it took the focus from can have it
+   *  back and the keyboard rises as the sheet goes. A native Modal holds the focus until it is gone. */
+  onLeave?: () => void
   onHidden: () => void
   children: ReactNode
   dragContentToDismiss?: boolean
@@ -89,6 +93,8 @@ export type MountedBottomDrawerProps = {
   scrollResetKey?: string | null
   /** The content runs to the sheet's edges and under its grabber, e.g. a picture across the top. */
   edgeToEdge?: boolean
+  /** The whole width on a tablet too, for content that wants the room, e.g. a chart. */
+  fullWidth?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
   /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
@@ -101,6 +107,7 @@ export function MountedBottomDrawer({
   visible,
   onClose,
   onDismissChange,
+  onLeave,
   onHidden,
   children,
   dragContentToDismiss = true,
@@ -113,6 +120,7 @@ export function MountedBottomDrawer({
   scrollResetKey = null,
   dimsBackground = true,
   edgeToEdge = false,
+  fullWidth = false,
   footer,
   position
 }: MountedBottomDrawerProps) {
@@ -199,6 +207,9 @@ export function MountedBottomDrawer({
     }
   }, [interactive, visible])
 
+  const focus = useFocusHandBack(visible, onLeave, onDismissChange)
+  const { leaving } = focus
+
   const shownAtRef = useRef(0)
   useEffect(() => {
     // Both directions run from wherever the sheet is, so a reopen mid-close never jumps.
@@ -207,7 +218,9 @@ export function MountedBottomDrawer({
       scrollOffsetY.value = 0
       showDrawer(motion)
     } else {
-      Keyboard.dismiss()
+      if (!onLeave) {
+        Keyboard.dismiss()
+      }
       setKeyboardInset(0)
       hideDrawer(motion, () => tapHold.afterHold(onHidden))
     }
@@ -216,7 +229,7 @@ export function MountedBottomDrawer({
   // Use keyboard seam events: iOS Modal ignores KAV and Android useAnimatedKeyboard needs adjustNothing; page seam uses shell measurements.
   useEffect(() => {
     // Only top interactive sheet owns keyboard inset/lift; pinned-under sheet stays laid out without moving.
-    if (!visible || !interactive) {
+    if (!visible || leaving || !interactive) {
       keyboardOffset.value = 0
       setKeyboardInset(0)
       return
@@ -260,9 +273,9 @@ export function MountedBottomDrawer({
       keyboardOffset.value = 0
       setKeyboardInset(0)
     }
-  }, [visible, interactive, insets.bottom, fillAvailable])
+  }, [visible, leaving, interactive, insets.bottom, fillAvailable])
 
-  const dismissal = useDrawerDismissal(visible, onDismissChange)
+  const dismissal = useDrawerDismissal(visible, focus.onDismissChange)
   const dismiss = useCallback(() => {
     // Never restart hide mid-close: cancellation prevents onHidden and leaves invisible Modal swallowing taps (Android Back).
     if (!visible) {
@@ -272,10 +285,12 @@ export function MountedBottomDrawer({
       onDismissBlocked?.()
       return
     }
-    Keyboard.dismiss()
+    if (!onLeave) {
+      Keyboard.dismiss()
+    }
     dismissal?.begin()
     hideDrawer(motion, onClose)
-  }, [dismissible, onDismissBlocked, onClose, dismissal, motion, visible])
+  }, [dismissible, onDismissBlocked, onClose, dismissal, motion, visible, onLeave])
 
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   useBackClaim(
@@ -441,7 +456,7 @@ export function MountedBottomDrawer({
       aria-modal={interactive}
       onAccessibilityEscape={interactive ? dismiss : undefined}
     >
-      <GestureHandlerRootView style={styles.root}>
+      <GestureHandlerRootView {...focus.rootProps} style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
         <Animated.View
           ref={pageLayers.backdropRef}
@@ -490,7 +505,7 @@ export function MountedBottomDrawer({
                   fillAvailable ? styles.drawerFill : null,
                   {
                     width: '100%',
-                    maxWidth: isWideLayout ? modalMaxWidth : undefined,
+                    maxWidth: isWideLayout && !fullWidth ? modalMaxWidth : undefined,
                     maxHeight: sheetMaxHeight,
                     // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
                     height: fillHeight,
@@ -537,6 +552,7 @@ export function MountedBottomDrawer({
       transparent
       animationType="none"
       statusBarTranslucent
+      trapsFocus={!leaving}
       onRequestClose={dismiss}
     >
       {drawn}
