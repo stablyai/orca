@@ -2388,6 +2388,10 @@
     },
     "projects": {
       "showCheckouts": "Mostrar checkouts de {{name}}",
+      "thisComputer": "Este equipo",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} más",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Elige un proyecto para editar repositorios, secretos, hooks y valores predeterminados de los espacios de trabajo."
     },

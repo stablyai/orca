@@ -2340,6 +2340,10 @@
     },
     "projects": {
       "showCheckouts": "显示 {{name}} 的检出目录",
+      "thisComputer": "此电脑",
+      "machineCheckoutCount": "{{name}}（{{count}}）",
+      "moreMachines": "另有 {{count}} 台",
+      "checkoutsOnMachines": "{{count}} 个检出目录：{{machines}}",
       "scripts": "脚本",
       "overviewDescription": "选择项目以编辑仓库、密钥、钩子和工作区默认值。"
     },

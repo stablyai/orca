@@ -38,6 +38,9 @@ export class AcpToolBackgroundHandoff {
   private readonly settled = new BoundedMap<string, SettledBackgroundedCall>({ maxEntries: 128 })
   private readonly aliases = new AcpBackgroundTaskAliases()
   private readonly agentKills = new PendingAgentTaskKills()
+  private readonly reports = new Set<string>()
+
+  reportCallIds = (): string[] => [...this.reports]
 
   /** Record the background task that continues a call closed as launched. */
   handoff(
@@ -201,7 +204,10 @@ export class AcpToolBackgroundHandoff {
 
   noteAgentKill = (): void => this.agentKills.note()
 
-  endTurn = (): void => this.agentKills.reset()
+  endTurn(): void {
+    this.agentKills.reset()
+    this.reports.clear()
+  }
 
   /** A backgrounded call's later updates report its task instead of the closed call. */
   update(
@@ -230,6 +236,9 @@ export class AcpToolBackgroundHandoff {
         ? rawRunningId
         : false
     const runningPid = runningId && rawRunning ? rawRunning.pid : undefined
+    if (normalized.status === 'in_progress') {
+      this.noteReport(held ?? latched, dialect, normalized.toolCallId, 'working')
+    }
     if ((normalized.status !== 'completed' && normalized.status !== 'failed') || runningId) {
       if (latched && runningId) {
         return latched.update
@@ -266,12 +275,40 @@ export class AcpToolBackgroundHandoff {
         ...(runningPid === undefined ? {} : { pid: runningPid })
       }
     }
-    const settled = settledBackgroundTaskUpdate(normalized, at, readOutput, (exitCode, output) =>
-      this.agentKills.take(dialect.agentTaskKill?.isTermination(normalized, exitCode, output))
-    )
+    let terminated = false
+    const settled = settledBackgroundTaskUpdate(normalized, at, readOutput, (exitCode, output) => {
+      terminated = dialect.agentTaskKill?.isTermination(normalized, exitCode, output) === true
+      return this.agentKills.take(terminated)
+    })
+    this.noteReport(held ?? latched, dialect, normalized.toolCallId, settled.state, terminated)
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
     this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
     return settled
+  }
+
+  private noteReport(
+    held: ActiveBackgroundedCall | SettledBackgroundedCall | undefined,
+    dialect: AcpDialect,
+    id: string,
+    state: AcpBackgroundTaskUpdate['state'],
+    terminated = false
+  ) {
+    if (!held || !dialect.inTurnBackgroundExecute) {
+      return
+    }
+    const command =
+      held.liveInTurn ||
+      (held.state === 'running' ? held.command : held.update.fallbackKind === 'command')
+    const name = held.state === 'running' ? held.name : held.update.fallbackLabel
+    if (
+      command
+        ? state !== 'working' && !terminated
+        : (state === 'done' || state === 'working') &&
+          name &&
+          dialect.canOutliveFailedTurn?.({ name })
+    ) {
+      this.reports.add(id)
+    }
   }
 
   /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */
@@ -339,6 +376,6 @@ export class AcpToolBackgroundHandoff {
     this.active.clear()
     this.settled.clear()
     this.aliases.clear()
-    this.agentKills.reset()
+    this.endTurn()
   }
 }

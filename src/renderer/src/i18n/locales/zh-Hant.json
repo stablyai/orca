@@ -3647,6 +3647,10 @@
     },
     "projects": {
       "showCheckouts": "顯示 {{name}} 的簽出目錄",
+      "thisComputer": "這台電腦",
+      "machineCheckoutCount": "{{name}}（{{count}}）",
+      "moreMachines": "另有 {{count}} 台",
+      "checkoutsOnMachines": "{{count}} 個簽出目錄：{{machines}}",
       "scripts": "指令碼",
       "overviewDescription": "選擇專案以編輯存放庫、機密、掛鉤與工作區預設值。"
     },
