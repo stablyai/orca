@@ -11,7 +11,8 @@ export type SkillInstallWorkspaceChoice = {
   id: string
   label: string
   kind: 'worktree' | 'folder'
-  searchLabel?: string
+  /** Set only when another choice has the same name and kind. */
+  path?: string
 }
 
 function belongsToEnvironment(
@@ -71,9 +72,7 @@ export function skillInstallWorkspaceChoices(input: {
     }
   }
   return choices.map(({ id, label, kind, path }) =>
-    ambiguousLabels.has(`${kind}:${label}`)
-      ? { id, label: `${label} · ${path}`, kind, searchLabel: label }
-      : { id, label, kind }
+    ambiguousLabels.has(`${kind}:${label}`) ? { id, label, kind, path } : { id, label, kind }
   )
 }
 
@@ -88,7 +87,7 @@ export function searchSkillInstallWorkspaceChoices(
   const terms = foldSearchText(trimmed).split(/\s+/).map(toComposedSearchQuery)
   return choices.filter((choice) => {
     const kindLabel = choice.kind === 'worktree' ? 'git worktree' : 'folder'
-    const searchTarget = foldSearchText(`${choice.searchLabel ?? choice.label} ${kindLabel}`)
+    const searchTarget = foldSearchText(`${choice.label} ${choice.path ?? ''} ${kindLabel}`)
     return terms.every((term) => includesComposedSearchText(searchTarget, term))
   })
 }

@@ -46,6 +46,39 @@ function choiceKey(choice: SkillInstallWorkspaceChoice): string {
   return `${choice.kind}:${choice.id}`
 }
 
+function choiceFullLabel(choice: SkillInstallWorkspaceChoice, kindLabel: string): string {
+  return [choice.label, choice.path, kindLabel].filter(Boolean).join(' · ')
+}
+
+function ChoiceLabel({
+  choice,
+  kindLabel
+}: {
+  choice: SkillInstallWorkspaceChoice
+  kindLabel: string
+}): React.JSX.Element {
+  return (
+    <span className="flex min-w-0 gap-1 whitespace-nowrap">
+      {/* Long names and paths share the width evenly; a short one leaves its rest to the other. */}
+      <span className="grid min-w-0 auto-cols-[minmax(0,max-content)] grid-flow-col gap-1">
+        <span className="truncate">{choice.label}</span>
+        {choice.path ? (
+          <>
+            <span>·</span>
+            {/* rtl cuts the start, so the folder that differs stays visible. */}
+            <span className="truncate text-left text-muted-foreground" dir="rtl">
+              <bdi dir="ltr">{choice.path}</bdi>
+            </span>
+          </>
+        ) : null}
+      </span>
+      <span className="shrink-0">
+        · <span className="text-muted-foreground">{kindLabel}</span>
+      </span>
+    </span>
+  )
+}
+
 function SkillInstallWorkspaceChoiceList({
   choices,
   value,
@@ -176,7 +209,7 @@ function SkillInstallWorkspaceChoiceList({
                         'Git worktree'
                       )
                     : t('auto.components.skills.SkillInstallTargetFields.7a366323e7', 'Folder')
-                const fullLabel = `${choice.label} · ${kindLabel}`
+                const fullLabel = choiceFullLabel(choice, kindLabel)
 
                 return (
                   <CommandOption
@@ -195,7 +228,7 @@ function SkillInstallWorkspaceChoiceList({
                       transform: `translateY(${virtualRow.start}px)`
                     }}
                   >
-                    <FilePathCursorTooltip path={fullLabel}>
+                    <FilePathCursorTooltip path={choice.path ?? fullLabel}>
                       <div
                         title={fullLabel}
                         className="flex w-full min-w-0 items-center gap-2 px-3 py-2"
@@ -206,10 +239,7 @@ function SkillInstallWorkspaceChoiceList({
                             isSelected ? 'opacity-100' : 'opacity-0'
                           )}
                         />
-                        <span className="truncate flex-1">
-                          {choice.label} ·{' '}
-                          <span className="text-muted-foreground">{kindLabel}</span>
-                        </span>
+                        <ChoiceLabel choice={choice} kindLabel={kindLabel} />
                       </div>
                     </FilePathCursorTooltip>
                   </CommandOption>
@@ -347,7 +377,7 @@ export function SkillInstallWorkspaceCombobox({
       ? t('auto.components.skills.SkillInstallTargetFields.d628c416a2', 'Git worktree')
       : t('auto.components.skills.SkillInstallTargetFields.7a366323e7', 'Folder')
   const selectedFullLabel = selectedChoice
-    ? `${selectedChoice.label} · ${selectedKindLabel}`
+    ? choiceFullLabel(selectedChoice, selectedKindLabel)
     : undefined
 
   return (
@@ -368,10 +398,7 @@ export function SkillInstallWorkspaceCombobox({
           )}
         >
           {selectedChoice ? (
-            <span className="truncate">
-              {selectedChoice.label} ·{' '}
-              <span className="text-muted-foreground">{selectedKindLabel}</span>
-            </span>
+            <ChoiceLabel choice={selectedChoice} kindLabel={selectedKindLabel} />
           ) : (
             <span className="truncate text-muted-foreground">
               {placeholder ?? defaultPlaceholder}
