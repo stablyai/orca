@@ -38,6 +38,7 @@ export function buildCapabilitySettingsSections(
     mcpServersAvailable = false,
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
+    showAutomaticAccountSwitching,
     wslAccountsUsable = false
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
@@ -88,6 +89,7 @@ export function buildCapabilitySettingsSections(
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries({
         includeZcodeCliSetup: showZcodeCliSetup,
+        includeAutomaticSwitching: showAutomaticAccountSwitching,
         wslAccountsUsable
       }),
       group: 'capabilities'
@@ -157,7 +159,9 @@ export function buildSetupSettingsSections(
     defaultWorktreeHostAvailable = false,
     showUpdateDelay = true,
     showSettingsFile = false,
-    showRemoteServerUpdates = false
+    showRemoteServerUpdates = false,
+    showUpdatesHeading = true,
+    selfUpdatingServerLabel
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -213,10 +217,12 @@ export function buildSetupSettingsSections(
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
-        includeAutomaticUpdates: showDesktopOnlySettings,
+        includeAppUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
         includeSettingsFile: showSettingsFile,
-        includeRemoteServerUpdates: showRemoteServerUpdates
+        includeRemoteServerUpdates: showRemoteServerUpdates,
+        includeUpdatesHeading: showUpdatesHeading,
+        selfUpdatingServerLabel
       }),
       group: 'interface'
     },

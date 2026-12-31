@@ -1,6 +1,6 @@
 import { hasClaudeSecureStorageOverride } from '../../../claude-accounts/runtime-auth/environment'
 import type { ClaudeOverridingCredential } from '../../../claude-accounts/runtime-auth/claude-account-override'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
   claudeCustomHeadersCarryCredential,
   claudeInitializationAuthError,
@@ -9,9 +9,10 @@ import {
   readClaudeFrameString,
   type ClaudeInitObservation
 } from './claude-structured-init-proof'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isNonBlankString } from '#shared/validation/non-empty-string'
 
-export type ClaudeExternalAuthFlag =
+type ClaudeExternalAuthFlag =
   | 'customBaseUrl'
   | 'customAuthHeader'
   | 'apiKeyEnv'
@@ -27,7 +28,6 @@ export type ClaudeExternalAuthFlag =
 export type ClaudeLaunchExternalAuth = Partial<Record<ClaudeExternalAuthFlag, boolean>>
 export type ClaudeExternalAuthSettingsSnapshot = ClaudeLaunchExternalAuth
 
-const hasNonEmptyString = (v: unknown): boolean => typeof v === 'string' && v.trim().length > 0
 const isTruthyEnvFlag = (v: unknown): boolean =>
   typeof v === 'string' && ['1', 'true', 'yes', 'on'].includes(v.trim().toLowerCase())
 
@@ -55,9 +55,9 @@ const EXTERNAL_AUTH_ENV_RULES: ReadonlyMap<
 > = new Map([
   ['ANTHROPIC_BASE_URL', ['customBaseUrl', isCustomAnthropicBaseUrl]],
   ['ANTHROPIC_CUSTOM_HEADERS', ['customAuthHeader', claudeCustomHeadersCarryCredential]],
-  ['ANTHROPIC_API_KEY', ['apiKeyEnv', hasNonEmptyString]],
-  ['ANTHROPIC_AUTH_TOKEN', ['authTokenEnv', hasNonEmptyString]],
-  ['CLAUDE_CODE_OAUTH_TOKEN', ['oauthTokenEnv', hasNonEmptyString]],
+  ['ANTHROPIC_API_KEY', ['apiKeyEnv', isNonBlankString]],
+  ['ANTHROPIC_AUTH_TOKEN', ['authTokenEnv', isNonBlankString]],
+  ['CLAUDE_CODE_OAUTH_TOKEN', ['oauthTokenEnv', isNonBlankString]],
   ['CLAUDE_CODE_USE_BEDROCK', ['bedrockEnv', isTruthyEnvFlag]],
   ['CLAUDE_CODE_USE_VERTEX', ['vertexEnv', isTruthyEnvFlag]],
   ['CLAUDE_CODE_USE_FOUNDRY', ['foundryEnv', isTruthyEnvFlag]],
@@ -82,7 +82,7 @@ export function claudeLaunchExternalAuth(
   return result
 }
 
-export function claudeSettingsExternalAuthSnapshot(
+function claudeSettingsExternalAuthSnapshot(
   settings: unknown
 ): ClaudeExternalAuthSettingsSnapshot | null {
   if (!isPlainRecord(settings)) {
@@ -211,7 +211,7 @@ export function claudeStartupAccountOverridden(
   return (
     claudeUsesExternalAuth({ initialization, settings, init }) ||
     initialization.account.tokenSource === 'none' ||
-    hasNonEmptyString(apiKeyHelper) ||
+    isNonBlankString(apiKeyHelper) ||
     (isPlainRecord(env) &&
       claudeAccountAuthOverridden(
         Object.fromEntries(

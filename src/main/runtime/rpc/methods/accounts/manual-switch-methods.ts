@@ -28,7 +28,7 @@ export const ACCOUNT_SELECTION_METHODS = [
     params: params.SelectClaudeAccountParams,
     handler: async ({ accountId, ...options }, ctx) =>
       desktopSelection(
-        ctx.runtime.selectClaudeAccount(accountId, options),
+        ctx.runtime.parts.host.accounts.selectClaude(accountId, options),
         accountId,
         options.movesRunningSessions || options.asksToMove ? desktop(ctx) : undefined
       )
@@ -41,7 +41,7 @@ export const ACCOUNT_SELECTION_METHODS = [
     params: params.SelectCodexAccountForTargetParams,
     handler: async (params, ctx) =>
       desktopSelection(
-        ctx.runtime.selectCodexAccountForTarget(params.accountId, params.target),
+        ctx.runtime.parts.host.accounts.selectCodexForTarget(params.accountId, params.target),
         params.accountId,
         params.target.runtime === 'host' ? desktop(ctx) : undefined
       )

@@ -2,7 +2,7 @@ import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeMobileSessionTabsPublication,
   type RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   headlessMobileSnapshotContentUnchanged,
   mobileSnapshotInventoryOnlyChanged

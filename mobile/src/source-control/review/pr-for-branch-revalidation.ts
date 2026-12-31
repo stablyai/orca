@@ -1,4 +1,4 @@
-import type { PRInfo } from '../../../../src/shared/github/pull-requests/pull-request-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { HostReadIntent } from '../../query/host-read-intent'
 import type { GitHubPrForBranchOutcome } from './github-operations/github-pr-read-reply-schema'
 

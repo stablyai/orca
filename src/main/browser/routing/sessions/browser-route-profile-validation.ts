@@ -1,4 +1,4 @@
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 
 /** A server profile names itself through its metadata; only a bare id must be one of this desktop's profiles. */

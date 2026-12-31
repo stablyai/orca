@@ -1,14 +1,14 @@
 import type { Socket } from 'node:net'
-import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
+import { errorMessage } from '#shared/errors/error-message'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import {
-  DAEMON_UNAVAILABLE_RECONNECT_MESSAGE,
   DaemonConnectionLostError,
   DaemonRequestTimeoutError,
   isTerminalAttachCanceledMessage
 } from '../../protocol/daemon-errors'
 
+import { DaemonUnresponsiveError } from '../../protocol/daemon-connection-error'
 import type { DaemonPendingRequests } from './daemon-client-pending-requests'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
@@ -29,12 +29,9 @@ type DaemonRpcRequestOptions = {
 
 // A create and its cancel both unanswered signal a wedged daemon to retry logic; caller aborts do not.
 function wedgedDaemonError(requestError: Error): Error {
-  if (!(requestError instanceof DaemonRequestTimeoutError)) {
-    return requestError
-  }
-  const wedged = new DaemonRequestTimeoutError(DAEMON_UNAVAILABLE_RECONNECT_MESSAGE)
-  wedged.cause = requestError
-  return wedged
+  return requestError instanceof DaemonRequestTimeoutError
+    ? new DaemonUnresponsiveError(requestError)
+    : requestError
 }
 
 export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {

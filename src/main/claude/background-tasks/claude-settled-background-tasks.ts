@@ -3,7 +3,7 @@
 import type {
   AgentSessionBackgroundTask,
   AgentSessionBackgroundTaskRunState
-} from '../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+} from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 
 const MAX_RETAINED_TASKS = 256
 
@@ -20,7 +20,7 @@ export type TrackedClaudeBackgroundTask = {
   totalTokens?: number
 }
 
-export function claudeBackgroundTaskDetail(
+function claudeBackgroundTaskDetail(
   id: string,
   task: TrackedClaudeBackgroundTask
 ): AgentSessionBackgroundTask {

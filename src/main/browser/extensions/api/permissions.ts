@@ -1,9 +1,10 @@
 import { readBrowserExtensionProfileGrants } from '../permissions/browser-extension-session-permissions'
 import { revokeBrowserExtensionActiveTabInSession } from '../permissions/browser-extension-active-tab'
 import { forgetBrowserExtensionInsertedCssInSession } from './scripting-active-tab'
+import { emitBrowserExtensionPrivacyTransition } from './privacy'
 import { hasBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   emitBrowserExtensionEvent,
   getBrowserExtensionProfileIdForSession
@@ -117,6 +118,9 @@ async function request(
     if (plan.add.permissions.includes('webRequest')) {
       observeBrowserExtensionWebRequests(caller.session)
     }
+    if (plan.add.permissions.includes('privacy')) {
+      emitBrowserExtensionPrivacyTransition(caller.session, browserProfileId, extension.id, true)
+    }
     await getDnrSessionRuntime(caller.session)?.reconcilePermissions(extension)
     emitChange(caller, 'onAdded', plan.add)
     return true
@@ -145,16 +149,19 @@ async function remove(
     revokeBrowserExtensionActiveTabInSession(caller.session, caller.extension.id)
     forgetBrowserExtensionInsertedCssInSession(caller.session, caller.extension.id)
   }
+  if (plan.removed.permissions.includes('privacy')) {
+    emitBrowserExtensionPrivacyTransition(caller.session, browserProfileId, extension.id, false)
+  }
   await getDnrSessionRuntime(caller.session)?.reconcilePermissions(extension)
   emitChange(caller, 'onRemoved', plan.removed)
   return true
 }
 
 export function registerPermissionsNamespace(): void {
-  setBrowserExtensionGrantedPermissionsLookup((extension, session) => {
+  setBrowserExtensionGrantedPermissionsLookup((extension, session, perRequest) => {
     const profileId = getBrowserExtensionProfileIdForSession(session)
     return profileId
-      ? readBrowserExtensionProfileGrants(profileId, extension.id).grantedPermissions
+      ? readBrowserExtensionProfileGrants(profileId, extension.id, perRequest).grantedPermissions
       : []
   })
   registerBrowserExtensionNamespace('permissions', {

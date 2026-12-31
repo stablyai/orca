@@ -34,12 +34,13 @@ import {
   type WindowClaims,
   type WindowOwnershipPayload
 } from './window-claims'
-import { desiredOwners, diffWorkspaceOwners, ownerOf } from './window-owner-resolution'
+import { diffWorkspaceOwners, ownerOf } from './window-owner-resolution'
 import {
   EMPTY_ROOTS,
   EMPTY_VIEW,
   applyDiff,
   checkState,
+  desiredOwners,
   expectOwners,
   folderRow,
   lineageEdge,

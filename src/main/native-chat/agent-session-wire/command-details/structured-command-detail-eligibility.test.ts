@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { eligibleStructuredCommandDetail } from './structured-command-detail-eligibility'
-import type { AgentChildWorkRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkRecord } from '#shared/agent-status/child-work/agent-status-child-work'
 import { createStructuredCommandOccurrence } from './structured-command-occurrence'
 
 const TUPLE = { childWorkId: 'cmd', invocationId: 'run', generation: 2 }

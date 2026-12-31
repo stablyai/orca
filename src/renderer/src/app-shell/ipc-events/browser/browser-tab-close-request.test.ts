@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { personWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 
 const store = vi.hoisted((): { state: Record<string, unknown> } => ({ state: {} }))
 vi.mock('@/store/index', () => ({

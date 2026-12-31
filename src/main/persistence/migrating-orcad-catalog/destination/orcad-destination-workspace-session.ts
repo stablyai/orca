@@ -1,11 +1,11 @@
 import { decodeSavedLocalTerminalIds } from '../../restoring-sessions/saved-local-terminal-ids'
-import { serializeOrcadMigrationValue } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { SESSION_FOCUS_FIELDS } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { SESSION_FOCUS_FIELDS } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import { mergeWorkspaceSessions } from '../../../orca-profiles/project-transfer/profile-project-session-state'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const MERGED_SESSION_RECORD_FIELDS = [
   'tabsByWorktree',

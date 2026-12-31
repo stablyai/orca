@@ -1,19 +1,22 @@
 // An item's comment box draft, kept in chat's draft store so it outlives the box.
-import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
+  botItemReplyTargetKey,
   createBotItemReplyTargetHook,
   putBackBotItemReplyTarget,
   type BotItemReplyTargetStore
-} from '../../../../../../shared/bots/items/bot-item-reply-target'
+} from '#shared/bots/items/bot-item-reply-target'
 
 export function botItemCommentDraftScope(bot: BotRef, uid: string): string {
   return `bot-item-comment:${botRefKey(bot)}:${uid}`
@@ -24,6 +27,43 @@ export const botItemReplyTargetDrafts: BotItemReplyTargetStore = {
   read: readNativeChatDraftCache,
   write: (key, value) => writeNativeChatDraftCache(key, value),
   subscribe: subscribeToNativeChatComposerDraft
+}
+
+function moveBotItemCommentDraft(from: string, to: string): void {
+  moveNativeChatComposerDraft(from, to)
+  const { read, write } = botItemReplyTargetDrafts
+  const mark = read(botItemReplyTargetKey(from))
+  // Empty when another open box on the item has already moved it.
+  if (mark) {
+    write(botItemReplyTargetKey(to), mark)
+    write(botItemReplyTargetKey(from), '')
+  }
+}
+
+/** The open item's box scope; given to another bot, the item takes its unsent comment along. An IME
+ *  composition owns the editor, so the box keeps its scope until `settleScope` runs after it. */
+export function useBotItemCommentDraftScope(
+  bot: BotRef,
+  uid: string,
+  isComposing: () => boolean
+): { scopeKey: string; settleScope: () => void } {
+  const scope = botItemCommentDraftScope(bot, uid)
+  const [shown, setShown] = useState(scope)
+  const moveToScope = useLatestHandler(() => {
+    if (shown !== scope) {
+      moveBotItemCommentDraft(shown, scope)
+      setShown(scope)
+    }
+  })
+  const settleScope = useLatestHandler(() => {
+    if (!isComposing()) {
+      moveToScope()
+    }
+  })
+  useLayoutEffect(settleScope, [scope, settleScope])
+  // A box closed mid-composition would leave its draft with the old bot.
+  useLayoutEffect(() => moveToScope, [moveToScope])
+  return { scopeKey: shown, settleScope }
 }
 
 export const useBotItemReplyTarget = createBotItemReplyTargetHook(

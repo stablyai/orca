@@ -39,12 +39,7 @@ import {
   type LayoutGroupsByWorkspace,
   type OwnershipLevels
 } from './window-group-claims'
-import {
-  desiredOwners,
-  diffWorkspaceOwners,
-  ownerOf,
-  parentWindowKeyOfClaim
-} from './window-owner-resolution'
+import { diffWorkspaceOwners, ownerOf, parentWindowKeyOfClaim } from './window-owner-resolution'
 import {
   HOST,
   botClaim,
@@ -56,6 +51,7 @@ import {
 import {
   EMPTY_VIEW,
   applyDiff,
+  desiredOwners,
   folderRow,
   lineageEdge,
   persisted,

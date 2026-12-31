@@ -1,12 +1,12 @@
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 import {
   codexUsageLimitFromSnapshot,
   type CodexRolloutRateLimitsSnapshot
-} from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
+} from '#shared/agent-hook-listener/providers/codex/codex-turn-transcript'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,

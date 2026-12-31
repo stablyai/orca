@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { pruneAutomationRuns } from '../../../shared/automations/history/automation-run-retention'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { pruneAutomationRuns } from '#shared/automations/history/automation-run-retention'
+import type { Repo } from '#shared/repository/repo-types'
 import { openJournalDatabase } from '../../native-chat/agent-session-journal/database/journal-database'
 import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
 import type Database from '../../sqlite/sync-database'
@@ -152,7 +152,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const summary = mkSum('r1::/tmp/wt-auto', 'refs/heads/bot/task')
     const merge = { headInDefaultBranch: true, aheadOfDefault: 0 }
     const git = { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW, merge }
-    const e = (autos: never[], listAutomationRuns?: () => never[], unverified = false) => {
+    const e = (autos: never[], listAutomationRuns: () => never[], unverified = false) => {
       const store = partialRuntimeStore({
         getRepos: () => [repo],
         getWorktreeMeta: () => meta,
@@ -185,17 +185,16 @@ describe('bot workspace cleanup hold deadlocks', () => {
     expect([
       e([auto], () => [run('old', 'dispatched', 1)]).blockers,
       e([auto], err).blockers,
-      e([auto], undefined).blockers,
       e([auto], () => [], badR.isAutomationStorageUnverified()).blockers,
       e([], () => [], badD.isAutomationStorageUnverified()).blockers
-    ]).toEqual([['bot-work-active'], unv, unv, unv, unv])
+    ]).toEqual([['bot-work-active'], unv, unv, unv])
   })
 
   it('releases certified-exited stopped/abandoned worker terminals while preserving uncertified, shutdown-acknowledged, user_kept, user_owned, live, and retained succeeded rows', async () => {
     const noop = () => {}
     const onPtyExit = vi.fn()
     const pDeps = {
-      runtime: { onPtyExit, markPtyLivenessUnverifiable: noop },
+      runtime: { parts: { exits: { onPtyExit }, ptyHost: { markPtyLivenessUnverifiable: noop } } },
       rememberSyntheticKillExit: noop,
       sendPtyExitToRenderer: noop
     }
@@ -248,9 +247,11 @@ describe('bot workspace cleanup hold deadlocks', () => {
     const live = async (i: string) => (i === inc('5') ? 'live' : 'exited')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep stub provides DB and liveness hooks.
     const sRt = {
-      getExistingOrchestrationDb: () => db,
-      getExactWorkerProviderSession: () => null,
-      inspectTerminalProcessIncarnationLiveness: live
+      parts: {
+        orchestration: { getExistingOrchestrationDb: () => db },
+        ptyHost: { inspectTerminalProcessIncarnationLiveness: live },
+        workers: { getExactWorkerProviderSession: () => null }
+      }
     } as never
     await sweepStoppedWorkerTerminals(sRt, () => false)
     expect(swept.map(rs)).toEqual(['released', 'retained', 'retained'])

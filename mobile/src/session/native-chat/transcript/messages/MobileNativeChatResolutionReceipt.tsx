@@ -7,25 +7,25 @@ import {
   nativeChatReceiptSubject,
   type NativeChatReceiptAnswer,
   type NativeChatResolvedPrompt
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+} from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type {
   AgentJournalApprovalItem,
   AgentJournalQuestionItem
-} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   ownApprovalRecord,
   type OwnApprovalRecordSentence
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-record'
-import { isUnlabeledDiffDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
-import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
-import type { WorkerApprovalRecordTone } from '../../../../../../src/shared/orchestration/approvals/worker-approval-record'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-record'
+import { isUnlabeledDiffDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
+import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
+import type { WorkerApprovalRecordTone } from '#shared/orchestration/approvals/worker-approval-record'
 import {
   isPlanApprovalSubject,
   urlApprovalProgress
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { nativeChatReceiptCopy } from './native-chat-receipt-copy'
 import { mobileNativeChatApprovalSay } from '../../input/prompts/mobile-native-chat-approval-say'
-import { approvalJournalTitle } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { approvalJournalTitle } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -38,7 +38,7 @@ import {
   MobileNativeChatAwaitingInputRow
 } from './MobileNativeChatAwaitingInputRow'
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
-import { MONO_SIZE, scaledType } from './mobile-native-chat-message-styles'
+import { chatMetaType, MONO_SIZE, scaledType } from './mobile-native-chat-message-styles'
 import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
 import {
   EVENT_GLYPH_SIZE,
@@ -148,9 +148,7 @@ function ApprovalRecord({
             selectable
             style={[
               styles.detail,
-              shell
-                ? [styles.code, scaledType(MONO_SIZE, fontScale)]
-                : scaledType(typography.metaSize, fontScale)
+              shell ? [styles.code, scaledType(MONO_SIZE, fontScale)] : chatMetaType(fontScale)
             ]}
           >
             {detail}
@@ -171,10 +169,7 @@ function ApprovalRecord({
   return body.resolution.feedback ? (
     <View>
       {row}
-      <Text
-        selectable
-        style={[styles.receipt, styles.answer, scaledType(typography.metaSize, fontScale)]}
-      >
+      <Text selectable style={[styles.receipt, styles.answer, chatMetaType(fontScale)]}>
         {body.resolution.feedback}
       </Text>
     </View>
@@ -229,7 +224,7 @@ function QuestionRecord({
           { answer: answerText(answers[0]!) }
         )
       : recordSentenceParts(copy.answeredCount(answers.length), {})
-  const type = scaledType(typography.metaSize, fontScale)
+  const type = chatMetaType(fontScale)
   const subjectText = subject?.kind === 'question' ? subject.text : null
   return (
     <MobileNativeChatEventRow
@@ -309,7 +304,7 @@ function PlanReceipt({
     cancelled ? copy.cancelled : copy.resolved,
     resolution.resolvedBy ? (cancelled ? copy.cancelledBy : copy.resolver) : null
   ]
-  const text = [styles.muted, scaledType(typography.metaSize, fontScale, 5)]
+  const text = [styles.muted, chatMetaType(fontScale)]
   return (
     <View style={styles.receipt}>
       <Text selectable={INLINE_TEXT_SELECTION} style={[text, styles.title]}>

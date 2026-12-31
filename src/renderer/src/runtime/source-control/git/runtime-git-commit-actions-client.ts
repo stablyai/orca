@@ -1,9 +1,5 @@
-import type { GitAbortOperationRequest } from '../../../../../shared/git/status/git-status-types'
-import type {
-  GitCommitAction,
-  GitCommitActionResult
-} from '../../../../../shared/git/commands/git-commit-action'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../shared/git/commands/git-write-rpc-timeout'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
+import type { GitCommitAction, GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -52,7 +48,7 @@ export async function cherryPickRuntimeGit(
     context.target,
     'git.cherryPick',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS, beforeSend }
+    { timeoutMs: 30_000, beforeSend }
   )
 }
 
@@ -73,7 +69,7 @@ export async function revertRuntimeGit(
     context.target,
     'git.revert',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS, beforeSend }
+    { timeoutMs: 30_000, beforeSend }
   )
 }
 
@@ -117,7 +113,7 @@ export async function sequencerContinueRuntimeGit(
     context.target,
     'git.sequencerContinue',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
   return typeof result === 'object' && result !== null && 'outcome' in result ? result : undefined
 }

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
@@ -65,7 +65,7 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal profile store stub for headless OrcaRuntimeService.
   const runtime = new OrcaRuntimeService(withInMemorySessions(storeStub) as never)
-  Object.defineProperty(runtime, 'bots', {
+  Object.defineProperty(runtime.parts.bots, 'records', {
     value: {
       assertEnabled: () => {},
       list: () => [bot],
@@ -159,7 +159,7 @@ describe('windowless headless bot Home tab publication invariant', () => {
         { runtime: rig.runtime } as never
       )
 
-      const after = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
+      const after = await rig.runtime.parts.tabs.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
       expect(after.tabs.map((tab) => tab.type)).toEqual(['agent-session', 'terminal', 'markdown'])
       expect(after.tabs[0]).toEqual(expect.objectContaining({ sessionId: HOME, isPinned: true }))
     } finally {

@@ -31,12 +31,14 @@ export type ClaudePromptTurns = {
   promptArrived: boolean
 }
 
-export type ClaudeTurnOrder = {
+type ClaudeTurnOrder = {
   eventName: unknown
   /** This live main-agent event is the first of a new Claude turn, whatever its event type. */
   opensTurn: boolean
   /** The pane's current turn, the host's native turn key. */
   turnKey?: string
+  /** The first live prompt for a turn already opened by another event. */
+  firstLatePromptId?: string
 }
 
 /**
@@ -121,6 +123,7 @@ function orderClaudeTurn(
     return passThrough
   }
   if (turns.turnIds.includes(promptId) || turns.replayedTurnIds.includes(promptId)) {
+    const firstLatePrompt = isPrompt && promptId === current && !turns.promptArrived && !isReplay
     if (isPrompt && promptId === current) {
       turns.promptArrived = true
     }
@@ -130,6 +133,7 @@ function orderClaudeTurn(
     return {
       eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName,
       opensTurn: false,
+      ...(firstLatePrompt ? { firstLatePromptId: promptId } : {}),
       turnKey: current
     }
   }

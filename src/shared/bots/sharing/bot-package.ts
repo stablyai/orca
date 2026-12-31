@@ -9,7 +9,7 @@ import { BOT_MASCOT_IDS, BOT_AVATAR_FILE, mascotAvatar } from '../../bot-avatar'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
 import { BOT_TOOL_HEADER_NAME_PATTERN, BOT_TOOL_NAME_PATTERN, BotToolUrl } from '../../bot-tools'
-import { BOT_AGENTS, BotNameSchema, type BotAgent } from '../../bot-types'
+import { BotAgentSchema, BotNameSchema, type BotAgent } from '../../bot-types'
 import { validateSkillPackageName } from '../../skills/packages/skill-package-manifest'
 import type { BotTextFlagKind } from './bot-text-scan'
 
@@ -21,6 +21,8 @@ export const BOT_PACKAGE_MAX_MANIFEST_BYTES = 256 * 1024
 export const BOT_PACKAGE_PURPOSE_MAX = 200
 /** The most skills one package carries. */
 export const BOT_PACKAGE_SKILLS_MAX = 64
+/** The most schedules one package carries. */
+export const BOT_PACKAGE_SCHEDULES_MAX = 32
 export const BOT_PACKAGE_SETUP_NOTE_MAX = 2000
 
 /** Skill and memory names: they become folder and file names, so the skill name rules apply. */
@@ -38,9 +40,9 @@ const PartId = lazyZodSchema(() => z.string().regex(/^[a-z0-9-]{1,32}$/))
 const Prompt = lazyZodSchema(() => z.string().min(1).max(20_000))
 
 /** Where a copy's results go, by kind only: the channel or issue is the recipient's to pick. */
-export const BOT_PACKAGE_RESULTS = ['chat', 'slack-channel', 'linear-issue', 'none'] as const
-export const BOT_PACKAGE_EVENT_RESULTS = [...BOT_PACKAGE_RESULTS, 'thread'] as const
-export const BOT_PACKAGE_CONNECTORS = ['github', 'slack', 'linear', 'google', 'composio'] as const
+const BOT_PACKAGE_RESULTS = ['chat', 'slack-channel', 'linear-issue', 'none'] as const
+const BOT_PACKAGE_EVENT_RESULTS = [...BOT_PACKAGE_RESULTS, 'thread'] as const
+const BOT_PACKAGE_CONNECTORS = ['github', 'slack', 'linear', 'google', 'composio'] as const
 const EVENT_SOURCES = ['slack', 'github', 'linear', ...GOOGLE_EVENT_SOURCES] as const
 
 const EventSuggestionSchema = lazyZodSchema(() =>
@@ -78,7 +80,7 @@ export const BotPackageV1Schema = lazyZodSchema(() =>
       .optional(),
     purpose: z.string().max(BOT_PACKAGE_PURPOSE_MAX),
     /** The sharer's agent; the recipient picks their own. */
-    agentHint: z.enum(BOT_AGENTS),
+    agentHint: BotAgentSchema,
     skills: z.array(z.object({ name: PartName })).max(BOT_PACKAGE_SKILLS_MAX),
     tools: z
       .array(
@@ -102,7 +104,7 @@ export const BotPackageV1Schema = lazyZodSchema(() =>
           results: z.enum(BOT_PACKAGE_RESULTS)
         })
       )
-      .max(32),
+      .max(BOT_PACKAGE_SCHEDULES_MAX),
     eventSuggestions: z.array(EventSuggestionSchema).max(32),
     memory: z.array(z.object({ topic: PartName })).max(64),
     /** Shown to the recipient verbatim, as untrusted text. */
@@ -158,7 +160,7 @@ export function parseBotPackage(value: unknown): { bot: BotPackageV1; droppedKey
 }
 
 /** What one archive path is; null for any path a bot archive may not hold. */
-export type BotPackagePart =
+type BotPackagePart =
   | { role: 'manifest' }
   | { role: 'soul' }
   | { role: 'avatar' }

@@ -2,13 +2,13 @@
  * Writes the `orcadRetained` mark on local project rows (mover design, section 4.5). Only this
  * machine's rows: the WSL host's own row carries the same id and is never marked.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   sameOrcadRetainedMarker,
   type OrcadRetainedMarker
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 
 /** `marker: null` removes the mark. */

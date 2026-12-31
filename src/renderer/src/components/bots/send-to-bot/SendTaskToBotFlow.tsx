@@ -20,6 +20,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
@@ -51,7 +52,6 @@ export function SendTaskToBotFlow({
 }): React.JSX.Element {
   const t = useTranslate()
   const [note, setNote] = useState('')
-  const [pickedKey, setPickedKey] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -66,9 +66,11 @@ export function SendTaskToBotFlow({
   const shown = filterByName(bots, query, (bot) => bot.name)
   const liveHostIds = useLiveBotHostIds(true)
   const ready = bots.filter((bot) => !bot.paused && liveHostIds.includes(bot.hostId))
-  // With one bot to send to there is nothing to pick.
-  const key = pickedKey ?? (ready.length === 1 ? botRefKey(ready[0]) : null)
-  const picked = ready.find((bot) => botRefKey(bot) === key) ?? null
+  // A roster refresh must never redirect a task to a different bot or host.
+  const [pickedKey, setPickedKey] = useState(() =>
+    ready.length === 1 ? botRefKey(ready[0]) : null
+  )
+  const picked = shown.find((bot) => botRefKey(bot) === pickedKey && ready.includes(bot)) ?? null
 
   const attachment = botTaskAttachment(request.task)
   const Logo = TRACKER_LOGOS[request.task.provider]
@@ -87,7 +89,10 @@ export function SendTaskToBotFlow({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && closeSendTaskToBot()}>
-      <DialogContent className="max-w-md sm:max-w-md">
+      <DialogContent
+        className="max-w-md sm:max-w-md"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => note.trim() !== '')}
+      >
         <DialogHeader>
           <DialogTitle>{t('bots.sendTask.title', 'Send to bot in a new chat')}</DialogTitle>
           <DialogDescription>
@@ -124,13 +129,13 @@ export function SendTaskToBotFlow({
           }}
         >
           <div>
-            {bots.length > FILTER_FROM ? (
+            {bots.length > FILTER_FROM || query !== '' ? (
               <BotPickFilter value={query} inputRef={filterRef} onChange={setQuery} />
             ) : null}
             <BotPickRows>
               <RadioGroup
                 aria-label={t('bots.handToBot.pick', 'Bots')}
-                value={key ?? ''}
+                value={pickedKey ?? ''}
                 onValueChange={(next) => {
                   setPickedKey(next)
                   setFailure(null)

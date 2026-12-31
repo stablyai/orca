@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { onKeptAccounts } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { onKeptAccounts } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'

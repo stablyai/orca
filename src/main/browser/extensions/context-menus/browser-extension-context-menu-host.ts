@@ -3,7 +3,7 @@ import type {
   BrowserExtensionContextMenuClick,
   BrowserExtensionContextMenuGroup,
   BrowserExtensionContextMenuPayload
-} from '../../../../shared/browser/extensions/browser-extension-context-menu-types'
+} from '#shared/browser/extensions/browser-extension-context-menu-types'
 import { chromeFrameId } from '../tabs-and-windows/browser-extension-frame-projection'
 import { noteBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 import {

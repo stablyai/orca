@@ -12,6 +12,7 @@ import { WindowDestinationLabel } from '@/components/window-ownership/WindowDest
 import { useTranslate } from '@/i18n/use-translate'
 import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
 import {
+  canMoveBetweenWindows,
   claimWindowItem,
   currentWindowKey,
   executeWindowMoveDestination,
@@ -21,14 +22,11 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import {
-  MAIN_WINDOW_KEY,
-  type BotWindowClaim
-} from '../../../../../../shared/window-ownership/window-claims'
-import type { WindowMoveDestination } from '../../../../../../shared/window-ownership/window-ownership-contracts'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { MAIN_WINDOW_KEY, type BotWindowClaim } from '#shared/window-ownership/window-claims'
+import type { WindowMoveDestination } from '#shared/window-ownership/window-ownership-contracts'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** Window actions for a bot or group chat row, driven by the shared destination planner. */
 export function BotRowWindowMenuItems({
@@ -44,11 +42,7 @@ export function BotRowWindowMenuItems({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
-  const supportsWindows =
-    typeof window !== 'undefined' &&
-    Boolean(window.api?.ownership) &&
-    typeof window.api?.runtime?.call === 'function'
-  if (!supportsWindows) {
+  if (!canMoveBetweenWindows()) {
     return null
   }
 

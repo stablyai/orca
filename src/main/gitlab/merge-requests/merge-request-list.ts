@@ -2,8 +2,8 @@ import type {
   GitLabMRInvolvement,
   ListMergeRequestsResult,
   MRListState
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, glabApiWithHeaders, release } from '../requests/glab-request-admission'
 import {
@@ -60,7 +60,6 @@ export async function listMergeRequests(
   { involvement }: { involvement?: GitLabMRInvolvement } = {}
 ): Promise<ListMergeRequestsResult> {
   const stateParam = state === 'all' ? '' : `&state=${state}`
-  const listQuery = `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${gitLabSearchParam(query, '!')}`
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
   // Resolve the same preference-selected project as issue listings.
   const { source: projectRef } = await resolveIssueSource(
@@ -70,6 +69,7 @@ export async function listMergeRequests(
     connectionId,
     localGitOptions
   )
+  const listQuery = `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${gitLabSearchParam(query, '!', projectRef)}`
   if (!projectRef) {
     if (await isTaskRepositoryIneligible(repoPath, 'gitlab', connectionId, localGitOptions)) {
       return { items: [], page, perPage, totalCount: 0, totalPages: 0 }
@@ -139,7 +139,7 @@ export async function listMergeRequests(
   // A filtered list pins the project's host so the user lookup and the list share one account.
   const hostArgs = involvement
     ? ['--hostname', projectRef.host]
-    : glabHostnameArgs(projectRef, connectionId)
+    : glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
 
   await acquire()
   try {

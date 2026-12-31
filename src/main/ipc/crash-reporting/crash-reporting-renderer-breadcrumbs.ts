@@ -1,8 +1,8 @@
-import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import {
   sanitizeCrashReportDetails,
   sanitizeCrashReportString
-} from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/crash-reporting/crash-report-redaction'
 import {
   recordCoalescedCrashBreadcrumb,
   recordCrashBreadcrumb
@@ -15,8 +15,8 @@ import {
 import {
   AGENT_FINISH_DROPPED_BREADCRUMB,
   isExpectedAgentFinishDropCause
-} from '../../../shared/agent-status/contracts/agent-finish-drop-breadcrumb'
-import { TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB } from '../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+} from '#shared/agent-status/contracts/agent-finish-drop-breadcrumb'
+import { TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB } from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 
 function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbData | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -34,7 +34,7 @@ function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbDa
   return Object.keys(sanitized).length > 0 ? sanitized : undefined
 }
 
-export type RendererBreadcrumbSenderMeta = {
+type RendererBreadcrumbSenderMeta = {
   readonly origin?: string
   readonly webContentsId?: number
   readonly windowKey?: string

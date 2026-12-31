@@ -26,6 +26,7 @@ import {
   type SourceControlDisplaySectionArea
 } from '../../../../../../shared/source-control/listing/source-control-section-order'
 import {
+  getSubmoduleExpansionKey,
   injectExpandedSubmoduleEntries,
   injectExpandedSubmoduleRows,
   type RenderableSourceControlNode,
@@ -252,7 +253,7 @@ export function useSourceControlFileProjection({
         for (const row of visibleListRowsBySection[section.id] ?? []) {
           if (row.type === 'entry') {
             const { entry } = row
-            arr.push({ key: `${entry.area}::${entry.path}`, entry, area: entry.area })
+            arr.push({ key: getSubmoduleExpansionKey(entry), entry, area: entry.area })
           }
         }
       }

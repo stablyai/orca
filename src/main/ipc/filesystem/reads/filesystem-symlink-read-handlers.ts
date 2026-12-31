@@ -18,8 +18,13 @@ export function registerSymlinkReadHandlers(
 
   ipc.handle(
     'fs:canWatchLinkedFolder',
-    (_event, args: { rootPath: string; path: string }): Promise<boolean> =>
-      belowAuthorizedRoot(args.rootPath, () => canWatchLinkedFolder(args.rootPath, args.path))
+    (
+      _event,
+      args: { rootPath: string; path: string; onlyIfRepointed?: boolean }
+    ): Promise<boolean> =>
+      belowAuthorizedRoot(args.rootPath, () =>
+        canWatchLinkedFolder(args.rootPath, args.path, args.onlyIfRepointed === true)
+      )
   )
 
   ipc.handle(

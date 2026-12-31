@@ -2,12 +2,12 @@ import {
   getCommentByUuidForAgent as getLinearCommentByUuidForAgent,
   getIssueCommentThreadRoot as getLinearIssueCommentThreadRoot
 } from '../../../linear/issues/linear-issue-lookups'
-import { isLinearUuid } from '../../../../shared/linear/uuid'
+import { isLinearUuid } from '#shared/linear/uuid'
 import {
   linearError,
   LinearAgentAccessError
 } from '../../../linear/issues/context/linear-access-errors'
-import type { LinearCommentDeleteRequest } from '../../../../shared/linear/agent-access'
+import type { LinearCommentDeleteRequest } from '#shared/linear/agent-access'
 import { requireConnectedWorkspaces } from '../../../linear/issues/context/linear-connected-workspaces'
 import { resolveWorkspaceSelector } from '../../../linear/issues/context/workspace-selector-resolution'
 import { mapLinearReadFailure } from './linear-read-failure'

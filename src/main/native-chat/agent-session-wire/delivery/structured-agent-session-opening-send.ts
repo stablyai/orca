@@ -4,7 +4,7 @@ import type { StructuredAgentSessionObservedWork } from '../observations/structu
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
 
 /** Opening obligations and raw root-turn evidence share the worker's read snapshot. */
-export async function structuredAgentSessionSendOpeningTurnInJournal(
+async function structuredAgentSessionSendOpeningTurnInJournal(
   readWork: JournalWorkReader,
   fence: number
 ): Promise<boolean> {

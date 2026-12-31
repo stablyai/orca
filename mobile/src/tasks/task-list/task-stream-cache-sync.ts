@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, type RefObject, type SetStateAction } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { hostScopeKey } from '../../query/host-query-key'
 import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -128,7 +128,7 @@ export function useTaskStreamCacheSync({
  * Drops a closed/merged item from cached task lists and marks matching streams stale so switching
  * back within the freshness window re-reads from the host without flashing the removed row.
  */
-export function invalidateCachedTaskStreams(
+function invalidateCachedTaskStreams(
   queryClient: QueryClient,
   hostId: string,
   reads: Map<string, Promise<string>> | undefined,
@@ -266,7 +266,7 @@ function dropRemovedFromCacheFamily(
 }
 
 /** Applies an in-place item patch to cached streams without resetting freshness or invalidation. */
-export function patchCachedTaskStreams(
+function patchCachedTaskStreams(
   queryClient: QueryClient,
   hostId: string,
   update: (items: TaskItem[]) => TaskItem[]

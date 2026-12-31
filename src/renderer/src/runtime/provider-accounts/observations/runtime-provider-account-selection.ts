@@ -7,7 +7,10 @@ import { manualAccountMovesEnabled } from '#shared/agent-accounts/manual-account
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-prompt'
-import { REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS } from './runtime-provider-accounts-client'
+import {
+  readFreshProviderAccountsSnapshot,
+  REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS
+} from './runtime-provider-accounts-client'
 
 export type ProviderAccountSelection = {
   accountId: string | null
@@ -18,7 +21,7 @@ export type ProviderAccountSelection = {
 export function claudeRemoteWslDefaultUnavailableMessage(): string {
   return translate(
     'accounts.selection.claudeRemoteWslDefaultUnavailable',
-    "Switching this host's WSL lane back to the system default isn't available from here yet."
+    "Switching this host's WSL lane back to the Claude CLI login isn't available from here yet."
   )
 }
 
@@ -72,4 +75,19 @@ export async function selectCodexProviderAccount(
     )
   }
   return window.api.codexAccounts.select(selection)
+}
+
+/** The host saves a selection before its slower follow-up work, so a failed call can still have switched.
+ * Returns the host's accounts if it did; otherwise throws the original failure. */
+export async function readCodexAccountsIfSwitched(
+  target: RuntimeClientTarget,
+  failure: unknown,
+  hasSwitched: (accounts: CodexRateLimitAccountsState) => boolean
+): Promise<CodexRateLimitAccountsState> {
+  const snapshot = await readFreshProviderAccountsSnapshot(target).catch(() => null)
+  if (!snapshot || snapshot.failedProviders?.includes('codex') || !hasSwitched(snapshot.codex)) {
+    throw failure
+  }
+  console.warn('Codex account switch applied although the call failed:', failure)
+  return snapshot.codex
 }

@@ -3,13 +3,13 @@
  * What the repo on the drive holds is read with Git for Windows; only the worktree's own files are
  * looked at in the distro. Anything unread blocks.
  */
-import { stat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type {
   DistroWorktreeMoveBlocker,
   DistroWorktreeMoveCheck
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { readOperationInGitDir } from '../../../git/source-control/mutations/git-conflict-operation'
 import type { WorktreeFolderCheck } from '../../../git/worktrees/removal/worktree-git-file-link'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
@@ -21,14 +21,14 @@ export type DistroWorktreeCheckDeps = {
   runDistroGit: (args: string[], linuxPath: string) => Promise<string>
   checkDistroFolder: (linuxPath: string) => Promise<WorktreeFolderCheck>
   /** A Linux path the distro mounts a Windows drive at, as Windows names it; null inside the distro. */
-  drivePathOf: (linuxPath: string) => string | null
+  drivePathOf: (linuxPath: string) => string | null | Promise<string | null>
   /** The Windows folder a worktree of this name would get, or why there is none. */
   pickTarget: (folderName: string) => Promise<{ path: string } | DistroWorktreeMoveBlocker>
   /** Whether this Windows account may create symlinks. */
   canCreateSymlinks: () => Promise<boolean>
 }
 
-export type DistroWorktree = {
+type DistroWorktree = {
   repoPath: string
   /** The record under the repo's `.git/worktrees`, on the Windows drive. */
   entry: string
@@ -55,7 +55,7 @@ export async function checkDistroWorktree(
   if (folder.state !== 'present') {
     return blocked({ kind: folder.state === 'missing' ? 'folder-missing' : 'folder-unreadable' })
   }
-  if (!folder.link || !isSameFolder(deps.drivePathOf(folder.link) ?? folder.link, entry)) {
+  if (!folder.link || !isSameFolder((await deps.drivePathOf(folder.link)) ?? folder.link, entry)) {
     return blocked({ kind: 'other-repo' })
   }
   if (await isThere(join(entry, 'locked'))) {
@@ -67,7 +67,7 @@ export async function checkDistroWorktree(
   }
   const operation = (await isThere(join(entry, 'BISECT_LOG')))
     ? 'bisect'
-    : await readOperationInGitDir(entry)
+    : await readOperationInGitDir(entry, 'throw')
   if (operation) {
     return blocked({ kind: 'operation-in-progress', operation })
   }
@@ -117,7 +117,9 @@ export async function checkDistroWorktree(
   const problem = findCheckoutProblem(index, target.path, {
     longPaths: await isSet(runInRecord, 'core.longpaths'),
     // Unset, Git for Windows writes a link as a small text file.
-    symlinks: (await isSet(runInRecord, 'core.symlinks')) && (await deps.canCreateSymlinks())
+    symlinks: (await isSet(runInRecord, 'core.symlinks')) && (await deps.canCreateSymlinks()),
+    // Unset means on.
+    fileModes: (await configBool(runInRecord, 'core.filemode')) !== 'false'
   })
   if (problem) {
     return blocked(problem)
@@ -154,7 +156,7 @@ const isSameFolder = (a: string, b: string): boolean =>
 /** False only when nothing is there; any other error throws. */
 export async function isThere(path: string): Promise<boolean> {
   try {
-    await stat(path)
+    await lstat(path)
     return true
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
@@ -189,8 +191,11 @@ async function orNothing(run: Promise<string>): Promise<string> {
   }
 }
 
+const configBool = async (git: RecordGit, key: string): Promise<string> =>
+  (await orNothing(git(['config', '--type=bool', '--get', key]))).trim()
+
 const isSet = async (git: RecordGit, key: string): Promise<boolean> =>
-  (await orNothing(git(['config', '--type=bool', '--get', key]))).trim() === 'true'
+  (await configBool(git, key)) === 'true'
 
 async function findCheckoutConfig(
   git: RecordGit,

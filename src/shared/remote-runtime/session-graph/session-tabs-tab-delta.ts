@@ -3,9 +3,9 @@
 import { SESSION_TABS_TAB_DELTA_RUNTIME_CAPABILITY } from '../protocol/session-tabs-runtime-capabilities'
 import { isPlainRecord } from '../../validation/plain-record'
 
-export type SessionTabsTabDeltaRef = number | Record<string, unknown>
+type SessionTabsTabDeltaRef = number | Record<string, unknown>
 
-export type SessionTabsTabDelta = {
+type SessionTabsTabDelta = {
   baseRevision: number
   tabs: SessionTabsTabDeltaRef[]
 }
@@ -14,7 +14,7 @@ type TabsFrame = { worktree: string; tabs: readonly unknown[]; removed?: true }
 
 type SentTabs = { revision: number; tabJson: string[]; indexByJson: Map<string, number> }
 
-export type SessionTabsTabDeltaEncoder = {
+type SessionTabsTabDeltaEncoder = {
   /** A frame the client must take whole (initial snapshot, census entry). */
   full: <TFrame extends TabsFrame>(frame: TFrame) => TFrame | (TFrame & { tabsRevision: number })
   /** A change frame; sent as a delta when it shares tabs with the previous one. */
@@ -26,7 +26,7 @@ export type SessionTabsTabDeltaEncoder = {
     | (Omit<TFrame, 'tabs'> & { tabsRevision: number; tabsDelta: SessionTabsTabDelta })
 }
 
-export function clientAcceptsSessionTabsTabDelta(
+function clientAcceptsSessionTabsTabDelta(
   clientCapabilities: readonly string[] | undefined
 ): boolean {
   return clientCapabilities?.includes(SESSION_TABS_TAB_DELTA_RUNTIME_CAPABILITY) === true
@@ -93,7 +93,7 @@ export function createSessionTabsTabDeltaEncoder(
   }
 }
 
-export type SessionTabsTabDeltaDecodeResult = { ok: true; result: unknown } | { ok: false }
+type SessionTabsTabDeltaDecodeResult = { ok: true; result: unknown } | { ok: false }
 
 /** Rebuild legacy-shaped frames per stream; fail instead of guessing when the delta base is not the last delivered frame. */
 export function createSessionTabsTabDeltaDecoder(): {

@@ -45,6 +45,8 @@ client and runs the same `delete-root` + `unsub-churn` load through the forked
 `out/main/parcel-watcher-process-entry.js`. Expected output: contained watcher
 process crashes (counted, recovered by respawn+resubscribe, surfaced through
 `onInterruption`), a final health check that sees live events, and exit 0.
+Three crashes within two minutes pause watching for five minutes, so a run can
+take about six minutes; the failed health subscribes printed meanwhile are normal.
 
 Exit codes: 0 pass · 5 watcher not functional at end · 6 in-process fallback
 used (isolation not exercised) · 7 watchdog · 8 premature exit.

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import {
   classifyUnenvelopedCredential,
   type SecretAtRestProtection
-} from '../../shared/secure-storage/secret-at-rest-protection'
+} from '#shared/secure-storage/secret-at-rest-protection'
 
 /** Classify unenveloped token/ciphertext bytes without decrypting or prompting for the keychain. */
 export async function readCredentialFileProtection(

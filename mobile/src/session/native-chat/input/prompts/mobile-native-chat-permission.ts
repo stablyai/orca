@@ -2,8 +2,8 @@ import {
   isNewerApprovalSubject,
   isPlanApprovalSubject,
   isUrlApprovalSubject
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
-import type { ChatApproval } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { structuredApprovalOptionId } from './mobile-structured-agent-prompts'
 
 export type MobileChatPermission = ChatApproval & {
@@ -24,7 +24,7 @@ export function mobileChatPermissionKey(permission: MobileChatPermission): strin
 
 export type PermissionOption = MobileChatPermission['options'][number]
 
-export type TwoButtonApprovalSplit = {
+type TwoButtonApprovalSplit = {
   allow: PermissionOption
   session: PermissionOption
   deny: PermissionOption

@@ -1,14 +1,14 @@
 /** Publish xterm-equivalent theme reply attributes to main’s hidden-PTY responder; module-global dedup avoids repeated sends from per-pane/attribute-neutral appearance updates. */
 import type { ITheme } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { TerminalColorSchemeMode } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalColorSchemeMode } from '#shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import {
   terminalColorSchemeReport,
   terminalViewColorQueryReplyColors,
   type TerminalViewAttributes,
   type TerminalViewRgb
-} from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
-import type { TerminalOscColorQueryReplyColors } from '../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 type ParsedCssColor = {
   rgb: TerminalViewRgb

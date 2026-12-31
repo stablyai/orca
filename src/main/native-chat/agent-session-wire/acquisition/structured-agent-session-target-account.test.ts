@@ -445,7 +445,9 @@ it('blames a failed login on the account it was tried on, not on one picked sinc
   const { rig, accounts, ids, dispose } = await chatOnRemovedAccount(['first'])
   try {
     vi.spyOn(gate, 'requireInstalledStructuredHost').mockResolvedValue(rig.host)
-    const runtime = { requireStore: () => ({ getSettings: () => accounts.settings }) }
+    const runtime = {
+      parts: { host: { requireStore: () => ({ getSettings: () => accounts.settings }) } }
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only the caller and the settings.
     const ctx = { caller: { kind: 'desktop' }, runtime } as never
     const line = () =>

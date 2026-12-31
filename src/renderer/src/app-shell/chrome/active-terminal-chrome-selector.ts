@@ -9,7 +9,7 @@ type ActiveTerminalChromeSelectorState = Pick<
   | 'expandedPaneByTabId'
 >
 
-export type ActiveTerminalChromeState = {
+type ActiveTerminalChromeState = {
   activeWorktreeId: string | null
   activeTabId: string | null
   tabCount: number

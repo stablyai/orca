@@ -112,7 +112,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     const [cut] = await preview.list(provider, switchedAt, current, assignment, {
       ids: [id],
       reserved,
-      auto: pick.auto
+      auto: provider !== 'claude' && pick.auto
     })
     if (reserved.size) {
       const usable = cut?.eligible && (await (room ??= quotaCheck(pick)))
@@ -215,7 +215,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
 
 export async function quotaCheck(pick: Pick) {
   const { runtime, provider, accountId, current, adapter } = pick
-  const service = runtime.getUsageRateLimits()
+  const service = runtime.parts.host.accounts.usageRateLimits()
   if (!service || !current()) {
     return
   }

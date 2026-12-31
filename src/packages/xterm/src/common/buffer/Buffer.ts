@@ -509,8 +509,8 @@ export class Buffer extends Disposable implements IBuffer {
       let countInsertedSoFar = 0;
       for (let i = Math.min(this.lines.maxLength - 1, originalLinesLength + countToInsert - 1); i >= 0; i--) {
         if (nextToInsert && nextToInsert.start > originalLineIndex + countInsertedSoFar) {
-          // Insert extra lines here, adjusting i as needed
-          for (let nextI = nextToInsert.newLines.length - 1; nextI >= 0; nextI--) {
+          // Orca: a negative index can wrap around and overwrite the prompt.
+          for (let nextI = nextToInsert.newLines.length - 1; nextI >= 0 && i >= 0; nextI--) {
             this.lines.set(i--, nextToInsert.newLines[nextI]);
           }
           i++;
@@ -640,7 +640,8 @@ export class Buffer extends Disposable implements IBuffer {
     this._isClearing = false;
   }
 
-  public addMarker(y: number): Marker {
+  // Orca: followReflow moves the marker with its cells when widening merges its row, instead of disposing it.
+  public addMarker(y: number, followReflow?: boolean): Marker {
     const marker = new Marker(y);
     this.markers.push(marker);
     marker.register(this.lines.onTrim(amount => {
@@ -658,7 +659,11 @@ export class Buffer extends Disposable implements IBuffer {
     marker.register(this.lines.onDelete(event => {
       // Delete the marker if it's within the range
       if (marker.line >= event.index && marker.line < event.index + event.amount) {
-        marker.dispose();
+        if (followReflow && event.reflow) {
+          marker.line = event.index - 1;
+        } else {
+          marker.dispose();
+        }
       }
 
       // Shift the marker if it's after the deleted range

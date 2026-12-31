@@ -13,7 +13,7 @@ import {
   mermaidSvgHasAuthoredLabelColors,
   readableMermaidLabels,
   standaloneMermaidSvg
-} from '../../../../../shared/document-preview/mermaid-diagram'
+} from '#shared/document-preview/mermaid-diagram'
 import {
   readMermaidDiagramSize,
   rememberMermaidDiagramSize,

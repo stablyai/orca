@@ -6,13 +6,12 @@ import {
   getProviderAccountsOwnerKey,
   type ProviderAccountsSnapshot
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RateLimitRuntimeTarget } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { RateLimitRuntimeTarget } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getAccountsClaudeSearchEntries, hasUsableWslAccounts } from './accounts-claude-search'
 import { getAccountsCodexSearchEntries } from './accounts-search'
 import type { AccountsPaneSectionModel, AccountsPaneUsageActions } from './accounts-pane-types'
 import { useAccountsPaneResetActions } from './use-accounts-pane-reset-actions'
@@ -126,12 +125,6 @@ export function useAccountsPaneUsageActions(
   resetDialogProps: ComponentProps<typeof CodexResetConfirmation>
 } {
   const { wslHostDistro, roster } = context
-  const claudeSectionShown = matchesSettingsSearch(
-    model.searchQuery,
-    getAccountsClaudeSearchEntries(
-      hasUsableWslAccounts({ ...model, shownWslDistro: model.accountRuntime.wslDistro })
-    )
-  )
   const codexSectionShown = matchesSettingsSearch(
     model.searchQuery,
     getAccountsCodexSearchEntries()
@@ -207,11 +200,10 @@ export function useAccountsPaneUsageActions(
     })
   }
 
-  const { claudeReset, codexReset, resetDialogProps } = useAccountsPaneResetActions(model, {
+  const { codexReset, resetDialogProps } = useAccountsPaneResetActions(model, {
     scopeEnvironmentId,
     refreshScopeKey,
     wslHostDistro,
-    claudeSectionShown,
     codexSectionShown,
     roster
   })
@@ -222,7 +214,6 @@ export function useAccountsPaneUsageActions(
       refreshingCodex: refreshing.codex,
       refreshClaude: () => refreshProvider('claude'),
       refreshCodex: () => refreshProvider('codex'),
-      claudeReset,
       codexReset
     },
     resetDialogProps
