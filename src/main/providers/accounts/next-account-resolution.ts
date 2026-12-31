@@ -23,6 +23,7 @@ import { memoizeStringResult } from '#shared/collections/string-result-cache'
 import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
+import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import {
   DEFAULT_ACCOUNT_COOLDOWN_MS,
   effectiveProviderCooldowns
@@ -54,6 +55,7 @@ export type AccountCandidateSettings = Partial<
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
     | 'pausedAccounts'
+    | 'softUsageCaps'
     | 'managedAccountDisplayNames'
     | 'accountFallbackCooldowns'
   >
@@ -191,6 +193,7 @@ export async function resolveNextHostAccount(input: {
     Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
     coolingDown: false,
+    softCapped: false,
     notSignedIn: false,
     paused: false
   }
@@ -298,15 +301,13 @@ export async function resolveNextHostAccount(input: {
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const idP = codec.hostCooldownPayer(provider, account.id)
     const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
-    const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
-    const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
+    const softCap = readAccountSoftUsageCap(settings, provider, account.id)
+    const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS, softCap }
+    const { status: usage, softCapped } = order.evaluatePayerDemand(demand, latest, now, opts)
     const withoutPlan =
       latest !== null && hasNoClaudePlan(latest) && usageRejectsLogin(latest, account, now)
-    if (
-      usage === 'spent' ||
-      withoutPlan ||
-      input.refused?.(login.covered ? null : account.id, login.home)
-    ) {
+    const refused = input.refused?.(login.covered ? null : account.id, login.home)
+    if (usage === 'spent' || withoutPlan || refused) {
       const fallback = settings.accountFallbackCooldowns?.[provider]
       if (
         !latest ||
@@ -321,6 +322,10 @@ export async function resolveNextHostAccount(input: {
         })
       ) {
         unread.add(candidateKey)
+      }
+      if (softCapped && !withoutPlan && !refused) {
+        skip(account, 'softCapped')
+        continue
       }
       const signedOut = !withoutPlan && usageRejectsLogin(latest, account, now)
       skip(account, 'coolingDown', signedOut ? () => Promise.resolve(false) : login.checkLogin)

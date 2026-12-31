@@ -13,6 +13,12 @@ import {
   samePausedAccountIds,
   type PausedAccounts
 } from '#shared/settings/paused-accounts'
+import {
+  SOFT_USAGE_CAP_PROVIDERS,
+  normalizeProviderSoftUsageCaps,
+  sameProviderSoftUsageCaps,
+  type SoftUsageCaps
+} from '#shared/settings/soft-usage-caps'
 
 const MANAGED_ROSTER_KEYS = {
   claude: 'claudeManagedAccounts',
@@ -96,6 +102,7 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
       delete updates.pausedAccounts
     }
   }
+  applySoftUsageCapsUpdate(current, updates, hasRosterWrite)
   const legacyOptOut = requested.experimentalAccountSwitching === false
   if (requested.automaticAccountSwitching !== undefined || legacyOptOut) {
     updates.automaticAccountSwitching =
@@ -148,4 +155,53 @@ function applyProviderChoices(
     }
   }
   return disabled
+}
+
+function applySoftUsageCapsUpdate(
+  current: GlobalSettings,
+  updates: Partial<GlobalSettings>,
+  hasRosterWrite: boolean
+): void {
+  const hasCapsWrite = 'softUsageCaps' in updates
+  if (!hasCapsWrite && !hasRosterWrite) {
+    return
+  }
+  const requestedCaps =
+    hasCapsWrite && updates.softUsageCaps && typeof updates.softUsageCaps === 'object'
+      ? updates.softUsageCaps
+      : undefined
+  const next: SoftUsageCaps = { ...current.softUsageCaps }
+  let changed = false
+  for (const provider of SOFT_USAGE_CAP_PROVIDERS) {
+    let caps = next[provider]
+    let touched = false
+    if (requestedCaps && provider in requestedCaps) {
+      caps = normalizeProviderSoftUsageCaps(requestedCaps[provider])
+      touched = true
+    }
+    if (provider === 'claude' || provider === 'codex') {
+      const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
+      if (nextAccounts && caps) {
+        const liveIds = new Set(nextAccounts.map((account) => account.id))
+        const filtered = normalizeProviderSoftUsageCaps(caps, liveIds)
+        if (!sameProviderSoftUsageCaps(caps, filtered)) {
+          caps = filtered
+          touched = true
+        }
+      }
+    }
+    if (touched && !sameProviderSoftUsageCaps(current.softUsageCaps?.[provider], caps)) {
+      if (caps) {
+        next[provider] = caps
+      } else {
+        delete next[provider]
+      }
+      changed = true
+    }
+  }
+  if (changed) {
+    updates.softUsageCaps = next
+  } else if (hasCapsWrite) {
+    delete updates.softUsageCaps
+  }
 }

@@ -53,6 +53,8 @@ type CodexAccountSelectionDependencies = {
   ) => ResolvedCodexIdentity
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
   discardResetAttempts: (accountId: string) => Promise<void>
+  /** Called once a select, or a remove that changes selection, takes effect for new launches. */
+  selectionApplied?: (outcome: 'moved' | 'unchanged') => void
 }
 
 export class CodexAccountSelection {
@@ -126,6 +128,7 @@ export class CodexAccountSelection {
     if (account.managedHomeRuntime === 'host' && nextSelection.host === null) {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
+    this.dependencies.selectionApplied?.(selectionChanged ? 'moved' : 'unchanged')
 
     await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
@@ -225,6 +228,7 @@ export class CodexAccountSelection {
       ) {
         this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
       }
+      this.dependencies.selectionApplied?.('moved')
     } finally {
       // The saved selection stands even if sync throws; its usage must not stay the old account's.
       // Keep System default's last reading on its row, as an outgoing saved account's is kept.
@@ -308,6 +312,7 @@ export class CodexAccountSelection {
     if (selection.host !== null && nextSelection.host === null) {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
+    this.dependencies.selectionApplied?.('moved')
   }
 
   private startQuotaRefresh(

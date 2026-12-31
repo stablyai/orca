@@ -14,7 +14,7 @@ type Refresh = (providers?: ReadonlySet<Provider>) => void
 const agy = new Set<Provider>(['antigravity'])
 const claudeSelection = /^activeClaudeManagedAccountId(sByRuntime)?$/
 const allScopes =
-  /^(automaticAccountSwitching|accountCooldowns|accountFallbackCooldowns|pausedAccounts|automaticAccountSwitchFloors|providerAccountOrder)$/
+  /^(automaticAccountSwitching|accountCooldowns|accountFallbackCooldowns|pausedAccounts|softUsageCaps|automaticAccountSwitchFloors|providerAccountOrder)$/
 const routes = new Map<Provider, RegExp>([
   ['claude', /^(activeClaudeManagedAccountId(sByRuntime)?|claudeManagedAccounts)$/],
   [

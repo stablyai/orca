@@ -29857,6 +29857,7 @@
       "allCoolingDown": "Todas as contas {{agent}} salvas ficaram sem uso disponível. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível do {{model}}. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownUnnamedModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível deste modelo. Este chat continuará assim que uma delas for redefinida.",
+      "allSoftCapped": "Todas as outras contas salvas de {{agent}} atingiram o limite flexível de uso. Ajuste os limites nas Configurações para alternar antes.",
       "allPaused": "{{agent}} ficou sem uso disponível e suas outras contas estão pausadas. Retome uma em Configurações para alternar.",
       "notSignedIn": "{{agent}} ficou sem uso disponível. Suas outras contas precisam fazer login novamente antes que o Orca possa alternar.",
       "couldNotCheck": "Não foi possível verificar as outras contas de {{agent}}, então este chat permanece nesta conta.",
@@ -29970,6 +29971,27 @@
       "signIn": "Entrar",
       "hereOnly": "Login deste computador",
       "onHostOnly": "Login em {{host}}"
+    },
+    "softCap": {
+      "atCapBadge": "Limite flexível atingido",
+      "atCapTooltip": "Limite flexível de uso atingido ({{summary}})",
+      "cancel": "Cancelar",
+      "capTag": "Limite {{summary}}",
+      "capTooltip": "Limite flexível de uso: {{summary}}",
+      "clear": "Limpar limite",
+      "detailsLine": "Limite flexível de uso: {{summary}}",
+      "dialogDescription": "Trocar de {{account}} para outra conta quando o uso atingir um limite (1–99%). Deixe em branco para usar o limite padrão de 100%.",
+      "dialogTitle": "Limite flexível de uso",
+      "invalidPercent": "Digite uma porcentagem inteira entre 1 e 99, ou deixe em branco para 100%.",
+      "menuAction": "Limite flexível de uso…",
+      "menuEdit": "Editar limite flexível…",
+      "save": "Salvar",
+      "sessionLabel": "Limite da sessão de 5 horas (%)",
+      "summaryBoth": "5h {{session}}% · Semanal {{weekly}}%",
+      "summarySession": "5h {{session}}%",
+      "summaryWeekly": "Semanal {{weekly}}%",
+      "weeklyLabel": "Limite semanal (%)",
+      "unavailableError": "Ative a troca automática de contas para salvar limites flexíveis de uso."
     }
   },
   "fileSearch": {

@@ -71,7 +71,8 @@ export function updateSettings(
     (('providerAccountOrder' in updates && sanitizedUpdates.providerAccountOrder === undefined) ||
       ('automaticAccountSwitchingByProvider' in updates &&
         sanitizedUpdates.automaticAccountSwitchingByProvider === undefined) ||
-      ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined))
+      ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined) ||
+      ('softUsageCaps' in updates && sanitizedUpdates.softUsageCaps === undefined))
   ) {
     return operations.state.settings
   }

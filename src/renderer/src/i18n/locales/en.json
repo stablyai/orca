@@ -29056,6 +29056,7 @@
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
       "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
       "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
+      "allSoftCapped": "All other saved {{agent}} accounts have reached their soft usage cap. Adjust caps in Settings to switch sooner.",
       "allPaused": "{{agent}} is out of usage and your other accounts are paused. Resume one in Settings to switch.",
       "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
       "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
@@ -29450,6 +29451,27 @@
       "signIn": "Sign in",
       "hereOnly": "This machine's login",
       "onHostOnly": "Login on {{host}}"
+    },
+    "softCap": {
+      "atCapBadge": "Soft cap reached",
+      "atCapTooltip": "Reached soft usage cap ({{summary}})",
+      "cancel": "Cancel",
+      "capTag": "Cap {{summary}}",
+      "capTooltip": "Soft usage cap: {{summary}}",
+      "clear": "Clear cap",
+      "detailsLine": "Soft usage cap: {{summary}}",
+      "dialogDescription": "Switch away from {{account}} when usage reaches a threshold (1–99%). Leave blank to use the default 100% limit.",
+      "dialogTitle": "Soft usage cap",
+      "invalidPercent": "Enter a whole percentage between 1 and 99, or leave blank for 100%.",
+      "menuAction": "Soft usage cap…",
+      "menuEdit": "Edit soft usage cap…",
+      "save": "Save",
+      "sessionLabel": "5-hour session cap (%)",
+      "summaryBoth": "5h {{session}}% · Weekly {{weekly}}%",
+      "summarySession": "5h {{session}}%",
+      "summaryWeekly": "Weekly {{weekly}}%",
+      "weeklyLabel": "Weekly cap (%)",
+      "unavailableError": "Turn on automatic account switching to save soft usage caps."
     }
   },
   "fileSearch": {

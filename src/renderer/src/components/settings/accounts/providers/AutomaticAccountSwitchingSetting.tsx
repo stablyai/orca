@@ -2,6 +2,7 @@ import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-se
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { indexPausedAccounts } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { onAutomaticAccountSwitchChanged } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { errorMessage } from '#shared/errors/error-message'
@@ -12,12 +13,20 @@ import {
   type AutomaticAccountSwitchProvider
 } from '#shared/settings/host-owned-settings'
 import type { PausedAccounts } from '#shared/settings/paused-accounts'
+import {
+  readAccountSoftUsageCap,
+  withAccountSoftUsageCap,
+  type AccountSoftUsageCap,
+  type SoftUsageCapProvider,
+  type SoftUsageCaps
+} from '#shared/settings/soft-usage-caps'
 import { useServerSettingValue } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type {
   AccountsPanePaused,
   AccountsPaneSectionModel,
+  AccountsPaneSoftUsageCaps,
   AccountsPaneSwitchingProviders
 } from '../accounts-pane-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -25,13 +34,57 @@ import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/autom
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 
 const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
+const EMPTY_SOFT_USAGE_CAPS: SoftUsageCaps = {}
 const NO_PROVIDER_CHOICES: ProviderChoices = {}
+
+async function persistSoftUsageCap(args: {
+  owner: string | null
+  provider: SoftUsageCapProvider
+  id: string
+  cap: AccountSoftUsageCap | null
+  updateFailedMessage: string
+  onRemoteSaved: () => void
+  onLocalStart: () => () => void
+}): Promise<void> {
+  const rpcTarget = args.owner
+    ? ({ kind: 'environment', environmentId: args.owner } as const)
+    : ({ kind: 'local' } as const)
+  const params =
+    args.cap === null
+      ? { provider: args.provider, accountId: args.id, clear: true as const }
+      : {
+          provider: args.provider,
+          accountId: args.id,
+          sessionPercent: args.cap.sessionPercent ?? null,
+          weeklyPercent: args.cap.weeklyPercent ?? null
+        }
+  if (args.owner) {
+    try {
+      await callRuntimeRpc(rpcTarget, 'accounts.setSoftUsageCap', params)
+      args.onRemoteSaved()
+    } catch (error) {
+      toast.error(args.updateFailedMessage, { description: errorMessage(error) })
+      throw error
+    }
+    return
+  }
+  const clearPending = args.onLocalStart()
+  try {
+    await callRuntimeRpc(rpcTarget, 'accounts.setSoftUsageCap', params)
+  } catch (error) {
+    toast.error(args.updateFailedMessage, { description: errorMessage(error) })
+    throw error
+  } finally {
+    clearPending()
+  }
+}
 
 type ProviderChoices = NonNullable<GlobalSettings['automaticAccountSwitchingByProvider']>
 
 type HostAutomaticSwitchState = {
   enabled: boolean
   pausedAccounts?: PausedAccounts
+  softUsageCaps?: SoftUsageCaps
   byProvider?: ProviderChoices
 }
 
@@ -44,6 +97,9 @@ const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | un
     enabled,
     pausedAccounts: hostAcceptsSettingWrite(settings, 'pausedAccounts')
       ? readHostOwnedSetting(settings, 'pausedAccounts')
+      : undefined,
+    softUsageCaps: hostAcceptsSettingWrite(settings, 'softUsageCaps')
+      ? readHostOwnedSetting(settings, 'softUsageCaps')
       : undefined,
     byProvider: hostAcceptsSettingWrite(settings, 'automaticAccountSwitchingByProvider')
       ? readHostOwnedSetting(settings, 'automaticAccountSwitchingByProvider')
@@ -62,6 +118,7 @@ export function useAutomaticAccountSwitching({
 } & Pick<AccountsPaneSectionModel, 'settings' | 'updateSettingsOrThrow'>): {
   enabled: boolean
   pausedAccounts?: AccountsPanePaused
+  softUsageCaps?: AccountsPaneSoftUsageCaps
   /** Present while switching is on for a machine that keeps a choice per provider. */
   providers?: AccountsPaneSwitchingProviders
   save: (on: boolean) => Promise<void>
@@ -84,12 +141,19 @@ export function useAutomaticAccountSwitching({
   )
   const [localPendingPaused, setLocalPendingPaused] = useState<PausedAccounts | null>(null)
   const localGenerationRef = useRef(0)
+  const [localPendingCaps, setLocalPendingCaps] = useState<SoftUsageCaps | null>(null)
+  const localCapsGenerationRef = useRef(0)
 
   const pausedValue = owner
     ? setting.state === 'ready'
       ? setting.value.pausedAccounts
       : undefined
     : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
+  const softCapsValue = owner
+    ? setting.state === 'ready'
+      ? setting.value.softUsageCaps
+      : undefined
+    : (localPendingCaps ?? settings.softUsageCaps ?? EMPTY_SOFT_USAGE_CAPS)
   // Every row and its handle ask, so each answer must not scan the list.
   const pausedLookup = useMemo(
     () => (pausedValue ? indexPausedAccounts(pausedValue) : undefined),
@@ -121,7 +185,12 @@ export function useAutomaticAccountSwitching({
             const nextMap: PausedAccounts = { ...pausedValue, [provider]: nextIds }
             const patch = { pausedAccounts: { [provider]: nextIds } }
             if (owner) {
-              void update(patch, { enabled, pausedAccounts: nextMap, byProvider })
+              void update(patch, {
+                enabled,
+                pausedAccounts: nextMap,
+                softUsageCaps: softCapsValue,
+                byProvider
+              })
               return
             }
             const generation = ++localGenerationRef.current
@@ -139,9 +208,38 @@ export function useAutomaticAccountSwitching({
         }
       : undefined
 
+  const softUsageCaps: AccountsPaneSoftUsageCaps | undefined =
+    enabled && softCapsValue !== undefined
+      ? {
+          get: (provider, id) =>
+            readAccountSoftUsageCap({ softUsageCaps: softCapsValue }, provider, id),
+          set: (provider: SoftUsageCapProvider, id: string, cap: AccountSoftUsageCap | null) =>
+            persistSoftUsageCap({
+              owner,
+              provider,
+              id,
+              cap,
+              updateFailedMessage,
+              onRemoteSaved: retry,
+              onLocalStart: () => {
+                const nextProviderCaps = withAccountSoftUsageCap(softCapsValue[provider], id, cap)
+                const nextMap: SoftUsageCaps = { ...softCapsValue, [provider]: nextProviderCaps }
+                const generation = ++localCapsGenerationRef.current
+                setLocalPendingCaps(nextMap)
+                return () => {
+                  if (generation === localCapsGenerationRef.current) {
+                    setLocalPendingCaps(null)
+                  }
+                }
+              }
+            })
+        }
+      : undefined
+
   return {
     enabled,
     pausedAccounts,
+    softUsageCaps,
     providers:
       enabled && byProvider
         ? {
@@ -150,7 +248,12 @@ export function useAutomaticAccountSwitching({
               const patch = { automaticAccountSwitchingByProvider: { [provider]: on } }
               if (owner) {
                 const next = { ...byProvider, [provider]: on }
-                void update(patch, { enabled, pausedAccounts: pausedValue, byProvider: next })
+                void update(patch, {
+                  enabled,
+                  pausedAccounts: pausedValue,
+                  softUsageCaps: softCapsValue,
+                  byProvider: next
+                })
                 return
               }
               void Promise.resolve(updateSettingsOrThrow(patch)).catch((error) => {

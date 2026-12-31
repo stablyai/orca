@@ -107,6 +107,7 @@ import {
   ConsumeCodexResetCreditParams,
   ContinueLimitedAgentsParams,
   FinishClaudeSignInParams,
+  GetAccountSoftUsageCapsParams,
   HostAccountSignInCodeParams,
   HostAccountSignInFlowParams,
   HostAccountSignInStartParams,
@@ -119,6 +120,8 @@ import {
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams,
+  SetAccountPausedParams,
+  SetAccountSoftUsageCapParams,
   UsageLimitedAgentsParams,
   UseClaudeResetGrantParams
 } from './accounts/accounts-params'
@@ -1403,6 +1406,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.deepseekCredentialsStatus': null,
   'accounts.deepseekSaveApiKey': UsageCredentialApiKeyParams,
   'accounts.finishClaudeSignIn': FinishClaudeSignInParams,
+  'accounts.getSoftUsageCaps': GetAccountSoftUsageCapsParams,
   'accounts.hostSignInCancel': HostAccountSignInFlowParams,
   'accounts.hostSignInStart': HostAccountSignInStartParams,
   'accounts.hostSignInSubmitCode': HostAccountSignInCodeParams,
@@ -1424,6 +1428,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.selectCodexForTarget': SelectCodexAccountForTargetParams,
   'accounts.selectData': SelectDataAccountParams,
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
+  'accounts.setPaused': SetAccountPausedParams,
+  'accounts.setSoftUsageCap': SetAccountSoftUsageCapParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
   'accounts.usageLimitedAgents': UsageLimitedAgentsParams,

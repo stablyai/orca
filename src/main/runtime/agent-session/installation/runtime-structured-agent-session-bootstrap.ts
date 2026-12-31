@@ -101,6 +101,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   onStructuredSessionStatusForMail: (
     summary: Parameters<NonNullable<StructuredHostDeps['onSessionStatusChanged']>>[0]
   ) => void
+  onSessionAtRest?: (sessionId: string) => void
   workerAutoReleaseActivity: Pick<WorkerAutoReleaseActivity, 'observeChat' | 'observeChatRest'>
   firstWorkRenameRuntime: FirstWorkRenameRuntime
   structuredAgentStatusSinkFn: StructuredAgentSessionStatusSink | null
@@ -238,7 +239,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           firstWorkRenameDeps(context.requireStore(), context.firstWorkRenameRuntime)
         )
       },
-      onSessionAtRest: (sessionId) => context.workerAutoReleaseActivity.observeChatRest(sessionId),
+      onSessionAtRest: (sessionId) => {
+        context.workerAutoReleaseActivity.observeChatRest(sessionId)
+        context.onSessionAtRest?.(sessionId)
+      },
       statusSink: workerDockFailureSink(context.structuredAgentStatusSinkFn, {
         withOrchestrationDb: context.withOrchestrationDb
       }),

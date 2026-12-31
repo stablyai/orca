@@ -143,7 +143,8 @@ function handleRuntimeClientEventResponse(
       Array.isArray(message.keys) &&
       (message.keys.includes('automaticAccountSwitching') ||
         message.keys.includes('automaticAccountSwitchingByProvider') ||
-        message.keys.includes('pausedAccounts'))
+        message.keys.includes('pausedAccounts') ||
+        message.keys.includes('softUsageCaps'))
     ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
     }

@@ -114,7 +114,8 @@ export function createOrcadAccountServices(args: {
   const accountServices: RuntimeAccountServices = {
     claudeAccounts: services.claudeAccounts,
     codexAccounts: services.codexAccounts,
-    rateLimits: services.rateLimits
+    rateLimits: services.rateLimits,
+    checkProactiveSoftCapSwitch: services.checkProactiveSoftCapSwitch
   }
   return {
     services: accountServices,

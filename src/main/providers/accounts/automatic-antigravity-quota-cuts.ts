@@ -7,6 +7,7 @@ import {
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
 import { cooldownHolds } from '#shared/settings/account-fallback-cooldowns'
+import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import {
   bucketAppliesToDemand,
   deriveAccountQuotaDemand
@@ -199,7 +200,7 @@ function resolveAgySwitchCandidate(
   options?: { isCurrent?: () => boolean; visited?: ReadonlySet<string> }
 ): AgySwitchCandidateResolution | undefined {
   const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group })
-  const flags = { coolingDown: false }
+  const flags = { coolingDown: false, softCapped: false }
   for (const { account } of backups) {
     if (options?.isCurrent && !options.isCurrent()) {
       return undefined
@@ -223,6 +224,11 @@ function resolveAgySwitchCandidate(
       agyReadingVetoesGroup(freshReading, group, now, staleMs)
     ) {
       flags.coolingDown = true
+      continue
+    }
+    const softCap = readAccountSoftUsageCap(settings, 'antigravity', account.id)
+    if (softCap && agyReadingVetoesGroup(freshReading, group, now, staleMs, softCap)) {
+      flags.softCapped = true
       continue
     }
     return {

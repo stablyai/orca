@@ -53,6 +53,7 @@ import { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCred
 import { useManagedDataAccounts } from './use-managed-data-accounts'
 import { useRotatingAccounts } from './use-rotating-accounts'
 import { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
+import { AccountSoftUsageCapDialog, useSoftUsageCapDialogState } from './AccountSoftUsageCapDialog'
 import { appStoreActions } from '@/store/actions'
 import type { AutomaticAccountSwitchProvider } from '#shared/agent-accounts/automatic-switch-providers'
 
@@ -161,6 +162,7 @@ export function AccountsPane({
   const [renamingAccountKeys, setRenamingAccountKeys] = useState<ReadonlySet<string>>(
     () => new Set()
   )
+  const softCapDialog = useSoftUsageCapDialogState(accountOwnerKey)
   const renameTarget = renameSession?.ownerKey === accountOwnerKey ? renameSession.target : null
   const setRenameTarget = (next: SetStateAction<RenameAccountTarget | null>): void =>
     setRenameSession((current) => {
@@ -239,6 +241,8 @@ export function AccountsPane({
       save: automaticSwitching?.enabled ? accountOrder.save : undefined
     },
     pausedAccounts: automaticSwitching?.pausedAccounts,
+    softUsageCaps: automaticSwitching?.softUsageCaps,
+    setSoftUsageCapTarget: softCapDialog.setTarget,
     switchingProviders: automaticSwitching?.providers,
     accountOwner,
     updateSettings,
@@ -325,6 +329,7 @@ export function AccountsPane({
       ? {
           ...model,
           pausedAccounts: undefined,
+          softUsageCaps: undefined,
           accountOrder: model.accountOrder && { ...model.accountOrder, save: undefined }
         }
       : model
@@ -357,6 +362,8 @@ export function AccountsPane({
           accountSwitchingEnabled={accountOrder !== undefined}
           reorderEnabled={automaticSwitching?.enabled === true && !isOff('antigravity')}
           pausedAccounts={pausedFor('antigravity')}
+          softUsageCaps={isOff('antigravity') ? undefined : model.softUsageCaps}
+          onEditSoftUsageCap={softCapDialog.setTarget}
           target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
           label={accountRuntimeSentenceLabel}
           renameHostLabel={usageCredentialHostNamed ? remoteServerLabel : null}
@@ -445,6 +452,11 @@ export function AccountsPane({
   return (
     <div className="space-y-6">
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
+      <AccountSoftUsageCapDialog
+        target={softCapDialog.target}
+        softUsageCaps={automaticSwitching?.softUsageCaps}
+        onClose={softCapDialog.close}
+      />
       <CodexResetConfirmation {...resetDialogProps} />
       <AccountDirectory
         key={`${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}

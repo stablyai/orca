@@ -17,11 +17,28 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
+import type { AccountSoftUsageCap, SoftUsageCapProvider } from '#shared/settings/soft-usage-caps'
 import type { AccountsPaneOrder } from './accounts-pane-order'
 
 export type AccountsPanePaused = {
   isPaused: (provider: AutomaticAccountSwitchProvider, id: string) => boolean
   toggle: (provider: AutomaticAccountSwitchProvider, id: string) => void
+}
+
+export type AccountsPaneSoftUsageCaps = {
+  get: (provider: SoftUsageCapProvider, id: string) => AccountSoftUsageCap | undefined
+  set: (
+    provider: SoftUsageCapProvider,
+    id: string,
+    cap: AccountSoftUsageCap | null
+  ) => Promise<void>
+}
+
+export type SoftUsageCapTarget = {
+  provider: SoftUsageCapProvider
+  id: string
+  label: string
+  cap: AccountSoftUsageCap | undefined
 }
 
 /** Which providers take part in automatic switching. */
@@ -121,6 +138,8 @@ export type AccountsPaneSectionModel = {
   settings: GlobalSettings
   accountOrder?: AccountsPaneOrder
   pausedAccounts?: AccountsPanePaused
+  softUsageCaps?: AccountsPaneSoftUsageCaps
+  setSoftUsageCapTarget?: Dispatch<SetStateAction<SoftUsageCapTarget | null>>
   switchingProviders?: AccountsPaneSwitchingProviders
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget

@@ -1,5 +1,11 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
-import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
+import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
+import {
+  automaticHostPick,
+  hostSelectionId
+} from '../../../providers/accounts/host-account-mutation-queue'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { manualSoftCapOverrides } from '../../../providers/accounts/manual-soft-cap-override'
 import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '#shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
@@ -15,6 +21,7 @@ import {
   cooldownHolds,
   effectiveProviderCooldowns
 } from '#shared/settings/account-fallback-cooldowns'
+import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -89,13 +96,36 @@ export function switchTargetHold(
       auth?: { lastAuthenticatedAt: number }
     ) => {
       const payers = [codec.hostCooldownPayer(provider, selected)]
+      const floor = automaticAccountSwitchAfter(s, provider)
+      const rawSoftCap = isAutomaticSwitchingOn(s, provider)
+        ? readAccountSoftUsageCap(s, provider, selected)
+        : undefined
+      const agyCurrent = provider === 'antigravity' ? AGY_HOST_SELECTION.current() : null
+      const isManualPick =
+        selected !== null &&
+        (provider === 'antigravity'
+          ? agyCurrent === null || agyCurrent === selected
+          : selected === hostSelectionId(provider, s) &&
+            automaticHostPick(provider, s) !== selected)
+      const manual = manualSoftCapOverrides.resolve({
+        provider,
+        accountId: selected,
+        floor,
+        isManualPick,
+        cap: rawSoftCap,
+        reading,
+        now,
+        demand
+      })
       const o = {
         payers,
         cd,
         staleMs: STALE_THRESHOLD_MS,
         allowOverage: true,
         retainStale: !!auth,
-        auth
+        auth,
+        softCap: manual.beforeFloor ? undefined : rawSoftCap,
+        suppressedSoftCapWindows: manual.suppressedSoftCapWindows
       }
       const v = dE.evaluatePayerDemand(demand, reading, now, o)
       return v.status === 'spent' ? v.freesAt : undefined

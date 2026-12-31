@@ -19,6 +19,11 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'account cap': {
+    agent: '--agent <id>           Account provider: claude, codex, or antigravity',
+    session:
+      '--session <1-99|off>  5-hour session soft usage cap percentage (1–99), or off to clear'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

@@ -30,7 +30,8 @@ export async function assertSettingsWriteAllowed(
     (params.automaticAccountSwitching !== undefined ||
       params.automaticAccountSwitchingByProvider !== undefined ||
       params.experimentalAccountSwitching !== undefined ||
-      params.pausedAccounts !== undefined) &&
+      params.pausedAccounts !== undefined ||
+      params.softUsageCaps !== undefined) &&
     (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
   ) {
     throw new Error('Change automatic account switching from Orca Settings on desktop.')

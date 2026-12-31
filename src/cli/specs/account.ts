@@ -74,5 +74,48 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
       "If only this computer's own login is left, OpenCode then saves them in this computer's own history.",
       'The Antigravity account agy is signed in to cannot be removed. Removing the selected account clears the selection, so agy launches with its own login.'
     ]
+  },
+  {
+    path: ['account', 'cap'],
+    summary: 'View, set, or clear per-account soft usage caps for automatic switching',
+    rootHelp: { section: 'Accounts', summary: 'Configure per-account soft usage caps' },
+    usage:
+      'orca account cap [--agent claude|codex|antigravity] [--account <id|email|label>] [--session <1-99|off>] [--weekly <1-99|off>] [--clear] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account', 'session', 'weekly', 'clear'],
+    booleanFlags: ['clear'],
+    notes: [
+      'Without --session, --weekly, or --clear, lists configured soft usage caps (default is disabled / 100%).',
+      'Pass --session <1-99|off> and/or --weekly <1-99|off> with --agent and --account to set or clear individual window caps, or --clear to remove all caps for that account.',
+      'Soft usage caps apply only to saved managed Claude, Codex, and Antigravity accounts, not `system`.'
+    ],
+    examples: [
+      'orca account cap',
+      'orca account cap --agent codex --account me@work.example --session 30',
+      'orca account cap --agent claude --account me@work.example --weekly 50',
+      'orca account cap --agent codex --account me@work.example --clear'
+    ]
+  },
+  {
+    path: ['account', 'pause'],
+    summary: 'Pause a saved account from automatic account switching',
+    rootHelp: { section: 'Accounts' },
+    usage:
+      'orca account pause --agent claude|codex|opencode|devin|muse|antigravity --account <id|email|label> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
+    notes: [
+      'Paused accounts stay available for manual selection but are skipped by automatic account switching.'
+    ],
+    examples: ['orca account pause --agent codex --account me@work.example']
+  },
+  {
+    path: ['account', 'unpause'],
+    aliases: [['account', 'resume']],
+    summary: 'Resume a paused account for automatic account switching',
+    rootHelp: { section: 'Accounts' },
+    usage:
+      'orca account unpause --agent claude|codex|opencode|devin|muse|antigravity --account <id|email|label> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
+    notes: ['Re-enables a paused saved account as a candidate for automatic account switching.'],
+    examples: ['orca account unpause --agent codex --account me@work.example']
   }
 ]

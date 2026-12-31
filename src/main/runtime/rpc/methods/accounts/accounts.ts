@@ -2,6 +2,7 @@ import { usageLimitedAgents } from '../../../agent-session/installation/manual-s
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
+import { ACCOUNT_SWITCHING_CONTROL_METHODS } from './account-switching-controls-methods'
 import { DATA_ACCOUNT_METHODS } from './data-account-methods'
 import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
@@ -274,6 +275,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       runtime.parts.host.accounts.removeCodex(params.accountId)
   }),
   ...ACCOUNT_RENAME_METHODS,
+  ...ACCOUNT_SWITCHING_CONTROL_METHODS,
   defineMethod({
     name: 'accounts.addClaudeFromConfigDir',
     ...notShared('accounts-admin'),

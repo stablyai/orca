@@ -41,6 +41,7 @@ import {
 } from './account-list-format'
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
+import { manageAccountSoftCap, setAccountPaused } from './account-soft-cap-commands'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { errorMessage } from '#shared/errors/error-message'
@@ -306,5 +307,17 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   'account rm': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'orca account rm')
     await removeAgentAccount(ctx)
+  },
+  'account cap': async (ctx) => {
+    rejectAccountRemoteSelectionFlags(ctx, 'orca account cap')
+    await manageAccountSoftCap(ctx)
+  },
+  'account pause': async (ctx) => {
+    rejectAccountRemoteSelectionFlags(ctx, 'orca account pause')
+    await setAccountPaused(ctx, true)
+  },
+  'account unpause': async (ctx) => {
+    rejectAccountRemoteSelectionFlags(ctx, 'orca account unpause')
+    await setAccountPaused(ctx, false)
   }
 }

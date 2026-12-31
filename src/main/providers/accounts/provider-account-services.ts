@@ -30,6 +30,8 @@ import {
   type ProviderAccountStatusBarVisibilitySource
 } from './status-bar-usage-policy-sync'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
+import { installProviderAccountSoftCapHooks } from './provider-soft-cap-hooks'
+import type { ProactiveSoftCapProvider } from './proactive-soft-cap-switch'
 
 export type { ProviderAccountStatusBarVisibilitySource }
 
@@ -39,6 +41,7 @@ type ProviderAccountServices = {
   codexAccounts: CodexAccountService
   claudeRuntimeAuth: ClaudeRuntimeAuthService
   claudeAccounts: ClaudeAccountService
+  checkProactiveSoftCapSwitch: (provider: ProactiveSoftCapProvider) => Promise<void>
 }
 
 export function createProviderAccountServices(
@@ -309,7 +312,22 @@ export function createProviderAccountServices(
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
     )
   )
+  const { checkProactiveSoftCapSwitch } = installProviderAccountSoftCapHooks({
+    store,
+    rateLimits,
+    codexAccounts,
+    codexRuntimeHome,
+    claudeAccounts,
+    claudeRuntimeAuth
+  })
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
   rateLimits.start({ fetchImmediately: false })
-  return { rateLimits, codexRuntimeHome, codexAccounts, claudeRuntimeAuth, claudeAccounts }
+  return {
+    rateLimits,
+    codexRuntimeHome,
+    codexAccounts,
+    claudeRuntimeAuth,
+    claudeAccounts,
+    checkProactiveSoftCapSwitch
+  }
 }

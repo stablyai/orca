@@ -29309,6 +29309,7 @@
       "allCoolingDown": "所有已儲存的 {{agent}} 帳戶用量皆已用完。任一帳戶重設後，此對話會繼續。",
       "allCoolingDownModel": "所有已儲存的 {{agent}} 帳戶都已達到 {{model}} 的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
       "allCoolingDownUnnamedModel": "所有已儲存的 {{agent}} 帳戶都已達到此模型的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
+      "allSoftCapped": "其他已儲存的 {{agent}} 帳號皆已達到軟用量上限。請在設定中調整上限以提早切換。",
       "allPaused": "{{agent}} 用量已用完，且你的其他帳戶已暫停。請在設定中恢復其中一個帳戶以進行切換。",
       "notSignedIn": "{{agent}} 用量已用完。請先重新登入你的其他帳戶，Orca 才能切換。",
       "couldNotCheck": "無法檢查其他 {{agent}} 帳戶，因此此對話維持使用目前帳戶。",
@@ -29410,6 +29411,27 @@
       "signIn": "登入",
       "hereOnly": "這台電腦的登入",
       "onHostOnly": "{{host}} 上的登入"
+    },
+    "softCap": {
+      "atCapBadge": "已達軟上限",
+      "atCapTooltip": "已達到軟用量上限（{{summary}}）",
+      "cancel": "取消",
+      "capTag": "上限 {{summary}}",
+      "capTooltip": "軟用量上限：{{summary}}",
+      "clear": "清除上限",
+      "detailsLine": "軟用量上限：{{summary}}",
+      "dialogDescription": "當用量達到門檻（1–99%）時從 {{account}} 切換至其他帳號。留空則使用預設 100% 上限。",
+      "dialogTitle": "軟用量上限",
+      "invalidPercent": "請輸入 1 到 99 之間的整數百分比，或留空以使用 100%。",
+      "menuAction": "軟用量上限…",
+      "menuEdit": "編輯軟用量上限…",
+      "save": "儲存",
+      "sessionLabel": "5 小時工作階段上限 (%)",
+      "summaryBoth": "5小時 {{session}}% · 每週 {{weekly}}%",
+      "summarySession": "5小時 {{session}}%",
+      "summaryWeekly": "每週 {{weekly}}%",
+      "weeklyLabel": "每週上限 (%)",
+      "unavailableError": "請開啟自動切換帳號以儲存軟使用上限。"
     }
   },
   "fileSearch": {

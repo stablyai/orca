@@ -11,6 +11,7 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
+import { isSoftUsageCapProvider, sameProviderSoftUsageCaps } from '#shared/settings/soft-usage-caps'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
@@ -31,7 +32,12 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
     | 'accountFallbackCooldowns'
     | 'automaticAccountSwitchHandledCuts'
   > &
-  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
+  Partial<
+    Pick<
+      GlobalSettings,
+      'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts' | 'softUsageCaps'
+    >
+  >
 
 export type ManagedAccountLane = {
   provider: OrderedAccountProvider
@@ -58,6 +64,11 @@ export function sameAutomaticSwitchSettings(
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
     samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
+    (!isSoftUsageCapProvider(provider) ||
+      sameProviderSoftUsageCaps(
+        latest.softUsageCaps?.[provider],
+        before.softUsageCaps?.[provider]
+      )) &&
     latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
     latest.httpProxyUrl === before.httpProxyUrl &&
     latest.httpProxyBypassRules === before.httpProxyBypassRules
@@ -138,6 +149,7 @@ const translate = translateAutomaticSwitchText
 export type AutomaticAccountSwitchSkipReason =
   | 'no-other-account'
   | 'all-cooling-down'
+  | 'all-soft-capped'
   | 'all-paused'
   | 'not-signed-in'
   | 'could-not-check'
@@ -147,6 +159,7 @@ export type AutomaticAccountSwitchSkipReason =
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
   coolingDown?: boolean
+  softCapped?: boolean
   notSignedIn?: boolean
   couldNotCheck?: boolean
   paused?: boolean
@@ -155,13 +168,15 @@ export const pickAutomaticSwitchSkipReason = (flags: {
     ? 'history-cannot-move'
     : flags.coolingDown
       ? 'all-cooling-down'
-      : flags.couldNotCheck
-        ? 'could-not-check'
-        : flags.paused
-          ? 'all-paused'
-          : flags.notSignedIn
-            ? 'not-signed-in'
-            : 'no-other-account'
+      : flags.softCapped
+        ? 'all-soft-capped'
+        : flags.couldNotCheck
+          ? 'could-not-check'
+          : flags.paused
+            ? 'all-paused'
+            : flags.notSignedIn
+              ? 'not-signed-in'
+              : 'no-other-account'
 
 export function otherHostAccountsSkipReason(
   accounts: readonly SwitchDestinationAccount[],
@@ -197,6 +212,12 @@ export function automaticAccountSwitchReasonText(
       return translate(
         'accounts.automaticSwitchReason.allCoolingDown',
         'All saved {{agent}} accounts are out of usage. This chat will continue once one resets.',
+        { agent }
+      )
+    case 'all-soft-capped':
+      return translate(
+        'accounts.automaticSwitchReason.allSoftCapped',
+        'All other saved {{agent}} accounts have reached their soft usage cap. Adjust caps in Settings to switch sooner.',
         { agent }
       )
     case 'all-paused':

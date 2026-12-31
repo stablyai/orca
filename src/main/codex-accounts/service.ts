@@ -69,6 +69,10 @@ export class CodexAccountService {
     return this.mutations.person(operation)
   }
   private readonly renameListeners = new Set<() => void>()
+  private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
+  private selectionRevision = 0
+  private selectionPending = false
+  private selectionRecheckOwed = false
   private pendingLoginUrl: string | null = null
   private readonly pendingLoginUrlListeners = new Set<(url: string | null) => void>()
   private openLoginUrl: ((url: string) => void) | null = null
@@ -127,7 +131,8 @@ export class CodexAccountService {
           validate
         ),
       removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
-      discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
+      discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId),
+      selectionApplied: (outcome) => this.selectionSettled(outcome)
     })
     this.registration = new CodexAccountRegistration({
       store,
@@ -234,7 +239,7 @@ export class CodexAccountService {
 
   async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.remove(accountId))
+    return this.serializeMutation(() => this.trackSelection(() => this.selection.remove(accountId)))
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
@@ -264,7 +269,10 @@ export class CodexAccountService {
 
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutations.person(() => this.selection.select(accountId), 'select')
+    return this.mutations.person(
+      () => this.trackSelection(() => this.selection.select(accountId)),
+      'select'
+    )
   }
 
   async selectAccountForTarget(
@@ -272,13 +280,62 @@ export class CodexAccountService {
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutations.person(() => this.selection.select(accountId, target), 'select')
+    return this.mutations.person(
+      () => this.trackSelection(() => this.selection.select(accountId, target)),
+      'select'
+    )
   }
 
   selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
     return this.mutations.automaticSwitchIfIdle((stillIdle) =>
-      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      this.trackSelection(() =>
+        this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      )
     )
+  }
+
+  /** Called once a select, or a remove of the selected account, reaches new launches. */
+  onSelectionApplied(listener: (committed: () => boolean) => void): () => void {
+    this.selectionListeners.add(listener)
+    return () => {
+      this.selectionListeners.delete(listener)
+    }
+  }
+
+  private async trackSelection<T>(change: () => Promise<T>): Promise<T> {
+    this.selectionPending = true
+    try {
+      return await change()
+    } finally {
+      if (this.selectionPending) {
+        this.selectionSettled('unchanged')
+      }
+    }
+  }
+
+  private selectionSettled(outcome: 'moved' | 'unchanged'): void {
+    this.selectionPending = false
+    if (outcome === 'moved') {
+      this.selectionRevision += 1
+    } else if (!this.selectionRecheckOwed) {
+      return
+    }
+    this.selectionRecheckOwed = false
+    const revision = this.selectionRevision
+    const committed = () => {
+      if (this.selectionPending) {
+        this.selectionRecheckOwed = true
+        return false
+      }
+      return this.selectionRevision === revision
+    }
+    for (const listener of this.selectionListeners) {
+      try {
+        listener(committed)
+      } catch (error) {
+        console.warn('[codex-accounts] A selection listener failed:', error)
+      }
+    }
   }
 
   markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {

@@ -28550,6 +28550,7 @@
       "allCoolingDown": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de {{model}}. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de este modelo. Este chat continuará cuando se reinicie el límite de una de ellas.",
+      "allSoftCapped": "Todas las demás cuentas guardadas de {{agent}} alcanzaron su límite flexible de uso. Ajusta los límites en Configuración para cambiar antes.",
       "allPaused": "{{agent}} alcanzó su límite de uso y tus otras cuentas están en pausa. Reanuda una en Ajustes para cambiar.",
       "notSignedIn": "{{agent}} alcanzó su límite de uso. Tienes que volver a iniciar sesión en tus otras cuentas para que Orca pueda cambiar.",
       "couldNotCheck": "No se pudieron comprobar las otras cuentas de {{agent}}, así que este chat sigue en la cuenta actual.",
@@ -28658,6 +28659,27 @@
       "signIn": "Iniciar sesión",
       "hereOnly": "Inicio de sesión de este equipo",
       "onHostOnly": "Inicio de sesión en {{host}}"
+    },
+    "softCap": {
+      "atCapBadge": "Límite flexible alcanzado",
+      "atCapTooltip": "Se alcanzó el límite flexible de uso ({{summary}})",
+      "cancel": "Cancelar",
+      "capTag": "Límite {{summary}}",
+      "capTooltip": "Límite flexible de uso: {{summary}}",
+      "clear": "Quitar límite",
+      "detailsLine": "Límite flexible de uso: {{summary}}",
+      "dialogDescription": "Cambiar de {{account}} a otra cuenta cuando el uso alcance un umbral (1–99 %). Déjalo vacío para usar el límite predeterminado del 100 %.",
+      "dialogTitle": "Límite flexible de uso",
+      "invalidPercent": "Introduce un porcentaje entero entre 1 y 99, o déjalo vacío para 100 %.",
+      "menuAction": "Límite flexible de uso…",
+      "menuEdit": "Editar límite flexible de uso…",
+      "save": "Guardar",
+      "sessionLabel": "Límite de sesión de 5 horas (%)",
+      "summaryBoth": "5h {{session}}% · Semanal {{weekly}}%",
+      "summarySession": "5h {{session}}%",
+      "summaryWeekly": "Semanal {{weekly}}%",
+      "weeklyLabel": "Límite semanal (%)",
+      "unavailableError": "Activa el cambio automático de cuentas para guardar límites flexibles de uso."
     }
   },
   "osDocumentOpen": {

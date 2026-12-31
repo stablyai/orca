@@ -29025,6 +29025,7 @@
       "allCoolingDown": "저장된 모든 {{agent}} 계정의 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
       "allCoolingDownModel": "저장된 모든 {{agent}} 계정의 {{model}} 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
       "allCoolingDownUnnamedModel": "저장된 모든 {{agent}} 계정의 이 모델 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
+      "allSoftCapped": "저장된 다른 {{agent}} 계정이 모두 소프트 사용량 상한에 도달했습니다. 더 빨리 전환하려면 설정에서 상한을 조정하세요.",
       "allPaused": "{{agent}}의 사용량이 소진되었으며 다른 계정이 일시 중지되어 있습니다. 전환하려면 설정에서 하나를 재개하세요.",
       "notSignedIn": "{{agent}}의 사용량이 소진되었습니다. Orca가 전환하려면 다른 계정에 다시 로그인해야 합니다.",
       "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
@@ -29138,6 +29139,27 @@
       "signIn": "로그인",
       "hereOnly": "이 컴퓨터의 로그인",
       "onHostOnly": "{{host}}의 로그인"
+    },
+    "softCap": {
+      "atCapBadge": "소프트 상한 도달",
+      "atCapTooltip": "소프트 사용량 상한 도달 ({{summary}})",
+      "cancel": "취소",
+      "capTag": "상한 {{summary}}",
+      "capTooltip": "소프트 사용량 상한: {{summary}}",
+      "clear": "상한 해제",
+      "detailsLine": "소프트 사용량 상한: {{summary}}",
+      "dialogDescription": "사용량이 임계값(1–99%)에 도달하면 {{account}}에서 다른 계정으로 전환합니다. 비워 두면 기본 100% 한도가 적용됩니다.",
+      "dialogTitle": "소프트 사용량 상한",
+      "invalidPercent": "1에서 99 사이의 정수 백분율을 입력하거나 100%로 두려면 비워 두세요.",
+      "menuAction": "소프트 사용량 상한…",
+      "menuEdit": "소프트 사용량 상한 편집…",
+      "save": "저장",
+      "sessionLabel": "5시간 세션 상한 (%)",
+      "summaryBoth": "5시간 {{session}}% · 주간 {{weekly}}%",
+      "summarySession": "5시간 {{session}}%",
+      "summaryWeekly": "주간 {{weekly}}%",
+      "weeklyLabel": "주간 상한 (%)",
+      "unavailableError": "소프트 사용량 상한을 저장하려면 자동 계정 전환을 켜세요."
     }
   },
   "osDocumentOpen": {

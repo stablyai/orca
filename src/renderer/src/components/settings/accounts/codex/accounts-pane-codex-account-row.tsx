@@ -9,7 +9,11 @@ import {
 import { renameTargetFor, type AccountsPaneSectionModel } from '../accounts-pane-types'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
-import { AccountCard, AccountCardTag } from '../account-card'
+import { AccountCard } from '../account-card'
+import {
+  AccountSoftUsageCapInfoLine,
+  buildAccountRowSoftCapControls
+} from '../AccountSoftUsageCapTag'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
 import { accountResetAction } from '../account-reset-action'
 import { codexAccountRowCopy } from './codex-account-row-copy'
@@ -80,6 +84,17 @@ export function renderCodexAccountRow(
     t,
     intlLocale
   })
+  const softCapRow = buildAccountRowSoftCapControls({
+    provider: 'codex',
+    accountId: account.id,
+    menuLabel: copy.menuLabel,
+    runtime: accountRuntimeView.runtime,
+    runtimeLabel: copy.runtimeLabel,
+    reading,
+    disabled: isRemoving,
+    model,
+    t
+  })
   const selectAccount = canSelect
     ? () => {
         void runCodexAccountAction(
@@ -120,11 +135,7 @@ export function renderCodexAccountRow(
       orderHandle={orderHandle}
       label={copy.identity}
       selecting={codexAction === `select:${account.id}`}
-      tags={
-        accountRuntimeView.runtime === 'wsl' ? (
-          <AccountCardTag>{copy.runtimeLabel}</AccountCardTag>
-        ) : undefined
-      }
+      tags={softCapRow.tags}
       active={isActive}
       paused={isPaused}
       editing={isEditing}
@@ -135,6 +146,7 @@ export function renderCodexAccountRow(
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
+          <AccountSoftUsageCapInfoLine cap={softCapRow.cap} t={t} />
           <AccountUsageDetails limits={reading} />
         </>
       }
@@ -181,6 +193,7 @@ export function renderCodexAccountRow(
                   onSignInAgain: () => reauthenticateCodexAccount(account, model)
                 }
           }
+          softCap={softCapRow.menu}
           pause={
             pauseControl
               ? {

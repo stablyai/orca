@@ -1,4 +1,5 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { evaluatePayerDemand } from '#shared/agent-accounts/next-account-in-order'
 import { hostCooldownPayer } from '#shared/agent-accounts/account-cooldown-codec'
@@ -9,6 +10,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
+import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
@@ -21,7 +23,11 @@ import {
   CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE,
   codexHomePathsEqual
 } from '../../../pty/host-env/codex-home'
-import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import {
+  automaticHostPick,
+  hostSelectionId
+} from '../../../providers/accounts/host-account-mutation-queue'
+import { manualSoftCapOverrides } from '../../../providers/accounts/manual-soft-cap-override'
 import type { ManagedRollbackDeps } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-switch-reason'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -41,6 +47,8 @@ export function isCodexHostAccountBlocked(args: {
   settings: Partial<GlobalSettings>
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
   now: number
+  /** Skip soft-cap checks for hard resume-refusal gates while still enforcing hard limits, pauses, and sign-outs. */
+  ignoreSoftCap?: boolean
 }): boolean {
   const { accountId, settings, observations, now } = args
   if (accountId === undefined) {
@@ -61,7 +69,33 @@ export function isCodexHostAccountBlocked(args: {
     : null
   const cd = effectiveProviderCooldowns(settings, 'codex', observations, now)
   const payers = [hostCooldownPayer('codex', accountId)]
-  const opts = { payers, cd, auth: account, staleMs: STALE_THRESHOLD_MS, retainStale: !!account }
+  // Respect manual-pick suppressed windows (and disabled auto-switching) for soft caps while keeping hard limits strict.
+  const rawSoftCap =
+    !args.ignoreSoftCap && isAutomaticSwitchingOn(settings, 'codex')
+      ? readAccountSoftUsageCap(settings, 'codex', accountId)
+      : undefined
+  const manual = manualSoftCapOverrides.resolve({
+    provider: 'codex',
+    accountId,
+    floor: automaticAccountSwitchAfter(settings, 'codex'),
+    isManualPick:
+      accountId !== null &&
+      accountId === hostSelectionId('codex', settings) &&
+      automaticHostPick('codex', settings) !== accountId,
+    cap: rawSoftCap,
+    reading: latest,
+    now,
+    demand: { provider: 'codex', scope: 'all' }
+  })
+  const opts = {
+    payers,
+    cd,
+    auth: account,
+    staleMs: STALE_THRESHOLD_MS,
+    retainStale: !!account,
+    softCap: manual.beforeFloor ? undefined : rawSoftCap,
+    suppressedSoftCapWindows: manual.suppressedSoftCapWindows
+  }
   const spent =
     evaluatePayerDemand({ provider: 'codex', scope: 'all' }, latest, now, opts).status === 'spent'
   const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
@@ -111,7 +145,8 @@ export const isCodexHostHomeBlocked = (
   settings: GlobalSettings | undefined,
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   now: number,
-  systemResume?: CodexSystemResume
+  systemResume?: CodexSystemResume,
+  ignoreSoftCap = false
 ): boolean =>
   !settings ||
   isCodexHostAccountBlocked({
@@ -119,7 +154,8 @@ export const isCodexHostHomeBlocked = (
     systemResume: codexHomePathsEqual(homePath, systemCodexHomePath) ? systemResume : undefined,
     settings,
     observations,
-    now
+    now,
+    ignoreSoftCap
   })
 
 export function assertCodexAutomaticResumeOwnerEligible(args: {
@@ -154,7 +190,8 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
       settings,
       args.observations,
       args.now,
-      args.systemResume
+      args.systemResume,
+      true
     )
   ) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
@@ -192,13 +229,18 @@ export async function resolveEligibleSelectedCodexTarget(args: {
   let owner = current
     ? resolveCodexHostHomeOwner(targetHome, args.systemHomePath, current)
     : undefined
-  const blocked = (id: string | null | undefined, settings: GlobalSettings) =>
+  const blocked = (
+    id: string | null | undefined,
+    settings: GlobalSettings,
+    ignoreSoftCap = false
+  ) =>
     isCodexHostAccountBlocked({
       accountId: id,
       systemResume: selectedAccountCodexHome === null ? args.systemResume : undefined,
       settings,
       observations: args.observations(),
-      now: args.now()
+      now: args.now(),
+      ignoreSoftCap
     })
   if (args.canAdvance && (!current || blocked(owner, current))) {
     await args.advanceBlockedSelection?.({
@@ -213,11 +255,12 @@ export async function resolveEligibleSelectedCodexTarget(args: {
       ? resolveCodexHostHomeOwner(targetHome, args.systemHomePath, current)
       : undefined
   }
+  // A soft cap prefers advancing to an uncapped account, but never refuses resume when real quota remains.
   if (
     !current ||
     !isCodexHistorySharedAcrossAccounts(current) ||
     owner === undefined ||
-    blocked(owner, current)
+    blocked(owner, current, true)
   ) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
   }

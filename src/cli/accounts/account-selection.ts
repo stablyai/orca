@@ -142,7 +142,7 @@ function isAccountAgent(value: string): value is AccountAgent {
 
 // Why required: switching or removing an account decides which subscription is billed,
 // so the provider is never guessed.
-function readAgentFlag(ctx: HandlerContext): AccountAgent {
+export function readAgentFlag(ctx: HandlerContext): AccountAgent {
   const agent = ctx.flags.get('agent')
   if (typeof agent !== 'string') {
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
@@ -156,12 +156,26 @@ function readAgentFlag(ctx: HandlerContext): AccountAgent {
   return agent
 }
 
-function readAccountFlag(ctx: HandlerContext): string {
+export function readAccountFlag(ctx: HandlerContext): string {
   const account = ctx.flags.get('account')
   if (typeof account !== 'string' || !account.trim()) {
     throw new RuntimeClientError('invalid_argument', ACCOUNT_FLAG_HINT)
   }
   return account.trim()
+}
+
+export async function resolveSavedAgentAccountId(
+  ctx: HandlerContext,
+  agent: AccountAgent,
+  query: string,
+  systemErrorMessage: string
+): Promise<{ id: string; label: string }> {
+  if (query === 'system') {
+    throw new RuntimeClientError('invalid_argument', systemErrorMessage)
+  }
+  const provider = providerAccounts(ctx, agent)
+  const id = resolveSavedAccountId(provider.label, await provider.choices(), query)
+  return { id, label: provider.label }
 }
 
 /**
