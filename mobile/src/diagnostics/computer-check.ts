@@ -1,6 +1,7 @@
 import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { HostProfile } from '../host-catalog/host-profile'
 import type { Translate } from '../i18n/mobile-i18n'
+import { directRouteFor, readTailscale, watchDirectRoute } from '../tailscale/tailscale'
 import {
   classifyConnection,
   isConnectionDialing,
@@ -38,6 +39,10 @@ export async function checkComputer(
   const openedHere = clients.getKnownState(id) === null
   const acquisition: HostClientAcquisition = {}
   clients.acquire(id, acquisition, undefined, true)
+  let routeChanged = false
+  const stopWatching = watchDirectRoute(host.endpoint, host.publicKeyB64, () => {
+    routeChanged = true
+  })
   try {
     if (!isUpOrDialing(clients.getState(id))) {
       void clients.forceReconnect(id)
@@ -55,8 +60,9 @@ export async function checkComputer(
             ' · '
           )
         }
-      : { status: 'fail', ...explainFailure(host, verdict, t) }
+      : { status: 'fail', ...explainFailure(host, verdict, t, routeChanged) }
   } finally {
+    stopWatching?.()
     if (openedHere) {
       clients.releaseAndCloseIfUnused(id, acquisition)
     } else {
@@ -118,7 +124,8 @@ function readVerdict(
 function explainFailure(
   host: HostProfile,
   verdict: ConnectionVerdict,
-  t: Translate
+  t: Translate,
+  routeChanged: boolean
 ): Pick<CheckOutcome, 'detail' | 'nextStep'> {
   if (verdict.kind === 'auth-failed') {
     return { detail: verdict.label }
@@ -134,6 +141,31 @@ function explainFailure(
     return {
       detail: t('connection.connectionHealth.connectFailed', "Can't connect"),
       nextStep: checkAwake
+    }
+  }
+  if (routeChanged) {
+    return {
+      detail: t(
+        'diagnostics.hostReachability.routeChanged',
+        'Network changed during the check. Run it again.'
+      )
+    }
+  }
+  const route = directRouteFor(host.endpoint, host.publicKeyB64)
+  if (route === 'unavailable') {
+    return {
+      detail: t(
+        'diagnostics.hostReachability.routesUnavailable',
+        'Couldn’t read Tailscale settings. Retry in Settings → Tailscale.'
+      )
+    }
+  }
+  if (route === 'embedded' && readTailscale().state !== 'connected') {
+    return {
+      detail: t(
+        'diagnostics.hostReachability.nodeUnavailable',
+        'Built-in Tailscale is unavailable. Check Settings → Tailscale.'
+      )
     }
   }
   return {

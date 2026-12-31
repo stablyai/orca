@@ -1,5 +1,6 @@
 // Share one host client across screens.
 import { useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useTailscaleConnection } from './use-tailscale-connection'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import { subscribeConnectionRevivalTriggers } from '../../diagnostics/connection/connection-revival-triggers'
@@ -343,6 +344,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [])
+
+  useTailscaleConnection(storeRef)
 
   // Use OS revival signals to recover live sessions without restart.
   useEffect(() => {

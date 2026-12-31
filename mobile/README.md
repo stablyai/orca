@@ -16,6 +16,7 @@ The Node command `pnpm android:check` uses a development dependency linked to `.
 - Node.js 24+
 - pnpm
 - Xcode and/or Android Studio tooling for simulator or device builds
+- Go 1.27.4 or newer on the build PATH for the native Tailscale module. Gradle and Xcode compile it from `modules/orca-tailscale/go` using the NDK or iOS SDK.
 - Expo Go on your phone, or a development client build when native modules are needed
 - Phone and desktop on the same LAN when testing a physical phone
 
@@ -112,6 +113,24 @@ CHECKS
 For the Android emulator, use `ws://10.0.2.2:6769`. For a physical phone, use the desktop LAN IP, for example `ws://192.168.0.179:6769`.
 
 If the phone has a stale host entry, remove it from the app and pair again.
+
+### Built-in Tailscale
+
+1. Connect the computer to Tailscale. On first launch, tap **Set up Tailscale**, or open **Settings → Tailscale** in the native phone app.
+2. Tap **Sign in to Tailscale**, authorize **orca-mobile** on the same tailnet, then return to Orca. If your organization requires device approval, wait for an administrator to approve it.
+3. On the computer, open **Settings → Mobile**, choose the Tailscale address and scan the pairing QR code. A computer already paired at that address needs no new scan. A LAN-only pairing needs a Tailscale address to work away from home without Relay.
+
+Orca reconnects when opened. **Disconnect** pauses automatic connection and keeps the node identity. Skip setup or disconnect to keep using the system Tailscale client.
+
+For a paired computer that uses another VPN, go to **Settings → Tailscale → Use system network** and turn on its switch. Both direct connections and diagnostics for that computer will follow the phone’s routes. The choice follows the paired computer’s key across address changes. A failed connection never switches networks on its own.
+
+If Orca can’t read its Tailscale settings, it pauses direct connections to Tailscale addresses. Open **Settings → Tailscale** and try again. If only the list of paired computers fails to load, tap **Retry** under **Use system network**. Your network choices stay in effect.
+
+If the saved network choices are unreadable, **Reset network choices** clears the overrides after confirmation and uses built-in Tailscale for all of those addresses.
+
+**Forget this device** removes that identity from the phone and keeps Orca pairings. If removal is interrupted, Orca retries when you reopen the app and blocks sign-in until cleanup finishes. If removal fails, tap **Forget this device** again. Remove the device in the Tailscale admin console too if it is still listed.
+
+The [tsnet](https://tailscale.com/docs/features/tsnet) node lives in the app process. Its state is stored under iOS Application Support with Data Protection and backup exclusion, or Android's private no-backup directory. Only direct Orca WebSockets to a peer's Tailscale IPv4, IPv6 or full MagicDNS name use it. A single-use loopback URL lets the existing WebSocket client keep its framing, TLS verification for `wss` and paired encryption. LAN, Relay and other apps keep their existing routes. There is no system VPN profile or background VPN service. Expo Go and older native clients retain the system path.
 
 ## Development Paths
 

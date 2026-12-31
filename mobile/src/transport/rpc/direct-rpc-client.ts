@@ -2,6 +2,8 @@ import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tails
 import type { ConnectOptions } from './direct-rpc-connect'
 import type { RpcClient } from './rpc-client-contract'
 import { DirectConnectionLog } from '../../diagnostics/connection/direct-connection-log'
+import { TailscaleRouteError, watchDirectRoute } from '../../tailscale/tailscale'
+import { isAppInBackground } from '../connection/socket-deadline-clock'
 import { AUTH_REJECTED, RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
 import { RpcClientConnectionState } from './rpc-client-connection-state'
 import {
@@ -33,6 +35,7 @@ const TAILNET_NETWORK_CHANGE_PROBE_LIMIT = 2
 export class DirectRpcClient implements RpcClient {
   private readonly tailnetEndpoint: boolean
   private socketSession: RpcClientSocketSession | null = null
+  private stopWaitingForRoute?: () => void
   private readonly connectionState: RpcClientConnectionState
   private readonly reconnect: RpcClientReconnectSchedule
   private readonly requests: RpcClientRequestTracker
@@ -50,7 +53,7 @@ export class DirectRpcClient implements RpcClient {
   constructor(
     private readonly endpoint: string,
     private readonly deviceToken: string,
-    serverPublicKeyB64: string,
+    private readonly serverPublicKeyB64: string,
     private readonly options: ConnectOptions
   ) {
     this.tailnetEndpoint = isTailscaleEndpoint(endpoint)
@@ -230,6 +233,8 @@ export class DirectRpcClient implements RpcClient {
 
   close(): void {
     this.intentionallyClosed = true
+    this.stopWaitingForRoute?.()
+    this.stopWaitingForRoute = undefined
     this.reconnect.cancel()
     const session = this.socketSession
     session?.clearTimers()
@@ -245,8 +250,27 @@ export class DirectRpcClient implements RpcClient {
     if (this.intentionallyClosed) {
       return
     }
+    this.stopWaitingForRoute?.()
+    this.stopWaitingForRoute = undefined
     this.connectionState.publish('connecting')
-    this.socketSession = this.socketFactory.open()
+    try {
+      this.socketSession = this.socketFactory.open()
+    } catch (error) {
+      if (!(error instanceof TailscaleRouteError)) {
+        throw error
+      }
+      this.connectionLog.emit('warn', error.message)
+      this.connectionState.publish('reconnecting')
+      if (!this.intentionallyClosed && !this.socketSession) {
+        // No socket exists yet to observe a change in this computer's route.
+        this.stopWaitingForRoute = watchDirectRoute(this.endpoint, this.serverPublicKeyB64, () => {
+          if (!isAppInBackground()) {
+            this.retryConnection('focus')
+          }
+        })
+        this.reconnect.schedule()
+      }
+    }
   }
 
   private handleAuthenticated(session: RpcClientSocketSession): void {

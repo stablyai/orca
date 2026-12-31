@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Mic,
   MonitorSmartphone,
+  Network,
   Shield,
   SunMoon,
   Terminal,
@@ -19,12 +20,14 @@ export function mobileSettingsMenuGroups({
   push,
   openExternal,
   appearanceValue,
+  tailscaleValue,
   aboutValue,
   t
 }: {
   push: (route: string) => void
   openExternal: (url: string) => void
   appearanceValue?: string
+  tailscaleValue?: string
   aboutValue?: string
   t: Translate
 }): [
@@ -40,7 +43,18 @@ export function mobileSettingsMenuGroups({
         label: t('diagnostics.useTroubleshootDiagnostics.hosts', 'Computers'),
         icon: MonitorSmartphone,
         onPress: () => push('/host-settings')
-      }
+      },
+      ...(tailscaleValue
+        ? [
+            {
+              id: 'tailscale',
+              label: t('tailscale.title', 'Tailscale'),
+              icon: Network,
+              value: tailscaleValue,
+              onPress: () => push('/tailscale')
+            }
+          ]
+        : [])
     ],
     [
       {
