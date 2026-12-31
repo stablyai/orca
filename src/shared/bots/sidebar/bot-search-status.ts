@@ -64,7 +64,8 @@ export function botLatestTurn(
   // Those that ended before the Chat began belong to the old conversation, as in the row's line.
   // A done turn's `stateStartedAt` is when it ended; a reconnect restamps `updatedAt`.
   const turns = [
-    ...(chat ? [chat] : []),
+    // A manual compact stamps the chat pane's entry as a session boundary, which is no turn.
+    ...(chat && !chat.sessionBoundary ? [chat] : []),
     // An empty chat has had no turn.
     ...others.filter((turn) => !turn.sessionBoundary && turn.stateStartedAt > chatStartedAt)
   ]
