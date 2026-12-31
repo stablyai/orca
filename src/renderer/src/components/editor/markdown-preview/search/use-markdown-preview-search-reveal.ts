@@ -20,6 +20,7 @@ import {
   type MarkdownPreviewSearchInstance
 } from './markdown-preview-search'
 import { useMarkdownPreviewAnnotations } from '../review/markdown-preview-annotation-context'
+import { revealMarkdownPreviewMatchContainer } from './use-markdown-preview-dom-search'
 
 type SearchReveal = {
   client: MarkdownPreviewDocumentClient
@@ -110,9 +111,10 @@ export function useMarkdownPreviewSearchReveal({
       !virtualizer.isScrolling &&
       !(same && previous.settled)
     ) {
+      const parent = revealMarkdownPreviewMatchContainer(range)
       const bounds = range.getBoundingClientRect()
       const viewport = container.getBoundingClientRect()
-      const scroller = range.startContainer.parentElement?.closest('pre, .markdown-table-scroll')
+      const scroller = parent?.closest('pre, .markdown-table-scroll')
       const scrollerBounds = scroller?.getBoundingClientRect()
       const horizontalOffset = scrollerBounds
         ? bounds.left < scrollerBounds.left || bounds.width > scrollerBounds.width

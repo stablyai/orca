@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useMarkdownCodeHighlightMode } from '@/lib/markdown/use-markdown-code-highlight-mode'
+import { revealMarkdownNavigationDetails } from '../../markdown/navigation/markdown-navigation-details'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import {
   applyMarkdownPreviewSearchHighlights,
@@ -8,8 +9,20 @@ import {
 } from './markdown-preview-search'
 import { getMarkdownPreviewAnchorScrollTop } from '../viewport/markdown-preview-anchor-navigation'
 
-function revealMatch(match: Range): void {
+export function revealMarkdownPreviewMatchContainer(match: Range): HTMLElement | null {
   const parent = match.startContainer.parentElement
+  if (parent?.closest('details:not([open])')) {
+    // Direct body text has no wrapper, and navigation starts at the target's parent.
+    if (parent instanceof HTMLDetailsElement) {
+      parent.open = true
+    }
+    revealMarkdownNavigationDetails(parent)
+  }
+  return parent
+}
+
+function revealMatch(match: Range): void {
+  const parent = revealMarkdownPreviewMatchContainer(match)
   parent?.scrollIntoView({ block: 'center', inline: 'nearest' })
   const preview = parent?.closest<HTMLElement>('.markdown-preview')
   // Text in closed details can have bounds, and other unrendered text has no height.
