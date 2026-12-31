@@ -22,7 +22,7 @@ import type { CodexStructuredSessionAdapterDeps } from '../session-lifecycle/cod
 import { boundSubagentLabel } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 import { codexChildCommandDescription } from '#shared/agent-hook-listener/providers/codex/codex-child-command-description'
 
-export type CodexChildWorkSink = {
+type CodexChildWorkSink = {
   deliver: (evidence: AgentChildWorkEvidence[]) => void
   now: () => number
 }

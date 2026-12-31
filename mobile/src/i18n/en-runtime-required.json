@@ -1150,10 +1150,6 @@
       "sources_one": "{{count}} source",
       "sources_other": "{{count}} sources"
     },
-    "projectComments": {
-      "comments_one": "{{count}} comment",
-      "comments_other": "{{count}} comments"
-    },
     "providerViewProjection": {
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams"

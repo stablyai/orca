@@ -6389,6 +6389,7 @@
       "orderBy": "Ordenar por",
       "title": "Filtrar y mostrar",
       "done": "Listo",
+      "reset": "Restablecer",
       "repositories": "Repositorios",
       "sort": "Ordenar",
       "project": "Proyecto",
@@ -6647,43 +6648,17 @@
       "viewNumber": "Vista #{{number}}",
       "viewOrder": "Orden de la vista"
     },
-    "projectComments": {
-      "comments_many": "{{count}} comentarios",
-      "comments_one": "{{count}} comentario",
-      "comments_other": "{{count}} comentarios",
-      "discussion": "Conversación",
-      "noComments": "No hay comentarios.",
-      "resolvedCommentBy": "Comentario de {{author}} resuelto",
-      "resolvedThreadBy": "Hilo de {{author}} resuelto",
-      "show": "Mostrar"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} no se ha añadido a Orca. Añade este repositorio desde la aplicación de escritorio y luego actualiza Tareas en el móvil.",
-      "closeItem": "Cerrar elemento",
-      "copyGitHubLink": "Copiar enlace de GitHub",
       "copyRepository": "Copiar repositorio",
-      "createWorkspace": "Crear espacio de trabajo",
       "draftIssue": "Issue en borrador",
       "issue": "Issue",
-      "mergePullRequest": "Hacer merge de la pull request",
-      "mergeRepositoryRequirement": "Para hacer merge, el repositorio debe estar en Orca.",
       "openInGitHub": "Abrir en GitHub",
-      "projectItem": "Elemento del proyecto",
-      "projectSubtitle": "Proyecto de GitHub · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Reabrir elemento",
       "repositoryNotInOrca": "Repositorio no está en Orca",
-      "status": "Estado",
-      "type": "Tipo",
-      "workspaceCreationRequirement": "Solo se pueden crear espacios de trabajo a partir de issues y pull requests de GitHub.",
       "notInOrca": "No está en Orca",
       "cloneTo": "Clonar en {{host}}",
       "chooseItsFolder": "Elegir su carpeta…"
-    },
-    "projectMetadataEditors": {
-      "description": "Descripción",
-      "noDescription": "Sin descripción.",
-      "title": "Título"
     },
     "providerPickers": {
       "allRepositories": "Todos los repositorios",
@@ -6870,13 +6845,9 @@
       "addProjectFailed": "Error al agregar el proyecto.",
       "addRepoBeforeCreateWorkspace": "Agrega el repositorio del elemento del proyecto a Orca antes de crear un espacio de trabajo.",
       "expectedProjectUrlOrOwnerNumber": "Se esperaba una URL de proyecto o propietario/número.",
-      "itemNotEditableOnMobile": "Este elemento del proyecto no se puede editar desde el móvil.",
       "loadProjectViewFailed": "Error al cargar la vista del proyecto",
-      "mergePullRequestFailed": "Error al fusionar la pull request",
       "noSupportedViews": "Este proyecto no tiene vistas compatibles.",
       "selectProjectFailed": "Error al seleccionar el proyecto",
-      "updateGitHubItemFailed": "Error al actualizar el elemento de GitHub",
-      "updateItemFailed": "Error al actualizar el elemento",
       "updateStatusFailed": "Error al actualizar el estado"
     },
     "workspaceCreationErrors": {
