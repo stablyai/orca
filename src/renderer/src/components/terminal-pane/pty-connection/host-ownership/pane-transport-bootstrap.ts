@@ -19,6 +19,7 @@ import type { PaneConnectionContext } from '../pane-connection-context'
 import { takePaneStartedOnServer } from '@/runtime/hosted-terminals/creation/pane-started-on-server'
 import { isTerminalInputTooLarge } from '#shared/terminal/input/terminal-input'
 import { TERMINAL_PASTE_DIRECT_MAX_BYTES } from '../../input/paste/terminal-paste-limits'
+import { splitAtWaitingPaste } from '../../pty-transport/input/pty-preconnect-input-buffer'
 import { withEarlyPasteQueue } from '../../input/paste/early-paste-queue'
 import { isHostSleptTerminal } from '../../pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { resolveTerminalInputHostPlatform } from '../../input/terminal-input-host-platform'
@@ -75,6 +76,10 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
     ? toAgentLaunchPreferences(session.paneStartup?.sessionOptions, launchAgent)
     : undefined
   session.transportOptions = buildPaneTransportOptions(session)
+  const [typed, fromLastMount] = splitAtWaitingPaste(session.transportOptions.preconnectInput ?? [])
+  if (fromLastMount.length > 0) {
+    session.transportOptions.preconnectInput = typed
+  }
   if (session.connectionOwnerHydrating) {
     // Register unresolved-host panes for repo-change remount so hydration cannot leave an inert blank terminal.
     recordTerminalTabParkedOnUnresolvedHost(session.deps.worktreeId, session.deps.tabId)
@@ -118,7 +123,13 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
     },
     onRefused: () => session.requestRecoveryForUndeliverableInput(),
     onReplaced: () => session.transportOptions.onTypingDiscardedBeforeBind?.(),
+    fromLastMount,
+    // A paired pane's transport hands over no typed keys, and a paste without them is another command.
+    keepForNextMount: session.runtimeEnvironmentId
+      ? undefined
+      : session.transportOptions.onPreconnectInput,
     // As the transport's own hold: startup work, such as an agent resume, must not get it.
+    releasePreconnectInput: () => session.transportOptions.releasePreconnectInput?.() !== false,
     followsWake: (handle) =>
       session.transportOptions.releasePreconnectInput?.() === true &&
       isHostSleptTerminal(session.runtimeEnvironmentId ?? '', handle)

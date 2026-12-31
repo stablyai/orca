@@ -9,6 +9,18 @@ import {
   beginOwnershipReleaseHold,
   takeOwnershipHeldInput
 } from '@/runtime/window-ownership/pty-ownership-release-hold'
+import {
+  beginDeferredSplitPaneHandoff,
+  claimDeferredSplitPaneHandoff,
+  deferredSplitPaneConnectionInput,
+  discardDeferredSplitPaneHandoffForKey,
+  releaseDeferredSplitPaneHandoff
+} from '../../layout/split/deferred-split-pane-handoff'
+import {
+  splitAtWaitingPaste,
+  type PtyPreconnectInputEntry
+} from '../../pty-transport/input/pty-preconnect-input-buffer'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { withEarlyPasteQueue } from './early-paste-queue'
 import {
   TERMINAL_PASTE_DIRECT_MAX_BYTES,
@@ -100,13 +112,29 @@ describe('pasteTextIntoTerminalPane chunked bracketed paste', () => {
 const PASTE_MODE_ON = '\x1b[?2004h'
 const PROMPT_MARK = '\x1b]133;A\x07'
 
-function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bound = true } = {}) {
+type StartingPaneOptions = {
+  fresh?: boolean
+  connected?: boolean
+  asked?: string
+  bound?: boolean
+  fromLastMount?: PtyPreconnectInputEntry[]
+  keepForNextMount?: (input: PtyPreconnectInputEntry) => boolean
+}
+
+function createStartingPane({
+  fresh = true,
+  connected = true,
+  asked = PTY_ID,
+  bound = true,
+  ...handoff
+}: StartingPaneOptions = {}) {
   const sent: string[] = []
   const state = {
     connected,
     refusing: false,
     refusingChunks: false,
     silent: false,
+    hasStartupWork: false,
     holding: !bound,
     ptyId: bound ? asked : null
   }
@@ -150,7 +178,9 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
     whenOutputParsed: async () => {},
     onRefused: () => {},
     onReplaced: () => {},
-    followsWake: () => false
+    followsWake: () => false,
+    releasePreconnectInput: () => !state.hasStartupWork,
+    ...handoff
   })
   transport.attach({ existingPtyId: asked, callbacks: {} })
   if (fresh) {
@@ -167,6 +197,8 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
     },
     detach: () => transport.detach?.(),
     discard: () => transport.discardPreconnectInput?.(),
+    abandon: () => transport.abandonPreconnectInput?.(),
+    destroy: () => transport.destroy?.(),
     restart: async () => {
       await transport.connect({ url: '', callbacks: {} })
       transport.earlyPaste?.shellStarted(state.ptyId ?? PTY_ID, true)
@@ -495,6 +527,53 @@ describe('a paste made before the shell is ready', () => {
     await pane.attached()
     pane.print(PASTE_MODE_ON)
     expect(pane.sent).toEqual([])
+  })
+
+  it.each(['startup work appeared', 'its connection was given up'])(
+    'made before the bind never runs once %s',
+    async (reason) => {
+      const pane = createStartingPane({ fresh: false, connected: false, bound: false })
+      await pane.paste('rm x\nmake\n')
+      if (reason === 'startup work appeared') {
+        pane.state.hasStartupWork = true
+      } else {
+        pane.abandon()
+      }
+      Object.assign(pane.state, { connected: true, ptyId: PTY_ID, holding: false })
+      await pane.attached()
+      pane.detach()
+      expect(pane.sent).toEqual([])
+    }
+  )
+
+  it('stays one paste, sent once, when its split remounts twice before the bind', async () => {
+    const key = makePaneKey('tab-1', '11111111-1111-4111-8111-111111111111')
+    let handle = beginDeferredSplitPaneHandoff(key, Promise.resolve('/'))
+    const mount = (fromLastMount: PtyPreconnectInputEntry[] = []) =>
+      createStartingPane({
+        fresh: false,
+        connected: false,
+        bound: false,
+        fromLastMount,
+        keepForNextMount: deferredSplitPaneConnectionInput(handle).onPreconnectInput
+      })
+    const remount = (old: ReturnType<typeof mount>) => {
+      old.destroy()
+      releaseDeferredSplitPaneHandoff(handle)
+      const claimed = claimDeferredSplitPaneHandoff(key)
+      handle = claimed?.handle ?? handle
+      return mount(splitAtWaitingPaste(claimed?.preconnectInput ?? [])[1])
+    }
+    const first = mount()
+    await first.paste('echo demo\n')
+    first.type('x')
+    const pane = remount(remount(first))
+    discardDeferredSplitPaneHandoffForKey(key)
+
+    Object.assign(pane.state, { connected: true, ptyId: PTY_ID, holding: false })
+    await pane.attached()
+    pane.print(PASTE_MODE_ON)
+    expect(pane.sent).toEqual(['\x1b[200~echo demo\r\x1b[201~', 'x'])
   })
 
   it('does not swallow keys at a pane that lost its terminal, or replay them later', async () => {

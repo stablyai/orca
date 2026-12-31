@@ -362,8 +362,8 @@ export type IpcPtyTransportOptions = {
   onTerminalReplaced?: () => void
   /** Seed a fresh transport with input handed off from a remounted deferred split. */
   preconnectInput?: readonly PtyPreconnectInputEntry[]
-  /** Records newly retained input against a remount-safe deferred split handoff. */
-  onPreconnectInput?: (input: PtyPreconnectInputEntry) => void
+  /** Records newly retained input against a remount-safe deferred split handoff. False when it is full. */
+  onPreconnectInput?: (input: PtyPreconnectInputEntry) => boolean
   onDiscardPreconnectInput?: () => void
   env?: Record<string, string>
   envToDelete?: string[]
