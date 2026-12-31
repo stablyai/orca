@@ -12,6 +12,8 @@ import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
+import { botTurnFailuresReported } from '../../../../../bots/requests/bot-turn-failure-reports'
+import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
@@ -64,7 +66,8 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
   if (request?.outcome !== 'failure') {
     return { why: 'ended', awaitsPerson }
   }
-  // The failure report reads its words after the turn ends; until then the notice says it failed.
+  await botTurnFailuresReported(live)
+  // A failure from before this start has no report here.
   const failure = failures.get(live)
   return failure && failure.requestId === request.id
     ? { why: failure.why, reason: failure.reason, awaitsPerson }
@@ -89,13 +92,21 @@ export async function botQuestionNotices(
     if (!message) {
       return 'told'
     }
+    const record = botRequestRecord(db, messageId)
+    const goesOn = outcome === 'unanswered' && Boolean(record?.limitTurn)
+    const resetReason = goesOn && words.why === 'failed-continues' ? words.reason : undefined
     // A sender that can be told the request is still open waits for its end; any other ends now.
-    const held = words.awaitsPerson ? tellSenderHeld(runtime, db, message) : null
-    if (held) {
+    const held =
+      resetReason || (words.awaitsPerson && !goesOn)
+        ? tellSenderHeld(runtime, db, message, resetReason)
+        : null
+    if (held || goesOn) {
       return held === 'unverified' ? 'unverified' : 'held'
     }
-    return tellSender(runtime, db, message, outcome, words.why, words.reason)
-      ? 'told'
-      : 'unverified'
+    const { why, reason } =
+      outcome === 'unanswered' && record?.limitReason
+        ? { why: 'failed' as const, reason: record.limitReason }
+        : words
+    return tellSender(runtime, db, message, outcome, why, reason) ? 'told' : 'unverified'
   }
 }
