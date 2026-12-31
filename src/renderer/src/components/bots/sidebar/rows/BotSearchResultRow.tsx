@@ -2,7 +2,7 @@ import React, { memo, useMemo, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { useBotWorkspaceActivityStatus } from '../../home-chat/use-bot-home-status'
+import { useBotLatestStatuses } from '../use-bot-latest-status'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -20,6 +20,7 @@ import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
 import { foldBotStatus } from '#shared/bots/sidebar/bot-row-status'
+import { botSearchStatuses } from '#shared/bots/sidebar/bot-search-status'
 import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import {
   botPurposeSnippet,
@@ -185,11 +186,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       }}
     >
       {entry.kind === 'bot' ? (
-        <BotResultPicture
-          bot={entry.bot}
-          home={entry.home}
-          windowMarker={Boolean(markerWindowKey)}
-        />
+        <BotResultPicture entry={entry} windowMarker={Boolean(markerWindowKey)} />
       ) : (
         <span className="mr-2 shrink-0">
           <BotGroupFaces
@@ -269,23 +266,25 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
 })
 
 function BotResultPicture({
-  bot,
-  home,
+  entry,
   windowMarker = false
 }: {
-  bot: Bot
-  home: FolderWorkspace
+  entry: Extract<BotSearchEntry, { kind: 'bot' }>
   windowMarker?: boolean
 }): React.JSX.Element {
+  const { bot, home } = entry
   const offline = useBotHostOffline(bot.hostId)
-  const status = foldBotStatus(
-    useBotWorkspaceActivityStatus(folderWorkspaceKey(home.id)),
-    bot.paused
-  )
+  const latest = useBotLatestStatuses(useMemo(() => [entry], [entry])).get(entry.id)!
+  const status = foldBotStatus(latest.status, bot.paused)
+  const failed = botSearchStatuses({
+    ...latest,
+    paused: bot.paused,
+    hostDown: Boolean(offline)
+  }).includes('failed')
   const badge = {
-    status: offline || status === 'inactive' ? null : status,
+    status: failed ? 'failed' : offline || status === 'inactive' ? null : status,
     sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status, bot.hostId)
-  }
+  } as const
   return (
     <span
       data-window-marker-avatar={windowMarker ? '' : undefined}
