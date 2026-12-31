@@ -338,7 +338,7 @@ export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
   return { host, chats }
 }
 
-export type BotChats = Awaited<ReturnType<typeof readBotChats>>
+type BotChats = Awaited<ReturnType<typeof readBotChats>>
 
 /** The agents that list a conversation of these chats in a history of their own. */
 export function agentsKeepingCopies({ host, chats }: BotChats): string[] {
