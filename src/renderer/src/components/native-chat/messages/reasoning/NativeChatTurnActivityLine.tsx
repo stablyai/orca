@@ -8,6 +8,7 @@ import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-c
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
 import { isNativeChatThoughtHeadline } from '#shared/native-chat/tools/native-chat-live-step'
 import { useContext, useId } from 'react'
+import { Clock } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -38,6 +39,7 @@ import {
   NativeChatThinkingLabel
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
+import { backgroundWaitStatusLabel } from './native-chat-background-wait-label'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -214,6 +216,8 @@ function activityLabel(
   switch (resolved.source) {
     case 'retry':
       return retryStatusLabel(resolved.retry, remainingSeconds, t)
+    case 'backgroundWait':
+      return backgroundWaitStatusLabel(resolved.backgroundWait, t)
     case 'activity':
       return resolved.text
     case 'waiting':
@@ -377,6 +381,13 @@ export function NativeChatTurnActivityLine({
               {retryTooltip}
             </TooltipContent>
           </Tooltip>
+        ) : resolved.source === 'backgroundWait' ? (
+          <>
+            <Clock aria-hidden className="size-3.5 shrink-0 text-chat-foreground-faint" />
+            <span id={labelId} className="min-w-0 truncate tabular-nums text-chat-foreground-faint">
+              {label}
+            </span>
+          </>
         ) : (
           shimmeringLabel
         )}

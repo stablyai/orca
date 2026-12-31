@@ -24,9 +24,20 @@ export type AgentSessionTurnRetryActivity = {
   rawMessage?: string
 }
 
+export type AgentSessionTurnBackgroundWaitActivity = {
+  /** Active background tasks (commands, timers, workflows) holding the turn open. */
+  backgroundTasks: number
+  /** Active working subagents holding the turn open. */
+  subagents: number
+  /** True when every counted background task is a shell command. */
+  commandsOnly?: boolean
+}
+
 export type AgentSessionTurnActivity = {
   turnId: string
   text: string
   /** Structured provider retry status; older hosts omit it and older clients fall back to `text`. */
   retry?: AgentSessionTurnRetryActivity
+  /** Structured passive background-wait status; older hosts omit it and older clients fall back to `text`. */
+  backgroundWait?: AgentSessionTurnBackgroundWaitActivity
 }

@@ -104,6 +104,17 @@ export class AcpSubagents {
     )
   }
 
+  /** Count of open subagents actively working (excludes idle Swarm members waiting on mentions). */
+  get workingCount(): number {
+    let count = 0
+    for (const subagent of this.known.values()) {
+      if (subagent.ended === undefined && subagent.liveState === 'working') {
+        count += 1
+      }
+    }
+    return count
+  }
+
   dispose(): void {
     this.known.clear()
     this.pending.length = 0
@@ -176,7 +187,8 @@ export class AcpSubagents {
         placement: {
           ...(join.thread === undefined ? {} : { thread: join.thread }),
           ...(turn === undefined ? {} : { turn })
-        }
+        },
+        liveState: update.state === 'idle' ? 'idle' : 'working'
       }
       if (!known) {
         this.openCount += 1
@@ -191,10 +203,15 @@ export class AcpSubagents {
         subagent.ended = undefined
         subagent.liveState = undefined
         subagent.replyDigest = undefined
+        subagent.liveState = update.state === 'idle' ? 'idle' : 'working'
         subagent.calls = undefined
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
-      if (!ending && (update.state === 'working' || update.state === 'idle')) {
+      if (
+        !ending &&
+        subagent.ended === undefined &&
+        (update.state === 'working' || update.state === 'idle')
+      ) {
         subagent.liveState = update.state
       }
       if (update.stoppable === false) {

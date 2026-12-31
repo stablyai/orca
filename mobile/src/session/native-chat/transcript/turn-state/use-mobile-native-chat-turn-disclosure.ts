@@ -51,6 +51,7 @@ export function useMobileNativeChatTurnDisclosure({
   thinking = false,
   activityText = null,
   retry = null,
+  backgroundWait = null,
   stopping = false,
   waitingOnYou = false,
   receipts,
@@ -174,6 +175,7 @@ export function useMobileNativeChatTurnDisclosure({
         stopping,
         activityText: activeActivityText,
         retry: activeRetry,
+        backgroundWait: enabled && isWorking ? (backgroundWait ?? null) : null,
         startedAt: active?.startedAt,
         reasoning: () =>
           active?.thinking === true && !waitingOnYou
@@ -184,8 +186,11 @@ export function useMobileNativeChatTurnDisclosure({
       active,
       activeActivityText,
       activeRetry,
+      backgroundWait,
+      enabled,
       gate.working,
       inLiveWorkingTurn,
+      isWorking,
       waitingOnYou,
       rows,
       stopping

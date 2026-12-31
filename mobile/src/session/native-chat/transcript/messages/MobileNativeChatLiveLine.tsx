@@ -15,6 +15,7 @@ import { MOBILE_NATIVE_CHAT_LIVE_LINE_ID } from '../viewport/mobile-native-chat-
 import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
+  formatMobileBackgroundWaitLabel,
   formatMobileNativeChatActiveTurnLabel,
   formatMobileNativeChatDuration,
   formatMobileNativeChatTurnStatusLabel
@@ -69,6 +70,10 @@ function liveWordsOf(
   if (line.waitingOnYou) {
     const label = t('chat.turnStatus.waitingForYou', 'Waiting for you')
     return { key: 'waitingOnYou', Glyph: Hourglass, label, startedAt: null, moves: false }
+  }
+  if (resolved.source === 'backgroundWait') {
+    const label = formatMobileBackgroundWaitLabel(resolved.backgroundWait, t)
+    return { key: 'backgroundWait', Glyph: Clock, label, startedAt: null, moves: false }
   }
   if (line.waitingOnTasks) {
     const { count, commands } = line.waitingOnTasks

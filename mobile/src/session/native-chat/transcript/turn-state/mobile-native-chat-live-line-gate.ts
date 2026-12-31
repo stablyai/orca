@@ -11,6 +11,7 @@ import {
 import type { NativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import { hasNativeChatBackgroundWait } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-wait-status'
 import { isSettledBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 
 export type LiveLineExtras = {
@@ -64,6 +65,7 @@ function mobileNativeChatWaitingOnTasks(
     line.thinking ||
     line.stopping ||
     line.retry ||
+    hasNativeChatBackgroundWait(line.backgroundWait) ||
     line.activityText?.trim()
   ) {
     return null

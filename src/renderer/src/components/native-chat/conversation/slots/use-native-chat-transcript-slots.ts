@@ -4,7 +4,11 @@ import {
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
-import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionTurnBackgroundWaitActivity,
+  AgentSessionTurnRetryActivity
+} from '#shared/agent-session/agent-session-wire'
+import { hasNativeChatBackgroundWait } from '#shared/native-chat/transcript/turns/native-chat-background-wait-status'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
   NATIVE_CHAT_LIVE_LINE_SPACE,
@@ -71,6 +75,7 @@ export function useNativeChatTranscriptSlots(
       stopping?: boolean
       activityText?: string | null
       retry?: AgentSessionTurnRetryActivity | null
+      backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
       waitingFor?: string | null
       delivering?: boolean
     }
@@ -176,7 +181,15 @@ export function useNativeChatTranscriptSlots(
     forkOffer,
     timedRows
   } = input
-  const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
+  const {
+    tailRow,
+    stopping = false,
+    activityText,
+    retry = null,
+    backgroundWait = null,
+    waitingFor,
+    delivering
+  } = line
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
@@ -201,6 +214,7 @@ export function useNativeChatTranscriptSlots(
     hostClockOffsetMs: input.hostClockOffsetMs,
     heldUp:
       retry !== null ||
+      hasNativeChatBackgroundWait(backgroundWait) ||
       (Boolean(activityText) && !isNativeChatThoughtHeadline(thinking, activityText)),
     openThoughtId: thinking ? structureRows[newest]!.id : undefined,
     readCurrent: input.readCurrent
@@ -232,6 +246,7 @@ export function useNativeChatTranscriptSlots(
             stopping,
             activityText,
             retry,
+            backgroundWait,
             waitingFor,
             delivering,
             startedAt,
@@ -240,6 +255,7 @@ export function useNativeChatTranscriptSlots(
     [
       activityText,
       retry,
+      backgroundWait,
       waitingFor,
       delivering,
       draws,

@@ -36,3 +36,34 @@ export const startingWithMcpServers = defineFixture({
   width: 560,
   render: () => <StartingWithMcpServersLine />
 })
+
+export const waitingOnBackgroundBefore = defineFixture({
+  width: 480,
+  render: () => (
+    <NativeChatTurnActivityLine
+      line={{
+        thinking: true,
+        stopping: false,
+        activityText: null,
+        waitingFor: null,
+        reasoning: null
+      }}
+    />
+  )
+})
+
+export const waitingOnBackgroundTasks = defineFixture({
+  width: 480,
+  render: () => (
+    <NativeChatTurnActivityLine
+      line={{
+        thinking: false,
+        stopping: false,
+        activityText: 'Waiting on 2 subagents and 1 command',
+        backgroundWait: { backgroundTasks: 1, subagents: 2, commandsOnly: true },
+        waitingFor: null,
+        reasoning: null
+      }}
+    />
+  )
+})
