@@ -42,6 +42,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   createsWorktree: boolean
   existingWorktree: string
   reopensTerminal?: true
+  reopensChat: boolean
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
@@ -49,7 +50,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
   const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
     resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget, {
-      allowCustomAcp: true
+      customAcp: args.reopensChat ? 'reopen' : 'start'
     })
   )
   let openCodeModelLaunchSupported = false

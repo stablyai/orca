@@ -1,6 +1,3 @@
-import { resolve } from 'node:path'
-import { resolveExecutableCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
-import { customAcpLaunchSpecFor } from '../../../../../../../acp/launch/custom-acp-launch-registry'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -64,12 +61,11 @@ export async function preflightWorkerLaunchMode(
         { effectsApplied: false, agent, reason: support?.reason }
       )
     }
-    const command = customAcpLaunchSpecFor(agent)?.command
-    const installed =
-      command &&
-      (/[\\/]/.test(command)
-        ? await resolveExecutableCommandAsync(resolve(args.resolvedWorktree.path, command))
-        : await structuredAgentChatProgramInstalled(agent, args.runtime.parts.host))
+    const installed = await structuredAgentChatProgramInstalled(
+      agent,
+      args.runtime.parts.host,
+      args.resolvedWorktree.path
+    )
     if (!installed) {
       throw new OrchestrationError(
         WORKER_AGENT_UNAVAILABLE,
@@ -83,7 +79,7 @@ export async function preflightWorkerLaunchMode(
       reason: 'requested',
       detail: 'Started a structured chat session worker with the registered custom ACP agent.'
     }
-    return { mode, launch: resolved, warning: undefined }
+    return { mode, launch: resolved, warning: args.resolvedLaunch.warning }
   }
   const decided = lineageModeForResolvedAgent(args.runtime, args.mode, args)
   const mode = chatWorkerMode(

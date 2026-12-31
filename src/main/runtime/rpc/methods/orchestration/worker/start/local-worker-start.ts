@@ -80,6 +80,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     createsWorktree,
     existingWorktree,
     reopensTerminal: followUp?.reopensTerminal,
+    reopensChat: Boolean(followUp?.retainedChat || (followUp?.reopen && !followUp.reopensTerminal)),
     targetLabel,
     runtime,
     resolveTarget: async () =>
