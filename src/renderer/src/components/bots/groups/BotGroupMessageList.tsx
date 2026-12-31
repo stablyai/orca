@@ -25,7 +25,7 @@ import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow
 import {
   geometryOf,
   type ScrollGeometry
-} from '../../native-chat/viewport/scroll/native-chat-autoscroll'
+} from '@/components/native-chat/viewport/scroll/native-chat-autoscroll'
 import { measureNativeChatRowElement } from '../../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
 import { useNativeChatRowMeasure } from '../../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../../native-chat/viewport/virtualization/use-native-chat-scroll-margin'

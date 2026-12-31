@@ -75,12 +75,6 @@ export function NativeChatVisualFrame({
     revisionRef.current = visual.revision
     heightMemoryKeyRef.current = heightMemoryKey
   }, [heightMemoryKey, onReaderGesture, theme, visual.revision])
-  const [height, setHeight] = useState(
-    () =>
-      keptVisualHeights.get(visual.revision) ??
-      (heightMemoryKey ? keptVisualHeights.get(heightMemoryKey) : undefined) ??
-      NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
-  )
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -108,15 +102,19 @@ export function NativeChatVisualFrame({
     }
   }, [allowExternalOrigins, visual.html])
 
+  const [reported, setReported] = useState<{ channel: string; height: number }>()
+  // Keep the row stable while a new 100%-height page measures in a shorter frame.
+  const measuredHeight =
+    reported?.channel === built.channel ? reported.height : keptVisualHeights.get(visual.revision)
+  const height =
+    measuredHeight ??
+    (heightMemoryKey ? keptVisualHeights.get(heightMemoryKey) : undefined) ??
+    reported?.height ??
+    NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
+
   // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
   useLayoutEffect(() => {
     const frame = frameRef.current
-    const remembered =
-      keptVisualHeights.get(revisionRef.current) ??
-      (heightMemoryKeyRef.current ? keptVisualHeights.get(heightMemoryKeyRef.current) : undefined)
-    if (remembered !== undefined) {
-      setHeight(remembered)
-    }
     loadsRef.current = 0
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
@@ -133,7 +131,7 @@ export function NativeChatVisualFrame({
         if (heightMemoryKeyRef.current && heightMemoryKeyRef.current !== revisionRef.current) {
           rememberVisualHeight(heightMemoryKeyRef.current, decision.height)
         }
-        setHeight(decision.height)
+        setReported({ channel: built.channel, height: decision.height })
       } else if (decision.kind === 'defer') {
         deferred = setTimeout(applyHeight, decision.retryInMs)
       }
@@ -230,6 +228,7 @@ export function NativeChatVisualFrame({
         referrerPolicy="no-referrer"
         className="block size-full border-0 bg-transparent"
         style={{
+          height: measuredHeight === undefined ? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT : undefined,
           colorScheme: theme.colorScheme,
           pointerEvents: dragPassthrough ? 'none' : undefined
         }}

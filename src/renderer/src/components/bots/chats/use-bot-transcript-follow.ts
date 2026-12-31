@@ -161,7 +161,18 @@ export function useBotTranscriptFollow({
   )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
-    onReaderAct: useCallback(() => cancelRestoreRef?.current?.(), [cancelRestoreRef]),
+    // Scroll keys go through onReaderScroll. Only a key activating content takes over here.
+    onReaderAct: useCallback(
+      (event?: React.KeyboardEvent<HTMLDivElement>) => {
+        if (
+          !event ||
+          (event.target !== event.currentTarget && (event.key === 'Enter' || event.key === ' '))
+        ) {
+          cancelRestoreRef?.current?.()
+        }
+      },
+      [cancelRestoreRef]
+    ),
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })
