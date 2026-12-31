@@ -13,6 +13,7 @@ import { Image, Paperclip, Plus, type LucideIcon } from 'lucide-react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useSystemTextScale } from '../../../theme/use-system-text-scale'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { AgentSmartKey, AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
@@ -45,6 +46,7 @@ const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
 const SHORTCUT_IDS = ['ctrlC', 'ctrlL', 'ctrlR', 'ctrlD', 'ctrlZ', 'ctrlW'] as const
 // What the toolbar, D-pad and keyboard don't already have.
 const EXTRA_SPECIAL_IDS = ['home', 'end', 'pageUp', 'pageDown']
+const LARGE_TEXT_SCALE = 1.25
 const PLAIN = { ctrl: false, alt: false, shift: false }
 
 type PreparedPress = ReturnType<MobileSessionGroups['accessorySelection']['prepareAccessoryPress']>
@@ -144,7 +146,11 @@ export function MobileTerminalPhoneDockKeys({
   )
   const innerWidth =
     screen.width - insets.left - insets.right - 2 * TOOLBAR_MARGIN - 2 - 2 * PANEL_PADDING
-  const halfWidth = Math.floor((innerWidth - spacing.sm) / 2)
+  // Large text would cut the names to a letter or two, so fewer keys share a row.
+  const largeText = useSystemTextScale() >= LARGE_TEXT_SCALE
+  const columns = (count: number) => Math.floor((innerWidth - (count - 1) * spacing.sm) / count)
+  const shortcutWidth = columns(largeText ? 1 : 2)
+  const extraKey = largeText ? { width: columns(3) } : { flex: true }
 
   const cell = (
     id: string,
@@ -268,7 +274,7 @@ export function MobileTerminalPhoneDockKeys({
                   </Text>
                   <Text style={styles.panelCombo}>{`⌃${key.label.slice(-1)}`}</Text>
                 </>,
-                { width: halfWidth }
+                { width: shortcutWidth }
               )
             })
           )}
@@ -280,7 +286,7 @@ export function MobileTerminalPhoneDockKeys({
               <Text style={[styles.panelKeyText, altLatch !== 'off' && styles.itemTextArmed]}>
                 {t('session.accessoryKeys.alt', 'Alt')}
               </Text>,
-              { flex: true, armed: altLatch !== 'off' }
+              { ...extraKey, armed: altLatch !== 'off' }
             ),
             ...extraKeys.map((key) =>
               cell(
@@ -290,7 +296,7 @@ export function MobileTerminalPhoneDockKeys({
                 <Text style={styles.panelKeyText} numberOfLines={1}>
                   {key.label}
                 </Text>,
-                { flex: true }
+                extraKey
               )
             )
           ])}
