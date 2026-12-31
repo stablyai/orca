@@ -1883,7 +1883,16 @@
       "orCheckCommand": "Ya da Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
       "website": "{{agent}} web sitesini açar.",
       "pairedTerminal": "Bu sohbeti çalıştıran bilgisayardaki bir terminalde yüklenir.",
-      "terminalShort": "Bir terminalde yüklenir"
+      "terminalShort": "Bir terminalde yüklenir",
+      "downloading": "{{agent}} indiriliyor",
+      "unpacking": "{{agent}} arşivden çıkarılıyor",
+      "checking": "İndirme kontrol ediliyor",
+      "progressOf": "{{done}} / {{total}} MB",
+      "failed": "Kurulum başarısız oldu. Yeniden deneyin.",
+      "unavailable": "{{agent}} bu ana makinede kullanılamıyor.",
+      "download": "Bir defaya mahsus {{size}} MB indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
+      "downloadNoSize": "Bir defaya mahsus indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
+      "downloadShort": "{{size}} MB indirme"
     }
   },
   "common": {
@@ -3140,10 +3149,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "İkili dosya önizlemesi kullanılamıyor",
       "bytes": "{{size}} B",
-      "fileChanged": "Dosya masaüstünde değişti. Kaydetmeden önce önizlemeyi yeniden yükleyin",
+      "fileChanged": "Dosya bilgisayarınızda değişti. Kaydetmeden önce önizlemeyi yeniden yükleyin",
       "fileNotFound": "Dosya bulunamadı",
       "fileTooLarge": "Dosya mobil önizleme için çok büyük",
-      "filesystemUnreachable": "Masaüstü bilgisayarın dosya sistemine erişilemedi",
+      "filesystemUnreachable": "Bilgisayarınızdaki dosyalara erişilemedi",
       "kilobytes": "{{size}} KB",
       "loadFailed": "Önizleme yüklenemedi",
       "megabytes": "{{size}} MB",
@@ -3208,7 +3217,7 @@
       "attachmentNeedsUpdate": "Sohbet eklerini başka bir uygulamada açmak için Orca Mobile'ı güncelleyin."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",
+      "changedSince": "Düzenlemelerinizden ({{time}}) sonra bilgisayarınızda değişti",
       "closedSince": "Artık bilgisayarınızda açık değil. Düzenlemeleriniz ({{time}}) yalnızca burada.",
       "copyMyEdits": "Düzenlemelerimi kopyala",
       "discard": "At",
@@ -3353,7 +3362,9 @@
       "searchNeedsYou": "Sizi bekleyenlerde ara"
     },
     "computers": {
-      "pairComputer": "Bir bilgisayar eşleştir"
+      "pairComputer": "Bir bilgisayar eşleştir",
+      "updateLabel": "{{state}}, {{computer}} üzerinde Orca",
+      "updateAllNote": "Her bilgisayar yeniden başlarken kısa bir süre erişilemez olur. Bu bir sohbeti veya terminali durduracaksa önce size sorulur."
     },
     "hostCard": {
       "activeCount": "{{count}} etkin",
@@ -3472,9 +3483,7 @@
       "orca": "Orca",
       "updatingTo": "{{version}} sürümüne güncelleniyor…",
       "hide": "Gizle",
-      "version": "Sürüm",
       "updateOrca": "Orca'yı güncelle",
-      "restarting": "{{host}} üzerinde Orca yeniden başlatılıyor…",
       "notBack": "{{host}} henüz yeniden bağlanmadı",
       "mayStillInstall": "Kurulum hâlâ sürüyor olabilir.",
       "checkAgain": "Yeniden kontrol et",
@@ -3482,7 +3491,6 @@
       "restartOrca": "Orca'yı yeniden başlat",
       "downloading": "İndiriliyor",
       "percent": "%{{percent}}",
-      "download": "İndir",
       "failedGeneric": "Güncelleme tamamlanmadan durdu.",
       "failedManual": "Bu bilgisayarın elle güncellenmesi gerekiyor.",
       "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
@@ -3494,7 +3502,6 @@
       "failedTimeout": "Bilgisayar güncellemeyle ilgili yanıt vermeyi bıraktı.",
       "failedOffline": "Bilgisayarla bağlantı kesildi.",
       "impactUnknown": "Orada nelerin çalıştığı kontrol edilemedi. Orca'nın kendi çalıştırdığı ajanlar ve terminaller duracak.",
-      "willRestart": "Yeniden başlatılacaklar",
       "moreRestart": "{{number}} tane daha",
       "sshTerminal": "SSH terminali",
       "chat": "Sohbet",
@@ -3530,7 +3537,19 @@
         "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanamadı: {{reason}}",
         "updateServerUnreachable": "Güncelleme sunucusuna ulaşılamadı. Birkaç dakika sonra tekrar deneyin.",
         "releaseNotReady": "Bu cihaz için daha yeni bir sürüm henüz kullanıma sunulmadı. Daha sonra tekrar kontrol edin."
-      }
+      },
+      "waitingNote": "Orada hiçbir şey çalışmadığında Orca hemen yeniden başlar. Uygulamayı açık tutun.",
+      "restartingNote": "{{host}} kısa bir süre erişilemez olur.",
+      "hideNote": "Bunu gizleyip çalışmaya devam edebilirsiniz. Açık terminaller çalışmaya devam eder.",
+      "restartWhenQuiet": "Hiçbir şey çalışmıyorken yeniden başlat",
+      "restartNow": "Şimdi yeniden başlat",
+      "downloaded": "İndirildi",
+      "downloadingVersion": "{{version}} indiriliyor",
+      "waitingStep": "Çalışan bir şey kalmaması bekleniyor",
+      "restartingStep": "Orca yeniden başlatılıyor",
+      "restartStops": "Şimdi yeniden başlatmak şunları durdurur",
+      "waitingToRestart": "Yeniden başlatma bekleniyor",
+      "readyToRestart": "Yeniden başlat"
     },
     "updateNotice": {
       "toast": "{{host}} üzerinde daha yeni bir Orca sürümü gerekiyor",
@@ -4616,7 +4635,6 @@
       "checks": "Kontroller"
     },
     "markdownReader": {
-      "changedOnDesktop": "Masaüstünde değişti",
       "copyLoaded": "Yükleneni kopyala",
       "discard": "At",
       "previewTruncated": "Önizleme kısaltıldı.",
@@ -4772,7 +4790,7 @@
       "copyPath": "Yolu Kopyala",
       "discard": "At",
       "discardChanges": "Değişiklikleri At",
-      "discardMessage": "Telefondaki taslak, masaüstündeki dosyanın en güncel sürümüyle değiştirilsin mi?",
+      "discardMessage": "Telefondaki taslak, bilgisayarınızdaki dosyanın en güncel sürümüyle değiştirilsin mi?",
       "markdownNote": "Markdown Notu",
       "newTab": "Yeni Sekme",
       "notesCopied": "Notlar kopyalandı",
@@ -5210,7 +5228,7 @@
       "markdownFailed": "Markdown yüklenemedi",
       "diffFailed": "Diff önizlemesi yüklenemedi",
       "fileFailed": "Dosya önizlemesi yüklenemedi",
-      "outsideWorkspace": "Bu dosya çalışma alanının dışında. Görüntülemek için masaüstü uygulamasında açın."
+      "outsideWorkspace": "Bu dosya çalışma alanının dışında. Görüntülemek için bilgisayarınızda açın."
     },
     "linkActionSheet": {
       "openInOrca": "Orca tarayıcısında aç",
@@ -7050,7 +7068,8 @@
       "scheduledElsewhere": "Burada saklanıyor ancak uzak bir çalışma ortamında çalıştırılmak üzere zamanlanmış.",
       "targetMissing": "SSH ana bilgisayarı artık kayıtlı değil.",
       "targetReplaced": "SSH ana bilgisayarı kaldırılıp yeniden eklendiği için bu otomasyonun yeniden devralınması gerekiyor.",
-      "workspaceHostAmbiguous": "Çalışma alanı birden fazla ana bilgisayara yayıldığından tek bir sahibi yok."
+      "workspaceHostAmbiguous": "Çalışma alanı birden fazla ana bilgisayara yayıldığından tek bir sahibi yok.",
+      "workspaceOnPairedServer": "Çalışma alanı eşleştirilmiş bir sunucuya ait olduğundan burada çalıştırılamaz."
     },
     "runFailures": {
       "precheckExitLine": "Çıkış {{exitCode}} · {{line}}",
@@ -7665,6 +7684,7 @@
         "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp yeniden deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "appLimit": "Bu Slack çalışma alanı uygulama sınırına ulaştı. Slack’te uygulama kaldırarak yer açın veya Slack planını yükseltin, ardından tekrar deneyin.",
         "orcaLimit": "Orca şu anda bu Slack çalışma alanına daha fazla bot ekleyemiyor. Yine de yalnızca bu botu bağlayabilirsiniz."
       },
       "setup": {
@@ -10258,7 +10278,6 @@
       "unread": "Okunmadı",
       "hideWorkers": "Gizle: {{workers}}",
       "showWorkers": "Göster: {{workers}}",
-      "noComputerTitle": "Bağlı bilgisayar yok",
       "showMore": "{{shown}} tane daha göster",
       "remaining": "{{left}} kaldı",
       "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
@@ -10373,8 +10392,8 @@
       "failed": "İleti dizisi güncellenemedi.",
       "undo": "Geri al",
       "back": "Listenize geri döndü",
-      "deleteClosed": "İleti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
-      "deleteOpen": "Sekmesi kapatılır, çalışan ajanlar durdurulur ve ileti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+      "deleteClosed": "İleti dizisi tüm cihazlarınızdaki listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+      "deleteOpen": "Sekmesi kapatılır, çalışan ajanlar durdurulur ve ileti dizisi tüm cihazlarınızdaki listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
       "pickTime": "Saat seçin",
       "snoozeTime": "Saat",
       "pickLater": "Daha ileri bir zaman seçin",
@@ -10674,7 +10693,6 @@
       "caughtUp": "Her şeyi gördünüz",
       "pairComputer": "Etkinliğini burada görmek için bir bilgisayar eşleştirin.",
       "loading": "Etkinlik yükleniyor…",
-      "noComputerBody": "Bir bilgisayar bağlandığında etkinliği burada görünür.",
       "noUnread": "Okunmamış etkinlik yok",
       "body": "İlginizi bekleyen ajanlar, tamamlanan turlar ve bot istekleri burada görünür."
     },
@@ -10688,7 +10706,6 @@
     "emptyTitle": "Henüz ileti dizisi yok",
     "pairComputer": "İleti dizilerini burada görmek için bir bilgisayar eşleştirin.",
     "loading": "İleti dizileri yükleniyor…",
-    "noComputerBody": "Bir bilgisayar bağlandığında ileti dizileri burada görünür.",
     "emptyBody": "Bir ajan başlatın, ileti dizisi burada görünür.",
     "segments": {
       "workspaces": "Çalışma alanları"
@@ -10701,7 +10718,6 @@
     "emptyTitle": "Çalışma alanı yok",
     "pairComputer": "Çalışma alanlarını burada görmek için bir bilgisayar eşleştirin.",
     "loading": "Çalışma alanları yükleniyor…",
-    "noComputerBody": "Bir bilgisayar bağlandığında çalışma alanları burada görünür.",
     "filteredTitle": "Bu filtrelerle eşleşen çalışma alanı yok",
     "clearFilters": "Filtreleri temizle",
     "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",

@@ -1,5 +1,6 @@
 import { installMistralVibeUsageSource } from '../../rate-limits/providers/mistral-vibe/provider-mistral-vibe-usage'
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import * as hookProof from '../../agent-hooks/installation/agent-hook-birth-proof'
@@ -262,6 +263,7 @@ export function createProviderAccountServices(
     () => {
       const settings = store.getSettings()
       return {
+        isAgentEnabled: (agent) => isTuiAgentEnabled(agent, store.getSettings().disabledTuiAgents),
         sessionCookie: settings.opencodeSessionCookie,
         workspaceIdOverride: settings.opencodeWorkspaceId
       }

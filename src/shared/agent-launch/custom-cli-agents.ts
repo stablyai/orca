@@ -2,16 +2,14 @@ import * as z from 'zod'
 import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTuiAgent } from './catalog/tui-agent-config'
+import { configKeepsOwnClaudeLogin, CUSTOM_CLAUDE_OWN_LOGIN_ENV } from './custom-claude-own-login'
 import {
   isPosixStartupShell,
   quoteStartupArg,
   resolveStartupShell,
   type AgentStartupShell
 } from './startup/tui-agent-startup-shell'
-import {
-  buildSleepingAgentLaunchConfig,
-  type SleepingAgentLaunchConfig
-} from '../agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import type { SleepingAgentLaunchConfig } from '../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { splitKnownKeys } from '../validation/settings-object-guards'
 
 const CUSTOM_CLI_AGENT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
@@ -228,6 +226,31 @@ function quoteConfiguredToken(token: string, shell: AgentStartupShell): string {
     : quoteStartupArg(token, shell)
 }
 
+/** The agent as Settings has it, without the prompt a launch may add. */
+export function buildCustomCliLaunchConfig(
+  config: CustomCliAgentConfig,
+  shell: AgentStartupShell,
+  extraArgs: readonly string[] = []
+): SleepingAgentLaunchConfig & { agentCommand: string } {
+  const commandHead = SAFE_UNQUOTED_CMD_RE[shell].test(config.command)
+    ? config.command
+    : shell === 'powershell'
+      ? `& ${quoteStartupArg(config.command, shell)}`
+      : quoteConfiguredToken(config.command, shell)
+  const args = [...config.args, ...extraArgs]
+  const agentArgs = args.map((arg) => quoteConfiguredToken(arg, shell)).join(' ')
+  return {
+    agentCommand: agentArgs ? `${commandHead} ${agentArgs}` : commandHead,
+    agentArgs,
+    // The host that starts the terminal reads this agent's settings by it.
+    agentEnv: {
+      ...config.env,
+      [CUSTOM_CLI_AGENT_ID_ENV]: config.id,
+      ...(configKeepsOwnClaudeLogin({ ...config, args }) && { [CUSTOM_CLAUDE_OWN_LOGIN_ENV]: '1' })
+    }
+  }
+}
+
 export function buildCustomCliStartupPlan(
   config: CustomCliAgentConfig,
   options: {
@@ -260,36 +283,17 @@ export function buildCustomCliStartupPlan(
     }
   }
 
-  const rawCommand = config.command
-  const commandHead = SAFE_UNQUOTED_CMD_RE[shell].test(rawCommand)
-    ? rawCommand
-    : shell === 'powershell'
-      ? `& ${quoteStartupArg(rawCommand, shell)}`
-      : quoteConfiguredToken(rawCommand, shell)
-  const quotedArgs = [
-    ...[...config.args, ...(options.extraArgs ?? [])].map((arg) =>
-      quoteConfiguredToken(arg, shell)
-    ),
+  const launchConfig = buildCustomCliLaunchConfig(config, shell, options.extraArgs)
+  const launchCommand = [
+    launchConfig.agentCommand,
     ...promptArgs.map((arg) => quoteStartupArg(arg, shell))
-  ]
-  const launchCommand = [commandHead, ...quotedArgs].join(' ')
-  const expectedProcess = customCliExpectedProcess(config)
-  const effectiveEnv: Record<string, string> = {
-    ...config.env,
-    // The host that starts the terminal reads this agent's settings by it.
-    [CUSTOM_CLI_AGENT_ID_ENV]: config.id
-  }
-  const launchConfig = buildSleepingAgentLaunchConfig({
-    agentCommand: config.command,
-    agentArgs: quotedArgs.join(' '),
-    agentEnv: effectiveEnv
-  })
+  ].join(' ')
 
   return {
     agent: config.id,
     launchCommand,
-    expectedProcess,
-    env: effectiveEnv,
+    expectedProcess: customCliExpectedProcess(config),
+    env: launchConfig.agentEnv,
     launchConfig,
     pasteDraftAfterLaunch,
     submitPastedPrompt

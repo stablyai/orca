@@ -6102,8 +6102,8 @@
             "copyTerminalId": "Copiar ID de terminal",
             "2cf85a6a55": "Copiar ID del panel",
             "06c2b0f043": "Igualar tamaños de paneles",
-            "98bccf4fa2": "Dividir terminal hacia abajo",
-            "20e565d865": "Dividir terminal a la derecha",
+            "98bccf4fa2": "Dividir panel hacia abajo",
+            "20e565d865": "Dividir panel a la derecha",
             "8a7ddb8b8a": "Hacer fork del agente",
             "0a82b0608c": "Agregar comando rápido…",
             "9528a65ef8": "Sin comandos rápidos",
@@ -6518,8 +6518,8 @@
             "20baa43c05": "Ninguno",
             "60f958ec75": "Fijar pestaña",
             "417722e9c2": "Desanclar pestaña",
-            "splitTerminalRight": "Dividir terminal a la derecha",
-            "splitTerminalDown": "Dividir terminal hacia abajo"
+            "splitTerminalRight": "Dividir panel a la derecha",
+            "splitTerminalDown": "Dividir panel hacia abajo"
           },
           "TabBar": {
             "b1a132357f": "Nueva pestaña",
@@ -18788,8 +18788,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Pensando…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Dividir terminal hacia abajo",
-            "e370fa8c2b": "Dividir terminal a la derecha",
+            "ca2cfbf188": "Dividir panel hacia abajo",
+            "e370fa8c2b": "Dividir panel a la derecha",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Editar",
             "0d93c298a7": "throw src/auth",
@@ -25088,6 +25088,17 @@
         "text": "Este proyecto se movió al host {{distro}}, así que los chats nuevos empiezan allí.",
         "open": "Nuevo chat allí"
       },
+      "move": {
+        "continuesOn": "Continúa en {{computer}}",
+        "connect": "Conectar",
+        "tryAgain": "Reintentar",
+        "keepHere": "Mantener aquí",
+        "notThere": "El chat no está en {{computer}}.",
+        "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
+        "movingTo": "Moviendo a {{computer}}…",
+        "unpaired": "Este chat está en {{computer}}, que ya no está emparejado.",
+        "deleted": "Este chat se eliminó en {{computer}}."
+      },
       "terminalInstall": {
         "installing": "Instalando {{agent}}",
         "terminal": "Se instala en un terminal.",
@@ -30888,8 +30899,8 @@
       "terminalToggleNativeChat": "Cambiar entre la interfaz de chat y el terminal",
       "terminalClosePane": "Cerrar panel activo",
       "terminalCopySessionId": "Copiar ID de sesión",
-      "terminalSplitRight": "Dividir terminal a la derecha",
-      "terminalSplitDown": "Dividir terminal hacia abajo",
+      "terminalSplitRight": "Dividir panel a la derecha",
+      "terminalSplitDown": "Dividir panel hacia abajo",
       "terminalSwitchInputSource": "Cambiar fuente de entrada / idioma (nativo)",
       "newAgentTab": "Nueva pestaña de {{agent}}",
       "tabNewBrowserSplitRight": "Nueva pestaña del navegador en división derecha",
@@ -34805,6 +34816,7 @@
         "handOffExpired": "Ese traspaso caducó o ya se usó. Vuelve a intentarlo.",
         "tripExpired": "Slack no terminó. Es posible que un inicio de sesión más reciente lo haya reemplazado. Empieza de nuevo.",
         "wrongAccount": "Este inicio de sesión se inició desde otra cuenta de Orca. Vuelve a iniciar sesión con Slack desde esta cuenta.",
+        "appLimit": "Este espacio de trabajo de Slack ha alcanzado su límite de aplicaciones. Libera espacio quitando aplicaciones en Slack o mejora el plan de Slack, e inténtalo de nuevo.",
         "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
       "howToAsk": "Menciona a <code>@{{name}}</code> en un canal o envíale un mensaje directo.",
@@ -38201,8 +38213,10 @@
     "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
     "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
-    "deleteClosed": "Lo quita de la barra lateral. Se conservan las sesiones guardadas y los archivos.",
-    "deleteOpen": "Cierra el panel y detiene cualquier agente en ejecución. Se conservan las sesiones guardadas y los archivos.",
+    "deleteClosed": "Lo quita de la lista en todos tus dispositivos. Se conservan las sesiones guardadas y los archivos.",
+    "deleteClosedHere": "Lo quita de la barra lateral. Se conservan las sesiones guardadas y los archivos.",
+    "deleteOpen": "Cierra el panel, detiene cualquier agente en ejecución y quita el hilo de todos tus dispositivos. Se conservan las sesiones guardadas y los archivos.",
+    "deleteOpenHere": "Cierra el panel y detiene cualquier agente en ejecución. Se conservan las sesiones guardadas y los archivos.",
     "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
     "stopUnconfirmed": "No se pudo confirmar que el agente se haya detenido. Vuelve a intentar eliminar el hilo.",
     "closeError": "No se pudo cerrar el hilo.",
