@@ -40,13 +40,15 @@ export type JournalAccountMove = {
   written: string[]
 }
 
-/** Turns somebody asked for, newest first: no slash commands, none the agent opened itself. */
+/** Turns somebody asked for, newest first: no slash commands. A turn the agent opened itself never
+ *  counts as work, so only a failed one is kept: it can be the stop. */
 function requestedTurns(state: JournalSqlStatusContext, through?: string): string[] {
   const { db, prefix } = state.scope
   return db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_teardown_turn
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND turn_id IS NOT NULL
-      AND queue_command_turn=0 AND opener_item_id IS NOT item_id AND sequence>?
+      AND queue_command_turn=0 AND (opener_item_id IS NOT item_id OR queue_failed_outcome=1)
+      AND sequence>?
       ${
         through === undefined
           ? ''
@@ -58,7 +60,13 @@ function requestedTurns(state: JournalSqlStatusContext, through?: string): strin
     .map((row) => String(state.scope.examined(row).item_id))
 }
 
+const openedItself = (state: JournalSqlStatusContext, id: string) =>
+  readAgentJournalTurn(state.displayed(id)?.body)?.userItemId === id
+
 function worked(state: JournalSqlStatusContext, id: string): boolean {
+  if (openedItself(state, id)) {
+    return false
+  }
   if (readAgentJournalTurnOutcome(readAgentJournalTurn(state.displayed(id)?.body)) === 'success') {
     return true
   }
@@ -137,11 +145,12 @@ export function readJournalAccountMove(
     return null
   }
   const stoppedTurnIds = between.filter((id) => stoppedByAccount(state, id))
-  // An automatic Continue that did nothing still owes the request it carried.
-  const request = stoppedTurnIds.find(
-    (id) => id === earlier[end] || !hostUsageLimitContinueTag(openedBy(state, id))
-  )
-  const note = request && freeNote(state, request, through === undefined)
+  // The line belongs to the newest stopped request somebody sent, else to the first stop.
+  const request =
+    stoppedTurnIds.find(
+      (id) => !openedItself(state, id) && !hostUsageLimitContinueTag(openedBy(state, id))
+    ) ?? stoppedTurnIds.at(-1)
+  const note = request && freeNote(state, request, through !== turnItemId)
   if (!note) {
     return null
   }

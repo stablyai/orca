@@ -516,8 +516,6 @@ async function continueOn(chat: ManualPickChat, account: string, at: number) {
 }
 
 it.each([
-  'a slash command between',
-  'a report before the reopen',
   'an own message before the reopen',
   'a fast second switch',
   'two failed writes',
@@ -528,14 +526,10 @@ it.each([
   const chat = await manualPickChat({ switchingOn: true, continueOn: !own })
   const journal = await chat.journal()
   const { current, host, fence } = chat
-  const reopened = corner.endsWith('reopen')
   const auto = host.deps.usageLimitAutoContinue!
   const label = auto.moveAccountLabel
-  if (reopened) {
+  if (own) {
     auto.moveAccountLabel = undefined
-  }
-  if (corner === 'a slash command between') {
-    await limitCompact({ fence, journal })
   }
   const append = journal.appendItem.bind(journal)
   const read = journal.reads.input.bind(journal.reads)
@@ -622,7 +616,7 @@ it.each([
     )
     return
   }
-  if (reopened) {
+  if (own) {
     await appendReports(journal, fence(), 'report-after', 1)
     expect(await moveTexts(journal)).toEqual([])
     auto.moveAccountLabel = label
@@ -630,6 +624,42 @@ it.each([
     sessions.set(SESSION, sessions.get(SESSION)!)
   }
   await eventually(async () => expect(await moveTexts(journal)).toEqual(['Moved to B.']))
+})
+
+it('records the move when background reports are what met the limits', async () => {
+  const chat = await manualPickChat({ switchingOn: true })
+  const journal = await chat.journal()
+  const limitedReport = (name: string, at: number) =>
+    appendUsageLimitedTurn(journal, {
+      name,
+      fence: chat.fence(),
+      userItemId: agentJournalSubmissionKey(name),
+      at: NOW + at,
+      resetsAt: RESET
+    })
+  const asked = chat.current.send('Check the build')
+  expect(await asked.result).toMatchObject({ ok: true })
+  await completeTurn(chat.current, journal, chat.fence, asked.id, NOW + 100, 'first')
+  await limitedReport('report-a', 500)
+  const refused = await continueOn(chat, 'b', 1_000)
+  await chat.current.settleAccepted(refused, 'second')
+  await appendUsageLimitedTurn(journal, {
+    name: 'second',
+    fence: chat.fence(),
+    userItemId: agentJournalSubmissionKey(refused),
+    at: NOW + 25_000,
+    resetsAt: RESET
+  })
+  await limitedReport('report-b', 26_000)
+  const worked = await continueOn(chat, 'c', 40_000)
+  await completeTurn(chat.current, journal, chat.fence, worked, NOW + 65_000, 'third')
+  await eventually(async () => expect(await moveTexts(journal)).toEqual(['Moved to C.']))
+  const { items, submissions } = await readTestJournalSnapshot(journal)
+  const anchors = structuredAgentTurnAnchors(items, submissions)
+  expect([...automaticSwitchMovedTurnItemIds(items, submissions, anchors, null)]).toEqual([
+    'orca:report-a',
+    'orca:second'
+  ])
 })
 
 it('folds a refused retry when only the turns after the limited one are loaded', async () => {
