@@ -1,3 +1,5 @@
+import { useAppStore } from '@/store'
+import { FIXTURE_REPO, makeWorktree } from '../../../sidebar/worktree-card-slot-fixture-seeds'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -100,7 +102,7 @@ function Menu({
   )
 }
 
-async function openMoveSubmenu(frame: HTMLElement): Promise<void> {
+async function openMenu(frame: HTMLElement): Promise<void> {
   const row = frame.querySelector<HTMLElement>('[data-fixture-row]')
   const box = row?.getBoundingClientRect()
   row?.dispatchEvent(
@@ -111,6 +113,10 @@ async function openMoveSubmenu(frame: HTMLElement): Promise<void> {
     })
   )
   await new Promise((resolve) => setTimeout(resolve, 100))
+}
+
+async function openMoveSubmenu(frame: HTMLElement): Promise<void> {
+  await openMenu(frame)
   const subTrigger = document.querySelector<HTMLElement>('[data-slot="context-menu-sub-trigger"]')
   subTrigger?.dispatchEvent(
     new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })
@@ -145,4 +151,31 @@ export const longListTruncation = defineFixture({
   setup: () => seed(null, [security]),
   render: () => <Menu owner={triage} />,
   interact: openMoveSubmenu
+})
+
+export const withProject = defineFixture({
+  width: 460,
+  setup: () => {
+    seed(null)
+    useAppStore.setState({
+      repos: [FIXTURE_REPO],
+      projects: [
+        {
+          id: 'linked',
+          displayName: 'Orca',
+          badgeColor: FIXTURE_REPO.badgeColor,
+          sourceRepoIds: [FIXTURE_REPO.id],
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      worktreesByRepo: {
+        [FIXTURE_REPO.id]: ['main', 'fix-login'].map((name) =>
+          makeWorktree({ id: `${FIXTURE_REPO.id}::${name}`, name, agents: [] }, Date.now())
+        )
+      }
+    })
+  },
+  render: () => <Menu owner={{ ...triage, projectId: 'linked' }} />,
+  interact: openMenu
 })
