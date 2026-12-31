@@ -181,7 +181,7 @@ export class ManagedWorktreeCreation {
       throw new SshHostNotServedError(createRoute.connectionId)
     }
     const [
-      { createRuntimeLocalManagedWorktree },
+      { baseDriftWarningResult, createRuntimeLocalManagedWorktree },
       { buildRuntimeSetupReceipt, prepareRuntimeLocalWorktreeSetup },
       { notifyLineageRepos },
       { startRuntimeLocalWorktreeTerminals }
@@ -291,7 +291,7 @@ export class ManagedWorktreeCreation {
         : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-      ...(terminalResult.warning ? { warning: terminalResult.warning } : {}),
+      ...baseDriftWarningResult(localCreate.localBaseRefDriftWarning, terminalResult.warning),
       ...(localCreate.staleBase ? { staleBase: localCreate.staleBase } : {}),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
       ...(addResult.localBaseRefRefresh

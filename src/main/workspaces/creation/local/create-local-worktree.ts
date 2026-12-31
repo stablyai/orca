@@ -108,8 +108,13 @@ async function performLocalWorktreeCreate(
       : undefined
   const create = openLocalWorktreeCreate(request)
 
-  const { username, branchSettings, chosenBase, taskFolderWorkspaceRoot } =
-    await chooseLocalCreateBase(create)
+  const {
+    username,
+    branchSettings,
+    chosenBase,
+    localBaseRefDriftWarning,
+    taskFolderWorkspaceRoot
+  } = await chooseLocalCreateBase(create)
   const startedBase = await startLocalCreateBase(create, chosenBase)
   const workspaceRoot =
     taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, create.pathSettings))
@@ -271,6 +276,7 @@ async function performLocalWorktreeCreate(
     addResult: checkout.addResult,
     baseFallback: base.baseFallback,
     staleBase,
+    localBaseRefDriftWarning,
     taskFolder,
     includeCopyWarning,
     preparedSetup,

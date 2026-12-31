@@ -17,6 +17,7 @@ import type { VerifiedWorktreeBase } from '../worktree-operation-options'
 type GitExecOptions = {
   wslDistro?: string
   admissionTier?: GitAdmissionTier
+  timeout?: number
   canStart?: () => boolean
 }
 

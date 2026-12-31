@@ -1,4 +1,6 @@
 import type { WorktreeCreateBaseFallback } from '#shared/worktree/create-types'
+import type { LocalBaseRefDriftWarning } from '#shared/worktree/base-refs/base-ref-drift-types'
+import { getLocalBaseRefDriftWarningForWorktreeCreate } from '../../../git/worktrees/creation/worktree-base-drift-warning'
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import { readDefaultBaseRefWithLocalGit } from '../../../git/refs/resolution/repo-default-base-ref'
 import {
@@ -54,6 +56,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
   /** The create's settings, with the branch prefix spelled as the repo stores it. */
   branchSettings: LocalWorktreeCreate['settings']
   chosenBase: LocalWorktreeCreateBase
+  localBaseRefDriftWarning: LocalBaseRefDriftWarning | undefined
   taskFolderWorkspaceRoot: string | undefined
 }> {
   const { args, repo, store, settings, gitExecOptions } = create
@@ -80,6 +83,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       gitExecOptions.wslDistro
     )
   }
+  let localBaseRefDriftWarning: LocalBaseRefDriftWarning | undefined
   const chosenBasePromise = taskFolderAnchorBases(
     repo.path,
     anchorMemberPlan?.anchor,
@@ -92,7 +96,15 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
       resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
       gitOptions: create.gitOptions,
-      probes: create.runtime.parts.workspaces.remoteFetches
+      probes: create.runtime.parts.workspaces.remoteFetches,
+      onPersistedBaseSelected: async (baseRef, defaultBaseRef) => {
+        localBaseRefDriftWarning = await getLocalBaseRefDriftWarningForWorktreeCreate(
+          repo.path,
+          baseRef,
+          defaultBaseRef,
+          create.gitOptions
+        )
+      }
     })
   )
   const [username, branchSettings, chosenBase] = await Promise.all([
@@ -105,7 +117,13 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       'Could not resolve a default base ref for this repo. Pick a base branch explicitly and try again.'
     )
   }
-  return { username, branchSettings, chosenBase, taskFolderWorkspaceRoot }
+  return {
+    username,
+    branchSettings,
+    chosenBase,
+    localBaseRefDriftWarning,
+    taskFolderWorkspaceRoot
+  }
 }
 
 /** Starts the base's fetch, or falls back to a local branch when its tracking ref is missing. */

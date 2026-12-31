@@ -23,11 +23,11 @@ import {
   getLocalProjectWorktreeGitOptions,
   getWorktreeCreationMirrorDistro
 } from '../../../workspaces/execution-host/project-runtime-git-options'
-import {
-  readDefaultBaseRefWithLocalGit,
-  type LocalGitExecOptions
-} from '../../../git/refs/resolution/repo-default-base-ref'
+import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 
+import { getLocalBaseRefDriftWarningForWorktreeCreate } from '../../../git/worktrees/creation/worktree-base-drift-warning'
+import type { LocalBaseRefDriftWarning } from '#shared/worktree/base-refs/base-ref-drift-types'
+import { readDefaultBaseRefWithLocalGit } from '../../../git/refs/resolution/repo-default-base-ref'
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import {
   computeWorkspaceRootAsync,
@@ -60,6 +60,8 @@ import {
   localWorktreeCreateExecutionHost,
   type WorktreeCreateTimingRecorder
 } from '../../../workspaces/creation/worktree-create-timing'
+
+export { baseDriftWarningResult } from '../../../git/worktrees/creation/worktree-base-drift-warning'
 
 type RuntimeLocalWorktreeCreateArgs<T> = RemoteTrackingBaseProbes & {
   request: RuntimeManagedWorktreeCreateArgs
@@ -160,6 +162,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo, store)
       : Promise.resolve('')
+  let localBaseRefDriftWarning: LocalBaseRefDriftWarning | undefined
   const chosenBasePromise = taskFolderAnchorBases(
     repo.path,
     anchorMemberPlan?.anchor,
@@ -173,7 +176,15 @@ async function performRuntimeLocalWorktreeCreate<T>(
       resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
       explicitBaseHint: 'pass an explicit --base-branch',
       gitOptions: worktreeGitOptions,
-      probes: args
+      probes: args,
+      onPersistedBaseSelected: async (baseRef, defaultBaseRef) => {
+        localBaseRefDriftWarning = await getLocalBaseRefDriftWarningForWorktreeCreate(
+          repo.path,
+          baseRef,
+          defaultBaseRef,
+          worktreeGitOptions
+        )
+      }
     })
   )
   const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
@@ -314,6 +325,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       worktreePath: effectiveWorktreePath,
       created: git.created,
       addResult: git.addResult,
+      localBaseRefDriftWarning,
       ...(staleBaseWarning ? { staleBaseWarning } : {}),
       ...(git.staleBase ? { staleBase: git.staleBase } : {}),
       ...(base.baseFallback ? { baseFallback: base.baseFallback } : {})
