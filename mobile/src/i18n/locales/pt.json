@@ -6391,7 +6391,7 @@
       "teams_many": "{{count}} equipes",
       "teams_one": "{{count}} equipe",
       "teams_other": "{{count}} equipes",
-      "statesFailed": "Não foi possível carregar os estados. Reabra para tentar novamente."
+      "statesFailed": "Não foi possível carregar os estados."
     },
     "githubProjectList": {
       "browseProjects": "Navegar pelos projetos",

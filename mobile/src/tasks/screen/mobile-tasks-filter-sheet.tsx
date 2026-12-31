@@ -12,7 +12,11 @@ import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawe
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { mobileTasksFilterCount, resetMobileTasksFilters } from './mobile-tasks-filter-selection'
-import { MobileTasksFilterPage, type MobileTasksFilterPageKey } from './mobile-tasks-filter-pages'
+import {
+  FilterRows,
+  MobileTasksFilterPage,
+  type MobileTasksFilterPageKey
+} from './mobile-tasks-filter-pages'
 import { GitHubProjectSections, LinearSections, TabSections } from './mobile-tasks-filter-sections'
 
 function FilterSheetContent({
@@ -42,17 +46,19 @@ function FilterSheetContent({
         leading={{
           label: t('tasks.filterSheet.reset', 'Reset'),
           onPress: () => resetMobileTasksFilters(model),
-          disabled: mobileTasksFilterCount(model) === 0
+          disabled: !model.taskUiReady || mobileTasksFilterCount(model) === 0
         }}
         trailing={done}
       />
-      {tasksView !== 'board' ? (
-        <TabSections model={model} pager={pager} />
-      ) : provider === 'github' ? (
-        <GitHubProjectSections model={model} pager={pager} />
-      ) : (
-        <LinearSections model={model} pager={pager} />
-      )}
+      <FilterRows model={model}>
+        {tasksView !== 'board' ? (
+          <TabSections model={model} pager={pager} />
+        ) : provider === 'github' ? (
+          <GitHubProjectSections model={model} pager={pager} />
+        ) : (
+          <LinearSections model={model} pager={pager} />
+        )}
+      </FilterRows>
     </>
   )
   return <OptionPager pager={pager} main={main} page={page} />
@@ -96,7 +102,7 @@ export function MobileTasksFilterSheet({
   useBackClaim(back)
   return (
     <BottomDrawer
-      visible={model.taskUiReady && model.showFilterSheet}
+      visible={model.showFilterSheet}
       interactive={!covered}
       onDismissChange={pager.page === 'project' ? model.cancelGitHubProjectAdd : undefined}
       onClose={() => model.setShowFilterSheet(false)}

@@ -17,6 +17,7 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
     linearStatesError,
     linearStatesLoading,
     linearStatusPickerItem,
+    retryLinearStates,
     setLinearStatus,
     setLinearStatusPickerItem,
     styles,
@@ -50,11 +51,17 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
                   </Text>
                 </WaitSpinner>
               ) : linearStatesError ? (
-                <Text style={[styles.emptyInlineText, styles.errorText]}>{linearStatesError}</Text>
+                [
+                  <ListRow key="error" title={linearStatesError} />,
+                  <ListRow
+                    key="retry"
+                    title={t('common.retry', 'Retry')}
+                    accent
+                    onPress={retryLinearStates}
+                  />
+                ]
               ) : linearStates.length === 0 ? (
-                <Text style={styles.emptyInlineText}>
-                  {t('tasks.filterPickers.noStates', 'No states available')}
-                </Text>
+                <ListRow title={t('tasks.filterPickers.noStates', 'No states available')} />
               ) : (
                 linearStates.map((state) => (
                   <ListRow

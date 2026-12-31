@@ -1,4 +1,4 @@
-import { taskItemIdentity } from '../item-detail/github-task-identity'
+import { taskItemIdentity, taskItemResultKey } from '../item-detail/github-task-identity'
 import type { OpenTaskItem } from '../item-detail/use-open-task-item'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
@@ -128,15 +128,19 @@ export function useMobileTasksListAndDetailEffects(
   const linearTeamId = linearMetadataItem?.source.team.id
   const linearWorkspaceId = linearMetadataItem?.source.workspaceId
   const picksLinearStatus = linearStatusPickerItem !== null
+  const [statesAttempt, setStatesAttempt] = useState(0)
+  const retryLinearStates = useCallback(() => setStatesAttempt((attempt) => attempt + 1), [])
+  const statesAskedRef = useRef<string | null>(null)
   const statesTeamRef = useRef<string | null>(null)
   useLayoutEffect(() => {
     if (!tasksSupported || !linearTeamId || !client) {
       return
     }
     // Read ahead once, then again each time the sheet opens, which also retries a failed read.
-    if (!picksLinearStatus && statesTeamRef.current === linearTeamId) {
+    if (!picksLinearStatus && statesAskedRef.current === linearTeamId) {
       return
     }
+    statesAskedRef.current = linearTeamId
     let stale = false
     // A team's states stay up while they are read again, and while the sheet closes.
     if (statesTeamRef.current !== linearTeamId) {
@@ -172,7 +176,16 @@ export function useMobileTasksListAndDetailEffects(
     return () => {
       stale = true
     }
-  }, [client, linearTeamId, linearWorkspaceId, picksLinearStatus, tasksSupported])
+  }, [client, linearTeamId, linearWorkspaceId, picksLinearStatus, statesAttempt, tasksSupported])
+
+  // A change whose answer was lost can still have gone through.
+  const { clearItemFailure, itemFailures } = model
+  useEffect(() => {
+    const key = actionItem && taskItemResultKey(actionItem)
+    if (key && itemFailures.some((it) => it.key === key && it.wanted === actionItem.status)) {
+      clearItemFailure(key)
+    }
+  }, [actionItem, clearItemFailure, itemFailures])
 
   // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
   const actionIdentity = actionItem && taskItemIdentity(actionItem)
@@ -185,6 +198,7 @@ export function useMobileTasksListAndDetailEffects(
     ...openItem,
     createTeamsRead,
     retryCreateTeams,
+    retryLinearStates,
     setItems: model.patchTaskItems,
     setTaskCopyFeedbackRootRef
   }
@@ -194,5 +208,5 @@ export type ListAndDetailEffectsModel = ReturnType<typeof useMobileTasksListAndD
 
 // A failed read must not read as a team with no states.
 function statesLoadFailed(): string {
-  return translate('tasks.filterPickers.statesFailed', "Couldn't load states. Reopen to try again.")
+  return translate('tasks.filterPickers.statesFailed', "Couldn't load states.")
 }

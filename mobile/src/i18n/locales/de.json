@@ -6335,7 +6335,7 @@
     "filterPickers": {
       "allTeams": "Alle Teams",
       "changeStatus": "Status ändern",
-      "statesFailed": "Status konnten nicht geladen werden. Zum erneuten Versuch noch einmal öffnen.",
+      "statesFailed": "Status konnten nicht geladen werden.",
       "loadingStates": "Statusoptionen werden geladen…",
       "noStates": "Keine Statusoptionen verfügbar",
       "switchWorkspaceFailed": "Arbeitsbereich konnte nicht gewechselt werden.",

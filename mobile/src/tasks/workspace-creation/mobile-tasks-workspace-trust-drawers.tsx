@@ -36,7 +36,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
   const count = workspaceSparseDraftParsed?.directories.length ?? 0
   return (
     <BottomDrawer
-      visible={taskUiReady && form.target != null && sparseDraft != null}
+      visible={form.target != null && sparseDraft != null}
       onClose={() => {
         if (!form.sparseSaving) {
           updateForm({ sparseDraft: null })
@@ -60,7 +60,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
             trailing={{
               label: t('common.save', 'Save'),
               onPress: () => void saveWorkspaceSparsePreset(),
-              disabled: !canSaveWorkspaceSparseDraft,
+              disabled: !taskUiReady || !canSaveWorkspaceSparseDraft,
               busy: form.sparseSaving
             }}
           />

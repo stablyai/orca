@@ -6331,7 +6331,7 @@
       "changeStatus": "Change Status",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
-      "statesFailed": "Couldn't load states. Reopen to try again."
+      "statesFailed": "Couldn't load states."
     },
     "githubProjectList": {
       "chooseProject": "Choose a GitHub project",

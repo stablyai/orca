@@ -6259,7 +6259,7 @@
     "filterPickers": {
       "allTeams": "所有團隊",
       "changeStatus": "更改狀態",
-      "statesFailed": "無法載入狀態。請重新開啟以再試一次。",
+      "statesFailed": "無法載入狀態。",
       "loadingStates": "正在載入狀態…",
       "noStates": "沒有可用的狀態",
       "switchWorkspaceFailed": "無法切換工作區",

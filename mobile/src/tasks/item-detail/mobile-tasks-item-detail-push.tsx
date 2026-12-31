@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
@@ -36,6 +36,10 @@ export function MobileTasksItemDetailPush({
     setTrail([])
   }
   const levels = actionItem ? [...trail, actionItem] : trail
+  const levelsRef = useRef(levels)
+  useLayoutEffect(() => {
+    levelsRef.current = levels
+  })
   const openSubIssue = (child: LinearIssueChild) => {
     if (actionItem?.provider !== 'linear') {
       return
@@ -48,12 +52,18 @@ export function MobileTasksItemDetailPush({
       listed?.provider === 'linear' ? listed : createLinearSubIssueTask(child, actionItem)
     )
   }
-  const pushed = (depth: number, under: ReactNode): ReactNode => (
+  const pushed = (depth: number, under: ReactNode, onBackUnder?: () => void): ReactNode => (
     <PushedItem
       item={levels[depth] ?? null}
+      onBackUnder={onBackUnder}
       onLeft={() => {
-        setTrail(levels.slice(0, Math.max(0, depth - 1)))
-        setActionItem(levels[depth - 1] ?? null)
+        const left = levelsRef.current.slice(0, depth)
+        // The level under it can have gone first.
+        if (levelsRef.current.length > depth) {
+          levelsRef.current = left
+          setTrail(left.slice(0, -1))
+          setActionItem(left.at(-1) ?? null)
+        }
       }}
       under={under}
       page={(item, onBack) => (
@@ -67,7 +77,7 @@ export function MobileTasksItemDetailPush({
           onBack={onBack}
           onOpenSubIssue={openSubIssue}
           hasSubIssueOpen={levels.length > depth + 1}
-          overSubIssues={(list) => pushed(depth + 1, list)}
+          overSubIssues={(list, onBackUnder) => pushed(depth + 1, list, onBackUnder)}
         />
       )}
     />
@@ -88,6 +98,8 @@ export function MobileTasksItemDetailPush({
 function PushedItem<Item>(props: {
   item: Item | null
   onLeft: () => void
+  /** Back pressed again while this page still slides away: the page under it goes too. */
+  onBackUnder?: () => void
   under: ReactNode
   page: (item: Item, onBack: () => void) => ReactNode
 }) {
@@ -113,6 +125,10 @@ function PushedItem<Item>(props: {
     }
   }, [close, leaving, open, opened, page])
   const back = () => {
+    if (leaving) {
+      props.onBackUnder?.()
+      return
+    }
     setLeaving(true)
     closeThen(() => {
       setLeaving(false)

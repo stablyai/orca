@@ -6489,7 +6489,7 @@
       "teams_many": "{{count}} команд",
       "teams_one": "{{count}} команда",
       "teams_other": "{{count}} команды",
-      "statesFailed": "Не удалось загрузить состояния. Откройте снова, чтобы повторить."
+      "statesFailed": "Не удалось загрузить состояния."
     },
     "githubProjectList": {
       "browseProjects": "Просмотреть проекты",

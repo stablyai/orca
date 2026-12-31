@@ -47,7 +47,11 @@ export function useMobileTasksClientSettingsActions(model: ProjectProjectionMode
   )
   const keepLinearWorkspace = useCallback(
     (linearWorkspaceId: string | null) =>
-      patchTaskHydration(queryClient, hostId, (kept) => ({ ...kept, linearWorkspaceId })),
+      patchTaskHydration(queryClient, hostId, (kept) => ({
+        ...kept,
+        linearWorkspaceId,
+        linearTeamIds: undefined
+      })),
     [hostId, queryClient]
   )
   // Commit stale-client guards before task-loading passive effects run.
