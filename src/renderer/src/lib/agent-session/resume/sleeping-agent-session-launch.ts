@@ -117,8 +117,8 @@ export function launchSleepingAgentSession(
       // Why null: this client's proxy and CA paths are wrong on a paired server.
       clientRunsWorkspace(state, record.worktreeId) ? state.settings : null
     ),
-    customCliAgents: readAgentLaunchPreferencesForWorktree(state, record.worktreeId)
-      .customCliAgents,
+    customCliAgents:
+      readAgentLaunchPreferencesForWorktree(state, record.worktreeId).customCliAgents ?? [],
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,

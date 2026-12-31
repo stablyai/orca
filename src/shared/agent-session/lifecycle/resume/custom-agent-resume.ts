@@ -8,25 +8,20 @@ import { getCustomCliAgentConfig } from '../../../agent-status/process/custom-cl
 import { isResumableTuiAgent, type ResumableTuiAgent } from '../agent-session-resume'
 import type { SleepingAgentLaunchConfig } from './sleeping-agent-launch-config'
 
-function customClaudeAgent(agentType: unknown): CustomCliAgentConfig | null {
-  const config = typeof agentType === 'string' ? getCustomCliAgentConfig(agentType) : null
+function customClaudeAgent(agentType: string | undefined): CustomCliAgentConfig | null {
+  const config = agentType ? getCustomCliAgentConfig(agentType) : null
   return config?.hookPreset === 'claude-hooks' ? config : null
 }
 
-/** The agent whose resume flags a status's conversation takes; a custom agent on Claude's hooks runs Claude. */
-export function resumableAgentOf(agentType: unknown): ResumableTuiAgent | null {
-  if (isResumableTuiAgent(agentType)) {
-    return agentType
-  }
-  return customClaudeAgent(agentType) ? 'claude' : null
+/** The agent that owns a status's conversation, as saved records name it; a custom agent on Claude's hooks runs Claude. */
+export function conversationAgentOf<T extends string | undefined>(agentType: T): T | 'claude' {
+  return customClaudeAgent(agentType) ? 'claude' : agentType
 }
 
-/** Marks a saved Claude conversation as a custom agent's, so its resume runs that agent's own command. */
-export function customAgentResumeNote(agentType: unknown): SleepingAgentLaunchConfig | undefined {
-  const config = customClaudeAgent(agentType)
-  return config
-    ? { agentArgs: '', agentEnv: { ...config.env, [CUSTOM_CLI_AGENT_ID_ENV]: config.id } }
-    : undefined
+/** The agent whose resume flags a status's conversation takes. */
+export function resumableAgentOf(agentType: string | undefined): ResumableTuiAgent | null {
+  const agent = conversationAgentOf(agentType)
+  return isResumableTuiAgent(agent) ? agent : null
 }
 
 /** The custom agent a launch belongs to; it follows its own settings, never the selected Claude account. */
@@ -34,6 +29,16 @@ export function customAgentIdOfLaunch(
   launchConfig: Pick<SleepingAgentLaunchConfig, 'agentEnv'> | null | undefined
 ): string | undefined {
   return launchConfig?.agentEnv[CUSTOM_CLI_AGENT_ID_ENV]
+}
+
+/** What a saved record keeps of a launch. A custom agent's is only its id: its resume reads the rest
+ *  from Settings, so no copy of its environment (which may hold tokens) is saved. */
+export function savedLaunchConfigOf(
+  agentType: string | undefined,
+  launchConfig: SleepingAgentLaunchConfig | undefined
+): SleepingAgentLaunchConfig | undefined {
+  const id = customClaudeAgent(agentType)?.id ?? customAgentIdOfLaunch(launchConfig)
+  return id ? { agentArgs: '', agentEnv: { [CUSTOM_CLI_AGENT_ID_ENV]: id } } : launchConfig
 }
 
 type ResumeLaunch = {
@@ -52,8 +57,10 @@ export function withCustomAgentLaunch<T extends ResumeLaunch>(
   if (!id) {
     return launch
   }
-  const config =
-    launch.customCliAgents?.find((entry) => entry.id === id) ?? getCustomCliAgentConfig(id)
+  // A launch host's own list decides alone: this desktop's agent of the same id may use another login.
+  const config = launch.customCliAgents
+    ? launch.customCliAgents.find((entry) => entry.id === id)
+    : getCustomCliAgentConfig(id)
   if (config) {
     return { ...launch, ...buildCustomCliLaunchConfig(config, shell) }
   }

@@ -16,7 +16,7 @@ import {
   recoveryRecordTargetsSameSession,
   sleepingRecordsEquivalentIgnoringCaptureTime
 } from './agent-resume-record-equivalence'
-import { customAgentResumeNote, resumableAgentOf } from './custom-agent-resume'
+import { resumableAgentOf, savedLaunchConfigOf } from './custom-agent-resume'
 import { isCompletedPiCompatibleAgentWithLiveRecoveryRecord } from './live-resume-anchor-record'
 
 export type ResumeRecordStatus = Pick<
@@ -74,7 +74,7 @@ export function resumeRecordFromStatus(args: {
     return null
   }
   const tab = args.tabOf?.()
-  const launchConfig = customAgentResumeNote(args.entry.agentType) ?? args.launchConfig
+  const launchConfig = savedLaunchConfigOf(args.entry.agentType, args.launchConfig)
   return {
     paneKey: args.entry.paneKey,
     ...(tab ? { tabId: tab.id } : {}),

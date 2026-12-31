@@ -23,8 +23,8 @@ import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-se
 import { resolveResumeLaunchRecipe } from '../../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { normalizeAgentProviderSession } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
-  customAgentResumeNote,
-  resumableAgentOf
+  resumableAgentOf,
+  savedLaunchConfigOf
 } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
@@ -102,7 +102,7 @@ export function bindBuildColdRestoreAgentResumeStartup(
         : undefined
     // A live invocation takes the decision's answer, none included; only otherwise the saved record.
     const launchConfig = entry
-      ? (customAgentResumeNote(entry.agentType) ?? state.getAgentLaunchConfigForStatusEntry(entry))
+      ? savedLaunchConfigOf(entry.agentType, state.getAgentLaunchConfigForStatusEntry(entry))
       : matchingSleepingRecord?.launchConfig
     // Quote resume for the live pane’s effective Windows shell rather than the platform’s PowerShell default.
     // Why: a nested-SSH pane on a server runs on its SSH target; the pane's host names a worktree
@@ -146,8 +146,8 @@ export function bindBuildColdRestoreAgentResumeStartup(
         // Why null: this client's proxy and CA paths are wrong on a paired server.
         session.runtimeEnvironmentId ? null : state.settings
       ),
-      customCliAgents: readAgentLaunchPreferencesForWorktree(state, session.deps.worktreeId)
-        .customCliAgents,
+      customCliAgents:
+        readAgentLaunchPreferencesForWorktree(state, session.deps.worktreeId).customCliAgents ?? [],
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,

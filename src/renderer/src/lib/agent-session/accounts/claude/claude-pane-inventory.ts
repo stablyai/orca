@@ -122,7 +122,9 @@ export function* localClaudePanes(
         }
         // Why the record: a dismissed row leaves the saved session the restart itself resumes.
         const record = state.sleepingAgentSessionsByPaneKey[paneKey]
-        if (customAgentIdOfLaunch(record?.launchConfig)) {
+        // A resume clears the record before its agent first reports, so only its launch names the agent.
+        const launch = entry ? undefined : state.agentLaunchConfigByPaneKey[paneKey]?.launchConfig
+        if (customAgentIdOfLaunch(record?.launchConfig ?? launch)) {
           continue
         }
         const saved = record?.agent === 'claude' ? record.providerSession : undefined

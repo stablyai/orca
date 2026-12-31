@@ -203,17 +203,23 @@ describe('buildCustomCliStartupPlan', () => {
         prompt: 'delete the branch'
       }).launchConfig
     })!
-    const resume = () =>
+    const resume = (customCliAgents?: CustomCliAgentConfig[]) =>
       buildAgentResumeStartupPlan({
         agent: record.agent,
         providerSession: record.providerSession,
         cmdOverrides: {},
         platform: 'darwin',
+        customCliAgents,
         ...record.launchConfig
       })
     try {
+      expect(record.launchConfig).toEqual({
+        agentArgs: '',
+        agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: agent.id }
+      })
       expect(resume()?.launchCommand).toBe("claude '--verbose' '--resume' 'session-1'")
       expect(resume()?.env).toMatchObject({ CLAUDE_CONFIG_DIR: '~/.claude-work' })
+      expect(resume([])).toBeNull()
       syncCustomCliProcessConfigs([])
       expect(resume()).toBeNull()
     } finally {

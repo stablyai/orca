@@ -5,6 +5,7 @@ import type {
   SleepingAgentLaunchConfig
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type {
   AgentLaunchConfigRegistryEntry,
   AgentLaunchConfigRegistrationMetadata
@@ -191,7 +192,8 @@ export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): Pa
     patch.agentLaunchConfigByPaneKey = rest
   }
   const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
-  if (record?.launchConfig) {
+  // Without its custom agent's id, the record would resume as plain Claude.
+  if (record?.launchConfig && !customAgentIdOfLaunch(record.launchConfig)) {
     const { launchConfig: _note, ...withoutNote } = record
     patch.sleepingAgentSessionsByPaneKey = {
       ...state.sleepingAgentSessionsByPaneKey,
