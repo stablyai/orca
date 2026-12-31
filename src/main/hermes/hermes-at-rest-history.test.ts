@@ -343,9 +343,11 @@ describe('Hermes at-rest history refresh', () => {
     user(3, `\u0000json:${JSON.stringify([image, { type: 'text', text: note }])}`, '')
     user(4, `Attachment\n[screenshot]\n${note}`, 'Compare both charts')
     user(5, `Quoting a note\n${note}`)
+    const audio = '[audio omitted: not kept in saved history]'
+    user(6, audio, '')
     const longAsk = 'x'.repeat(65_537)
     const longParts = [{ type: 'text', text: longAsk }, image, { type: 'text', text: note }]
-    user(6, `\u0000json:${JSON.stringify(longParts)}`, longAsk)
+    user(7, `\u0000json:${JSON.stringify(longParts)}`, longAsk)
 
     await chat.refresh()
     const texts = (await listAllJournalBodies(chat.opened.journal)).map(bodyText)
@@ -355,7 +357,8 @@ describe('Hermes at-rest history refresh', () => {
       'Read the chart\n[screenshot detail=high]',
       '[image]',
       'Compare both charts',
-      `Quoting a note\n${note}`
+      `Quoting a note\n${note}`,
+      audio
     ])
   })
 

@@ -438,7 +438,10 @@ export function decodedContent(row: MessageRow): unknown {
       return ask ?? content
     }
     // A flattened compaction carrier adds a newline before the first original part.
-    return imagePrompt(row.compressed_summary ? content.replace(/^\n/, '') : content, ask)
+    // An audio-only turn has an empty stamp and no image, so keep its stored text.
+    return (
+      imagePrompt(row.compressed_summary ? content.replace(/^\n/, '') : content, ask) || content
+    )
   }
   try {
     const parts: unknown = JSON.parse(content.slice(CONTENT_JSON_PREFIX.length))
