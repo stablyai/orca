@@ -30,6 +30,7 @@ export function useNativeChatOlderHistoryAutoload({
   autoLoad = true,
   pausesFill = false,
   catchUp = null,
+  fillsWhileWaiting = false,
   onManualLoad,
   loadingEarlier,
   loadEarlier
@@ -44,6 +45,8 @@ export function useNativeChatOlderHistoryAutoload({
   pausesFill?: boolean
   /** Auto-load waits for the newest rows so older ones never draw first; once that fails, the row offers a manual load. */
   catchUp?: NativeChatCatchUp
+  /** A short page standing at the end fills during a slow wait: rows landing above it move nothing. */
+  fillsWhileWaiting?: boolean
   onManualLoad?: () => void
   loadingEarlier: boolean
   /** Joins the page already in flight, if any. */
@@ -56,7 +59,11 @@ export function useNativeChatOlderHistoryAutoload({
   const [readFailedHistoryKey, setReadFailedHistoryKey] = useState<string | null>(null)
   // A result for a history that's no longer shown must not touch the current one's state.
   const currentKey = useRef(historyKey)
-  const fillRef = useRef({ key: '', pages: 0, counted: false })
+  const fillRef = useRef<{ key: string; pages: number; counted: boolean; duringWait?: boolean }>({
+    key: '',
+    pages: 0,
+    counted: false
+  })
   useEffect(() => {
     currentKey.current = historyKey
   })
@@ -73,10 +80,17 @@ export function useNativeChatOlderHistoryAutoload({
   const isFillStopped = !autoLoad && fillStoppedHistoryKey === historyKey
   const isAutoLoadEnabled =
     canObserve && manualHistoryKey !== historyKey && !isFillStopped && catchUp !== 'failed'
+  const fillsWait = catchUp === 'waiting' && fillsWhileWaiting
+  const onlyFills = !autoLoad || fillsWait
+  useEffect(() => {
+    if (!fillsWait) {
+      fillRef.current.duringWait = false
+    }
+  }, [fillsWait])
   const shouldObserve =
-    (autoLoad || !pausesFill) &&
+    (!onlyFills || !pausesFill) &&
     isAutoLoadEnabled &&
-    catchUp === null &&
+    (catchUp === null || fillsWait) &&
     isVisible &&
     hasMore &&
     !loadingEarlier
@@ -120,7 +134,7 @@ export function useNativeChatOlderHistoryAutoload({
       if (!shouldObserve) {
         return null
       }
-      if (!autoLoad) {
+      if (onlyFills) {
         if (root.clientHeight <= 0) {
           return null
         }
@@ -128,16 +142,24 @@ export function useNativeChatOlderHistoryAutoload({
           countFill('full')
           return null
         }
-        if (fillRef.current.key !== historyKey) {
+        // The first read of a wait publishes a new paging generation, which must not renew the limit.
+        const sameWait = fillsWait && fillRef.current.duringWait
+        if (fillRef.current.key !== historyKey && !sameWait) {
           fillRef.current = { key: historyKey, pages: 0, counted: false }
         }
         // Pages that draw nothing taller count too, so a long folded past stops here.
-        if (fillRef.current.pages >= NATIVE_CHAT_MAX_FILL_PAGES) {
+        const fill = fillRef.current
+        if (fill.pages >= NATIVE_CHAT_MAX_FILL_PAGES) {
           countFill('cap')
           setFillStoppedHistoryKey(historyKey)
           return 'latched'
         }
-        fillRef.current.pages += 1
+        fillRef.current = {
+          ...fill,
+          key: historyKey,
+          pages: fill.pages + 1,
+          duringWait: fillsWait
+        }
       }
       return loadRecorded()
     }
@@ -188,16 +210,16 @@ export function useNativeChatOlderHistoryAutoload({
           )
         }
       },
-      autoLoad
-        ? { root, rootMargin: `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` }
-        : { root, rootMargin: '0px', threshold: [0, 1] }
+      onlyFills
+        ? { root, rootMargin: '0px', threshold: [0, 1] }
+        : { root, rootMargin: `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px` }
     )
     observer.observe(sentinel)
     return () => {
       observing = false
       observer.disconnect()
     }
-  }, [scrollRef, sentinel, shouldObserve, historyKey, autoLoad])
+  }, [scrollRef, sentinel, shouldObserve, historyKey, onlyFills])
 
   return {
     sentinelRef: setSentinel,
