@@ -3492,7 +3492,10 @@
         "openSite": "Möchte {{site}} öffnen",
         "useTool": "Möchte {{tool}} verwenden"
       },
-      "moreWaiting": "Noch {{count}} wartend"
+      "moreWaiting": "Noch {{count}} wartend",
+      "previousAsk": "Vorheriges, das dich braucht",
+      "nextAsk": "Nächstes, das dich braucht",
+      "askPosition": "{{at}} von {{count}}"
     },
     "bottomBar": {
       "new": "Neu"
@@ -3500,7 +3503,10 @@
     "beside": {
       "opensFullScreen": "Das öffnet sich im Vollbild",
       "nothingOpen": "Nichts geöffnet",
-      "pickFromList": "Wähle etwas aus der Liste, um es hier zu öffnen."
+      "pickFromList": "Wähle etwas aus der Liste, um es hier zu öffnen.",
+      "foldList": "Liste einklappen",
+      "allClear": "Alles erledigt. Was kommt als Nächstes?",
+      "whatsNext": "Was kommt als Nächstes?"
     }
   },
   "hooks": {
