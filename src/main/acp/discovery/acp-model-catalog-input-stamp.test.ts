@@ -109,4 +109,45 @@ describe('ACP model catalog stamp follows the files an agent lists models from',
       expect(await stamp(), file).toBe(settled)
     }
   })
+
+  it('stamps identical opencode2 config content the same across workspace paths', async () => {
+    const spec = acpLaunchSpecFor('opencode2')
+    if (!spec) {
+      throw new Error('no opencode2 spec')
+    }
+    const workspaceA = join(home, 'workspace-a')
+    const workspaceB = join(home, 'workspace-b')
+    const configA = join(workspaceA, 'opencode.json')
+    const configB = join(workspaceB, 'opencode.json')
+    await mkdir(workspaceA, { recursive: true })
+    await mkdir(workspaceB, { recursive: true })
+    await writeFile(configA, '{"model":"same"}\n')
+    await writeFile(configB, '{"model":"same"}\n')
+    const stamp = (workspace: string) =>
+      acpModelCatalogInputStamp(spec, {
+        command: join(home, 'missing-cli'),
+        prefixArgs: [],
+        env: { HOME: home },
+        homePath: home,
+        workspace
+      })
+
+    const sameA = await stamp(workspaceA)
+    const sameB = await stamp(workspaceB)
+    expect(sameB).toBe(sameA)
+
+    await writeFile(configA, '{"model":"changed"}\n')
+    expect(await stamp(workspaceA)).not.toBe(sameA)
+    expect(await stamp(workspaceB)).toBe(sameB)
+
+    await writeFile(configA, '{"model":"same"}\n')
+    await rm(configA)
+    await rm(configB)
+    const emptyA = await stamp(workspaceA)
+    expect(await stamp(workspaceB)).toBe(emptyA)
+    expect(emptyA).not.toBe(sameA)
+
+    await writeFile(configB, '{"model":"same"}\n')
+    expect(await stamp(workspaceB)).not.toBe(emptyA)
+  })
 })

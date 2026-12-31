@@ -219,14 +219,11 @@ async function installPackageStamps(
   return stamps
 }
 
-async function fileStamp(
+/** Content stamp of a config-like file; `undefined` when the path does not exist. */
+async function hashedFileStamp(
   path: string,
-  byContent = false,
   onBytes?: (bytes: Buffer) => void
-): Promise<unknown> {
-  if (!byContent) {
-    return (await fileIdentity(path))?.stamp ?? [path, 'unknown']
-  }
+): Promise<unknown | undefined> {
   try {
     const target = await realpath(path)
     const opened = await openLocalRegularFile(target).catch(() => null)
@@ -245,7 +242,7 @@ async function fileStamp(
       const bytes = await readLocalFileBounded(handle, MAX_HASHED_CONFIG_BYTES, info.size)
       onBytes?.(bytes)
       const digest = createHash('sha256').update(bytes).digest('hex')
-      return [target, 'sha256', digest]
+      return ['sha256', digest]
     } catch {
       // A config that grew past the cap or cannot be read (e.g. Windows EBUSY) keeps the identity stamp.
       return identity
@@ -253,8 +250,19 @@ async function fileStamp(
       await handle.close().catch(() => undefined)
     }
   } catch {
-    return [path, 'unknown']
+    return undefined
   }
+}
+
+async function fileStamp(
+  path: string,
+  byContent = false,
+  onBytes?: (bytes: Buffer) => void
+): Promise<unknown> {
+  if (!byContent) {
+    return (await fileIdentity(path))?.stamp ?? [path, 'unknown']
+  }
+  return (await hashedFileStamp(path, onBytes)) ?? [path, 'unknown']
 }
 
 /** Observe executable + wrapper/script/package identity without running the CLI; null when unreadable so callers fail closed. */
@@ -300,16 +308,25 @@ export async function agentModelCatalogInputStamp(input: {
     script ? (scriptIdentity?.stamp ?? [script, 'unknown']) : null,
     input.prefixArgs ?? [],
     env,
-    await Promise.all(
-      (input.configFiles ?? []).map(async (file) => {
-        let referenced: string | undefined
-        const stamp = await fileStamp(resolve(input.cwd, file), true, (bytes) => {
-          input.onConfigFileRead?.(file, bytes)
-          referenced = input.referencedFileFor?.(bytes)
+    (
+      await Promise.all(
+        (input.configFiles ?? []).map(async (file) => {
+          let referenced: string | undefined
+          const stamp = await hashedFileStamp(resolve(input.cwd, file), (bytes) => {
+            input.onConfigFileRead?.(file, bytes)
+            referenced = input.referencedFileFor?.(bytes)
+          })
+          if (stamp === undefined) {
+            return undefined
+          }
+          if (!referenced) {
+            return stamp
+          }
+          const referencedStamp = await hashedFileStamp(referenced)
+          return referencedStamp === undefined ? stamp : [stamp, referencedStamp]
         })
-        return referenced ? [stamp, await fileStamp(referenced, true)] : stamp
-      })
-    ),
+      )
+    ).filter((stamp) => stamp !== undefined),
     await Promise.all(
       (input.credentialFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file)))
     )
