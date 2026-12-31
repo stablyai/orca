@@ -153,7 +153,10 @@ export function extractUrlCandidates(cleaned: string): URL[] {
     if (candidate.length > URL_CANDIDATE_LIMIT) {
       continue
     }
-    while (candidate.length > 0 && /[.,;:!?)\]}>'"`]/.test(candidate.slice(-1))) {
+    while (
+      candidate.length > 0 &&
+      /[.,;:!?)\]}>'"`。、，；：？！·…）】」』〉》]/.test(candidate.slice(-1))
+    ) {
       candidate = candidate.slice(0, -1)
     }
     // A trimmed ] that makes the URL valid again closed an IPv6 host such as http://[::1].
