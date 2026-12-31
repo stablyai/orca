@@ -149,6 +149,8 @@ export class RestartContinuationSupersededError extends AgentSessionPreDispatchE
 
 export type StructuredAgentSessionContinuationDeps = {
   deferRefusedNote?: () => boolean
+  /** The person's Stop has its own row, so a request it ended gets no note. */
+  quietWhenStopped?: true
   /** Whether the start this message asked for saved its own failure row. */
   startFailureSaved: (sessionId: string, clientMessageId: string) => boolean
   currentFence: (sessionId: string) => number | null
