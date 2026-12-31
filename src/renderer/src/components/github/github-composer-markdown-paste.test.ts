@@ -137,3 +137,10 @@ it('keeps the tick of the first task pasted from a task to the text below', () =
     '- [ ] aa\n- [x] c\n- [ ] d'
   )
 })
+
+it('keeps the ticks of tasks pasted over the second paragraph of a task', () => {
+  const secondParagraph = 7
+  expect(pasteText('1. [x] pp\n2. [ ] qq', false, '- [x] aa\n\n  more', secondParagraph)).toBe(
+    '- [x] aa\n  1. [x] pp\n  2. [ ] qq'
+  )
+})

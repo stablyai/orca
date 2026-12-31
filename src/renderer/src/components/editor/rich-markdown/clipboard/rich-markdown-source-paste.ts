@@ -323,8 +323,13 @@ function canStartAt($from: ResolvedPos, block: Node | null): boolean {
     return true
   }
   const index = $from.index(-1)
+  const item = $from.node(-1)
+  // Below a task's own text, a pasted task needs an item of its own to keep its tick.
+  if (index > 0 && item.type.name === 'taskItem' && block.firstChild?.type === item.type) {
+    return false
+  }
   return (
-    $from.node(-1).canReplaceWith(index, index + 1, block.type) ||
+    item.canReplaceWith(index, index + 1, block.type) ||
     ($from.depth > 2 && areJoinableLists($from.node(-2), block))
   )
 }
