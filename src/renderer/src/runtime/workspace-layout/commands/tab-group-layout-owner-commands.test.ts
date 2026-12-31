@@ -6,7 +6,7 @@ import { setGroupRatioThroughLayoutOwner } from './tab-group-layout-owner-comman
 
 const WT = 'repo-1::/work/feature'
 
-it('does not resize a promoted sibling split when the dragged group closes', () => {
+it('resizes the dragged split only while it survives a group closing', () => {
   const bc: TabGroupLayoutNode = {
     type: 'split',
     direction: 'vertical',
@@ -24,6 +24,20 @@ it('does not resize a promoted sibling split when the dragged group closes', () 
   useAppStore.setState({ layoutByWorktree: { [WT]: dragged } })
   expect(setGroupRatioThroughLayoutOwner(WT, dragged, '', 0.7)).toBe(true)
   expect(useAppStore.getState().layoutByWorktree[WT]).toMatchObject({ ratio: 0.7 })
+
+  const survived = removeGroupLayoutLeaf(dragged, 'B')
+  if (!survived) {
+    throw new Error('closing B emptied the layout')
+  }
+  useAppStore.setState({ layoutByWorktree: { [WT]: survived } })
+  expect(setGroupRatioThroughLayoutOwner(WT, dragged, '', 0.7)).toBe(true)
+  expect(useAppStore.getState().layoutByWorktree[WT]).toEqual({
+    type: 'split',
+    direction: 'horizontal',
+    first: { type: 'leaf', groupId: 'A' },
+    second: { type: 'leaf', groupId: 'C' },
+    ratio: 0.7
+  })
 
   const promoted = removeGroupLayoutLeaf(dragged, 'A')
   if (!promoted) {

@@ -12,10 +12,8 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import {
-  splitRatioIntentAt,
-  withGroupSplitRatios
-} from '#shared/workspace-layout/tab-groups/split-ratio-intents'
+import { splitRatioIntentAt } from '#shared/workspace-layout/tab-groups/split-ratio-intents'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
@@ -198,23 +196,50 @@ export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean 
   return moved
 }
 
+type GroupSplit = Extract<TabGroupLayoutNode, { type: 'split' }>
+
+function shareGroup(left: TabGroupLayoutNode, right: TabGroupLayoutNode): boolean {
+  const leftIds = collectTabGroupLayoutGroupIds(left)
+  return [...collectTabGroupLayoutGroupIds(right)].some((groupId) => leftIds.has(groupId))
+}
+
+/** Closing a group promotes its sibling split to this path, so each side must keep a group it was drawn with. */
+function isDrawnSplitAt(
+  layout: TabGroupLayoutNode,
+  drawnSplit: GroupSplit,
+  nodePath: string
+): boolean {
+  let node = layout
+  for (const segment of nodePath.length > 0 ? nodePath.split('.') : []) {
+    if (node.type !== 'split') {
+      return false
+    }
+    node = segment === 'first' ? node.first : node.second
+  }
+  return (
+    node.type === 'split' &&
+    node.direction === drawnSplit.direction &&
+    shareGroup(node.first, drawnSplit.first) &&
+    shareGroup(node.second, drawnSplit.second)
+  )
+}
+
 /** Draw the ratio locally, then ask main to persist it; false when `drawnSplit` no longer sits at `nodePath`. */
 export function setGroupRatioThroughLayoutOwner(
   worktreeId: string,
-  drawnSplit: TabGroupLayoutNode,
+  drawnSplit: GroupSplit,
   nodePath: string,
   ratio: number
 ): boolean {
   const state = useAppStore.getState()
   const layout = state.layoutByWorktree[worktreeId]
-  // Why the drawn split: closing a group mid-drag promotes its sibling split to this path.
-  const drawn = splitRatioIntentAt(drawnSplit, '', ratio)
-  const intent = drawn && { ...drawn, path: nodePath }
-  if (!layout || !intent || !withGroupSplitRatios(layout, [intent])) {
+  if (!layout || !isDrawnSplitAt(layout, drawnSplit, nodePath)) {
     return false
   }
   state.setTabGroupSplitRatio(worktreeId, nodePath, ratio)
-  if (layout !== useAppStore.getState().layoutByWorktree[worktreeId]) {
+  // Send split identity with the ratio so main refuses it if this path now names another split.
+  const intent = splitRatioIntentAt(layout, nodePath, ratio)
+  if (intent && layout !== useAppStore.getState().layoutByWorktree[worktreeId]) {
     const keep = (): void => {}
     sendLayoutCommandToOwner(
       worktreeId,

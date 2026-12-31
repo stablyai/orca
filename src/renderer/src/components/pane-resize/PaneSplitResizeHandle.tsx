@@ -146,6 +146,15 @@ export function PanelDragHandleBand(): React.JSX.Element {
   return <span className="panel-drag-handle-band" aria-hidden="true" />
 }
 
+/** Outside the component: the React compiler cannot compile try/finally. */
+function runThenRelease(run: () => void, release: () => void): void {
+  try {
+    run()
+  } finally {
+    release()
+  }
+}
+
 export function ResizeHandle({
   direction,
   ratio,
@@ -273,16 +282,21 @@ export function ResizeHandle({
         }
         cleaned = true
         releaseWebviewDragPassthrough()
-        releasePtyResizes()
-        onResizeEnd?.()
-        if (draggedRatio !== null && onRatioChange(draggedRatio) === false) {
-          // React skips unchanged props, so undo the drag's direct writes itself.
-          const rendered = renderedRef.current
-          firstPane.style.flex = `${rendered.ratio} 1 0%`
-          secondPane.style.flex = `${1 - rendered.ratio} 1 0%`
-          handle.setAttribute('aria-valuenow', String(rendered.valueNow))
-          handle.setAttribute('aria-valuetext', `${rendered.valueNow}%`)
+        const commitRatio = (): void => {
+          if (draggedRatio !== null && onRatioChange(draggedRatio) === false) {
+            // React skips unchanged props, so undo the drag's direct writes itself.
+            const rendered = renderedRef.current
+            firstPane.style.flex = `${rendered.ratio} 1 0%`
+            secondPane.style.flex = `${1 - rendered.ratio} 1 0%`
+            handle.setAttribute('aria-valuenow', String(rendered.valueNow))
+            handle.setAttribute('aria-valuetext', `${rendered.valueNow}%`)
+          }
         }
+        // The release fits terminals to the painted panes, so a refused ratio must be undone first.
+        runThenRelease(commitRatio, () => {
+          releasePtyResizes()
+          onResizeEnd?.()
+        })
         if (updateDragging) {
           setDragging(false)
         }
