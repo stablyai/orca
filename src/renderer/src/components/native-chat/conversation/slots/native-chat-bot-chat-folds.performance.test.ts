@@ -1,9 +1,12 @@
+// @vitest-environment happy-dom
 // Perf contracts guarding PR #98585: streaming rebuilds, journalPosition visits, partial-turn lookup, and O(B) boundary reads.
-import { describe, expect, it } from 'vitest'
+import { cleanup, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { NativeChatMessage as Msg } from '#shared/native-chat/native-chat-types'
 import { noteRevisedInPlace } from '#shared/agent-session/view/revised-in-place-lists'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import * as I from './native-chat-transcript-input'
+import * as P from './use-native-chat-painted-suffix-cut'
 import * as K from '../../messages/disclosure/native-chat-expanded-keys'
 import * as F from './__tests__/native-chat-bot-chat-folds-fixture'
 
@@ -12,6 +15,7 @@ const { noTurns, partCut, plain, sOf, toolRow, txt, upd } = F
 type Bound = I.NativeChatFoldBoundary
 
 describe('bot chat fold stability perf contracts', () => {
+  afterEach(cleanup)
   it('does zero structural rebuilds per streamed token across 300, 3,000, and 30,000 rows', () => {
     for (const count of [300, 3_000, 30_000]) {
       const updates = mk(count - 1, (i) => upd(`u-${i + 1}`, i + 1))
@@ -36,35 +40,39 @@ describe('bot chat fold stability perf contracts', () => {
   })
 
   it('adds zero extra journalPosition visits on ordinary chats and terminal commits across 300, 3,000, and 30,000 rows', () => {
+    const s0 = { olderHistoryGeneration: 0 }
+    type HP = { ids: ReadonlySet<string>; args: F.CommitArgs }
+    const useHook = ({ ids: loadedMessageIds, args }: HP) => {
+      const { structureRows, turnKeys } = args
+      const o = { transcriptKey: 'p', session: s0, loadedMessageIds, expandedTurnKeys: F.noSet }
+      const pc = P.useNativeChatPaintedSuffixCut({ ...o, structureRows, turnKeys })
+      P.useNativeChatCommitPaintedSuffix(pc.paintedSuffix, pc.visitKey, loadedMessageIds, args)
+    }
+    let visits = 0
+    const run = (fn: () => void) => ((visits = 0), fn(), visits)
+    const track = (r: Msg, pos: Msg['journalPosition']) =>
+      Object.defineProperty(r, 'journalPosition', { enumerable: true, get: () => (++visits, pos) })
     for (const count of [300, 3_000, 30_000]) {
-      let visits = 0
-      const track = (r: Msg, pos: Msg['journalPosition']) =>
-        Object.defineProperty(r, 'journalPosition', {
-          enumerable: true,
-          get: () => (++visits, pos)
-        })
       const rows = mk(count, (i) => track(plain(`p-${i}`, i + 1), { sequence: i + 1, index: 0 }))
       const cut = { frozenFoldBoundaries: bounds([1, 50, 100]) }
-      build(rows, { botChat: false, botAnswers: false, paintedCut: cut })
-      eq(visits, 0)
+      const v0 = run(() => build(rows, { botChat: false, botAnswers: false, paintedCut: cut }))
+      eq(v0, 0)
       const loaded = new Set(rows.map((m) => m.id))
-      type Cut = ReturnType<typeof I.createPaintedSuffixCut>
-      const run = (c: Cut, k: string, ids: ReadonlySet<string>, o: F.CommitArgs) => (
-        (visits = 0),
-        c.commit(k, ids, o),
-        visits
-      )
       const termCut = I.createPaintedSuffixCut()
       const termRows = rows.map((m) => track({ ...plain(m.id, 1) }, undefined))
       const termO = commitOf(termRows, { hasJournal: undefined, readCurrent: undefined })
-      eq([run(termCut, 't', loaded, termO), run(termCut, 't', loaded, termO)], [0, 0])
+      const termRun = () => run(() => termCut.commit('t', loaded, termO))
+      eq([termRun(), termRun()], [0, 0])
       const older = track(plain('p-older', 0), { sequence: 0, index: 0 })
       const withOlder = new Set(['p-older', ...loaded])
       for (const extra of [{}, { readCurrent: false, openingTail: { sequence: count } }]) {
-        const posCut = I.createPaintedSuffixCut()
-        const c1 = run(posCut, 'p', loaded, commitOf(rows.slice(), extra))
-        const c2 = run(posCut, 'p', loaded, commitOf(rows.slice(), extra))
-        eq([c1, c2, run(posCut, 'p', withOlder, commitOf([older, ...rows], extra))], [1, 0, 1])
+        let h!: ReturnType<typeof renderHook<void, HP>>
+        const p = (r: Msg[], ids = loaded): HP => ({ ids, args: commitOf(r, extra) })
+        const c1 = run(() => (h = renderHook(useHook, { initialProps: p(rows.slice()) })))
+        const c2 = run(() => h.rerender(p(rows.slice())))
+        const c3 = run(() => h.rerender(p([older, ...rows], withOlder)))
+        h.unmount()
+        eq([c1, c2, c3], [1, 0, 1])
       }
     }
   })
@@ -94,14 +102,11 @@ describe('bot chat fold stability perf contracts', () => {
       const run = (paintedCut: I.NativeChatPaintedCut | undefined, exp: ReadonlySet<string>) => {
         hits = 0
         const b = build(messages, { turnKeys, turnStatuses, paintedCut, expandedTurnKeys: exp })
-        const buildHits = hits
+        const [h, f, d] = [hits, [b.foldedTurnOf('tool-1'), b.foldedTurnOf('tool-2')], drawsId]
         const q = [b.quietTurnKeys.has('A'), b.quietTurnKeys.has('B')]
-        const f = [b.foldedTurnOf('tool-1'), b.foldedTurnOf('tool-2')]
-        const d = [drawsId(b.slots, 'tool-1'), drawsId(b.slots, 'tool-2')]
-        return { hits: buildHits, state: [...q, ...f, ...d] }
+        return { hits: h, state: [...q, ...f, d(b.slots, 'tool-1'), d(b.slots, 'tool-2')] }
       }
-      const r1 = run(cut, eff)
-      const r2 = run(cut, K.toggleNativeChatExpandedKey(expanded, 'B', re))
+      const [r1, r2] = [run(cut, eff), run(cut, K.toggleNativeChatExpandedKey(expanded, 'B', re))]
       const r3 = run(rawCut, expanded)
       expect(r2.hits).toBeLessThanOrEqual(r1.hits)
       expect(r3.hits - r1.hits).toBeLessThanOrEqual(count)
@@ -134,8 +139,7 @@ describe('bot chat fold stability perf contracts', () => {
         )
         const wrap = (next: Bound | null, seq: number) => new Proxy({ seq, next }, { get })
         const cut = { frozenFoldBoundaries: seqs.reduceRight<Bound | null>(wrap, null)! }
-        const bSlots = build(rows, { paintedCut: cut }).slots.length
-        const botReads = reads
+        const [bSlots, botReads] = [build(rows, { paintedCut: cut }).slots.length, reads]
         reads = 0
         const ord = build(rows, { paintedCut: cut, botAnswers: false, botChat: false }).slots
         const joins = ord.filter((s) => s.kind === 'message' && s.followsActivity).length

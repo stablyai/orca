@@ -2,7 +2,7 @@
 // Catches fold count mutation (9 -> 48 -> 61 -> 62), vanished partial-turn tool rows, merged failures, reconnect resets, and stale toggle aliases.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useRef, type RefObject } from 'react'
-import { describe, it } from 'vitest'
+import { afterEach, describe, it } from 'vitest'
 import type { NativeChatMessage as Msg } from '#shared/native-chat/native-chat-types'
 import type { AgentJournalRenderItem as JItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSubscribeEvent as SubEv } from '#shared/agent-session/agent-session-wire'
@@ -43,8 +43,8 @@ const cur = (sequence: number) => ({ epoch: 'e1', sequence })
 const p0 = { sessionId: 's1', epoch: 'e1', removedItemIds: [], submissions: [], hasNewer: false }
 const pageOf = (items: JItem[], direction: 'tail' | 'before', seq: number) => {
   const [lo, hi] = [cur(items[0]!.sequence), cur(items.at(-1)!.sequence)]
-  const p1 = { ...p0, direction, liveCursor: cur(seq), items, hasOlder: direction === 'tail' }
-  return { ...p1, window: { oldest: lo, newest: hi, nextCursor: lo } }
+  const window = { oldest: lo, newest: hi, nextCursor: lo }
+  return { ...p0, direction, liveCursor: cur(seq), items, hasOlder: direction === 'tail', window }
 }
 const batchEv = (seq: number, items: JItem[] = []): SubEv => {
   const batch = { cursor: cur(seq), items, removedItemIds: [], submissions: [] }
@@ -74,20 +74,14 @@ const usePaintedHook = (s: HookStep) => {
   const pc = P.useNativeChatPaintedSuffixCut({ ...pc0, ...turnDisclosure })
   const f0 = { transcriptKey: tkKey, cutTurnKey: s.cut, turnKeys, hasOlder: s.older ?? true }
   const f1 = { ...f0, expandedTurnKeys: pc.expandedTurnKeys }
-  const cut = C.useNativeChatFoldedCutTurn(f1, s.rows[0]?.journalPosition?.sequence)
-  const foldedCutTurnKey = cut.foldedCutTurnKey
-  const b0 = {
-    turnKeys,
-    partialTurnKey: s.p,
-    cutTurnKey: foldedCutTurnKey,
-    paintedCut: pc.paintedCut
-  }
+  const k = C.useNativeChatFoldedCutTurn(f1, s.rows[0]?.journalPosition?.sequence).foldedCutTurnKey
+  const b0 = { turnKeys, partialTurnKey: s.p, cutTurnKey: k, paintedCut: pc.paintedCut }
   const st = s.st ? { turnStatuses: done(s.st) } : {}
   const built = build(s.rows, { ...b0, expandedTurnKeys: pc.expandedTurnKeys, ...st })
   const c1 = { hasDrawnSlots: built.slots.length > 0, readCurrent: s.session?.readCurrent ?? true }
-  const cArgs = commitOf(s.rows, { ...c1, turnKeys, partialTurnKey: s.p, foldedCutTurnKey })
+  const cArgs = commitOf(s.rows, { ...c1, turnKeys, partialTurnKey: s.p, foldedCutTurnKey: k })
   P.useNativeChatCommitPaintedSuffix(pc.paintedSuffix, pc.visitKey, loadedMessageIds, cArgs)
-  return { ...pc, ...built, foldedCutTurnKey }
+  return { ...pc, ...built, foldedCutTurnKey: k }
 }
 const mountLiveCut = async (tail: JItem[], seq: number, initSeq?: number) => {
   const cfg = { emit: noop, observeActivity: noop, canTrim: () => true }
@@ -132,27 +126,24 @@ const mountLiveCut = async (tail: JItem[], seq: number, initSeq?: number) => {
 }
 
 describe('bot chat fold stability across painted cuts', () => {
+  afterEach(cleanup)
   it('keeps every painted prepended fold stable in count and vertical anchor across 3 prepends and catch-up', () => {
     const paint = painter('bot-home:id:0')
     const snap = (slots: readonly Slot[], id: string) => {
-      const i = slots.findIndex((s) => s.kind === 'message' && s.message.id === id)
-      const slot = slots[i]
-      if (slot?.kind !== 'message') {
-        throw new Error(id)
-      }
+      const slot = msgSlots(slots).find((s) => s.message.id === id)!
       const u = slot.updates!
-      const args = { slot, previous: slots[i - 1], timedRowsAfter: undefined, markerKey: undefined }
-      const head = [nativeChatBotFoldCount(u), nativeChatBotFoldKey(u), slot.botUpdateKey] as const
-      const tail = [u.map((m) => m.id), slot.followsActivity, slot.estimatedHeight] as const
-      return [...head, ...tail, nativeChatSlotJoinsActivityAbove(args)] as const
+      const prev = slots[slots.indexOf(slot) - 1]
+      const args = { slot, previous: prev, timedRowsAfter: undefined, markerKey: undefined }
+      const head = [nativeChatBotFoldCount(u), nativeChatBotFoldKey(u), slot.botUpdateKey]
+      const tail = [u.map((m) => m.id), slot.followsActivity, slot.estimatedHeight]
+      return [...head, ...tail, nativeChatSlotJoinsActivityAbove(args)]
     }
     const r0 = [plain('read-catalog', 125), ...seqUpd('row-127', 127, 9)]
     const r1 = [...seqUpd('row-86', 86, 39), ...r0]
     const fails = mk(6, (i) => failRow(`scheduled-${i + 1}`, 67 + i, `r-${i + 1}`))
     const r2 = [...seqUpd('row-44', 44, 23), ...fails, ...seqUpd('row-73', 73, 13), ...r1]
     const r3 = [plain('row-37', 37), ...seqUpd('row-38', 38, 6), ...r2]
-    const [s0, s1] = [paint(r0), paint(r1)]
-    const [s2, s3, s4] = [paint(r2), paint(r3), paint([...r3, ...seqUpd('row-138', 138, 4)])]
+    const [s0, s1, s2, s3, s4] = [r0, r1, r2, r3, [...r3, ...seqUpd('row-138', 138, 4)]].map(paint)
     const [s127, s86, s44] = [snap(s0, 'row-127-1'), snap(s1, 'row-86-1'), snap(s2, 'row-44-1')]
     const [s73, s138, exp3] = [snap(s2, 'row-73-1'), snap(s4, 'row-138-1'), [s44, s86, s127]]
     const trio = (s: readonly Slot[]) =>
@@ -248,6 +239,17 @@ describe('bot chat fold stability across painted cuts', () => {
     eq([mayFold(onlyTA), mayFold(sOf('tA', 'tB')), mayFold(sOf('D', 'tA'))], [true, true, false])
   })
 
+  it('preserves oldest-eviction order and earliest dedup when reconciling expanded keys', () => {
+    const alias = [{ from: 'tA', to: 'A' }]
+    const rec = (s: ReadonlySet<string>) => [...K.reconcileNativeChatExpandedKeys(s, alias)]
+    eq(rec(sOf('tA', 'x', 'y')), ['A', 'x', 'y'])
+    eq(rec(sOf('tA', 'x', 'A')), ['A', 'x'])
+    eq(rec(sOf('A', 'x', 'tA')), ['A', 'x'])
+    const full = new Set(['tA', ...mk(127, (i) => `k${i}`)])
+    const next = K.toggleNativeChatExpandedKey(full, 'k127', alias)
+    eq([next.size, next.has('A'), next.has('k0'), next.has('k127')], [128, false, true, true])
+  })
+
   it('classifies mixed/reordered sequences identically to binary search and preserves alias + seam behavior', () => {
     const seqs = mk(150, (i) => (i + 1) * 10)
     const cut = { frozenFoldBoundaries: bounds(seqs), openingTailSeq: 1520, openingTailIndex: 2 }
@@ -315,10 +317,10 @@ describe('bot chat fold stability across painted cuts', () => {
       h.prep(430, seqJ('p', 301, 129), 1582)
       eq([...a2, foldCounts(h.sync().slots)], [[129, 171, 853], 430, [1153], [129, 1153]])
       const [paint, r1, r201] = [painter('v'), seqUpd('p', 1, 200), seqUpd('p', 201, 100)]
-      paint(r201)
-      eq(foldCounts(paint([...r1, ...r201])), [200, 100])
-      eq(foldCounts(paint([...r1.slice(129), ...r201])), [71, 100])
-      eq(foldCounts(paint([...r1, ...r201])), [129, 71, 100])
+      const pCounts = (r: readonly Msg[]) => foldCounts(paint(r))
+      eq([pCounts(r201), pCounts([...r1, ...r201])], [[100], [200, 100]])
+      eq(pCounts([...r1.slice(129), ...r201]), [71, 100])
+      eq(pCounts([...r1, ...r201]), [129, 71, 100])
       const tCut = I.createPaintedSuffixCut()
       const [tRow, sRow] = [toolRow('tool-1', 101), plain('p-130', 130)]
       const tArgs = commitOf([tRow, sRow], { turnKeys: ['tA', undefined], partialTurnKey: 'tA' })
@@ -339,37 +341,32 @@ describe('bot chat fold stability across painted cuts', () => {
     const tog = (k: string) => (act(() => result.current.onToggleExpandedTurn(k)), result.current)
     const parts = (cut = result.current.paintedSuffix.read(result.current.visitKey)) =>
       [...(cut?.paintedPartials?.entries() ?? [])].map(([k, v]) => `${k}:${v}`)
-    try {
-      const [c1, pB] = [result.current, { st: { tB: 3, A: 2 }, p: 'tB', cut: 'tB' }]
-      const g1 = [c1.quietTurnKeys.has('tA'), c1.foldedTurnOf('tool-A')]
-      eq([...g1, drawsId(tog('tA').slots, 'tool-A')], [false, 'tA', true])
-      const s2 = go({ rows: [b2, oA, tA], turnKeys: ['tB', 'A', 'A'], ...pB })
-      const g2 = [s2.foldedCutTurnKey, s2.quietTurnKeys.has('A'), [...s2.expandedTurnKeys]]
-      eq([...g2, drawsId(s2.slots, 'tool-A'), parts()], ['tB', false, ['A'], true, ['tool-A:tA']])
-      const s3 = go({ rows: [b1, b2, oA, tA], turnKeys: ['tB', 'tB', 'A', 'A'], ...pB })
-      const g3 = [s3.foldedCutTurnKey, s3.quietTurnKeys.has('tB'), s3.foldedTurnOf('tool-B1')]
-      eq([...g3, parts()], [undefined, false, 'tB', ['tool-A:tA', 'tool-B1:tB']])
-      eq([drawsId(tog('tB').slots, 'tool-B1'), parts().length], [true, 2])
-      const r4 = [tC, oB, b1, b2, oA, tA]
-      const tk4 = ['tC', 'B', 'B', 'B', 'A', 'A']
-      const s4 = go({ rows: r4, turnKeys: tk4, st: { tC: 4, B: 3, A: 2 }, p: 'tC', cut: 'tC' })
-      const g4 = [s4.foldedCutTurnKey, s4.quietTurnKeys.has('A'), s4.quietTurnKeys.has('B')]
-      eq([...g4, [...s4.expandedTurnKeys]], ['tC', false, false, ['A', 'B']])
-      eq([drawsId(s4.slots, 'tool-B1'), drawsId(s4.slots, 'tool-A')], [true, true])
-      const c4 = tog('B')
-      const f4 = [drawsId(c4.slots, 'tool-B1'), c4.foldedTurnOf('tool-B1')]
-      eq([[...c4.expandedTurnKeys], ...f4, drawsId(c4.slots, 'tool-A')], [['A'], false, 'B', true])
-      const r5 = [oB, b1, b2]
-      const s5 = go({ rows: r5, turnKeys: ['B', 'B', 'B'], st: { B: 3 }, older: false })
-      const p5 = [s5.quietTurnKeys.has('B'), parts()]
-      const r6 = [...r5, plain('tail', 110)]
-      const s6 = go({ rows: r6, turnKeys: ['B', 'B', 'B', undefined], st: { B: 3 }, older: false })
-      go({ rows: [plain('p', 200)], turnKeys: [undefined], st: {}, older: false })
-      const p6 = [...p5, s6.quietTurnKeys.has('B'), parts(s6.paintedCut), parts()]
-      eq(p6, [false, ['tool-B1:tB'], false, ['tool-B1:tB'], []])
-    } finally {
-      cleanup()
-    }
+    const [c1, pB] = [result.current, { st: { tB: 3, A: 2 }, p: 'tB', cut: 'tB' }]
+    const g1 = [c1.quietTurnKeys.has('tA'), c1.foldedTurnOf('tool-A')]
+    eq([...g1, drawsId(tog('tA').slots, 'tool-A')], [false, 'tA', true])
+    const s2 = go({ rows: [b2, oA, tA], turnKeys: ['tB', 'A', 'A'], ...pB })
+    const g2 = [s2.foldedCutTurnKey, s2.quietTurnKeys.has('A'), [...s2.expandedTurnKeys]]
+    eq([...g2, drawsId(s2.slots, 'tool-A'), parts()], ['tB', false, ['A'], true, ['tool-A:tA']])
+    const s3 = go({ rows: [b1, b2, oA, tA], turnKeys: ['tB', 'tB', 'A', 'A'], ...pB })
+    const g3 = [s3.foldedCutTurnKey, s3.quietTurnKeys.has('tB'), s3.foldedTurnOf('tool-B1')]
+    eq([...g3, parts()], [undefined, false, 'tB', ['tool-A:tA', 'tool-B1:tB']])
+    eq([drawsId(tog('tB').slots, 'tool-B1'), parts().length], [true, 2])
+    const r4 = [tC, oB, b1, b2, oA, tA]
+    const tk4 = ['tC', 'B', 'B', 'B', 'A', 'A']
+    const s4 = go({ rows: r4, turnKeys: tk4, st: { tC: 4, B: 3, A: 2 }, p: 'tC', cut: 'tC' })
+    const g4 = [s4.foldedCutTurnKey, s4.quietTurnKeys.has('A'), s4.quietTurnKeys.has('B')]
+    eq([...g4, [...s4.expandedTurnKeys]], ['tC', false, false, ['A', 'B']])
+    eq([drawsId(s4.slots, 'tool-B1'), drawsId(s4.slots, 'tool-A')], [true, true])
+    const c4 = tog('B')
+    const f4 = [drawsId(c4.slots, 'tool-B1'), c4.foldedTurnOf('tool-B1')]
+    eq([[...c4.expandedTurnKeys], ...f4, drawsId(c4.slots, 'tool-A')], [['A'], false, 'B', true])
+    const [r5, tk3, o5] = [[oB, b1, b2], ['B', 'B', 'B'], { st: { B: 3 }, older: false }]
+    const s5 = go({ rows: r5, turnKeys: tk3, ...o5 })
+    const p5 = [s5.quietTurnKeys.has('B'), parts()]
+    const s6 = go({ rows: [...r5, plain('tail', 110)], turnKeys: [...tk3, undefined], ...o5 })
+    go({ rows: [plain('p', 200)], turnKeys: [undefined], st: {}, older: false })
+    const p6 = [...p5, s6.quietTurnKeys.has('B'), parts(s6.paintedCut), parts()]
+    eq(p6, [false, ['tool-B1:tB'], false, ['tool-B1:tB'], []])
   })
 
   it('captures greatest loaded journal position for opening tail when draw order moves a queued opener last', () => {
@@ -394,8 +391,7 @@ describe('bot chat fold stability across painted cuts', () => {
     let pending: (() => void) | undefined
     const vt = { ready: Promise.resolve(), finished: Promise.resolve(), skipTransition: noop }
     const startViewTransition = ({ update }: { update: () => void }) => ((pending = update), vt)
-    Object.assign(vp, { startViewTransition })
-    document.body.append(vp)
+    document.body.append(Object.assign(vp, { startViewTransition }))
     const [base, tool] = [{ tkKey: 'deferred:tA', scrollRef: { current: vp } }, toolRow('t1', 101)]
     const init: HookStep = { ...base, rows: [tool], turnKeys: ['tA'], st: { tA: 2 }, p: 'tA' }
     try {
@@ -408,7 +404,6 @@ describe('bot chat fold stability across painted cuts', () => {
       const before = run(() => rerender({ ...base, rows, turnKeys: ['A', 'A'], st: { A: 2 } }))
       eq([opened, typeof pending, before, run(() => pending!())], [['tA'], 'function', ['A'], []])
     } finally {
-      cleanup()
       vp.remove()
     }
   })

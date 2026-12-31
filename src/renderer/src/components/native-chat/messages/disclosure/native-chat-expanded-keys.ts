@@ -10,7 +10,7 @@ export type NativeChatExpandedKeyAliases =
   | readonly NativeChatExpandedKeyAlias[]
   | (() => readonly NativeChatExpandedKeyAlias[] | undefined)
 
-/** Replaces reanchored partial-turn keys with their resolved keys, preserving unrelated keys. */
+/** Replaces reanchored partial-turn keys in place, keeping insertion order and earliest position. */
 export function reconcileNativeChatExpandedKeys(
   current: ReadonlySet<string>,
   aliases?: readonly NativeChatExpandedKeyAlias[]
@@ -18,15 +18,20 @@ export function reconcileNativeChatExpandedKeys(
   if (!aliases?.length) {
     return current
   }
-  let next: Set<string> | undefined
+  let renames: Map<string, string> | undefined
   for (const { from, to } of aliases) {
     if (from !== to && current.has(from)) {
-      next ??= new Set(current)
-      next.delete(from)
-      next.add(to)
+      ;(renames ??= new Map()).set(from, to)
     }
   }
-  return next ?? current
+  if (!renames) {
+    return current
+  }
+  const next = new Set<string>()
+  for (const key of current) {
+    next.add(renames.get(key) ?? key)
+  }
+  return next
 }
 
 /** Opens or closes `key`, dropping the oldest open one when the set is full. */

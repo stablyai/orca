@@ -98,6 +98,7 @@ export function useNativeChatCommitPaintedSuffix(
       hasDrawnSlots,
       hasJournal,
       readCurrent,
+      openingTail,
       structureRows,
       turnKeys,
       partialTurnKey,
