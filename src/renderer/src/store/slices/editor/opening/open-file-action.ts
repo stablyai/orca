@@ -170,8 +170,7 @@ export function createOpenFileAction(
           scratch.editorItemTargetGroupId,
           options?.selection,
           options?.groupIndex,
-          isCurrentRequest,
-          staysBehindTyping
+          { isCurrentRequest, staysBehindTyping }
         )
       ) ?? scratch.editorItemFileId
     const { splitGroupId } = scratch
