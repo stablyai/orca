@@ -27,6 +27,19 @@ function reattach(runtime: Runtime, launchNote: DaemonLaunchNote | null): void {
   })
 }
 
+function relaunch(runtime: Runtime) {
+  const launch = { launchToken: 'next-launch', launchAgent: 'claude' as const }
+  const pty = runtime.parts.records.ptysById.get(PTY_ID)!
+  runtime.parts.records.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
+  runtime.parts.registry.registerPty(PTY_ID, WORKTREE_ID, null, {
+    tabId: TAB_ID,
+    leafId: LEAF_ID,
+    incarnationId: 'relaunched',
+    agentLaunchAuthority: { ...launch, launchConfig: NOTE.launchConfig }
+  })
+  return { pty, launch }
+}
+
 describe.each<[string, (runtime: Runtime) => void]>([
   ['a reattach whose launch note was retired', (runtime) => reattach(runtime, null)],
   ['a reattach whose launch note is live', (runtime) => reattach(runtime, NOTE)],
@@ -59,17 +72,17 @@ describe.each<[string, (runtime: Runtime) => void]>([
 
   it('stays when a new launch starts while the shell is being read', async () => {
     observe(runtime)
-    const incarnationId = 'relaunched'
-    const launch = { launchToken: 'next-launch', launchAgent: 'claude' as const }
-    const pty = runtime.parts.records.ptysById.get(PTY_ID)!
-    runtime.parts.records.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
-    runtime.parts.registry.registerPty(PTY_ID, WORKTREE_ID, null, {
-      tabId: TAB_ID,
-      leafId: LEAF_ID,
-      incarnationId,
-      agentLaunchAuthority: { ...launch, launchConfig: NOTE.launchConfig }
-    })
+    const { pty, launch } = relaunch(runtime)
     await answer('shell')
     expect(pty).toMatchObject(launch)
   })
+})
+
+it('an earlier agent’s exit leaves a launch whose shell is still starting', async () => {
+  const { runtime } = await createRuntime(null, { launchAgent: 'claude' })
+  const { pty, launch } = relaunch(runtime)
+  vi.spyOn(runtime.parts.agents, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  runtime.parts.workers.observeWorkerAgentExit(PANE_KEY)
+  await new Promise((settled) => setImmediate(settled))
+  expect(pty).toMatchObject(launch)
 })

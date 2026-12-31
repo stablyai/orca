@@ -14,7 +14,12 @@ import {
   parsePaneKey
 } from '#shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { holdLaunch, recordReattachedLaunch, retireLaunch } from '../launch/launch-evidence'
+import {
+  holdLaunch,
+  isLaunchStarting,
+  recordReattachedLaunch,
+  retireLaunch
+} from '../launch/launch-evidence'
 
 type DaemonLaunchNotesHost = {
   getPtyController(): Pick<RuntimePtyController, 'setLaunchNote'> | null
@@ -88,7 +93,11 @@ export class DaemonLaunchNotes {
   async retireExited(ptyId: string): Promise<void> {
     const pty = this.host.getPty(ptyId)
     const agent = pty?.launchAgent ?? pty?.launchCommandAgent
-    if (pty && agent && (await this.readFenced(pty, agent)) === 'shell') {
+    // An earlier process's exit can be proven while this pane's next launch waits for its shell.
+    if (!pty || !agent || isLaunchStarting(pty, agent)) {
+      return
+    }
+    if ((await this.readFenced(pty, agent)) === 'shell') {
       this.host.retireLaunch(ptyId, false)
     }
   }
