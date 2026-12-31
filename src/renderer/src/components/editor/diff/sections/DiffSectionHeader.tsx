@@ -1,6 +1,8 @@
 import { combinedDiffHeaderAttributes } from '../../combined-diff/scroll-viewport/combined-diff-viewport'
-import { ChevronDown, ExternalLink } from 'lucide-react'
+import { Check, ChevronDown, ExternalLink } from 'lucide-react'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { cn } from '@/lib/class-names'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import {
   changedFileOpenLabel,
   type ChangedFileOpenTarget
@@ -36,6 +38,8 @@ export function DiffSectionHeader({
   trailingContent?: ReactNode
 }): ReactElement {
   const t = useTranslate()
+  const { copyText, status } = useClipboardTextCopyFeedback(path, { writeText: copyPathText })
+  const copied = status === 'copied'
   const displayPath = splitPathForDisplay(path, 'posix')
   const hasLineCounts = added > 0 || removed > 0
   const sectionToggleLabel = collapsed
@@ -64,9 +68,7 @@ export function DiffSectionHeader({
             event.preventDefault()
             event.stopPropagation()
             // Stop both mousedown and click so copying the path cannot toggle the parent section.
-            void window.api.ui.writeClipboardText(path).catch((error) => {
-              console.error('Failed to copy diff path:', error)
-            })
+            void copyText()
           }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') {
@@ -74,14 +76,16 @@ export function DiffSectionHeader({
             }
             event.preventDefault()
             event.stopPropagation()
-            void window.api.ui.writeClipboardText(path).catch((error) => {
-              console.error('Failed to copy diff path:', error)
-            })
+            void copyText()
           }}
           title={t('auto.components.editor.DiffSectionHeader.8915726e93', 'Copy path')}
         >
           <span className="path-display-prefix">{displayPath.prefix}</span>
           <span className="path-display-file">{displayPath.fileName}</span>
+        </span>
+        {copied && <Check className="ml-1 size-3 shrink-0 text-status-success" aria-hidden />}
+        <span role="status" className="sr-only">
+          {copied && t('auto.components.editor.editorHeader.filePathCopied', 'File path copied')}
         </span>
         <span className="ml-auto flex shrink-0 items-center">
           {dirty && <span className="font-medium ml-1">M</span>}
