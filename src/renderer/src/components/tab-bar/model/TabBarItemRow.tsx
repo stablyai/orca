@@ -45,6 +45,7 @@ import { botGroupRenameErrorMessage } from '../../bots/core/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
 type TabBarItemRowProps = {
@@ -199,6 +200,7 @@ function TabBarItemRow({
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
     ...(isBotChat ? { fixedFirst: true as const } : {})
   }
+  const executionHostId = useAppStore((state) => getExecutionHostIdForWorktree(state, worktreeId))
   const shared = {
     isActive,
     isPinned: item.isPinned,
@@ -212,6 +214,7 @@ function TabBarItemRow({
   }
   const sortableTabProps = {
     ...shared,
+    executionHostId,
     unifiedTabId: item.unifiedTabId,
     groupId,
     onClose: actions.close,
