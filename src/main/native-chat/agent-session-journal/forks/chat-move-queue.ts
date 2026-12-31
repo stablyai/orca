@@ -34,6 +34,7 @@ const MoveCard = lazyZodSchema(() =>
       .custom<StructuredAgentSessionTargetSelection>(isStructuredAgentSessionTargetSelection)
       .optional(),
     defaultTarget: z.literal(true).optional(),
+    personPick: z.literal(true).optional(),
     sentAt: z.number().optional(),
     followsChatModel: z.literal(true).optional(),
     deliveryMode: z.enum(['queue', 'steer']).optional(),
@@ -90,7 +91,8 @@ export function captureMoveQueue(db: Database.Database, target: Target): MovedQu
             options: pick.options,
             optionsAgent: pick.agent,
             targetSelection: undefined,
-            defaultTarget: undefined
+            defaultTarget: undefined,
+            personPick: undefined
           }
         : saved
     if (!queuedByPersonInOrca(card)) {
@@ -109,6 +111,7 @@ export function captureMoveQueue(db: Database.Database, target: Target): MovedQu
       optionsAgent: card.optionsAgent,
       targetSelection: card.targetSelection,
       defaultTarget: card.defaultTarget,
+      personPick: card.personPick,
       sentAt: card.sentAt,
       // Send after a failure takes the chat's model, as it would here.
       followsChatModel: card.state === 'returned' ? true : card.followsChatModel,

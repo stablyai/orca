@@ -50,14 +50,19 @@ export function parseFallbackEntrySpec<A extends string>(
   return effort ? { agent, model, effort } : { agent, model }
 }
 
+// A model id may hold the list's own separators; a backslash keeps one inside its entry.
+const ENTRY_WORD = /(?:\\[\\,\s]|[^\s,])+/g
+const escapeModel = (model: string): string => model.replace(/[\\,\s]/g, '\\$&')
+const unescapeWord = (word: string): string => word.replace(/\\([\\,\s])/g, '$1')
+
 /** An ordered, comma- or space-separated list of entries: no repeats, at most five. */
 export function parseFallbackEntryList<A extends string>(
   raw: string,
   allowed: readonly A[]
 ): ParsedFallbackEntries<A> {
   const entries: FallbackAgentEntry<A>[] = []
-  for (const word of raw.split(/[\s,]+/).filter((part) => part.length > 0)) {
-    const entry = parseFallbackEntrySpec(word, allowed)
+  for (const word of raw.match(ENTRY_WORD) ?? []) {
+    const entry = parseFallbackEntrySpec(unescapeWord(word), allowed)
     if ('error' in entry) {
       return entry
     }
@@ -72,8 +77,8 @@ export function parseFallbackEntryList<A extends string>(
   return { entries }
 }
 
-/** The entry as `parseFallbackEntrySpec` reads it back: a model whose own tail would read as an
- *  effort (or as the no-effort mark) gets the no-effort mark. */
+/** The entry as `parseFallbackEntryList` reads it back: a separator in its model is escaped,
+ *  and a model whose own tail would read as an effort (or as the no-effort mark) gets that mark. */
 export function formatFallbackEntry(entry: FallbackAgentEntry<string>): string {
   if (!entry.model) {
     return entry.agent
@@ -82,5 +87,5 @@ export function formatFallbackEntry(entry: FallbackAgentEntry<string>): string {
   const ambiguous =
     entry.model.endsWith('@') || (at > 0 && AGENT_EFFORT_LEVEL.test(entry.model.slice(at + 1)))
   const tail = entry.effort ? `@${entry.effort}` : ambiguous ? '@' : ''
-  return `${entry.agent}:${entry.model}${tail}`
+  return `${entry.agent}:${escapeModel(entry.model)}${tail}`
 }

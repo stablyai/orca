@@ -11,6 +11,7 @@ import { botStructuredSessionWiring } from './chats/bot-structured-session-wirin
 import { createBotAgentFallback } from './bot-agent-fallback'
 import { createBotProviderSwitchWiring } from './chats/bot-provider-switch-sync'
 import { NO_BOT_CHAT_JOURNAL } from './turns/bot-turn-rows'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { makeTestBot } from './core/bot.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -205,20 +206,22 @@ describe('bot agent fallback on a usage limit', () => {
     }
   })
 
-  const fakeFallback = (now: () => number = () => 7) => {
+  const fakeFallback = (now: () => number = () => 7, extra: Partial<Bot> = {}) => {
     const updates: unknown[] = []
-    const bot = botOf()
+    let bot = botOf(extra)
     const agentFallback = createBotAgentFallback({
       botOfRecord: () => bot,
       bots: {
-        update: async (_id, patch) => {
-          updates.push(patch)
+        update: async (_id, edit) => {
+          const patch = (typeof edit === 'function' ? edit(bot) : edit) ?? {}
+          bot = applyBotUpdates(bot, patch)
+          updates.push(patch.lastFallback)
           return bot
         }
       },
       now
     })
-    return { agentFallback, updates }
+    return { agentFallback, updates, bot: () => bot }
   }
 
   it('records a move to another model of the same agent once its send is taken', async () => {
@@ -229,15 +232,13 @@ describe('bot agent fallback on a usage limit', () => {
     await eventually(() =>
       expect(updates).toEqual([
         {
-          lastFallback: {
-            from: 'claude',
-            to: 'claude',
-            at: 7,
-            sessionId: 'owner-home',
-            fromModel: 'opus',
-            fromEffort: 'high',
-            toModel: 'sonnet'
-          }
+          from: 'claude',
+          to: 'claude',
+          at: 7,
+          sessionId: 'owner-home',
+          fromModel: 'opus',
+          fromEffort: 'high',
+          toModel: 'sonnet'
         }
       ])
     )
@@ -252,15 +253,7 @@ describe('bot agent fallback on a usage limit', () => {
     expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'move')).toBe(true)
     agentFallback.fallback.sent!(homeRecord('claude', 'opus'), 'move')
     expect(updates).toEqual([
-      {
-        lastFallback: {
-          from: 'claude',
-          to: 'codex',
-          at: 7,
-          sessionId: 'owner-home',
-          fromModel: 'opus'
-        }
-      }
+      { from: 'claude', to: 'codex', at: 7, sessionId: 'owner-home', fromModel: 'opus' }
     ])
   })
 
@@ -271,27 +264,45 @@ describe('bot agent fallback on a usage limit', () => {
     expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'person-send')).toBe(false)
     now += 60 * 60_000
     expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'fallback-send')).toBe(true)
-    expect(updates).toEqual([
-      { lastFallback: { from: 'claude', to: 'codex', at: now, sessionId: 'owner-home' } }
+    expect(updates).toEqual([{ from: 'claude', to: 'codex', at: now, sessionId: 'owner-home' }])
+  })
+
+  it('claims a custom primary’s move, which the last-fallback note cannot name', async () => {
+    const { agentFallback, updates, bot } = fakeFallback(() => 7, { agent: 'acp:custom' })
+    agentFallback.fallback.begin('owner-home', { agent: 'codex' }, 'move')
+    expect(await agentFallback.switched(homeRecord('codex'), 'acp:custom', 'move')).toBe(true)
+    expect(updates).toEqual([undefined])
+    expect(bot().fallbackHolds).toEqual([
+      { sessionId: 'owner-home', botAgent: 'acp:custom', to: 'codex' }
     ])
   })
 
-  it('keeps a room chat on its fallback agent until the owner changes the bot’s agent', async () => {
-    let bot = botOf()
-    const wiring = createBotProviderSwitchWiring({
-      botOfRecord: () => bot,
-      bots: { setHome: async () => bot, update: async () => bot },
-      getSettings: () => ({}),
-      groupMemberBotId: () => 'bot-1'
-    })
+  it('keeps a room chat on its fallback agent, over restarts, until the owner changes the bot’s agent', async () => {
+    const env = await createBotHarness(botOf())
+    const restart = () =>
+      createBotProviderSwitchWiring({
+        botOfRecord: () => env.bot(),
+        bots: env.bots,
+        getSettings: () => ({}),
+        groupMemberBotId: () => 'bot-1'
+      })
     const seat = (provider: 'claude' | 'codex') =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only these record fields.
       ({ sessionId: 'bot-group-member-room', provider }) as AgentSessionRecord
+    const wiring = restart()
     expect(wiring.resolveDefaultTargetSelection(seat('codex'))).toMatchObject({ agent: 'claude' })
     wiring.usageLimitProviderFallback.begin('bot-group-member-room', { agent: 'codex' }, 'move')
     await wiring.onProviderSwitched(seat('codex'), 'claude', undefined, undefined, 'move')
     expect(wiring.resolveDefaultTargetSelection(seat('codex'))).toBeUndefined()
-    bot = { ...bot, agent: 'gemini' }
-    expect(wiring.resolveDefaultTargetSelection(seat('codex'))).toMatchObject({ agent: 'gemini' })
+    expect(restart().resolveDefaultTargetSelection(seat('codex'))).toBeUndefined()
+    await env.bots.update('bot-1', { agent: 'gemini' })
+    expect(restart().resolveDefaultTargetSelection(seat('codex'))).toMatchObject({
+      agent: 'gemini'
+    })
+    // Picking the first agent again is a new choice; it does not bring the old hold back.
+    await env.bots.update('bot-1', { agent: 'claude' })
+    expect(restart().resolveDefaultTargetSelection(seat('codex'))).toMatchObject({
+      agent: 'claude'
+    })
   })
 })

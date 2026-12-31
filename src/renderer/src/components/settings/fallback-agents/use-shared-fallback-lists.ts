@@ -1,22 +1,28 @@
 // The host's two shared fallback lists, bot chats' and workers', as Settings reads and edits them.
-import { useState } from 'react'
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import {
+  hostAcceptsSettingWrite,
+  readHostOwnedSetting,
+  resolveHostOwnedSetting,
+  type HostOwnedSettings
+} from '#shared/settings/host-owned-settings'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   readSharedFallbackEntries,
   readSharedWorkerFallbackEntries,
-  sharedFallbackSettingWrite,
-  sharedWorkerFallbackSettingWrite,
+  sharedFallbackSettingsUpdate,
   type FallbackAgentEntry
 } from '#shared/bots/fallback/fallback-agent-entries'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUpdateFailedMessage,
-  useHostSetting,
+  useServerSettingValue,
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
-import { pendingWrittenFallbackNames, type WrittenFallbackNames } from './fallback-agent-list-edit'
 import { usePendingSettingValue } from './use-pending-setting-value'
 
 export type SharedFallbackList = {
@@ -26,116 +32,110 @@ export type SharedFallbackList = {
   readOnly: boolean
 }
 
-/** The same write changed the agent names, which a server's reply only gives the entries' reader.
- *  Until the names' re-read brings a change, they are the ones the host wrote, not the stale ones. */
-function useWrittenNames<T extends readonly string[] | null>(
-  scope: string,
-  readNames: T
-): [T | string[], (stale: T, names: string[]) => void] {
-  const [written, setWritten] = useState<WrittenFallbackNames>()
-  const pending = pendingWrittenFallbackNames(written, scope, readNames)
-  if (pending !== written) {
-    setWritten(pending)
+type SavedLists = Partial<
+  Pick<
+    HostOwnedSettings,
+    | 'sharedFallbackAgents'
+    | 'sharedFallbackEntries'
+    | 'sharedWorkerFallbackAgents'
+    | 'sharedWorkerFallbackEntries'
+  >
+>
+type HostLists = { saved: SavedLists; chatWritable: boolean; workerWritable: boolean }
+
+/** All four fields of one reply: one write can change both lists, so they are only read together. */
+function readHostLists(settings: HostSettingsReply): HostLists {
+  return {
+    saved: {
+      sharedFallbackAgents: readHostOwnedSetting(settings, 'sharedFallbackAgents'),
+      sharedFallbackEntries: readHostOwnedSetting(settings, 'sharedFallbackEntries'),
+      sharedWorkerFallbackAgents: readHostOwnedSetting(settings, 'sharedWorkerFallbackAgents'),
+      sharedWorkerFallbackEntries: readHostOwnedSetting(settings, 'sharedWorkerFallbackEntries')
+    },
+    chatWritable: hostAcceptsSettingWrite(settings, 'sharedFallbackEntries'),
+    workerWritable: hostAcceptsSettingWrite(settings, 'sharedWorkerFallbackEntries')
   }
-  return [
-    pending ? pending.names : readNames,
-    (stale, names) => setWritten({ scope, stale: JSON.stringify(stale), names })
-  ]
 }
 
-function stateOf(...settings: { state: string }[]): SharedFallbackList['state'] {
-  for (const state of ['unsupported', 'error', 'loading'] as const) {
-    if (settings.some((setting) => setting.state === state)) {
-      return state
-    }
-  }
-  return 'ready'
-}
+const localLists = (settings: GlobalSettings): HostLists => ({
+  saved: {
+    sharedFallbackAgents: resolveHostOwnedSetting(settings, 'sharedFallbackAgents'),
+    sharedFallbackEntries: resolveHostOwnedSetting(settings, 'sharedFallbackEntries'),
+    sharedWorkerFallbackAgents: resolveHostOwnedSetting(settings, 'sharedWorkerFallbackAgents'),
+    sharedWorkerFallbackEntries: resolveHostOwnedSetting(settings, 'sharedWorkerFallbackEntries')
+  },
+  chatWritable: true,
+  workerWritable: true
+})
 
 export function useSharedFallbackLists(
   settings: GlobalSettings,
   hostScope: SettingsHostScope
 ): { chat: SharedFallbackList; worker: SharedFallbackList; hostLabel: string } {
   const t = useTranslate()
-  const hostLabel = useSettingsHostLabel(hostScope.target)
-  const hostSetting = {
-    owner: hostScope.target,
-    localSettings: settings,
-    // The throwing variant, so a failed local save shows the toast instead of only logging.
-    updateLocalSettings: appStoreActions.updateSettingsOrThrow,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
-  }
-  // Edits write the entries, and the host names their agents itself.
-  const chatNames = useHostSetting({ ...hostSetting, settingKey: 'sharedFallbackAgents' })
-  const chatEntries = useHostSetting({ ...hostSetting, settingKey: 'sharedFallbackEntries' })
-  const workerNames = useHostSetting({ ...hostSetting, settingKey: 'sharedWorkerFallbackAgents' })
-  const workerEntries = useHostSetting({
-    ...hostSetting,
-    settingKey: 'sharedWorkerFallbackEntries'
-  })
-  const scope = JSON.stringify(hostScope.target)
-  const readChatNames = chatNames.setting.state === 'ready' ? chatNames.setting.value : []
-  const readWorkerNames = workerNames.setting.state === 'ready' ? workerNames.setting.value : null
-  const [chatNamesNow, wroteChatNames] = useWrittenNames(scope, readChatNames)
-  const [workerNamesNow, wroteWorkerNames] = useWrittenNames(scope, readWorkerNames)
-  const saved = {
-    sharedFallbackAgents: chatNamesNow,
-    sharedFallbackEntries: chatEntries.setting.state === 'ready' ? chatEntries.setting.value : [],
-    sharedWorkerFallbackAgents: workerNamesNow,
-    sharedWorkerFallbackEntries:
-      workerEntries.setting.state === 'ready' ? workerEntries.setting.value : []
-  }
-  const workerUnsaved = workerNamesNow === null
+  const { target } = hostScope
+  const hostLabel = useSettingsHostLabel(target)
+  const updateFailedMessage = getHostSettingUpdateFailedMessage(hostLabel, t)
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const remote = useServerSettingValue({ environmentId, read: readHostLists, updateFailedMessage })
+  const lists: typeof remote.setting = environmentId
+    ? remote.setting
+    : { state: 'ready', value: localLists(settings) }
+  const value = lists.state === 'ready' ? lists.value : null
+  const saved = value?.saved ?? {}
 
-  const chatState = stateOf(chatNames.setting, chatEntries.setting)
-  const workerState = workerUnsaved
-    ? stateOf(
-        workerNames.setting,
-        workerEntries.setting,
-        chatState === 'ready' ? { state: 'ready' } : { state: chatState }
-      )
-    : stateOf(workerNames.setting, workerEntries.setting)
-  const [chatList, editChat] = usePendingSettingValue(
-    chatState === 'ready' ? readSharedFallbackEntries(saved) : [],
-    async (next) => {
-      const stale = readChatNames
-      if (await chatEntries.update(next)) {
-        wroteChatNames(
-          stale,
-          sharedFallbackSettingWrite({ sharedFallbackEntries: next }).sharedFallbackAgents
-        )
-        chatNames.reread()
-        // The host gave workers the old chat list as their own on this write.
-        if (workerUnsaved) {
-          workerNames.reread()
-          workerEntries.reread()
-        }
+  const stateWhen = (supported: boolean): SharedFallbackList['state'] =>
+    lists.state === 'ready' && !supported ? 'unsupported' : lists.state
+  const chatSupported =
+    saved.sharedFallbackAgents !== undefined && saved.sharedFallbackEntries !== undefined
+  const workerSupported =
+    saved.sharedWorkerFallbackAgents !== undefined &&
+    saved.sharedWorkerFallbackEntries !== undefined &&
+    // A host that never saved workers a list of their own shows them the bot-chat one.
+    (saved.sharedWorkerFallbackAgents !== null || chatSupported)
+
+  const write = async (
+    updates: Pick<GlobalSettings, 'sharedFallbackEntries' | 'sharedWorkerFallbackEntries'>
+  ): Promise<void> => {
+    if (environmentId) {
+      // Shows what the host will save, the old list it keeps for workers included.
+      const shown = value && {
+        ...value,
+        saved: { ...saved, ...sharedFallbackSettingsUpdate(updates, saved) }
       }
-    },
+      await remote.update(updates, shown ?? undefined)
+      return
+    }
+    try {
+      await appStoreActions.updateSettingsOrThrow(updates)
+    } catch (error) {
+      toast.error(updateFailedMessage, { description: errorMessage(error) })
+    }
+  }
+  const scope = JSON.stringify(target)
+  const [chatList, editChat] = usePendingSettingValue(
+    readSharedFallbackEntries(saved),
+    (next) => write({ sharedFallbackEntries: next }),
     scope
   )
   const [workerList, editWorker] = usePendingSettingValue(
-    workerState === 'ready' ? readSharedWorkerFallbackEntries(saved) : [],
-    async (next) => {
-      const stale = readWorkerNames
-      if (await workerEntries.update(next)) {
-        const { sharedWorkerFallbackAgents } = sharedWorkerFallbackSettingWrite({
-          sharedWorkerFallbackEntries: next
-        })
-        wroteWorkerNames(stale, sharedWorkerFallbackAgents)
-        workerNames.reread()
-      }
-    },
+    workerSupported ? readSharedWorkerFallbackEntries(saved) : [],
+    (next) => write({ sharedWorkerFallbackEntries: next }),
     scope
   )
   return {
     hostLabel,
-    chat: { list: chatList, edit: editChat, state: chatState, readOnly: chatEntries.readOnly },
+    chat: {
+      list: chatList,
+      edit: editChat,
+      state: stateWhen(chatSupported),
+      readOnly: value?.chatWritable === false
+    },
     worker: {
       list: workerList,
       edit: editWorker,
-      state: workerState,
-      readOnly: workerEntries.readOnly
+      state: stateWhen(workerSupported),
+      readOnly: value?.workerWritable === false
     }
   }
 }

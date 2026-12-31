@@ -83,10 +83,12 @@ export function effectiveBotFallbackEntries(
 export function remainingBotFallbackEntries(
   bot: BotFallbackFields,
   current: { agent: string; model?: string | undefined; effort?: string | undefined },
-  settings?: SharedFallbackAgentsSettings | null
+  settings?: SharedFallbackAgentsSettings | null,
+  /** The chat never moved and runs the primary's default model, so it sits at the primary. */
+  onPrimary = false
 ): BotFallbackEntry[] {
   const order = [primaryOf(bot), ...effectiveBotFallbackEntries(bot, settings)]
-  const at = fallbackOrderIndex(order, current)
+  const at = onPrimary ? 0 : fallbackOrderIndex(order, current)
   return at === -1
     ? []
     : order

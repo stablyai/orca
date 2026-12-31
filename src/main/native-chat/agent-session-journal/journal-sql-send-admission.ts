@@ -30,7 +30,7 @@ import {
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
-import { isDefaultClientTarget, targetSubmissionInput } from './journal-sql-turn-pick'
+import { queuedCardTargetFields, targetSubmissionInput } from './journal-sql-turn-pick'
 
 /** Replay, queue eligibility, byte budget and acceptance share this writer position. */
 export function applyJournalSqlSendAdmission(
@@ -247,10 +247,7 @@ export function applyJournalSqlSendAdmission(
           ...(input.options && eligibility.record
             ? { optionsAgent: eligibility.record.provider }
             : {}),
-          targetSelection: input.targetSelection,
-          ...(isDefaultClientTarget(input, eligibility.record?.provider)
-            ? { defaultTarget: true as const }
-            : {}),
+          ...queuedCardTargetFields(input, eligibility.record?.provider),
           deliveryMode: operation.deliveryMode,
           steerIntoTurnItemId: operation.steerIntoTurnItemId,
           steerWithRunningTurnOptions: operation.steerWithRunningTurnOptions,

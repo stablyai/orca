@@ -2,6 +2,7 @@
 import type { Bot, BotLastFallback } from '#shared/bot-types'
 import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
 import { remainingBotFallbackEntries } from '#shared/bots/bot-fallback-agents'
+import { botFallbackHoldState, withFallbackHold } from '#shared/bots/fallback/bot-fallback-holds'
 import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
@@ -11,6 +12,7 @@ import type {
 } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-types'
 import type { BotController } from './core/bot-controller'
 import type { BotLookAroundStore } from './look-around/bot-look-around-store'
+import { botEffectiveLaunchOptions } from './chats/bot-start-options'
 
 export type BotAgentFallbackDeps = {
   botOfRecord: (record: AgentSessionRecord) => Bot | null
@@ -18,7 +20,7 @@ export type BotAgentFallbackDeps = {
   /** Look around and Tidy-up chats never move: they run on the agent they were started on. */
   lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
   /** The host's settings, for the shared list a bot in `shared` mode follows. */
-  getSettings?: () => SharedFallbackAgentsSettings
+  getSettings?: () => SharedFallbackAgentsSettings & Parameters<typeof botEffectiveLaunchOptions>[0]
   now?: () => number
 }
 
@@ -32,8 +34,6 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   const now = deps.now ?? Date.now
   // Keyed to the fallback send itself, so a late commit stays Orca's and no other switch claims it.
   const pending = new Map<string, PendingMove>()
-  // The bot's agent when each chat moved: default-follow keeps off it until the owner changes it.
-  const moved = new Map<string, { botAgent: string; to: string }>()
   const record = async (
     sessionId: string,
     bot: Bot,
@@ -41,22 +41,46 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     previousProvider?: string
   ): Promise<boolean> => {
     const from = move.from?.agent ?? previousProvider
-    if (from === undefined || !isBuiltInBotAgent(from) || !isBuiltInBotAgent(move.to.agent)) {
+    const to = move.to.agent
+    if (from === undefined || !isBuiltInBotAgent(to)) {
       return false
     }
-    const lastFallback: BotLastFallback = {
-      from,
-      to: move.to.agent,
-      at: now(),
-      sessionId,
-      ...(move.from?.model ? { fromModel: move.from.model } : {}),
-      ...(move.from?.effort ? { fromEffort: move.from.effort } : {}),
-      ...(move.to.model ? { toModel: move.to.model } : {}),
-      ...(move.to.effort ? { toEffort: move.to.effort } : {})
-    }
-    moved.set(sessionId, { botAgent: bot.agent, to: move.to.agent })
-    await deps.bots.update(bot.id, { lastFallback })
+    // A custom primary's move is Orca's too, but `lastFallback` can name only built-in agents.
+    const lastFallback: BotLastFallback | undefined = isBuiltInBotAgent(from)
+      ? {
+          from,
+          to,
+          at: now(),
+          sessionId,
+          ...(move.from?.model ? { fromModel: move.from.model } : {}),
+          ...(move.from?.effort ? { fromEffort: move.from.effort } : {}),
+          ...(move.to.model ? { toModel: move.to.model } : {}),
+          ...(move.to.effort ? { toEffort: move.to.effort } : {})
+        }
+      : undefined
+    // Saved on the bot, so default-follow leaves the chat where it moved after a restart too.
+    await deps.bots.update(bot.id, (current) => ({
+      ...(lastFallback ? { lastFallback } : {}),
+      fallbackHolds: withFallbackHold(current.fallbackHolds, {
+        sessionId,
+        botAgent: bot.agent,
+        to
+      })
+    }))
     return true
+  }
+  /** Whether the chat still runs what the bot starts on by default, whose model the host wrote out:
+   *  it sits on the primary agent even where a later entry names that same model. */
+  const onPrimaryDefault = (bot: Bot, session: AgentSessionRecord): boolean => {
+    const settings = deps.getSettings?.()
+    return (
+      settings !== undefined &&
+      session.provider === bot.agent &&
+      bot.launch?.model === undefined &&
+      session.options?.model !== undefined &&
+      session.options.model === botEffectiveLaunchOptions(settings, bot).model &&
+      botFallbackHoldState(bot, session.sessionId, session.provider) === undefined
+    )
   }
   const fallback: UsageLimitProviderFallback = {
     candidates: (session) => {
@@ -73,7 +97,8 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
               model: session.options?.model,
               effort: session.options?.effort
             },
-            deps.getSettings?.()
+            deps.getSettings?.(),
+            onPrimaryDefault(bot, session)
           )
     },
     begin: (sessionId, to, clientMessageId, from) => {
@@ -103,11 +128,6 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   }
   return {
     fallback,
-    /** Whether a usage limit moved this chat off the bot's unchanged agent onto the one it runs. */
-    heldOnFallback(session: AgentSessionRecord, bot: Pick<Bot, 'agent'>): boolean {
-      const move = moved.get(session.sessionId)
-      return move !== undefined && move.botAgent === bot.agent && move.to === session.provider
-    },
     /** The chat just switched agent: whether a usage limit caused it, which is then recorded on the
      *  bot as the agent that ran. The bot's own agent is never changed by it. */
     async switched(

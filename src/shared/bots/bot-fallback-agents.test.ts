@@ -66,6 +66,23 @@ describe('bot fallback agents', () => {
     )
     expect(remainingBotFallbackEntries(bot, { agent: 'codex' })).toEqual([])
     expect(remainingBotFallbackEntries(bot, { agent: 'cursor' })).toEqual([])
+    // A default model the host wrote out since sits at the default entry, not back at the first.
+    const mixed = {
+      agent: 'gemini',
+      fallbackMode: 'own',
+      fallbackAgents: ['claude', 'codex'],
+      fallbackEntries: [opusHigh, { agent: 'claude' }, sonnet, { agent: 'codex' }]
+    } as const
+    expect(remainingBotFallbackEntries(mixed, { agent: 'claude', model: 'haiku' })).toEqual([
+      sonnet,
+      { agent: 'codex' }
+    ])
+    // On the primary's own default, a later entry naming that same model is not where it sits.
+    const onDefault = { agent: 'claude', model: 'sonnet' }
+    expect(remainingBotFallbackEntries(bot, onDefault, undefined, true)).toEqual([
+      opusHigh,
+      { agent: 'codex' }
+    ])
     const sharedBot = { agent: 'claude' } as const
     expect(remainingBotFallbackEntries(sharedBot, { agent: 'gemini' }, shared)).toEqual(
       named('grok')

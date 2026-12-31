@@ -24,6 +24,21 @@ import {
 type Work = Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 type AppendSubmission = Parameters<AgentSessionTurnContext['journal']['appendSubmission']>
 
+/** What `target` was when its card was queued. Another agent's mail never picks, even when it
+ *  follows a staged switch; a person's card that a staged retarget changed is judged afresh. */
+function queuedTargetAs(
+  card: QueuedMessageRow,
+  target: QueuedMessageRow['targetSelection']
+): 'pin' | 'pick' | undefined {
+  if (card.body.from?.kind === 'agent') {
+    return 'pin'
+  }
+  if (target !== card.targetSelection) {
+    return undefined
+  }
+  return card.defaultTarget ? 'pin' : card.personPick ? 'pick' : undefined
+}
+
 /** Writes one queued card's hand-off to the agent. */
 export async function handOverQueuedCard(
   context: StructuredAgentSessionMutationContext,
@@ -61,8 +76,7 @@ export async function handOverQueuedCard(
         targetSelection,
         provider,
         pick,
-        // A staged retarget replaced the queued pick, so the queue-time pin no longer applies.
-        card.defaultTarget === true && (pick ?? targetSelection) === card.targetSelection
+        queuedTargetAs(card, pick ?? targetSelection)
       ),
       fence: ctx.fence,
       handoverRecorded: true

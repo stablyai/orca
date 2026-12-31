@@ -174,3 +174,31 @@ it('offers the launch-only efforts of an unlisted model in the effort picker', (
     expect.arrayContaining(['high', 'default'])
   )
 })
+
+it('drops only the entry whose model this build refuses, and copies a malformed list as empty', () => {
+  const saved = {
+    sharedFallbackAgents: ['claude', 'gemini'],
+    sharedFallbackEntries: [
+      { agent: 'claude', model: 'opus', effort: 'high' },
+      { agent: 'gemini', model: 'not-a-gemini-model' }
+    ]
+  }
+  expect(readSharedFallbackEntries(saved)).toEqual([
+    { agent: 'claude', model: 'opus', effort: 'high' }
+  ])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a hand-edited profile can hold anything here.
+  const malformed = { sharedFallbackAgents: 7, sharedFallbackEntries: {} } as never
+  expect(sharedFallbackSettingsUpdate({ sharedFallbackEntries: [] }, malformed)).toMatchObject({
+    sharedWorkerFallbackAgents: [],
+    sharedWorkerFallbackEntries: []
+  })
+})
+
+it('prints a model holding separators so the parser reads one entry back', () => {
+  const entries = [
+    { agent: 'opencode' as const, model: 'local/a,b c' },
+    { agent: 'opencode' as const, model: 'local\\models\\x', effort: 'high' },
+    { agent: 'codex' as const }
+  ]
+  expect(parse(entries.map(formatFallbackEntry).join(','))).toEqual({ entries })
+})

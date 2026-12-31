@@ -90,15 +90,18 @@ export function FallbackAgentListEditor({
     focusAfter.current = focus
     onChange(next)
   }
+  // Filling the list disables Add, so its new last row takes focus instead.
+  const changeByAdding = (next: FallbackAgentEntry[]): void =>
+    change(
+      next,
+      next.length >= FALLBACK_AGENTS_MAX ? { index: next.length - 1, control: 'model' } : 'add'
+    )
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {value.length === 0 ? (
         <p className="text-xs text-muted-foreground">
-          {t(
-            'settings.fallbackAgents.empty',
-            'No fallback agents. A usage limit never moves a chat.'
-          )}
+          {t('settings.fallbackAgents.empty', 'No fallback agents.')}
         </p>
       ) : (
         <ol ref={listRef} aria-label={label} className="flex min-w-0 flex-col gap-1">
@@ -225,7 +228,7 @@ export function FallbackAgentListEditor({
           disabled={disabled}
           onSave={(model) => {
             setTypingFor(null)
-            change(addFallbackEntryOnModel(value, typing, model), 'add')
+            changeByAdding(addFallbackEntryOnModel(value, typing, model))
           }}
           onCancel={() => {
             focusAfter.current = 'add'
@@ -243,8 +246,9 @@ export function FallbackAgentListEditor({
               setTypingFor(agent)
               return 'typing'
             }
-            change(addFallbackEntry(value, agent), 'add')
-            return 'added'
+            const next = addFallbackEntry(value, agent)
+            changeByAdding(next)
+            return next.length >= FALLBACK_AGENTS_MAX ? 'filled' : 'added'
           }}
         />
         {value.length >= FALLBACK_AGENTS_MAX ? (
@@ -290,7 +294,8 @@ function NewFallbackRowModel({
   )
 }
 
-/** The Add agent menu; a pick that opens a typed-model row hands it focus instead of the button. */
+/** The Add agent menu; a pick that opens a typed-model row or fills the list focuses that row, not
+ *  the button. */
 function AddFallbackAgentMenu({
   buttonRef,
   agents,
@@ -300,10 +305,10 @@ function AddFallbackAgentMenu({
   buttonRef: React.RefObject<HTMLButtonElement | null>
   agents: readonly FallbackAgentId[]
   disabled: boolean
-  onPick: (agent: FallbackAgentId) => 'typing' | 'added'
+  onPick: (agent: FallbackAgentId) => 'typing' | 'filled' | 'added'
 }): React.JSX.Element {
   const t = useTranslate()
-  const openedTyping = useRef(false)
+  const focusedRow = useRef(false)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -321,8 +326,8 @@ function AddFallbackAgentMenu({
       <DropdownMenuContent
         align="start"
         onCloseAutoFocus={(event) => {
-          if (openedTyping.current) {
-            openedTyping.current = false
+          if (focusedRow.current) {
+            focusedRow.current = false
             event.preventDefault()
           }
         }}
@@ -331,7 +336,7 @@ function AddFallbackAgentMenu({
           <DropdownMenuItem
             key={agent}
             onSelect={() => {
-              openedTyping.current = onPick(agent) === 'typing'
+              focusedRow.current = onPick(agent) !== 'added'
             }}
           >
             <AgentIcon agent={agent} size={14} />
