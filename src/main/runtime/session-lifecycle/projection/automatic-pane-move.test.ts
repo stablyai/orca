@@ -26,7 +26,6 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from './automatic-terminal-adapters'
-import { makeManagedAccount, makePty } from './automatic-pane-move.test-fixture'
 import { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
 import { makeMockRuntime } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 
@@ -546,4 +545,39 @@ it('requires a closed reason for every missed terminal continuation', () => {
   expect(schema.safeParse({ ...missed, reason: 'unsent_input' }).success).toBe(true)
   expect(schema.safeParse(recovered).success).toBe(true)
   expect(schema.safeParse({ ...recovered, reason: 'foreground_other' }).success).toBe(false)
+})
+
+it('automatic move warns for unsent text when the stop gate refuses with unsent_input', async () => {
+  const held: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    readUnsentText: async () => false,
+    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+    restartAgentPaneInPlace: async () => ({ ok: false, reason: 'unsent_input' })
+  })
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'b',
+    panes: async () => [],
+    paneAccount: () => 'a',
+    paneStillMoves: async () => true
+  }
+  const pane = makePane('p1', 't1:l1', 's1')
+  expect(await mover.movePane('claude', adapter, pane)).toEqual({
+    moved: false,
+    reason: 'unsent_input'
+  })
+  expect(held).toEqual(['t1:l1'])
+})
+
+it('tells the window when the stop gate held a background Claude for its prompt editor', async () => {
+  const { run, change } = claudeMoveFixture()
+  const { moves } = run([['pty-a', '01', 'sess-a']])
+  vi.spyOn(moves['restarts'], 'restart').mockResolvedValue({ ok: false, reason: 'unsent_input' })
+  const held = vi.spyOn(moves['host'], 'tellWindowPaneHeld')
+  await moves.move(change('restart'))
+  await vi.waitFor(() => expect(held).toHaveBeenCalledWith('pty-a', 'wt-1'))
 })
