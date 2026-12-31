@@ -104,7 +104,7 @@ export class UsageLimitAccountHolds {
     const hit = usageLimitCutLaunch(
       record,
       signedOutCutFence(record, limited),
-      limited.signedOut ? undefined : limited.launchAccount
+      (limited.signedOut ?? limited).launchAccount
     )
     const auto = host.usageLimitAutoContinue
     this.auto = auto

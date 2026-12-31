@@ -38,6 +38,8 @@ import { AcpQueueBoundary } from './acp-queue-boundary'
 export class AcpTurnFlight {
   active: AcpInFlightTurn | null = null
   cancelPromoted: AcpPromptCancel | null = null
+  /** The steer that last opened a turn of its own. */
+  private promoted: AcpInFlightTurn | null = null
   /** Steers released into the active turn, oldest first; the last one's answer ends that turn. */
   joined: readonly AcpInFlightTurn[] = []
   private readonly readPoint = new AcpSteerReadPoint()
@@ -179,6 +181,7 @@ export class AcpTurnFlight {
     const group = this.waiting.take()
     const last = group.at(-1)!
     this.active = group[0]!
+    this.promoted = this.active
     this.joined = group.slice(1)
     const interrupted = this.cancelPromoted
     this.cancelPromoted = null
@@ -287,6 +290,24 @@ export class AcpTurnFlight {
     if (active && held?.ok && !this.ctx.isEnded() && !this.keepsReplying(held.result)) {
       active.settled = undefined
       this.answerActive(held.result)
+    }
+  }
+
+  /** agy never answers a steer whose running request hits the usage limit. It keeps the message in
+   *  the conversation, so the turn ends here with every waiting steer in it. A reply that broke off
+   *  may already have opened the steer's own turn, which then ends too unless a Stop is ending it. */
+  endAtUsageLimit(): void {
+    const { active } = this
+    const { newest } = this.waiting
+    if (!active || this.ctx.isEnded()) {
+      return
+    }
+    if (newest) {
+      if (active.settled && !newest.settled) {
+        this.onSteerAnswer(newest, { ok: true, result: { stopReason: 'end_turn' } })
+      }
+    } else if (active === this.promoted && this.ctx.stopCancel() === null) {
+      this.answerActive({ stopReason: 'end_turn' })
     }
   }
 

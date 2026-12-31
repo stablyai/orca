@@ -71,7 +71,7 @@ export class AcpTurnFailures {
   resolveNotification(
     input: Parameters<AcpProvisionalFailureNotices['resolve']>[0],
     emit: (entry: PendingAcpFailureNotice) => ProviderTimelineEvent[]
-  ): { handled: boolean; events: ProviderTimelineEvent[] } {
+  ): { handled: boolean; held?: true; events: ProviderTimelineEvent[] } {
     const provisional = this.provisional.resolve(input, emit, (turn) => this.commitPending(turn))
     if (provisional.handled) {
       return provisional
