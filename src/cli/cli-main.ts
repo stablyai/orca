@@ -253,6 +253,7 @@ export async function runCliMain(
     }
     reportCliError(error, json, {
       commandPath: parsed.commandPath,
+      serverFlag,
       ...(typeof worktreeSelector === 'string' ? { worktreeSelector, worktreeServerFlag } : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       terminalSelector:

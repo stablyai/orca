@@ -5,6 +5,8 @@ export type CliErrorContext = {
   /** The `--worktree` value this invocation sent; the runtime's error never echoes it. */
   worktreeSelector?: string
   worktreeServerFlag?: string
+  /** Repeats this invocation's server in a follow-up command; also set for `--environment local`. */
+  serverFlag?: string
   /** The runtime error omits the original --repo selector. */
   repoSelector?: string
   terminalSelector?: { value: string; serverFlag?: string; environmentId?: string }
