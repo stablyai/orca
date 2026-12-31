@@ -5,8 +5,13 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 
 type WorkspaceOption = { displayName: string; branch?: string; project?: string }
+
+export function foldPickerSearchText(value: string): string {
+  return foldLatinAccents(value.toLowerCase())
+}
 
 /** Names two or more workspaces share; only those need their branch to be told apart. */
 export function sharedWorkspaceNames(worktrees: readonly WorkspaceOption[]): ReadonlySet<string> {
@@ -30,10 +35,10 @@ export function shownWorkspaceBranch(
 }
 
 function scoreWorkspaceName(name: string, rawQuery: string, composedQuery: string | null): number {
-  const score = defaultFilter(name, rawQuery, [])
+  const score = defaultFilter(foldPickerSearchText(name), foldPickerSearchText(rawQuery), [])
   return score > 0 || composedQuery === null
     ? score
-    : defaultFilter(composeQuickOpenText(name.toLowerCase()), composedQuery, [])
+    : defaultFilter(composeQuickOpenText(foldPickerSearchText(name)), composedQuery, [])
 }
 
 /**
@@ -49,7 +54,7 @@ export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
   if (!query) {
     return worktrees
   }
-  const composedQuery = toComposedSearchQuery(query).composed
+  const composedQuery = toComposedSearchQuery(foldPickerSearchText(query)).composed
   return worktrees
     .map((worktree) => {
       const name = worktree.displayName.trim()
@@ -70,8 +75,8 @@ export function filterAutomationProjectBots<T extends { name: string }>(
   bots: readonly T[],
   rawQuery: string
 ): readonly T[] {
-  const query = toComposedSearchQuery(rawQuery.trim())
+  const query = toComposedSearchQuery(foldPickerSearchText(rawQuery.trim()))
   return query.lower
-    ? bots.filter((bot) => includesComposedSearchText(bot.name.toLowerCase(), query))
+    ? bots.filter((bot) => includesComposedSearchText(foldPickerSearchText(bot.name), query))
     : bots
 }
