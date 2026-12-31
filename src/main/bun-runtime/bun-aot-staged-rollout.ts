@@ -60,6 +60,7 @@ const TERMINAL_DAEMON_STAGED_ROLES: readonly StagedRole[] = [{ helper: 'terminal
 const breakers = new Map<BunAotStagedHelper, BunAotCircuitBreaker>()
 let daemonJitPath: string | null = null
 let selectDaemonJit: (() => DaemonJitSelection) | null = null
+let hasJustOptedIn = false
 let onPolicyFetched: (() => void) | null = null
 let activePolicy: BunAotStagedHelperPolicy | null = null
 let onPolicyAdopted: (() => void) | null = null
@@ -109,6 +110,33 @@ export function daemonJitSelection(): DaemonJitSelection {
   return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
     ? 'off'
     : (selectDaemonJit?.() ?? 'off')
+}
+
+/** The setting was just turned on, so its next restart needs the file even though this one booted without it. */
+export async function selectDaemonJitForOptIn(options: {
+  userDataPath: string
+  appVersion: string
+  isPackaged: boolean
+  isOptedOut: () => boolean
+}): Promise<void> {
+  const { userDataPath, appVersion, isOptedOut } = options
+  const helper = daemonJitHelper()
+  if (!helper || !options.isPackaged) {
+    return
+  }
+  hasJustOptedIn = true
+  await loadCachedStagedHelperPolicy(userDataPath, appVersion)
+  selectDaemonJit ??= () =>
+    getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch !== true &&
+    evaluateBunAotStagedHelper({
+      helper,
+      optIn: true,
+      optOut: isOptedOut(),
+      bucket: null,
+      policy: activePolicy
+    }).enabled
+      ? 'on'
+      : 'off'
 }
 
 /** The next daemon start uses it; a running daemon stays as it is. */
@@ -202,15 +230,15 @@ export async function prepareStagedBunAotHelpers(options: {
   daemonJitPath = foundDaemonJit
   const isAllKilled = (): boolean =>
     getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
+  const jitHelper = daemonJitHelper()
   const decide = (helper: BunAotStagedHelper) =>
     evaluateBunAotStagedHelper({
       helper,
-      optIn: enrollment === 'opt_in',
+      optIn: enrollment === 'opt_in' || (hasJustOptedIn && helper === jitHelper),
       optOut: options.isOptedOut(),
       bucket: options.bucket,
       policy: activePolicy
     })
-  const jitHelper = daemonJitHelper()
   selectDaemonJit = () => {
     if (!jitHelper || isAllKilled() || !decide(jitHelper).enabled) {
       return 'off'

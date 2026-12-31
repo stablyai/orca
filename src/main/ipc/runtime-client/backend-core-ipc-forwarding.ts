@@ -1,3 +1,5 @@
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { admitResourceView } from './backend-resource-view'
@@ -237,6 +239,11 @@ export function createBackendCoreIpcForwarder(
       runtimeStatusOwner = options.getBackendIncarnation()
     }
     options.trackSender(event.sender)
+    const provision: BackendRpcDispatch | undefined =
+      channel === 'ephemeralVm:provision' ? {} : undefined
+    const localSave =
+      (channel === 'fs:writeFile' || channel === 'fs:writeFileBytes') &&
+      options.getBackendIncarnation() !== null
     const controller = new AbortController()
     activeControllers.add(controller)
     const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
@@ -261,7 +268,8 @@ export function createBackendCoreIpcForwarder(
           senderId: event.sender.id,
           ...(senderWindow && { senderWindow })
         },
-        controller.signal
+        controller.signal,
+        provision && { dispatch: provision }
       )
       if (
         channel === 'session:set' ||
@@ -282,7 +290,20 @@ export function createBackendCoreIpcForwarder(
       if (resourceView) {
         return null
       }
-      throw coreIpcError(error)
+      if (
+        localSave &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        !controller.signal.aborted &&
+        isCurrentRenderer(event)
+      ) {
+        const { confirmInterruptedEditorSave } = await import('./backend-interrupted-editor-save')
+        if (await confirmInterruptedEditorSave(backend, channel, args[0], controller.signal)) {
+          return { ok: true }
+        }
+      }
+      // Only a provision posted to the core may have allocated provider resources.
+      throw provision && !provision.sent ? error : coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)
