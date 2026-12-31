@@ -20,7 +20,7 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
   const quote = useEffectEvent(() => {
     const nothingToReport = t('bots.chat.nothingToReport', 'Nothing to report')
     const text = mobileNativeChatDisplayCopyText(message, nothingToReport)
-    if (quoteDraftRef?.current) {
+    if (text && quoteDraftRef?.current) {
       quoteIntoDraft(quoteDraftRef.current, text)
     }
   })
@@ -37,6 +37,8 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       mark.style.opacity = '0'
     }
     const down = ({ target, touches }: TouchEvent) => {
+      // A drag whose end never arrived is still listening.
+      letGo()
       const start = touches[0]
       if (touches.length !== 1 || !start || start.clientX <= EDGE_STRIP_PX || !target) {
         return
@@ -75,8 +77,6 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
           quote()
         }
       }
-      // A drag whose end never arrived is still listening.
-      letGo()
       held = new AbortController()
       const { signal } = held
       // On the touched element: a redraw can remove it, and its events then no longer reach the row.
