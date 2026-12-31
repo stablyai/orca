@@ -10078,6 +10078,7 @@
         "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
+        "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
