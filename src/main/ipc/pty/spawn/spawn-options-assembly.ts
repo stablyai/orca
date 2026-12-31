@@ -12,7 +12,7 @@ import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-st
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
-import { addProjectEnvToOpenCodeAccount } from '../../../../shared/agent-launch/environment/managed-data-account-environment'
+import { addProjectEnvToOpenCodeAccount } from '#shared/agent-launch/environment/managed-data-account-environment'
 import { keepAccountFoldersOnlyForOpenCode2 } from '../../../managed-data-accounts/opencode-account-folders-config'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
