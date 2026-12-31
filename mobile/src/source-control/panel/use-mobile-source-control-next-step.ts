@@ -46,6 +46,8 @@ type Params = {
   reviewsSupported: boolean
   /** Re-reads the parts of the PR a write changed; a failed read keeps the shown PR. */
   rereadPr: (slices: readonly PrSlice[]) => Promise<void>
+  /** Kept through status unloads, unlike the status's own branch. */
+  prBranch: string | null
   headSha: string | null
   /** The Changes body shows git workflow failures; elsewhere the bar has to. */
   showWorkflowErrors: boolean
@@ -70,6 +72,7 @@ export function useMobileSourceControlNextStep({
   prState,
   reviewsSupported,
   rereadPr,
+  prBranch,
   headSha,
   showWorkflowErrors,
   onMerge
@@ -109,9 +112,8 @@ export function useMobileSourceControlNextStep({
     hostCapabilities,
     hostStatusPending: statusPending,
     hostStatusReadable: statusReadable,
-    scopeKey: `${worktreeId}\0${status?.branch ?? ''}\0${
-      readyPr ? prSidebarResourceKey(readyPr.pr, provider, readyPr.gitlabProject) : ''
-    }`
+    branch: prBranch,
+    prResource: readyPr ? prSidebarResourceKey(readyPr.pr, provider, gitlabProject) : null
   })
   // The confirm keeps the head it opened on, so a push read while it is up is not merged unseen.
   const [mergeIntent, setMergeIntent] = useState<{

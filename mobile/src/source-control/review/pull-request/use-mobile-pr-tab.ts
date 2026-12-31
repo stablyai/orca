@@ -178,7 +178,8 @@ export function useMobilePrTab(input: Input) {
     hostCapabilities,
     hostStatusPending: statusPending,
     hostStatusReadable: statusReadable,
-    scopeKey: `${prScope.worktreeId}\0${prScope.branch ?? ''}\0${prScope.resource ?? ''}`
+    branch: gitBranch,
+    prResource: prScope.resource
   })
   const actions = input.shared?.actions ?? ownActions
   const triage = input.shared?.triage ?? ownTriage
