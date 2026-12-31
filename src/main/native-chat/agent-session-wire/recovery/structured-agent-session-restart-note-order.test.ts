@@ -243,9 +243,10 @@ it('adds no failure when the person stops the request to go on after an update',
   })
   await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
   expect(await stopped).toMatchObject({ ok: true })
-  const { submissions } = await readTestJournalSnapshot(current.journal())
+  const { items, submissions } = await readTestJournalSnapshot(current.journal())
   expect(submissions.at(-1)?.reason).toBe('provider_cancelled_before_start')
   expect(await rowTexts(current)).toEqual([...before, 'Cancellation requested.'])
+  expect(agentSessionRefusedModels(items, submissions).waiting).toBeNull()
 })
 
 it('claims nothing after an update when Orca died before handing the request over', async () => {
