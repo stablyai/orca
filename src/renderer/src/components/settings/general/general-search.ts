@@ -14,6 +14,7 @@ import {
   getAutomaticUpdatesSearchEntry,
   getCheckForUpdatesSearchEntry,
   getRemoteServerUpdatesSearchEntry,
+  getServerAutomaticUpdatesSearchEntry,
   getUpdateDelaySearchEntry
 } from '../updates/updates-search'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
@@ -187,6 +188,7 @@ type GeneralUpdateSearchOptions = {
   includeAppUpdates?: boolean
   includeUpdateDelay?: boolean
   includeRemoteServerUpdates?: boolean
+  includeServerAutomaticUpdates?: boolean
 }
 
 export function getGeneralUpdateSearchEntries(
@@ -198,7 +200,9 @@ export function getGeneralUpdateSearchEntries(
   return [
     ...(includeAppUpdates
       ? [getAutomaticUpdatesSearchEntry(), getCheckForUpdatesSearchEntry()]
-      : []),
+      : options.includeServerAutomaticUpdates
+        ? [getServerAutomaticUpdatesSearchEntry()]
+        : []),
     ...(includeUpdateDelay ? [getUpdateDelaySearchEntry()] : []),
     ...(includeRemoteServerUpdates ? [getRemoteServerUpdatesSearchEntry()] : [])
   ]

@@ -157,7 +157,8 @@ export function buildSetupSettingsSections(
     defaultWorktreeHostAvailable = false,
     showUpdateDelay = true,
     showSettingsFile = false,
-    showRemoteServerUpdates = false
+    showRemoteServerUpdates = false,
+    showServerAutomaticUpdates = false
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -216,7 +217,8 @@ export function buildSetupSettingsSections(
         includeAppUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
         includeSettingsFile: showSettingsFile,
-        includeRemoteServerUpdates: showRemoteServerUpdates
+        includeRemoteServerUpdates: showRemoteServerUpdates,
+        includeServerAutomaticUpdates: showServerAutomaticUpdates
       }),
       group: 'interface'
     },

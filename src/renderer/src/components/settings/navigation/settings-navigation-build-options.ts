@@ -50,6 +50,8 @@ export type SettingsNavigationBuildOptions = {
   showSettingsFile?: boolean
   /** At least one paired remote server has an update entry in General › Updates. */
   showRemoteServerUpdates?: boolean
+  /** The picked server can restart itself onto an update. */
+  showServerAutomaticUpdates?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

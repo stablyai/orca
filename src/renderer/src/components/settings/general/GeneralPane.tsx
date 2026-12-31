@@ -23,6 +23,7 @@ import {
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { useServerUpdatesItself } from '../updates/use-server-updates-itself'
 import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
@@ -104,13 +105,15 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
     'remoteServerUpdates',
     (remoteServerUpdates) => remoteServerUpdates.size > 0
   )
+  const includeServerAutomaticUpdates = useServerUpdatesItself(props.hostScope?.target)
   const refreshRemoteUpdates = appStoreActions.refreshRemoteServerUpdates
   const remoteUpdatesRequested = useRef(false)
   const aboutMatches = matchesSettingsSearch(
     query,
     getGeneralUpdatesCardSearchEntries({
       includeUpdateDelay,
-      includeRemoteServerUpdates
+      includeRemoteServerUpdates,
+      includeServerAutomaticUpdates
     })
   )
   const showAbout = !props.subPage && aboutMatches
