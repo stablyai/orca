@@ -32,12 +32,8 @@ vi.mock('./mobile-session-terminal-create-request', () => ({
 vi.mock('./lost-created-terminal', () => ({
   findLostCreatedTerminal: (...args: unknown[]) => findLost(...args)
 }))
-vi.mock('./pending-terminal-tab', () => ({
-  showPendingTerminal: () => () => {}
-}))
-vi.mock('./open-created-terminal', () => ({
-  openCreatedTerminal: vi.fn()
-}))
+vi.mock('./pending-terminal-tab', () => ({ showPendingTerminal: () => () => {} }))
+vi.mock('./open-created-terminal', () => ({ openCreatedTerminal: vi.fn() }))
 vi.mock('../../../storage/session-view-preferences', () => ({
   hostViewModeForNewAgentTab: vi.fn(async () => undefined)
 }))
@@ -79,18 +75,9 @@ it('invokes onTerminalTab when uniquely recovering a created terminal after a lo
       pendingSelectionRef: { current: null },
       switchSessionTabRef: { current: switchTab }
     },
-    feedback: {
-      scheduleDelayedAction: vi.fn(),
-      showToast: vi.fn()
-    },
-    tabReconciliation: {
-      fetchSessionTabs: vi.fn(async () => {})
-    },
-    nativeChat: {
-      nativeChatController: {
-        setTabView: vi.fn()
-      }
-    }
+    feedback: { scheduleDelayedAction: vi.fn(), showToast: vi.fn() },
+    tabReconciliation: { fetchSessionTabs: vi.fn(async () => {}) },
+    nativeChat: { nativeChatController: { setTabView: vi.fn() } }
   })
 
   let handleCreateTerminal!: ReturnType<
