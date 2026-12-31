@@ -81,8 +81,10 @@ declare module 'orca' {
   export type HostMethods = {
     /** Id, branch, name and terminal ids of the focused workspace, or null when none is focused. */
     "workspace.readContext": { params: Record<string, never> | undefined; result: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
-    /** Shows a desktop notification. */
-    "notifications.show": { params: { title: string; body?: string }; result: { delivered: boolean } }
+    /** Shows a notification. A key replaces the calling plugin’s previous notification with that key on desktop and mobile. */
+    "notifications.show": { params: { title: string; body?: string; key?: string }; result: { delivered: boolean } }
+    /** Retires the calling plugin’s notification with the given key on desktop and mobile. Already dismissed keys are harmless. */
+    "notifications.dismiss": { params: { key: string }; result: { ok: true } }
     /** Reads a JSON value from the plugin's private store; null when absent. */
     "storage.get": { params: { key: string }; result: { value: JsonValue } }
     /** Writes a JSON value to the plugin's private store. */

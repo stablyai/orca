@@ -336,9 +336,24 @@ export class RuntimeMobileNotificationController {
 
   reconcileStructuredQuestionAttention = this.pending.reconcile
 
+  // Socket presentations are per delivery. Target the old sequence even across runtime restarts
+  // so a late dismissal cannot remove the replacement.
+  private retirePluginDeliveries(id: string): boolean {
+    let retired = false
+    for (const delivery of this.liveDeliveries()) {
+      if (delivery.notificationId === id) {
+        this.retireDelivery(delivery)
+        retired = true
+      }
+    }
+    return retired
+  }
+
   dismissPlugin(pluginId: string, key: string): void {
     const id = pluginNotificationId(pluginId, key)
-    this.dismiss(id)
+    if (!this.retirePluginDeliveries(id)) {
+      this.dismiss(id)
+    }
     getRuntimeDesktopSurface().removeNotifications?.(id, [id])
   }
 
@@ -349,6 +364,9 @@ export class RuntimeMobileNotificationController {
     const title = `${input.pluginId}: ${input.title}`
     const body = input.body ?? ''
     const id = input.key && pluginNotificationId(input.pluginId, input.key)
+    if (id) {
+      this.retirePluginDeliveries(id)
+    }
     let delivered: boolean | Promise<boolean> = false
     try {
       const surface = getRuntimeDesktopSurface()
