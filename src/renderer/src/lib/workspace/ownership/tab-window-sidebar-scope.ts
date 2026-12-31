@@ -10,6 +10,7 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { createFolderProjectGroupLookup } from '#shared/folder-workspaces/folder-project-group-lookup'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
@@ -116,7 +117,7 @@ export function resolveTabWindowSidebarScope(
     tabRef,
     physicalKey,
     folder,
-    folderIsListed: projectGroups.some((group) => group.id === folder?.projectGroupId)
+    folderIsListed: folder !== null && !!createFolderProjectGroupLookup(projectGroups)(folder)
   }
 
   if (input.botsEnabled && workspaceMayHaveAgent(tabRef.workspaceKey)) {
