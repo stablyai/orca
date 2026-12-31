@@ -57,7 +57,6 @@ export function endAdoptedTurn(
     if (!end.current()) {
       return
     }
-    const state = await legacyTurnState(end, turn)
     await end.workersChecked()
     if (!end.current() || !promptsAudience()) {
       return
@@ -67,7 +66,7 @@ export function endAdoptedTurn(
       ...end.turnFor(turn),
       origin: 'local',
       adopted: true,
-      ...state
+      ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
     })
   })
 }
@@ -99,7 +98,6 @@ export function endMirroredTurn(
     if (!end.current()) {
       return
     }
-    const state = await legacyTurnState(end, read)
     await end.workersChecked()
     if (!end.current()) {
       return
@@ -111,7 +109,9 @@ export function endMirroredTurn(
       origin: 'local',
       mirror: true,
       ...(message ? { lastAssistantMessage: message } : {}),
-      ...state
+      ...(end.news.outcome === 'failure'
+        ? { failure: connectorFailure(read.failure, end.agent, end.news.sessionId) }
+        : {})
     })
     // Its line posts on its own once its end is let go and taken, kept owed until it posts.
     end.leave.settle('held')
@@ -310,25 +310,13 @@ export function legacyTurnWords(
 }
 
 /** A failed turn's reason, as its end carries it. */
-function turnFailure(
+export function turnFailure(
   end: ChatTurnEnd,
   turn: EndedChatTurn
 ): { failure?: ReturnType<typeof connectorFailure> } {
   return end.news.outcome === 'failure'
     ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) }
     : {}
-}
-
-export async function legacyTurnState(end: ChatTurnEnd, turn: EndedChatTurn) {
-  const state = turnFailure(end, turn)
-  if (state.failure?.category !== 'usage_limit' || end.ended.conversation.source !== 'slack') {
-    return state
-  }
-  const notice =
-    turn.turnItemId && end.slackNotice
-      ? await end.slackNotice(end.news.sessionId, turn.turnItemId)
-      : 'unavailable'
-  return replyEndState(state.failure, typeof notice === 'number', notice)
 }
 
 /** Whether the turn's journal stamps prove it answered this conversation (for its owner only). */

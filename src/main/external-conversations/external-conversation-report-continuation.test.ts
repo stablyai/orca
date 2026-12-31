@@ -66,7 +66,7 @@ describe('report turn continuation keeps its connector thread link', () => {
     rig = null
   })
 
-  it.each(['off', 'unknown reset'])(
+  it.each(['off', 'unknown reset', 'moved', 'superseded', 'unavailable'])(
     'ends an adopted Slack turn at a real limit (%s)',
     async (mode) => {
       const usageLimit = mode === 'off' ? { resetsAt: RESETS_AT } : {}
@@ -96,7 +96,8 @@ describe('report turn continuation keeps its connector thread link', () => {
           workersChecked: async () => {},
           turnFor: () => ({}),
           emit: (event: unknown) => events.push(event),
-          slackNotice: limit.noticeAt
+          slackNotice:
+            mode === 'off' || mode === 'unknown reset' ? limit.noticeAt : async () => mode
         } as never,
         () => true,
         { turnItemId: 't1', failure: agentSessionFailureFact('usageLimitReached', { usageLimit }) }

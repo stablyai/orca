@@ -1,3 +1,4 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import * as telemetry from '../../telemetry/client'
 import { AutomaticSwitchLimitReachedDeduper } from '../../telemetry/automatic-account-switch-limit-telemetry'
 import { AutomaticSwitchContinuationTracker } from '../../telemetry/automatic-account-switch-telemetry'
@@ -57,6 +58,32 @@ async function startLateChat(...args: Parameters<typeof createRenewalRig>) {
   onTestFinished(() => rig.dispose())
   return rig
 }
+
+it('reports the current reset after the selected account runs out during a long hold', async () => {
+  const t = await startLateChat('codex', ['a', 'b'], 'a', {})
+  const root = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+  const limit = t.host.usageLimitContinue
+  t.readInactive('b', 5, UNTIL)
+  t.enable()
+  t.setOpenWork(() => true)
+  await t.stop(SESSION, NOW + 3 * HOUR, NOW)
+  await t.sweep()
+  await eventually(() => expect(t.active()).toBe('b'))
+  await t.sweep()
+  t.setClock(NOW + 75_000)
+  await t.sweep()
+  expect(await limit.noticeAt(SESSION, root)).toBe('held')
+  t.readLive(100, NOW + 5 * HOUR)
+  t.setOpenWork(() => false)
+  t.setClock(t.now() + 10_000)
+  await t.sweep()
+  expect(t.sends()).toBe(0)
+  const app = await t.host.readUsageLimitContinue(SESSION)
+  expect(app?.state).toBe('scheduled')
+  expect(await limit.noticeAt(SESSION, root)).toBe(
+    app?.switchResetAt ?? app?.continueAt ?? app?.resetsAt
+  )
+})
 
 it.each(['claude', 'codex'] as const)(
   'continues a late %s stop once past a spent selection',
