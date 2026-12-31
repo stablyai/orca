@@ -2351,7 +2351,7 @@
       "notePlaceholder": "Escreva uma nota",
       "startFrom": "Iniciar a partir de",
       "loadingProjects": "Carregando projetos…",
-      "branchChoiceNeedsNewerOrca": "Escolher um branch requer uma versão mais recente.",
+      "branchChoiceNeedsNewerOrca": "Escolher uma branch requer uma versão mais recente.",
       "noProjectsYet": "Ainda não há projetos",
       "connectTargetFirst": "Conecte o destino primeiro"
     },
@@ -3968,7 +3968,7 @@
       "searchFailed": "Falha na busca",
       "selectedAgentDisabled": "O agente selecionado está desativado. Escolha um agente ativado antes de criar.",
       "jiraLinkFailed": "Não foi possível carregar este link do Jira. Limpe o campo e cole o link novamente.",
-      "noBase": "Não foi possível encontrar o branch de partida. Escolha outro e tente novamente.",
+      "noBase": "Não foi possível encontrar a branch de partida. Escolha outra e tente novamente.",
       "noGitAccess": "Seu computador não conseguiu entrar no servidor Git deste projeto."
     },
     "projectTargets": {
@@ -6400,7 +6400,7 @@
       "switchingTo": "Mudando para {{branch}}"
     },
     "staging": {
-      "branchChanged": "O branch mudou no seu computador.",
+      "branchChanged": "A branch mudou no seu computador.",
       "stageFailed": "Não foi possível adicionar {{name}} ao stage.",
       "stageSomeFailed": "Não foi possível adicionar alguns arquivos ao stage.",
       "unstageFailed": "Não foi possível remover {{name}} do stage.",
