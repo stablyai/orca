@@ -426,35 +426,68 @@ it.each(['limited again', 'refused by the host'] as const)(
   }
 )
 
-it.each([
+const WHOLE_ACCOUNT_LIMITS = [
   { limit: 'the whole week', window: 'weekly', spent: null },
   { limit: 'an unnamed window on a spent account', window: undefined, spent: 100 }
-] as const)('waits for the reset after a model pick when the limit is $limit', async (limited) => {
-  const reset = NOW + 3_600_000
-  const chat = await manualPickChat({
-    reset,
-    read: true,
-    model: 'old-model',
-    window: limited.window
-  })
-  const deps: UsageLimitSweepDeps = Reflect.get(chat.host.usageLimitContinue, 'deps')
-  const send = vi.spyOn(deps, 'send')
-  const mail = await chat.queueAgent('wait for the reset', mailNotice())
-  const usage = (offset: number) =>
-    limited.spent === null ? null : reading(limited.spent, NOW + offset, reset)
-  await chat.pass(1_000, usage(1_000))
-  await chat.switchModel('new-model', 5_000)
-  for (const offset of [100_000, 1_000_000, 3_000_000]) {
-    await chat.pass(offset, usage(offset))
-  }
-  expect(send).not.toHaveBeenCalled()
-  expect(await chat.current.handoff(mail)).toBeUndefined()
+] as const
 
-  await eventually(async () => {
-    await chat.pass(3_700_000, reading(0, NOW + 3_700_000, reset + 604_800_000))
-    expect(send).toHaveBeenCalledTimes(1)
-  })
-})
+it.each(WHOLE_ACCOUNT_LIMITS)(
+  'waits for the reset after a model pick when the limit is $limit',
+  async (limited) => {
+    const reset = NOW + 3_600_000
+    const chat = await manualPickChat({
+      reset,
+      read: true,
+      model: 'old-model',
+      window: limited.window
+    })
+    const deps: UsageLimitSweepDeps = Reflect.get(chat.host.usageLimitContinue, 'deps')
+    const send = vi.spyOn(deps, 'send')
+    const mail = await chat.queueAgent('wait for the reset', mailNotice())
+    const usage = (offset: number) =>
+      limited.spent === null ? null : reading(limited.spent, NOW + offset, reset)
+    await chat.pass(1_000, usage(1_000))
+    await chat.switchModel('new-model', 5_000)
+    for (const offset of [100_000, 1_000_000, 3_000_000]) {
+      await chat.pass(offset, usage(offset))
+    }
+    expect(send).not.toHaveBeenCalled()
+    expect(await chat.current.handoff(mail)).toBeUndefined()
+
+    await eventually(async () => {
+      await chat.pass(3_700_000, reading(0, NOW + 3_700_000, reset + 604_800_000))
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+  }
+)
+
+it.each(WHOLE_ACCOUNT_LIMITS)(
+  'keeps a task brief until the reset after a model pick when no continue comes and the limit is $limit',
+  async ({ window, spent }) => {
+    const reset = NOW + 3_600_000
+    const chat = await manualPickChat({
+      reset,
+      read: true,
+      model: 'old-model',
+      continueOn: false,
+      window
+    })
+    const brief = await chat.queueAgent('wait for the reset', taskBrief())
+    const usage = (offset: number) => (spent === null ? null : reading(spent, NOW + offset, reset))
+    await chat.pass(1_000, usage(1_000))
+    await chat.switchModel('new-model', 5_000)
+    for (const offset of [10_000, 20_000, 1_000_000, 3_000_000]) {
+      await chat.pass(offset, usage(offset))
+      expect((await chat.journal()).queuedMessages.releasedMailTurn).toBeUndefined()
+      expect(await chat.current.handoff(brief)).toBeUndefined()
+    }
+
+    await eventually(async () => {
+      await chat.pass(3_700_000, reading(0, NOW + 3_700_000, reset + 604_800_000))
+      expect((await chat.current.handoff(brief))?.handedOverAt).toBeDefined()
+    })
+  }
+)
 
 it('releases held mail after a model pick when the continue was cancelled', async () => {
   const chat = await manualPickChat({ read: true, model: 'old-model' })

@@ -10,7 +10,8 @@ import {
   usageLimitCutDisposition,
   isUsageLimitChatOpen,
   usageLimitAsleep,
-  waitingForManualContinue
+  waitingForManualContinue,
+  wholeAccountStillSpent
 } from './structured-agent-session-usage-limit-disposition'
 import {
   attemptIdentity,
@@ -52,7 +53,13 @@ export function createUsageLimitMailHold(
           attempt
         }) === 'ended'
       // A continue still to come tries the new model first, so earlier cards keep their place.
-      if (continueEnded && cutPredatesModelSwitch(record, cut) && sessionClear()) {
+      if (
+        continueEnded &&
+        cutPredatesModelSwitch(record, cut) &&
+        !wholeAccountStillSpent(cut, now) &&
+        !holds.readsSpent(id, now) &&
+        sessionClear()
+      ) {
         return true
       }
       const { turnEndedAt, resetsAt = 0 } = cut
