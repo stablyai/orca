@@ -10210,7 +10210,7 @@
           "a4c2d8f1b0": "Masquer les worktrees externes ?",
           "6e91b3c4d2": "Les worktrees externes ne seront plus affichés dans la barre latérale ni dans cette liste pour {{value0}}, y compris ceux créés ultérieurement.",
           "1f8a5d9e73": "Vous pourrez réactiver cela plus tard depuis les paramètres du projet.",
-          "8c0b2e7a41": "Paramètres des arbres de travail",
+          "8c0b2e7a41": "Paramètres des worktrees",
           "5d1c9f0a82": "Annuler",
           "3b7e4a1c96": "Masquer les worktrees externes"
         },
@@ -19606,7 +19606,7 @@
                 "checklist": {
                   "localized": {
                     "copy": {
-                      "62bac8f43c": "Travaillez dans 2 arbres de travail différents à la fois. Chacun est isolé (même dans le même projet). Parfait pour travailler sur 2 fonctionnalités à la fois.",
+                      "62bac8f43c": "Travaillez dans 2 worktrees différents à la fois. Chacun est isolé (même dans le même projet). Parfait pour travailler sur 2 fonctionnalités à la fois.",
                       "908898c3ee": "Utiliser le navigateur d'Orca",
                       "43781563c3": "Parcourez votre application Web sans quitter Orca. Capturez n'importe quel élément et envoyez sa source exacte et ses styles à un agent en un seul clic.",
                       "29aa2c2077": "Activer les notifications",
@@ -30781,7 +30781,7 @@
       "errorDescription": "Fermez puis rouvrez Espace pour réessayer."
     },
     "metric": {
-      "linkedWorktrees": "Arbres de travail liés"
+      "linkedWorktrees": "Worktrees liés"
     },
     "scan": {
       "moreErrors": "{{value0}} autres erreurs d'analyse"
