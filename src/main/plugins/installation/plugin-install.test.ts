@@ -17,7 +17,7 @@ import { readPluginRollbackVersion } from './plugin-rollback-candidate'
 import { installStagedPluginTree } from './plugin-install-staging'
 import { stagePluginLocalInstall } from './plugin-staged-install'
 import { getRequiredTeamPlugins } from './plugin-team-install-policy'
-import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type * as ParcelWatcherProcess from '../../filesystem/watcher-process/parcel-watcher-process'
 

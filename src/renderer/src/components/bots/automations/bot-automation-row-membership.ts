@@ -1,7 +1,7 @@
 import { useBotWebhooks } from '@/lib/bot-catalog'
 import type { Translate } from '@/i18n/use-translate'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { automationWontFire } from '../../automations/details/automation-wont-fire'
 import type { BotAutomationCardRow } from './bot-automation-card'
 import { pausedState, wontFireState } from './bot-automation-row-controls'

@@ -18,7 +18,7 @@ import {
 
 const PROBE_CONCURRENCY = 8
 
-export type FirefoxFolderStat = {
+type FirefoxFolderStat = {
   isDirectory: () => boolean
   isFile: () => boolean
   size: bigint

@@ -2,11 +2,8 @@
 // automation each shared one came from.
 import { readFile } from 'node:fs/promises'
 import { parse } from 'yaml'
-import { textLineCount } from '../../../shared/bots/sharing/bot-text-scan'
-import type {
-  BotShareAvailable,
-  BotShareCandidateSummary
-} from '../../../shared/bots/sharing/bot-package'
+import { textLineCount } from '#shared/bots/sharing/bot-text-scan'
+import type { BotShareAvailable, BotShareCandidateSummary } from '#shared/bots/sharing/bot-package'
 import type { BotShareSelection } from './bot-package-export'
 import type { BotPackageContent } from './bot-package-content'
 import type { BotShareable } from './bot-share-sources'

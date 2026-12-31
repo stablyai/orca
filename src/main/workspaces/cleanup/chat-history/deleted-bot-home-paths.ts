@@ -17,7 +17,7 @@ export const resolveChatHistoryBotsRoot = (botsRoot?: string | null): string | n
   botsRoot !== undefined ? botsRoot : hasAppEnvironment() ? botsRootFolder() : null
 
 /** True only when `candidate` is an absolute local path sitting directly inside `parent`. */
-export function isDirectChildOfFolder(candidate: string, parent: string): boolean {
+function isDirectChildOfFolder(candidate: string, parent: string): boolean {
   if (
     !isAbsolute(candidate) ||
     !isAbsolute(parent) ||
