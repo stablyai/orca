@@ -49,6 +49,7 @@ import {
   botNamed,
   pageSize,
   parseCursor,
+  itemLinkInBotFolder,
   parseItemLink,
   resolveItem,
   writerOf
@@ -82,7 +83,8 @@ const LIST = defineMethod({
       : params.chat?.replace(/^chat:/, '')
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
-    const link = params.link !== undefined ? parseItemLink(params.link) : undefined
+    const link =
+      params.link !== undefined ? itemLinkInBotFolder(parseItemLink(params.link), bot) : undefined
     const page = await runtime.parts.bots.botItems.store().list({
       botId: bot.id,
       statuses,

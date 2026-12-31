@@ -16,6 +16,8 @@ import {
   terminalWorkerTargetOfRef
 } from '../../../../../../shared/bots/items/bot-item-terminal-ref'
 import { botNotFound } from '../../../../../bots/requests/bot-request-policy'
+import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import type {
   BotItemLinkInput,
@@ -191,6 +193,16 @@ export function parseItemLink(ref: string): BotItemLinkInput {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** A file in the folder of the item's bot, by its path there: one form, from whichever folder it was linked. */
+export function itemLinkInBotFolder(
+  link: BotItemLinkInput,
+  bot: Pick<Bot, 'folder'> | undefined
+): BotItemLinkInput {
+  const path =
+    link.kind === 'file' && bot?.folder && relativePathInsideRoot(botHomeFolder(bot), link.ref)
+  return path ? { ...link, ref: path } : link
 }
 
 /** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs
