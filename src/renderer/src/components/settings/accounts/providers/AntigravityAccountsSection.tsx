@@ -55,7 +55,6 @@ import {
   type AntigravityAccountAction,
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
-import { useLastKnownConfigured } from './use-last-known-configured'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
 
 export function AntigravityAccountsSection({
@@ -266,11 +265,6 @@ export function AntigravityAccountsSection({
   const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
-  const configured = useLastKnownConfigured(
-    `antigravity:${environmentId ?? 'local'}:${runtime}:${target.wslDistro ?? ''}`,
-    Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn),
-    state !== null
-  )
   const reorder =
     reorderEnabled && (ownerKind === 'local' || remoteCanReorder)
       ? (ids: string[]) => void run('Reorder', ids)
@@ -343,7 +337,7 @@ export function AntigravityAccountsSection({
       signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
       finishingSignIn={finishingSignIn}
       current={current}
-      configured={configured}
+      configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
       matches={showCurrent}
       matchedCount={
