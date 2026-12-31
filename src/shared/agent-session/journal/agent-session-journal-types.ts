@@ -103,6 +103,8 @@ export type AgentJournalMessageItem = {
  *  as one line each in `blocks`, for an agent that takes the mail apart from the words. `text` is
  *  the workers' words, `orca` what Orca wrote around them. */
 export type OutgoingAgentMessage = AgentJournalMessageItem & {
+  /** Changed standing instructions, and `blocks` without them and with the mail as lines. */
+  standing?: { text: string; blocks: NativeChatBlock[] }
   beside?: {
     blocks: NativeChatBlock[]
     mail: { id: string; text: string; orca: string }
