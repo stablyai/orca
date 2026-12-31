@@ -1,7 +1,7 @@
 import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { resolveReadyDesktopBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
-import { launchRuntimeIpcHost } from '../backend-desktop/runtime-ipc-host'
+import { launchRuntimeIpcHost, type RuntimeIpcLauncher } from '../backend-desktop/runtime-ipc-host'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import type { HostedWorker } from './hosted-worker'
 import {
@@ -24,7 +24,6 @@ export type Host = {
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
   readyTimer?: ReturnType<typeof setTimeout>
-  stuckTimer?: ReturnType<typeof setTimeout>
   remote: Map<
     number,
     {
@@ -134,11 +133,11 @@ export function recordHostHeapSample(
 export function spawnUtilityWorkerHostProcess(
   serviceName: string,
   entryPath: string,
-  { keepThread = false } = {}
+  launcher: RuntimeIpcLauncher
 ): UtilityWorkerHostChild {
   const desktopAotRuntime = resolveReadyDesktopBunAotRuntimePath()
   if (desktopAotRuntime) {
-    const bridge = launchRuntimeIpcHost(desktopAotRuntime, 'utility-worker-host-entry', keepThread)
+    const bridge = launchRuntimeIpcHost(desktopAotRuntime, 'utility-worker-host-entry', launcher)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by UtilityWorkerHost.
     return bridge as unknown as UtilityWorkerHostChild
   }

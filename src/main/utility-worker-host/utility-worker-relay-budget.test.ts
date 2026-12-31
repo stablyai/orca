@@ -302,6 +302,79 @@ describe('UtilityWorkerHost slow startup', () => {
     }
   })
 
+  it('keeps backend work queued while moving local reads and drops a cancelled job immediately', () => {
+    vi.useFakeTimers()
+    try {
+      const { host, inProcess } = createTestHost()
+      const reader = { filename: '/fake/reader.js', name: 'orca-journal-sql-reader' } as const
+      const failures: Error[] = []
+      const failed = (error: Error) => failures.push(error)
+      let closed = false
+      host.spawn(reader).postMessage({ id: 1 })
+      const cancel = host.spawnRemote(
+        reader,
+        (port) =>
+          port.once('close', () => {
+            closed = true
+          }),
+        failed
+      )
+      host.spawnRemote(reader, () => {}, failed)
+
+      vi.advanceTimersByTime(5_000)
+      expect(failures).toEqual([])
+      expect(closed).toBe(false)
+      cancel('terminating')
+      expect(closed).toBe(true)
+
+      const helper = electronMock.children[0]!
+      helper.emit('spawn')
+      helper.emit('message', { type: 'ready' })
+      expect(helper.posted).toEqual([{ type: 'spawn', id: 3, backendOwned: true, ...reader }])
+      expect(inProcess.map((worker) => worker.posted)).toEqual([[{ id: 1 }]])
+      expect(failures).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('bounds starts without a PID until an abandoned child exits and never sends it work', () => {
+    vi.useFakeTimers()
+    try {
+      const { host, inProcess } = createTestHost()
+      const reader = { filename: '/fake/reader.js', name: 'orca-journal-sql-reader' } as const
+      const failures: Error[] = []
+      const remote = () =>
+        host.spawnRemote(
+          reader,
+          () => {},
+          (error) => failures.push(error)
+        )
+      remote()
+      vi.advanceTimersByTime(65_000)
+      const first = electronMock.children[0]!
+      expect(first.killed).toBe(true)
+      remote()
+      vi.advanceTimersByTime(66_000)
+      expect(failures).toHaveLength(2)
+      expect(remote).toThrow('Orca chat reader stopped')
+      host.spawn(reader).postMessage({ id: 1 })
+      expect(inProcess[0]?.posted).toEqual([{ id: 1 }])
+      expect(electronMock.children).toHaveLength(2)
+
+      first.pid = 4242
+      first.emit('spawn')
+      first.emit('message', { type: 'ready' })
+      expect(first.posted).toEqual([])
+      first.emit('exit', 1)
+      remote()
+      expect(electronMock.children).toHaveLength(3)
+      expect(failures).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('retires a failed non-worker start at 4 s and retries after the back-off', () => {
     vi.useFakeTimers()
     try {

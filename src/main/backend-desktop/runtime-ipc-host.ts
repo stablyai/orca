@@ -30,13 +30,9 @@ export class RuntimeIpcLaunchError extends Error {
   }
 }
 
-let useJobLauncher: boolean | undefined
-
-function disableJobLauncher(reason: string): void {
-  useJobLauncher = false
-  console.warn('[runtime-ipc] Falling back to main-thread launches:', reason)
-}
-
+export type RuntimeIpcLauncher = { keepThread: boolean; refusals: number }
+const MAX_JOB_REFUSALS = 2
+let hasJobExport: boolean | undefined
 let spareThread: Worker | undefined
 
 function takeThread(keepThread: boolean): Worker {
@@ -69,9 +65,9 @@ class RuntimeIpcChild extends EventEmitter {
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
 
-  constructor(launch: RuntimeIpcLaunch, keepThread: boolean) {
+  constructor(launch: RuntimeIpcLaunch, launcher: RuntimeIpcLauncher) {
     super()
-    const worker = takeThread(keepThread)
+    const worker = takeThread(launcher.keepThread)
     this.worker = worker
     const finish = (): void => {
       if (this.exited) {
@@ -93,7 +89,7 @@ class RuntimeIpcChild extends EventEmitter {
         case 'idle':
           worker.off('exit', lost).off('error', onError).off('message', receive)
           this.stderr.end()
-          if (keepThread && !spareThread) {
+          if (launcher.keepThread && !spareThread && launcher.refusals < MAX_JOB_REFUSALS) {
             spareThread = worker
             worker.unref()
           } else {
@@ -108,6 +104,7 @@ class RuntimeIpcChild extends EventEmitter {
           })
           break
         case 'spawn':
+          launcher.refusals = 0
           this.pid = event.pid
           this.creationMs = event.creationMs
           for (const message of this.pending.splice(0)) {
@@ -120,7 +117,12 @@ class RuntimeIpcChild extends EventEmitter {
           break
         case 'error':
           if (event.jobRefused) {
-            disableJobLauncher(event.error.message)
+            launcher.refusals += 1
+            console.warn('[runtime-ipc] Windows job refused:', event.error.message)
+            if (launcher.keepThread && launcher.refusals >= MAX_JOB_REFUSALS) {
+              void spareThread?.terminate()
+              spareThread = undefined
+            }
           }
           this.emit('error', toWorkerChildError(event.error))
           break
@@ -163,7 +165,7 @@ class RuntimeIpcChild extends EventEmitter {
 export function launchRuntimeIpcHost(
   program: string,
   entry: 'utility-worker-host-entry' | 'backend-entry',
-  keepThread = false
+  launcher: RuntimeIpcLauncher = { keepThread: false, refusals: 0 }
 ): ReturnType<typeof createBackendParentIpcBridge> {
   const env = {
     ...process.env,
@@ -180,15 +182,17 @@ export function launchRuntimeIpcHost(
     env
   }
   if (entry === 'utility-worker-host-entry' && process.platform === 'win32' && !workerDisabled()) {
-    if (useJobLauncher === undefined) {
-      useJobLauncher = typeof windowsJobObjectApi()?.spawnSuspendedWithJobList === 'function'
-      if (!useJobLauncher) {
-        disableJobLauncher('ERR_WINDOWS_JOB_EXPORT_UNAVAILABLE')
+    if (hasJobExport === undefined) {
+      hasJobExport = typeof windowsJobObjectApi()?.spawnSuspendedWithJobList === 'function'
+      if (!hasJobExport) {
+        console.warn(
+          '[runtime-ipc] Falling back to main-thread launches: ERR_WINDOWS_JOB_EXPORT_UNAVAILABLE'
+        )
       }
     }
-    if (useJobLauncher) {
+    if (hasJobExport && launcher.refusals < MAX_JOB_REFUSALS) {
       launch.args.push(RUNTIME_IPC_PIPES)
-      return createBackendParentIpcBridge(new RuntimeIpcChild(launch, keepThread))
+      return createBackendParentIpcBridge(new RuntimeIpcChild(launch, launcher))
     }
   }
   const startedAt = performance.now()
