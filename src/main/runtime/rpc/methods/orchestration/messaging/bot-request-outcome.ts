@@ -207,23 +207,31 @@ class BotRequestChat {
   }
 
   // A newer prompt can clear the chat’s stop. Only an automatic send continues this turn.
-  async follow(turn: string) {
+  async follow(heldTurn: string) {
     const { host, sessionId } = this
     if (!host) {
       return
     }
     const reads = await host.journalReads(sessionId)
-    for (;;) {
-      const disposition = await host.usageLimitContinue.disposition(sessionId, turn)
-      if (disposition !== 'ended' || !this.current) {
-        return
+    // A later Continue can name an earlier turn, so mail the held turn took is settled separately.
+    const settleFrom = async (last: string, verdict: Parameters<typeof this.settle>[1]) => {
+      for (const id of new Set([last, heldTurn])) {
+        await this.settle(id, verdict)
       }
+    }
+    let turn = heldTurn
+    for (;;) {
       // Every Antigravity Continue names the first limited turn, so also look from the one this turn continued.
       const { opener } = await reads.turnAttribution(turn, Number.MAX_SAFE_INTEGER)
       const openedBy = opener ? await reads.acceptedSendOfRow(opener.itemId) : null
-      const sent = await reads.turnContinuation(
-        openedBy?.continuesTurnItemId ? [turn, openedBy.continuesTurnItemId] : [turn]
-      )
+      const turns = openedBy?.continuesTurnItemId ? [turn, openedBy.continuesTurnItemId] : [turn]
+      for (const id of turns) {
+        const disposition = await host.usageLimitContinue.disposition(sessionId, id)
+        if (disposition !== 'ended' || !this.current) {
+          return
+        }
+      }
+      const sent = await reads.turnContinuation(turns)
       if (
         !sent ||
         sent.clientMessageId === openedBy?.clientMessageId ||
@@ -239,13 +247,13 @@ class BotRequestChat {
         return
       }
       if (next.turn.outcome === 'success') {
-        await this.settle(next.itemId, { why: 'ended' })
+        await settleFrom(next.itemId, { why: 'ended' })
         return
       }
       turn = next.itemId
     }
     const { items } = await reads.requestFailure('turn', turn)
-    await this.settle(turn, {
+    await settleFrom(turn, {
       why: 'failed',
       reason: redactFailure(structuredAgentSessionTurnFailureLine(items, turn) ?? '')
     })
