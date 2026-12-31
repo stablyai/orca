@@ -1,12 +1,12 @@
 import process from 'node:process'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
-import type { OrcadNativePreflightReport } from '../../../shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import type { OrcadNativePreflightReport } from '#shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
 import {
   probeRustPtyHostReadiness,
   type RustPtyHostReadiness
 } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import { setRuntimeTerminalUnavailableCause } from '../../runtime/terminal/launch/native-terminal-availability'
-import { terminalUnavailableMessage } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
+import { terminalUnavailableMessage } from '#shared/remote-runtime/protocol/runtime-capability-degradation'
 import {
   checkNodePtyPrecondition,
   formatNodePtyPreconditionReport,
@@ -32,12 +32,7 @@ type NativePreflightHooks = {
   exit?: (code: number) => never
 }
 
-/** Abort proven load failures before native require; inconclusive probes may still boot. */
-export function runOrcadNativePreflight(hooks: NativePreflightHooks = {}): boolean {
-  return runOrcadNativePreflightVerdict(hooks) !== 'blocked'
-}
-
-/** As runOrcadNativePreflight, reporting the verdict: only an 'ok' may qualify the slot. */
+/** Only an 'ok' may qualify the slot. */
 export function runOrcadNativePreflightVerdict(
   hooks: NativePreflightHooks = {}
 ): NodePtyPreconditionVerdict['status'] {
@@ -67,8 +62,7 @@ export function runOrcadNativePreflightVerdict(
   const verdict = check()
 
   if (verdict.status === 'ok') {
-    // Clear stale degradation when this process probes successfully again.
-    // a cause, and status.get must not keep reporting a degradation that no longer holds.
+    // An earlier failed probe may have left a cause, which status.get would keep reporting.
     setRuntimeTerminalUnavailableCause(null)
     return 'ok'
   }
@@ -87,9 +81,7 @@ export function runOrcadNativePreflightVerdict(
     return 'blocked'
   }
 
-  // Spawn faults permit other RPCs; inconclusive probes cannot justify refusing startup.
-  // host can still serve around; the second established nothing, and refusing to boot on
-  // an inconclusive probe would take down hosts that work.
+  // Start anyway: the rest of the server works without terminals, and an inconclusive probe proves no fault.
   warn(`orcad: ${formatNodePtyPreconditionReport(verdict, message)}`)
   return verdict.status
 }

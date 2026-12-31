@@ -1,3 +1,4 @@
+import type { SourcePage } from '../../source-selection/mobile-smart-source-modes'
 import { useEffect, useRef, useState } from 'react'
 
 export type NewWorktreeDrawerView =
@@ -5,6 +6,8 @@ export type NewWorktreeDrawerView =
   | 'transition'
   | 'source'
   | 'project'
+  | 'place'
+  | 'details'
   | 'runTarget'
   | 'agent'
   | 'trust'
@@ -40,8 +43,16 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
   formSheetVisible: boolean
   formSheetInteractive: boolean
   transitionDrawer: (nextView: Exclude<NewWorktreeDrawerView, 'transition'>) => void
-  openSourceDrawer: () => void
+  sourcePage: SourcePage | undefined
+  openSourceDrawer: (from: 'form' | 'details', page?: SourcePage) => void
+  closeSourceDrawer: () => void
+  detailsVisible: boolean
+  mountPickers: boolean
+  mountDrawers: boolean
 } {
+  // Mount on first use, then keep each set through its native close animation.
+  const [mountPickers, setMountPickers] = useState(false)
+  const [mountDrawers, setMountDrawers] = useState(false)
   const [drawerView, setDrawerView] = useState<NewWorktreeDrawerView>('form')
   // The view a transition leaves, which the form's drawer keeps showing for that one frame.
   const [leaving, setLeaving] = useState<NewWorktreeDrawerView>('form')
@@ -77,27 +88,47 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
     setDrawerView('transition')
     drawerTransitionTimerRef.current = setTimeout(() => {
       drawerTransitionTimerRef.current = null
+      if (nextView === 'runTarget' || nextView === 'trust' || nextView === 'source') {
+        setMountDrawers(true)
+      } else if (nextView !== 'form' && !isAddProjectView(nextView)) {
+        setMountPickers(true)
+      }
       setDrawerView(nextView)
     }, NEW_WORKTREE_DRAWER_TRANSITION_MS)
   }
 
-  function openSourceDrawer(): void {
+  // The settings sheet's own pickers go back to it; everything else goes back to the box.
+  const [returnTo, setReturnTo] = useState<'form' | 'details'>('form')
+
+  const [sourcePage, setSourcePage] = useState<SourcePage>()
+  function openSourceDrawer(from: 'form' | 'details', page?: SourcePage): void {
+    setSourcePage(page)
+    setReturnTo(from)
     // Keep the form mounted under the picker to preserve the outer content height.
     if (drawerTransitionTimerRef.current) {
       clearTimeout(drawerTransitionTimerRef.current)
     }
     drawerTransitionTimerRef.current = null
+    setMountDrawers(true)
     setDrawerView('source')
   }
 
   const formContentView = drawerView === 'transition' ? leaving : drawerView
   return {
     drawerView,
+    mountPickers,
+    mountDrawers,
     formContentView,
     // Pickers stack over the pinned form, so closing one reveals it in place and the host is never empty (#16165).
     formSheetVisible: modalVisible,
     formSheetInteractive: formContentView === 'form' || isAddProjectView(formContentView),
     transitionDrawer,
-    openSourceDrawer
+    openSourceDrawer,
+    sourcePage,
+    closeSourceDrawer: () => transitionDrawer(returnTo),
+    // Stays under its source search, so coming back is one motion.
+    detailsVisible:
+      modalVisible &&
+      (formContentView === 'details' || (formContentView === 'source' && returnTo === 'details'))
   }
 }

@@ -1,7 +1,7 @@
 import {
   isEventTargetInsideFloatingWorkspacePanel,
   isFloatingWorkspaceTerminalInputTarget
-} from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 
 let lastReportedFloatingFocus: { panelFocused: boolean; terminalFocused: boolean } | null = null
 let lastReportedFloatingFocusFn: unknown = null

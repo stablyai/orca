@@ -89,6 +89,7 @@ export function compileWindowsRustExecutable({
       join(crateRoot, 'Cargo.lock'),
       join(crateRoot, 'app.manifest'),
       join(crateRoot, '.cargo', 'config.toml'),
+      join(repoRoot, 'native/rust-toolchain.toml'),
       join(repoRoot, 'config/scripts/native-build/windows/windows-rust-executable-build.mjs'),
       ...fingerprintInputs
     ],

@@ -1,44 +1,58 @@
-import type { ChildProcess, ForkOptions, Serializable, SpawnOptions } from 'node:child_process'
-import {
-  decodeStructuredValue,
-  encodeStructuredValue
-} from '../../../../shared/runtime/structured-json-codec'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import type { ChildProcess, Serializable, SpawnOptions } from 'node:child_process'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable
-} from '../../../../shared/runtime/bun-compiled-executable'
+} from '#shared/runtime/bun-compiled-executable'
 import {
   desktopAppResourcesPathEnv,
   resolveDesktopBunAotRuntimePath
-} from '../../../../shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
-import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
-import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '../../../../shared/plugins/workers/plugin-host-protocol'
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import {
+  firstNonEmptyEnv,
+  normalizeProxyUrl,
+  PROXY_ENV_KEYS,
+  PROXY_ENVIRONMENT_KEYS,
+  SYSTEM_PROXY_LOOPBACK_BYPASS,
+  withDefaultHttpProxyScheme,
+  withExplicitProxyPort
+} from '#shared/network/network-proxy'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
+import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
+import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
+import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '#shared/plugins/workers/plugin-host-protocol'
+import {
+  PLUGIN_WORKER_ENDS_GROUP,
   PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
   PLUGIN_WORKER_PARENT_WATCHDOG_FD
 } from '../child-runtime/plugin-worker-parent-watchdog'
 
-export const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
+const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
 
-export function pluginWorkerForkOptions(
+export function pluginWorkerLaunchOptions(
   env: NodeJS.ProcessEnv,
-  electron = process.versions.electron !== undefined
-): ForkOptions {
-  if (process.platform !== 'win32' || !electron) {
+  {
+    holdsConnection = false,
+    electronFork = process.versions.electron !== undefined,
+    backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
+  }: { holdsConnection?: boolean; electronFork?: boolean; backend?: boolean } = {}
+): Pick<SpawnOptions, 'env' | 'stdio' | 'detached'> {
+  const windows = process.platform === 'win32'
+  // Electron workers can leave libuv's job without detaching a hidden Windows console.
+  if (windows ? !electronFork : !backend && !holdsConnection) {
     return { env, stdio: pluginWorkerStdio }
   }
-  // Electron workers can leave libuv's job without detaching a hidden Windows console.
-  // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
   return {
-    detached: true,
-    stdio: [...pluginWorkerStdio, 'overlapped'],
-    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: '1' }
+    // Its own process group lets Orca end what a connection holder started, even once it is gone.
+    detached: windows || holdsConnection,
+    stdio: [...pluginWorkerStdio, windows ? 'overlapped' : 'pipe'],
+    env: {
+      ...env,
+      [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: `${backend ? 'backend' : '1'}${holdsConnection ? PLUGIN_WORKER_ENDS_GROUP : ''}`
+    }
   }
 }
 
@@ -96,8 +110,42 @@ const WORKER_ENV_ALLOWLIST = [
   'GIT_SSL_CAINFO',
   'GIT_SSL_CAPATH',
   'CURL_CA_BUNDLE',
-  'REQUESTS_CA_BUNDLE'
+  'REQUESTS_CA_BUNDLE',
+  // The proxy Orca was started with.
+  ...PROXY_ENVIRONMENT_KEYS,
+  'NODE_USE_ENV_PROXY'
 ] as const
+
+const PROXY_URL_KEYS = new Set<string>(PROXY_ENV_KEYS)
+
+function workerProxyUrl(key: string, value: string): string | undefined {
+  // Matches the raw text because `new URL` misses the login in values such as `socks5:/user:pass@host`.
+  if (value.includes('@')) {
+    return undefined
+  }
+  if (key.toUpperCase() === 'ALL_PROXY') {
+    return value
+  }
+  // Bun throws on a SOCKS URL here, and Node exits on a value without a scheme or with a path.
+  const proxyUrl = normalizeProxyUrl(withDefaultHttpProxyScheme(value.trim())).value
+  return /^https?:/.test(proxyUrl) ? withExplicitProxyPort(proxyUrl) : undefined
+}
+
+/** Keeps a worker's own localhost servers off the inherited proxy. */
+function bypassProxyForLoopback(env: Record<string, string>, platform: NodeJS.Platform): void {
+  if (!firstNonEmptyEnv(env, PROXY_ENV_KEYS)) {
+    return
+  }
+  const upper = firstNonEmptyEnv(env, ['NO_PROXY', 'no_proxy'])
+  const lower = firstNonEmptyEnv(env, ['no_proxy', 'NO_PROXY'])
+  const withLoopback = (rules: string | null): string =>
+    // Node reads `*` as "bypass everything" only when it stands alone; httpx rejects a bracketed `[::1]`.
+    rules === '*' ? rules : [...(rules ? [rules] : []), ...SYSTEM_PROXY_LOOPBACK_BYPASS].join(',')
+  env.NO_PROXY = withLoopback(upper)
+  if (platform !== 'win32') {
+    env.no_proxy = withLoopback(lower)
+  }
+}
 
 export function buildPluginWorkerEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
@@ -115,11 +163,16 @@ export function buildPluginWorkerEnv(
     }
   }
   for (const key of WORKER_ENV_ALLOWLIST) {
-    const value = platform === 'win32' ? windowsLookup.get(key) : baseEnv[key]
+    const inherited = platform === 'win32' ? windowsLookup.get(key) : baseEnv[key]
+    const value =
+      inherited !== undefined && PROXY_URL_KEYS.has(key)
+        ? workerProxyUrl(key, inherited)
+        : inherited
     if (value !== undefined) {
       env[key === 'SYSTEMROOT' ? 'SystemRoot' : key] = value
     }
   }
+  bypassProxyForLoopback(env, platform)
   if (userDataPath) {
     env.ORCA_USER_DATA_PATH = userDataPath
   }
@@ -135,8 +188,24 @@ export function buildPluginWorkerEnv(
 
 /** The environment a worker starts with, naming the profile this Orca runs from. */
 export function pluginWorkerEnv(): Record<string, string> {
-  const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : undefined
-  return buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+  if (!hasAppEnvironment()) {
+    return buildPluginWorkerEnv()
+  }
+  const app = getAppEnvironment()
+  const userDataPath = app.getPath('userData')
+  const env = buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+  // Workers, like terminals and agent children, must reach this app's CLI, not a global install.
+  const isPackaged = app.isPackaged()
+  const cliCommand = prependOrcaCliDirToChildPath(env, {
+    isPackaged,
+    userDataPath,
+    resourcesPath: process.resourcesPath ?? null
+  })
+  // The packaged macOS and Windows branch only returns the launcher; dev names none, as in terminals.
+  if (isPackaged && cliCommand) {
+    env.ORCA_CLI_COMMAND = cliCommand
+  }
+  return env
 }
 
 export function resolvePluginHostAotLaunch(): {

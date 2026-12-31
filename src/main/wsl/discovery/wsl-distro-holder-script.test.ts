@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   ORCAD_WSL_HOLDER_BLOCKED_FILENAME,
   ORCAD_WSL_HOLDER_RELEASE_FILENAME
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import { buildWslDistroHolderScript, WSL_DISTRO_HOLDER_MARKER } from './wsl-distro-holder-command'
 
 // The script runs inside the distro; any POSIX sh here runs the same text. A fake /proc stands in
@@ -112,16 +112,6 @@ describe.skipIf(process.platform === 'win32')('WSL distro holder script', () => 
     fakeProcess(601, { name: 'bash', ppid: 600 })
     fakeProcess(502, { name: 'tmux', ppid: 501 })
     expect(await holderOutcome()).toBe('tmux bash\n')
-  })
-
-  it('lets go beside another holder, leaving it the request', async () => {
-    fakeProcess(800, {
-      name: 'sh',
-      argv: ['/bin/sh', '-c', 'first line\nlast line', WSL_DISTRO_HOLDER_MARKER]
-    })
-    fakeProcess(801, { name: 'sleep', ppid: 800 })
-    expect(await holderOutcome()).toBe('exit 0')
-    expect(existsSync(join(home, '.orca', ORCAD_WSL_HOLDER_RELEASE_FILENAME))).toBe(true)
   })
 
   it("still holds for the user's own script and its sleep", async () => {

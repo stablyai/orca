@@ -4,7 +4,7 @@ import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import {
@@ -22,7 +22,6 @@ import { getTerminalInternalFileDropRejectionMessage } from './terminal-drop-int
 import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
 import { useAppStore } from '@/store/index'
 import { getLocalWslDropTarget, toLocalWslDropPath } from './terminal-drop-local-wsl'
-import './terminal-native-file-drop-destination'
 import type { NativeTerminalFileDropArgs } from './terminal-native-file-drop-destination'
 
 type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {
@@ -31,7 +30,7 @@ type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {
   paneLeafId?: string
 }
 
-export type InternalTerminalFileDropResult =
+type InternalTerminalFileDropResult =
   | { status: 'ignored'; reason: 'empty' | 'no-pane' | 'no-transport' | 'worktree-unavailable' }
   | {
       status: 'cancelled'
@@ -125,9 +124,13 @@ export async function handleInternalTerminalFileDrop({
   const targetShell = localWslDrop
     ? 'posix'
     : resolveTerminalDropTargetShell({
-        activeRuntimeEnvironmentId: runtimeEnvironmentId,
+        runtimeEnvironmentId,
         worktreePath,
-        connectionId
+        connectionId,
+        worktreeId,
+        tabId,
+        leafId: pane.leafId,
+        transport
       })
 
   const writeResult = await writeTerminalDropPathsToCapturedTarget({

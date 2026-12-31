@@ -1,10 +1,10 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path'
 import {
-  isDescendantOrEqual,
+  isDescendantOrEqualAsync,
   isENOENT
 } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { needsWslHostResolution } from './host-readable-transcript-path'
 
 /** Account containment must survive symlinks and host-native path translation. */
@@ -24,7 +24,7 @@ export async function admitTranscriptPath(root: string, candidate: string) {
   ])
   return canonicalRoot &&
     canonicalCandidate &&
-    isDescendantOrEqual(canonicalCandidate, canonicalRoot)
+    (await isDescendantOrEqualAsync(canonicalCandidate, canonicalRoot))
     ? { path: canonicalCandidate, relativePath: relative(canonicalRoot, canonicalCandidate) }
     : null
 }

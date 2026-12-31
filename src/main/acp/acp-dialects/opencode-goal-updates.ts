@@ -1,9 +1,9 @@
 // OpenCode 2.4.6+ reports each /goal change as `opencode/goal` metadata on `session_info_update`, null once cleared.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AcpDialectNotification, AcpThreadGoalReport } from './acp-dialect'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const GOAL_META = 'opencode/goal'
 
@@ -43,15 +43,15 @@ export function openCodeGoalNotification(
   // Plain checks first: this runs on every streamed update, and most carry no goal.
   if (
     method !== 'session/update' ||
-    !isRecord(params) ||
-    !isRecord(params.update) ||
+    !isPlainRecord(params) ||
+    !isPlainRecord(params.update) ||
     params.update.sessionUpdate !== 'session_info_update'
   ) {
     return undefined
   }
   const meta = params.update._meta
   const threadGoal =
-    isRecord(meta) && Object.hasOwn(meta, GOAL_META) ? goalReport(meta[GOAL_META]) : undefined
+    isPlainRecord(meta) && Object.hasOwn(meta, GOAL_META) ? goalReport(meta[GOAL_META]) : undefined
   if (!threadGoal) {
     return undefined
   }

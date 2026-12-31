@@ -1,9 +1,14 @@
-import { getTextDrivenNativeChatCommands } from '../../native-chat/input/commands/native-chat-agent-profiles'
+import { ANTIGRAVITY_FALLBACK_SLASH_COMMANDS } from '../../native-chat/input/commands/antigravity-slash-command-descriptions'
+import {
+  getNativeChatAgentProfile,
+  getTextDrivenNativeChatCommands
+} from '../../native-chat/input/commands/native-chat-agent-profiles'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import {
   sessionSlashCommandSuggestions,
   type SlashCommandSuggestion
 } from '../../native-chat/input/commands/native-chat-slash-commands'
+import { INTERACTION_MODE_COMMAND_AGENTS } from '../options/permissions/agent-session-interaction-mode'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
 import type { AgentSessionSlashCommand } from '../agent-session-wire'
 
@@ -24,7 +29,7 @@ const STRUCTURED_AGENT_SESSION_NEW_COMMAND: SlashCommandSuggestion = {
 }
 
 /** Orca's MCP panel, offered where the host manages this agent's servers. */
-export const STRUCTURED_AGENT_SESSION_MCP_COMMAND: SlashCommandSuggestion = {
+const STRUCTURED_AGENT_SESSION_MCP_COMMAND: SlashCommandSuggestion = {
   name: 'mcp',
   description: 'Manage MCP servers',
   orcaOwned: true
@@ -82,7 +87,8 @@ export function structuredSessionSlashCommands(
   const modeCommands: SlashCommandSuggestion[] = interactionModeSupported
     ? [
         { name: 'plan', description: 'Switch to Plan mode', orcaOwned: true },
-        ...(agent === 'codex'
+        // The same gate the composer uses to classify a typed /default.
+        ...(INTERACTION_MODE_COMMAND_AGENTS.has(agent)
           ? [{ name: 'default', description: 'Switch to Build mode', orcaOwned: true as const }]
           : [])
       ]
@@ -102,12 +108,23 @@ export function structuredSessionSlashCommands(
       ({ name }) => !orcaOwned.some((entry) => entry.name === name)
     )
   ]
-  if (reported === undefined) {
+  if (reported === undefined && menuAgent !== 'antigravity') {
     return hostOwned
   }
+  const agentCommands =
+    reported === undefined
+      ? ANTIGRAVITY_FALLBACK_SLASH_COMMANDS
+      : sessionSlashCommandSuggestions(menuAgent, reported)
   const offered = new Set(hostOwned.map(({ name }) => name))
+  const insertOnPickCommands = getNativeChatAgentProfile(menuAgent)?.insertOnPickCommands
   return [
     ...hostOwned,
-    ...sessionSlashCommandSuggestions(menuAgent, reported).filter(({ name }) => !offered.has(name))
+    ...agentCommands
+      .filter(({ name }) => !offered.has(name))
+      .map((command) =>
+        insertOnPickCommands?.includes(command.name)
+          ? { ...command, insertOnPick: true as const }
+          : command
+      )
   ]
 }

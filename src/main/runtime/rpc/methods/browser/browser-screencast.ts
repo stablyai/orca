@@ -1,10 +1,14 @@
 import { defineMethod, defineStreamingMethod, InvalidArgumentError } from '../../core'
+import { runWithActiveRpcCaller } from '../../callers/active-call'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { isBrowserEngineSidecarLaunch } from '../../callers/browser-engine-sidecar-launch'
 import { BrowserError } from '../../../../browser/browser-error'
 
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { runtimeBrowserCommandsFactoryIsAvailable } from '../../../browser/installation/runtime-browser-commands-factory'
+import {
+  runtimeBrowserCommandsFactoryIsAvailable,
+  runtimeBrowserPagePromptAnswer
+} from '../../../browser/installation/runtime-browser-commands-factory'
 import {
   FileChooserAnswer,
   PagePromptAnswer,
@@ -29,7 +33,8 @@ import {
   releaseBrowserDownloadCopy
 } from '../../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { streamBrowserDownloadCopy } from '../../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-stream'
-import { ownerOnly } from '../bots-caller-gates'
+import { ownerOnly } from '../bots/access/caller-gates'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const DOWNLOAD_COPY_OWNER_ONLY = 'Only a person at a desktop can copy a download to their computer.'
 
@@ -38,6 +43,10 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.screencast',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
+    },
     params: Screencast,
     handler: async (
       params,
@@ -54,43 +63,54 @@ export const BROWSER_SCREENCAST_METHODS = [
       },
       emit
     ) =>
-      runtime.browserScreencast(
-        isBrowserEngineSidecarLaunch()
-          ? params
-          : {
-              ...params,
-              clipboardViewerId: undefined,
-              ...(!caller || isAgentRpcCaller(caller)
-                ? { pagePrompts: undefined, clipboardWrites: undefined }
-                : {})
-            },
-        {
-          connectionId,
-          pairedDeviceId,
-          // Pairing scope distinguishes phone drivers from desktop/web viewers of the same stream.
-          clientKind,
-          isBotShare: callerScope?.kind === 'bot-share',
-          sendBinary,
-          registerBinaryMessageHandler,
-          signal,
-          emit
-        }
+      runWithActiveRpcCaller(caller, () =>
+        runtime.browserScreencast(
+          isBrowserEngineSidecarLaunch()
+            ? params
+            : {
+                ...params,
+                clipboardViewerId: undefined,
+                ...(!caller || isAgentRpcCaller(caller)
+                  ? { pagePrompts: undefined, clipboardWrites: undefined }
+                  : {})
+              },
+          {
+            connectionId,
+            pairedDeviceId,
+            // Pairing scope distinguishes phone drivers from desktop/web viewers of the same stream.
+            clientKind,
+            isBotShare: callerScope?.kind === 'bot-share',
+            sendBinary,
+            registerBinaryMessageHandler,
+            signal,
+            emit
+          }
+        )
       )
   }),
   defineMethod({
     name: 'browser.pagePromptAnswer',
     permission: 'workspace',
     share: 'not-shared',
+    // Answers a streamed page's permission, sign-in or open-app prompt on the host that asked; gated on browser.page-prompts.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: PagePromptAnswer,
     // Like an ack, the answer names what it answers; only a non-agent device streaming the asking page is heard.
-    handler: async (params, { caller, callerScope, pairedDeviceId }) => {
+    handler: async (
+      params,
+      { caller, callerScope, pairedDeviceId }
+    ): Promise<RpcResultByMethod['browser.pagePromptAnswer']> => {
       if (!isBrowserEngineSidecarLaunch() && (!caller || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError("Agents can't answer browser page prompts.")
       }
       return {
-        result: await respondToStreamedBrowserPagePrompt(pairedDeviceId, params, {
-          isBotShare: callerScope?.kind === 'bot-share'
-        })
+        result: await (runtimeBrowserPagePromptAnswer() ?? respondToStreamedBrowserPagePrompt)(
+          pairedDeviceId,
+          params,
+          {
+            isBotShare: callerScope?.kind === 'bot-share'
+          }
+        )
       }
     }
   }),
@@ -98,9 +118,13 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.fileChooserAnswer',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: FileChooserAnswer,
     // Only the device the picker was handed to is heard.
-    handler: async (params, { pairedDeviceId }) => ({
+    handler: async (
+      params,
+      { pairedDeviceId }
+    ): Promise<RpcResultByMethod['browser.fileChooserAnswer']> => ({
       result: await answerBrowserFileChooser(pairedDeviceId, params)
     })
   }),
@@ -108,6 +132,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.readPrintPdf',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: ReadPrintPdf,
     // Only the device the print was handed to can read it.
     handler: async (params, { pairedDeviceId }) => readBrowserPrintPdf(pairedDeviceId, params)
@@ -116,6 +141,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.releasePrintPdf',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: ReleasePrintPdf,
     handler: async (params, { pairedDeviceId }) => releaseBrowserPrintPdf(pairedDeviceId, params)
   }),
@@ -123,6 +149,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.downloadCopyStream',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: DownloadCopyStream,
     // Only the device the copy was offered to, and never an agent acting through it.
     handler: async (params, context, emit) => {
@@ -151,6 +178,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.releaseDownloadCopy',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: ReleaseDownloadCopy,
     handler: async (params, context) => {
       ownerOnly(context, DOWNLOAD_COPY_OWNER_ONLY)
@@ -161,6 +189,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.screencast.reclaimForDesktop',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ScreencastReclaimForDesktop,
     // A desktop viewer's Take back, as on the host's own window; ends the phone's streams of the page.
     handler: async (params, context) => {
@@ -179,6 +208,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.screencast.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: ScreencastUnsubscribe,
     handler: async (params, { runtime, callerScope, connectionId }) => {
       if (!runtimeBrowserCommandsFactoryIsAvailable()) {
@@ -192,10 +222,13 @@ export const BROWSER_SCREENCAST_METHODS = [
         return {
           unsubscribed:
             connectionId !== undefined &&
-            runtime.cleanupSubscriptionIfOwnedByConnection(params.subscriptionId, connectionId)
+            runtime.parts.events.subscriptions.cleanupIfOwnedByConnection(
+              params.subscriptionId,
+              connectionId
+            )
         }
       }
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   }),
@@ -203,6 +236,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.screencast.ack',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: ScreencastAck,
     // Late acks for an ended stream are normal; report them instead of failing the request.
     handler: async (params, { pairedDeviceId }) => ({

@@ -1,7 +1,11 @@
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
-} from '../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
+import {
+  claudePlanRefusedAt,
+  CLAUDE_NO_PLAN_COOLDOWN_MS
+} from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -13,19 +17,19 @@ import {
   spentUntilKnownReset,
   usageRejectsLogin
 } from '../../../providers/accounts/next-account-resolution'
-import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
-import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
-import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import { normalizeProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
+import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
-import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
-import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
-import type { AgyQuotaGroup } from '../../../antigravity/agy-quota-group'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
-import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/antigravity-chat-sign-in'
+import * as demandEval from '#shared/agent-accounts/next-account-in-order'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import type { AgyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/chat/antigravity-chat-sign-in'
 
-export type LimitScope = 'claude' | 'fable' | 'codex' | AgyQuotaGroup
+type LimitScope = 'claude' | 'fable' | 'codex' | AgyQuotaGroup
 export type LimitUsage = Pick<
   RateLimitService,
   | 'cachedAccountUsage'
@@ -38,7 +42,7 @@ type Reading = ReturnType<typeof latestAccountReading>
 type Auth = { lastAuthenticatedAt: number; signedOutAt?: number }
 type Primitive = string | number | boolean | null | undefined
 
-export const scopeProvider = (scope: LimitScope) =>
+const scopeProvider = (scope: LimitScope) =>
   scope === 'fable' ? 'claude' : scope === 'claude' || scope === 'codex' ? scope : 'antigravity'
 
 export function limitScope(provider: string, model?: string, group?: string): LimitScope {
@@ -58,7 +62,7 @@ const freshThrough = (reading: NonNullable<Reading>) => reading.updatedAt + STAL
 const freshEnd = (reading: Reading, spent: number | null | undefined) =>
   reading && spent !== undefined ? Math.min(spent ?? Infinity, freshThrough(reading)) : 0
 
-export function managedBackup(
+function managedBackup(
   reading: Reading,
   account: Auth,
   model: 'fableWeekly' | undefined,
@@ -67,9 +71,10 @@ export function managedBackup(
 ): [string, number] {
   if (
     (account.signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt ||
-    usageRejectsLogin(reading, account)
+    usageRejectsLogin(reading, account, now)
   ) {
-    return ['signed-out', Infinity]
+    const planRefusedAt = reading ? claudePlanRefusedAt(reading) : undefined
+    return ['signed-out', (planRefusedAt ?? Infinity) + CLAUDE_NO_PLAN_COOLDOWN_MS]
   }
   const usage = classifyAccountUsage(reading, account, model, now)
   if (cooldown > now || usage === 'spent') {
@@ -88,10 +93,19 @@ export function limitProjector(
   usage: LimitUsage | null | undefined,
   now: number
 ) {
+  type Obs = ReturnType<LimitUsage['cachedAccountUsage']>
   const observed = new Map<
     'claude' | 'codex',
-    ReturnType<LimitUsage['cachedAccountUsage']> | undefined
+    { service: LimitUsage; revision: number; observations: Obs }
   >()
+  const readObserved = (lane: 'claude' | 'codex') => {
+    if (usage && !observed.has(lane)) {
+      const revision = usage.cachedUsageRevision()
+      const observations = usage.cachedAccountUsage(lane, true)
+      observed.set(lane, { service: usage, revision, observations })
+    }
+    return observed.get(lane)
+  }
   let agy: ReturnType<LimitUsage['cachedAntigravityAccounts']> | undefined
   return (scope: LimitScope, adapter: AutomaticSwitchAdapter) => {
     const provider = scopeProvider(scope)
@@ -114,15 +128,10 @@ export function limitProjector(
     }
     const paused = readPausedAccountIds(settings, provider)
     const demand = demandEval.deriveAccountQuotaDemand({ provider, group: scope })
-    const readObserved = (lane: 'claude' | 'codex') => {
-      if (!observed.has(lane)) {
-        observed.set(lane, usage?.cachedAccountUsage(lane, true))
-      }
-      return observed.get(lane)
-    }
+    const indexed = provider === 'antigravity' ? undefined : readObserved(provider)
     const cdIdx = codec.indexProviderCooldowns(
       provider,
-      effectiveProviderCooldowns(settings, provider, readObserved, now)
+      effectiveProviderCooldowns(settings, provider, usage, now, indexed)
     )
     const cooldown = (id: string | null) => {
       const p = [codec.hostCooldownPayer(provider, id)]
@@ -136,7 +145,7 @@ export function limitProjector(
     if (provider !== 'antigravity') {
       const lane = provider
       const model = scope === 'fable' ? 'fableWeekly' : undefined
-      const readings = readObserved(lane)
+      const readings = indexed?.observations
       const selected = hostSelectionId(lane, settings)
       const system = latestAccountReading(readings, null)
       const target = (id: string | null) => {

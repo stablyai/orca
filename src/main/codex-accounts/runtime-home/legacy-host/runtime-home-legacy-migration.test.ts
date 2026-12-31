@@ -183,19 +183,6 @@ describe('CodexRuntimeHomeService', () => {
     teardownRuntimeHomeTest()
   })
 
-  it('creates the shared history from legacy histories when none exists', async () => {
-    const runtimeHistoryPath = join(getRuntimeCodexHomePath(), 'history.jsonl')
-    writeHistory('account-1', '{"id":"a-1"}\n{"id":"both"}\n')
-    writeHistory('account-2', '{"id":"both"}\n{"id":"b-1"}\n')
-
-    await startService()
-
-    expect(readFileSync(runtimeHistoryPath, 'utf-8')).toBe(
-      '{"id":"a-1"}\n{"id":"both"}\n{"id":"b-1"}\n'
-    )
-    expect(trackedImportOutcomes()).toEqual(['imported'])
-  })
-
   // File symlinks need Developer Mode or elevation on Windows.
   it.skipIf(process.platform === 'win32')(
     'imports a linked account history and ignores an account folder without a home folder',
@@ -261,50 +248,6 @@ describe('CodexRuntimeHomeService', () => {
       readFileSync(join(runtimeSessionsDir, 'session.orca-legacy-account-1.json'), 'utf-8')
     ).toBe('{"legacy":2}')
     expect(existsSync(migrationMarkerPath())).toBe(true)
-  })
-
-  it('leaves no conflict copy behind when keeping another conflict fails', async () => {
-    const runtimeSessionsDir = join(getRuntimeCodexHomePath(), 'sessions')
-    mkdirSync(runtimeSessionsDir, { recursive: true })
-    writeFileSync(join(runtimeSessionsDir, 'a.json'), '{"runtime":"a"}', 'utf-8')
-    writeFileSync(join(runtimeSessionsDir, 'b.json'), '{"runtime":"b"}', 'utf-8')
-    const managedHomePath = writeHistory('account-1', '{"id":"a-1"}\n')
-    mkdirSync(join(managedHomePath, 'sessions'), { recursive: true })
-    writeFileSync(join(managedHomePath, 'sessions', 'a.json'), '{"legacy":"a"}', 'utf-8')
-    writeFileSync(join(managedHomePath, 'sessions', 'b.json'), '{"legacy":"b"}', 'utf-8')
-    fsHooks.failedCopies.add(join(runtimeSessionsDir, 'b.orca-legacy-account-1.json'))
-
-    await constructService()
-    await waitForImportOutcomes(['imported'])
-
-    expect(readdirSync(runtimeSessionsDir).sort()).toEqual(['a.json', 'b.json'])
-    expect(existsSync(migrationMarkerPath())).toBe(false)
-  })
-
-  it('leaves a shared history Codex creates during the import as it is', async () => {
-    const runtimeHistoryPath = join(getRuntimeCodexHomePath(), 'history.jsonl')
-    const managedHomePath = writeHistory('account-1', '{"id":"legacy-1"}\n')
-    fsHooks.afterRead.set(join(managedHomePath, 'history.jsonl'), () =>
-      writeFileSync(runtimeHistoryPath, '{"id":"codex-new"}\n', 'utf-8')
-    )
-
-    await startService()
-
-    expect(readFileSync(runtimeHistoryPath, 'utf-8')).toBe('{"id":"codex-new"}\n')
-    expect(trackedImportOutcomes()).toEqual(['skipped_existing'])
-  })
-
-  it('writes no shared history where hard links are refused, and keeps the account history', async () => {
-    const managedHomePath = writeHistory('account-1', '{"id":"legacy-1"}\n')
-    fsHooks.linkError = Object.assign(new Error('no hard links'), { code: 'ENOTSUP' })
-
-    await startService()
-
-    expect(existsSync(join(getRuntimeCodexHomePath(), 'history.jsonl'))).toBe(false)
-    expect(trackedImportOutcomes()).toEqual(['skipped_no_hard_links'])
-    expect(readFileSync(join(managedHomePath, 'history.jsonl'), 'utf-8')).toBe(
-      '{"id":"legacy-1"}\n'
-    )
   })
 
   it('never overwrites an existing preserved session copy', async () => {

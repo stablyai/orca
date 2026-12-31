@@ -5,25 +5,23 @@ import type {
   WorkspaceCleanupFailureReasonCode,
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
+import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
-import { stripAnsiEscapeSequences } from '../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import {
   classifyWorktreeForceDeleteReason,
   worktreeRemovalDiagnostic,
   isLockedWorktreeRemovalError
-} from '../../../../../../shared/worktree/removal/removal'
-import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
-import { showPreservedBranchBatchToast } from '../../../sidebar/workspace-actions/deletion/preserved-branch-batch-toast'
+} from '#shared/worktree/removal/removal'
+import { isNestedWorktreeRemovalError } from '#shared/worktree/removal/nested-removal'
+import { showPreservedBranchBatchToast } from '../../../sidebar/workspace-actions/deletion/preserved-branches/preserved-branch-batch-toast'
 import { getWorkspaceCleanupFailureIdentity } from '../run/workspace-cleanup-run-reporter'
 import {
-  MAX_FAILURE_ROWS,
   WorkspaceCleanupFailureToastBody,
   WorkspaceCleanupKeptToastBody,
   WorkspaceCleanupToastTitle,
   type WorkspaceCleanupFailureToastRow
 } from './WorkspaceCleanupRemovalToastBody'
-
-export { MAX_FAILURE_ROWS }
 
 const BIDI_FSI = '\u2068'
 const BIDI_PDI = '\u2069'
@@ -165,6 +163,11 @@ function getShortFailureReason(code: WorkspaceCleanupFailureReasonCode): string 
         'workspaceCleanup.removal.toast.reason.hostOwnerUnclear',
         'Host owner unclear'
       )
+    case 'paired-server-update-required':
+      return translate(
+        'workspaceCleanup.removal.toast.reason.pairedServerUpdateRequired',
+        'Paired server needs an update'
+      )
     case 'removal-failed':
       return translate('workspaceCleanup.removal.toast.reason.removalFailed', 'Removal failed')
   }
@@ -195,7 +198,10 @@ function formatFailureRow(
   const cleanedRaw = rawSource !== undefined ? stripAnsiEscapeSequences(rawSource).trim() : ''
   const reasonCode = classifyFailureReasonCode(failure, cleanedRaw)
   const shortReason = getShortFailureReason(reasonCode)
-  const rawDetail = cleanedRaw && cleanedRaw !== shortReason ? cleanedRaw : undefined
+  const rawDetail =
+    cleanedRaw && cleanedRaw !== shortReason
+      ? localizeWorktreeRemovalWarning(cleanedRaw)
+      : undefined
 
   return {
     id: `${failure.executionHostId ?? ''}:${failure.worktreeId}:${index}`,

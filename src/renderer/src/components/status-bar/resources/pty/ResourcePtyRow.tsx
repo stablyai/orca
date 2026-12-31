@@ -58,9 +58,11 @@ export const ResourcePtyRow = memo(function ResourcePtyRow({
   const error = action === 'ending' ? undefined : action
   const endUnavailable = unverifiable
     ? t('resourceManager.pty.refreshBeforeEnd', 'End is unavailable until PTYs are refreshed.')
-    : !row.session.incarnationId || !row.session.fencedTermination
-      ? ptyTerminationReason('unsupported', t)
-      : null
+    : row.session.heldByOtherWindow
+      ? t('sidebar.windowMarker.inAnotherWindow', 'In another window')
+      : !row.session.incarnationId || !row.session.fencedTermination
+        ? ptyTerminationReason('unsupported', t)
+        : null
   const process = row.session.foregroundProcess?.trim()
   const swapForWorkspace = showWorkspace && !!row.workspace && titleRepeatsProcess(title, process)
   const label = swapForWorkspace ? row.workspace : title

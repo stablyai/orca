@@ -1,7 +1,7 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
-import { AGENT_STATUS_STATES } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
-import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   isMobileTerminalTabRunningAgent,
   resolveMobileTerminalTabOwnedAgentId
@@ -64,5 +64,12 @@ export const reviewTerminalSendAcceptedSchema = z
     send: salvagedOptional('send', z.looseObject({ accepted: z.unknown().optional() }))
   })
   .transform((reply) => reply.send?.accepted !== false)
+
+// The host's word for an agent showing a question; no other state holds a send back.
+export const reviewTerminalAwaitsAnswerSchema = z
+  .looseObject({
+    agentStatus: salvagedOptional('agentStatus', z.looseObject({ status: z.unknown().optional() }))
+  })
+  .transform((reply) => reply.agentStatus?.status === 'permission')
 
 export type MobileReviewTerminalTab = z.output<typeof reviewTerminalTabSchema>

@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import { posix, resolve, win32 } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
-import { CLI_BOOLEAN_FLAGS, findCliCommandIndex } from '../../../shared/cli/cli-argument-boundary'
-import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '../../../shared/app-lifecycle/launch/electron-no-sandbox-request'
+import { CLI_BOOLEAN_FLAGS, findCliCommandIndex } from '#shared/cli/cli-argument-boundary'
+import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '#shared/app-lifecycle/launch/electron-no-sandbox-request'
+import { errorMessage } from '#shared/errors/error-message'
 import { CLI_COMMAND_NAMES } from './cli-command-names'
 import { reexecHeadlessServeOnX11IfNeeded } from '../serve-launch/headless-serve-x11-reexec'
 import { argvRequestsServeMode, VALUE_TAKING_FLAGS } from '../serve-launch/serve-mode-argv'
@@ -93,7 +94,7 @@ export function maybeRedirectCliLaunch(
     })
     return { redirected: true, status: result.code ?? 1 }
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+    process.stderr.write(`${errorMessage(error)}\n`)
     return { redirected: true, status: 1 }
   }
 }
@@ -155,7 +156,7 @@ function execDirectServe(
     execve(execPath, [execPath, cliEntryPath, ...serve.args], childEnv)
   } catch (error) {
     process.stderr.write(
-      `[serve] Serving in-process; could not start the Orca CLI: ${error instanceof Error ? error.message : String(error)}\n`
+      `[serve] Serving in-process; could not start the Orca CLI: ${errorMessage(error)}\n`
     )
   }
 }
@@ -217,7 +218,8 @@ function getCommandLaunchArgs(
 
 function findCommandIndex(args: readonly string[], commandNames: readonly string[]): number {
   return findCliCommandIndex(
-    args,
+    // `--no-sandbox=` takes no next word, so `serve` after it is never read as its value.
+    args.map((arg) => (DESKTOP_FLAGS.has(arg) ? `${arg}=` : arg)),
     commandNames.map((name) => [name]),
     CLI_LAUNCH_VALUE_FLAG_NAMES
   )
@@ -229,7 +231,8 @@ function stripDesktopFlags(args: readonly string[], commandIndex: number): strin
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!
     if (index < boundary) {
-      if (DESKTOP_FLAGS.has(arg)) {
+      // The CLI has no such flag, and pins X11 itself for serve.
+      if (DESKTOP_FLAGS.has(arg) || arg.startsWith('--ozone-platform=')) {
         continue
       }
       if (DESKTOP_VALUE_FLAGS.has(flagName(arg))) {

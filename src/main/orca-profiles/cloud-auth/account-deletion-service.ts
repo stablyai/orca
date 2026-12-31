@@ -1,8 +1,9 @@
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import type {
   AccountDeletionPreviewResult,
-  AccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
+  DesktopAccountDeletionStartResult
+} from '#shared/orca-profiles/account-deletion'
+import { errorMessage } from '#shared/errors/error-message'
 import { ensureActiveOrcaProfile, type ActiveOrcaProfileState } from '../profile-index-store'
 import {
   runWithFreshOrcaCloudSession,
@@ -79,7 +80,7 @@ async function runAccountDeletionSessionCall<T>(
 
 export async function previewCurrentOrcaAccountDeletion(
   userDataPath: string,
-  fetchImpl: typeof fetch = mainSessionFetch
+  fetchImpl: typeof fetch = cloudSessionFetch
 ): Promise<AccountDeletionPreviewResult> {
   try {
     const result = await runAccountDeletionSessionCall(userDataPath, (config, session) =>
@@ -96,11 +97,11 @@ export async function previewCurrentOrcaAccountDeletion(
     }
     return { status: 'failed', error: result.error.errorCode ?? result.error.message }
   } catch (error) {
-    return { status: 'failed', error: error instanceof Error ? error.message : String(error) }
+    return { status: 'failed', error: errorMessage(error) }
   }
 }
 
-function mapStartRequestError(error: OrcaCloudRequestError): AccountDeletionStartResult {
+function mapStartRequestError(error: OrcaCloudRequestError): DesktopAccountDeletionStartResult {
   if (error.statusCode === 409 && error.errorCode === 'blocked') {
     const blockerReason =
       error instanceof AccountDeletionRequestError ? error.blockerReason : undefined
@@ -131,8 +132,8 @@ export async function startCurrentOrcaAccountDeletion(
   userDataPath: string,
   email: string,
   expectedUserId: string,
-  fetchImpl: typeof fetch = mainSessionFetch
-): Promise<AccountDeletionStartResult> {
+  fetchImpl: typeof fetch = cloudSessionFetch
+): Promise<DesktopAccountDeletionStartResult> {
   const trimmedEmail = email.trim()
   if (!trimmedEmail) {
     return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
@@ -167,7 +168,7 @@ export async function startCurrentOrcaAccountDeletion(
       if (result.value.status === 'account_changed') {
         return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
       }
-      return { status: result.value.status }
+      return { status: result.value.status, userId: trimmedUserId }
     }
     return mapStartRequestError(result.error)
   } catch (error) {
@@ -177,7 +178,7 @@ export async function startCurrentOrcaAccountDeletion(
     // Without an HTTP verdict after sending POST, the server may already have frozen the account.
     return {
       status: 'failed',
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       ...(startSent ? { errorCode: 'unknown_outcome' } : {})
     }
   }

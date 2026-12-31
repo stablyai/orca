@@ -1,10 +1,10 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const TOP_LEVEL_URL_NAV_COMMANDS = new Set(['open', 'goto', 'navigate'])
 export const BATCH_OPTIONS: ReadonlySet<string> = new Set(['--bail', '--json', '--omit-command'])
 const META_EXIT_FLAGS = new Set(['--help', '-h', '--version', '-V'])
 
-function hasMetaExitFlag(args: readonly string[]): boolean {
+export function hasMetaExitFlag(args: readonly string[]): boolean {
   for (const arg of args) {
     if (arg === '--') {
       return false
@@ -82,7 +82,8 @@ export function resolveBatchOutcomeTokens(
 
 function singleCommandFrameEffect(tokens: readonly string[]): 'child' | 'main' | 'unchanged' {
   if (tokens[0] === 'frame') {
-    return tokens[1] === 'main' ? 'main' : 'child'
+    const target = tokens[1] === '--' ? tokens[2] : tokens[1]
+    return target === 'main' ? 'main' : 'child'
   }
   // Only navigation with an explicit URL resets agent-browser's frame scope; bare `open` reuses the active frame.
   if (
@@ -118,7 +119,7 @@ export function resolvePassthroughFrameScopeEffect(
   }
   const tokenLists = Array.isArray(result)
     ? result.flatMap((outcome, i) =>
-        isRecord(outcome) && outcome.success === true
+        isPlainRecord(outcome) && outcome.success === true
           ? [resolveBatchOutcomeTokens(outcome, i, rawSteps, nonEmptySteps)]
           : []
       )

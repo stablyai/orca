@@ -1,12 +1,13 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { DaemonClient } from '../transport/client/daemon-client'
-import type { DaemonLaunchPolicy } from '../launch/daemon-out-of-process-launcher'
+import type { DaemonLaunchPolicy } from '../launch/daemon-spawner-types'
 import { isDaemonRestartInFlight } from '../providers/lifecycle/daemon-restart-state'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
   getDaemonTokenPath,
+  launchAtResolvedSocket,
   type DaemonLauncher,
   type DaemonProcessHandle
 } from '../launch/daemon-spawner'
@@ -35,7 +36,9 @@ export async function launchRelayDaemon(
   if (isCanceled() || isDaemonRestartInFlight()) {
     return null
   }
-  return launcher(socketPath, tokenPath, pidPath, undefined, signal)
+  return launchAtResolvedSocket(relayRuntimeDir, socketPath, (resolved) =>
+    launcher({ socketPath: resolved, tokenPath, pidPath, signal })
+  )
 }
 
 const RELAY_CONNECT_TIMEOUT_MS = 5_000

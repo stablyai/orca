@@ -15,7 +15,7 @@ export type RichMarkdownWebDocument = {
 }
 
 /** What the page has to answer that the window cannot. */
-export type RichMarkdownWebDocumentHooks = {
+type RichMarkdownWebDocumentHooks = {
   postToHost: (message: MobileRichMarkdownEditorMessage) => void
   promptForUrl: (kind: RichMarkdownUrlPromptKind) => Promise<string | null>
   loadImageSource?: (path: string) => Promise<string>
@@ -24,7 +24,7 @@ export type RichMarkdownWebDocumentHooks = {
 const STYLE_ELEMENT_ID = 'orca-rich-markdown-document-style'
 
 /** The class the host carries, and the prefix every injected rule is held under. */
-export const RICH_MARKDOWN_HOST_CLASS = 'orca-rich-markdown-document-host'
+const RICH_MARKDOWN_HOST_CLASS = 'orca-rich-markdown-document-host'
 
 // Plant sheet once per page, scoped to host class; move document-wide theme/color/font globals onto host itself.
 // Leave sheet in head on unmount: removing host class makes it inert, and next mount reuses it.
@@ -75,7 +75,7 @@ function startDocumentOrGiveTheHostBack(host: HTMLElement, hooks: RichMarkdownWe
       // Scope surface lookup to own host; transitions overlap editors with identical #editor id.
       root: host,
 
-      // Send editor JSON via host hook, never page’s shell-owned ReactNativeWebView bridge (ruling 19).
+      // Send editor JSON via host hook, never page’s shell-owned ReactNativeWebView bridge.
       postToHost: hooks.postToHost,
 
       // Use page modal: both shells lack prompt delegate and return null, so Link/Image otherwise do nothing.

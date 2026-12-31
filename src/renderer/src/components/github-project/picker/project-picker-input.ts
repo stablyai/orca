@@ -1,8 +1,8 @@
 import {
   GITHUB_OWNER_NUMBER_SHORTHAND_RE,
   GITHUB_OWNER_SLUG_RE
-} from '../../../../../shared/github/repositories/owner-slug'
-import { isGitHubProjectRefInputTooLarge } from '../../../../../shared/github/projects/project-ref-input'
+} from '#shared/github/repositories/owner-slug'
+import { isGitHubProjectRefInputTooLarge } from '#shared/github/projects/project-ref-input'
 
 export function parseProjectInput(
   input: string
@@ -44,7 +44,9 @@ export function parseProjectInput(
       ) {
         return null
       }
-      return { owner, number, host: url.host.toLowerCase(), viewNumber }
+      const rawHost = url.host.toLowerCase()
+      const host = rawHost === 'www.github.com' ? 'github.com' : rawHost
+      return { owner, number, host, viewNumber }
     }
   } catch {
     return null

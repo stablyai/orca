@@ -4,15 +4,15 @@ import {
   didFinishLoadWebContents,
   setDidFinishLoadHandler
 } from '../provider/listener-lifecycle'
-import { tryGetProviderForPty } from '../provider/registry'
-import { settleSerializeRequest } from '../ipc/serialize-buffer'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
+import { settleSerializeRequest } from './serialize-requests'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
-import { mainDeliveryBreadcrumbs } from './debug'
+import { mainDeliveryBreadcrumbs } from '../../../pty/delivery/debug'
 import { clearFlushTimerIfIdle, invalidatePendingPtyDrainClassification } from './flush'
 import {
   collectRendererScopedHiddenPtyIdsForPredicate,
   resetRendererScopedHiddenPtyDeliveryStateForPredicate
-} from './pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { clearSlotTimers, type PtyWindowDeliverySlot } from './pty-window-holder'
 import {
   activeRendererPtys,
@@ -21,7 +21,7 @@ import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys,
   visibleRendererPtySince
-} from './visibility-state'
+} from '../../../pty/delivery/visibility-state'
 
 export function clearDidFinishLoadHandler(): void {
   if (

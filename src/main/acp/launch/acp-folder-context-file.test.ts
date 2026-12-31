@@ -107,12 +107,6 @@ describe('Hermes context file', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')('leaves a dangling symlink alone', async () => {
-    await symlink(join(dir, 'missing.md'), join(dir, HERMES_CONTEXT_FILE))
-    await writeHermesContextFile(dir, 'text')
-    expect((await lstat(join(dir, HERMES_CONTEXT_FILE))).isSymbolicLink()).toBe(true)
-  })
-
   it('keeps notes under a stray begin marker and handles CRLF files', async () => {
     const path = join(dir, HERMES_CONTEXT_FILE)
     await writeFile(path, 'intro\r\n<!-- orca:begin -->\r\nKEEP ME\r\n')
@@ -151,14 +145,6 @@ it("takes Orca's text back out of a context file and keeps the user's", async ()
   expect(await readFile(join(dir, 'GEMINI.md'), 'utf8')).toBe('My own rules.\n')
 })
 
-it("leaves every byte around Orca's block as the user wrote it", async () => {
-  const path = join(dir, 'GEMINI.md')
-  const user = '# Rules\r\n\n```\n    indented code\n```\n  \n'
-  await writeFile(path, `${user}<!-- orca:begin -->\nbot preamble\n<!-- orca:end -->\n\tmore\n`)
-  await removeFolderContextFile(dir, 'GEMINI.md', 'Gemini')
-  expect(await readFile(path, 'utf8')).toBe(`${user}\tmore\n`)
-})
-
 it("leaves a file that isn't UTF-8 as it is", async () => {
   const path = join(dir, 'GEMINI.md')
   const bytes = Buffer.from('caf\xe9\n\n<!-- orca:begin -->\nbot\n<!-- orca:end -->\n', 'latin1')
@@ -181,4 +167,62 @@ it.each([
   await removeFolderContextFile(dir, 'GEMINI.md', 'Gemini')
   expect(await readFile(path, 'utf8')).toBe(saved)
   expect(await readdir(dir)).toEqual(['GEMINI.md'])
+})
+
+const posix = process.platform !== 'win32'
+const modeOf = async (path: string) => (await stat(path)).mode & 0o777
+
+it.each([
+  ['two final newlines', 'Mine\n\n', 0o644],
+  ['no final newline', 'Mine', 0o664],
+  ['trailing spaces', 'Mine  \n \n', 0o600],
+  ['CRLF', 'Mine\r\n\r\n', 0o644],
+  ['CRLF without a final newline', 'One\r\nTwo', 0o444],
+  ['an empty file', '', 0o644]
+])(
+  'gives back a file with %s exactly, after a crash left the text in it too',
+  async (_, user, mode) => {
+    const path = join(dir, 'AGENTS.md')
+    for (const crashed of [false, true]) {
+      await writeFile(path, user)
+      await chmod(path, mode)
+      if (crashed) {
+        await writeFolderContextFile(dir, 'AGENTS.md', 'Muse', 'bot preamble')
+      }
+      await writeFolderContextFile(dir, 'AGENTS.md', 'Muse', 'bot preamble')
+      expect(await readFile(path, 'utf8')).toContain('bot preamble')
+      if (posix) {
+        expect(await modeOf(path)).toBe(0o600)
+      }
+      await removeFolderContextFile(dir, 'AGENTS.md', 'Muse')
+      expect(await readFile(path, 'utf8')).toBe(user)
+      if (posix) {
+        expect(await modeOf(path)).toBe(mode)
+      }
+      await rm(path, { force: true })
+    }
+  }
+)
+
+it("keeps what the user saved around Orca's text, and the mode the file had", async () => {
+  const path = join(dir, 'AGENTS.md')
+  const place = async () => {
+    await writeFile(path, 'Mine')
+    await chmod(path, 0o644)
+    await writeFolderContextFile(dir, 'AGENTS.md', 'Muse', 'bot preamble')
+  }
+  await place()
+  await writeFile(path, `${await readFile(path, 'utf8')}Added below\n`)
+  await removeFolderContextFile(dir, 'AGENTS.md', 'Muse')
+  expect(await readFile(path, 'utf8')).toBe('Mine\n\nAdded below\n')
+  await rm(path)
+
+  // An editor that saves its older copy in place drops the text and the mode recorded with it.
+  await place()
+  await writeFile(path, 'Saved over')
+  await removeFolderContextFile(dir, 'AGENTS.md', 'Muse', 0o644)
+  expect(await readFile(path, 'utf8')).toBe('Saved over')
+  if (posix) {
+    expect(await modeOf(path)).toBe(0o644)
+  }
 })

@@ -6,23 +6,23 @@ import {
   type MutableRefObject,
   type SetStateAction
 } from 'react'
-import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { listedAgentIds } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
-} from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import type { TerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
-import { formatFileSize } from '../../../../shared/text/format-bytes'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
+import type { TerminalQuickCommandBodySize } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { formatFileSize } from '#shared/text/format-bytes'
 import { Label } from '@/components/ui/label'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { cn } from '@/lib/class-names'
 import { getIntlLocale, translate } from '@/i18n/i18n'

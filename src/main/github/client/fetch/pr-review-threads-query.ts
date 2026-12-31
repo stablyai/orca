@@ -4,22 +4,27 @@ const COMMENT_FIELDS = `
   body bodyHTML createdAt url viewerDidAuthor
   reactionGroups { content viewerHasReacted reactors { totalCount } }
 `
-const THREAD_FIELDS = `
-  id isResolved line startLine originalLine originalStartLine diffSide startDiffSide
+const threadFields = (withThreadSubject: boolean): string => `
+  id isResolved ${withThreadSubject ? 'isOutdated subjectType' : ''} line startLine originalLine originalStartLine diffSide startDiffSide
   rootHunk: comments(first: 1) { nodes { diffHunk } }
   comments(first: 100) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} path } }
 `
 export type PRConversationSource = 'comments' | 'reviews' | 'reviewThreads'
+/** Field pairs an older GitHub Enterprise schema may lack. */
+export type PRConversationField = 'threadSubject' | 'hiddenComment'
 
-export function reviewConversationQuery(source?: PRConversationSource): string {
+export function reviewConversationQuery(
+  without: ReadonlySet<PRConversationField>,
+  source?: PRConversationSource
+): string {
   const connection = (name: PRConversationSource): string => {
     if (source && name !== source) {
       return ''
     }
     const fields =
       name === 'reviewThreads'
-        ? THREAD_FIELDS
-        : `${COMMENT_FIELDS}${name === 'reviews' ? ' submittedAt' : ''}`
+        ? threadFields(!without.has('threadSubject'))
+        : `${COMMENT_FIELDS} ${without.has('hiddenComment') ? '' : 'isMinimized minimizedReason'}${name === 'reviews' ? ' submittedAt' : ''}`
     return `${name}(first: 100${source ? ', after: $cursor' : ''}) { ${PAGE_INFO} nodes { ${fields} } }`
   }
   return `query($owner: String!, $repo: String!, $pr: Int!${source ? ', $cursor: String!' : ''}) {
@@ -29,7 +34,6 @@ export function reviewConversationQuery(source?: PRConversationSource): string {
   }`
 }
 
-export const REVIEW_THREADS_QUERY = reviewConversationQuery()
 export const REVIEW_THREAD_REPLIES_QUERY = `
 query($threadId: ID!, $cursor: String!) {
   node(id: $threadId) { ... on PullRequestReviewThread {

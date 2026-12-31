@@ -1,17 +1,17 @@
-import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { hasClosedTerminalTabRecord } from '../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { hasClosedTerminalTabRecord } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type {
   TerminalLeafMoveRequest,
   TerminalLeafMoveResult
-} from '../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
   LayoutApplyOutcome,
   LayoutCommand,
   LayoutRefusalCode
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import {
   admitPaneToSession,
   withdrawPaneFromSession,
@@ -33,6 +33,7 @@ import type {
   DurableProfileStateMutation,
   StoreRuntimeState
 } from '../loading-store/store-runtime-state'
+import type { HeldLayouts } from '../loading-store/workspace-sessions/held-layouts'
 import type { SessionHostPartitionOperations } from '../loading-store/workspace-sessions/session-host-partitions'
 import { planTerminalLeafMove, writeMovedLeafProfileRecords } from './pane-moves/terminal-leaf-move'
 import { writeRestorable } from './command-application/restorable-write'
@@ -246,14 +247,14 @@ export type TerminalTopologyCommitContext = {
     domain: 'workspaceSession' | 'workspaceSessionsByHostId' | 'ui' | 'sshRemotePtyLeases'
   ) => void
   /** Omitted when commits do not change in-memory editor views. */
-  editorViews?: Pick<StoreRuntimeState, 'heldLayouts'>
+  heldLayouts?: HeldLayouts
 }
 
 export function topologyCommitContext({
   runtime,
   sessions
 }: {
-  runtime: Pick<StoreRuntimeState, 'state' | 'dirtyProfileStateDomains'> &
+  runtime: Pick<StoreRuntimeState, 'state' | 'changes'> &
     Partial<Pick<StoreRuntimeState, 'heldLayouts'>>
   sessions: Pick<
     SessionHostPartitionOperations,
@@ -264,8 +265,8 @@ export function topologyCommitContext({
     state: runtime.state,
     hostIds: () => sessions.getAllWorkspaceSessionPartitionIds(),
     getSession: (hostId) => sessions.getWorkspaceSession(hostId),
-    markDirty: (domain) => runtime.dirtyProfileStateDomains?.add(domain),
-    ...(runtime.heldLayouts ? { editorViews: { heldLayouts: runtime.heldLayouts } } : {})
+    markDirty: (domain) => runtime.changes.markDomains(domain),
+    heldLayouts: runtime.heldLayouts
   }
 }
 

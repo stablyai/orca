@@ -6,6 +6,22 @@ import {
 import { DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY } from '../pairing/delegated-phone-server-offer-contract'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../sidebar-list/feed/sidebar-inputs-switch'
 
+// Only the paired desktop can issue this prefix. Older relays pass upstream error data through.
+export const RELAY_REQUEST_NOT_FORWARDED = 'relay_not_forwarded:'
+export const MOBILE_RELAY_REDEEM_REFUSAL_CAPABILITY = 'mobile.relay-redeem-refusal.v1' as const
+
+export function isRelayRedeemRefusal(
+  data: unknown,
+  target: string,
+  capabilities?: readonly string[]
+): boolean {
+  return (
+    target.startsWith('runtime:') &&
+    data === RELAY_REQUEST_NOT_FORWARDED + target &&
+    capabilities?.includes(MOBILE_RELAY_REDEEM_REFUSAL_CAPABILITY) === true
+  )
+}
+
 // Send executionHost only after capability negotiation: older desktops ignore it and would execute locally.
 export const MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY = 'mobile.desktop-relay.v1' as const
 
@@ -45,6 +61,7 @@ export const MOBILE_RELAY_RUNTIME_CAPABILITIES = [
   DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY,
   MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY,
   MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_REDEEM_REFUSAL_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,

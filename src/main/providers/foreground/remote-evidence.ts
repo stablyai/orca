@@ -1,20 +1,20 @@
-import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
-import { getFirstCommandToken } from '../../../shared/shell/command-resolution/command-token-scanner'
+import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
+import { recognizeForegroundCandidates } from '#shared/agent-status/process/foreground-process-selection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { getFirstCommandToken } from '#shared/shell/command-resolution/command-token-scanner'
 import type {
   PosixFence,
   RemoteForegroundEvidence,
   WindowsFence
-} from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
+} from '#shared/terminal/pty/foreground/foreground-process-evidence'
 import {
   getProcessTableIndex,
   type ProcessTableIndex
-} from '../../../shared/process-observation/tables/process-table-index'
+} from '#shared/process-observation/tables/process-table-index'
 import {
   unreadableArgvName,
   type ProcessTableRow
-} from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/tables/process-table-snapshot'
 import type {
   BatchedForegroundProcessRequest,
   BatchedForegroundProcessResult,
@@ -76,47 +76,43 @@ export function resolveRemoteForegroundEvidenceFromRows(
     return { ...metadata, verdict: 'unverifiable', reason: 'tty_boundary' }
   }
   // Without a multiplexer/session fence, apparent foreground ancestry cannot establish user focus.
-  if ([root, ...descendants].some((row) => /(?:^|\s)(?:tmux|screen)(?:\s|$)/i.test(row.command))) {
+  // Match the executable only: prompt text or file arguments named `screen`/`tmux` are not one.
+  if (
+    [root, ...descendants].some((row) =>
+      MULTIPLEXER_EXECUTABLE_RE.test(normalizeBasename(getFirstCommandToken(row.command)))
+    )
+  ) {
     return { ...metadata, verdict: 'unverifiable', reason: 'multiplexer_boundary' }
   }
   if (descendants.some((row) => row.pgid === root.tpgid && !hasControllingTty(row.tty))) {
     return { ...metadata, verdict: 'unverifiable', reason: 'fence_incomplete' }
   }
   const foreground = descendants.filter((row) => row.pgid === root.tpgid && row.tty === root.tty)
-  const recognized = foreground
-    .map((row) => ({ row, name: recognizeAgentProcessFromCommandLine(row.command) }))
-    .filter(
-      (
-        entry
-      ): entry is {
-        row: ProcessTableRow
-        name: NonNullable<ReturnType<typeof recognizeAgentProcessFromCommandLine>>
-      } => Boolean(entry.name)
-    )
+  const recognized = recognizeForegroundCandidates(foreground, [root, ...descendants])
   // One agent can hold two rows (npm Codex: node codex.js spawning native codex; Gemini relaunching itself in node):
   // that names it, and the outermost row is its fence. Two different agents prove neither.
-  if (new Set(recognized.map((entry) => entry.name.agent)).size > 1) {
+  if (new Set(recognized.map((entry) => entry.recognized.agent)).size > 1) {
     return { ...metadata, verdict: 'unverifiable', reason: 'ambiguous_foreground_group' }
   }
-  const candidate = recognized[0]
+  const outermost = recognized[0]
   const fence: PosixFence = {
     platform: 'posix',
     shellPid: root.pid,
     shellStartTime: root.startTime,
     tty: root.tty,
     foregroundPgid: root.tpgid,
-    ...(candidate?.row.startTime
-      ? { process: { pid: candidate.row.pid, startTime: candidate.row.startTime } }
+    ...(outermost?.candidate.startTime
+      ? { process: { pid: outermost.candidate.pid, startTime: outermost.candidate.startTime } }
       : {})
   }
-  if (candidate && !candidate.row.startTime) {
+  if (outermost && !outermost.candidate.startTime) {
     return { ...metadata, verdict: 'unverifiable', reason: 'candidate_start_time_missing' }
   }
   if (options.onCommandLines) {
     options.onCommandLines(
       selectLiveForegroundCommandLines(
         foreground,
-        recognized.map((entry) => entry.row),
+        recognized.map((entry) => entry.candidate),
         request.fallbackProcess
       )
     )
@@ -124,7 +120,7 @@ export function resolveRemoteForegroundEvidenceFromRows(
   return {
     ...metadata,
     verdict: 'live',
-    processName: candidate?.name.processName ?? null,
+    processName: outermost?.recognized.processName ?? null,
     fence
   }
 }
@@ -132,6 +128,8 @@ export function resolveRemoteForegroundEvidenceFromRows(
 const MAX_FOREGROUND_COMMAND_LINES = 8
 const MAX_FOREGROUND_COMMAND_LINE_CHARS = 1024
 const NON_LIVE_STAT_RE = /^[ZTt]/
+// `tmux: server` is the tmux daemon's rewritten argv[0]; GNU screen uppercases its session leader.
+const MULTIPLEXER_EXECUTABLE_RE = /^(?:tmux:?|screen)$/
 
 export function unverifiableRemoteForegroundEvidence(
   meta: {

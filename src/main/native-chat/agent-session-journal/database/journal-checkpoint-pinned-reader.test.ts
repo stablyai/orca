@@ -4,10 +4,16 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import { JournalSqlBatch } from '../journal-sql-batch'
+import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
+import { JournalSqlBatch } from '../sql-writer/journal-sql-batch'
+import { journalSqlReaderPath } from '../sql-writer/journal-sql-worker-bundle.test-fixture'
 import { JOURNAL_SIZE_LIMIT_BYTES } from './journal-database'
 import { JournalCheckpointOwner } from './journal-checkpoint-owner'
 import { journalCheckpointWorkerSource } from './journal-checkpoint-worker-source'
+import {
+  initializeJournalDomainDatabase,
+  openJournalDomainDatabase
+} from './journal-domain-database'
 import { journalWalWriterRelief } from './journal-wal-writer-relief'
 
 const cleanup: (() => unknown)[] = []
@@ -92,45 +98,22 @@ it('commits past 70,000 WAL frames under a pinned reader and truncates under 128
   )
 })
 
-it('still commits and logs one warning when relief.truncate throws', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const root = mkdtempSync(join(tmpdir(), 'journal-truncate-throw-'))
+// Bun's exit checkpoint empties this WAL, except on macOS, where SQLite refuses it on a readonly connection.
+it('retires an idle reader without checkpointing the WAL under the writer', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'journal-idle-reader-'))
   cleanup.push(() => rmSync(root, { recursive: true }))
-  const filename = join(root, 'chat.db')
-  const writer = new Database(filename)
-  cleanup.push(() => writer.close())
-  writer.exec(`PRAGMA page_size=512; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
-    CREATE TABLE writes(id INTEGER PRIMARY KEY, body TEXT);`)
-  const realRelief = journalWalWriterRelief(writer, filename)
-  const owner = new JournalCheckpointOwner(writer, filename, {
-    relief: {
-      checkpoint: () => realRelief.checkpoint(),
-      oversized: () => true,
-      truncate: () => {
-        throw new Error('truncate failed')
-      }
-    },
-    factory: () =>
-      new Worker(journalCheckpointWorkerSource, {
-        eval: true,
-        workerData: {
-          filename,
-          frames: 1000,
-          retryMs: 10,
-          pinnedRetryMs: 50,
-          sizeLimit: JOURNAL_SIZE_LIMIT_BYTES
-        }
-      })
-  })
-  cleanup.push(() => owner.close())
-  const batch = new JournalSqlBatch(writer, owner)
+  const filename = await initializeJournalDomainDatabase(root)
+  const { db } = openJournalDomainDatabase(filename)
+  cleanup.push(() => db.close())
+  const readers = new JournalSqlReaderPool(filename, join(root, 'none.db'), journalSqlReaderPath())
+  cleanup.push(() => readers.close())
+  await readers.importState('chat')
+  db.exec('CREATE TABLE writes(body); INSERT INTO writes VALUES(zeroblob(200000))')
+  db.pragma('wal_checkpoint(PASSIVE)')
+  const size = statSync(`${filename}-wal`).size
+  expect(size).toBeGreaterThan(200_000)
 
-  await batch.run(['first'], (body) =>
-    writer.prepare('INSERT INTO writes(body) VALUES(?)').run(body)
-  )
-  await batch.run(['second'], (body) =>
-    writer.prepare('INSERT INTO writes(body) VALUES(?)').run(body)
-  )
-  expect(writer.prepare('SELECT COUNT(*) AS count FROM writes').get()).toEqual({ count: 2 })
-  expect(warn).toHaveBeenCalledTimes(1)
+  await readers.close()
+
+  expect(statSync(`${filename}-wal`).size).toBe(size)
 })

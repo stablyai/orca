@@ -1,5 +1,5 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
@@ -22,8 +22,8 @@ export function paneDispatch(
   paneKey: string
 ) {
   return handle
-    ? db?.getActiveDispatchForTerminal(handle, paneKey)
-    : db?.getActiveDispatchForPane(paneKey)
+    ? db?.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+    : db?.dispatchLookup.getActiveDispatchForPane(paneKey)
 }
 
 // A failed lookup may only be treated as absent while no assignment is known.
@@ -42,7 +42,7 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
   const read = (id: string) =>
     readAssignment(() => paneDispatch(host.db(), host.handle(id), paneKey))
   const readRemote = () =>
-    readAssignment(() => host.db()?.findActiveRemoteAttachmentForPane(paneKey))
+    readAssignment(() => host.db()?.remoteStops.findActiveRemoteAttachmentForPane(paneKey))
   const remote = readRemote()
   const expected = read(pty.ptyId)
   const lost = pty.incarnationId && `${pty.ptyId}:${pty.incarnationId}`

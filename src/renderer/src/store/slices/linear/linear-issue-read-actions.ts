@@ -3,16 +3,14 @@ import type { LinearIssueRequest } from './linear-issue-read-lifecycle'
 import { openLinearIssueRead } from './linear-issue-read'
 import {
   canPublishLinearScopeCache,
+  getLinearReadScope,
   isCurrentLinearRuntimeContext,
   type LinearReadScope
 } from './linear-slice-scope'
-import {
-  readLinearAccountStatus,
-  removeLinearAccountWorkspaces
-} from './linear-slice-status-actions'
-import type { LinearSliceGet, LinearSliceSet } from './linear-slice-contract'
-import { isFresh, linearReadAccountRejections } from './linear-cache'
+import { readLinearAccountStatus } from './linear-slice-status-actions'
+import { isFresh, linearIssueReadOutdatesStatus } from './linear-cache'
 import type { CacheEntry } from '../../github/cache/cache-model'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
   scope: LinearReadScope
@@ -23,8 +21,8 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
   cached: CacheEntry<T> | undefined
   seed?: T
   force?: boolean
-  set: LinearSliceSet
-  get: LinearSliceGet
+  set: AppStoreSet
+  get: AppStoreGet
   dispatch: (force: boolean) => Promise<T>
   publish: (data: T) => void
 }): LinearIssueRequest<T> {
@@ -81,23 +79,15 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
       }
     },
     onSettled: (data, error) => {
-      if (scope.explicitSource || !canPublishLinearScopeCache(scope, get().settings)) {
-        return
+      const defaultScope = getLinearReadScope(get().settings)
+      // The status belongs to the default host, whichever source on that host was read.
+      if (
+        scope.isCurrentRuntime() &&
+        scope.runtimeContextKey === defaultScope.runtimeContextKey &&
+        linearIssueReadOutdatesStatus(data, error, workspaceId, get().linearStatus)
+      ) {
+        void readLinearAccountStatus(set, get, defaultScope)
       }
-      const rejected = linearReadAccountRejections(
-        data,
-        error,
-        workspaceId,
-        get().linearStatus,
-        scope.settings
-      )
-      if (rejected === null) {
-        return
-      }
-      if (rejected.length) {
-        removeLinearAccountWorkspaces(set, get, scope, rejected)
-      }
-      void readLinearAccountStatus(set, get, scope)
     }
   })
   requests.set(requestKey, read)

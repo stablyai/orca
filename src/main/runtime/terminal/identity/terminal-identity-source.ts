@@ -36,7 +36,7 @@ export class TerminalIdentitySource {
   private epoch = 0
   private _revision = 0
   private _graphStructureVersion = 0
-  /** Follows `revision`, minus graph restatements and surface re-stamps that move no terminal's identity. */
+  /** Follows `revision`, minus replaced tabs and leaves that move no terminal's identity. */
   bindingRevision = 0
 
   readonly handleTouches = new TerminalHandleTouches()
@@ -82,6 +82,7 @@ export class TerminalIdentitySource {
   get rendererGraphEpoch(): number {
     return this.epoch
   }
+  /** Moves when a stored terminal fact does; a graph restating the same facts only advances `graphSequence`. */
   get revision(): number {
     return this._revision
   }
@@ -94,6 +95,10 @@ export class TerminalIdentitySource {
     this._revision += 1
     this.bindingRevision += binding ? 1 : 0
     this.handleTouches.touchPty(touchedPtyId)
+    this.notifyRetire()
+  }
+
+  private notifyRetire(): void {
     try {
       this.retire()
     } catch {
@@ -127,6 +132,10 @@ export class TerminalIdentitySource {
   }
 
   setPtyIncarnationId(record: RuntimePtyWorktreeRecord, value: string | null): void {
+    // Learning an id for the first time is not a process replacement.
+    if (record.incarnationId && value && value !== record.incarnationId) {
+      delete record.customCliLaunch
+    }
     retireReplacedLaunch(record, value)
     this.setPtyField(record, 'incarnationId', value, record.ptyId)
   }
@@ -249,7 +258,7 @@ export class TerminalIdentitySource {
   }
   advanceGraphSequence(): void {
     this.sequence += 1
-    this.changed(false)
+    this.notifyRetire()
   }
   advanceRendererEpoch(): void {
     this.epoch += 1

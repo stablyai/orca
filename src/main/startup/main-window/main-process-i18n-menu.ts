@@ -1,11 +1,10 @@
 import { app, BrowserWindow } from 'electron'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
-import {
-  registerAppMenu,
-  rebuildAppMenu,
-  getNextDefaultOnAppearanceSettingValue
-} from '../../menu/register-app-menu'
+import { registerAppMenu, rebuildAppMenu } from '../../menu/register-app-menu'
+import { isAppearanceSettingVisible } from '#shared/settings/appearance-menu'
+import { toggleAppearanceSetting } from '../../persistence/applying-settings/toggle-appearance-setting'
+import { createBackendDesktopCoreCalls } from '../../ipc/runtime-client/backend-core-calls'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import { syncAppWindowMenuFocusState } from '../../menu/app-menu-window'
 import {
@@ -34,9 +33,10 @@ import {
   buildWindowMenuState,
   canMoveFocusedTabToNewWindow,
   canMoveFocusedWindowBackToMain,
+  focusedWindowMovesBackOnlyToMain,
   canMoveFocusedWorkspaceToNewWindow
 } from './main-window-menu-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 
 let windowMenuRegistryWired = false
@@ -58,7 +58,8 @@ function syncWindowMenuFocusInPlace(): void {
     allWindowKeys: keys,
     canMoveWorkspaceToNewWindow: canMoveFocusedWorkspaceToNewWindow(),
     canMoveTabToNewWindow: canMoveFocusedTabToNewWindow(),
-    canMoveBackToMainWindow: canMoveFocusedWindowBackToMain()
+    canMoveBackToMainWindow: canMoveFocusedWindowBackToMain(),
+    moveBackLandsOnlyInMain: focusedWindowMovesBackOnlyToMain()
   })
 }
 
@@ -123,7 +124,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     onOpenWorktreePalette: (targetWindow) =>
       sendOpenWorktreePalette(targetWindow instanceof BrowserWindow ? targetWindow : null),
     toggleFocusedPageDevTools: (focused, window) =>
-      getLoadedBrowserHub()?.browserManager.toggleDevToolsOfFocusedPage(focused, window) ?? false,
+      getLoadedBrowserHub()?.browserManager.devTools.toggleForFocusedPage(focused, window) ?? false,
     onOpenSetupGuide: (targetWindow) => {
       recordCrashBreadcrumb('setup_guide_opened')
       sendOpenSetupGuide(targetWindow instanceof BrowserWindow ? targetWindow : null)
@@ -160,25 +161,25 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
         return
       }
       if (!store) {
+        void createBackendDesktopCoreCalls(state.backend)
+          .toggleAppearance(key)
+          .catch((error: unknown) => {
+            rebuildAppMenu()
+            console.warn('[menu] Failed to toggle appearance setting:', error)
+          })
         return
       }
-      const current = store.getSettings()
-      // Missing default-on values must toggle from visible to hidden; the Mobile item is default-off.
-      const next =
-        key === 'showMobileButton'
-          ? current.showMobileButton !== true
-          : getNextDefaultOnAppearanceSettingValue(current[key])
-      store.updateSettings({ [key]: next }, { notifyListeners: true })
+      toggleAppearanceSetting(store, key)
       rebuildAppMenu()
     },
     getAppearanceState: () => {
       const settings = settingsSource.getSettings()
       const ui = settingsSource.getUI()
       return {
-        showTasksButton: settings.showTasksButton !== false,
-        showAutomationsButton: settings.showAutomationsButton !== false,
-        showMobileButton: settings.showMobileButton === true,
-        showTitlebarAppName: settings.showTitlebarAppName !== false,
+        showTasksButton: isAppearanceSettingVisible(settings, 'showTasksButton'),
+        showAutomationsButton: isAppearanceSettingVisible(settings, 'showAutomationsButton'),
+        showMobileButton: isAppearanceSettingVisible(settings, 'showMobileButton'),
+        showTitlebarAppName: isAppearanceSettingVisible(settings, 'showTitlebarAppName'),
         statusBarVisible: isFocusedWindowStatusBarVisible(ui.statusBarVisible !== false)
       }
     },

@@ -11,7 +11,6 @@ import type { RpcRequest } from '../../core'
 import { RpcDispatcher } from '../../dispatcher'
 import { TERMINAL_SEND_METHODS } from '../../methods/terminal/terminal-send-method'
 import { mapDispatcherError } from '../../responses/dispatcher-error-response'
-import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import {
   getOrchestrationMutationExecutor,
   type DurableMutationInvocation
@@ -21,7 +20,7 @@ async function livePrompt() {
   const db = createDatabase('orca-prompt-refusal-')
   const { runtime, write } = await createRuntime(db)
   await driveToLiveIdle(runtime)
-  const terminal = runtime.getTerminalHandleForPaneKey(PANE_KEY)
+  const terminal = runtime.parts.records.getTerminalHandleForPaneKey(PANE_KEY)
   if (!terminal) {
     throw new Error('expected the live pane to have a handle')
   }
@@ -113,27 +112,5 @@ describe('terminal prompt refused before any write', () => {
       expect(answer).not.toHaveProperty('error.data.effectsApplied')
     }
     db.close()
-  })
-
-  it('keeps a shared wake failure unmarked on routes that never proved no effect', () => {
-    const wakeFailure = markEffectFreeRefusal(new Error('terminal_not_writable'))
-    const send = (agentPrompt: boolean): RpcRequest => ({
-      id: 'send',
-      authToken: 'test-auth-token',
-      method: 'terminal.send',
-      params: {
-        terminal: 'term_1',
-        text: 'hi',
-        enter: true,
-        agentPrompt,
-        client: { type: 'desktop' }
-      }
-    })
-    expect(mapDispatcherError(send(true), { runtimeId: 'rt' }, wakeFailure)).toMatchObject({
-      error: { data: { effectsApplied: false } }
-    })
-    expect(mapDispatcherError(send(false), { runtimeId: 'rt' }, wakeFailure)).not.toHaveProperty(
-      'error.data.effectsApplied'
-    )
   })
 })

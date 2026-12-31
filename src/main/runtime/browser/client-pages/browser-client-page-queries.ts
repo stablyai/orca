@@ -7,10 +7,12 @@ import type {
   BrowserTabListResult,
   BrowserTabShowResult,
   BrowserTabSwitchResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import { markUserCurrentTabs } from '../agent-tabs/user-current-tab'
 import { publishSwitchedBrowserSessionTab } from '../tabs/browser-tab-create-publication'
 import {
   resolveBrowserPageIdFromTabBar,
+  shownPageIds,
   type BrowserTabBarEntry
 } from '../tabs/browser-tab-listing'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
@@ -19,7 +21,7 @@ import type { RuntimeBrowserCommandHost } from '../commands/browser-command-cont
 type BrowserProfileLabel = { id: string; label: string }
 
 // Engine-free hosts still list/select desktop-hosted pages.
-export type BrowserClientPageQueryHost = Pick<
+type BrowserClientPageQueryHost = Pick<
   RuntimeBrowserCommandHost,
   | 'getAgentBrowserBridge'
   | 'resolveBrowserWorkspace'
@@ -84,9 +86,8 @@ export class BrowserClientPageQueries {
           active: clientPageActive ? false : tab.active
         }))
       : []
-    const barTabIds = tabBarUnifiedIds(
-      params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []
-    )
+    const tabBar = params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []
+    const barTabIds = tabBarUnifiedIds(tabBar)
     const tabs = [
       ...engineTabs,
       ...pages.map((page) =>
@@ -97,7 +98,13 @@ export class BrowserClientPageQueries {
         )
       )
     ]
-    return { tabs: tabs.map((tab, index) => ({ ...tab, index })) }
+    return {
+      tabs: markUserCurrentTabs(
+        tabs.map((tab, index) => ({ ...tab, index })),
+        [this.host.getAgentBrowserBridge()?.personPick, (id) => registry.personPick(id)],
+        shownPageIds(tabBar)
+      )
+    }
   }
 
   /** Resolve a copied tab/workspace alias once and return the tab bar read when it can be reused. */

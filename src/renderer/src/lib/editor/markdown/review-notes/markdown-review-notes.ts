@@ -2,6 +2,7 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import { quoteMarkdownNoteExcerpt } from '../../../../../../shared/file-review/diff-comments-format'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { getDiffCommentLineLabel } from '../../../source-control/review/comments/diff-comment-compat'
+import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
 const MAX_EXCERPT_LINES = 8
 const MAX_CARD_QUOTE_LENGTH = 60
@@ -28,23 +29,26 @@ export function sortMarkdownReviewNotes(
   })
 }
 
+/** The noted lines; a long range keeps its first and last ones. */
+export function getReviewExcerptLines(
+  content: string,
+  note: Pick<DiffComment, 'lineNumber' | 'startLine'>
+): string[] {
+  const startLine = Math.max(1, note.startLine ?? note.lineNumber)
+  const endLine = Math.max(startLine, note.lineNumber)
+  const selected = getMarkdownReviewSelectedLines(content, startLine, endLine)
+  return selected.count <= MAX_EXCERPT_LINES
+    ? selected.lines
+    : [...selected.headLines, '...', ...selected.tailLines]
+}
+
 export function getMarkdownReviewExcerpt(
   content: string,
   note: Pick<DiffComment, 'lineNumber' | 'startLine'>
 ): string {
-  const startLine = Math.max(1, note.startLine ?? note.lineNumber)
-  const endLine = Math.max(startLine, note.lineNumber)
-  const selected = getMarkdownReviewSelectedLines(content, startLine, endLine)
-  if (selected.count === 0) {
-    return ''
-  }
-
-  const excerpt =
-    selected.count <= MAX_EXCERPT_LINES
-      ? selected.lines
-      : [...selected.headLines, '...', ...selected.tailLines]
-
-  return excerpt.map((line) => `> ${line}`).join('\n')
+  return getReviewExcerptLines(content, note)
+    .map((line) => `> ${line}`)
+    .join('\n')
 }
 
 function getMarkdownReviewSelectedLines(
@@ -132,7 +136,7 @@ function formatBoundedMarkdownReviewCardQuote(text: string): string | undefined 
   let pendingWhitespace = false
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index)
-    if (isMarkdownReviewCardQuoteWhitespace(code)) {
+    if (isWhitespaceCode(code)) {
       pendingWhitespace = normalized.length > 0
       continue
     }
@@ -146,22 +150,6 @@ function formatBoundedMarkdownReviewCardQuote(text: string): string | undefined 
     }
   }
   return normalized.length > 0 ? normalized : undefined
-}
-
-function isMarkdownReviewCardQuoteWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 export function getMarkdownReviewCardQuote(
@@ -185,7 +173,8 @@ function formatMarkdownReviewNoteDetails(note: MarkdownReviewNote, content: stri
     : getMarkdownReviewExcerpt(content, note)
   const parts = [
     getDiffCommentLineLabel(note),
-    excerpt ? `Excerpt:\n${excerpt}` : null,
+    // The empty line ends the quote; without it Markdown pulls the comment in.
+    excerpt ? `Excerpt:\n${excerpt}\n` : null,
     `User comment: "${escapeMarkdownReviewNoteBody(note.body)}"`
   ]
   return parts.filter((part): part is string => part !== null).join('\n')

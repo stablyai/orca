@@ -1,12 +1,9 @@
-import { resolveRepoBadgeColor } from '../../../../src/shared/repository/appearance/repo-badge-color'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+import { resolveRepoBadgeColor } from '#shared/repository/appearance/repo-badge-color'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getHostContextLabel,
   type HostContextLabelSources
-} from '../../../../src/shared/worktree/row-display/host-context-labels'
+} from '#shared/worktree/row-display/host-context-labels'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -77,8 +74,12 @@ export function taskProject(
     case 'gitlabTodo':
       return { key: item.source.projectPath, label: item.source.projectPath }
     case 'jira': {
-      const { project } = item.source
-      return { key: project.id, label: project.name || project.key }
+      const { project, siteId } = item.source
+      // Site-qualify Jira project ids because separate Jira sites reuse numeric ids (e.g. 10000).
+      return {
+        key: siteId ? `${siteId}:${project.id}` : project.id,
+        label: project.name || project.key
+      }
     }
     case 'linear':
       return { key: item.source.team.id, label: item.source.team.name }

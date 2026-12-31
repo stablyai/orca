@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import {
   createManagedCommandMatcher,
-  removeManagedCommands
+  stripManagedHookEntries
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
   hooksJsonErrorStatus,
@@ -40,20 +40,10 @@ export function stripCodexManagedHookEffects(
   const nextHooks = { ...config.hooks }
   // Match by filename to remove older builds' hooks even after script relocation.
   const isManagedCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (!Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
-  }
+  stripManagedHookEntries(nextHooks, isManagedCommand)
   if (configExists) {
     // Strip top-level plugin metadata that makes Codex reject hooks.json.
-    writeCodexHooksJson(configPath, nextHooks)
+    writeCodexHooksJson(configPath, nextHooks, { managedHome: true })
   }
   removeRuntimeManagedHookTrustEntries(configPath, codexHashes, runtimeHomePath)
   return { kind: 'written', complete: true }

@@ -1,19 +1,17 @@
 import { readStructuredAgentLaunchRecords } from '../../agent-session/launch/structured-agent-session-launch-persistence'
 import { isMainWindow, isWorkspaceOwnedByThisWindow } from '../ownership/window-ownership-client'
 
-import {
-  type ExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { type ExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   type WorkspaceKey,
   folderWorkspaceKey,
   parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type WorkspaceSessionHydrationOptions = {
   additionalValidWorkspaceKeys?: readonly WorkspaceKey[]
@@ -55,10 +53,6 @@ const WORKSPACE_KEYED_SESSION_FIELDS = [
   ...WORKSPACE_SELECTION_SESSION_FIELDS,
   ...WORKSPACE_HISTORY_SESSION_FIELDS
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
 
 function addFolderWorkspaceKey(keys: Set<WorkspaceKey>, value: unknown): void {
   if (typeof value !== 'string') {

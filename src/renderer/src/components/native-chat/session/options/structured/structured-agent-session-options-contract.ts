@@ -3,8 +3,8 @@ import type {
   StructuredAgentSessionMutate
 } from '../../structured/writes/use-structured-agent-session-mutate'
 import type { StructuredAgentSessionLaunchView } from '../../../host-access/use-native-chat-provisional-launch'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type StructuredAgentSessionOptionsArgs = {
   agent: AgentType
@@ -24,23 +24,4 @@ export type StructuredAgentSessionOptionsArgs = {
   capturePresentation?: CaptureStructuredAgentSessionPresentation
   mutate: StructuredAgentSessionMutate
   launch?: StructuredAgentSessionLaunchView
-}
-
-import type { AgentSessionConversationCommand } from '../../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import type { AgentSessionRewindSupport } from '../../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
-
-export type StructuredSessionConversationSupport = {
-  sessionId: string
-  /** Absent from a host that predates them. */
-  commands: readonly AgentSessionConversationCommand[] | undefined
-  threadGoal: AgentSessionOptionsResult['threadGoal']
-  reportedThreadGoal: AgentSessionOptionsResult['reportedThreadGoal']
-  contextUsage: AgentSessionOptionsResult['contextUsage']
-  acceptsImages: boolean | undefined
-  rewind: AgentSessionRewindSupport
-  /** Whether the installed agent copies its conversation natively; absent means unknown. */
-  forkSupport?: AgentSessionOptionsResult['forkSupport']
-  /** The fence the read answered for; rewind support is only that runtime's. */
-  fence: number | null
 }

@@ -2,11 +2,11 @@ import { useCallback, useMemo, useState } from 'react'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { NativeChatDiffCard } from '../diffs/NativeChatDiffCard'
 import { NativeChatTaskList } from '../tasks/NativeChatTaskList'
 import { NativeChatToolLine } from '../lines/NativeChatToolLine'
-import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
+import type { NativeChatDiffReveal } from '#shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatToolRunAsides } from './NativeChatToolRun'
 import { buildNativeChatToolRunRows, type NativeChatToolRunRow } from './native-chat-tool-run-rows'
 import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
@@ -15,7 +15,7 @@ import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
 export function NativeChatToolRunMemberList({
   blocks,
   headerBlocks,
-  opensCommand,
+  openedCommand,
   previousTodoWrite,
   previousUpdatePlan,
   revealedDiff,
@@ -26,8 +26,8 @@ export function NativeChatToolRunMemberList({
   /** Every tool block of the run; `headerBlocks` is those minus its asks. */
   blocks: NativeChatBlock[]
   headerBlocks: NativeChatBlock[]
-  /** The run is one command, so opening it opens the command too. */
-  opensCommand: boolean
+  /** The call that opens with the run: the one its line named, or the run's one command. */
+  openedCommand?: NativeChatToolCallBlock
   /** Rows the transcript draws among the calls, such as the thoughts between them. */
   asides?: NativeChatToolRunAsides
   previousTodoWrite?: NativeChatToolCallBlock
@@ -36,8 +36,6 @@ export function NativeChatToolRunMemberList({
   onRevealDiff?: (element: HTMLElement) => void
   disclosureId?: string
 }): React.JSX.Element {
-  // As the run was opened: a second call must not close the first under the reader.
-  const [defaultOpen] = useState(opensCommand)
   // One flat keyed row list with or without asides, so a row gaining its first never remounts a line.
   const rows = useMemo(
     () =>
@@ -49,6 +47,19 @@ export function NativeChatToolRunMemberList({
         previousUpdatePlan
       }),
     [asides, blocks, headerBlocks, previousTodoWrite, previousUpdatePlan]
+  )
+  // Kept from when the run was opened: a second call must not close the first under the reader.
+  const [openedRowKey] = useState(
+    () =>
+      rows.find(
+        (row) =>
+          row.kind === 'line' &&
+          openedCommand !== undefined &&
+          (row.block === openedCommand ||
+            (row.block.type === 'tool-call' &&
+              row.block.callId !== undefined &&
+              row.block.callId === openedCommand.callId))
+      )?.key
   )
 
   const renderRow = useCallback(
@@ -88,7 +99,8 @@ export function NativeChatToolRunMemberList({
             <NativeChatToolLine
               block={row.block}
               result={row.result}
-              defaultOpen={defaultOpen}
+              hasDiffRow={row.hasDiffRow}
+              defaultOpen={row.key === openedRowKey}
               disclosureKey={
                 disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
               }
@@ -96,7 +108,7 @@ export function NativeChatToolRunMemberList({
           )
       }
     },
-    [defaultOpen, disclosureId, onRevealDiff, revealedDiff]
+    [disclosureId, onRevealDiff, openedRowKey, revealedDiff]
   )
 
   return (

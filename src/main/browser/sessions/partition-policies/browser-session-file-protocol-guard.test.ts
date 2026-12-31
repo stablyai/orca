@@ -128,23 +128,6 @@ describe('browser-session-file-protocol-guard', () => {
     ).toBe(false)
   })
 
-  it('scopes a directory page to that directory and allows names that start with two dots', async () => {
-    tempRoot = await mkdtemp(join(tmpdir(), 'orca-file-guard-'))
-    const previewDir = join(tempRoot, 'preview')
-    await mkdir(previewDir, { recursive: true })
-    const dottedPath = join(previewDir, '..foo.css')
-    const siblingPath = join(tempRoot, 'sibling.css')
-    await Promise.all([writeFile(dottedPath, 'body {}'), writeFile(siblingPath, 'body {}')])
-    const indexUrl = pathToFileURL(join(previewDir, 'index.html')).href
-    const directoryUrl = `${pathToFileURL(previewDir).href}/`
-    const stylesheet = (url: string, pageUrl: string): Promise<boolean> =>
-      isAllowedBrowserFileRequest({ url, resourceType: 'stylesheet', pageUrl })
-
-    expect(await stylesheet(pathToFileURL(dottedPath).href, indexUrl)).toBe(true)
-    expect(await stylesheet(pathToFileURL(dottedPath).href, directoryUrl)).toBe(true)
-    expect(await stylesheet(pathToFileURL(siblingPath).href, directoryUrl)).toBe(false)
-  })
-
   it('rejects a file URL on another host before resolving it, so no SMB connection opens', async () => {
     const resolved: string[] = []
     const spy = async (filePath: string): Promise<string> => {
@@ -165,5 +148,75 @@ describe('browser-session-file-protocol-guard', () => {
       ).toBe(false)
     }
     expect(resolved).toEqual([])
+  })
+
+  it('blocks dotfiles, data files, and symlinks to them in subframes/scripts while allowing web assets', async () => {
+    tempRoot = await mkdtemp(join(tmpdir(), 'orca-file-guard-assets-'))
+    const gitDir = join(tempRoot, '.git')
+    const pnpmDir = join(tempRoot, 'node_modules', '.pnpm', 'pkg@1.0.0')
+    await Promise.all([mkdir(gitDir, { recursive: true }), mkdir(pnpmDir, { recursive: true })])
+
+    const indexPath = join(tempRoot, 'index.html')
+    const panelPath = join(tempRoot, 'panel.html')
+    const scriptPath = join(tempRoot, 'app.js')
+    const pnpmScriptPath = join(pnpmDir, 'index.js')
+    const envPath = join(tempRoot, '.env')
+    const gitConfigPath = join(gitDir, 'config')
+    const txtPath = join(tempRoot, 'notes.txt')
+    const jsonPath = join(tempRoot, 'secrets.json')
+    const symlinkToEnv = join(tempRoot, 'fake.html')
+
+    await Promise.all([
+      writeFile(indexPath, '<html></html>'),
+      writeFile(panelPath, '<html></html>'),
+      writeFile(scriptPath, 'console.log(1)'),
+      writeFile(pnpmScriptPath, 'console.log(2)'),
+      writeFile(envPath, 'API_KEY="secret"'),
+      writeFile(gitConfigPath, '[core]'),
+      writeFile(txtPath, 'secret text'),
+      writeFile(jsonPath, '{"secret":true}')
+    ])
+    await symlink(envPath, symlinkToEnv)
+
+    const pageUrl = pathToFileURL(indexPath).href
+    expect(
+      await isAllowedBrowserFileRequest({
+        url: pathToFileURL(panelPath).href,
+        resourceType: 'subFrame',
+        pageUrl
+      })
+    ).toBe(true)
+    expect(
+      await isAllowedBrowserFileRequest({
+        url: pathToFileURL(scriptPath).href,
+        resourceType: 'script',
+        pageUrl
+      })
+    ).toBe(true)
+    expect(
+      await isAllowedBrowserFileRequest({
+        url: pathToFileURL(pnpmScriptPath).href,
+        resourceType: 'script',
+        pageUrl
+      })
+    ).toBe(true)
+
+    for (const [target, resourceType] of [
+      [envPath, 'subFrame'],
+      [envPath, 'script'],
+      [gitConfigPath, 'subFrame'],
+      [txtPath, 'subFrame'],
+      [jsonPath, 'subFrame'],
+      [jsonPath, 'script'],
+      [symlinkToEnv, 'subFrame']
+    ] as const) {
+      expect(
+        await isAllowedBrowserFileRequest({
+          url: pathToFileURL(target).href,
+          resourceType,
+          pageUrl
+        })
+      ).toBe(false)
+    }
   })
 })

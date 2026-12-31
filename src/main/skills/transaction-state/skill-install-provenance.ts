@@ -1,13 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import type {
   ManagedSkillInstall,
   SkillPlacementResult
-} from '../../../shared/skills/installation/skill-install-contract'
-import { renameSkillPathWithWindowsRetry } from '../filesystem/skill-windows-rename-retry'
+} from '#shared/skills/installation/skill-install-contract'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { SkillInstalledFileMode } from '../filesystem/skill-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
+import { stablePathId } from '../discovery/skill-discovery-classification'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 
 export type SkillInstallReceiptV1 = {
   schemaVersion: 1
@@ -52,7 +55,7 @@ export async function writeSkillStateFile(path: string, value: unknown): Promise
     await handle.close()
   }
   try {
-    await renameSkillPathWithWindowsRetry(temporary, path)
+    await renameWithWindowsRetry(temporary, path)
   } finally {
     await rm(temporary, { force: true }).catch(() => undefined)
   }
@@ -88,10 +91,59 @@ function isReceipt(value: unknown): value is SkillInstallReceiptV1 {
   )
 }
 
+/** Marked for a WSL host's takeover: readers of version 1, older builds too, see no receipt. */
+export const HANDOVER_RECEIPT_VERSION = 2
+
+export function parseStoredSkillReceipt(
+  value: unknown
+): { receipt: SkillInstallReceiptV1; handoverOperationId?: string } | null {
+  if (isReceipt(value)) {
+    return { receipt: value }
+  }
+  if (!isPlainRecord(value) || value.schemaVersion !== HANDOVER_RECEIPT_VERSION) {
+    return null
+  }
+  const { handoverOperationId, ...rest } = value
+  const receipt: unknown = { ...rest, schemaVersion: 1 }
+  return isReceipt(receipt) && typeof handoverOperationId === 'string'
+    ? { receipt, handoverOperationId }
+    : null
+}
+
+// Same identity as native discovery's row id, so Share matches this install, not a namesake.
+async function discoveredSkillIds(receipt: SkillInstallReceiptV1): Promise<string[]> {
+  const directories = [
+    receipt.canonicalPath,
+    // An independent copy is its own discovery row; an alias resolves to the canonical path.
+    ...receipt.placements
+      .filter(
+        (placement) =>
+          placement?.topology === 'independent-copy' &&
+          (placement.status === 'installed' || placement.status === 'unchanged') &&
+          typeof placement.path === 'string'
+      )
+      .map((placement) => placement.path)
+  ]
+  const ids = await Promise.all(
+    directories.map(async (directory) => {
+      const skillFilePath = join(directory, 'SKILL.md')
+      // The stopped-distro check covers only the canonical path; resolving a copy could start a distro.
+      const canonicalPath =
+        directory !== receipt.canonicalPath && isWslBackedPath(directory)
+          ? skillFilePath
+          : await realpath(skillFilePath).catch(() => skillFilePath)
+      return stablePathId(canonicalPath)
+    })
+  )
+  return [...new Set(ids)].slice(0, 64)
+}
+
 export async function listManagedSkillInstalls(
   stateDirectory: string,
   options?: {
     observeReceipt?: (receipt: SkillInstallReceiptV1) => Promise<{ observedDigest: string } | null>
+    /** Why its files must not be read now; the saved state is listed instead. */
+    uncheckedReceipt?: (receipt: SkillInstallReceiptV1) => Promise<ManagedSkillInstall['unchecked']>
   }
 ): Promise<Omit<ManagedSkillInstall, 'destination'>[]> {
   const receiptsDirectory = join(stateDirectory, 'receipts')
@@ -100,17 +152,30 @@ export async function listManagedSkillInstalls(
     .slice(0, 2048)
   const installs = await Promise.all(
     entries.map(async (entry): Promise<Omit<ManagedSkillInstall, 'destination'> | null> => {
-      const parsed = await readFile(join(receiptsDirectory, entry.name), 'utf8')
-        .then((value): unknown => JSON.parse(value))
+      const stored = await readFile(join(receiptsDirectory, entry.name), 'utf8')
+        .then((value) => parseStoredSkillReceipt(JSON.parse(value)))
         .catch(() => null)
-      if (!isReceipt(parsed)) {
+      if (!stored) {
         return null
       }
-      const observed = options?.observeReceipt
-        ? await options.observeReceipt(parsed).catch(() => null)
-        : await nativeSkillInstallFilesystem
-            .observeSkill(parsed.canonicalPath, parsed.fileModes)
-            .catch(() => null)
+      const parsed = stored.receipt
+      const unchecked =
+        (await options?.uncheckedReceipt?.(parsed)) ??
+        (stored.handoverOperationId && parsed.wslDistro
+          ? { distro: parsed.wslDistro, stopped: false }
+          : undefined)
+      const observed = unchecked
+        ? { observedDigest: parsed.packageDigest }
+        : options?.observeReceipt
+          ? await options.observeReceipt(parsed).catch(() => null)
+          : await nativeSkillInstallFilesystem
+              .observeSkill(parsed.canonicalPath, parsed.fileModes)
+              .catch(() => null)
+      const state = observed
+        ? observed.observedDigest === parsed.packageDigest
+          ? 'unchanged'
+          : 'modified'
+        : 'missing'
       return {
         name: basename(parsed.canonicalPath),
         packageId: parsed.packageId,
@@ -121,11 +186,12 @@ export async function listManagedSkillInstalls(
         destinationIdentity: parsed.destinationIdentity,
         installedAt: parsed.installedAt,
         ...(parsed.providers ? { providers: parsed.providers } : {}),
-        state: observed
-          ? observed.observedDigest === parsed.packageDigest
-            ? 'unchanged'
-            : 'modified'
-          : 'missing'
+        ...(unchecked ? { unchecked } : {}),
+        // WSL discovery hashes the Linux path, which this side cannot name, so Share matches by name.
+        ...(unchecked || parsed.wslDistro || state === 'missing'
+          ? {}
+          : { discoveredSkillIds: await discoveredSkillIds(parsed) }),
+        state
       }
     })
   )

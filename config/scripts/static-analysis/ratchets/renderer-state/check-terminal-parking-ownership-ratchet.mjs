@@ -1,8 +1,12 @@
+import { createHash, hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
+import { sourceImportPath } from '../../../workspace/source-imports/source-import-path.mjs'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 
 const RENDERER = 'src/renderer/src/'
 const WATCHERS = `${RENDERER}components/terminal-pane/parking/output-watchers/`
@@ -23,10 +27,7 @@ const ROOTS = new Map([
     `${RENDERER}components/terminal/workspace-mounting/terminal-parking-pass-candidates.ts`,
     ['collectTerminalParkingPassCandidates']
   ],
-  [
-    `${RENDERER}components/terminal/workspace-mounting/split-group-mount.ts`,
-    ['anyMountedWorktreeHasLayout']
-  ],
+  [`${RENDERER}store/terminals/mounting/split-group-mount.ts`, ['anyMountedWorktreeHasLayout']],
   [
     `${RENDERER}components/terminal-pane/parking/lifecycle/use-parked-terminal-watcher-synchronization.ts`,
     ['useParkedTerminalWatcherSynchronization']
@@ -96,7 +97,7 @@ const COLD_RESYNCS = new Set([
   `${RENDERER}store/terminals/sleep/sleeping-agent-record-index.ts#resyncSleepingAgentRecordKeys`
 ])
 
-function isColdResyncCall(node, source) {
+function isColdResyncCall(ts, node, source) {
   for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
     if (
       ts.isConditionalExpression(ancestor) &&
@@ -173,10 +174,19 @@ const RECORD_TRANSITIONS = new Set([
   'removePaneKeysByTabPrefix'
 ])
 
-function collectUnaddressedWrites(root) {
+function collectUnaddressedWrites(root, cache) {
   const violations = []
   for (const rel of ORDINARY_WRITERS) {
-    const { source, aliases, assignments } = readModule(root, rel)
+    const text = fs.readFileSync(path.join(root, rel), 'utf8')
+    const key = cache ? hash('sha256', `writer\0${rel}\0${text}`, 'base64url') : null
+    const cached = key ? cache.get(key) : undefined
+    if (cached !== undefined) {
+      violations.push(...cached)
+      continue
+    }
+    const ts = getTypeScript()
+    const { source, aliases, assignments } = readModule(root, rel, text)
+    const fileViolations = []
     function addressed(value, field, seen = new Set()) {
       if (ts.isCallExpression(value) && ts.isIdentifier(value.expression)) {
         return RECORD_TRANSITIONS.has(value.expression.text)
@@ -209,41 +219,40 @@ function collectUnaddressedWrites(root) {
         const value = ts.isPropertyAssignment(node) ? node.initializer : node.name
         if (ADDRESSED_FIELDS.has(field) && !addressed(value, field)) {
           const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
-          violations.push(`${rel}:${line}: ${field} write needs complete record-key provenance.`)
+          fileViolations.push(
+            `${rel}:${line}: ${field} write needs complete record-key provenance.`
+          )
         }
       }
       ts.forEachChild(node, visit)
     }
     visit(source)
+    if (key) {
+      cache.set(key, fileViolations)
+    }
+    violations.push(...fileViolations)
   }
   return violations
 }
 
-function resolveImport(root, from, specifier) {
-  const base = specifier.startsWith('@/')
-    ? RENDERER + specifier.slice(2)
-    : specifier.startsWith('.')
-      ? path.posix.join(path.posix.dirname(from), specifier)
-      : null
+function resolveImport(root, from, specifier, absentProbes) {
+  const base = sourceImportPath(from, specifier)
   if (!base) {
     return null
   }
-  return (
-    [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find(
-      (candidate) =>
-        fs.existsSync(path.join(root, candidate)) &&
-        fs.statSync(path.join(root, candidate)).isFile()
-    ) ?? null
-  )
+  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`]) {
+    const fullPath = path.join(root, candidate)
+    if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+      return candidate
+    }
+    absentProbes?.add(candidate)
+  }
+  return null
 }
 
-function readModule(root, rel) {
-  const source = ts.createSourceFile(
-    rel,
-    fs.readFileSync(path.join(root, rel), 'utf8'),
-    ts.ScriptTarget.Latest,
-    true
-  )
+function readModule(root, rel, text = fs.readFileSync(path.join(root, rel), 'utf8'), absentProbes) {
+  const ts = getTypeScript()
+  const source = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true)
   const imports = new Map()
   const functions = new Map()
   const aliases = new Map()
@@ -260,7 +269,7 @@ function readModule(root, rel) {
       assignments.set(node.left.text, values)
     }
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      const target = resolveImport(root, rel, node.moduleSpecifier.text)
+      const target = resolveImport(root, rel, node.moduleSpecifier.text, absentProbes)
       const bindings = node.importClause?.namedBindings
       if (target && bindings && ts.isNamedImports(bindings)) {
         for (const binding of bindings.elements) {
@@ -290,8 +299,59 @@ function readModule(root, rel) {
   return { source, imports, functions, aliases, assignments }
 }
 
-export function collectParkingOwnershipViolations(root = process.cwd()) {
+function digestGraphInputs(root, files, absent, maxMtimeMs = null) {
+  const hasher = createHash('sha256')
+  try {
+    for (const candidate of absent) {
+      const fullPath = path.join(root, candidate)
+      if (fs.existsSync(fullPath) && fs.statSync(fullPath).isFile()) {
+        return null
+      }
+      hasher.update(`absent\0${candidate}\0`)
+    }
+    for (const rel of files) {
+      const fullPath = path.join(root, rel)
+      const bytes = fs.readFileSync(fullPath)
+      // Checked after the read, so an edit in between cannot name the old result.
+      if (maxMtimeMs !== null) {
+        const info = fs.statSync(fullPath)
+        if (Math.max(info.ctimeMs, info.mtimeMs) >= maxMtimeMs) {
+          return null
+        }
+      }
+      hasher.update(`file\0${rel}\0`)
+      hasher.update(bytes)
+      hasher.update('\0')
+    }
+    return hasher.digest('base64url')
+  } catch {
+    return null
+  }
+}
+
+export function collectParkingOwnershipViolations(root = process.cwd(), cache = null) {
+  if (cache) {
+    const depMeta = cache.get('parking-deps')
+    if (depMeta) {
+      const digest = digestGraphInputs(root, depMeta.files, depMeta.absent)
+      const cached = digest ? cache.get(`parking\0${digest}`) : undefined
+      if (cached !== undefined) {
+        return cached
+      }
+    }
+  }
+  const startedAt = Date.now()
+  const ts = getTypeScript()
   const modules = new Map()
+  const absentProbes = new Set()
+  const load = (rel) => {
+    let mod = modules.get(rel)
+    if (!mod) {
+      mod = readModule(root, rel, undefined, absentProbes)
+      modules.set(rel, mod)
+    }
+    return mod
+  }
   const pending = [...ROOTS].flatMap(([rel, names]) =>
     names.map((name) => ({ rel, name, tainted: new Set() }))
   )
@@ -310,10 +370,7 @@ export function collectParkingOwnershipViolations(root = process.cwd()) {
       continue
     }
     visited.add(identity)
-    let mod = modules.get(rel)
-    if (!mod) {
-      modules.set(rel, (mod = readModule(root, rel)))
-    }
+    const mod = load(rel)
     const fn = mod.functions.get(name)
     if (!fn) {
       continue
@@ -403,15 +460,12 @@ export function collectParkingOwnershipViolations(root = process.cwd()) {
           const target = mod.imports.get(callee.text) ?? { rel, name: callee.text }
           if (
             COLD_RESYNCS.has(`${target.rel}#${target.name}`) &&
-            !isColdResyncCall(node, mod.source)
+            !isColdResyncCall(ts, node, mod.source)
           ) {
             report(node)
           }
           if (!STORE_BOUNDARIES.has(target.rel)) {
-            let targetModule = modules.get(target.rel)
-            if (!targetModule) {
-              modules.set(target.rel, (targetModule = readModule(root, target.rel)))
-            }
+            const targetModule = load(target.rel)
             const called = targetModule.functions.get(target.name)
             const parameters = new Set()
             called?.parameters.forEach((parameter, index) => {
@@ -433,12 +487,29 @@ export function collectParkingOwnershipViolations(root = process.cwd()) {
     }
     visit(fn.body)
   }
-  return [...violations].sort()
+  const result = [...violations].sort()
+  if (cache) {
+    const files = [...modules.keys()].sort()
+    const absent = [...absentProbes].sort()
+    const digest = digestGraphInputs(root, files, absent, startedAt)
+    if (digest) {
+      cache.set('parking-deps', { files, absent })
+      cache.set(`parking\0${digest}`, result)
+    }
+  }
+  return result
 }
 
-function collectPublicCoverageViolations(root) {
+function collectPublicCoverageViolations(root, cache) {
   const rel = `${WATCHERS}parked-terminal-tab-coverage.ts`
-  const { source } = readModule(root, rel)
+  const text = fs.readFileSync(path.join(root, rel), 'utf8')
+  const key = cache ? hash('sha256', `coverage\0${rel}\0${text}`, 'base64url') : null
+  const cached = key ? cache.get(key) : undefined
+  if (cached !== undefined) {
+    return cached
+  }
+  const ts = getTypeScript()
+  const { source } = readModule(root, rel, text)
   const privateNames = new Set([
     'fallbackParkedPaneCandidates',
     'resolveParkedTerminalPaneCandidates',
@@ -462,15 +533,25 @@ function collectPublicCoverageViolations(root) {
       violations.push(`${rel}: raw coverage derivation must stay private to its owner.`)
     }
   }
+  if (key) {
+    cache.set(key, violations)
+  }
   return violations
 }
 
 export function main(root = process.cwd()) {
+  const cache = openCloneResultCache(root, {
+    name: 'terminal-parking-ownership-v1',
+    disableVariable: 'ORCA_FILE_COUNTS_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 2_000
+  })
   const violations = [
-    ...collectParkingOwnershipViolations(root),
-    ...collectUnaddressedWrites(root),
-    ...collectPublicCoverageViolations(root)
+    ...collectParkingOwnershipViolations(root, cache),
+    ...collectUnaddressedWrites(root, cache),
+    ...collectPublicCoverageViolations(root, cache)
   ]
+  cache.save()
   for (const violation of violations) {
     console.error(violation)
   }

@@ -1,3 +1,5 @@
+import type { DaemonConnectionErrorCode } from './daemon-connection-error'
+
 export type HelloMessage = {
   type: 'hello'
   version: number
@@ -12,6 +14,8 @@ export type HelloMessage = {
   windowsProviderRelay?: true
 }
 
+export type DaemonRuntime = 'bun' | 'node'
+
 export type DaemonEndpointIdentity = {
   pid: number
   startedAtMs: number
@@ -19,6 +23,7 @@ export type DaemonEndpointIdentity = {
   /** Optional launch metadata. Absent from daemons that predate it; readers must fall back. */
   entryPath?: string
   appVersion?: string
+  runtime?: DaemonRuntime
   spawnerExecPath?: string
   providerSpawn?: true
   /** Serves the relay RPCs (v63+); absent on Windows until agents can be tied to the daemon. */
@@ -29,7 +34,7 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
-  /** Supports attachment-scoped byte-credit delivery windows (`relayCredit`, `attachmentId`). */
+  /** Supports attachment-scoped byte-credit delivery windows (`initialCreditBytes` and `attachmentId` on `relayAttach`). */
   providerRelayFlowControl?: true
   /** Holds Pi `extension_ui_request` dialogs until `extension_ui_response` or `agent_end`. */
   providerRelayTypedDialogs?: true
@@ -49,6 +54,8 @@ export type HelloResponse = {
   type: 'hello'
   ok: boolean
   error?: string
+  /** Absent from daemons that predate it. */
+  connectionErrorCode?: DaemonConnectionErrorCode
   daemonIdentity?: DaemonEndpointIdentity
   /** Echoed only when the daemon switches this stream socket to that framing after this line. */
   streamFraming?: string

@@ -2,12 +2,12 @@ import { useLayoutEffect, useMemo, useState } from 'react'
 import {
   buildExplicitEntriesByTabId,
   type TabPaneInputSources
-} from '../../../../../shared/sidebar-list/sorting/smart-attention'
+} from '#shared/sidebar-list/sorting/smart-attention'
 import {
   orderRecentWorkspaceTabs,
   type RecentWorkspaceTabRow
 } from '@/lib/workspace/search/palette/recent-workspace-tab-rows'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   EMPTY_RECENT_TAB_ORDER,
   type OpenTabRecentRow,
@@ -23,7 +23,7 @@ import {
   getPaletteWorktreeExecutionHostId,
   getPaletteWorktreeIdentity
 } from '@/lib/workspace/search/palette-repo-resolution'
-import { encodePaletteIdentity } from '../../../../../shared/palette-match/palette-ranking'
+import { encodePaletteIdentity } from '#shared/palette-match/palette-ranking'
 
 type WorktreeJumpPaletteRecentTabsInput = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteOpenTabs &

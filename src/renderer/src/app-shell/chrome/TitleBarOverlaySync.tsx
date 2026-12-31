@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
-import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import {
+  observeTitleBarDialogs,
   resolveTitleBarOverlaySurface,
   syncTitleBarOverlayColors
 } from './sync-title-bar-overlay-colors'
@@ -78,8 +79,9 @@ export function TitleBarOverlaySync({
     surface === 'tab-strip' ? selectTopRightTabStripKey(state) : null
   )
   const topRightGroupId = tabStripKey ? tabStripKey.slice(0, tabStripKey.lastIndexOf(':')) : null
-  const leftSidebarTint =
-    surface === 'left-titlebar' ? layout.leftSidebarStyle?.['--worktree-sidebar'] : undefined
+  const leftSidebarTint = layout.leftSidebarStyle?.['--worktree-sidebar']
+
+  useEffect(observeTitleBarDialogs, [])
 
   useEffect(() => {
     syncTitleBarOverlayColors({ surface, topRightGroupId })

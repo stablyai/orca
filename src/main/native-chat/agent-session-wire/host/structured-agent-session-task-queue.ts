@@ -1,5 +1,5 @@
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 
 export class StructuredAgentSessionTaskQueue {
   private readonly chains = new Map<string, Promise<void>>()
@@ -91,6 +91,10 @@ export class StructuredAgentSessionTaskQueue {
           location.workspaceId === workspaceId && location.executionHostId === executionHostId
       )
       .map(({ sessionId }) => sessionId)
+  }
+
+  pendingAttachSessionIds(): string[] {
+    return [...this.pendingLocations.values()].map(({ sessionId }) => sessionId)
   }
 
   hasPendingAttach(sessionId: string): boolean {

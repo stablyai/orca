@@ -1,16 +1,14 @@
-import { useCallback } from 'react'
 import { Pressable, Text, type PressableProps, type StyleProp, type TextStyle } from 'react-native'
-import { useSharedNowSnapshot } from '../../hooks/use-now'
+import { useTimeAgo } from '../../hooks/use-time-ago'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
+import { useSnoozeTime } from '../threads/use-snooze-time'
 import { useAgentSpinnerActive } from './agent-spinner-visibility'
 
 /** An agent's age as words; its reader redraws when the words change, not on every 30 s tick. */
 export function useAgentAge(at: number): string {
   const t = useMobileTranslation()
-  const select = useCallback((now: number) => (at > 0 ? formatTimeAgo(at, now, t) : ''), [at, t])
   const active = useAgentSpinnerActive()
-  return useSharedNowSnapshot(30_000, select, active && at > 0)
+  return useTimeAgo(at > 0 ? at : null, t, 30_000, active) ?? ''
 }
 
 /** An agent row's age: the only part of a row the 30 s clock redraws. */
@@ -23,10 +21,15 @@ export function AgentRelativeTime(props: { at: number; style?: StyleProp<TextSty
   )
 }
 
-type AgedLabel = { at: number; spokenLabel: (age: string) => string }
-/** A row's pressable, whose spoken label carries the current age without redrawing the row it wraps. */
+type AgedLabel = {
+  at: number
+  snoozedUntil?: number
+  spokenLabel: (age: string, until: string) => string
+}
+/** A row's pressable, whose spoken label carries the current age, and when a snooze ends, without redrawing the row it wraps. */
 export function AgentAgedPressable(props: Omit<PressableProps, 'accessibilityLabel'> & AgedLabel) {
-  const { at, spokenLabel, ...pressable } = props
+  const { at, snoozedUntil, spokenLabel, ...pressable } = props
   const age = useAgentAge(at)
-  return <Pressable {...pressable} accessibilityLabel={spokenLabel(age)} />
+  const until = useSnoozeTime(snoozedUntil)
+  return <Pressable {...pressable} accessibilityLabel={spokenLabel(age, until)} />
 }

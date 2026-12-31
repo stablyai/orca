@@ -4,6 +4,7 @@ import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
   type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { portableRewindContextId } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 
 export type AgentSessionRecordIdentity = Pick<
@@ -16,6 +17,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'launchArgs'
   | 'launchDirectory'
   | 'forkedFrom'
+  | 'movedFrom'
   | 'conversationName'
   | 'conversationNameSource'
 >
@@ -34,6 +36,17 @@ export function agentSessionRecordIdentityFields(
     location: identity.location,
     provider: identity.provider,
     accountHome: identity.accountHome,
+    // Released versions hand over the history of a context named this way.
+    ...(identity.movedFrom
+      ? {
+          movedFrom: identity.movedFrom,
+          providerContextBoundary: {
+            operationId: portableRewindContextId(`move-${identity.sessionId}`),
+            afterFence: 0,
+            clearedAt: now
+          }
+        }
+      : {}),
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),
     ...(permissionMode ? { permissionMode } : {}),

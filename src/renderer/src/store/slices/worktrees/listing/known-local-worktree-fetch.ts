@@ -1,23 +1,20 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { worktreeListingRefusal } from './detected-worktree-refresh-admission'
 import { getProjectHostSetupForRepoHost, toVisibleWorktrees } from './worktree-host-ownership'
-import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /**
  * Fills local projects this window has no rows for with the rows main last listed, so its workspace
  * shows before the scan answers. The rows stay `unverified` until a listing replaces them, and
  * `detectedWorktreesByRepo` stays unset, so nothing reads as checked.
  */
-export async function showKnownLocalWorktrees(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
-): Promise<void> {
+export async function showKnownLocalWorktrees(set: AppStoreSet, get: AppStoreGet): Promise<void> {
   const { repos } = get()
   const listed = selectWorktreesByRepo(get())
   const repoIds = repos

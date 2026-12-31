@@ -1,5 +1,6 @@
 /// <reference types="chrome" />
 import { webContents } from 'electron'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import {
   emitBrowserExtensionEvent,
@@ -59,15 +60,18 @@ function emitTabUpdated(
       return null
     }
     const canSee = canExtensionSeeTabUrl(extension, contents.session, contents.getURL(), tabId)
-    const { url: _url, title: _title, ...visibleChange } = changeInfo
+    const { url, title, ...visibleChange } = changeInfo
     if (!canSee && Object.keys(visibleChange).length === 0) {
       return null
     }
-    return [
-      tabId,
-      canSee ? changeInfo : visibleChange,
-      describeBrowserExtensionTab(extension, entry)
-    ]
+    const safeChange: chrome.tabs.TabChangeInfo = canSee
+      ? {
+          ...visibleChange,
+          ...(url !== undefined ? { url: redactKagiSessionToken(url) } : {}),
+          ...(title !== undefined ? { title: redactKagiSessionToken(title) } : {})
+        }
+      : visibleChange
+    return [tabId, safeChange, describeBrowserExtensionTab(extension, entry)]
   })
 }
 

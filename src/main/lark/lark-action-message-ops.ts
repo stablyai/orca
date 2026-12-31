@@ -1,10 +1,10 @@
-// Message mutation handlers (react, edit, delete) for Feishu / Lark local chat actions.
+// Message mutation handlers (react, pin, edit, delete) for Feishu / Lark local chat actions.
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
-import { buildAnswerCard, LARK_CARD_MAX_BYTES, serializedCardByteLength } from './lark-cards'
+import { buildAnswerCard, cardFits } from './lark-cards'
 import { normalizeLarkEmoji } from './lark-emoji'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -17,7 +17,12 @@ import {
   updateLarkMessage,
   type LarkActionHost
 } from './lark-action-context'
-import { formatLarkMessageRef, mapLarkActionError, type ParsedLarkRef } from './lark-action-refs'
+import {
+  formatLarkMessageRef,
+  mapLarkActionError,
+  NO_SUCH_LARK_REACTION,
+  type ParsedLarkRef
+} from './lark-action-refs'
 import { larkMentionText } from './lark-mentions'
 
 type OwnMessageDest = Extract<ParsedLarkRef, { kind: 'message' }>
@@ -85,11 +90,7 @@ export async function handleLarkReact(
   }
   const emojiType = args.emoji ? normalizeLarkEmoji(args.emoji) : null
   if (!emojiType) {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: 'Pass a valid emoji or Feishu reaction name (e.g. 👍, :thumbsup:, or THUMBSUP).'
-    }
+    return { ok: false, refusal: 'invalid_args', message: NO_SUCH_LARK_REACTION }
   }
   const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
   if ('error' in resolved) {
@@ -145,6 +146,37 @@ export async function handleLarkReact(
   }
 }
 
+export async function handleLarkPin(
+  host: LarkActionHost,
+  dest: ParsedLarkRef,
+  args: ConnectorActionArgs,
+  context: LocalActionContext
+): Promise<ConnectorActionResponse> {
+  if (dest.kind !== 'message') {
+    return {
+      ok: false,
+      refusal: 'invalid_args',
+      message: 'pin needs a message ref (one `orca lark read` lists).'
+    }
+  }
+  const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
+  if ('error' in resolved) {
+    return { ok: false, refusal: 'not_connected', message: resolved.error }
+  }
+  const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
+  if (aborted) {
+    return aborted
+  }
+  const { client } = resolved
+  try {
+    await (args.remove ? client.unpinMessage(dest.messageId) : client.pinMessage(dest.messageId))
+  } catch (error) {
+    return mapLarkActionError(error, { verb: 'pin', isWrite: true })
+  }
+  const ref = formatLarkMessageRef(dest.appId, dest.chatId, dest.messageId, dest.threadId)
+  return { ok: true, result: { target: { ref, label: args.remove ? 'unpinned' : 'pinned' } } }
+}
+
 export async function handleLarkEdit(
   host: LarkActionHost,
   dest: ParsedLarkRef,
@@ -174,11 +206,11 @@ export async function handleLarkEdit(
       return aborted
     }
     if (existing.msgType === 'interactive') {
-      if (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
+      if (!cardFits(card)) {
         return {
           ok: false,
           refusal: 'too_large',
-          message: 'Edited text exceeds Feishu / Lark’s 24 KB card limit. Nothing changed.'
+          message: 'Edited text exceeds Feishu / Lark’s card size limit. Nothing changed.'
         }
       }
       writeAttempted = true

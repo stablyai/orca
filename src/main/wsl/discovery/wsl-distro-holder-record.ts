@@ -5,8 +5,8 @@ import {
   removeStaleDurableWriteTempFiles,
   writeFileDurable
 } from '../../filesystem/durable-file-write'
-import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
-import { isPositiveSafeInteger } from '../../../shared/validation/positive-safe-integer'
+import { isPositiveSafeInteger } from '#shared/validation/positive-safe-integer'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 /** Per-distro record intentionally survives Orca quit so the next launch can re-adopt the surviving holder. */
 export type WslDistroHolderRecord = {
@@ -36,7 +36,7 @@ function recordPath(userDataPath: string, distro: string): string {
   )
 }
 
-export function parseWslDistroHolderRecord(text: string): WslDistroHolderRecord | null {
+function parseWslDistroHolderRecord(text: string): WslDistroHolderRecord | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -65,7 +65,7 @@ export function parseWslDistroHolderRecord(text: string): WslDistroHolderRecord 
   return { version, distro, pid, creationTimeMs, startedAtMs }
 }
 
-export type WslDistroHolderRecordRead =
+type WslDistroHolderRecordRead =
   | { status: 'absent' }
   | { status: 'present'; record: WslDistroHolderRecord }
   /** Present but not ours to parse, or not readable: the holder it named cannot be identified. */
@@ -80,7 +80,7 @@ export async function readWslDistroHolderRecord(
   try {
     text = await readFile(recordPath(userDataPath, distro), 'utf8')
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? { status: 'absent' } : { status: 'unreadable' }
+    return isFileMissing(error) ? { status: 'absent' } : { status: 'unreadable' }
   }
   const record = parseWslDistroHolderRecord(text)
   if (!record || wslDistroHolderKey(record.distro) !== wslDistroHolderKey(distro)) {
@@ -112,7 +112,7 @@ export async function listWslDistroHolderRecordDistros(userDataPath: string): Pr
   try {
     entries = await readdir(directory)
   } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return []
     }
     throw error

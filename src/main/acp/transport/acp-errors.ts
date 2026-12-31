@@ -4,7 +4,7 @@ import { withProviderRequestTimeout } from '../../provider-process/provider-requ
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 
 // Structured metadata is not user-facing diagnostic text.
 export function acpErrorDataWords(data: unknown): string | undefined {
@@ -36,8 +36,37 @@ export class AcpAgentError extends AcpRpcError {
   }
 }
 
+/** Explicit structured busy refusal (`data.reason === 'session_busy'`) from an ACP agent. */
+export function isAcpSessionBusyError(error: unknown): boolean {
+  return (
+    error instanceof AcpAgentError &&
+    !(error instanceof AcpAuthRequiredError) &&
+    error.code !== -32700 &&
+    error.code !== -32600 &&
+    error.code !== -32601 &&
+    error.code !== -32602 &&
+    typeof error.data === 'object' &&
+    error.data !== null &&
+    'reason' in error.data &&
+    error.data.reason === 'session_busy'
+  )
+}
+
+/** The agent rejected a session open because an MCP server's command is not an absolute path. ACP
+ *  has no code for it, so all three words must be in an invalid-params answer. */
+export function isAcpMcpCommandPathRefusal(error: unknown): boolean {
+  if (!(error instanceof AcpAgentError) || error.code !== -32602) {
+    return false
+  }
+  const words = `${error.message}\n${acpErrorDataWords(error.data) ?? ''}`
+  return [/\bmcp\b/iu, /\bcommand\b/iu, /\babsolute\b/iu].every((word) => word.test(words))
+}
+
 /** Only an agent-declared temporary answer permits retrying a saved conversation. */
 export function temporaryAcpProviderAnswer(error: unknown): boolean {
+  if (isAcpSessionBusyError(error)) {
+    return true
+  }
   if (!(error instanceof AcpAgentError) || error.code !== -32603) {
     return false
   }

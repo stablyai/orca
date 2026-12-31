@@ -1,11 +1,10 @@
 import { webContents } from 'electron'
-import '../../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
-import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { createBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-create'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { waitForTabRegistration } from '../../guest-lifecycle/browser-tab-registration-wait'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import {
   getBrowserExtensionProfile,
@@ -40,7 +39,7 @@ function liveGuestForPage(pageId: string): Electron.WebContents | null {
  * The workspace this profile's tabs were last used in: the active page's, else any open tab's.
  * Used only when no workspace is active, so an extension tab still has somewhere to go.
  */
-export function recentWorktreeIdForBrowserProfile(profileId: string): string | undefined {
+function recentWorktreeIdForBrowserProfile(profileId: string): string | undefined {
   const sess = getBrowserExtensionSessionForProfile(profileId)
   if (!sess) {
     return undefined
@@ -61,7 +60,7 @@ export function recentWorktreeIdForBrowserProfile(profileId: string): string | u
 }
 
 /** Picks a live This-device page in this route profile's session: caller/opener, active, then any. */
-export function resolveClientHostedSourcePageIdForBrowserProfile(
+function resolveClientHostedSourcePageIdForBrowserProfile(
   profileId: string,
   preferredPageId?: string
 ): string | undefined {

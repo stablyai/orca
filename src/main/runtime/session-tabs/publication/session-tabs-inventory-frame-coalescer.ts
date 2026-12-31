@@ -1,16 +1,15 @@
 // Coalesces overlapping full-inventory base-frame collections across concurrent initial subscribers
 // and retains a cross-subscriber frame cache keyed by workspace and freshness token.
 
-import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   assertActive,
   collectSlicedMobileSessionTabsFrames,
@@ -30,12 +29,11 @@ import {
   type SessionTabsFrameSliceContext
 } from './session-tabs-frame-freshness'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
-import type { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
 
 export type SessionTabsFrameCacheInputs = {
   readonly readHostMobileTerminalTheme: () => unknown
@@ -49,15 +47,17 @@ export type SessionTabsFrameCacheInputs = {
 }
 
 export type RuntimeSessionTabsFrameCollectorHost = {
-  readonly runtime: OrcaRuntimeWithRuntimeId
+  /** The workspaces main lists the terminals of; null before it published a graph. */
+  readonly readMainOwnedWorkspaces: () => ReadonlySet<string> | null
   readonly readGraphStatus: () => string
   readonly readAuthoritativeWindowId: () => number | null
   readonly readRendererGeneration: () => string | null
   readonly readStore: () => {
     getBots?: () => unknown
-    hasWorkspaceSessionHost?: (hostId?: string | null) => boolean
+    parts?: { sessions?: { hasWorkspaceSessionHost?: (hostId?: string | null) => boolean } }
     getWorkspaceSession?: (hostId?: string | null) => unknown
   } | null
+  readonly readRendererStatusState: (paneKey: string) => 'absent' | 'empty' | 'active'
   readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
   readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
   readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
@@ -115,10 +115,12 @@ function captureSliceContext(
     rendererGeneration: host.readRendererGeneration(),
     hostTerminalTheme: host.frameCacheInputs.readHostMobileTerminalTheme(),
     bots: store?.getBots?.(),
-    teammateHomesSession: store?.hasWorkspaceSessionHost?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    teammateHomesSession: store?.parts?.sessions?.hasWorkspaceSessionHost?.(
+      TEAMMATE_HOMES_SESSION_PARTITION
+    )
       ? store.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
       : null,
-    ownedWorkspaces: startedMainTerminalSurfaces(host.runtime)?.ownedWorkspaces() ?? null,
+    ownedWorkspaces: host.readMainOwnedWorkspaces(),
     livePtyWorktrees: host.frameCacheInputs.readLivePtyWorktrees(),
     hasProviderSnapshotFallback:
       !host.getAgentProviderSessionRowsForPaneFn && Boolean(host.getAgentProviderSessionSnapshotFn),
