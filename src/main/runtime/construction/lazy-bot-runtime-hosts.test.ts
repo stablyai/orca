@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 
 const sessionId = 'bot-group-member-scout'
@@ -30,10 +30,10 @@ async function coldRuntime() {
   const quit = await import('../../host/host-shutdown-state')
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   onTestFinished(() => {
-    runtime.botChatTreeIndex?.dispose()
-    runtime.stopOrchestrationFederationRelay()
+    runtime.parts.bots.botChatTreeIndex?.dispose()
+    runtime.parts.orchestration.stopOrchestrationFederationRelay()
     db.close()
   })
   const address = botGroupRoomMailAddress(room.id)
@@ -65,7 +65,7 @@ it('discovers a legacy room and allocates just one home across overlapping recov
   const started = Promise.withResolvers<void>()
   const finish = Promise.withResolvers<void>()
   let allocated = 0
-  vi.spyOn(runtime.bots, 'createGroupHome').mockImplementation(async () => {
+  vi.spyOn(runtime.parts.bots.records, 'createGroupHome').mockImplementation(async () => {
     const folder = `release-${++allocated}`
     started.resolve()
     await finish.promise
@@ -111,14 +111,14 @@ it('keeps both recovery and live room mail unread during a quit, then resumes on
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   hosts.restoreBotGroups(runtime, () => true)
   quit.markHostQuitPending()
-  runtime.windowOwnership.freezeForQuit()
+  runtime.parts.window.windowOwnership.freezeForQuit()
   await vi.advanceTimersByTimeAsync(0)
   expect(unread()).toEqual([stored.id])
   const live = mail()
-  runtime.notifyMessageArrived(address)
+  runtime.parts.mail.notifyMessageArrived(address)
   expect(unread()).toEqual([stored.id, live.id])
   quit.clearHostQuitPending()
-  runtime.windowOwnership.resumeAfterQuitAborted()
+  runtime.parts.window.windowOwnership.resumeAfterQuitAborted()
   await vi.advanceTimersByTimeAsync(1)
   expect(unread()).toEqual([])
 })
@@ -166,7 +166,7 @@ it('retains a saved room’s mail across a rejected import', async () => {
   vi.doMock('../../bots/core/bot-subsystems', () => {
     throw new Error('transient import failure')
   })
-  runtime.notifyMessageArrived(address)
+  runtime.parts.mail.notifyMessageArrived(address)
   await expect(slot.loadBotSubsystems()).rejects.toThrow()
   expect(unread()).toEqual([late.id])
   vi.doUnmock('../../bots/core/bot-subsystems')
@@ -178,7 +178,7 @@ it('keeps accepted owner turns pending when shutdown interrupts host installatio
   const { runtime, slot, quit } = await coldRuntime()
   const groups = (await slot.loadBotSubsystems()).runtimeBotGroups(runtime)
   const bots = ['Bob', 'Eve'].map((name) => makeTestBot({ id: name, name }))
-  vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue(bots)
   groups.store.put({
     ...room,
     members: bots.map(({ id }) => ({ botId: id, sessionId: `bot-group-member-${id}` }))

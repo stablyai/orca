@@ -31,6 +31,8 @@ export type MobileNativeChatSteerHead = {
 
 export type MobileNativeChatComposerTray = {
   content?: ReactNode
+  /** Names the queued messages in `content`, so the dock moves when they change. */
+  queueKey?: string
   composerInputRef?: RefObject<TextInputInstance | null>
   steerHead?: MobileNativeChatSteerHead
 }
@@ -74,6 +76,7 @@ export function useMobileNativeChatComposerTray({
     onMove,
     pause,
     onResume,
+    limitHolds,
     sessionKey,
     steerHeld,
     agentWorking,
@@ -108,6 +111,7 @@ export function useMobileNativeChatComposerTray({
           onMove,
           pause,
           onResume,
+          limitHolds,
           steerHeld,
           headLight,
           agentWorking,
@@ -115,6 +119,7 @@ export function useMobileNativeChatComposerTray({
           kept
         })
       ),
+      queueKey: [pause ? 'paused' : '', ...(cards ?? []).map((card) => card.messageId)].join(' '),
       composerInputRef,
       steerHead: {
         steers: (offersChoice: boolean) => {
@@ -153,6 +158,7 @@ export function useMobileNativeChatComposerTray({
       onResume,
       onSend,
       pause,
+      limitHolds,
       sessionKey,
       steerHeld,
       headLight,

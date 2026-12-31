@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 
-export const MAX_WORKER_MAIL_CUTOFF_ENTRIES = 1024
+const MAX_WORKER_MAIL_CUTOFF_ENTRIES = 1024
 
 type Connection = OrchestrationDb['db']
 type Receipt = {

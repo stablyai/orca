@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, symlink, utimes, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import {
   PLUGIN_GIT_CLONE_TEMP_PREFIX,
   PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX,

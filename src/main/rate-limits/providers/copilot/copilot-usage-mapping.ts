@@ -1,14 +1,14 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   COPILOT_AIC_BUCKET_NAME,
   COPILOT_CHAT_BUCKET_NAME,
   COPILOT_COMPLETIONS_BUCKET_NAME
-} from '../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
+} from '#shared/agent-usage/rate-limits/copilot-usage-buckets'
 import type {
   ProviderRateLimits,
   RateLimitBucket
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 const MONTHLY_WINDOW_MINUTES = 43_200
 

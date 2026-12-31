@@ -66,7 +66,7 @@ type Inputs = {
 type HostMutationContext = StructuredAgentSessionMutationContext &
   Pick<
     StructuredAgentSessionClientDelivery,
-    'removeStatus' | 'publishRecordNotes' | 'publishStatus'
+    'removeStatus' | 'publishRecordNotes' | 'reobserveTurnEnd'
   >
 
 export function createStructuredAgentSessionHostMutationContext(
@@ -98,7 +98,7 @@ export function createStructuredAgentSessionHostMutationContext(
       ),
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
     publishRecordNotes: input.clientDelivery.publishRecordNotes,
-    publishStatus: input.clientDelivery.publishStatus,
+    reobserveTurnEnd: input.clientDelivery.reobserveTurnEnd,
     removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
@@ -227,7 +227,7 @@ export function structuredAgentSessionMutationDelegates(
       // Opening serializes on this chat too, so it runs before the write takes the slot.
       await context().conversation(sessionId)
       return context().serialize(sessionId, async () => {
-        const { deps, sessions, publishStatus } = context()
+        const { deps, sessions, reobserveTurnEnd } = context()
         const reads = sessions.get(sessionId)?.journal.reads
         if (!reads) {
           return
@@ -241,7 +241,8 @@ export function structuredAgentSessionMutationDelegates(
           return
         }
         await deps.store.skipAsyncQuestions(sessionId, itemId)
-        publishStatus(sessionId)
+        // Whoever waits on the skipped question decides again.
+        void reobserveTurnEnd(sessionId)
       })
     },
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>

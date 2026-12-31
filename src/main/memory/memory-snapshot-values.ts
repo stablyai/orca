@@ -1,7 +1,4 @@
-import type {
-  MemorySnapshot,
-  ProcessCommitMetric
-} from '../../shared/diagnostics/process-stats-types'
+import type { MemorySnapshot, ProcessCommitMetric } from '#shared/diagnostics/process-stats-types'
 
 const PROCESS_COMMIT_METRIC: ProcessCommitMetric = 'private-bytes'
 

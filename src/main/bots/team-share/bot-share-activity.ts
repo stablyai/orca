@@ -1,7 +1,8 @@
-// A teammate's Activity on the shared bot: built as the owner's is, from the teammate's own chats alone,
-// so only work those chats started shows. The owner's chats, automations, waits and Up next never do.
-import type { Bot } from '../../../shared/bot-types'
-import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
+// A teammate's Activity on the shared bot: built as the owner's is, from the teammate's own chats and
+// automations alone. The owner's chats, automations, waits and Up next never show.
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import type { BotActivityRead } from '#shared/bots/work/bot-activity-schema'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotChats } from '../../runtime/rpc/methods/bots/chats/chat-list'
@@ -15,13 +16,14 @@ import {
   type BotActivityHost
 } from '../work/bot-activity-host'
 import { botShareChatIsTheirs } from './bot-share-chats'
+import { teammateHomeListsAutomation } from './teammate-automations'
 
 export async function readBotShareActivity(
   runtime: OrcaRuntimeService,
   scope: BotShareCallerScope,
   base: BotActivityHost = runtimeBotActivityHost(runtime)
 ): Promise<BotActivityRead> {
-  const bot = runtime.bots.list().find((entry) => entry.id === scope.botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === scope.botId)
   if (!bot) {
     throw new Error('bot_not_found')
   }
@@ -36,15 +38,17 @@ export async function readBotShareActivity(
     title: chat.title ?? ''
   }))
   // Not the shared build cache: that one holds the owner's rows.
-  return readBotActivity(botShareActivityHost(base, bot, theirs), bot.id)
+  const made = base.automations().filter((entry) => teammateHomeListsAutomation(scope, entry))
+  return readBotActivity(botShareActivityHost(base, bot, theirs, made), bot.id)
 }
 
-/** The owner's Activity host with the teammate's chats as the bot's only sessions, and none of the
- *  owner's automations, threads, handed workspaces or Up next. */
+/** The owner's Activity host with the teammate's chats as the bot's only sessions and theirs as its only
+ *  automations, and none of the owner's threads, handed workspaces or Up next. */
 export function botShareActivityHost(
   base: BotActivityHost,
   bot: Bot,
-  theirs: readonly { sessionId: string; title: string }[]
+  theirs: readonly { sessionId: string; title: string }[],
+  automations: readonly Automation[]
 ): BotActivityHost {
   return {
     ...base,
@@ -52,8 +56,7 @@ export function botShareActivityHost(
     chatTabs: async () => theirs,
     // Their thread chats are among their chats; another person's threads are not.
     externalConversations: () => [],
-    automations: () => [],
-    automationRuns: () => new Map(),
+    automations: () => automations,
     automationChats: undefined,
     handedWorktreeIds: undefined,
     pairedHandedAgents: undefined,

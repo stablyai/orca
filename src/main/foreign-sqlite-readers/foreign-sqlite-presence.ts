@@ -2,10 +2,11 @@ import type { Stats } from 'node:fs'
 import { lstat, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
+import type { HermesSubagentsQuery, HermesSubagentsReadResult } from './hermes-subagents-result'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { readCodexConfiguredSqliteHome } from '../codex/configuration/toml/config-toml-shared-sqlite-home'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Keep UNC (including WSL 9P) behind the worker's deadline and distro admission.
 function isShare(path: string): boolean {
@@ -125,6 +126,8 @@ const lastCursorProfileByPath = new Map<
   }
 >()
 const lastEmptyOpenCodeBinderStampByPath = new Map<string, string>()
+const lastHermesSubagentStampByKey = new Map<string, string>()
+const MAX_HERMES_STAMP_ENTRIES = 64
 // A write landing in the same coarse mtime tick as the stat (WAL reset rewriting in
 // place at the same size, journal-mode page overwrites, FAT's 2s resolution, or
 // ino === 0 platforms) can leave an identical stamp, so a stamp is only trusted once
@@ -222,6 +225,39 @@ export async function probeOpenCodeBinderSessions(dbPath: string, cursor: OpenCo
       cache(rows: BinderSessionRow[]) {
         if (!rows.length) {
           lastEmptyOpenCodeBinderStampByPath.set(dbPath, stamp)
+        }
+      }
+    }
+  }
+  return undefined
+}
+
+export async function probeHermesSubagents(query: HermesSubagentsQuery) {
+  const key = `${query.dbPath}\0${query.parentSessionId}`
+  const triplet = await readSqliteTripletStamp(query.dbPath)
+  if (triplet.missing) {
+    lastHermesSubagentStampByKey.delete(key)
+    return { value: { status: 'missing', children: [] } satisfies HermesSubagentsReadResult }
+  }
+  const activeKey = query.activeChildIds?.length ? query.activeChildIds.join('\0') : ''
+  const stamp = triplet.token !== null ? `${triplet.token}\0${activeKey}` : null
+  if (
+    !query.seed &&
+    stamp !== null &&
+    triplet.settled &&
+    lastHermesSubagentStampByKey.get(key) === stamp
+  ) {
+    return { value: { status: 'unchanged', children: [] } satisfies HermesSubagentsReadResult }
+  }
+  lastHermesSubagentStampByKey.delete(key)
+  if (!query.seed && stamp !== null && triplet.settled) {
+    return {
+      cache(result: HermesSubagentsReadResult) {
+        if (result.status === 'ok' && !result.children.some((child) => child.hasMoreMessages)) {
+          if (lastHermesSubagentStampByKey.size >= MAX_HERMES_STAMP_ENTRIES) {
+            lastHermesSubagentStampByKey.delete(lastHermesSubagentStampByKey.keys().next().value!)
+          }
+          lastHermesSubagentStampByKey.set(key, stamp)
         }
       }
     }

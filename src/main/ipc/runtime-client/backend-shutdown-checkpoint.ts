@@ -1,8 +1,8 @@
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
-} from '../../../shared/backend/backend-control-lane'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+} from '#shared/backend/backend-control-lane'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS } from '../../core-desktop/renderer-shutdown-checkpoint-constants'
 import type {
   RendererShutdownCapture,
@@ -11,6 +11,8 @@ import type {
 } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import type { WindowWriteAttribution } from '../../observability/window-write-attribution'
 import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
+import { createBackendDesktopCoreCalls } from './backend-core-calls'
+import type { BackendSupervisor } from '../../backend-desktop/backend-supervisor'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendShutdownCheckpointClient = RendererShutdownCheckpointService & {
@@ -134,15 +136,35 @@ export function createBackendShutdownCheckpointService(
   }
 }
 
+export function flushBackendOnSessionEnd(backend: BackendSupervisor | null): void {
+  if (backend?.getConnectionState().connected) {
+    void createBackendDesktopCoreCalls(backend)
+      .settleCloudSessions()
+      .catch((error: unknown) => console.warn('[quit] Session end flush failed:', error))
+  }
+}
+
 /** Drains backend shutdown checkpoints at quit and logs unconfirmed saves before stopping backend. */
 export async function drainBackendShutdownCheckpoint(
   awaitPending: (() => Promise<ShutdownCheckpointResult>) | null,
-  deadlineMs: number
+  deadlineMs: number,
+  backend?: Pick<
+    BackendSupervisor,
+    'getConnectionState' | 'callRuntimeControl' | 'readRuntimeControl'
+  > | null
 ): Promise<void> {
   if (!awaitPending) {
     return
   }
-  const result = await settleWithinMs(awaitPending(), deadlineMs)
+  const [result, sessions] = await Promise.all([
+    settleWithinMs(awaitPending(), deadlineMs),
+    backend?.getConnectionState().connected
+      ? settleWithinMs(createBackendDesktopCoreCalls(backend).settleCloudSessions(), deadlineMs)
+      : undefined
+  ])
+  if (sessions && sessions.outcome !== 'settled') {
+    console.warn('[quit] Account session drain:', sessions.outcome)
+  }
   if (result.outcome === 'timed-out') {
     console.error(
       '[quit] Timed out waiting for backend shutdown checkpoint; save was not confirmed before the backend stopped'

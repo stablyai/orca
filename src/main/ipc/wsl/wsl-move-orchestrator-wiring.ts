@@ -4,12 +4,12 @@
  * Automatic starts also stop when ORCA_WSL_MOVE_AUTO=0; explicit user actions still run.
  */
 import { app, ipcMain, type WebContents } from 'electron'
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import {
   WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL,
   type WslMoveOrchestratorRecord,
   type WslMoveOrchestratorUserAction
-} from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { readWslMoveChainSummary } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
@@ -23,7 +23,10 @@ import {
   readUnsettledWslMove,
   settleWslMoveOnly
 } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-settle'
-import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
+import {
+  wslMoveDistroKnownMappedDrives,
+  wslMoveDistroMappedDrivesLastKnown
+} from './wsl-move-mapped-drive-ports'
 import { mayHaveLocalWslMoveWork } from './wsl-move-local-work'
 import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
@@ -48,7 +51,10 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
-import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
+import {
+  hasUnmovedWslProject,
+  isDistroInUse
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
 import {
   answerWslMoveSleptPanes,
   noteWslMoveSleptPanesAnswerer,
@@ -57,12 +63,21 @@ import {
 import { withScheduledChatContinues } from './wsl-move-blocking-chats'
 import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
+import {
+  noteWslMoveFinished,
+  wslBridgeProjectsLeft
+} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+import { wslMoveLeavesProjects } from './wsl-move-leaves-projects'
+import { notingGivenBack, notingLeftBehind } from './wsl-move-left-behind-hold'
+import { notingUsersPreview, notingUsersStart } from './wsl-move-user-failed-hold'
+import { holdOnlineForStoppedMoves } from './wsl-move-stopped-hold-online'
 import type { relayedPhoneHold } from './wsl-move-relayed-phones'
 import { wslMoveUserPresence } from './wsl-move-user-away'
 import { checkWslMovedDistro } from './wsl-move-distro-identity'
 import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
+  checkEveryWslMoveDistro,
   currentWslMoveOrchestrator,
   noteWslMoveProjectOpened,
   startWslMoveOrchestratorWithHostService
@@ -98,7 +113,7 @@ function createOrchestrator(
 ): WslMoveOrchestrator {
   const driverDeps = () => driverDepsFor('automatic')
   const userDataPath = app.getPath('userData')
-  const sidecar = createWslMoveOrchestratorStore(userDataPath)
+  const sidecar = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userDataPath))
   return new WslMoveOrchestrator({
     now: () => Date.now(),
     appVersion: app.getVersion(),
@@ -107,11 +122,20 @@ function createOrchestrator(
     // Stage 2: the code's rollout for this install, unless a cached policy decides it.
     autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
     prepareHost: (...request) => prepareWslMoveOrchestratorHost(userDataPath, ...request),
+    leavesProjects: wslMoveLeavesProjects,
     isDistroInUse: async (distro, check) =>
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
       ),
-    mayHaveWork: (distro) => mayHaveLocalWslMoveWork(store, userDataPath, distro),
+    hasUnmovedProject: (distro) =>
+      hasUnmovedWslProject(store, distro, wslMoveDistroKnownMappedDrives(store, distro).mapped),
+    mayHaveWork: async (distro) => {
+      const mayHaveWork = await mayHaveLocalWslMoveWork(store, userDataPath, distro)
+      if (!mayHaveWork && !wslBridgeProjectsLeft(distro, [])) {
+        void noteWslMoveFinished(distro)
+      }
+      return mayHaveWork
+    },
     hostRemovalPending: async (distro) => await wslHostRemovalPending(userDataPath, distro),
     hasHost: async (distro) =>
       (await getWslHostService()?.recordForEnvironment(defaultWslOrcadEnvironmentId(distro))) !=
@@ -119,9 +143,9 @@ function createOrchestrator(
     isHostReady: isWslMoveHostReady,
     // Phones first: their wait is counted even while the user is at the computer.
     presence: () => phoneHold() ?? wslMoveUserPresence(),
-    preview: (distro, userAsked, initiator, stillWanted) =>
+    preview: notingUsersPreview((distro, userAsked, initiator, stillWanted) =>
       runTrackedWslMovePreview(distro, initiator, async () => {
-        const sleptPanes = await requestSleptPanes()
+        const sleptPanes = await requestSleptPanes(initiator)
         // The user's click connects the host as Move in the dialog does; the start finds it connected.
         const deps = driverDepsFor(userAsked ? 'user' : 'automatic')
         return previewWslMove(
@@ -141,9 +165,10 @@ function createOrchestrator(
           { distro, sleptPanes },
           { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
         )
-      }),
-    start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
-      const sleptPanes = await requestSleptPanes()
+      }).then((preview) => notingLeftBehind(distro, preview))
+    ),
+    start: notingUsersStart(async (distro, stillWanted, fromPreview, initiator, prepare) => {
+      const sleptPanes = await requestSleptPanes(initiator)
       // The user may have released or snoozed the distro while the window answered.
       if (!stillWanted()) {
         return { outcome: 'refused', code: 'wsl_move_cancelled' }
@@ -153,16 +178,18 @@ function createOrchestrator(
       return runWslMoveNotingPause({ ...driverDeps(), mayPause: stillWanted }, (deps) =>
         runTrackedWslMove(deps, initiator, (tracked) =>
           moveProjectsToWslHost(tracked, { distro, sleptPanes, ...fromPreview })
-        )
+        ).then((result) => notingLeftBehind(distro, result))
       )
-    },
+    }),
     finishedMove: (distro) =>
       readWslMoveChainSummary(userDataPath, wslMoveJournalKey(distro)).finished,
     unsettledMove: (distro) => readUnsettledWslMove(userDataPath, distro),
     settleMove: (distro) => settleWslMoveOnly(driverDeps(), distro),
     movedDistros: () => movedWslDistros(userDataPath),
     releaseForNewHost: (distro) =>
-      releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps),
+      releaseWslMovesForNewHostNow(store, userDataPath, distro, driverDeps).then((release) =>
+        notingGivenBack(distro, release)
+      ),
     turnOnRetakeAutomations: (ids) => turnOnWslMoveRetakeAutomations(store, ids),
     checkMovedDistro: (distro, move) => checkWslMovedDistro(userDataPath, distro, move),
     load: sidecar.load,
@@ -282,6 +309,9 @@ export function registerWslMoveOrchestrator(
       store.onSettingsChanged((updates) => {
         if ('experimentalWslHosts' in updates && wslMoveAutoStartsEnabled(store.getSettings())) {
           created.resumeWaits()
+          if (mainWindowWebContents()) {
+            checkEveryWslMoveDistro()
+          }
         }
       })
       followWslMovedHostHealth(app.getPath('userData'))

@@ -4,7 +4,7 @@ import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Which of Orca's checks an image failed. A new one needs a sentence before it compiles. */
-export const AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS = [
+const AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS = [
   'empty',
   'tooLarge',
   'tooMany',
@@ -62,12 +62,40 @@ export function readAgentSwitchFailure(value: unknown): AgentSessionAgentSwitchF
   return { toAgent: value.toAgent.trim(), cause: value.cause }
 }
 
+/** A model the running Claude Code or Codex was too old for. */
+export type AgentSessionCliTooOld = {
+  /** The model's display name. */
+  model: string
+  /** Whose CLI to update; absent for Orca's own copy, or when whose it is isn't proven. */
+  agent?: 'claude' | 'codex'
+  /** The first release that runs the model, when the agent named one. */
+  minVersion?: string
+  /** The release that refused, when the agent named no minimum: a later one is an update. */
+  cliVersion?: string
+}
+
+function readCliTooOld(value: unknown): AgentSessionCliTooOld | undefined {
+  if (!isPlainRecord(value) || typeof value.model !== 'string' || !value.model.trim()) {
+    return undefined
+  }
+  const { agent, minVersion, cliVersion } = value
+  return {
+    model: value.model,
+    ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
+    ...(readAgentUpdate(minVersion) ? { minVersion } : {}),
+    ...(readAgentUpdate(cliVersion) ? { cliVersion } : {})
+  }
+}
+
 /** What a `modelUnavailable` fact adds to its kind. */
 export function readModelFailureFields(value: {
   agentUpdate?: unknown
   modelConfirmedGone?: unknown
+  cliTooOld?: unknown
 }) {
+  const cliTooOld = readCliTooOld(value.cliTooOld)
   return {
+    ...(cliTooOld ? { cliTooOld } : {}),
     ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
     ...(value.modelConfirmedGone === true ? { modelConfirmedGone: true as const } : {})
   }

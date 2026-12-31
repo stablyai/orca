@@ -1,17 +1,7 @@
+import { CLAUDE_ACCOUNT_IPC_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import { openAccountSignInLink } from './account-sign-in-link-opener'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
-
-const CLAUDE_ACCOUNT_IPC_CHANNELS = [
-  'claudeAccounts:list',
-  'claudeAccounts:add',
-  'claudeAccounts:cancelPendingLogin',
-  'claudeAccounts:reauthenticate',
-  'claudeAccounts:waitForSignInLink',
-  'claudeAccounts:remove',
-  'claudeAccounts:rename',
-  'claudeAccounts:select'
-] as const
 
 export function registerLazyClaudeAccountHandlers(claudeAccounts: ClaudeAccountService): void {
   claudeAccounts.setWslSignInLinkOpener((signInLink) => openAccountSignInLink('claude', signInLink))

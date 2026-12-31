@@ -20,7 +20,7 @@ function observations(provider: 'claude' | 'codex') {
   const usageMetadata = { readingAccount }
   return indexAccountUsageObservations({ ...healthy, provider, updatedAt: NOW, usageMetadata }, [])
 }
-export function setup(auto: boolean) {
+export function setup(auto: boolean, provider: 'codex' | 'claude' = 'codex') {
   const settings = {
     ...getDefaultSettings('/tmp'),
     automaticAccountSwitching: auto,
@@ -31,10 +31,10 @@ export function setup(auto: boolean) {
   const store = partialRuntimeStore({ getSettings: () => settings })
   const runtime = new OrcaRuntimeService(store)
   const usage = new RateLimitService()
-  vi.spyOn(runtime, 'getUsageRateLimits').mockReturnValue(usage)
-  vi.spyOn(usage, 'cachedAccountUsage').mockReturnValue(observations('codex'))
+  vi.spyOn(runtime.parts.host.accounts, 'usageRateLimits').mockReturnValue(usage)
+  vi.spyOn(usage, 'cachedAccountUsage').mockReturnValue(observations(provider))
   const switched = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
-  const terminal = switched.adapters.get('codex')!.terminal!
+  const terminal = switched.adapters.get(provider)!.terminal!
   const panes: AutomaticSwitchTerminalPane[] = ['one', 'two', 'wsl', 'unknown', 'busy'].map(
     (id) => ({
       agent: 'codex',
@@ -49,8 +49,8 @@ export function setup(auto: boolean) {
   terminal.paneStillMoves = () => true
   const sent: string[] = []
   const phaseOf = (key: string) => (key === 'busy' ? 'working' : 'done')
-  vi.spyOn(runtime.agentTransitions, 'phaseOf').mockImplementation(phaseOf)
-  vi.spyOn(runtime.agentTransitions, 'latestRow').mockImplementation((paneKey) =>
+  vi.spyOn(runtime.parts.agents.agentTransitions, 'phaseOf').mockImplementation(phaseOf)
+  vi.spyOn(runtime.parts.agents.agentTransitions, 'latestRow').mockImplementation((paneKey) =>
     makeRow({
       paneKey,
       agentType: 'codex',

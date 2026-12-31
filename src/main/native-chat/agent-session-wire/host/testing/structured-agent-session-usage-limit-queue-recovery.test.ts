@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../../../runtime/orchestration/db/orchestration-db'
 import {
@@ -478,9 +478,9 @@ it('never hands over a held brief whose Dispatch was stopped or abandoned', asyn
   setEnabled(false)
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   current.host.deps.queuedAgentMessageOwed = (id, from) =>
-    runtime.structuredSessionMail.owed(id, from)
+    runtime.parts.mail.structuredSessionMail.owed(id, from)
   const run = db.runs.createRun({
     objective: 'x',
     coordinatorHandle: null,

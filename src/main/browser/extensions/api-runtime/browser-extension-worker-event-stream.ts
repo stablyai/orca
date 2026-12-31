@@ -1,4 +1,4 @@
-import type { BrowserExtensionEventPayload } from '../../../../shared/browser/extensions/browser-extension-channels'
+import type { BrowserExtensionEventPayload } from '#shared/browser/extensions/browser-extension-channels'
 import type { WorkerContext } from './browser-extension-contexts'
 
 /** The worker's open events response; `send` throws once the worker has gone. */
@@ -38,7 +38,7 @@ function extendWorkerLifetime(worker: Electron.ServiceWorkerMain | null): void {
 }
 
 /** False when no stream is open (the worker is stopped or starting): the caller queues. */
-export function sendToWorkerEventStream(
+function sendToWorkerEventStream(
   context: WorkerContext,
   payload: BrowserExtensionEventPayload
 ): boolean {

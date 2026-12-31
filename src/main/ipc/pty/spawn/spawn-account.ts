@@ -2,13 +2,28 @@ import { namedPaneStart } from '../../../runtime/terminal/launch/claude-kept-pan
 import { needsResumeCommand } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import { terminalStart } from '../../../telemetry/existing-session-start'
-import { launchTokenHash } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { basename, dirname } from 'node:path'
+import {
+  isAutomaticSwitchingOn,
+  type AutomaticSwitchPreferences
+} from '#shared/settings/automatic-account-switching'
+import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { codexRolloutLocation } from '../../../codex/history/resume/codex-rollout-path-in-home'
+import { launchTokenHash } from '#shared/agent-hook-listener/transport/agent-hook-spool'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { recordTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 import { resolveLaunchedAgent } from '../../../runtime/terminal/launch/runtime-agent-launch-resolution'
 import type { PtySpawnCommitState } from './spawn-commit-assembly'
+
+export function savedCodexRestoreAccount(id?: string, path?: string): string | undefined {
+  if (id || !path) {
+    return id
+  }
+  const home = codexRolloutLocation(path)?.home
+  return home && isPerAccountManagedCodexHome(home) ? basename(dirname(home)) : undefined
+}
 
 export function publishSpawnAccount(
   state: Pick<
@@ -17,6 +32,7 @@ export function publishSpawnAccount(
     | 'args'
     | 'result'
     | 'launchCommand'
+    | 'codexResumeLaunch'
     | 'antigravityLaunchAccountId'
     | 'antigravityLaunchSelectionRevision'
     | 'deps'
@@ -24,8 +40,9 @@ export function publishSpawnAccount(
   paneKey: string | null,
   resumeArgvDropped: boolean,
   codexRoute: CodexPaneAccountRecord | null,
-  launchToken?: string
-): void {
+  launchToken?: string,
+  settings?: AutomaticSwitchPreferences
+): 'same' | 'automatic' | 'changed' | undefined {
   const { args, result, antigravityLaunchAccountId } = state
   if (result.isReattach || state.stablePaneOwner) {
     return
@@ -74,7 +91,22 @@ export function publishSpawnAccount(
           }
         : null
     )
+    const before = state.codexResumeLaunch?.restoredFromAccountId
+    if (
+      before &&
+      sessionId &&
+      provider === 'codex' &&
+      !args.connectionId &&
+      accountId !== undefined
+    ) {
+      return accountId === before
+        ? 'same'
+        : isAutomaticSwitchingOn(settings, provider)
+          ? 'automatic'
+          : 'changed'
+    }
   }
+  return undefined
 }
 
 export function terminalRefused(args: PtySpawnOperationState['args'], error: unknown) {

@@ -1,8 +1,8 @@
 import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { isKnownHarnessInjectedUserTurnText } from '../../../../shared/agent-session/journal/harness-injected-user-turns'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
 import type { FileWithMtime, ResumableSessionParseState } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionText } from '../../parsing/session-scanner-messages'
 import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
@@ -113,6 +113,9 @@ export function consumeCodebuddySessionLine(state: CodebuddySessionParseState, l
   }
 
   const role = extractString(record.role)
+  if (role !== 'user' && role !== 'assistant') {
+    return
+  }
   const text = codebuddyContentText(record.content)
   accumulator.messageCount++
   if (role === 'user') {
@@ -147,8 +150,9 @@ export function finalizeCodebuddySessionParseState(
 ): AiVaultSession | null {
   // Detach previews so later appends cannot mutate a published session.
   const snapshot = cloneCodebuddySessionParseState(state)
-  // Prefer summary, then generated AI title, then the first user prompt.
-  snapshot.accumulator.fallbackTitle = snapshot.aiTitle ?? snapshot.firstUserTitle
+  // Prefer summary, then generated AI title, then an Orca worker task title, then the first user prompt.
+  snapshot.accumulator.fallbackTitle =
+    snapshot.aiTitle ?? snapshot.accumulator.fallbackTitle ?? snapshot.firstUserTitle
   return finalizeSession(snapshot.accumulator, platform, options)
 }
 

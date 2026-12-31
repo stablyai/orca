@@ -61,7 +61,7 @@ export function useSourceControlCreatePrIntentTarget({
  * re-resolved: a copy that did not resolve gets no transport, so the run refuses instead of
  * committing or pushing on a same-path twin's checkout.
  */
-export function createPrIntentOperationTarget(
+function createPrIntentOperationTarget(
   token: CreatePrIntentRunToken,
   pushTarget: SourceControlOperationTarget['pushTarget']
 ): SourceControlOperationTarget {

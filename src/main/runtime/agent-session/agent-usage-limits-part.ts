@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove
@@ -36,7 +37,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     this.mcpStaleTerminals = this.paneMoves.mcpStale
     this.terminalUsageLimit = new TerminalUsageLimit({
       runFacts: deps.records.terminalRunFacts,
-      isSwitchingEnabled: () => host.store?.getSettings().automaticAccountSwitching === true,
+      isSwitchingEnabled: (agent) => isAutomaticSwitchingOn(host.store?.getSettings(), agent),
       adapters: () => this.getAutomaticSwitchRuntime().adapters,
       paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
       hostLaunchHome: (provider) => chatHost.resolveStructuredAgentAccountHome(provider, 'read'),
@@ -51,10 +52,15 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
   // Switching at a limit
 
   getAutomaticSwitchRuntime(): AutomaticSwitch {
-    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(this.deps, this.paneMoves))
+    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(
+      this.deps,
+      this.paneMoves,
+      (provider) => this.terminalUsageLimit.clearPendingOnward(provider)
+    ))
   }
 
   noteAutomaticSwitchPtyExited(ptyId: string): void {
+    this.terminalUsageLimit.notePtyExited(ptyId)
     this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
   }
 
@@ -74,7 +80,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => host.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
-      isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot?.()),
+      isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot()),
       automaticSwitchAdapters: adapters,
       ...accountSources
     }

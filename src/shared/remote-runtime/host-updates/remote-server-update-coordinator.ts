@@ -32,6 +32,7 @@ import {
   RemoteServerUpdaterStatusError
 } from './remote-server-updater-polling'
 import { errorMessage } from '../../errors/error-message'
+import { isRuntimeServerTooOld } from '../../execution-host/runtime-execution-host-health'
 
 export type {
   RemoteServerUpdateEntry,
@@ -78,6 +79,7 @@ export async function inspectRemoteServerUpdate(
     liveTabCount: status.liveTabCount,
     liveLeafCount: status.liveLeafCount,
     support,
+    serverTooOld: isRuntimeServerTooOld({ status, checkedAt: 0 }),
     isLinuxOrcad:
       status.hostPlatform === 'linux' && support?.installMode === 'unsupported-headless-serve'
   }
@@ -148,7 +150,7 @@ export async function inspectRemoteServerUpdate(
   }
   // The host's updater refuses targets with no server build; SSH deploys the bundled build instead.
   if (!managedOverSshTransport(base, transport) && !publishesServerBuild(clientVersion)) {
-    return versionComparable
+    return versionComparable && !statusFields.serverTooOld
       ? { ...base, ...statusFields, phase: 'current', targetVersion: currentVersion }
       : { ...base, ...statusFields, phase: 'manual', targetVersion: null }
   }

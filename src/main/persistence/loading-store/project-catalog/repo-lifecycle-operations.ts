@@ -20,6 +20,8 @@ import {
 } from './repo-removal-save-scope'
 import { pruneWorktreeStateForRepo } from '../../tracking-repos/repo-worktree-pruning'
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
+import type { ProjectRemovalCaller } from '../../tracking-repos/project-removal-caller'
+import { startSpan } from '../../../observability/tracer'
 import { retireLocalWorktreeMetadataPruneStateForRepo } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
 import type { RepoUpdatePersistenceOperations } from '../../tracking-repos/repo-update-operations'
@@ -41,6 +43,8 @@ import {
   withoutWslRuntimeRetiredNotices
 } from '../../../wsl/filesystem/wsl-drive-project-new-default'
 import { trackNewDriveProjectPin } from '../../../wsl/filesystem/wsl-drive-project-pending-pin'
+import { assertNewProjectNotInOfflineWsl } from '../../../wsl/host-lifecycle/wsl-offline-project-admission'
+import { bindProjectMembersToRepoPath } from './removed-repo-project-members'
 import type { RepoCatalog } from './repo-catalog'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
@@ -74,6 +78,7 @@ export class RepoLifecycleOperations {
   ) {}
 
   addRepo(repo: Repo): void {
+    assertNewProjectNotInOfflineWsl(repo)
     bumpLocalWorktreeScanGeneration(repo.id)
     this.catalog.addRepo(repo)
     const host = parseExecutionHostId(getRepoExecutionHostId(repo))
@@ -110,7 +115,7 @@ export class RepoLifecycleOperations {
     return this.catalog.reorderReposForHost(orderedIds, hostId)
   }
 
-  removeProjectForHost(target: RepoHostTarget): void {
+  removeProjectForHost(target: RepoHostTarget, caller?: ProjectRemovalCaller): void {
     const id = target.id
     const hostId = getRepoExecutionHostId(target)
     const { runtime, scheduling } = this
@@ -120,11 +125,14 @@ export class RepoLifecycleOperations {
     const prevByHost = state.workspaceSessionsByHostId
       ? { ...state.workspaceSessionsByHostId }
       : undefined
-    const repoRemoved = state.repos.some(
+    const removedRepo = state.repos.find(
       (repo) => repo.id === id && getRepoExecutionHostId(repo) === hostId
     )
     state.repos = state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
-    if (repoRemoved) {
+    if (removedRepo) {
+      startSpan('project.removed', {
+        attributes: { caller, projectsLeft: state.repos.length }
+      }).end()
       bumpLocalWorktreeScanGeneration(id)
     }
     const idStillPresent = state.repos.some((r) => r.id === id)
@@ -142,6 +150,9 @@ export class RepoLifecycleOperations {
     this.catalog.syncProjectHostSetups()
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
+    if (removedRepo && !idStillPresent && !pairedHost) {
+      bindProjectMembersToRepoPath(state.projects, removedRepo)
+    }
     const pruneHostId = idStillPresent || pairedHost ? hostId : null
     const removedWorktreeMetaIds = collectRemovedRepoWorktreeMetaIds(
       state.worktreeMeta,

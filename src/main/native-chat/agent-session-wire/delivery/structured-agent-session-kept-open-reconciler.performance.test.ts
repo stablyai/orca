@@ -2,7 +2,7 @@
 // one 5 min cadence, and no timer is left once no chat waits (per-start or per-chat timers, per-start
 // cadences, or a timer kept after the last close fail it).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   beginProviderRelayRunAsk,
   noteProviderRelayRunVerdict
@@ -119,4 +119,55 @@ it('shares one five-minute retry cadence across staggered daemon starts', async 
   } finally {
     keptOpens.dispose()
   }
+})
+
+/** Asks and reattaches, in seconds from now; a reattach times out after 10 s unless it is `busy`. */
+async function timedOutChat(
+  says: (second: number) => 'kept' | 'unknown',
+  seconds: number,
+  busy: number[] = []
+) {
+  const from = Date.now()
+  const now = () => (Date.now() - from) / 1000
+  const asks: number[] = []
+  const reattaches: number[] = []
+  vi.spyOn(relays, 'providerRelayRunLiveness').mockImplementation(async () => {
+    asks.push(now())
+    return says(now())
+  })
+  const { records, sessions } = waitingChats(1, 1)
+  const keptOpens = new StructuredAgentSessionKeptOpens({
+    sessions,
+    serialize: (_id, task) => task(),
+    trackStart: (start) => start,
+    record: (id) => records.get(id) ?? null,
+    fence: () => 1,
+    settle: async () => {},
+    reattachKept: async () => {
+      if (busy.includes(reattaches.push(now()))) {
+        return 'busy'
+      }
+      // ast-grep-ignore: test-no-real-time-wait -- runs on the fake clock.
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+      return 'timed-out'
+    },
+    logger: { warn: () => {} }
+  })
+  for (const [id, session] of sessions) {
+    keptOpens.adopted(id, session)
+  }
+  await vi.advanceTimersByTimeAsync(seconds * 1000)
+  keptOpens.dispose()
+  return { asks, reattaches }
+}
+
+it('retries within 15 s of a timeout that ends after a long backoff was set, also while busy', async () => {
+  const says = (second: number) => (second < 130 ? 'unknown' : 'kept')
+  const { reattaches } = await timedOutChat(says, 600, [2, 3])
+  expect(reattaches.slice(0, 5)).toEqual([254, 279, 294, 309, 324])
+})
+
+it('goes back to the five-minute cadence when a start stops answering after a timeout', async () => {
+  const { asks } = await timedOutChat((second) => (second < 60 ? 'kept' : 'unknown'), 31 * 60)
+  expect(asks).toEqual([2, 14, 29, 44, 59, 74, 330, 600, 900, 1200, 1500, 1800])
 })

@@ -6,20 +6,20 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isRunningAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isRunningAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { personSendsOf, typedInOrcaByPerson, type PersonSends } from '../turns/bot-typed-in-orca'
 import { isRootTurnRecord, turnMessages } from '../turns/bot-turn-messages'
 import {
   askedInThread,
   type LeaveThreadConversation
 } from '../../external-conversations/external-conversation-leave-eligibility'
-import { readAutomationRunMessage } from '../../../shared/automations/automation-run-message'
+import { readAutomationRunMessage } from '#shared/automations/automation-run-message'
 
 /** stale: no turn is running, or it took no message. mixed: it took a message that isn't from a
  *  person who can ask the bot here or its own automation (another app, a bot, agent mail, someone
  *  Orca can't name, or a batch with any of these). */
-export type LeaveThreadRefusal = 'leave_refused_stale' | 'leave_refused_mixed'
+type LeaveThreadRefusal = 'leave_refused_stale' | 'leave_refused_mixed'
 
 type Conversation = LeaveThreadConversation
 

@@ -1,4 +1,4 @@
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   claudeCustomHeadersCarryCredential,
   claudeSendsCustomAuthHeader

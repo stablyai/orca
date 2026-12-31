@@ -202,9 +202,16 @@ it('returns the kept sign-in account only to the local window and never substitu
         { provider: 'claude-kept', sessionId: SESSION, itemId },
         client,
         {
-          runHostAccountSignIn: async (provider: string, _channel: unknown, id: string) => {
-            targets.push([provider, id])
-            return {}
+          parts: {
+            host: {
+              getRuntimeId: () => 'runtime',
+              accounts: {
+                runHostSignIn: async (provider: string, _channel: unknown, id: string) => {
+                  targets.push([provider, id])
+                  return {}
+                }
+              }
+            }
           }
         },
         ACCOUNT_METHODS

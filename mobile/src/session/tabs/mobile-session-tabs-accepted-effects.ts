@@ -31,8 +31,8 @@ export function runAcceptedMobileSessionTabsEffects<Tab extends AcceptedSessionT
       (tab) => tab.type === 'browser' && tab.browserPageId === pendingPageId
     )
     if (browserTab) {
-      clearPendingBrowserPageId(pendingPageId)
       activateBrowserTab(browserTab)
+      clearPendingBrowserPageId(pendingPageId)
     }
   }
   if (source !== 'stream') {

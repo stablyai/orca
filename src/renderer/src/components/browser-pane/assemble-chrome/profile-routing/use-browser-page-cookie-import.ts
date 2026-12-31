@@ -6,7 +6,8 @@ import {
   selectExecutionHostDisplayLabel,
   selectWorktreeHostDisplayLabel
 } from '@/runtime/hosts/display/execution-host-display-label'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { desktopBrowserPickerSources } from '@/lib/browser/profiles/browser-picker-sources'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   BrowserPageCookieImportRoute,
   BrowserSlice
@@ -20,7 +21,8 @@ type BrowserPageCookieImport = Pick<
   pageRoute: BrowserPageCookieImportRoute
 }
 
-const EMPTY_DETECTED_BROWSERS: BrowserSlice['detectedBrowsers'] = []
+type Browsers = BrowserSlice['detectedBrowsers']
+const EMPTY_DETECTED_BROWSERS: Browsers = []
 
 /** A server's page this desktop hosts; its import fills that page's jar. */
 export type BrowserClientHostedCookieImportPage = { environmentId: string; browserPageId: string }
@@ -53,33 +55,31 @@ export function useBrowserPageCookieImport(
     }
     return sshTargetId ? (selectWorktreeHostDisplayLabel(s, worktreeId) ?? sshTargetId) : null
   })
-  const [desktopBrowsers, setDesktopBrowsers] = useState<BrowserSlice['detectedBrowsers'] | null>(
+  const cookiesOnly = Boolean(environmentId && browserPageId)
+  const [detected, setDetected] = useState<{ cookiesOnly: boolean; browsers: Browsers } | null>(
     null
   )
-  const loadedRef = useRef(false)
-  const inFlightRef = useRef<Promise<void> | null>(null)
+  const desktopBrowsers = detected?.cookiesOnly === cookiesOnly ? detected.browsers : null
+  const inFlightRef = useRef<{ cookiesOnly: boolean; task: Promise<Browsers> } | null>(null)
   // Not the store's list: that follows the Settings host, which may be a paired server.
   const fetchDesktopBrowsers = useCallback(async (): Promise<void> => {
-    if (loadedRef.current) {
+    const active = inFlightRef.current
+    if (active?.cookiesOnly === cookiesOnly) {
+      await active.task
       return
     }
-    if (inFlightRef.current === null) {
-      inFlightRef.current = window.api.browser
-        .sessionDetectBrowsers()
-        .then((browsers) => {
-          loadedRef.current = true
-          setDesktopBrowsers(browsers)
-        })
-        .catch(() => {
-          loadedRef.current = true
-          setDesktopBrowsers(EMPTY_DETECTED_BROWSERS)
-        })
-        .finally(() => {
-          inFlightRef.current = null
-        })
+    const task = desktopBrowserPickerSources(desktopBrowsers, cookiesOnly).catch(
+      () => desktopBrowsers ?? EMPTY_DETECTED_BROWSERS
+    )
+    inFlightRef.current = { cookiesOnly, task }
+    const browsers = await task
+    if (inFlightRef.current?.task === task) {
+      inFlightRef.current = null
+      if (browsers !== desktopBrowsers) {
+        setDetected({ cookiesOnly, browsers })
+      }
     }
-    await inFlightRef.current
-  }, [])
+  }, [desktopBrowsers, cookiesOnly])
   const pageRoute = useMemo((): BrowserPageCookieImportRoute => {
     if (environmentId && browserPageId) {
       return {

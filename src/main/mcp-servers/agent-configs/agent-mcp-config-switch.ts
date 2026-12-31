@@ -1,10 +1,10 @@
 // Switch and ownership projection for one raw MCP config entry.
-import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
+import { rawOrcaBridgeEntry } from '#shared/mcp/agent-mcp-bridge-entry'
 import {
   agentMcpConfigEntryDisabled,
   type AgentMcpConfigDialect
-} from '../../../shared/mcp/agent-mcp-config-entry'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/mcp/agent-mcp-config-entry'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type AgentMcpEntryState = {
   disabled: boolean

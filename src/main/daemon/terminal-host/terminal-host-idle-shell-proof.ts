@@ -1,23 +1,23 @@
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/shell/command-resolution/command-token-scanner'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
-import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
-import { readDarwinProcessGroupSizes } from '../../../shared/process-observation/darwin/darwin-process-group-sizes'
+} from '#shared/shell/command-resolution/command-token-scanner'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import { readDarwinProcessGroupSizes } from '#shared/process-observation/darwin/darwin-process-group-sizes'
 import {
   createProcessTableSnapshotReader,
   peekStrictProcessTableSnapshot,
   withEvidenceBudget
-} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
+} from '#shared/process-observation/tables/process-table-snapshot-reader'
 import {
   getProcessTableIndex,
   type ProcessTableIndex
-} from '../../../shared/process-observation/tables/process-table-index'
+} from '#shared/process-observation/tables/process-table-index'
 import {
   ProcessTableCaptureError,
   type ProcessTableRow
-} from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/process-observation/tables/process-table-snapshot'
 import { getPaneOccupancy } from '../../providers/foreground/agent-process-batch'
 import type { Session } from '../sessions/session'
 

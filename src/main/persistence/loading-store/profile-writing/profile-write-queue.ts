@@ -22,7 +22,7 @@ export type QueuedDurableMutationBatch = {
 }
 
 /** What a queued snapshot write must cover; flushes that join it before it starts widen it. */
-export type SnapshotCapture = {
+type SnapshotCapture = {
   skipIfClean: boolean
   /** Save every domain, not just tracked ones. */
   allDomains: boolean
@@ -35,6 +35,7 @@ export class ProfileWriteQueue {
   private batch: QueuedDurableMutationBatch | undefined
   /** FIFO memory-admission tail serializing save-first and write-behind mutations without blocking on background snapshot flushes. */
   private lastAdmission: Promise<void> | undefined
+  private lastBarrier: Promise<unknown> | undefined
   private retryDelayMs = 0
 
   constructor(private readonly pendingWork: PendingProfileWork) {}
@@ -44,13 +45,27 @@ export class ProfileWriteQueue {
     return this.lastAdmission
   }
 
+  get onlyBackgroundSnapshotsPending(): boolean {
+    return Boolean(
+      this.pendingWork.write &&
+      !this.lastBarrier &&
+      !this.lastAdmission &&
+      !this.pendingWork.snapshotFileWork &&
+      !this.pendingWork.hasOpenFlush
+    )
+  }
+
   /** The batch the next batchable mutation may join. */
   get openBatch(): QueuedDurableMutationBatch | undefined {
     return this.batch
   }
 
   /** Runs after every earlier write; work queued later cannot join a batch from before it. */
-  enqueue<T>(operation: () => Promise<T>, waitBefore?: Promise<void>): Promise<T> {
+  enqueue<T>(
+    operation: () => Promise<T>,
+    waitBefore?: Promise<void>,
+    background = false
+  ): Promise<T> {
     this.closeBatches()
     const { pendingWork } = this
     const previousWrite = Promise.all([
@@ -59,10 +74,16 @@ export class ProfileWriteQueue {
       pendingWork.snapshotFileWork ?? Promise.resolve()
     ]).then(() => {})
     const write = previousWrite.then(operation).finally(() => {
+      if (this.lastBarrier === write) {
+        this.lastBarrier = undefined
+      }
       if (this.snapshot?.completion === write) {
         this.snapshot = undefined
       }
     })
+    if (!background) {
+      this.lastBarrier = write
+    }
     pendingWork.trackWrite(
       write
         .then(() => {})
@@ -74,10 +95,10 @@ export class ProfileWriteQueue {
   }
 
   enqueueSnapshot(
-    options: { joinable: boolean; skipIfClean: boolean; allDomains: boolean },
+    options: { background: boolean; joinable: boolean; skipIfClean: boolean; allDomains: boolean },
     write: (capture: SnapshotCapture) => Promise<void>
   ): Promise<void> {
-    const { joinable, ...captured } = options
+    const { background, joinable, ...captured } = options
     const pendingSnapshotFileWork = this.pendingWork.snapshotFileWork
     if (joinable && this.snapshot) {
       const { capture, completion } = this.snapshot
@@ -85,16 +106,20 @@ export class ProfileWriteQueue {
       // Explicit flushes must still save every domain for getter edits outside tracked domains.
       capture.allDomains ||= !capture.skipIfClean
       capture.pendingSnapshotFileWork = pendingSnapshotFileWork
+      if (!background) {
+        this.lastBarrier = completion
+      }
       return completion
     }
     const capture = { ...captured, pendingSnapshotFileWork }
-    const completion = this.enqueue(() => {
+    const run = () => {
       // Once batching starts, later flushes need fresh captures even without generation changes.
       if (this.snapshot?.capture === capture) {
         this.snapshot = undefined
       }
       return write(capture)
-    })
+    }
+    const completion = this.enqueue(run, undefined, background)
     if (joinable) {
       this.snapshot = { completion, capture }
     }

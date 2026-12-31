@@ -1,7 +1,4 @@
-import type {
-  KeybindingOverrides,
-  TerminalShortcutPolicy
-} from '../../../../../../shared/keybindings/types'
+import type { KeybindingOverrides, TerminalShortcutPolicy } from '#shared/keybindings/types'
 import type { OptionKeyLocationState } from '../../../../lib/keyboard-layout/option-key-location-state'
 import type { KittyCmdArrowEncoding } from './terminal-command-arrow'
 import type { CtrlDeleteEncoding } from './terminal-ctrl-delete'

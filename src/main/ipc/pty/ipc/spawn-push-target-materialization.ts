@@ -1,10 +1,10 @@
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { triggerTerminalSpawnPushTargetMaterialization } from '../../../runtime/terminal/launch/runtime-terminal-spawn-push-target-materialization'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { isWslMoveWorktreeBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 
 // GUI terminals can run Git before Orca sync; request deferred push-target setup on spawn and reattach (#17828).
@@ -20,27 +20,26 @@ export function triggerPtySpawnPushTargetMaterialization(
   if (!parsed) {
     return
   }
-  // Partial stores and failed lookups must not turn this best-effort hook into a spawn failure.
+  // Failed lookups must not turn this best-effort hook into a spawn failure.
   try {
     // Host-qualified reads can migrate legacy rows; leave moving WSL rows frozen.
     if (isWslMoveWorktreeBlocked(args.worktreeId, LOCAL_EXECUTION_HOST_ID)) {
       return
     }
     // Same-ID twins on another host have independent push targets.
-    const pushTarget = (
-      deps.store.getWorktreeMetaForHost
-        ? deps.store.getWorktreeMetaForHost(args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-        : deps.store.getWorktreeMeta?.(args.worktreeId)
+    const pushTarget = deps.store.getWorktreeMetaForHost(
+      args.worktreeId,
+      LOCAL_EXECUTION_HOST_ID
     )?.pushTarget
     const repo =
       deps.store
-        .getRepos?.()
+        .getRepos()
         .find(
           (candidate) =>
             candidate.id === parsed.repoId &&
             getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID
         ) ??
-      deps.store.getRepo?.(parsed.repoId) ??
+      deps.store.getRepo(parsed.repoId) ??
       null
     triggerTerminalSpawnPushTargetMaterialization(
       parsed.worktreePath,
