@@ -27,7 +27,8 @@ export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts',
   '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts',
   '/src/main/native-chat/agent-model-catalog/agent-model-catalog-persistence.ts',
-  '/src/main/native-chat/agent-model-catalog/agent-model-catalog-service.ts'
+  '/src/main/native-chat/agent-model-catalog/agent-model-catalog-service.ts',
+  '/src/main/zcode/structured/catalog/zcode-model-catalog-probe.ts'
 ] as const
 
 // The database class and the services an existing database starts at boot; inside
@@ -111,6 +112,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
   '/src/main/window/clipboard/clipboard-ipc-handlers.ts',
   '/src/main/computer/macos-permissions/macos-permission-status-leftover-reap.ts',
+  // Permission status is read at startup; in the browser chunk it pulls in agents and integrations.
+  '/src/main/computer/macos-permissions/macos-computer-use-permission-status.ts',
+  '/src/main/computer/macos-permissions/macos-computer-use-permission-status-gate.ts',
+  '/src/main/ipc/computer-use-permissions.ts',
   '/src/main/cli/appimage/appimage-copy-pre-extraction.ts',
   '/src/main/runtime/push/desktop-push-service.ts',
   '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
@@ -223,7 +228,12 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
   '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',
   '/src/main/runtime/rpc/methods/preflight/preflight.ts',
-  '/src/shared/worktree/naming/worktree-name-suggestion.ts'
+  '/src/shared/worktree/naming/worktree-name-suggestion.ts',
+  // Pure filename deconfliction shared by workspace imports and emulator/browser downloads.
+  '/src/shared/file-import/import-copy-name.ts',
+  '/src/shared/file-names/bounded-filename-suffix.ts',
+  // Lightweight workspace provenance helpers shared by worktree RPCs and automations.
+  '/src/main/automations/ownership/workspace-provenance.ts'
 ] as const
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.

@@ -4093,6 +4093,10 @@
       "reopenMr": "重新開啟合併請求"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "產生一個提交",
+      "rebaseDetailNoBase": "重新套用每個提交",
+      "subtitleNoBase": "併入 PR 的目標分支",
+      "subtitleMrNoBase": "併入合併請求的目標分支",
       "squashDetail": "在 {{base}} 上產生一個提交",
       "mergeDetail": "保留每個提交",
       "rebaseDetail": "將每個提交重新套用到 {{base}} 上",
@@ -5354,6 +5358,7 @@
       "inputLabel": "終端機輸入"
     },
     "terminalInput": {
+      "notSentAsking": "未傳送，代理程式有問題要問你",
       "notSentReconnecting": "未傳送，正在重新連線"
     }
   },
@@ -10405,6 +10410,18 @@
         "notYet": "請先完成設定，再選擇誰可以在 Teams 中向 {{name}} 提問。",
         "noMatchDetail": "只能新增與你和 {{name}} 同在一個團隊的人。其他人會收到一則私人訊息，提示他們來找你。"
       }
+    },
+    "delete": {
+      "chats": "這會永久刪除 {{name}} 及其所有聊天。",
+      "chatsShared": "這會永久刪除 {{name}} 以及所有人與它的聊天。",
+      "trash": "它的檔案會移至垃圾桶。",
+      "recycleBin": "它的檔案會移至資源回收筒。",
+      "noTrash": "它的檔案會留在那台電腦上。",
+      "inUse": "它的資料夾會保留，因為裡面有專案或工作區。",
+      "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
+      "changed": "情況有變，因此 {{name}} 尚未刪除。",
+      "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
     }
   },
   "hostMutation": {

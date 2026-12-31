@@ -399,8 +399,10 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             }
             if (next !== 'waiting') {
               const result =
-                shared && 'outcome' in end && end.outcome === 'success'
-                  ? unavailable('shared')
+                shared && 'outcome' in end
+                  ? end.outcome === 'success'
+                    ? unavailable('shared')
+                    : { ...end, shared, message: '' }
                   : end
               return limit?.followed ? { ...result, followedLimit: true } : result
             }
