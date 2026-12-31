@@ -164,6 +164,15 @@ export function isClaudeAccountCancellation(error: unknown): boolean {
   return getClaudeAccountErrorDescription(error).toLowerCase() === 'claude sign-in was cancelled.'
 }
 
+/** The sign-in found no program; Electron IPC keeps only main's fixed English. */
+export function isCodexProgramMissing(error: unknown): boolean {
+  return readIpcErrorMessage(error) === HOST_COPY.codexCliNotFound
+}
+
+export function isClaudeProgramMissing(error: unknown): boolean {
+  return readIpcErrorMessage(error) === CLAUDE_CLI_NOT_FOUND_MESSAGE
+}
+
 export function isCodexSignInClosedEarly(error: unknown): boolean {
   return readIpcErrorMessage(error) === CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 }

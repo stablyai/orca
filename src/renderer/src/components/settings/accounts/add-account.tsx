@@ -1,3 +1,10 @@
+import { useEffect } from 'react'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  isClaudeProgramMissing,
+  isCodexProgramMissing
+} from '@/lib/provider-accounts/provider-account-action-errors'
+import { signInGettingProgram } from './sign-in/missing-program-sign-in'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Plus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +20,7 @@ import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude/claude-
 import {
   useAccountAddition,
   cancelAccountAddition,
+  stopFetchingProgram,
   trackAccountAddition
 } from './sign-in/account-add-cancel-target'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
@@ -97,6 +105,23 @@ export function useAddAccount(
           () => next
         )
   }
+  /** Orca's copy and the maker's installer serve this computer, not a WSL distro on it. */
+  const withProgram = <T,>(
+    { showProgram, signal }: Parameters<Parameters<typeof trackAccountAddition<T>>[3]>[0],
+    signIn: () => Promise<T>
+  ): Promise<T> =>
+    target.runtime === 'wsl'
+      ? signIn()
+      : signInGettingProgram({
+          agent: provider,
+          opensAsChat: nativeChatPreferenceFor(model.settings, provider),
+          isMissing: provider === 'codex' ? isCodexProgramMissing : isClaudeProgramMissing,
+          signIn,
+          show: showProgram,
+          signal
+        })
+  // Leaving the page ends the fetch, or a browser would open later by surprise.
+  useEffect(() => () => void stopFetchingProgram(provider), [provider])
   const add = () => {
     reveal(`accounts-${provider}`)
     if (addition) {
@@ -104,23 +129,27 @@ export function useAddAccount(
     }
     if (provider === 'claude') {
       void runClaudeAccountAction('adding', () =>
-        trackAccountAddition(provider, accountOwner, accountRuntime, async (receive) => {
+        trackAccountAddition(provider, accountOwner, accountRuntime, async (progress) => {
           const next = await (remote
             ? signInClaudeAccountOnHost(accountOwner)
-            : withCopiedClaudeLink(
-                linkSupported,
-                window.api.claudeAccounts.add({ ...target, copyLink: linkSupported }),
-                receive
+            : withProgram(progress, () =>
+                withCopiedClaudeLink(
+                  linkSupported,
+                  window.api.claudeAccounts.add({ ...target, copyLink: linkSupported }),
+                  progress.receive
+                )
               ))
           return putClaudeInUse(next)
         })
       )
     } else {
       void runCodexAccountAction('adding', () =>
-        trackAccountAddition(provider, accountOwner, accountRuntime, (receive) =>
+        trackAccountAddition(provider, accountOwner, accountRuntime, (progress) =>
           remote
             ? signInCodexAccountOnHost(accountOwner)
-            : addLocalCodex(target, linkSupported ? receive : undefined)
+            : withProgram(progress, () =>
+                addLocalCodex(target, linkSupported ? progress.receive : undefined)
+              )
         )
       )
     }
