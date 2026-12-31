@@ -3,12 +3,12 @@ import { readProposedPaneFitDimensions } from '@/lib/pane-manager/terminal-fit/p
 import {
   ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue
-} from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   splitAtAlternateScreenEntry,
   dropLeadingAlternateScreenEntry
-} from '../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
-import { CURSOR_SHOW_SEQUENCE } from '../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+} from '#shared/terminal/protocol/escape/terminal-alternate-screen-split'
+import { CURSOR_SHOW_SEQUENCE } from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 
 /** Shared snapshot paint ordering keeps reattach/hidden restore dimension and buffer-switch rules aligned. */
 
@@ -55,7 +55,7 @@ export function shouldSkipAltFrameForWidthMismatch(
 }
 
 /** First write of a snapshot replay; CAN aborts a control string the gap truncated. */
-export function buildSnapshotReplayPreamble(
+function buildSnapshotReplayPreamble(
   args: Parameters<typeof buildSnapshotReplayPrologue>[0]
 ): string {
   return `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(args)}`
@@ -105,7 +105,8 @@ export function buildMainModelSnapshotReplayWrites(
   const altPrologue = (fromAlternateScreen: boolean): string =>
     buildSnapshotReplayPrologue({
       targetAlternateScreen: true,
-      paneOnAlternateScreen: fromAlternateScreen
+      paneOnAlternateScreen: fromAlternateScreen,
+      normalBuffer: snapshot.scrollbackAnsi
     })
   // Missed exit can leave renderer on alt while model is normal; switch before replay so history is not trapped there. Folded normal-buffer images own their later alt entry.
   const normalPreamble = buildSnapshotReplayPreamble({

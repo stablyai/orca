@@ -2,7 +2,7 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-request-error'
 import { codexSubagentParentThreadId } from '../../app-server/shared-servers/codex-shared-server-frames'
-import { codexSubagentPathLabel } from '../../../../shared/agent-hook-listener/providers/codex/codex-agent-path'
+import { codexSubagentPathLabel } from '#shared/agent-hook-listener/providers/codex/codex-agent-path'
 
 /** The chat's own thread and the children a reattach follows; past it the rest are logged. */
 export const MAX_SNAPSHOT_THREADS = 65

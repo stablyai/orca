@@ -1,16 +1,16 @@
 // Omit only identities their complete locator rows regenerate; older builds can remint the same keys on downgrade.
 import { isDeepStrictEqual } from 'node:util'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { getTrackedSingleTargetWorktreeAliases } from './worktree-meta-structure-index'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type WorktreeMetaAliasProjectionSource = Pick<
+type WorktreeMetaAliasProjectionSource = Pick<
   PersistedState,
   'worktreeMeta' | 'worktreeIdentityAliases'
 >

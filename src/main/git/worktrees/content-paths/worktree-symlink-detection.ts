@@ -1,20 +1,20 @@
 import { lstat, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, parse, resolve, sep, toNamespacedPath } from 'node:path'
-import { parseWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
-import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { parseWslUncPath, wslUncPathToLinux } from '#shared/file-access/wsl-paths'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import type { Repo } from '#shared/repository/repo-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 // Keep read-only symlink detection independent of APFS materialization and child-process imports.
 
-export type SafeRelativePathResult = { safe: true; rel: string } | { safe: false }
+type SafeRelativePathResult = { safe: true; rel: string } | { safe: false }
 
 // isAbsolute misses drive-relative C:foo, which still escapes the worktree on Windows.
 const WINDOWS_DRIVE_DESIGNATOR = /^[a-zA-Z]:/
 const SYMLINK_PROBE_CONCURRENCY = 8
 
-export type SafeRelativePathOptions = {
+type SafeRelativePathOptions = {
   preserveEdgeSpaces?: boolean
 }
 
@@ -54,7 +54,7 @@ export function getSafeRelativePath(
   return gitRel ? { safe: true, rel: gitRel } : { safe: false }
 }
 
-export type WorktreeSymlinkDetectionOptions = {
+type WorktreeSymlinkDetectionOptions = {
   /** Distro that spelled `worktreePath`, for a Windows host reopening a guest path. */
   wslDistro?: string
   removalRepo?: Pick<Repo, 'path' | 'symlinkPaths'>

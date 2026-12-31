@@ -1,13 +1,14 @@
-import { automationTerminalLaunchInputs } from '../../../shared/automations/launch/automation-launch-setup'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { automationTerminalLaunchInputs } from '#shared/automations/launch/automation-launch-setup'
 import { hostQualifiedRepoSelector } from '../../runtime/workspaces/catalog/runtime-repo-selector'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { buildAutomationWorkspaceProvenance } from '../../../shared/automations/ownership/automation-workspace-provenance'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { buildAutomationWorkspaceProvenance } from '#shared/automations/ownership/automation-workspace-provenance'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { RuntimeManagedWorktreeCreateArgs } from '../../runtime/workspaces/creation/runtime-managed-worktree-create-types'
-import { foldLatinAccents } from '../../../shared/text/latin-accent-folding'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 
 type HeadlessAutomationRunForWorkspace = Pick<AutomationRun, 'id' | 'title' | 'scheduledFor'>
 
@@ -47,6 +48,7 @@ export function buildAutomationWorktreeCreateArgs({
   createdAt?: number
 }): RuntimeManagedWorktreeCreateArgs {
   const setup = automationTerminalLaunchInputs(automation)
+  const tuiAgent = isTuiAgent(automation.agentId) ? automation.agentId : undefined
   return {
     repoSelector: hostQualifiedRepoSelector(`id:${repo.id}`, getRepoExecutionHostId(repo)),
     ...buildHeadlessAutomationWorkspaceNaming(run, repo),
@@ -55,8 +57,7 @@ export function buildAutomationWorktreeCreateArgs({
     // Only the approved content runs; a branch that changed it skips setup.
     ...(automation.setupTrustHash ? { approvedSetupHash: automation.setupTrustHash } : {}),
     activate: false,
-    createdWithAgent: automation.agentId,
-    startupAgent: automation.agentId,
+    ...(tuiAgent ? { createdWithAgent: tuiAgent, startupAgent: tuiAgent } : {}),
     startupPrompt: automation.prompt,
     startupSuppressUpdatePrompt: true,
     startupTitle: run.title,

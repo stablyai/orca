@@ -1,8 +1,8 @@
 import type {
   AccountDeletionPreviewResult,
   DesktopAccountDeletionStartResult
-} from '../../../../../../shared/orca-profiles/account-deletion'
-import type { OrcaProfileAuthStatus } from '../../../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/account-deletion'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { OrcaUninstallPanel } from '../uninstall/OrcaUninstallSection'

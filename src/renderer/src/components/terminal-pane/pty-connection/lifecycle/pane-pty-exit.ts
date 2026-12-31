@@ -18,11 +18,18 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PanePtyExitSession, PanePtyExitStateSession } from './pane-pty-exit-session'
 import {
   isPtyExitHostLost,
+  isPtyExitSleptLate,
+  isPtyExitHostStopping,
   isPtyExitReplacedByRestart
 } from '../../pty-transport/delivery/pty-exit-delivery'
-import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
+import {
+  armRestartReplacement,
+  armSleptReplacement,
+  offerSleptReplacement
+} from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
+import { noticeEndedShellUnlessHostStops } from './stopped-host-ended-notice'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
 export type PanePtyExit = {
@@ -82,6 +89,8 @@ const HOST_LOST_REPLACEMENT_COOLDOWN_MS = 10_000
 
 export function bindPanePtyExit(session: PanePtyExitSession): void {
   let lastHostLostReplacementAt = -Infinity
+  // Ended by a given-up sleep before this window heard that it had failed; holds for whoever reports the exit first.
+  let sleptBeforeRollbackPtyId: string | null = null
   session.onExit = (
     ptyId: string,
     exitCode = 0,
@@ -95,13 +104,25 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       isHostPtySleepPending(ptyId, session.runtimeEnvironmentId)
     ) {
       // Why: the transport emits exit once; replay it only after a verified commit so rollback keeps renderer state retryable.
+      const sleptLate = sleptBeforeRollbackPtyId === ptyId || isPtyExitSleptLate(ptyId)
       deferPtyShutdownExit(ptyId, (settlement) => {
         if (settlement === 'committed') {
+          sleptBeforeRollbackPtyId = null
           session.onExit(ptyId, exitCode, { preserveRendererBinding: true })
+        } else if (sleptLate) {
+          sleptBeforeRollbackPtyId = ptyId
+          // Once the failed sleep has put its workspace back, or that would start a shell in the ended tab.
+          setTimeout(() => {
+            if (!session.disposed && sleptBeforeRollbackPtyId === ptyId) {
+              session.onExit(ptyId, exitCode)
+            }
+          })
         }
       })
       return
     }
+    const sleptBeforeRollback = sleptBeforeRollbackPtyId === ptyId
+    sleptBeforeRollbackPtyId = null
     const isUnverifiedExit = !isProvenProcessExit(exitCode)
     const preserveRendererBinding =
       opts.preserveRendererBinding === true ||
@@ -122,7 +143,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       scheduleRuntimeGraphSync()
       return
     }
-    session.resetRendererOrderedSeqForPtyExit(ptyId)
+    session.rendererSequence.resetForPtyExit(ptyId)
     session.predictiveEcho?.reset()
     if (!isUnverifiedExit) {
       session.predictiveEcho?.setForegroundProgram(null)
@@ -138,7 +159,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
     session.dropSideEffectFactConsumer()
     // Clear the local mark too so a rebound PTY cannot skip hidden gating.
     session.releaseHiddenRendererPtyDelivery()
-    const replacedByRestart = isPtyExitReplacedByRestart(ptyId)
+    const replacedByRestart = sleptBeforeRollback || isPtyExitReplacedByRestart(ptyId)
     const hostLost = isPtyExitHostLost(ptyId)
     // Synthetic host loss preserves leaf↔PTY identity for reconnect; confirmed restart or host-loss death permits replacement as a first spawn.
     if (!isUnverifiedExit || replacedByRestart || hostLost) {
@@ -179,6 +200,9 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       // Record unknown liveness before any close branch can remove the row.
       session.manager.setPaneGpuRendering(session.pane.id, true)
       session.deps.onPtyExitRef.current(ptyId, exitCode)
+      if (isPtyExitHostStopping(ptyId)) {
+        noticeEndedShellUnlessHostStops(session, ptyId)
+      }
       const isWslPane =
         session.projectRuntime?.status === 'resolved' &&
         session.projectRuntime.runtime.kind === 'wsl'
@@ -202,7 +226,12 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       session.manager.setPaneGpuRendering(session.pane.id, true)
       if (replacedByRestart) {
         // Nothing else will replace this process; the pane takes it back when shown.
-        armRestartReplacement(session, ptyId)
+        if (sleptBeforeRollback) {
+          offerSleptReplacement(session, ptyId)
+        } else {
+          const arm = isPtyExitSleptLate(ptyId) ? armSleptReplacement : armRestartReplacement
+          arm(session, ptyId)
+        }
         return
       }
       const sleepingRecordEntry = session.getSleepingRecordForPane(useAppStore.getState())

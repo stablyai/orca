@@ -1,4 +1,10 @@
 import {
+  decodeMobileWebBundlePackFrame,
+  isMobileWebBundlePackFrameKind,
+  readPackStreamIdParam
+} from '#shared/mobile-web-bundle/pack-stream-protocol'
+import { MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD } from '#shared/mobile-web-bundle/bundle-rpc-contract'
+import {
   decodeBrowserScreencastFrame,
   type BrowserScreencastFrame
 } from '../../browser/screencast/browser-screencast-protocol'
@@ -14,7 +20,7 @@ import {
   stripTerminalSubscribeIntentForReplay,
   updateTerminalSubscriptionViewport
 } from './rpc-client-terminal-subscription'
-import * as ready from '../../../../src/shared/remote-runtime/relay/client/relay-stream-unsubscribe'
+import * as ready from '#shared/remote-runtime/relay/client/relay-stream-unsubscribe'
 import { isStreamingOpenerReply } from './rpc-acceptance-policies'
 import {
   isStreamEndResult,
@@ -30,6 +36,8 @@ import { translate } from '../../i18n/mobile-i18n'
 export class RpcClientStreamRegistry {
   private readonly streams = new Map<string, StreamRequest>()
   private readonly terminalRouter = new RpcClientTerminalStreamRouter()
+  private readonly packStreamIds = new Map<string, number>()
+  private readonly packStreamRequestIds = new Map<number, string>()
   private activeBrowserRequestId: string | null = null
   private pendingBrowserRequestId: string | null = null
 
@@ -44,6 +52,13 @@ export class RpcClientStreamRegistry {
     const id = this.options.nextId()
     const stream: StreamRequest = { ...subscribeOptions, method, params, listener }
     this.streams.set(id, stream)
+    if (method === MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD && subscribeOptions?.onPackStreamFrame) {
+      const streamId = readPackStreamIdParam(params)
+      if (streamId !== null) {
+        this.packStreamIds.set(id, streamId)
+        this.packStreamRequestIds.set(streamId, id)
+      }
+    }
     if (method === 'browser.screencast') {
       this.replaceBrowserStream(id)
     }
@@ -154,6 +169,17 @@ export class RpcClientStreamRegistry {
   }
 
   handleBinary(bytes: Uint8Array): void {
+    if (isMobileWebBundlePackFrameKind(bytes)) {
+      const packFrame = decodeMobileWebBundlePackFrame(bytes)
+      if (packFrame) {
+        const requestId = this.packStreamRequestIds.get(packFrame.streamId)
+        const stream = requestId ? this.streams.get(requestId) : undefined
+        if (stream && !stream.cancelled) {
+          stream.onPackStreamFrame?.(packFrame)
+        }
+      }
+      return
+    }
     const browserFrame = decodeBrowserScreencastFrame(bytes)
     if (browserFrame) {
       this.handleBrowserFrame(browserFrame)
@@ -225,6 +251,7 @@ export class RpcClientStreamRegistry {
       // A canceled opener may never reply; only its host cleanup route must survive.
       stream.listener = undefined
       stream.onBinaryFrame = undefined
+      stream.onPackStreamFrame = undefined
     }
     if (stream && ready.isReadyIdStream(stream.method)) {
       if (stream.method === 'browser.screencast') {
@@ -290,6 +317,13 @@ export class RpcClientStreamRegistry {
   private remove(id: string): void {
     const stream = this.streams.get(id)
     this.streams.delete(id)
+    const packStreamId = this.packStreamIds.get(id)
+    if (packStreamId !== undefined) {
+      this.packStreamIds.delete(id)
+      if (this.packStreamRequestIds.get(packStreamId) === id) {
+        this.packStreamRequestIds.delete(packStreamId)
+      }
+    }
     this.clearBrowserRequest(id)
     this.terminalRouter.reset(id)
     if (stream?.method === 'browser.screencast') {

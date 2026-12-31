@@ -1,7 +1,7 @@
-import { parseGitRemoteVerboseOutput } from '../../../shared/git/remotes/git-remote-identity'
-import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
-import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
-import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
+import { parseGitRemoteVerboseOutput } from '#shared/git/remotes/git-remote-identity'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
 import {
   hasPossibleGitHubEnterpriseHost,
   isGitHubHostAuthenticated

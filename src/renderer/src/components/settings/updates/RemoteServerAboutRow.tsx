@@ -4,8 +4,8 @@ import { Check, CircleAlert, Loader2 } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { isRemoteServerCurrentButOlderThanClient } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { isRemoteServerCurrentButOlderThanClient } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   getRemoteServerUpdateEntryLabel,
   getRemoteServerUpdatePhaseLabel

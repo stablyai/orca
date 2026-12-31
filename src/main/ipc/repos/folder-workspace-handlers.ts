@@ -8,7 +8,7 @@ import type {
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,
@@ -25,12 +25,14 @@ import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> &
-    Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'> }
+  },
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
@@ -110,7 +112,10 @@ export function registerFolderWorkspaceHandlers(
       }
       const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates)
       if (updated) {
-        notifyReposChanged(mainWindow)
+        notifyReposChanged(mainWindow, {
+          folderUnreadOnly:
+            args.updates.isUnread !== undefined && Object.keys(args.updates).length === 1
+        })
       }
       return updated
     }
@@ -134,7 +139,7 @@ export function registerFolderWorkspaceHandlers(
       // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
       const { assertNotBotGroupHomeFolderWorkspace } =
         await import('../../bots/groups/bot-group-runtime')
-      assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)
+      assertNotBotGroupHomeFolderWorkspace(runtime.parts.orchestration, args.folderWorkspaceId)
       return runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)
     }
   )

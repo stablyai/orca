@@ -1,8 +1,9 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { WorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupPreview } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { WorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { WorkspaceCleanupPreview } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { newRemovals } from './workspace-cleanup-preview-matches'
 import {
   setWorkspaceCleanupRuleEnabled,
@@ -21,8 +22,7 @@ export type WorkspaceCleanupRulePreviewController = {
 
 /** True when an older host rejects `repoOverride` or lacks `workspaceCleanup.preview`. */
 export const isRepoOverrideUnsupportedError = (error: unknown): boolean =>
-  hasRuntimeRpcErrorCode(error, 'invalid_argument') ||
-  hasRuntimeRpcErrorCode(error, 'method_not_found')
+  hasRuntimeRpcErrorCode(error, 'invalid_argument') || isMethodMissing(error, HOSTS_BEFORE.v1_4_259)
 
 /** Runs on-demand read-only diffs for disabled cleanup rules without mutating saved rules. */
 export function useWorkspaceCleanupRulePreviews(args: {

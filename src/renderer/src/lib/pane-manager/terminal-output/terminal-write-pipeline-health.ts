@@ -50,6 +50,7 @@ function certifyTerminalWritePipelineDead(terminal: WriteTarget, expectedWatch?:
     return
   }
   if (watch) {
+    clearTimeout(watch.timer)
     stallWatchByTerminal.delete(terminal)
     try {
       watch.onCertifiedDead?.()
@@ -191,8 +192,7 @@ export function settleTerminalWriteStallWatch(terminal: WriteTarget): void {
   cancelTerminalWriteStallWatch(terminal)
 }
 
-/** A synchronous terminal.write failure proves the pipeline cannot accept the
- *  issued bytes. Recover immediately without reporting fake parse progress. */
+/** A rejected or partially parsed write requires recovery without reporting parse progress. */
 export function failTerminalWriteStallWatch(terminal: WriteTarget): void {
   certifyTerminalWritePipelineDead(terminal)
 }

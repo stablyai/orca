@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-export type ServeSimRuntimeMaterializerOptions = {
+type ServeSimRuntimeMaterializerOptions = {
   bundledPackageDir: string
   targetRootDir: string
   version: string

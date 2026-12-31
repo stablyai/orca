@@ -7,19 +7,19 @@ import {
   rememberNativeChatPrompt
 } from '../../../telemetry/native-chat-prompt-submissions'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionFailureWordsContext } from '#shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   refuse,
   type AgentSessionWireRefusal,
   isAgentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
-import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionRefusalReason } from '#shared/agent-session/failures/agent-session-refusal-details'
+import type { AgentSessionSendResult } from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'

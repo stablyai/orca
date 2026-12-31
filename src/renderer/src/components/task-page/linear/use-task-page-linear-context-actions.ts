@@ -5,10 +5,7 @@ import { toast } from 'sonner'
 
 import { translate } from '@/i18n/i18n'
 import type { LinearMode } from '@/components/task-page/task-page-localized-options'
-import type {
-  LinearCustomViewSummary,
-  LinearProjectSummary
-} from '../../../../../shared/linear/project-types'
+import type { LinearCustomViewSummary, LinearProjectSummary } from '#shared/linear/project-types'
 
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
 

@@ -14,7 +14,7 @@ import {
   frameUnresponsiveError
 } from './cross-site-frame-hit-test'
 import { cutRoute } from './cross-site-frame-pointer-route'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Brings a route kept from an earlier event up to date.
 

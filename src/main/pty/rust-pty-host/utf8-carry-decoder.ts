@@ -1,4 +1,4 @@
-import { countTrailingIncompleteUtf8Bytes } from '../../../shared/text/utf8-byte-limits'
+import { countTrailingIncompleteUtf8Bytes } from '#shared/text/utf8-byte-limits'
 
 /**
  * Splits UTF-8 chunks without corrupting multibyte code points across frame boundaries,

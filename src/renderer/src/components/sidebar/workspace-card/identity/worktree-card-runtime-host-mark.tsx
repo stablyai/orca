@@ -12,19 +12,16 @@ import {
   type RuntimeHostMarkState
 } from '@/runtime/hosts/connections/runtime-host-mark-state'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
-import type { WslHostConnectionState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { WslHostConnectionState } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   useRuntimeHostConfirmedConnected,
   useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
 /** The mark's state: `disconnected` is the card's own verdict; #54432 splits off a never-dialed host. */
-export function useRuntimeHostMarkState(
+function useRuntimeHostMarkState(
   environmentId: string | null,
   disconnected: boolean
 ): RuntimeHostMarkState {

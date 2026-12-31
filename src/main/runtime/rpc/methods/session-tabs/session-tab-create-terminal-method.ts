@@ -1,12 +1,12 @@
 import { selectsInList } from '../../../../bots/team-share/teammate-rules'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
-import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { resolveRuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { CreateTerminalTab } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { CreateTerminalTab } from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/resume-invocations'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
-import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { resolveSessionTabTarget } from './session-tab-target'
 
 export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
@@ -20,16 +20,21 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
     const { runtime, signal, clientKind, clientCapabilities } = context
     const tabTarget = await resolveSessionTabTarget(params, context)
     if (params.command && parseResumeInvocations(params.command).length > 0) {
-      const workspace = await runtime
-        .resolveTerminalWorkspaceLaunchScope?.(params.worktree, undefined, { readOnly: true })
+      const workspace = await runtime.parts.catalog
+        .resolveTerminalWorkspaceLaunchScope(params.worktree, undefined, { readOnly: true })
         .catch(() => null)
-      await (workspace && runtime.checkFreshTerminalStart
-        ? runtime.checkFreshTerminalStart(workspace, params.cwd || workspace.path, undefined, {
-            command: params.command,
-            shellOverride: params.shell
-          })
+      await (workspace
+        ? runtime.parts.launches.checkFreshTerminalStart(
+            workspace,
+            params.cwd || workspace.path,
+            undefined,
+            {
+              command: params.command,
+              shellOverride: params.shell
+            }
+          )
         : assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
-            runtime.ensureStructuredAgentSessionHost()
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           ))
     }
     return runtime.parts.mobileTerminals.createMobileSessionTerminal(params.worktree, {

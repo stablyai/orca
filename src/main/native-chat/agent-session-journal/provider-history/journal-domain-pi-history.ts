@@ -1,7 +1,7 @@
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { PiHistoryJournalView } from '../../../pi/rpc/history/rpc-history-journal-view'
 import { latestReceiptSequence } from '../input-order/journal-sql-input-reads'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'

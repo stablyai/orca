@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
 import { keptEditsThisStart, keptEditsToOffer, openKeptEdits } from './wsl-move-kept-edits-offer'
 
 const ENV = 'wsl:Ubuntu'

@@ -56,6 +56,24 @@ describe('orca lark CLI registration', () => {
     }
   })
 
+  it('sends no file from a paired computer, as the host would open its own at that path', async () => {
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', 'session-1')
+    const call = vi.fn()
+    await expect(
+      LARK_HANDLERS['lark attach']({
+        flags: new Map([
+          ['ref', 'lark:cli_1:oc_1'],
+          ['file', __filename]
+        ]),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only call and isRemote are accessed.
+        client: { call, isRemote: true } as never,
+        cwd: __dirname,
+        json: false
+      })
+    ).rejects.toMatchObject({ code: 'invalid_environment' })
+    expect(call).not.toHaveBeenCalled()
+  })
+
   it.skipIf(process.platform === 'win32')(
     'refuses a symlink inside the attachment store that escapes outside it',
     async () => {

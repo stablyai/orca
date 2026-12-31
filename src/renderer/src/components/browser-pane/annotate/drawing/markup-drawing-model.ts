@@ -65,7 +65,7 @@ export const DEFAULT_MARKUP_WIDTH = 4
 export const MARKUP_FONT_SIZES = [14, 18, 24, 32, 48] as const
 export const DEFAULT_MARKUP_FONT_SIZE = 18
 
-export const HIGHLIGHT_WIDTH_MULTIPLIER = 4
+const HIGHLIGHT_WIDTH_MULTIPLIER = 4
 export const HIGHLIGHT_ALPHA = 0.35
 
 export type MarkupDocument = {
@@ -128,7 +128,7 @@ export function normalizeRect(from: MarkupPoint, to: MarkupPoint): NormalizedRec
   }
 }
 
-export function scalePoint(point: MarkupPoint, scale: number): MarkupPoint {
+function scalePoint(point: MarkupPoint, scale: number): MarkupPoint {
   return { x: point.x * scale, y: point.y * scale }
 }
 
@@ -160,11 +160,11 @@ export function scaleShape(shape: MarkupShape, scale: number): MarkupShape {
   }
 }
 
-export type ArrowHeadGeometry = { tip: MarkupPoint; left: MarkupPoint; right: MarkupPoint }
+type ArrowHeadGeometry = { tip: MarkupPoint; left: MarkupPoint; right: MarkupPoint }
 
 const ARROW_HEAD_ANGLE = 0.45
 
-export function arrowHeadLength(width: number): number {
+function arrowHeadLength(width: number): number {
   return Math.max(10, width * 3.5)
 }
 

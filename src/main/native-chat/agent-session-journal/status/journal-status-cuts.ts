@@ -1,5 +1,5 @@
-import { latestNativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import { latestNativeChatUsageLimitCut } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import { renderJournalStatus, renderJournalStatusItem } from '../projection/journal-public-read'
 import { journalInputOrder } from '../input-order/journal-input-order'
@@ -18,7 +18,7 @@ function snapshotSince(state: JournalReducerState, floor: number) {
   }
 }
 
-export function readJournalUsageLimitCut(state: JournalReducerState, floor = 0) {
+function readJournalUsageLimitCut(state: JournalReducerState, floor = 0) {
   const snapshot = snapshotSince(state, floor)
   return latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions, snapshot.bodyOf)
 }

@@ -16,6 +16,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
+import { isSharedBotEnvironment } from '@/runtime/hosts/shared-bot-hosts/shared-bot-environment'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { adoptEndpointProjectCatalog } from '../../../../shared/project/catalog/endpoint-catalog-adoption'
@@ -129,6 +130,10 @@ export async function fetchProjectHostSetupCompatibility(
         await projectsApi.list(),
         await projectsApi.listHostSetups()
       )
+    }
+    // A shared assistant's host refuses both reads to a teammate; its repo.list is all they get.
+    if (isSharedBotEnvironment(target.environmentId)) {
+      return null
     }
     await assertProjectHostSetupRuntimeCapability(target)
     const [projectResponse, setupResponse] = await Promise.all([

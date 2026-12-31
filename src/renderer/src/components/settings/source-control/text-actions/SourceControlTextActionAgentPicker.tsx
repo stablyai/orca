@@ -12,41 +12,38 @@ import {
   getRepoExecutionHostId,
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import {
-  getRepoCommitMessageModelDiscoveryHostKey,
-  LOCAL_COMMIT_MESSAGE_HOST_KEY
-} from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
+} from '#shared/execution-host/execution-host'
 import {
   getCommitMessageAgentCapability,
   isCustomAgentId,
   resolveCommitMessageAgentChoice
-} from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   getDiscoveredModels,
   getTextGenerationModels,
   readSourceControlAiModelChoiceForHost,
   resolveThinkingLevel,
   withSavedPlainModel
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
-import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
-import { resolveSourceControlAiActionModelDefault } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+} from '#shared/source-control/ai/settings/source-control-ai-model-selection'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { projectSourceControlAiToLegacyCommitMessageAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-projection'
+import { resolveSourceControlAiActionModelDefault } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import { saveSourceControlTextPickerDraft } from './source-control-text-action-picker-save'
 import { registeredRepoTextModelHostKeys } from './source-control-text-action-model-replay'
 
 import { useTextActionModelDiscovery } from './use-text-action-model-discovery'
+import { textActionModelDiscoveryHostKey } from './text-action-model-discovery-key'
 import { textActionPickerEntryView } from './source-control-text-action-picker-entries'
 import {
   AI_TEXT_ACTION_IDS,
   isGlobalAiTextAction
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import {
   agentPickerDraft,
   agentPickerEffectiveChoices,
   type AgentPickerEntry,
   type AgentPickerDraft
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useCommitMessagePickerDetection } from '@/components/feature-wall/commit-pr-settings/ai-commit-pr-picker'
 import { getAgentCatalogForAction } from '../source-control-action-recipe-options'
@@ -109,9 +106,12 @@ const TextActionPicker = memo(
         ? toRuntimeExecutionHostId(props.remoteEnvironmentId)
         : 'local'
     const host = parseRoutableExecutionHostId(executionHostId)
-    const hostKey = repo
-      ? getRepoCommitMessageModelDiscoveryHostKey(repo)
-      : LOCAL_COMMIT_MESSAGE_HOST_KEY
+    const discoveryCatalog = props.modelDiscoveryCatalog ?? 'this-device'
+    const hostKey = textActionModelDiscoveryHostKey({
+      repo,
+      remoteEnvironmentId: props.remoteEnvironmentId,
+      catalog: discoveryCatalog
+    })
     const scope = props.repoId ? 'repo' : 'global'
     const [menuOpen, setMenuOpen] = useState(false)
     const discovery = useTextActionModelDiscovery(
@@ -119,17 +119,20 @@ const TextActionPicker = memo(
       props.repoId,
       props.writeSourceControlAiSettings,
       props.remoteEnvironmentId,
-      source
+      source,
+      discoveryCatalog
     )
     const { hiddenOmpModelIds } = discovery
     const choice = props.draft.modelChoice
-    const defaultAgent = props.remoteEnvironmentId
-      ? props.hostDefaultTuiAgent
-      : settings?.defaultTuiAgent
-    const disabledAgents = props.remoteEnvironmentId
-      ? props.hostDisabledTuiAgents
-      : settings?.disabledTuiAgents
-    const legacy = props.remoteEnvironmentId ? undefined : settings?.commitMessageAi
+    const defaultAgent =
+      props.remoteEnvironmentId && props.hostDefaultTuiAgent !== undefined
+        ? props.hostDefaultTuiAgent
+        : settings?.defaultTuiAgent
+    const disabledAgents =
+      props.remoteEnvironmentId && props.hostDisabledTuiAgents !== undefined
+        ? props.hostDisabledTuiAgents
+        : settings?.disabledTuiAgents
+    const legacy = discoveryCatalog === 'host' ? undefined : settings?.commitMessageAi
     const repoAi = props.repoAi
     const catalogEntries = useMemo(() => {
       const inheritedChoices = { ...source.modelOverridesByOperation }
@@ -381,12 +384,12 @@ const TextActionPicker = memo(
               entry,
               draft,
               edits: props.draft.modelEdits,
-              // The preview covers today's hosts; Save covers the hosts registered when it writes.
+              // Save covers these hosts plus any registered when it writes.
               hostKeys: props.repoId
                 ? [hostKey]
-                : props.remoteEnvironmentId
+                : discoveryCatalog === 'host'
                   ? []
-                  : registeredRepoTextModelHostKeys()
+                  : [hostKey, ...registeredRepoTextModelHostKeys()]
             })
             props.onChange?.(saved.choice, saved.agentArgs, saved.edits)
           },

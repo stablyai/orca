@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
+import { applyBotMemoryChange } from '#shared/bot-memory-lines'
 import { TIDY_UP_FAILURES } from './bot-memory-tidy-up'
 import { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
 const range = (from: number, to: number): number[] =>
@@ -53,4 +53,28 @@ describe('nightly memory tidy-up over the line cap', () => {
     expect(outcome).toEqual({ error: TIDY_UP_FAILURES.tooLong, alerted: false })
     expect(file).toBe(undated)
   })
+})
+
+it('refuses an over-limit draft that replaces a fact, so its correction is never cut', async () => {
+  const kept = range(0, 9)
+    .map((n) => `- 2026-01-01 fact ${n}\n`)
+    .join('')
+  const old = '- 2026-01-01 Deploy day is Friday\n'
+  const added = range(0, 10)
+    .map((n) => `- 2026-11-22 learned ${n}\n`)
+    .join('')
+  const { outcome, file } = await tidy(
+    kept + old,
+    '',
+    `BEGIN MEMORY.md\n${added}${kept}- 2026-11-22 Deploy day is Tuesday\nEND MEMORY.md\nBEGIN REPLACED\n${old}END REPLACED`
+  )
+  expect(outcome).toEqual({ error: TIDY_UP_FAILURES.tooManyAdded, alerted: false })
+  expect(file).toBe(kept + old)
+})
+
+it('keeps the first copy of a new fact when the draft repeats it past the nightly limit', async () => {
+  const facts = range(0, 8).map((n) => `- 2026-11-22 learned ${n}\n`)
+  const { outcome, file } = await tidy('', `${facts.join('')}${facts[0]}`)
+  expect(outcome).toMatchObject({ moreToAdd: true })
+  expect(file.trimEnd()).toBe(facts.slice(0, 6).join('').trimEnd())
 })

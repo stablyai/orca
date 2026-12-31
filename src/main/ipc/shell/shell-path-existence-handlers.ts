@@ -2,13 +2,13 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   validatePathExistenceBatch,
   type ShellPathExistence
-} from '../../../shared/file-access/path-existence-batch'
+} from '#shared/file-access/path-existence-batch'
 import { pathExists } from './shell-owned-path-target'
 import {
   guardWslUncPathAccess,
   WslDistroStoppedError
 } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isPermittedShellNetworkPath,
   permitShellNetworkPaths,

@@ -26,6 +26,7 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
     AutomaticAccountSwitchSettings,
     | 'automaticAccountSwitching'
+    | 'automaticAccountSwitchingByProvider'
     | 'accountCooldowns'
     | 'accountFallbackCooldowns'
     | 'automaticAccountSwitchHandledCuts'
@@ -50,7 +51,6 @@ export function sameAutomaticSwitchSettings(
     return true
   }
   const shared =
-    latest.automaticAccountSwitching === before.automaticAccountSwitching &&
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
@@ -190,7 +190,7 @@ export function automaticAccountSwitchReasonText(
     case 'no-other-account':
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',
-        "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
+        "{{agent}} is out of usage. Orca couldn't find another saved {{agent}} account to switch to.",
         { agent }
       )
     case 'all-cooling-down':
@@ -226,18 +226,15 @@ export function automaticAccountSwitchReasonText(
   }
 }
 
+// Desktops and phones read this exact English (readAutomaticSwitchMove) and show their own words.
 export function automaticAccountSwitchOnwardMovedText(from: string, to: string): string {
-  return translate(
-    'accounts.automaticSwitchReason.onwardMoved',
-    "{{from}} isn't signed in. Switched to {{to}}.",
-    { from, to }
-  )
+  return `${from} isn't signed in. Switched to ${to}.`
 }
 
 export function automaticAccountSwitchOnwardStoppedText(from: string, agent: string): string {
   return translate(
     'accounts.automaticSwitchReason.onwardStopped',
-    "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
+    '{{from}} is signed out, and no other {{agent}} account is ready. Sign in to {{from}} to continue.',
     { from, agent }
   )
 }

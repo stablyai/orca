@@ -1,15 +1,15 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
-import { editorTabModelUri } from '../queue/editor-code-view-tab'
+import { editorTabModelUri } from '@/lib/editor/monaco/editor-code-view-tab'
 import { hasPendingEditorBufferChange } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { normalizeToModelEol } from '../../model-lifetime/buffer-text/monaco-content-sync'
 import {
   extendsModelText,
   getModelText,
   replaceModelText
-} from '../../model-lifetime/buffer-text/monaco-model-file-text'
+} from '@/lib/editor/monaco/monaco-model-file-text'
 import {
   beginProgrammaticContentSync,
   endProgrammaticContentSync
@@ -88,6 +88,8 @@ export function insertFinalNewlineBeforeSave(
             ? registry.editor.EndOfLineSequence.CRLF
             : registry.editor.EndOfLineSequence.LF
         )
+        // Why: Redo applies a step's edits before its ending switch, so the edits need their own step.
+        model.pushStackElement()
       }
       if (extendsModelText(currentModel, modelText)) {
         model.pushEditOperations(

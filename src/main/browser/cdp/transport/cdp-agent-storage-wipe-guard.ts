@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SCOPED_ALTERNATIVES =
   'Delete specific cookies with Network.deleteCookies (name plus domain or url), or clear one site with Storage.clearDataForOrigin and its http(s) origin.'
@@ -68,7 +68,7 @@ function screenWipe(
   }
 }
 
-export type AgentCdpCommandScreen =
+type AgentCdpCommandScreen =
   | { refusal: string }
   | { refusal: null; params: Record<string, unknown> | undefined }
 

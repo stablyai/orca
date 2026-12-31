@@ -1,6 +1,6 @@
 import type { DeviceScope } from '../session-graph/runtime-session-contracts'
 
-export type DesktopPairingConnectionSource = 'loopback' | 'private' | 'tailnet' | 'public' | 'relay'
+type DesktopPairingConnectionSource = 'loopback' | 'private' | 'tailnet' | 'public' | 'relay'
 
 export type DesktopPairingNotification =
   | {
