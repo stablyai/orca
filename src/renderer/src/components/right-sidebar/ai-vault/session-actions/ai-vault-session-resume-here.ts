@@ -6,6 +6,7 @@ import {
   openDesktopStructuredSession
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { watchChatOpenIntent, type ChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { insertUnifiedTabAfterAnchor } from '@/lib/workspace/tabs/unified-tab-anchor-insertion'
 
 import { worktreeIdsShareCheckout } from '#shared/worktree/id'
@@ -108,7 +109,7 @@ export function resumeAiVaultSessionHere(args: {
     }
     replace = (intent) => {
       intent.stop()
-      return revealInPlaceOf(here, structured)
+      return revealInPlaceOf(here, structured, session.executionHostId)
     }
   } else if (
     actions.resumeInNewChatWorkspaceId &&
@@ -221,7 +222,7 @@ function resumeInPlaceOf(
                 structuredSession: owner,
                 executionHostId: session.executionHostId
               })
-            : revealInPlaceOf(here, owner)
+            : revealInPlaceOf(here, owner, session.executionHostId)
         }
         if (
           settlement?.kind === 'structured' &&
@@ -244,11 +245,12 @@ function resumeInPlaceOf(
 /** Reopens a closed chat in place of this one, which closes only once the reopened tab exists. */
 function revealInPlaceOf(
   here: AiVaultReplacement,
-  structured: NonNullable<AiVaultSession['structuredSession']>
+  structured: NonNullable<AiVaultSession['structuredSession']>,
+  executionHostId: AiVaultSession['executionHostId']
 ): Promise<void> {
   return openDesktopStructuredSession(
     { kind: 'history', structuredSession: structured },
-    { retry: here.retry }
+    { target: ipcOrRuntimeTargetForHostId(executionHostId) ?? undefined, retry: here.retry }
   ).then((result) => {
     if (result.kind !== 'opened' || !here.current()) {
       return
