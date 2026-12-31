@@ -1,4 +1,5 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import { isRustCrateRoot } from './language-import-resolvers'
 import { findNameNodeAtCursor } from './lexical-name-scope'
 
 /** Function parameters and locals are not visible past these, not even in a nested `fn`. */
@@ -39,7 +40,8 @@ function findRustLocalDeclaration(user: Node | null, symbolName: string): Node |
 export function rustAliasedUseSource(
   user: Node,
   imports: readonly Node[],
-  hasSameFileSite: boolean
+  hasSameFileSite: boolean,
+  relativePath?: string
 ): string | null {
   if (user.type !== 'identifier' || user.text.startsWith('r#')) {
     return null
@@ -76,7 +78,16 @@ export function rustAliasedUseSource(
     parts.push(part.text)
   }
   const names = parts.toReversed()
-  if (hasSameFileSite) {
+  // The file-based resolver cannot start a relative path from inside an inline module.
+  if (names[0] === 'super' || names[0] === 'self') {
+    for (let node = clause.parent; node; node = node.parent) {
+      if (node.type === 'mod_item') {
+        return null
+      }
+    }
+  }
+  const otherRoot = names[0] === 'crate' && relativePath && !isRustCrateRoot(relativePath)
+  if (hasSameFileSite && !otherRoot) {
     const first = names[0] === 'self' || names[0] === 'crate' ? 1 : 0
     // Keep local members, module declarations and items in inline modules ahead of other crate roots.
     if (

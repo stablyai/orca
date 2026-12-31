@@ -102,7 +102,9 @@ export async function lookupSameFileDefinitions(
         sites: await findDefinitions(grammarId, sourceText, symbolName),
         importStatementsText: null
       }
-    : await scanFile(grammarId, sourceText, symbolName, lineNumber, column)
+    : await scanFile(grammarId, sourceText, symbolName, lineNumber, column, {
+        relativePath: request.relativePath
+      })
   const textBeforeSymbol = textBeforeSymbolAtCursor(request.lineText, column, symbolName)
   // `obj.pay()` / `obj?.pay()` names a member, so same-file methods stay ahead of a same-named import; `...name` is a spread.
   const isMemberAccess = /(?<!\.)\.$/.test(textBeforeSymbol)
@@ -148,7 +150,10 @@ export async function scanSameFileDefinitions(
   symbolName: string,
   lineNumber: number,
   column: number,
-  { moduleScopeOnly = false }: { moduleScopeOnly?: boolean } = {}
+  {
+    moduleScopeOnly = false,
+    relativePath
+  }: { moduleScopeOnly?: boolean; relativePath?: string } = {}
 ): Promise<SameFileDefinitionScan> {
   const unavailable: SameFileDefinitionScan = { sites: [], importStatementsText: null }
   if (!symbolName || !sourceText.includes(symbolName)) {
@@ -274,7 +279,7 @@ export async function scanSameFileDefinitions(
         return { sites, importStatementsText: null, goPackageQualifier, moduleQualifier }
       }
       if (rust?.user && !moduleScopeOnly) {
-        const source = rustAliasedUseSource(rust.user, importNodes, sites.length > 0)
+        const source = rustAliasedUseSource(rust.user, importNodes, sites.length > 0, relativePath)
         if (source) {
           return {
             sites: sites.map((site) => ({ ...site, outOfScope: true })),
