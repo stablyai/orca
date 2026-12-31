@@ -2,6 +2,7 @@ import { View, Text, Pressable } from 'react-native'
 import { MessageSquare, Plus, X } from 'lucide-react-native'
 import { MobileSyntaxSegments } from '../../../components/code-presentation/MobileSyntaxSegments'
 import { MessageBox } from '../../../components/composer-input/MessageBox'
+import { ReadFirst } from '../../../components/bottom-drawer/ReadFirst'
 import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { pressedStyle, spacing } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -124,7 +125,7 @@ export function DiffLineRow({
       {comments.length > 0 ? (
         <View style={styles.diffCommentList}>
           {comments.map((comment) => (
-            <View key={comment.id} style={styles.diffCommentCard}>
+            <ReadFirst alike key={comment.id} style={styles.diffCommentCard}>
               <View style={styles.diffCommentHeader}>
                 <MessageSquare size={12} color={colors.textMuted} strokeWidth={2.2} />
                 <Text style={styles.diffCommentMeta}>
@@ -149,7 +150,7 @@ export function DiffLineRow({
                 </Pressable>
               </View>
               <Text style={styles.diffCommentBody}>{comment.body}</Text>
-            </View>
+            </ReadFirst>
           ))}
         </View>
       ) : null}
