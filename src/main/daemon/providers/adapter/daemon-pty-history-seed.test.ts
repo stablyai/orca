@@ -1,5 +1,14 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +16,7 @@ import type * as WindowsRetryFileOperations from '#shared/file-write/windows-ret
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
-import { encodeLogBatch } from '../../history/storage/terminal-history-log'
+import { encodeLogBatch, encodeLogHeader } from '../../history/storage/terminal-history-log'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -15,6 +24,7 @@ import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { DaemonPtySessionProbes } from './daemon-pty-session-probes'
 
 const failingRename = vi.hoisted((): { endsWith: string | null } => ({ endsWith: null }))
+const releaseLock = vi.hoisted((): { run: (() => void) | null } => ({ run: null }))
 vi.mock('#shared/file-write/windows-retry-file-operations', async (original) => {
   const actual = await original<typeof WindowsRetryFileOperations>()
   const rename: typeof actual.renameFileWithWindowsRetryAsync = async (from, to, ...rest) => {
@@ -23,7 +33,19 @@ vi.mock('#shared/file-write/windows-retry-file-operations', async (original) => 
     }
     return actual.renameFileWithWindowsRetryAsync(from, to, ...rest)
   }
-  return { ...actual, renameFileWithWindowsRetryAsync: rename }
+  const retry: typeof actual.retryWindowsFileOperationAsync = (operation) =>
+    operation().catch((error: unknown) => {
+      if (!releaseLock.run) {
+        throw error
+      }
+      releaseLock.run()
+      return operation()
+    })
+  return {
+    ...actual,
+    renameFileWithWindowsRetryAsync: rename,
+    retryWindowsFileOperationAsync: retry
+  }
 })
 
 function controllableSubprocess(): {
@@ -66,6 +88,7 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
 
   afterEach(async () => {
     vi.restoreAllMocks()
+    releaseLock.run = null
     adapter?.dispose()
     await server?.shutdown()
     if (dir) {
@@ -385,4 +408,33 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     expect(restored.match(/NEW-\d+-/g) ?? []).toEqual(unsaved)
     expect(restored.match(/ROW-\d+-/g)).toHaveLength(3000)
   })
+
+  it.skipIf(process.getuid?.() === 0).each(['meta.json', 'checkpoint.json', 'output.log'])(
+    'restores every row after a restart that finds %s locked for a moment',
+    async (name) => {
+      const { restart, print, printAndSleep, historyPath } = restartableHost()
+      const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+      const first = await restart()
+      await first.spawn({ ...pane, isNewSession: true })
+      print('FIRST-OUTPUT\r\n')
+      await printAndSleep('LAST-CHECKPOINTED')
+      const files = join(historyPath, getHistorySessionDirName('pane'))
+      const { generation } = JSON.parse(readFileSync(join(files, 'checkpoint.json'), 'utf8'))
+      writeFileSync(
+        join(files, 'output.log'),
+        Buffer.concat([
+          encodeLogHeader(generation),
+          encodeLogBatch(1_000_000, [{ kind: 'output', data: 'ONLY-IN-LOG' }])
+        ])
+      )
+
+      const second = await restart()
+      const file = join(files, name)
+      chmodSync(file, 0)
+      releaseLock.run = () => chmodSync(file, 0o600)
+      expect((await second.spawn(pane)).coldRestore?.scrollback ?? '').toMatch(
+        /FIRST-OUTPUT[^]*LAST-CHECKPOINTED[^]*ONLY-IN-LOG/
+      )
+    }
+  )
 })

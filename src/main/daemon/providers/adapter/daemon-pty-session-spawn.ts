@@ -173,16 +173,23 @@ export class DaemonPtySessionSpawn {
       ignoreCleanEnd?: boolean
       isRunning?: boolean
     }): Promise<ColdRestoreInfo | null> => {
-      if (!this.parts.historyReader) {
+      const reader = this.parts.historyReader
+      if (!reader) {
         return null
       }
       await freezeHistory()
       const recoverySessionId = activeSpawnContext?.sessionId ?? sessionId
       const recoveryWslDistro = activeSpawnContext?.wslDistro ?? wslDistro
-      const detection = await this.parts.historyReader.detectColdRestoreState(recoverySessionId, {
-        ...options,
-        wslDistro: recoveryWslDistro
-      })
+      const detect = () =>
+        reader.detectColdRestoreState(recoverySessionId, {
+          ...options,
+          wslDistro: recoveryWslDistro
+        })
+      let detection = await detect()
+      if ('couldNotRead' in detection) {
+        await reader.waitForLockedFiles(recoverySessionId)
+        detection = await detect()
+      }
       if (detection.status === 'unreadable') {
         historyRecovery.unreadableSessionId = detection.sessionId
         historyRecovery.damaged = !detection.couldNotRead

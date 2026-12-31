@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
-import { access, readdir, stat } from 'node:fs/promises'
+import { access, open, readdir, stat } from 'node:fs/promises'
 import { isFileMissing } from '#shared/errors/errno-code'
+import { retryWindowsFileOperationAsync } from '#shared/file-write/windows-retry-file-operations'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import { getHistorySessionDirName } from '../storage/history-paths'
 import { decodeTerminalHistoryLog, LOG_HEADER_BYTES } from '../storage/terminal-history-log'
@@ -21,6 +22,7 @@ import {
   hasTerminalHistoryRecoveryProtectionAsync,
   isTerminalHistoryQuarantineEntry
 } from '../storage/terminal-history-recovery-quarantine'
+import { TERMINAL_HISTORY_SESSION_FILE_NAMES } from '../storage/terminal-history-session-files'
 import { isTerminalHistoryPendingDeleteEntry } from '../storage/terminal-history-session-tombstone'
 import {
   readTerminalHistoryMeta,
@@ -214,6 +216,16 @@ export class HistoryReader {
       ...couldNotRead,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
+  }
+
+  /** Waits at most about 0.75 s, and only on Windows: a virus scanner lets go of a file soon. */
+  async waitForLockedFiles(sessionId: string): Promise<void> {
+    const dir = join(this.basePath, getHistorySessionDirName(sessionId))
+    await Promise.allSettled(
+      TERMINAL_HISTORY_SESSION_FILE_NAMES.map((name) =>
+        retryWindowsFileOperationAsync(async () => (await open(join(dir, name), 'r')).close())
+      )
+    )
   }
 
   /** Changes whenever the saved history does. */
