@@ -61,7 +61,7 @@ The board toolbar includes:
 - Click a card to open/focus that agent's live terminal — including agents on a paired [Remote Orca Server](/docs/remote-servers), whose preview comes from the host that runs them
 - Nested Codex/Claude subagents can appear as expandable children under the parent row
 
-Worktree cards still inline agent rows with the same glyphs when the experimental board is off. If you don't see status indicators, the agent CLI in that session isn't one Orca recognizes — start it through the agent combobox rather than typing the binary by hand.
+Worktree cards still inline agent rows with the same glyphs when the experimental board is off. If you don't see status indicators, the agent CLI in that session isn't one Orca recognizes — start it through the agent picker in the terminal tab bar's **New tab** menu rather than typing the binary by hand.
 
 ## Launch defaults
 
@@ -75,7 +75,7 @@ When an agent exits (clean or crash), the tab shows a **Restart** chip. One clic
 
 ## Session lifecycle
 
-1. **Launch** — pick an agent from the combobox; Orca spawns the CLI.
+1. **Launch** — pick an agent from the agent picker in the terminal tab bar's **New tab** menu; Orca spawns the CLI.
 1. **Work** — OSC titles update state; terminal output scrolls with search, copy, and Ghostty theming.
 1. **Idle** — Orca detects the working→idle transition and fires an [agent-finished notification](/docs/notifications).
 1. **Exit** — the process ends; the Restart chip appears.

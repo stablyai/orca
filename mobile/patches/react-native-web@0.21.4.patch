@@ -1,3 +1,47 @@
+diff --git a/dist/exports/Modal/ModalFocusTrap.js b/dist/exports/Modal/ModalFocusTrap.js
+index b6d4e1c..81b158f 100644
+--- a/dist/exports/Modal/ModalFocusTrap.js
++++ b/dist/exports/Modal/ModalFocusTrap.js
+@@ -114,7 +114,8 @@ var ModalFocusTrap = _ref => {
+     if (canUseDOM) {
+       var lastFocusedElementOutsideTrap = document.activeElement;
+       return function () {
+-        if (lastFocusedElementOutsideTrap && document.contains(lastFocusedElementOutsideTrap)) {
++        // A field that already took the focus back keeps it, and its keyboard.
++        if (lastFocusedElementOutsideTrap && document.contains(lastFocusedElementOutsideTrap) && (document.activeElement === null || document.activeElement === document.body)) {
+           UIManager.focus(lastFocusedElementOutsideTrap);
+         }
+       };
+diff --git a/dist/exports/Modal/index.js b/dist/exports/Modal/index.js
+index a9a7c36..bc0451d 100644
+--- a/dist/exports/Modal/index.js
++++ b/dist/exports/Modal/index.js
+@@ -12,7 +12,7 @@
+ 
+ import _extends from "@babel/runtime/helpers/extends";
+ import _objectWithoutPropertiesLoose from "@babel/runtime/helpers/objectWithoutPropertiesLoose";
+-var _excluded = ["animationType", "children", "onDismiss", "onRequestClose", "onShow", "transparent", "visible"];
++var _excluded = ["animationType", "children", "onDismiss", "onRequestClose", "onShow", "transparent", "trapsFocus", "visible"];
+ import * as React from 'react';
+ import ModalPortal from './ModalPortal';
+ import ModalAnimation from './ModalAnimation';
+@@ -58,6 +58,7 @@ var Modal = /*#__PURE__*/React.forwardRef((props, forwardedRef) => {
+     onRequestClose = props.onRequestClose,
+     onShow = props.onShow,
+     transparent = props.transparent,
++    trapsFocus = props.trapsFocus,
+     _props$visible = props.visible,
+     visible = _props$visible === void 0 ? true : _props$visible,
+     rest = _objectWithoutPropertiesLoose(props, _excluded);
+@@ -89,7 +90,7 @@ var Modal = /*#__PURE__*/React.forwardRef((props, forwardedRef) => {
+     onShow: onShowCallback,
+     visible: visible
+   }, /*#__PURE__*/React.createElement(ModalFocusTrap, {
+-    active: isActive
++    active: isActive && trapsFocus !== false
+   }, /*#__PURE__*/React.createElement(ModalContent, _extends({}, rest, {
+     active: isActive,
+     onRequestClose: onRequestClose,
 diff --git a/dist/exports/Pressable/index.js b/dist/exports/Pressable/index.js
 index d3148da48808306b3e4d88f6b0a8e44cc6fe6b1d..f012f8ee2bacbf8607246aad95be5e673978f617 100644
 --- a/dist/exports/Pressable/index.js

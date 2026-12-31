@@ -1,10 +1,10 @@
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 
 /** Frames all paused chats on one server may hold in Orca before the server itself waits. */
-export const CODEX_SHARED_SERVER_BACKLOG_BYTES = 32 * 1024 * 1024
+const CODEX_SHARED_SERVER_BACKLOG_BYTES = 32 * 1024 * 1024
 /** How long a waiting chat gives the chats holding the backlog to make progress before they're
  *  dropped; well inside a Stop's 5 s interrupt timeout. */
-export const CODEX_SHARED_SERVER_SHED_GRACE_MS = 1_500
+const CODEX_SHARED_SERVER_SHED_GRACE_MS = 1_500
 /** However steady its progress, a backlog holds a waiting chat no longer than this: inside a
  *  Stop's 5 s interrupt timeout, so a co-tenant's Stop is never failed by it. */
 const MAX_SHED_GRACE_MS = 4_500
