@@ -8,7 +8,7 @@ import { readUnderscoreEmphasisOpener } from './terminal-http-url-extraction'
 const GITHUB_PR_PATH_MARKER = '/pull/'
 const TERMINAL_SGR_PATTERN = /\x1b\[[0-?]*[ -/]*m/g
 const STYLED_PR_PATH_MARKER = new RegExp(
-  [...GITHUB_PR_PATH_MARKER].join(`(?:${TERMINAL_SGR_PATTERN.source})*`)
+  GITHUB_PR_PATH_MARKER.split('').join(`(?:${TERMINAL_SGR_PATTERN.source})*`)
 )
 const TERMINAL_CURSOR_CONTROL_PATTERN = /[\x08\x0b\x0c]/g
 const TERMINAL_CONTROL_GUARD = '\ufffd'
