@@ -47,6 +47,7 @@ export type PtySizing = PtyResizeForward &
 /** One attempt to connect this pane to a PTY that already runs. */
 export type PaneAttachAttempt = Pick<
   ConnectPanePtySession,
+  | 'terminalRecoveryInstance'
   | 'mainStartAttach'
   | 'paneStartup'
   | 'transportStreamGeneration'

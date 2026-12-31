@@ -6,8 +6,8 @@ import {
   applyProxySettingsToSession,
   getProxySessionApplicationReadiness
 } from '../network/proxy-settings'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { fetchWithElectronClientRequest } from './electron-client-request-fetch'
 
 function isHttpUrl(url: string): boolean {
@@ -43,11 +43,11 @@ async function fetchFromSession(
       (await hasConfiguredProxyCredentials(proxySession, requestInit.signal ?? undefined)))
   beforeSend?.()
   if (useClientRequest) {
-    return fetchWithElectronClientRequest(
-      new Request(url, requestInit),
+    return fetchWithElectronClientRequest(new Request(url, requestInit), {
+      request: (options) => net.request(options),
       proxySession,
-      requestInit.credentials
-    )
+      credentialsMode: requestInit.credentials
+    })
   }
   return proxySession.fetch(url, requestInit)
 }

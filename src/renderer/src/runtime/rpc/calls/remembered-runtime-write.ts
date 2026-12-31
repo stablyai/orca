@@ -2,6 +2,9 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { CLIENT_WRITE_REFUSED } from '#shared/rpc-contract/client-writes/client-write-params'
 import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod, UntypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from './runtime-rpc-call'
@@ -21,7 +24,7 @@ function errorCode(error: unknown): unknown {
   return error instanceof Error && 'code' in error ? error.code : undefined
 }
 
-function isReplyLost(error: unknown): boolean {
+export function isReplyLost(error: unknown): boolean {
   const code = errorCode(error)
   return (
     !isRuntimeRequestUnsent(error) &&
@@ -34,6 +37,21 @@ function isReplyLost(error: unknown): boolean {
  * which never writes again. It rejects with the lost reply when the host cannot say, as an older or
  * restarted one can't. The host's method must keep the answer with `rememberClientWrite`.
  */
+export async function callRememberedRuntimeWrite<Method extends TypedReplyMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  params: RpcSendParams<Method> & object,
+  options?: RuntimeRpcCallOptions
+): Promise<RpcResultByMethod[Method]>
+export async function callRememberedRuntimeWrite<
+  TResult,
+  Method extends RpcMethodName = RpcMethodName
+>(
+  target: RuntimeClientTarget,
+  method: UntypedReplyMethod<Method, RpcMethodName>,
+  params: object,
+  options?: RuntimeRpcCallOptions
+): Promise<NoInfer<TResult>>
 export async function callRememberedRuntimeWrite<TResult>(
   target: RuntimeClientTarget,
   method: RpcMethodName,

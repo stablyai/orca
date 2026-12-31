@@ -1,7 +1,9 @@
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
-import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import {
+  createMarkdownFileOpenRequest,
+  preferRepositoryRootHref
+} from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import type { EditorSlice } from '../types/editor-slice'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 import {
@@ -30,7 +32,13 @@ export function createMarkdownLinkAction(
         return
       }
       const { owner } = source
-      const href = await preferRepositoryRootHref(rawHref, { ...ctx, sourceOwner: owner }, get)
+      const beginFileOpen = createMarkdownFileOpenRequest(clickOrder)
+      const href = await preferRepositoryRootHref(
+        rawHref,
+        { ...ctx, sourceOwner: owner },
+        get,
+        beginFileOpen
+      )
       const target = resolveMarkdownLinkTarget(href, ctx.sourceFilePath, ctx.worktreeRoot)
       if (!target || target.kind === 'anchor') {
         return
@@ -44,7 +52,7 @@ export function createMarkdownLinkAction(
         return
       }
 
-      const isCurrent = beginLinkOpenRequest(clickOrder)
+      const isCurrent = beginFileOpen()
       if (!isCurrent()) {
         return
       }

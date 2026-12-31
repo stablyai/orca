@@ -1,7 +1,7 @@
 import { useNavigation } from 'expo-router'
 import { type ComponentProps, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-drawer'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
@@ -13,17 +13,17 @@ import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../../tasks/task-list/mobile-task
 import { botHomeWorktreeId } from '../core/host-bots-read'
 import type { SendTaskTarget } from './send-task-target'
 import { SendTaskToBotSheet } from './SendTaskToBotSheet'
-import { canCreateWorkspaceFromProjectRow } from '../../tasks/item-detail/mobile-tasks-item-mapping'
 import { useTaskBotHosts } from './use-task-bot-hosts'
 export type SendTaskToBot = ReturnType<typeof useSendTaskToBot>
 export function useSendTaskToBot(model: ConnectionPresentationModel) {
-  const { hostId, router, setProjectRowItem, projectRowItem } = model
-  const [target, setTarget] = useState<SendTaskTarget | null>(null)
+  const { hostId, router } = model
+  const opened = useRef(0)
+  const [target, setTarget] = useState<(SendTaskTarget & { key: number }) | null>(null)
   const [busy, updateBusy] = useState(false)
+  const [hasNote, setHasNote] = useState(false)
   const hostLabel = useHostDisplay(useHostProfile(hostId)).title
-  const eligible = projectRowItem !== null && canCreateWorkspaceFromProjectRow(projectRowItem)
   const presentHosts = target !== null
-  const active = presentHosts || model.actionItem !== null || eligible
+  const active = presentHosts || model.actionItem !== null
   const { heading, hostKeys, offered } = useTaskBotHosts(model, { hostLabel, active, presentHosts })
   const routeShown = useRouteShown()
   const canNavigate = useRef(false)
@@ -40,7 +40,6 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
     (host, bot, sessionId) => {
       setTarget(null)
       if (routeShown && canNavigate.current && nav.isFocused()) {
-        setProjectRowItem(null)
         const route = mobileSessionRouteTarget({
           hostId,
           worktreeId: botHomeWorktreeId(bot),
@@ -51,22 +50,25 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
         router.push(hostStackRouteHref(route))
       }
     },
-    [hostId, nav, routeShown, router, setProjectRowItem]
+    [hostId, nav, routeShown, router]
   )
   const onClose = useCallback(() => setTarget(null), [])
-  const sheet = { heading, hostKeys, busy, setBusy, onSent: openChat, onClose }
+  const sheet = { heading, hostKeys, busy, setBusy, setHasNote, onSent: openChat, onClose }
   return {
     offered,
-    open: (next: SendTaskTarget) => setTarget(next),
+    open: (next: SendTaskTarget) => {
+      opened.current += 1
+      setTarget({ ...next, key: opened.current })
+    },
     drawer: (
       <KeyedBottomDrawer
         sheet={target}
         sheetKey={() => 'send-to-bot'}
         onClose={sheet.onClose}
-        dismissible={!busy}
+        dismissible={!busy && !hasNote}
         zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
       >
-        {(presented) => <SendTaskToBotSheet target={presented} {...sheet} />}
+        {(presented) => <SendTaskToBotSheet key={presented.key} target={presented} {...sheet} />}
       </KeyedBottomDrawer>
     )
   }

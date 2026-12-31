@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { PulledPeerMail } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { PulledPeerMail } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
 import { federationRelayRetryDelayMs } from '../relay/federation-relay-scheduler'
@@ -68,7 +68,7 @@ export class PeerMailRelay {
         this.ensure(id, o)
       }
     })
-    const db = this.runtime.getOrchestrationDb()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
     for (const environmentId of targetEnvironmentId === undefined
       ? peerMailRelayEnvironments(db)
       : [targetEnvironmentId]) {
@@ -120,7 +120,7 @@ export class PeerMailRelay {
     return (
       !loop.stopped &&
       this.loops.get(environmentId) === loop &&
-      this.runtime.getOrchestrationDb() === loop.db
+      this.runtime.parts.orchestration.getOrchestrationDb() === loop.db
     )
   }
 
@@ -196,12 +196,13 @@ export class PeerMailRelay {
 
   private async pullOnce(environmentId: string, loop: Loop): Promise<void> {
     // A re-pair is noticed here, not only by the next call through a link: its held Tasks fail now.
-    const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
+    const server =
+      await this.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
     settleRepairedServer(this.runtime, loop.db, server)
     await asksLoop.refreshPairedServerAsks(this.runtime, loop, server, this.transport())
     this.resendOwed(environmentId, loop)
     const { holdBack, waitMs } = loop.held.forPull(Date.now(), PULL_WAIT_MS)
-    const response = await this.runtime
+    const response = await this.runtime.parts.orchestration
       .callOrchestrationWorkerServer(
         environmentId,
         'orchestration.peerMailPull',
@@ -285,7 +286,7 @@ export class PeerMailRelay {
     const pin = remoteRunLinks.remoteServerPin(server)
     const ack = await peerMailAcknowledgment(loop.db, pin, through, workerReports)
     if (ack && this.isCurrent(environmentId, loop)) {
-      await this.runtime.callOrchestrationWorkerServer(
+      await this.runtime.parts.orchestration.callOrchestrationWorkerServer(
         environmentId,
         'orchestration.peerMailAck',
         ack,
@@ -330,7 +331,8 @@ export class PeerMailRelay {
     replyOptions?: { verifiedHostId?: string; stripBotIdentity?: boolean }
   ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
     if (remoteRunLinks.getRemoteRunLink(db, item.conversationId)) {
-      const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
+      const server =
+        await this.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
       return importRemoteOwnedItem(db, remoteRunLinks.remoteServerPin(server), item, {
         name: server.name,
         notify: (handle, type) => this.runtime.parts.mail.notifyMessageArrived(handle, type),

@@ -54,7 +54,7 @@ export async function showRendererRecoveryPrompt(
     !state.isServeMode &&
     failure === 'launch-failed' &&
     details.exitCode === 1002
-  await presentRendererRecoveryPrompt({
+  const presentation = presentRendererRecoveryPrompt({
     recentRecoveryCount,
     ...(failure ? { failure } : {}),
     ...(availableCommitMB === undefined ? {} : { availableCommitMB }),
@@ -79,4 +79,15 @@ export async function showRendererRecoveryPrompt(
     },
     quit: quitFromUserCommand
   })
+  if (failure !== 'low-commit') {
+    return presentation
+  }
+  try {
+    await presentation
+  } catch (error) {
+    console.error('[window] Failed to show low-memory prompt:', error)
+  } finally {
+    // Quit can be vetoed after the renderer recovers beneath the dialog.
+    recovery.dismiss()
+  }
 }

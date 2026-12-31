@@ -44,12 +44,15 @@ function setup() {
   let onNotify: ((to: string, type: string) => void) | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replacement and worker-ask notices read only these members.
   const runtime = {
-    bots: { list: () => [bot] },
-    botItems: { existingStore: async () => null },
-    getExistingOrchestrationDb: () => db,
-    getOrchestrationDb: () => db,
-    listAutomations: () => [],
     parts: {
+      commands: { automations: { list: () => [] } },
+      bots: { botItems: { existingStore: async () => null }, records: { list: () => [bot] } },
+      orchestration: {
+        getExistingOrchestrationDb: () => db,
+        getOrchestrationDb: () => db,
+        ensureOrchestrationFederationRelay: () => {},
+        getTerminalOrchestrationCliTarget: () => null
+      },
       mail: {
         get structuredSessionMail() {
           return structuredSessionMail
@@ -63,9 +66,7 @@ function setup() {
         waitForMailHoldVerdict: async () => null
       }
     },
-    notifyMessageWaiters: () => {},
-    ensureOrchestrationFederationRelay: () => {},
-    getTerminalOrchestrationCliTarget: () => null
+    notifyMessageWaiters: () => {}
   } as unknown as OrcaRuntimeService
   const holds = new QuestionTakerHolds()
   const { reconciler, stop } = startRestingQuestionReconciler(

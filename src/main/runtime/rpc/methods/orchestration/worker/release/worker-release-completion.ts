@@ -9,7 +9,7 @@ import {
   releaseCommitFieldsForStoredArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
-import { describeUnconfirmedAgentStop } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { describeUnconfirmedAgentStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { orchestrationTimestampToMs } from '../output/worker-output'
 import {
@@ -22,7 +22,7 @@ import { workerTerminalLeaseIsCurrent } from './worker-terminal-release-lease'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { stopStructuredWorkerForRelease } from './structured-worker-release-stop'
 import { structuredWorkerSessionForgotten } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-session-forgotten'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { captureWorkerReleaseArchive } from './worker-release-archive-capture'
 import {
   readRequestedWorkerReleaseState,
@@ -32,6 +32,7 @@ import { WorkerTerminalReleaseSingleFlight } from './worker-terminal-release-sin
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { yieldAutoReleaseToWorkingAgent } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-working-yield'
 import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
+import { archiveFinishedCodexWorker } from '../codex-worker-thread'
 
 export type WorkerReleaseReceipt = {
   dispatchId: string
@@ -73,6 +74,7 @@ export function completeWorkerTerminalRelease(
         )
       }
       if (receipt.state === 'released' && !args.keepBound) {
+        archiveFinishedCodexWorker(args.db, args.resource)
         await closeWorkerBoundTerminals(args.runtime, args.db, args.resource.origin_dispatch_id)
       }
       return receipt
@@ -97,7 +99,7 @@ async function completeWorkerTerminalReleaseOnce(
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // Install the structured host after restart before observation/archive reads.
     // Follow-up: restore redrive subscriptions too; until then parked mail waits for its next arrival.
-    await runtime.ensureStructuredAgentSessionHost().catch((error: unknown) => {
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch((error: unknown) => {
       console.warn(
         '[orchestration] structured host install failed before release',
         dispatchId,

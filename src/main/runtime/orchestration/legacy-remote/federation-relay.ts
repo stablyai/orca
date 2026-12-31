@@ -1,5 +1,5 @@
 import { federationRelayWireItem } from './federation-relay-wire'
-import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { deliverQuestionAnswer } from '../mailbox/questions/question-answer-delivery'
 import { importFederatedControlMessage } from './federation-control-message'
 import { OrchestrationError } from '../orchestration-error'
@@ -14,7 +14,8 @@ import {
   FederationAckParams,
   FederationImportParams,
   FederationPullParams
-} from '../../../../shared/rpc-contract/orchestration/orchestration-federation-relay-params'
+} from '#shared/rpc-contract/orchestration/orchestration-federation-relay-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
   defineOrchestrationMethod({
@@ -28,12 +29,12 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         items: (params.replayUnacknowledged
-          ? runtime
+          ? runtime.parts.orchestration
               .getOrchestrationDb()
               .relayAcks.listPendingFederationRelay(params.dispatchId, 'to_home', params.limit)
-          : runtime.getOrchestrationDb().relayReports.listFederationRelay({
+          : runtime.parts.orchestration.getOrchestrationDb().relayReports.listFederationRelay({
               dispatchId: params.dispatchId,
               direction: 'to_home',
               afterSequence: params.afterSequence ?? 0,
@@ -50,7 +51,10 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: FederationAckParams,
-    handler: (params, { runtime, authenticatedCallerFingerprint }) => {
+    handler: (
+      params,
+      { runtime, authenticatedCallerFingerprint }
+    ): RpcResultByMethod['orchestration.federationAck'] => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
       const receivedSettlements = (params.settlements ?? []).filter(
         (settlement) => settlement.sequence <= params.throughSequence
@@ -83,7 +87,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
           `Federation acknowledgment for ${params.dispatchId} contains conflicting settlements.`
         )
       }
-      runtime.getOrchestrationDb().relayAcks.acknowledgeFederationRelay({
+      runtime.parts.orchestration.getOrchestrationDb().relayAcks.acknowledgeFederationRelay({
         dispatchId: params.dispatchId,
         direction: 'to_home',
         throughSequence: params.throughSequence,
@@ -119,8 +123,11 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: FederationImportParams,
-    handler: (params, { runtime, authenticatedCallerFingerprint }) => {
-      const db = runtime.getOrchestrationDb()
+    handler: (
+      params,
+      { runtime, authenticatedCallerFingerprint }
+    ): RpcResultByMethod['orchestration.federationImport'] => {
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const attachment = requireHomeAttachment(
         runtime,
         params.dispatchId,
@@ -215,7 +222,7 @@ function requireHomeAttachment(
   dispatchId: string,
   callerFingerprint: string | undefined
 ) {
-  const attachment = runtime
+  const attachment = runtime.parts.orchestration
     .getOrchestrationDb()
     .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment || attachment.home_peer_fingerprint !== callerFingerprint) {

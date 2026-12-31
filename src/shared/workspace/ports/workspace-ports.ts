@@ -7,9 +7,11 @@ export type WorkspacePortProbe = {
   repoId: string
   displayName: string
   path: string
+  /** Git checkout inside a Task Folder `path`; clients, older CLIs included, match `owner.path` against it. */
+  checkoutPath?: string
 }
 
-export type WorkspacePortAttributionConfidence = 'cwd' | 'command' | 'none'
+type WorkspacePortAttributionConfidence = 'cwd' | 'command' | 'none'
 
 export type WorkspacePortOwner = {
   worktreeId: string

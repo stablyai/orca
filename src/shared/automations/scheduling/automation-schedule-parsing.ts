@@ -205,9 +205,9 @@ function scheduleRuns(schedule: string, options: CronParseOptions): boolean {
   }
 }
 
-function cronScheduleRuns(schedule: string, options: CronParseOptions): boolean {
+function cronScheduleRuns(schedule: string): boolean {
   try {
-    return cronHasPossibleOccurrence(parseCronExpression(schedule.trim(), options), Date.now())
+    return cronHasPossibleOccurrence(parseCronExpression(schedule.trim()), Date.now())
   } catch {
     return false
   }
@@ -259,17 +259,13 @@ export function withoutIgnoredRruleParts(schedule: string): string {
   }
 }
 
-export function isValidAutomationCronSchedule(schedule: string): boolean {
-  return cronScheduleRuns(schedule, { strictInput: true })
-}
-
 // Read saved/provider-owned schedules under legacy cadence, not new-input step gates, so renames cannot force schedule re-authoring.
 export function isRunnableAutomationSchedule(schedule: string): boolean {
   return scheduleRuns(schedule, {})
 }
 
 export function isRunnableAutomationCronSchedule(schedule: string): boolean {
-  return cronScheduleRuns(schedule, {})
+  return cronScheduleRuns(schedule)
 }
 
 function parseAutomationRrule(rrule: string): {

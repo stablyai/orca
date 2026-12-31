@@ -77,7 +77,7 @@ export function cohortAntigravityCandidatesByRoot<T extends SessionFileChoice>(
   )
 }
 
-export function collectAntigravityCandidateIds(
+function collectAntigravityCandidateIds(
   discoveries: readonly SessionFileDiscovery[]
 ): Map<string, Set<string>> {
   const byHistoryPath = new Map<string, Set<string>>()
@@ -142,7 +142,7 @@ export type AntigravityScanTitles = {
   sawTransientFailure: (historyPath: string, dbPath: string) => boolean
 }
 
-export type AntigravityWorkspaceScanContext = {
+type AntigravityWorkspaceScanContext = {
   resolver: AntigravityWorkspaceResolver
   /** Create a fresh resolver sharing this scan's DB handle and index cache without stale per-pass misses. */
   createFreshResolver: (candidateIds?: AntigravityCandidateIds) => AntigravityWorkspaceResolver

@@ -74,9 +74,9 @@ const rowZ = () =>
     crashed: z.boolean(),
     focused: z.boolean(),
     focusRank: u().optional(),
-    loading: z.boolean(),
     visible: z.boolean().optional(),
-    minimized: z.boolean().optional()
+    minimized: z.boolean().optional(),
+    loading: z.boolean()
   })
 const relRespZ = () =>
   z.object({
@@ -91,6 +91,11 @@ const persistedRecordZ = () =>
     parentWindowKey: z.string().optional(),
     payload: z.unknown().optional()
   })
+export const BackendWindowRestoreSchema = lazyZodSchema(() =>
+  z.object({ records: z.array(persistedRecordZ()), owners: z.record(z.string(), s()) })
+)
+export type BackendWindowRestore = z.infer<typeof BackendWindowRestoreSchema>
+
 const restoredRecordZ = () =>
   z.object({
     windowKey: s(),
@@ -227,7 +232,10 @@ export const BackendWindowHostCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ windowKey: s(), bounds: cz(rect).nullable() })
     }),
     z.object({ call: z.literal('snapshot') }),
-    z.object({ call: z.literal('otherWindowTabs'), args: z.object({ askingWindowKey: s() }) }),
+    z.object({
+      call: z.literal('otherWindowTabs'),
+      args: z.object({ askingWindowKey: s(), alsoIn: z.array(workspaceRefZ()).optional() })
+    }),
     z.object({ call: z.literal('settled') }),
     z.object({ call: z.literal('waitReady'), args: z.object({ windowKey: s(), timeoutMs: nn() }) }),
     z.object({

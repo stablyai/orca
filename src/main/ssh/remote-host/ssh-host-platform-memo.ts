@@ -1,5 +1,5 @@
-/** Memoize session host facts for connect telemetry without extra probes; keys are local target ids. */
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+/** Memoize session host facts for SSH state and connect telemetry without extra probes; keys are local target ids. */
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import type { RemoteHostPlatform, WindowsShellEvidence } from './ssh-remote-platform'
 
 export type SshHostPlatformFacts = {
@@ -10,6 +10,7 @@ export type SshHostPlatformFacts = {
 }
 
 const known = new Map<string, SshHostPlatformFacts>()
+const endpointEdits = new Map<string, number>()
 
 function sshHostLibc(
   os: RemoteHostPlatform['os'],
@@ -31,11 +32,25 @@ export function clearSshHostPlatformWindowsShellEvidence(targetId: string): void
   }
 }
 
+/** Take before probing; an endpoint edit during the probe makes its answer stale. */
+export function sshHostPlatformProbeTicket(targetId: string): number {
+  return endpointEdits.get(targetId) ?? 0
+}
+
+export function forgetSshHostPlatformForEndpointEdit(targetId: string): void {
+  endpointEdits.set(targetId, sshHostPlatformProbeTicket(targetId) + 1)
+  forgetSshHostPlatform(targetId)
+}
+
 export function rememberSshHostPlatform(
   targetId: string,
   host: RemoteHostPlatform,
-  target: NodeRuntimeTarget | null
+  target: NodeRuntimeTarget | null,
+  ticket: number
 ): void {
+  if (ticket !== sshHostPlatformProbeTicket(targetId)) {
+    return
+  }
   const libc = sshHostLibc(host.os, target)
   const previous = known.get(targetId)
   const prevShell = previous?.os === 'win32' ? previous.windowsShellEvidence : undefined
@@ -52,4 +67,8 @@ export function rememberSshHostPlatform(
 
 export function knownSshHostPlatform(targetId: string): SshHostPlatformFacts | null {
   return known.get(targetId) ?? null
+}
+
+export function forgetSshHostPlatform(targetId: string): void {
+  known.delete(targetId)
 }

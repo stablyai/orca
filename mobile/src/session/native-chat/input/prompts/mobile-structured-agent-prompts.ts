@@ -1,9 +1,9 @@
-import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionPromptQuestions } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
-import { chatApprovalFromJournal } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
-import { approvalDeclineOptionId } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type { NativeChatApprovalJournalSay } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionPromptQuestions } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { chatApprovalFromJournal } from '#shared/native-chat/input/native-chat-interactive-prompt'
+import { approvalDeclineOptionId } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { NativeChatApprovalJournalSay } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { mobileNativeChatPromptDraftKey } from './mobile-native-chat-prompt-drafts'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
@@ -16,7 +16,7 @@ export type StructuredQuestionItem = AgentJournalRenderItem & {
   body: Extract<AgentJournalRenderItem['body'], { kind: 'question' }>
 }
 
-export type StructuredPromptResponseTarget = {
+type StructuredPromptResponseTarget = {
   itemId: string
   expectedRevision: number
   optionId: string

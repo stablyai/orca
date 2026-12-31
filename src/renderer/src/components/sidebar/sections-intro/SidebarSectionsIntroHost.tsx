@@ -1,12 +1,16 @@
-import { sidebarPreviewActive } from '../../../../../shared/settings/sidebar-sections-intro'
+import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { Suspense, useState } from 'react'
 import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  sidebarSectionsIntroBlocked,
+  SIDEBAR_SECTIONS_INTRO_BLOCKERS,
+  sidebarSectionsIntroDue
+} from './sidebar-sections-intro-due'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from '../sidebar-section-controls'
 import { isSidebarSectionOffered } from '../sidebar-section-visibility'
 
@@ -58,23 +62,8 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const preview = sidebarPreviewActive(settings?.sidebarSectionsIntro)
   const [saving, setSaving] = useState(false)
   const blocked = useAppStoreFields(
-    [
-      'activeView',
-      'activeContextualTourId',
-      'activeModal',
-      'startPages',
-      'appRailIntroStage',
-      'worktreeCardsIntroChoice',
-      'worktreeCardsMinimalDisplayIntroOpen'
-    ],
-    (s) =>
-      s.activeView !== 'terminal' ||
-      s.activeContextualTourId !== null ||
-      s.activeModal !== 'none' ||
-      selectStartPageShown(s) ||
-      s.appRailIntroStage !== null ||
-      s.worktreeCardsIntroChoice !== null ||
-      s.worktreeCardsMinimalDisplayIntroOpen
+    SIDEBAR_SECTIONS_INTRO_BLOCKERS,
+    (s) => s.activeView !== 'terminal' || sidebarSectionsIntroBlocked(s)
   )
   function save(patch: IntroPatch, done?: () => void): void {
     if (!saving) {
@@ -87,13 +76,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   })
   const unifiedView =
     settings?.experimentalUnifiedSidebar === true ? (settings.unifiedSidebarView ?? {}) : null
-  const offered =
-    settings?.sidebarSectionsIntro === 'ready' &&
-    settings.showProjectsSection === undefined &&
-    settings.showBotsSection === undefined &&
-    settings.showThreadsSection === undefined &&
-    unifiedView?.showProjectsSection === undefined
-  if (blocked || (!preview && !offered)) {
+  if (blocked || !sidebarSectionsIntroDue(settings)) {
     return null
   }
 

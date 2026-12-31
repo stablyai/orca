@@ -1,4 +1,5 @@
 import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { useAppStore } from '@/store/index'
 import { hydrateDirectSshInitialState } from './direct-ssh-initial-state-hydration'
 
@@ -44,12 +45,14 @@ export function recoverBackendSsh(
       if (current() && reconnect.has(targetId) && !needsPrompt) {
         await window.api.ssh.connect({ targetId, automatic: true })
       }
-    } catch {
-      // A hold or failed dial leaves the host offline. Only state pushes can bring it back.
-    } finally {
-      if (current()) {
-        reconnect.delete(targetId)
+    } catch (error) {
+      // The call can lose its backend before the window receives the disconnect event.
+      if (isBackendUnavailableError(error)) {
+        return
       }
+    }
+    if (current()) {
+      reconnect.delete(targetId)
     }
   }
   return hydrateDirectSshInitialState(

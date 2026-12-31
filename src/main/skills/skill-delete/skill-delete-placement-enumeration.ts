@@ -20,7 +20,7 @@ export type SkillPlacementCandidate = {
   skillFileRealpath: string | null
 }
 
-export class SkillDeleteEnumerationUnsupportedError extends Error {
+class SkillDeleteEnumerationUnsupportedError extends Error {
   constructor() {
     super('skill-delete-filesystem-cannot-enumerate')
     this.name = 'SkillDeleteEnumerationUnsupportedError'

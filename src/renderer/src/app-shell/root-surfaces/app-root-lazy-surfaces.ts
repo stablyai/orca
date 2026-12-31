@@ -55,6 +55,9 @@ export const DiagramViewerModal = lazy(
 export const ProjectAddedDialog = lazy(
   () => import('../../components/sidebar/project-admission/completion/ProjectAddedDialog')
 )
+export const MoveTabToWorkspaceDialog = lazy(
+  () => import('../../components/tab-workspace-move/MoveTabToWorkspaceDialog')
+)
 export const NodeDistMirrorDialog = lazy(
   () => import('../../components/ssh-host-recovery/NodeDistMirrorDialog')
 )
@@ -66,7 +69,7 @@ export const DeleteWorktreeDialog = lazy(
 )
 export const PreservedBranchBatchReviewModal = lazy(
   () =>
-    import('../../components/sidebar/workspace-actions/deletion/PreservedBranchBatchReviewModal')
+    import('../../components/sidebar/workspace-actions/deletion/preserved-branches/PreservedBranchBatchReviewModal')
 )
 export const DictationController = lazy(() =>
   import('../../components/dictation/DictationController').then((module) => ({

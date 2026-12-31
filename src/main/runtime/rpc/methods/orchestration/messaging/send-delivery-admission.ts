@@ -1,8 +1,10 @@
+import type { FinishPublication } from './sent-session-request-recovery'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { readStructuredMailAdmitFacts } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import {
@@ -107,14 +109,14 @@ export function assertGroupRecipientsReachable(warnings: readonly SendRecipientW
 }
 
 /** Async live-only admission for `--delivery immediate`; caller re-asserts dispatch state synchronously before insert. */
-export async function admitImmediateDispatchDelivery(
+async function admitImmediateDispatchDelivery(
   ctx: { runtime: OrcaRuntimeService; revalidateLegacyCoordinator?: () => string },
   to: string,
   type: string,
   dispatchId?: string
 ): Promise<boolean> {
   const { runtime, revalidateLegacyCoordinator } = ctx
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (runtime.parts.mail.hasMessageWaiterFor(to, type)) {
     return true
   }
@@ -160,7 +162,7 @@ export function admitPointToPointDelivery(
     ? admitImmediateDispatchDelivery(ctx, to, type, dispatchId)
     : admitQueuedTerminalDelivery(
         runtime.parts.mail,
-        runtime.getOrchestrationDb(),
+        runtime.parts.orchestration.getOrchestrationDb(),
         to,
         type,
         federated
@@ -170,12 +172,12 @@ export function admitPointToPointDelivery(
 export function finishPointToPointReceipt(
   runtime: OrcaRuntimeService,
   to: string,
-  sent: { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> },
+  sent: { receipt: OrchestrationSendResult; finishPublication?: FinishPublication },
   takenByWaiter: boolean,
   federated: boolean,
   type?: string
-): unknown {
-  const db = runtime.getOrchestrationDb()
+): OrchestrationSendResult | Promise<OrchestrationSendResult> {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const settled = type === 'worker_done' ? settledDispatchId(sent.receipt) : undefined
   followThroughWorkerReport(runtime, db, settled)
   const skip = federated || type === 'worker_done' || type === 'heartbeat'

@@ -4,8 +4,8 @@ import type {
   BrowserClientPageRendererReply as RendererReply,
   BrowserClientPageRendererRequest as RendererRequest,
   BrowserClientPageRetiredGuest as RetiredGuest
-} from '../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Keep preload Zod-free; matches constants and schemas in browser-client-page-renderer-protocol.ts.
 export const BROWSER_CLIENT_PAGE_RENDERER_REQUEST_CHANNEL =

@@ -7,6 +7,7 @@ import type { MobileConnectionPath } from './stable-logical-rpc-client'
 import {
   FakeLogicalClient,
   FakeRelaySession,
+  FakeSession,
   dependencies,
   host,
   relay
@@ -29,6 +30,8 @@ function createHarness(
     localNetwork?: string | null
     directHere?: boolean
     openRelay?: OpenRelayFn
+    openDirect?: MobileEndpointSupervisorDependencies['openDirect']
+    readLocalNetwork?: MobileEndpointSupervisorDependencies['readLocalNetwork']
     recordGoodPath?: MobileEndpointSupervisorDependencies['recordGoodPath']
     lastGoodPathWasDirectHere?: MobileEndpointSupervisorDependencies['lastGoodPathWasDirectHere']
   } = {}
@@ -39,6 +42,7 @@ function createHarness(
   const openRelay = vi.fn<OpenRelayFn>(
     options.openRelay ?? (() => new FakeRelaySession('connected'))
   )
+  const openDirect = vi.fn(options.openDirect ?? (() => new FakeSession('connected')))
   const recordGoodPath = vi.fn(options.recordGoodPath ?? (async () => {}))
   const lastGoodPathWasDirectHere = vi.fn(
     options.lastGoodPathWasDirectHere ?? (async () => directHere)
@@ -53,8 +57,9 @@ function createHarness(
     relay,
     dependencies({
       openRelay,
+      openDirect,
       recordGoodPath,
-      readLocalNetwork: vi.fn(async () => localNetwork),
+      readLocalNetwork: vi.fn(options.readLocalNetwork ?? (async () => localNetwork)),
       lastGoodPathWasDirectHere
     })
   )
@@ -210,6 +215,50 @@ describe('direct-grace head start across network changes', () => {
     } finally {
       home.supervisor.stop()
       office.supervisor.stop()
+    }
+  })
+
+  it('keeps a Wi-Fi arrival whose network read settles in the background', async () => {
+    vi.useFakeTimers()
+    let readNetwork: () => Promise<string | null> = async () => null
+    let nextDirect: 'connecting' | 'connected' = 'connecting'
+    let directSession = new FakeSession('connecting')
+    const h = createHarness({
+      initialPath: 'relay',
+      initialState: 'connected',
+      localNetwork: null,
+      directHere: false,
+      readLocalNetwork: () => readNetwork(),
+      openDirect: () => {
+        directSession = new FakeSession(nextDirect)
+        return directSession
+      }
+    })
+    try {
+      await h.supervisor.start()
+      await vi.advanceTimersByTimeAsync(15_000)
+      // The first 15 s probe fails, arming the direct-path failure cooldown.
+      directSession.publishState('disconnected')
+      await vi.advanceTimersByTimeAsync(0)
+
+      let settleRead: (network: string | null) => void = () => {}
+      readNetwork = () => new Promise((resolve) => (settleRead = resolve))
+      h.supervisor.nudge('network-change')
+      await vi.advanceTimersByTimeAsync(0)
+      h.supervisor.setForeground(false)
+      settleRead('WIFI:192.168.5')
+      await vi.advanceTimersByTimeAsync(0)
+
+      readNetwork = async () => 'WIFI:192.168.5'
+      nextDirect = 'connected'
+      // An unanswered Relay sample makes the direct path count as faster.
+      h.logical.sendRequest.mockRejectedValue(new Error('timeout'))
+      h.supervisor.setForeground(true)
+      // The failure cooldown still has ~45 s left here, so only a replayed arrival reaches LAN.
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(h.logical.getActivePath()).toBe('lan')
+    } finally {
+      h.supervisor.stop()
     }
   })
 })

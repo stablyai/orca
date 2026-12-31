@@ -6,7 +6,8 @@ import { lstat, open, realpath, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   NATIVE_CHAT_VISUAL_MAX_BYTES,
-  isNativeChatVisualFileName
+  isNativeChatVisualPageFileName,
+  isNativeChatVisualImageFileName
 } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import type {
   AgentSessionReadVisualResult,
@@ -149,12 +150,18 @@ export function nativeChatVisualRevision(buffer: Buffer): string {
   return createHash('sha256').update(buffer).digest('hex').slice(0, REVISION_HEX_LENGTH)
 }
 
+/** A page showing one image; clients fill in its bytes as for any image a page names. */
+function imagePage(file: string): string {
+  return `<!doctype html><html><body style="margin:0"><img src="${file}" alt="${file}" style="display:block;max-width:100%;height:auto;margin:0 auto"></body></html>`
+}
+
 async function readContained(
   folder: string,
   file: string,
   knownRevision: string | undefined
 ): Promise<AgentSessionReadVisualResult> {
-  if (!isNativeChatVisualFileName(file)) {
+  const isImage = !isNativeChatVisualPageFileName(file)
+  if (isImage && !isNativeChatVisualImageFileName(file)) {
     refuse('outside_folder')
   }
   const folderReal = await canonicalFolder(folder)
@@ -168,13 +175,15 @@ async function readContained(
     if (!stats.isFile()) {
       refuse('not_a_file')
     }
-    if (stats.size > NATIVE_CHAT_VISUAL_MAX_BYTES) {
+    if (!isImage && stats.size > NATIVE_CHAT_VISUAL_MAX_BYTES) {
       refuse('too_large')
     }
     await assertStillContained(folder, candidate, folderReal, file, stats)
     let buffer: Buffer
     try {
-      buffer = await readLocalFileBounded(handle, NATIVE_CHAT_VISUAL_MAX_BYTES, stats.size)
+      buffer = isImage
+        ? Buffer.from(imagePage(file), 'utf8')
+        : await readLocalFileBounded(handle, NATIVE_CHAT_VISUAL_MAX_BYTES, stats.size)
     } catch (error) {
       if (error instanceof Error && error.message.startsWith('File too large')) {
         refuse('too_large')

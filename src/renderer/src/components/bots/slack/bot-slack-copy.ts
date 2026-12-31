@@ -1,11 +1,12 @@
 import { translate } from '@/i18n/i18n'
-import type { Bot } from '../../../../../shared/bot-types'
+import { BOT_MAX_CONNECTOR_WORKSPACES, type Bot } from '#shared/bot-types'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_WORKSPACE_LIMIT,
   slackErrorParts,
   type SlackErrorSource
-} from '../../../../../shared/connector-bot-slack-contract'
-import { slackOrcaLimit } from '../../../../../shared/bots/slack-orca-setup'
+} from '#shared/connector-bot-slack-contract'
+import { slackOrcaLimit } from '#shared/bots/slack-orca-setup'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
@@ -62,6 +63,12 @@ export function botSlackErrorMessage(
       return translate(
         'bots.slack.errors.wrongWorkspace',
         'This bot’s Slack app is in another workspace. Remove it from Slack first.'
+      )
+    case BOT_SLACK_WORKSPACE_LIMIT:
+      return translate(
+        'bots.slack.errors.workspaceLimit',
+        'This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.',
+        { count: BOT_MAX_CONNECTOR_WORKSPACES }
       )
     case 'handoff_expired':
       return translate(

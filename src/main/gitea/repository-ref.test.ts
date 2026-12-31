@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl,
@@ -18,8 +18,14 @@ vi.mock('../github/repositories/github-ssh-host-alias-resolution', () => ({
   }
 }))
 
+beforeEach(() => {
+  // With a token set, the read does not start this machine's login shell, which would outlive the file.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
+})
+
 afterEach(() => {
   setGiteaApiBaseUrlResolver(null)
+  vi.unstubAllEnvs()
 })
 
 it('keeps explicit HTTP(S) remotes on their own instance despite a same-hostname Settings URL (STA-21868)', async () => {
@@ -48,6 +54,18 @@ it('still reroutes SSH and scp-like remotes, whose scheme, port, and subpath are
   const sshPlusGitRef = parseGiteaRepoRef('ssh+git://git@gitea.example:2222/team/repo.git')
   expect(sshPlusGitRef?.explicitHttpRemote).toBe(false)
   expect(await giteaApiBaseUrlForRepo(sshPlusGitRef!)).toBe('http://gitea.example:3000/sub/api/v1')
+
+  const bracketedScpRef = parseGiteaRepoRef('git@[gitea.example:2222]:team/repo.git')
+  expect(bracketedScpRef?.explicitHttpRemote).toBe(false)
+  expect(await giteaApiBaseUrlForRepo(bracketedScpRef!)).toBe(
+    'http://gitea.example:3000/sub/api/v1'
+  )
+
+  expect(parseGiteaRepoRef('git@[2001:db8::1]:team/repo.git')).toMatchObject({
+    host: '[2001:db8::1]',
+    webBaseUrl: 'https://[2001:db8::1]',
+    apiBaseUrl: 'https://[2001:db8::1]/api/v1'
+  })
 
   const otherHostRef = parseGiteaRepoRef('git@other.example:team/repo.git')
   expect(await giteaApiBaseUrlForRepo(otherHostRef!)).toBe('https://other.example/api/v1')
@@ -81,6 +99,9 @@ it('reads an SSH config alias remote from the HostName it stands for', async () 
     expect(await giteaApiBaseUrlForRepo(aliased!)).toBe('http://gitea.example:3000/sub/api/v1')
 
     expect(await refFor('git@Gitea-Home:team/repo.git')).toMatchObject({ host: 'gitea.example' })
+    expect(await refFor('git@[Gitea-Home:2222]:team/repo.git')).toMatchObject({
+      host: 'gitea.example'
+    })
     expect(await refFor('ssh://git@codeberg-work/team/repo.git')).toMatchObject({
       host: 'codeberg.org',
       webBaseUrl: 'https://codeberg.org'

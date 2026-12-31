@@ -6,9 +6,9 @@ import {
   buildDiffEditorFileId,
   buildOwnedEditorFileId
 } from '@/store/slices/editor/file-ids/editor-file-ids'
-import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ENV,
   WT,

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { botTemplateText } from '../../../../../shared/bots/create/bot-template-text'
+import { botTemplateText } from '#shared/bots/create/bot-template-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { botRefKey, forEachBotHost } from '@/lib/bot-hosts'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // One list for every surface, keyed by botRefKey: each host reads each SOUL.md once per ask, however many chats show it.
 let purposes: ReadonlyMap<string, string> = new Map()

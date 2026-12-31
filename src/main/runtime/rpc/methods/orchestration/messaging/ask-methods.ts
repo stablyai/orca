@@ -2,15 +2,16 @@ import { dropReaderlessRunQuestions } from '../../../../orchestration/db/questio
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { clampOrchestrationAskTimeoutMs } from '../../../../../../shared/orchestration/mailbox/orchestration-ask-timeout'
+import { clampOrchestrationAskTimeoutMs } from '#shared/orchestration/mailbox/orchestration-ask-timeout'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
-import { AskParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { AskParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { rejectFederatedExplicitTarget } from '../routing'
 import { askRemoteRunHome } from '../../../../orchestration/legacy-remote/ask-remote'
 import {
   mailboxAddressOf,
-  runCoordinatorKey
+  runCoordinatorKey,
+  sessionCallerOf
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { currentCoordinatorAddress } from '../runs/displaced-coordinator'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
@@ -18,6 +19,7 @@ import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence
 import { assertWorkerCanReport } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { finishedWorkerDispatch, refuseFinishedRemoteWorker } from './finished-worker-mail'
+import { newWorkSenderMailbox } from './new-work-sender-mailbox'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import {
   askedQuestionReceipt,
@@ -54,7 +56,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         )
       }
 
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       // Echo the clamped budget on every return so callers report time actually waited.
       const timeoutMs = clampOrchestrationAskTimeoutMs(params.timeoutMs)
@@ -182,15 +184,27 @@ export const ORCHESTRATION_ASK_METHODS = [
             `ask from Dispatch ${askingDispatch.id} must target its owning Run ${run.id}.`
           )
         }
+        const session = sessionCallerOf(orchestrationCaller)
+        // A finished worker whose Run no one reads asks the chat that sent the work it is on now.
+        const newWorkSender =
+          !workingDispatch && !params.to && session && reportTo === `run:${run.id}`
+            ? await newWorkSenderMailbox(runtime, db, {
+                sessionId: session.sessionId,
+                orcaSessionId: session.orcaSessionId,
+                runId: run.id
+              })
+            : null
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
-        const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
+        const to =
+          newWorkSender ?? (params.to && params.to !== reportTo ? `run:${run.id}` : reportTo)
         const created = db.questions.createQuestion({
           runId: run.id,
           dispatchId: askingDispatch.id,
           askerHandle: from,
           question: params.question as string,
           options,
-          to
+          to,
+          outsideRun: newWorkSender !== null
         })
         question = created.question
         // No one coordinates the Run, or its chat was deleted: its worker is told at once.

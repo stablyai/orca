@@ -1,5 +1,5 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { describeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime-policy/terminal-wait-blocked-reason-legacy-alias'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { describeTerminalWaitBlockedReason } from '#shared/terminal/runtime-policy/terminal-wait-blocked-reason-legacy-alias'
 import type { TerminalQueriesPart } from '../query/terminal-queries-part'
 
 const CLAUDE_BYPASS_WARNING_RE = /running\s*in\s*bypass\s*permissions\s*mode/

@@ -1,23 +1,24 @@
-import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { findRepoForHost, findRepoOfWorktree } from '@/store/repos/repo-host-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import {
-  parseExecutionHostId,
+  getRepoDialableSshTargetId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import {
   canWatchLocalWindowsWslAliases,
   resolveEditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
 import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
+import { resolveTaskMemberWatchRows, taskWorkspaceIdOfMember } from './task-folder-member-watch'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   selectFolderWorkspaces,
@@ -200,30 +201,19 @@ export function selectEditorExternalWatchTargets(
       continue
     }
     // Why: background workspaces drop their native watch; switching back re-verifies their tabs against disk.
-    const consumers = watchEligibleIds.has(file.worktreeId)
-      ? consumersByWorktreeId
-      : unwatchedConsumersByWorktreeId
+    const taskId = taskWorkspaceIdOfMember(selectWorktreesByRepo(state), file.worktreeId)
+    const consumers =
+      watchEligibleIds.has(file.worktreeId) || (taskId && watchEligibleIds.has(taskId))
+        ? consumersByWorktreeId
+        : unwatchedConsumersByWorktreeId
     addWatchConsumer(consumers, file.worktreeId, getOpenFileWatchConsumer(file))
   }
   const activeWorktreeId = state.activeWorktreeId
-  const activeWorktree = activeWorktreeId
-    ? findFirstIndexedWorktree(selectWorktreesByRepo(state), activeWorktreeId)
-    : undefined
-  const activeWorktreeHost = parseExecutionHostId(activeWorktree?.hostId)
-  const activeRepo = activeWorktree
-    ? activeWorktreeHost?.kind === 'local'
-      ? (findRepoForHost(state.repos, activeWorktree.repoId, {
-          hostId: activeWorktreeHost.id
-        }) ?? undefined)
-      : state.repos.find((repo) => repo.id === activeWorktree.repoId)
-    : undefined
+  const sidebarConsumer = activeWorktreeId ? getSidebarWatchConsumer(state, activeWorktreeId) : null
   const sourceControlCanConsumeWatch =
-    !!activeWorktreeId &&
-    !!activeRepo &&
-    isGitRepoKind(activeRepo) &&
-    !state.gitStatusHugeByWorktree[activeWorktreeId] &&
-    (!activeRepo.connectionId ||
-      state.sshConnectionStates.get(activeRepo.connectionId)?.status === 'connected')
+    activeWorktreeId !== null &&
+    sidebarConsumer !== null &&
+    canSourceControlConsumeWatch(state, activeWorktreeId, sidebarConsumer)
   // Why: the stored tab can be hidden for this workspace (Source Control on a folder) while Explorer renders as the fallback.
   const shownRightSidebarTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
   const activeWorktreeNeedsSidebarWatch =
@@ -232,13 +222,9 @@ export function selectEditorExternalWatchTargets(
     !(creationShown && !state.rightSidebarEffectiveTab) &&
     ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
       (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
-  if (activeWorktreeNeedsSidebarWatch) {
+  if (activeWorktreeNeedsSidebarWatch && sidebarConsumer) {
     // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
-    addWatchConsumer(
-      consumersByWorktreeId,
-      activeWorktreeId,
-      getSidebarWatchConsumer(state, activeWorktreeId)
-    )
+    addWatchConsumer(consumersByWorktreeId, activeWorktreeId, sidebarConsumer)
   }
 
   const targetsByKey = resolveWatchTargets(state, consumersByWorktreeId)
@@ -292,6 +278,36 @@ export function selectEditorExternalWatchTargets(
   return cachedWatchedTargetsSnapshot
 }
 
+/** Source Control watch eligibility, scoped to the active worktree copy and its owning host repo. */
+function canSourceControlConsumeWatch(
+  state: EditorExternalWatchTargetState,
+  activeWorktreeId: string,
+  sidebarConsumer: WatchConsumer
+): boolean {
+  const activeWorktree =
+    resolveEditorExternalWatchTargetRows(state, activeWorktreeId, sidebarConsumer.hostId)
+      ?.worktree ?? findFirstIndexedWorktree(selectWorktreesByRepo(state), activeWorktreeId)
+  if (!activeWorktree || state.gitStatusHugeByWorktree[activeWorktreeId]) {
+    return false
+  }
+  const activeRepo =
+    findRepoOfWorktree(state.repos, activeWorktree) ??
+    (activeWorktree.hostId || activeWorktree.runtimeOwnerEnvironmentId
+      ? undefined
+      : (findRepoForHost(state.repos, activeWorktree.repoId, {
+          hostId: sidebarConsumer.hostId,
+          settings: state.settings
+        }) ?? undefined))
+  if (!activeRepo || !isGitRepoKind(activeRepo)) {
+    return false
+  }
+  const dialableSshTargetId = getRepoDialableSshTargetId(activeRepo)
+  return (
+    !dialableSshTargetId ||
+    state.sshConnectionStates.get(dialableSshTargetId)?.status === 'connected'
+  )
+}
+
 function resolveWatchTargets(
   state: EditorExternalWatchTargetState,
   consumersByWorktreeId: ReadonlyMap<string, ReadonlyMap<string, WatchConsumer>>
@@ -299,7 +315,9 @@ function resolveWatchTargets(
   const targetsByKey = new Map<string, EditorExternalWatchTarget>()
   for (const [id, consumers] of consumersByWorktreeId) {
     for (const { owner, hostId } of consumers.values()) {
-      const rows = resolveEditorExternalWatchTargetRows(state, id, hostId)
+      const rows =
+        resolveEditorExternalWatchTargetRows(state, id, hostId) ??
+        resolveTaskMemberWatchRows(state, id, hostId)
       if (!rows || (rows.connectionId === undefined && rows.folderWorkspace)) {
         continue
       }

@@ -21,7 +21,7 @@ export function bindDesktopPairing(
   store: Store,
   rpc: OrcaRuntimeRpcServer
 ): void {
-  providePairedDesktopComputerName(() => runtime.readMachineName())
+  providePairedDesktopComputerName(() => runtime.parts.host.readMachineName())
   setSavedServerDesktopRetirement({ retireMobileDesktopRelayEnvironment })
   rpc.setMobileDesktopRelayHosts(createRuntimeEnvironmentMobileRelayHosts(() => store))
 }

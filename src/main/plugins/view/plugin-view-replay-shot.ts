@@ -1,3 +1,4 @@
+import type { PluginShotReplayResult } from '#shared/plugins/view/plugin-view-replies'
 import type { WebContents } from 'electron'
 import type { z } from 'zod'
 import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
@@ -6,11 +7,8 @@ import type { PluginShotReplayParams } from '#shared/rpc-contract/plugins/plugin
 import { capturePluginPanelPng, withPaintingWhileHidden } from './plugin-view-capture'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 import { pluginShotReplayRefusal } from './plugin-shot-policy'
-import type { PluginShotResult } from './plugin-view-desktop'
 
-export type PluginShotReplayResult = PluginShotResult & { replay: true; scenario: string }
-
-export type PluginShotReplayDeps = {
+type PluginShotReplayDeps = {
   /** The main window's renderer, never a plugin guest. */
   contents: WebContents
   windowShown: boolean

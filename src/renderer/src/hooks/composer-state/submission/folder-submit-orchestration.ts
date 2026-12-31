@@ -1,18 +1,19 @@
+import { pickApprovedSetupHashes } from '#shared/worktree/creation/approved-setup-hashes'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
-import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { useAppStore } from '@/store/index'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import {
@@ -58,7 +59,7 @@ export function useFolderSubmitOrchestration(
     | 'sourceContextState'
     | 'disabledTuiAgents'
     | 'asyncComposerState'
-    | 'derivedComposerState'
+    | 'groupSetup'
     | 'githubSubmitResolution'
     | 'composerNavigationActions'
   >
@@ -75,10 +76,9 @@ export function useFolderSubmitOrchestration(
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
   const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
-  const { disabledTuiAgents } = groups
-  const { revealSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
+  const { disabledTuiAgents, groupSetup } = groups
+  const { stopForSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
-  const { groupSetup } = groups.derivedComposerState
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { folderCreateDisabled } = groups.composerNavigationActions
 
@@ -144,7 +144,7 @@ export function useFolderSubmitOrchestration(
             groupSetup.decision
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
-            revealSetupChoice()
+            stopForSetupChoice()
             return
           }
           const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
@@ -162,7 +162,10 @@ export function useFolderSubmitOrchestration(
           if (confirmed === 'cancelled') {
             return
           }
-          setupApproval = confirmed
+          setupApproval = {
+            setupDecision: confirmed.setupDecision,
+            ...pickApprovedSetupHashes(confirmed)
+          }
         }
         const { submitFolderWorkspaceCreate } = await loadFolderWorkspaceComposerSubmit()
         if (isSubmissionCancelled()) {
@@ -237,7 +240,7 @@ export function useFolderSubmitOrchestration(
     [
       agentPrompt,
       groupSetup,
-      revealSetupChoice,
+      stopForSetupChoice,
       createFolderWorkspace,
       disabledTuiAgents,
       folderCreateDisabled,

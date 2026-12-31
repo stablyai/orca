@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-vi.mock('electron', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0', isPackaged: false },
   ipcMain: {
     handle: () => {},
@@ -18,8 +17,8 @@ vi.mock('electron', async (importOriginal) => ({
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { getEnvironmentStorePath } from '#shared/remote-runtime/host-store/runtime-environment-store-records'
-import { startBackendSavedRuntimeEnvironments } from '../../runtime/environments/saved-runtime-environments'
-import { NO_SHARED_HOSTS, setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
+import { startSavedRuntimeEnvironments } from '../../runtime/environments/saved-runtime-environments'
+import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   newSharedBotHostEntry,
@@ -100,20 +99,17 @@ async function restartWith(
   await closeTestStores()
 
   const store = createStore()
-  if (owner === 'backend') {
-    setSharedHosts(NO_SHARED_HOSTS)
-    await startBackendSavedRuntimeEnvironments(store, () => {}, Promise.resolve())
-  } else {
-    const loaded = kept.load()
-    setSharedHosts(
-      keptSharedHostRegistry(
-        kept,
-        () => kept.list(),
-        () => loaded
-      )
+  const loaded = kept.load()
+  setSharedHosts(
+    keptSharedHostRegistry(
+      kept,
+      () => kept.list(),
+      () => loaded
     )
-    await registerRuntimeEnvironmentHandlers(store, () => null, Promise.resolve())
-  }
+  )
+  await (owner === 'backend'
+    ? startSavedRuntimeEnvironments(store, () => {}, Promise.resolve())
+    : registerRuntimeEnvironmentHandlers(store, () => null, Promise.resolve()))
   const session = (environmentId: string) =>
     store.getWorkspaceSession(toRuntimeExecutionHostId(environmentId))
   return { shared: session(entry.environmentId), session }

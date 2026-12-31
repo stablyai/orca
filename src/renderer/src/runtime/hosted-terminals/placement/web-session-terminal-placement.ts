@@ -1,4 +1,4 @@
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 
 // Client-created group IDs are unknown to host, so pending host-tab placements own destination. Consume on materialization or later user drags can be yanked back.
 const groupByPendingHostTabId = new Map<string, string>()

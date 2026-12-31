@@ -4,7 +4,7 @@ import { findBox, readU64Safe, type Mp4BoxSlice } from './mp4-boxes'
 
 const MAX_SAMPLES_PER_TRACK = 1_000_000
 
-export type Mp4SampleTable = {
+type Mp4SampleTable = {
   sampleCount: number
   sampleSizes: Uint32Array
   sampleOffsets: Float64Array

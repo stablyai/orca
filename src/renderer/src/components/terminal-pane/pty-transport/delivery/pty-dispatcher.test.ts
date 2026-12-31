@@ -57,7 +57,7 @@ it('resets credit on every new port and recovers mounted panes only on restart',
       'wt-1': [
         tab('tab-failed', 'first', {
           recovery: {
-            attemptedAt: [now],
+            attemptedAt: [now - 3000, now - 2000, now],
             generation: 1,
             outcome: 'failed',
             startedAt: now,
@@ -181,9 +181,13 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     expect(acks).toEqual([100_000, 8_000])
     expect(probed).toEqual(['first', 'dead', 'alive'])
     expect(remounts).toEqual([
-      { tabId: 'tab-unbound-failed', trigger: 'host-evidence', reason: 'spawn-left-pane-unbound' },
-      { tabId: 'tab-failed', trigger: 'host-evidence', reason: 'input-undeliverable' },
-      { tabId: 'tab-split', trigger: 'host-evidence', reason: 'input-undeliverable' }
+      {
+        tabId: 'tab-unbound-failed',
+        trigger: 'backend-restarted',
+        reason: 'spawn-left-pane-unbound'
+      },
+      { tabId: 'tab-failed', trigger: 'backend-restarted', reason: 'input-undeliverable' },
+      { tabId: 'tab-split', trigger: 'backend-restarted', reason: 'input-undeliverable' }
     ])
     expect(getProcessedPtyCharTotals()).toEqual({})
   } finally {

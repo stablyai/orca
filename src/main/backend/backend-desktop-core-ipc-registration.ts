@@ -1,23 +1,34 @@
+import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
+import { stopQuitService } from '../startup/quit/quit-service-stop'
+import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
+import { toggleAppearanceSetting } from '../persistence/applying-settings/toggle-appearance-setting'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
+import { watchSavedBrowserTabs } from './backend-saved-browser-tabs'
+import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
 import {
   BackendDesktopCoreCallSchema,
   GetSshTargetResultSchema,
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
+  type BrowserStartupStateResult,
   type GetSshTargetResult,
+  type ListLocalSshTargetIdsResult,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
+  readonly notifyHost?: (snapshot: SavedBrowserTabs) => Promise<void>
   readonly store: Store
-  readonly runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
-  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
+  readonly runtime: OrcaRuntimeService
+  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome' | 'plugins'>
 }
 
 type BackendDesktopCoreResult =
@@ -26,11 +37,18 @@ type BackendDesktopCoreResult =
   | PermitShellNetworkPathsResult
   | GetSshTargetResult
   | ApproveUncHostResult
-  | true
+  | ListLocalSshTargetIdsResult
+  | BrowserStartupStateResult
+  | BotDeepLinkOutcome
+  | boolean
+  | Record<string, unknown>
+  | null
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
   const { registrar, store, runtime, services } = deps
+  let stopWatching: ReturnType<typeof watchSavedBrowserTabs>['stop'] | undefined
+  const disposeGroups = registerBackendDesktopGroups(deps)
   let disposed = false
 
   registrar.handle(
@@ -40,10 +58,52 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         throw new Error('Backend desktop core calls are disposed.')
       }
       const req = BackendDesktopCoreCallSchema.parse(raw)
+      if (req.call === 'toggleAppearance') {
+        toggleAppearanceSetting(store, req.args.key)
+        return true
+      }
+      if (req.call === 'verifyLocalEditorSave') {
+        const { resolveLocalFileRequestPath } =
+          await import('../filesystem/access/local-file-access-resolution')
+        const { localFileHasSavedBytes } =
+          await import('../filesystem/local-file-io/local-disk-bytes-replace')
+        const { guardWslUncPathAccess } = await import('../wsl/filesystem/wsl-unc-access-gate')
+        return guardWslUncPathAccess(req.args.path, async () => {
+          const access = req.args.userFile ? { kind: 'user-file' } : undefined
+          const path = await resolveLocalFileRequestPath(req.args.path, access, store)
+          return localFileHasSavedBytes(path, req.args.sha256)
+        })
+      }
+      if (req.call === 'setPluginShortcuts') {
+        const plugins = services?.plugins
+        if (plugins) {
+          plugins.keybindings = {
+            getOverrides: () => req.args.overrides,
+            committedFloatingWorkspaceShortcutsActive: () => req.args.floating
+          }
+          await plugins.pluginService?.reconcileActivationState()
+        }
+        return true
+      }
       if (req.call === 'authorizeLocalPath') {
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
+      }
+      if (req.call === 'prestageBunAotRuntime') {
+        const { prestageBunAotRuntimeForUpdate } =
+          await import('../bun-runtime/bun-aot-runtime-lifecycle')
+        void prestageBunAotRuntimeForUpdate(req.args.version)
+        return true
+      }
+      if (req.call === 'trustFloatingDirectory') {
+        const { trustFloatingWorkspaceDirectory } =
+          await import('../workspaces/paths/floating-workspace-directory')
+        if (!(await trustFloatingWorkspaceDirectory(store, req.args.path))) {
+          return false
+        }
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+        return true
       }
       if (req.call === 'saveNativeUiState') {
         if (Object.keys(req.args.updates).length > 0) {
@@ -51,7 +111,43 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         }
         return true
       }
+      if (req.call === 'openBotDeepLink') {
+        const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
+        return openBotDeepLink(store, req.args, runtime)
+      }
+      if (req.call === 'restoreTerminals') {
+        const { restoreTerminalsForWindow } =
+          await import('../startup/pty-startup/legacy-worker-renderer-recovery')
+        await restoreTerminalsForWindow(runtime, req.args.step)
+        return true
+      }
+      if (req.call === 'recordSystemSessionEnd') {
+        await recordAgentSessionRuntimeEndAsync('quit')
+        return true
+      }
+      if (req.call === 'flushDiagnostics') {
+        const { flushCoreDiagnostics } = await import('../observability/index')
+        return flushCoreDiagnostics(req.cutoffMs)
+      }
+      if (req.call === 'settleCloudSessions') {
+        const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
+        stopQuitService('hook status persistence', () => agentHookServer.flushStatusPersistSync())
+        const { settleCloudSessions } =
+          await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
+        await settleCloudSessions()
+        return true
+      }
       if (req.call === 'prepareRestart') {
+        if (req.reason === 'windows-administrator') {
+          const { preserveAgentAuthBeforeRestart } =
+            await import('../providers/accounts/agent-auth-restart-preservation')
+          await preserveAgentAuthBeforeRestart({ codexRuntimeHome: services?.codexRuntimeHome })
+          await store.flushPendingOrThrowAsync({
+            drainToStableGeneration: false,
+            trackedOnly: true
+          })
+          return true
+        }
         const { preserveStateBeforeUpdateRestart } =
           await import('../core-desktop/update-restart-preservation')
         await preserveStateBeforeUpdateRestart({
@@ -87,6 +183,31 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           )
         }
       }
+      if (req.call === 'listLocalSshTargetIds') {
+        return store.getSshTargets().map((target) => target.id)
+      }
+      if (req.call === 'watchSavedBrowserTabs') {
+        const missed = stopWatching?.()
+        stopWatching = undefined
+        if (req.watching) {
+          if (!deps.notifyHost) {
+            throw new Error('Saved browser tab delivery is unavailable.')
+          }
+          const watch = watchSavedBrowserTabs(store, deps.notifyHost, missed)
+          stopWatching = watch.stop
+          await watch.ready
+        }
+        return true
+      }
+      if (req.call === 'getBrowserStartupState') {
+        return collectBackendBrowserStartupState(store)
+      }
+      if (req.call === 'canStopAllSessions') {
+        return (await import('../ipc/pty/ipc/pty-management')).canStopAllSessions()
+      }
+      if (req.call === 'confirmNoDaemonSessionsRemain') {
+        return (await import('../ipc/pty/ipc/pty-management')).confirmNoDaemonSessionsRemain()
+      }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },
         { getAgentSessionAttachmentStore }
@@ -97,7 +218,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       let attachmentStore = null
       try {
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         )
         attachmentStore = getAgentSessionAttachmentStore()
       } catch {
@@ -123,6 +244,8 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       return
     }
     disposed = true
+    stopWatching?.()
+    disposeGroups()
     registrar.removeHandler?.(BACKEND_DESKTOP_CORE_CHANNEL)
   }
 }

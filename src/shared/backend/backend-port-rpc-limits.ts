@@ -13,6 +13,7 @@ export type BackendChannelLimits = {
 }
 
 export type BackendPortRpcCallOptions = {
+  transfer?: MessagePort
   idleExempt?: boolean
   /** Keep one replaceable window table behind the bounded control queue. */
   windowVisibility?: boolean
@@ -68,7 +69,7 @@ export function readRpcControlField(message: unknown, field: string): string | n
   return typeof value === 'string' ? value : null
 }
 
-export type RpcControlMessage = { kind: 'ping' | 'pong' | 'ack' | 'cancel'; value: string }
+type RpcControlMessage = { kind: 'ping' | 'pong' | 'ack' | 'cancel'; value: string }
 
 export function readRpcControlMessage(message: unknown): RpcControlMessage | null {
   for (const kind of ['ping', 'pong', 'ack', 'cancel'] as const) {

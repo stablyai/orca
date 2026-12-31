@@ -1,10 +1,10 @@
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { agentMessageShownName } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
-import type { SentSessionRequest } from '../../../../../../shared/native-chat/transcript/events/sent-session-request'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/identity/orca-session-address'
+import { agentMessageShownName } from '#shared/agent-session/view/messages/agent-message-presentation'
+import type { SentSessionRequest } from '#shared/native-chat/transcript/events/sent-session-request'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -15,7 +15,7 @@ import {
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { planWorkerFollowUp } from './worker-follow-up'
 import type { AgentStartDestination } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
 import { logPublicationFailure } from './sent-session-request-recovery'
@@ -70,7 +70,8 @@ export function sentSessionRequestRouting(
   caller: OrchestrationEntryCaller | undefined,
   params: { type?: MessageRow['type']; subject: string; interrupt?: boolean }
 ) {
-  const plan = (id: string) => planWorkerFollowUp(runtime.getOrchestrationDb(), id, params)
+  const plan = (id: string) =>
+    planWorkerFollowUp(runtime.parts.orchestration.getOrchestrationDb(), id, params)
   let preliminary: { id: string; result: ReturnType<typeof plan> } | undefined
   const capture = captureSentSessionRequest(runtime, to, caller, params, (id) => {
     const result = plan(id)
@@ -131,7 +132,7 @@ function mayReachAnotherLocalChat(
   sessionId: string,
   planFollowUp: (dispatchId: string) => ReturnType<typeof planWorkerFollowUp>
 ): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatchId = address.startsWith('dispatch:') ? address.slice('dispatch:'.length) : null
   if (dispatchId && db.federatedDispatches.getFederatedDispatch(dispatchId)) {
     return false
@@ -151,7 +152,7 @@ function mayReachAnotherLocalChat(
 }
 
 function localRecipientSession(runtime: OrcaRuntimeService, mailbox: string, sender: string) {
-  const target = structuredMailboxCustody(mailbox, runtime.getOrchestrationDb())
+  const target = structuredMailboxCustody(mailbox, runtime.parts.orchestration.getOrchestrationDb())
   return typeof target === 'object' &&
     target.sessionId !== sender &&
     isOrcaSessionId(target.sessionId)
