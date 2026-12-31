@@ -232,6 +232,15 @@ function layoutKeyToken(
   return layoutCharacterKeyToken(base) ?? (shift ? layoutCharacterKeyToken(shifted) : null)
 }
 
+/** Whether any key on the active macOS layout is labelled with the token, on the layer the chord uses. */
+export function macLayoutHasKeyToken(token: string, input: KeybindingInput): boolean {
+  const command = hasModifier(input, 'meta')
+  const shift = hasModifier(input, 'shift')
+  return Object.values(getMacShortcutLayout() ?? {}).some(
+    (characters) => layoutKeyToken(characters, command, shift) === token
+  )
+}
+
 /**
  * The key a macOS Option chord names on the active layout, for recording and matching alike.
  * Null when another key owns this one's US position; undefined when the layout cannot tell.
@@ -243,9 +252,8 @@ export function macOptionLayoutKeyToken(
   if (getKeybindingPlatform(platform) !== 'darwin' || !hasModifier(input, 'alt')) {
     return undefined
   }
-  const layout = getMacShortcutLayout()
-  const characters = layout?.[input.code ?? '']
-  if (!layout || !characters) {
+  const characters = getMacShortcutLayout()?.[input.code ?? '']
+  if (!characters) {
     return undefined
   }
   const key = input.key ?? ''
@@ -259,17 +267,12 @@ export function macOptionLayoutKeyToken(
   ) {
     return undefined
   }
-  const command = hasModifier(input, 'meta')
-  const shift = hasModifier(input, 'shift')
-  const token = layoutKeyToken(characters, command, shift)
+  const token = layoutKeyToken(characters, hasModifier(input, 'meta'), hasModifier(input, 'shift'))
   if (token !== null) {
     return token
   }
   const physical = physicalCodeKeyTokenFromInput(input)
-  const owned =
-    physical !== null &&
-    Object.values(layout).some((other) => layoutKeyToken(other, command, shift) === physical)
-  return owned ? null : undefined
+  return physical !== null && macLayoutHasKeyToken(physical, input) ? null : undefined
 }
 
 // Kept apart from logicalKeyTokenFromInput: Option and AltGr compose these letters as text (Option+A -> å).

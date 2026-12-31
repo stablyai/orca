@@ -7,6 +7,7 @@ import {
 import { hasModifier, parseKeybinding } from './parser'
 import {
   accentedLetterFromInput,
+  macLayoutHasKeyToken,
   macOptionLayoutKeyToken,
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
@@ -167,7 +168,13 @@ export function keyMatches(
 ): boolean {
   const layoutKey = macOptionLayoutKeyToken(input, platform)
   if (layoutKey !== undefined) {
-    return layoutKey === parsedKey
+    // Why: no German key is labelled ], so the + key in its position keeps the ] shortcuts.
+    return (
+      layoutKey === parsedKey ||
+      (isPunctuationKeyToken(layoutKey) &&
+        physicalCodeKeyTokenFromInput(input) === parsedKey &&
+        !macLayoutHasKeyToken(parsedKey, input))
+    )
   }
   if (parsedKey.length === 1 && parsedKey >= 'A' && parsedKey <= 'Z') {
     return letterKeyMatches(input, parsedKey, parsed, platform)

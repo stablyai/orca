@@ -126,8 +126,7 @@ describe('macOS Option shortcut recording and dispatch', () => {
   }
 
   it.each([
-    // Representative layout lookup paths: punctuation, digit, dead key, unidentified, and NBSP space.
-    ['Dvorak', 'KeyZ', ';', ':', '…', 'Alt+Semicolon', 'Alt+Z'],
+    // Representative layout lookup paths: digit, dead key, unidentified, and NBSP space.
     ['Dvorak Left', 'KeyP', '6', '^', '§', 'Alt+6', 'Alt+P'],
     ['Colemak', 'KeyK', 'e', 'E', 'Dead', 'Alt+E', 'Alt+K'],
     ['Slovenian QWERTZ', 'KeyZ', 'y', 'Y', 'Unidentified', 'Alt+Y', 'Alt+Z'],
@@ -141,6 +140,23 @@ describe('macOS Option shortcut recording and dispatch', () => {
     })
     expect(keybindingMatchesInput(binding, event, 'darwin')).toBe(true)
     expect(keybindingMatchesInput(competingBinding, event, 'darwin')).toBe(false)
+  })
+
+  it('gives Dvorak Alt+Z to the key labelled Z only', () => {
+    setMacShortcutLayout({
+      KeyZ: { unmodified: ';', shifted: ':', command: ';', commandShifted: ':' },
+      Slash: { unmodified: 'z', shifted: 'Z', command: 'z', commandShifted: 'Z' }
+    })
+    const semicolon = { code: 'KeyZ', key: '…', altKey: true }
+    expect(keybindingFromInputForAction('editor.toggleWordWrap', semicolon, 'darwin')).toEqual({
+      ok: true,
+      value: 'Alt+Semicolon'
+    })
+    expect(keybindingMatchesInput('Alt+Semicolon', semicolon, 'darwin')).toBe(true)
+    expect(keybindingMatchesInput('Alt+Z', semicolon, 'darwin')).toBe(false)
+    expect(
+      keybindingMatchesInput('Alt+Z', { code: 'Slash', key: 'Ω', altKey: true }, 'darwin')
+    ).toBe(true)
   })
 
   it('records Colemak Option+P without dispatching Option+R and keeps physical matching while the layout is unknown', () => {
@@ -219,13 +235,21 @@ describe('macOS Option shortcut recording and dispatch', () => {
     })
   })
 
-  it('drops colliding physical fallback and keeps Shift+Comma/Period distinct on German', () => {
+  it('keeps unlabelled brackets on their position, drops colliding fallback and keeps Shift+Comma/Period distinct on German', () => {
     setMacShortcutLayout({
       Minus: { unmodified: 'ß', shifted: '?', command: 'ß', commandShifted: '/' },
       Slash: { unmodified: '-', shifted: '_', command: '-', commandShifted: '_' },
       Comma: { unmodified: ',', shifted: ';', command: ',', commandShifted: ',' },
-      Period: { unmodified: '.', shifted: ':', command: '.', commandShifted: '.' }
+      Period: { unmodified: '.', shifted: ':', command: '.', commandShifted: '.' },
+      BracketLeft: { unmodified: 'ü', shifted: 'Ü', command: 'ü', commandShifted: 'Ü' },
+      BracketRight: { unmodified: '+', shifted: '*', command: '+', commandShifted: '*' }
     })
+    const plus = { code: 'BracketRight', key: '±', alt: true, meta: true }
+    expect(keybindingMatchesInput('Mod+Alt+BracketRight', plus, 'darwin')).toBe(true)
+    expect(keybindingFromInput(plus, 'darwin')).toEqual({ ok: true, value: 'Mod+Alt+Plus' })
+    const umlaut = { code: 'BracketLeft', key: '•', alt: true, meta: true }
+    expect(keybindingMatchesInput('Mod+Alt+BracketLeft', umlaut, 'darwin')).toBe(true)
+
     const optionSharpS = { code: 'Minus', key: '¿', alt: true }
     expect(keybindingFromInput({ code: 'Slash', key: '–', alt: true }, 'darwin')).toEqual({
       ok: true,
