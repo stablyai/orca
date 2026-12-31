@@ -30,6 +30,8 @@ export type MessageIdentity = {
   display_order: number | null
   message_uid: string | null
   session_id: string
+  /** A correction whose content repeats the turn's prompt; only its sidecar has these words. */
+  sidecar_steer: string | null
 }
 
 /** One logical displayed row after compaction-generation folding, carrying stable and folded IDs. */
@@ -46,6 +48,8 @@ export type MessageRow = {
   role: string
   content: string | null
   content_truncated: number
+  steer_text: string | null
+  typed_ask: string | null
   compressed_summary: number
   tool_calls: string | null
   tool_call_id: string | null
@@ -66,12 +70,16 @@ const CONTINUE =
 
 // Extract the live text inside SQLite. Even a short request can come after a
 // summary longer than the preview or native transcript's entire text budget.
-const SUMMARY_TEXT = `CASE
-  WHEN instr(m.content, '[CONTEXT ') = 1 AND instr(m.content, '${SUMMARY_END}') > 0
-    THEN ltrim(substr(m.content, instr(m.content, '${SUMMARY_END}') + ${SUMMARY_END.length}), char(10))
-  WHEN instr(m.content, '${PRIOR_START}') = 1 AND instr(m.content, '${PRIOR_END}') > 0
-    THEN substr(m.content, ${PRIOR_START.length + 1}, instr(m.content, '${PRIOR_END}') - ${PRIOR_START.length + 1})
-  ELSE m.content END`
+function summaryText(source: string): string {
+  return `CASE
+    WHEN instr(${source}, '[CONTEXT ') = 1 AND instr(${source}, '${SUMMARY_END}') > 0
+      THEN ltrim(substr(${source}, instr(${source}, '${SUMMARY_END}') + ${SUMMARY_END.length}), char(10))
+    WHEN instr(${source}, '${PRIOR_START}') = 1 AND instr(${source}, '${PRIOR_END}') > 0
+      THEN substr(${source}, ${PRIOR_START.length + 1}, instr(${source}, '${PRIOR_END}') - ${PRIOR_START.length + 1})
+    ELSE ${source} END`
+}
+
+const SUMMARY_TEXT = summaryText('m.content')
 
 function visibleSummaryClause(schema: HermesSchema): string {
   if (!schema.messages.has('_compressed_summary')) {
@@ -100,7 +108,8 @@ export function readMessageIdentities(
     db.prepare(`SELECT m.id, m.session_id, m.role, m.timestamp, ${has('active') ? 'm.active' : '1 AS active'},
       ${has('compacted') ? 'm.compacted' : '0 AS compacted'},
       ${has('display_order') ? 'm.display_order' : 'NULL AS display_order'},
-      ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'}
+      ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'},
+      ${steerColumn(schema, `CASE WHEN ${steerContentWords(schema)} IS NULL THEN ${steerSidecarWords(schema)} END`)} AS sidecar_steer
     FROM messages m
     WHERE m.session_id = ? AND m.role IN ('user', 'assistant', 'tool') ${modelOnlyClause(schema)}
       ${visibleSummaryClause(schema)}
@@ -142,8 +151,15 @@ export function displayedMessages(
   const groupOf = new Map<string, number>()
   for (const row of identities) {
     const removed = row.active === 0 && row.compacted === 0
+    // A sidecar-only correction shares the prompt's slot and timestamp; its words tell them apart.
+    const slot =
+      row.sidecar_steer !== null
+        ? `steer:${row.timestamp}:${row.sidecar_steer}`
+        : row.display_order !== null
+          ? `slot:${row.session_id}:${row.display_order}`
+          : null
     const keys = [
-      ...(row.display_order !== null ? [`slot:${row.session_id}:${row.display_order}`] : []),
+      ...(slot !== null ? [slot] : []),
       ...(row.message_uid ? [`uid:${row.message_uid}`] : [])
     ]
     // Stores from before display identities: a carried copy keeps its role and timestamp.
@@ -185,6 +201,51 @@ export function displayedMessages(
   })
 }
 
+// A Hermes steer is a mid-turn user correction wrapped in instructions for the model.
+// Older stores can put the original prompt in content and the correction only in
+// api_content. Never select that sidecar verbatim. Extract before clipping long rows.
+function steerWords(schema: HermesSchema, source: string): string {
+  // A compaction summary can quote an earlier correction, so drop it before looking for the marker.
+  // MATERIALIZED: SQLite would otherwise repeat this scan of the whole row for every use of value.
+  const candidate = schema.messages.has('_compressed_summary')
+    ? `SELECT CASE WHEN m._compressed_summary = 1 THEN ${summaryText('raw')} ELSE raw END AS value FROM (SELECT ${source} AS raw)`
+    : `SELECT ${source} AS value`
+  return `(WITH candidate AS MATERIALIZED (${candidate}), frame AS (
+      SELECT substr(value, instr(value, '[OUT-OF-BAND USER MESSAGE')) AS body
+      FROM candidate WHERE instr(value, '[OUT-OF-BAND USER MESSAGE') > 0
+    ), bounds AS (
+      SELECT body, instr(body, char(10)) AS opening, instr(body, '[/OUT-OF-BAND USER MESSAGE]') AS closing
+      FROM frame
+    )
+    SELECT nullif(trim(substr(body, opening + 1, closing - opening - 1), char(9, 10, 13, 32)), '')
+    FROM bounds WHERE closing > opening AND opening > 0
+      AND substr(rtrim(substr(body, 1, opening - 1), char(13)), -1) = ']')`
+}
+
+function steerContentWords(schema: HermesSchema): string {
+  return steerWords(
+    schema,
+    `CASE WHEN ${MULTIMODAL_ARRAY} THEN (
+    SELECT group_concat(CASE
+      WHEN p.type = 'text' THEN p.value
+      WHEN p.type = 'object' THEN CASE
+        WHEN coalesce(json_extract(p.value, '$.type'), 'text') IN ('text', 'input_text', 'output_text')
+        THEN json_extract(p.value, '$.text') END
+      END, char(10)) FROM json_each(${PARTS}) p
+  ) ELSE m.content END`
+  )
+}
+
+function steerSidecarWords(schema: HermesSchema): string {
+  return schema.messages.has('api_content') ? steerWords(schema, 'm.api_content') : 'NULL'
+}
+
+function steerColumn(schema: HermesSchema, words: string): string {
+  return schema.messages.has('display_kind')
+    ? `CASE WHEN m.role = 'user' AND m.display_kind = 'steer' THEN ${words} END`
+    : 'NULL'
+}
+
 function bodyColumns(
   schema: HermesSchema,
   options: { full: boolean; tools: boolean; textChars?: number }
@@ -197,21 +258,33 @@ function bodyColumns(
   const text = has('_compressed_summary')
     ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
     : 'm.content'
-  const plainContent = !full
-    ? `CAST(substr(CAST(${text} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
-    : textChars
-      ? `substr(${text}, 1, ${textChars})`
-      : text
+  const limited = (source: string) =>
+    !full
+      ? `CAST(substr(CAST(${source} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
+      : textChars
+        ? `substr(${source}, 1, ${textChars})`
+        : source
+  // Only select the original prompt. An image-only turn has an empty string,
+  // which SQLite's byte-limited substr on an empty blob turns into NULL.
+  // Multimodal text is matched uncut, so its prompt must be too.
+  const typedAsk = "json_extract(m.display_metadata, '$.typed_ask')"
+  const ask = has('display_metadata')
+    ? `CASE WHEN m.role = 'user' AND json_valid(m.display_metadata)
+        THEN CASE WHEN json_type(m.display_metadata, '$.typed_ask') = 'text'
+          THEN coalesce(CASE WHEN ${MULTIMODAL_ARRAY} THEN ${typedAsk} ELSE ${limited(typedAsk)} END, '') END END`
+    : 'NULL'
   return [
     'm.id',
     'm.session_id',
     'm.role',
     'm.timestamp',
+    `${ask} AS typed_ask`,
     has('_compressed_summary')
       ? 'm._compressed_summary AS compressed_summary'
       : '0 AS compressed_summary',
     // Multimodal content is JSON whose text a cut would lose; only plain text is cut.
-    `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_CONTENT} ELSE ${plainContent} END AS content`,
+    `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_CONTENT} ELSE ${limited(text)} END AS content`,
+    `${limited(steerColumn(schema, `coalesce(${steerContentWords(schema)}, ${steerSidecarWords(schema)})`))} AS steer_text`,
     full
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
@@ -244,6 +317,14 @@ export function* readMessageBodies(
     for (const row of batch) {
       const body = byId.get(row.id)
       if (body?.role === 'user') {
+        const steer = body.steer_text?.trim()
+        if (steer) {
+          // A user can quote a replay or continuation marker in the correction itself.
+          body.content = steer
+          body.typed_ask = null
+          yield body
+          continue
+        }
         if (body.content === CONTINUE) {
           continue
         }
@@ -297,17 +378,81 @@ function withoutReplayHeader(parts: unknown[]): unknown[] {
   return parts.toSpliced(index, 1, ...(request ? [{ ...part, text: request }] : []))
 }
 
+// Hermes stamps the user's text before appending notes to an image turn.
+// Flattened rows interleave screenshot markers with the lines of the prompt.
+// A submit-time row may differ entirely from the stamp, which wins in that case.
+function imagePrompt(content: string, ask: string): string {
+  if (!content.includes('[screenshot')) {
+    return ask
+  }
+  const image = /^\[screenshot(?: detail=(?:low|high|auto))?\]$/
+  const lines = content.split('\n')
+  let end = 0
+  for (const line of ask ? ask.split('\n') : []) {
+    while (end < lines.length && lines[end] !== line && image.test(lines[end])) {
+      end++
+    }
+    if (lines[end++] !== line) {
+      return ask
+    }
+  }
+  while (end < lines.length && image.test(lines[end])) {
+    end++
+  }
+  return lines.slice(0, end).join('\n')
+}
+
+// In raw parts, keep images through the end of the prompt, even on an image-only turn.
+function imagePromptParts(parts: unknown[], ask: string): unknown {
+  let matched = 0
+  let end = 0
+  for (const part of parts) {
+    const record = asRecord(part)
+    if (record?.type === 'image_url') {
+      end++
+      continue
+    }
+    if (matched === ask.length) {
+      break
+    }
+    const text = typeof part === 'string' ? part : record?.text
+    if (typeof text !== 'string') {
+      return ask
+    }
+    if (text) {
+      const chunk = matched === 0 ? text : `\n${text}`
+      if (!ask.startsWith(chunk, matched)) {
+        return ask
+      }
+      matched += chunk.length
+    }
+    end++
+  }
+  return matched === ask.length ? parts.slice(0, end) : ask
+}
+
 export function decodedContent(row: MessageRow): unknown {
-  const { content } = row
+  const { content, typed_ask: ask } = row
   if (!content?.startsWith(CONTENT_JSON_PREFIX)) {
-    return content
+    if (ask === null || !content) {
+      return ask ?? content
+    }
+    // A flattened compaction carrier adds a newline before the first original part.
+    // An audio-only turn has an empty stamp and no image, so keep its stored text.
+    return (
+      imagePrompt(row.compressed_summary ? content.replace(/^\n/, '') : content, ask) || content
+    )
   }
   try {
     const parts: unknown = JSON.parse(content.slice(CONTENT_JSON_PREFIX.length))
-    return Array.isArray(parts) ? displayedParts(row, parts) : parts
+    if (!Array.isArray(parts)) {
+      return ask ?? parts
+    }
+    const shown = displayedParts(row, parts)
+    return ask === null ? shown : imagePromptParts(shown, ask)
   } catch {
     // A cut multimodal preview is not JSON any more; it has no text to show.
-    return row.content_truncated ? null : content
+    return ask ?? (row.content_truncated ? null : content)
   }
 }
 

@@ -3581,6 +3581,11 @@
     },
     "bottomBar": {
       "new": "Nouveau"
+    },
+    "beside": {
+      "opensFullScreen": "Ceci s’ouvre en plein écran",
+      "nothingOpen": "Rien d’ouvert",
+      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici."
     }
   },
   "hooks": {
@@ -4839,7 +4844,8 @@
       "sourceControl": "Contrôle de code source",
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
-      "items": "Éléments"
+      "items": "Éléments",
+      "tabsAndFiles": "Onglets et fichiers"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
@@ -5903,6 +5909,10 @@
       "confirmMessage": "La branche revient à son état antérieur et les résolutions de conflits sont perdues.",
       "abortRebase": "Abandonner le rebase",
       "aborting": "Abandon en cours…"
+    },
+    "forcePushConfirm": {
+      "title": "Faire un force push de {{branch}} ?",
+      "message": "Cela remplace la branche sur le remote par vos commits. Les commits que d’autres y ont poussés peuvent être perdus."
     },
     "content": {
       "cancelGeneration": "Annuler la génération du message de commit",
