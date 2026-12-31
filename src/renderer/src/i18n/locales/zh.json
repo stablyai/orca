@@ -26244,6 +26244,7 @@
       "undoCreateKeptContent": "“{{name}}”创建后添加了内容，因此撤销时已将其保留",
       "fileMoveFailed": "移动“{{name}}”失败",
       "fileRenameFailed": "重命名“{{name}}”失败",
+      "orcaRestartedMayBeDone": "Orca 在确认此操作之前重新启动了。操作可能已完成。",
       "worktreeCreateFailed": "创建工作树失败",
       "missingBaseBranchHelp": "请先创建初始提交（例如在 main 分支上），或在“创建来源”中选择现有分支，然后重试",
       "baseBranchLookupFailedTitle": "无法查询基准分支",
@@ -26321,7 +26322,10 @@
         "silentDescription": "终端服务没有响应。重启会终止该服务运行的终端和智能体，包括没有打开标签页的，以及服务停止响应后你打开的终端和智能体。未保存的工作将会丢失。远程主机上的终端不受影响。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
         "someSessionsUnchecked": "无法检查部分会话。",
-        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。"
+        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。",
+        "restartedOlderServiceKept": "终端服务已重启。",
+        "adoptedOlderKeptDescription": "重启会终止你的终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。较旧的终端服务会继续运行。其终端和智能体仍在运行，但 Orca 无法访问它们。",
+        "olderServiceKept": "较旧的终端服务会继续运行。其终端和智能体仍在运行，但 Orca 无法访问它们。"
       }
     },
     "ui": {

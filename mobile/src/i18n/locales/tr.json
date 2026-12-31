@@ -3424,6 +3424,11 @@
     },
     "bottomBar": {
       "new": "Yeni"
+    },
+    "beside": {
+      "opensFullScreen": "Bu tam ekranda açılır",
+      "nothingOpen": "Açık bir şey yok",
+      "pickFromList": "Burada açmak için listeden bir şey seç."
     }
   },
   "hooks": {
@@ -4633,7 +4638,8 @@
       "sourceControl": "Kaynak kontrolü",
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
-      "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor"
+      "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
+      "tabsAndFiles": "Sekmeler ve dosyalar"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",
