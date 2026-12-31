@@ -4456,6 +4456,7 @@
         "refreshTaskFailed": "No se pudo actualizar esta tarea. Vuelve a intentarlo.",
         "refreshTaskUnsupported": "Actualiza Orca en este servidor para actualizar las tareas aquí.",
         "unableToIdentifyItem": "No se pudo identificar este elemento de GitHub. Ábrelo de nuevo desde Tareas.",
+        "stillCannotRefresh": "Sigue sin poder actualizarse desde GitHub. Mostrando el último estado conocido.",
         "unableToLoadDetails": "No se pudieron cargar los detalles de este elemento de GitHub."
       },
       "GitLabItemDialog": {
