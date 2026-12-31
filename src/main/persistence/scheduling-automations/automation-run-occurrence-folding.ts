@@ -21,7 +21,22 @@ export function touchAutomation(state: PersistedState, automationId: string, now
   return true
 }
 
-/** Count a repeat event on a thread, PR or issue into its unfinished run instead of starting another. */
+// A security alert has no thread; one advisory opens an alert per package, so a burst folds per repo.
+function sharesFoldTarget(run: AutomationRun, event: AutomationRunEvent): boolean {
+  if (event.subject !== undefined) {
+    return run.event?.subject === event.subject
+  }
+  return (
+    event.source === 'github' &&
+    event.event === 'security_alert' &&
+    event.place !== undefined &&
+    run.event?.source === event.source &&
+    run.event.event === event.event &&
+    run.event.place === event.place
+  )
+}
+
+/** Count a repeat event on a thread, PR, issue or alerted repo into its unfinished run instead of starting another. */
 export function foldAutomationEvent(
   operations: AutomationRunOperations,
   automationId: string,
@@ -31,8 +46,7 @@ export function foldAutomationEvent(
     (run) =>
       run.automationId === automationId &&
       run.trigger === 'event' &&
-      event.subject !== undefined &&
-      run.event?.subject === event.subject &&
+      sharesFoldTarget(run, event) &&
       !isFinalAutomationRunStatus(run.status)
   )
   return active ? foldOccurrence(operations, active, event.occurredAt, event) : null
