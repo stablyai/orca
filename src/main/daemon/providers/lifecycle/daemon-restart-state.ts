@@ -26,7 +26,13 @@ export type RestartOptions = {
 }
 
 export type RestartDaemonResult =
-  | { status: 'restarted' | 'stale' | 'partial'; killedCount: number; adopted?: never }
+  | {
+      status: 'restarted' | 'stale' | 'partial'
+      killedCount: number
+      adopted?: never
+      /** Older macOS terminal services left running with their terminals. */
+      preserved?: readonly RetiredMacPrimary[]
+    }
   | {
       status: 'confirmation-required'
       killedCount: number

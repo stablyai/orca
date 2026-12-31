@@ -27645,7 +27645,10 @@
         "silentDescription": "The terminal service isn’t responding. Restarting it ends the terminals and agents it runs, including those with no open tab, and any you opened since it stopped responding. Unsaved work will be lost. Terminals on remote hosts are not affected.",
         "killAllSessionsDescription": "Ends every terminal session and its agents, including ones with no open tab. Unsaved work is lost.",
         "someSessionsUnchecked": "Some sessions couldn’t be checked.",
-        "restartDescription": "Restarting ends everything running in your open terminals, including agents. Unsaved work will be lost. Terminals on remote hosts are not affected."
+        "restartDescription": "Restarting ends everything running in your open terminals, including agents. Unsaved work will be lost. Terminals on remote hosts are not affected.",
+        "restartedOlderServiceKept": "Terminal service restarted.",
+        "adoptedOlderKeptDescription": "Restarting ends your terminals and agents, including those with no open tab. Unsaved work will be lost. An older terminal service keeps running with its terminals and agents, but Orca can’t reach them.",
+        "olderServiceKept": "An older terminal service keeps running with its terminals and agents, but Orca can’t reach them."
       }
     },
     "ui": {
