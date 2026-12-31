@@ -407,7 +407,8 @@ describe('paths across full-width marks', () => {
     ['（/tmp/a.txt）を確認：/tmp/b.txt', ['/tmp/a.txt', '/tmp/b.txt']],
     ['(/tmp/a【b】.md)【note】', ['/tmp/a', '/tmp/a【b】', '/tmp/a【b】.md']],
     ['/tmp/a【b　c) d】.md', ['/tmp/a']],
-    ['/tmp/a　deploy@host:docs/a.ts', ['/tmp/a']]
+    ['/tmp/a　deploy@host:docs/a.ts', ['/tmp/a']],
+    ['src/a.ts　src/b.ts', ['src/a.ts', 'src/b.ts']]
   ])('never crosses an unmatched bracket or a remote target in %s', (lineText, paths) => {
     expect(allReadings(lineText).map((reading) => reading.pathText)).toEqual(paths)
   })

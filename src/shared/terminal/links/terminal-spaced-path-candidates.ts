@@ -1,4 +1,5 @@
 import {
+  FILENAME_PATTERN,
   ROOTED_PATH_START_PATTERN,
   hasPathSeparator,
   terminalFileLinkRangesOverlap,
@@ -21,8 +22,6 @@ const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
 const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 // Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
 const MAX_PATH_NAME_LENGTH = 255
-const FILENAME_PATTERN =
-  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
 // One word of a folder name, capturing the separator that ends it; never a flag, a glob, a sibling path or `Folder/..`.
 const SPACED_FOLDER_WORD_PATTERN = /^(?!-.)[^\\/*?]+([\\/][.:]?)?$/
 

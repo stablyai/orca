@@ -1,7 +1,9 @@
 import {
+  FILENAME_PATTERN,
   LOCAL_PATH_CHAR,
   LOCAL_PATH_LOCATION,
   ROOTED_PATH_START_PATTERN,
+  hasPathSeparator,
   trimGluedNonAsciiProse,
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
@@ -64,6 +66,8 @@ export function growFullWidthPathRanges(
       ranges.push(range)
     }
   }
+  const relative = !ROOTED_PATH_START_PATTERN.test(path.text)
+  let pastFilename = false
   let expectedClosers = ''
   let endIndex = rawEndIndex
   for (let marks = 0; marks < MAX_FULL_WIDTH_MARKS; marks += 1) {
@@ -72,6 +76,10 @@ export function growFullWidthPathRanges(
     if (!mark) {
       break
     }
+    pastFilename ||=
+      relative &&
+      !expectedClosers &&
+      FILENAME_PATTERN.test(lineText.slice(path.startIndex, endIndex))
     const closes = FULL_WIDTH_CLOSERS.includes(mark)
     const nextExpectedClosers = readOpenFullWidthBrackets(mark, expectedClosers)
     // Why: an unmatched closer (`（/tmp/a.txt）を確認`) wraps the path, so what follows is prose.
@@ -85,6 +93,10 @@ export function growFullWidthPathRanges(
     }
     PATH_SEGMENT_REGEX.lastIndex = segmentStart
     const segment = PATH_SEGMENT_REGEX.exec(lineText)?.[0] ?? ''
+    // Why: relative paths come in lists (`src/a.ts：src/b.ts`), and each guess costs a host file check.
+    if (pastFilename && hasPathSeparator(segment)) {
+      break
+    }
     endIndex = segmentStart + segment.length
     expectedClosers = nextExpectedClosers
     const closerIndex = unopenedAsciiCloserIndex(lineText.slice(path.startIndex, endIndex))
