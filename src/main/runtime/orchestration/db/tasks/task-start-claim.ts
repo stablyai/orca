@@ -23,6 +23,7 @@ export function claimTaskForStart(
   task: TaskRow,
   start: { retryOf?: string; onServer?: string; retriesAttemptHere?: boolean }
 ): { priorFailures: number } {
+  db.runs.requireOpenRun(task.run_id)
   const placement = getLiveRemotePlacement(db, task.id)
   if (placement?.state === 'reserved') {
     throw taskNotStartableError(

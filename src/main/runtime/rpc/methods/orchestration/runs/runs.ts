@@ -2,7 +2,11 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-orchestration-work-read'
 import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run-binding'
-import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
+import {
+  assertCallerHandleMatchesEvidence,
+  resolveOrchestrationCaller,
+  resolveRunScope
+} from './run-scope'
 import { exposeRun } from './run-receipt'
 import { describeDisplacedCoordinator } from './displaced-coordinator'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -10,6 +14,7 @@ import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
 import {
+  RunCloseParams,
   RunCreateParams,
   RunCurrentParams,
   RunListParams,
@@ -140,6 +145,49 @@ export const ORCHESTRATION_RUN_METHODS = [
       runtime.parts.mail.withdrawStaleChatMail(moved)
       const previousCoordinator = describeDisplacedCoordinator(runtime, db, before, caller)
       return { run: exposeRun(run), ...(previousCoordinator ? { previousCoordinator } : {}) }
+    }
+  }),
+  defineOrchestrationMethod({
+    name: 'orchestration.runClose',
+    access: { kind: 'localOnly', caller: 'from', targets: { id: 'run' } },
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: RunCloseParams,
+    handler: (
+      params,
+      { runtime, legacyCoordinatorRunId, orchestrationCompatibilityEvidence, orchestrationCaller }
+    ) => {
+      const caller = resolveOrchestrationCaller(runtime, {
+        callerTerminalHandle: params.from,
+        callerEvidence: orchestrationCompatibilityEvidence,
+        callerSession: orchestrationCaller,
+        requireStablePane: true
+      })
+      const db = runtime.parts.orchestration.getOrchestrationDb()
+      const existing = params.id ? db.runs.getRun(params.id) : undefined
+      const hasBound = Boolean(
+        existing &&
+        (existing.coordinator_handle ||
+          existing.coordinator_pane_key ||
+          existing.coordinator_orca_session_id)
+      )
+      if (existing && existing.legacy === 0 && existing.closed_at && !hasBound) {
+        return { run: exposeRun(existing) }
+      }
+      const run = resolveRunScope(runtime, {
+        runId: params.id,
+        callerTerminalHandle: params.from,
+        requireCurrentConsumer: true,
+        legacyCoordinatorRunId,
+        callerEvidence: orchestrationCompatibilityEvidence,
+        callerSession: orchestrationCaller
+      })
+      const closed = db.runs.closeRun(run.id, caller)
+      if (!closed) {
+        throw new OrchestrationError('run_not_found', `Run ${run.id} was not found.`)
+      }
+      return { run: exposeRun(closed) }
     }
   }),
   defineOrchestrationMethod({

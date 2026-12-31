@@ -59,6 +59,9 @@ export function taskCreateAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { deps?: string }>
 ): RunAccess & { deps: string[] | undefined } {
   const deps = input.params.deps ? parseOrchestrationTaskDepsFlag(input.params.deps) : undefined
+  if (input.params.run) {
+    input.ctx.runtime.parts.orchestration.getOrchestrationDb().runs.requireOpenRun(input.params.run)
+  }
   return { ...coordinatedRunAccess(input), deps }
 }
 
@@ -174,12 +177,12 @@ export function taskUpdateAccess(
 export function dispatchAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { task: string }>
 ): RunAccess & { task: TaskRow } {
-  const task = input.ctx.runtime.parts.orchestration
-    .getOrchestrationDb()
-    .tasks.getTask(input.params.task)
+  const db = input.ctx.runtime.parts.orchestration.getOrchestrationDb()
+  const task = db.tasks.getTask(input.params.task)
   if (!task) {
     throw taskNotFoundError(`Task not found: ${input.params.task}`, { taskId: input.params.task })
   }
+  db.runs.requireOpenRun(input.params.run ?? task.run_id)
   const { run } = coordinatedRunAccess(input)
   if (task.run_id !== run.id) {
     throw taskNotFoundError(`Task ${task.id} was not found in Run ${run.id}.`, {

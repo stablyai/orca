@@ -112,6 +112,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'selector_not_found',
   'wsl_distro_stopped',
   'run_not_found',
+  'run_closed',
+  'run_has_active_work',
   'run_home_unreachable',
   'run_required',
   'stable_pane_required',

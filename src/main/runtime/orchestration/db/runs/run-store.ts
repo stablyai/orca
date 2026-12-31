@@ -1,5 +1,7 @@
 import { OrchestrationStore } from '../orchestration-store'
+import { OrchestrationError } from '../../orchestration-error'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
+import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
 import type { RunRow } from '../orchestration-records'
 import {
   mailboxAddressOf,
@@ -15,7 +17,7 @@ import {
 } from '../pane-key-match'
 import { generateId } from '../generated-id'
 import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import { exposeRunTimestamps } from '../utc-timestamp'
+import { exposeRunTimestamps, exposeUtcTimestamp } from '../utc-timestamp'
 import { encodeRunListCursor, decodeRunListCursor } from '../run-list-cursor'
 import type { RunListPage } from '../run-list-page'
 import { RUN_COLUMN_LIST } from '../row-column-lists'
@@ -69,6 +71,26 @@ type RunCoordinatorParams = {
   coordinatorPaneKey: string | null
   /** The coordinator's bare Orca session id when it is a structured session; see orca-session-address. */
   coordinatorOrcaSessionId?: OrcaSessionId | null
+}
+
+const TITLE_SQL = `NULLIF(TRIM(COALESCE(NULLIF(TRIM(t.display_name), ''), t.task_title)), '')`
+const CLOSE_BLOCKERS_SQL = `SELECT 'worker' AS kind, 'dispatch:' || d.id || COALESCE(' ("' || ${TITLE_SQL} || '")', '') AS label FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id AND t.run_id = d.run_id WHERE d.run_id = ?1 AND d.status IN ('pending', 'dispatched')
+  UNION ALL SELECT 'worker', 'dispatch:' || rd.dispatch_id || COALESCE(' ("' || ${TITLE_SQL} || '")', '') FROM remote_dispatches rd LEFT JOIN tasks t ON t.id = rd.task_id AND t.run_id = rd.run_id WHERE rd.run_id = ?1 AND rd.status IN ('pending', 'dispatched') AND rd.task_settled_here = 0
+  UNION ALL SELECT 'worker', 'task:' || rp.task_id || COALESCE(' ("' || ${TITLE_SQL} || '")', '') FROM remote_run_links l JOIN remote_placements rp ON rp.conversation_id = l.conversation_id LEFT JOIN tasks t ON t.id = rp.task_id AND t.run_id = l.run_id WHERE l.run_id = ?1 AND l.state = 'open' AND rp.state = 'reserved'
+  UNION ALL SELECT 'question', q.message_id || ' (dispatch:' || q.dispatch_id || ')' FROM question_threads q WHERE q.run_id = ?1 AND q.status = 'pending'
+  UNION ALL SELECT 'question', rq.message_id || ' (dispatch:' || rq.dispatch_id || ')' FROM remote_owned_questions rq WHERE rq.run_id = ?1 AND rq.ended IS NULL AND NOT EXISTS (SELECT 1 FROM remote_dispatches rd WHERE rd.dispatch_id = rq.dispatch_id AND (${REMOTE_DISPATCH_SETTLED_SQL}))
+  UNION ALL SELECT 'question', 'gate:' || g.id || ' (task:' || g.task_id || ')' FROM decision_gates g WHERE g.run_id = ?1 AND g.status = 'pending'`
+
+export function assertRunOpen(run: Pick<RunRow, 'id' | 'closed_at'> | undefined): void {
+  if (!run?.closed_at) {
+    return
+  }
+  const closedAt = exposeUtcTimestamp(run.closed_at) ?? run.closed_at
+  throw new OrchestrationError(
+    'run_closed',
+    `Run ${run.id} is closed (closed at ${closedAt}). Create a new Run with \`orca orchestration run-create\` instead. No effects were applied.`,
+    { effectsApplied: false, runId: run.id, closedAt }
+  )
 }
 
 export class RunStore extends OrchestrationStore {
@@ -285,35 +307,98 @@ export class RunStore extends OrchestrationStore {
     caller: OrchestrationCoordinatorKey,
     exceptRunId: string
   ): string[] {
+    return this.runsBoundToCoordinator(caller).flatMap((run) =>
+      run.id === exceptRunId ? [] : this.unbindRun(run)
+    )
+  }
+
+  private unbindRun(run: RunRow, markClosed = false): string[] {
     const changed: string[] = []
-    for (const run of this.runsBoundToCoordinator(caller)) {
-      if (run.id !== exceptRunId) {
-        const address = mailboxAddressOf(runCoordinatorKey(run))
-        if (
-          address !== null &&
-          this.orchestration.runCoordinatorMail.routeAllUnreadDirectMessagesToRunMailbox(
-            run.id,
-            address
-          ) > 0
-        ) {
-          changed.push(address)
-        }
-        changed.push(`run:${run.id}`)
-        this.db
-          .prepare(
-            `UPDATE runs
+    const address = mailboxAddressOf(runCoordinatorKey(run))
+    if (
+      address !== null &&
+      this.orchestration.runCoordinatorMail.routeAllUnreadDirectMessagesToRunMailbox(
+        run.id,
+        address
+      ) > 0
+    ) {
+      changed.push(address)
+    }
+    changed.push(`run:${run.id}`)
+    this.db
+      .prepare(
+        `UPDATE runs
            SET coordinator_handle = NULL, coordinator_pane_key = NULL, coordinator_orca_session_id = NULL,
                coordinator_orca_session_id_generation = NULL,
                consumer_generation = consumer_generation + 1,
+               closed_at = CASE WHEN ? AND closed_at IS NULL THEN datetime('now') ELSE closed_at END,
                updated_at = datetime('now')
            WHERE id = ?`
-          )
-          .run(run.id)
-        this.orchestration.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`run:${run.id}`)
-        dropReaderlessRunQuestions(this.orchestration, run.id)
-      }
-    }
+      )
+      .run(markClosed ? 1 : 0, run.id)
+    this.orchestration.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`run:${run.id}`)
+    dropReaderlessRunQuestions(this.orchestration, run.id)
     return changed
+  }
+
+  closeRun(runId: string, caller?: OrchestrationCoordinatorKey): RunRow | undefined {
+    let changed: string[] = []
+    let found = false
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const run = this.getRunRaw(runId)
+      if (run && run.legacy === 0) {
+        found = true
+        const hasBound = Boolean(
+          run.coordinator_handle || run.coordinator_pane_key || run.coordinator_orca_session_id
+        )
+        if (caller && (!run.closed_at || hasBound) && !runBoundToCoordinator(run, caller)) {
+          throw new OrchestrationError(
+            'consumer_fenced',
+            `This caller does not coordinate Run ${run.id}. Nothing changed.`,
+            { effectsApplied: false }
+          )
+        }
+        if (!run.closed_at || hasBound) {
+          const blockers = this.db.prepare(CLOSE_BLOCKERS_SQL).all(runId)
+          const workers = blockers.flatMap((r) =>
+            r.kind === 'worker' && typeof r.label === 'string' ? [r.label] : []
+          )
+          const questions = blockers.flatMap((r) =>
+            r.kind === 'question' && typeof r.label === 'string' ? [r.label] : []
+          )
+          if (workers.length > 0 || questions.length > 0) {
+            const parts = [
+              workers.length && `active workers: ${workers.join(', ')}`,
+              questions.length && `open questions: ${questions.join(', ')}`
+            ].filter(Boolean)
+            throw new OrchestrationError(
+              'run_has_active_work',
+              `Run ${runId} cannot be closed yet (${parts.join('; ')}). Finish or stop them first. No effects were applied.`,
+              { effectsApplied: false, runId, activeWorkers: workers, openQuestions: questions }
+            )
+          }
+          changed = this.unbindRun(run, true)
+        }
+      }
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    if (!found) {
+      return undefined
+    }
+    if (changed.length > 0) {
+      this.orchestration.crewChanges.notify(
+        Object.assign(new Set(['topology'] as const), { trafficAddresses: new Set(changed) })
+      )
+    }
+    return this.getRun(runId)
+  }
+
+  requireOpenRun(runId: string): void {
+    assertRunOpen(this.getRunRaw(runId))
   }
 
   requireRun(runId: string): void {
