@@ -94,6 +94,13 @@ export async function startConnectorTrip(
   return first.result.ok ? { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed } : first.result
 }
 
+/** Whether no newer trip of its source took its place. */
+export const isNewestConnectorTrip = (source: ConnectorConnectSource, tripId: string): boolean =>
+  trips.get(tripId)?.source === source
+
+/** Whether this very trip still waits: neither ended nor replaced. */
+export const isConnectorTripOpen = (tripId: string): boolean => trips.get(tripId)?.result === null
+
 /** Waits a slice for the trip to end; a replaced or unknown one, or somebody else's, has expired. */
 export async function waitConnectorTrip(
   tripId: string,

@@ -96,21 +96,14 @@ export const BOT_ACCESS_COPY = {
   reachGoogleSheets: 'Read and edit your Sheets',
   reachGoogleUnknown: 'Your Google account, as far as you allowed it when you signed in',
   trust: 'Add only people you’d trust at your keyboard.',
-  fixOnlyMeAction: 'Keep only me',
   fixAsk: 'Start new conversations in Ask for approval',
   fixAskDetail:
     '{{name}} asks before more of its work. Whoever asked can still approve. Conversations already open keep their permission.',
   fixAskDetailCodex:
     'Codex then works read-only until a request is approved. Whoever asked can still approve. Conversations already open keep their permission.',
   fixAskAction: 'Switch',
-  // The phone confirms each fix, since it has no Undo.
-  fixOnlyMeConfirm: 'Keep {{name}} to yourself?',
-  fixOnlyMeConfirmDetail:
-    '{{people}} can no longer ask {{name}}. Giving them access again asks you first.',
   fixAskConfirm: 'Start new conversations in Ask for approval?',
-  fixOnlyMeFailed: 'Couldn’t remove {{names}}. Try again.',
-  fixAskDone: 'New conversations start in Ask for approval.',
-  undo: 'Undo'
+  fixAskDone: 'New conversations start in Ask for approval.'
 } as const
 
 export type BotAccessCopyId = keyof typeof BOT_ACCESS_COPY

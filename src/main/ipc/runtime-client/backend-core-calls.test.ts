@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -125,9 +126,10 @@ const ONE_PIXEL_PNG = Buffer.from(
 )
 
 function createWorkspaceStore(workspaceDir: string): Store {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Authorization reads only these Store accessors.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Core calls use only this Store subset.
   return {
     getSettings: () => ({ workspaceDir }),
+    onSettingsChanged: () => () => undefined,
     getRepos: () => [],
     getProjects: () => [],
     getProjectGroups: () => [],
@@ -171,7 +173,8 @@ function createCoreCallsPair(
   const disposeCoreCalls = registerBackendDesktopCoreCalls({
     registrar: coreIpc.registrar,
     store,
-    runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost } } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture never requests terminal restoration.
+    runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost } } } as OrcaRuntimeService
   })
   const { port1, port2 } = new MessageChannel()
   let forwarderControl:
@@ -204,6 +207,7 @@ function createCoreCallsPair(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const backendClient = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (
       method: string,
       params: unknown,

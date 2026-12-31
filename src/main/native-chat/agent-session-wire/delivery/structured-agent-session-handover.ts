@@ -11,17 +11,17 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
 import { tellPickedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   handOverStructuredAgentSessionCommand,
   structuredAgentSessionHandoverOrigin
@@ -30,9 +30,9 @@ import {
   type StoppedHistoryDelivery,
   isPromptCommand,
   withStoppedHistory
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { noteChatSwitchHandover } from '../../../telemetry/native-chat-switch-outcome'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   buildStructuredAgentSessionProviderHandoffText as buildHandoffText,
   hasConversationHistorySinceClear,

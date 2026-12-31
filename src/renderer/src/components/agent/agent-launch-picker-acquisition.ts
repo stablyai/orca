@@ -11,7 +11,7 @@ import {
   type AgentPickerCatalogJob,
   type AgentPickerSupportRead
 } from './agent-picker-catalog-jobs'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import type {
   AgentPickerAcquisitionObserver as Observer,
   AgentPickerAcquisitionReads as Reads

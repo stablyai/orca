@@ -1,10 +1,10 @@
 import { basename } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isOpenCodeV2DatabaseName } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isOpenCodeV2DatabaseName } from '#shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
-} from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+} from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import {
   openCodeDatabaseScanIssue,
   readOpenCodeDatabase

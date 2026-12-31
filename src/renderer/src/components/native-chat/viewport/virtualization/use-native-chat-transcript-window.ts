@@ -39,7 +39,7 @@ import { nextKeyedTranscriptState } from '../keyed-transcript-state'
 import { geometryOf, type ScrollGeometry } from '../scroll/native-chat-autoscroll'
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
-export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
+const NATIVE_CHAT_WINDOW_OVERSCAN = 6
 
 export function useNativeChatTranscriptWindow({
   scrollRef,

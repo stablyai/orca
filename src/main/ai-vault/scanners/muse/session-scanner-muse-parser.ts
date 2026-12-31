@@ -9,7 +9,6 @@ import {
 } from '../../transcripts/session-transcript-record-budget'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -25,11 +24,6 @@ import { readJsonObjectMembers } from '../../parsing/session-json-object'
 import { isDateTimestamp, timestampMs } from '../../parsing/session-record-time'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'
-
-type ParserSessionOptions = {
-  executionHostId?: ExecutionHostId
-  executionHostPlatform?: NodeJS.Platform | null
-}
 
 type MuseDedupeState = { text: string | null; ms: number | null; pendingIntent: boolean }
 
@@ -293,27 +287,4 @@ export async function parseMuseSessionFile(
   }
   throwIfAiVaultScanCancelled(signal)
   return finalizeSession(accumulator, platform)
-}
-
-export function parseMuseSessionContent(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {},
-  messages?: TranscriptMessageSink
-): AiVaultSession | null {
-  const accumulator = createMuseAccumulator(file, messages)
-  const consumeLine = createMuseLineConsumer(accumulator)
-  let start = 0
-  while (start <= content.length) {
-    const newline = content.indexOf('\n', start)
-    const end = newline === -1 ? content.length : newline
-    const lineEnd = end > start && content.charCodeAt(end - 1) === 13 ? end - 1 : end
-    consumeLine(content.slice(start, lineEnd))
-    if (newline === -1) {
-      break
-    }
-    start = newline + 1
-  }
-  return finalizeSession(accumulator, platform, options)
 }

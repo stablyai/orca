@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { groupedBy } from '../../../../../shared/collections/grouped-by'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { groupedBy } from '#shared/collections/grouped-by'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { useAppStore } from '../../../store/index'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -21,9 +21,9 @@ export type TabGroupWorktreeSnapshot = {
   mobileEmulatorEnabled: boolean
 }
 
-export type GroupEditorItem = OpenFile & { tabId: string }
-export type GroupBrowserItem = BrowserWorkspace & { tabId: string }
-export type GroupAgentSessionItem = Tab & { contentType: 'agent-session' }
+type GroupEditorItem = OpenFile & { tabId: string }
+type GroupBrowserItem = BrowserWorkspace & { tabId: string }
+type GroupAgentSessionItem = Tab & { contentType: 'agent-session' }
 
 type TerminalTabItem = TerminalTab & { unifiedTabId: string }
 

@@ -1,7 +1,7 @@
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isBunStandaloneRuntime } from '../../../../shared/runtime/bun-compiled-executable'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,

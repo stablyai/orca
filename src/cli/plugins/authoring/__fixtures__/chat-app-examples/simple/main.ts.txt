@@ -13,15 +13,18 @@ export default function activate(orca: OrcaWorkerApi) {
       })
       app.onMessage((m) => {
         if (m.userId === app.botId || m.isEdit || m.isNotice) return
-        const forMe = m.mentions.includes(app.botId) || m.quoted?.userId === app.botId
+        // A forwarded text calls nobody.
+        const names = m.isForwarded ? [] : m.mentions
+        const forMe = names.includes(app.botId) || m.quoted?.userId === app.botId
         chat.received({
           id: m.id,
           // Only the app's own kind of chat counts, never how many people are in it.
           chat: { id: m.room.id, kind: m.room.type === 'direct' ? 'direct' : 'group' },
           sender: { id: m.userId, name: m.userName, bot: m.isBot || undefined },
           sentAt: m.time,
-          text: m.isForwarded ? '[forwarded message left out]' : m.text.replaceAll(app.botTag, '').trim(),
-          addressed: forMe ? 'me' : m.mentions.length > 0 ? 'others' : 'nobody',
+          text: m.isForwarded ? '' : m.text.replaceAll(app.botTag, '').trim(),
+          forwarded: m.isForwarded ? [{ text: m.text }] : [],   // never as their own words
+          addressed: forMe ? 'me' : names.length > 0 ? 'others' : 'nobody',
           replyTo: m.quoted && { id: m.quoted.id }
         }).then(() => m.confirm()).catch(() => {})   // not confirmed: the app sends it again
       })
@@ -31,7 +34,7 @@ export default function activate(orca: OrcaWorkerApi) {
         limits: { text: { max: 4000 } },
         async send(post, signal) {
           const answer = await app.post(post.chat, post.text, { quote: post.replyTo, signal })
-          if (answer.status === 'posted') return { kind: 'done', id: answer.id }
+          if (answer.status === 'posted') return { kind: 'done', id: answer.id, sentAt: answer.time }
           if (answer.status === 'too-fast') return { kind: 'later', afterMs: answer.waitMs }
           if (answer.status === 'too-long') return { kind: 'never', why: 'too-long' }
           if (answer.status === 'forbidden') return { kind: 'never', why: 'refused' }

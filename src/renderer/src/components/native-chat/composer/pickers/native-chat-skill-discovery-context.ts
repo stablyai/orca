@@ -26,11 +26,8 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../../store/types'
-import type {
-  SkillDiscoveryTarget,
-  SkillSourceKind
-} from '../../../../../../shared/skills/discovery/skills'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { SkillDiscoveryTarget, SkillSourceKind } from '#shared/skills/discovery/skills'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type NativeChatSkillStateInputs = Pick<
   AppState,
@@ -59,7 +56,7 @@ type NativeChatSkillWorktreeState = NativeChatTabDirectoryState & {
 
 const GLOBAL_LAUNCH_SKILL_SOURCE_KINDS: SkillSourceKind[] = ['home', 'bundled', 'plugin']
 
-export type NativeChatSkillLaunchContext = {
+type NativeChatSkillLaunchContext = {
   hostId?: ExecutionHostId | null
   repoId?: string
 }
@@ -93,7 +90,7 @@ export function selectNativeChatSkillStateInputs(state: AppState): NativeChatSki
   }
 }
 
-export function resolveNativeChatSkillDiscoveryCwd(
+function resolveNativeChatSkillDiscoveryCwd(
   state: NativeChatSkillWorktreeState,
   terminalTabId: string
 ): string | null {

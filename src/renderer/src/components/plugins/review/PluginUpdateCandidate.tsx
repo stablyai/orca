@@ -8,7 +8,7 @@ import type { pluginExecutionProfile } from '../../../../../shared/plugins/contr
 import { reachablePluginCapabilities } from '../../../../../shared/plugins/capabilities/plugin-capability-reach'
 import { builtInActionTitle } from '../page/PluginCommandReplacementRow'
 import type { PluginContributionPoint } from '../../../../../shared/plugins/contributions/plugin-contribution-points'
-import { pluginUpdateGrowsAccess } from '../../../../../shared/plugins/approval/plugin-update-access-growth'
+import { pluginUpdateNeedsApproval } from '../../../../../shared/plugins/approval/plugin-update-access-growth'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { PluginRowArt } from '../list/PluginRowArt'
@@ -39,7 +39,7 @@ export type UpdateCandidate = {
 }
 
 /**
- * Whether the update changes what the plugin may do or where it comes from. Such an update lands
+ * Whether the update changes what the plugin may do or where it comes from, or connects a chat app. Such an update lands
  * only through "Approve & update", which approves exactly what the review showed. Why unknown
  * counts: main omits growth only when it could not compare against the installed version.
  */
@@ -47,7 +47,7 @@ export function updateNeedsApproval(preview: PluginMarketplaceHostInstallPreview
   return (
     preview.repositoryMoved === true ||
     !preview.accessGrowth ||
-    pluginUpdateGrowsAccess(preview.accessGrowth)
+    pluginUpdateNeedsApproval(preview.accessGrowth)
   )
 }
 

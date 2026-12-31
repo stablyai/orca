@@ -1,7 +1,7 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
-import { AGENT_STATUS_STATES } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
-import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   isMobileTerminalTabRunningAgent,
   resolveMobileTerminalTabOwnedAgentId

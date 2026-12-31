@@ -17,7 +17,7 @@ export type WsOutboundOverflowEvidence = {
   maxFrameBytes: number
 }
 
-export type WsOutboundBackpressureQueueOptions<TFrame> = {
+type WsOutboundBackpressureQueueOptions<TFrame> = {
   /** Send only while the wire is at or below the soft cap. */
   send: (frame: TFrame, priority: WsOutboundQueuePriority) => void
   /** Serialized byte length of a frame, for cap accounting. */

@@ -14,7 +14,7 @@ export type TidyUpFiles = Pick<
 export const TIDY_UP_OPS_PILOT_FILE = '.orca-memory-pilot'
 /** Lines past this many that aren't facts (headings aside) keep a bot on whole-file Tidy-up: the
  *  snapshot would leave them out of every op and every limit. */
-export const TIDY_UP_OPS_MAX_PROSE_LINES = 5
+const TIDY_UP_OPS_MAX_PROSE_LINES = 5
 
 export function memoryFitsOps(memory: string): boolean {
   const facts = new Set(parseBotMemoryFacts(memory).map(({ line }) => line))

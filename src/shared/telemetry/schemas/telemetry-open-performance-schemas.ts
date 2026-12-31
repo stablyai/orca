@@ -1,18 +1,17 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const OPEN_TIMING_BANDS = [
-  'lt_100ms',
-  'lt_300ms',
-  'lt_500ms',
-  'lt_1s',
-  'lt_3s',
-  'lt_10s'
-] as const
+const OPEN_TIMING_BANDS = ['lt_100ms', 'lt_300ms', 'lt_500ms', 'lt_1s', 'lt_3s', 'lt_10s'] as const
 
-export const OPEN_WORKSPACE_COUNT_BUCKETS = ['1_5', '6_20', '21_plus'] as const
+const WORKSPACE_LONG_TASK_BANDS = ['none', '50_199ms', '200ms_plus'] as const
 
-export const CHAT_OPEN_FAILURE_REASONS = [
+export function isSlowWorkspaceOpenBand(band: OpenTimingBand): boolean {
+  return band === 'lt_1s' || band === 'lt_3s' || band === 'lt_10s'
+}
+
+const OPEN_WORKSPACE_COUNT_BUCKETS = ['1_5', '6_20', '21_plus'] as const
+
+const CHAT_OPEN_FAILURE_REASONS = [
   'unreadable',
   'journal_unavailable',
   'disk_full',
@@ -22,20 +21,21 @@ export const CHAT_OPEN_FAILURE_REASONS = [
   'timed_out'
 ] as const
 
-export const WORKSPACE_OPEN_FAILURE_REASONS = ['missing', 'path_blocked', 'stalled'] as const
+const WORKSPACE_OPEN_FAILURE_REASONS = ['missing', 'path_blocked', 'stalled'] as const
 
-export const HOST_FOLDERS_TIMING_BANDS = ['lt_1s', 'lt_3s', 'lt_10s', 'over_10s'] as const
+const HOST_FOLDERS_TIMING_BANDS = ['lt_1s', 'lt_3s', 'lt_10s', 'over_10s'] as const
 
-export const HOST_FOLDERS_FAILURE_REASONS = ['unreachable', 'timed_out', 'refused'] as const
+const HOST_FOLDERS_FAILURE_REASONS = ['unreachable', 'timed_out', 'refused'] as const
 
 /** How filling a short chat page with older messages ended. */
-export const CHAT_FILL_OUTCOMES = ['full', 'all_shown', 'cap'] as const
+const CHAT_FILL_OUTCOMES = ['full', 'all_shown', 'cap'] as const
 
+export type WorkspaceLongTaskBand = (typeof WORKSPACE_LONG_TASK_BANDS)[number]
 export type OpenTimingBand = (typeof OPEN_TIMING_BANDS)[number]
 export type OpenWorkspaceCountBucket = (typeof OPEN_WORKSPACE_COUNT_BUCKETS)[number]
 export type ChatOpenFailureReason = (typeof CHAT_OPEN_FAILURE_REASONS)[number]
 export type ChatFillOutcome = (typeof CHAT_FILL_OUTCOMES)[number]
-export type WorkspaceOpenFailureReason = (typeof WORKSPACE_OPEN_FAILURE_REASONS)[number]
+type WorkspaceOpenFailureReason = (typeof WORKSPACE_OPEN_FAILURE_REASONS)[number]
 export type HostFoldersTimingBand = (typeof HOST_FOLDERS_TIMING_BANDS)[number]
 export type HostFoldersFailureReason = (typeof HOST_FOLDERS_FAILURE_REASONS)[number]
 
@@ -44,6 +44,8 @@ export type OpenPerformanceCountKey =
   | `chat_later_${OpenTimingBand}`
   | `workspace_first_${OpenTimingBand}`
   | `workspace_repeat_${OpenTimingBand}`
+  | `workspace_repeat_slow_long_task_${WorkspaceLongTaskBand}`
+  | 'workspace_repeat_slow_recent_focus'
   | `chat_failed_${ChatOpenFailureReason}`
   | 'chat_failed_recovered'
   | `chat_fill_${ChatFillOutcome}`
@@ -65,7 +67,9 @@ export const openPerformanceCountSchema = lazyZodSchema(() =>
         kind: z.literal('workspace'),
         first: z.boolean(),
         band: z.enum(OPEN_TIMING_BANDS),
-        workspaceCountBucket: z.enum(OPEN_WORKSPACE_COUNT_BUCKETS).optional()
+        workspaceCountBucket: z.enum(OPEN_WORKSPACE_COUNT_BUCKETS).optional(),
+        longTaskBand: z.enum(WORKSPACE_LONG_TASK_BANDS).optional(),
+        recentFocus: z.boolean().optional()
       })
       .strict(),
     z
@@ -117,6 +121,10 @@ export const openPerformanceSummarySchema = lazyZodSchema(() => {
       workspace_repeat_lt_1s: count,
       workspace_repeat_lt_3s: count,
       workspace_repeat_lt_10s: count,
+      workspace_repeat_slow_long_task_none: count,
+      workspace_repeat_slow_long_task_50_199ms: count,
+      workspace_repeat_slow_long_task_200ms_plus: count,
+      workspace_repeat_slow_recent_focus: count,
       chat_failed_unreadable: count,
       chat_failed_journal_unavailable: count,
       chat_failed_disk_full: count,

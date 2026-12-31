@@ -77,7 +77,7 @@ function codexMcpElicitationReply(decision: CodexApprovalDecision): Record<strin
 }
 
 /** Accumulate answers until Codex's single reply can include every question. */
-export function applyCodexPromptAnswer(
+function applyCodexPromptAnswer(
   prompt: CodexPendingPrompt,
   prepared: CodexPreparedAnswer
 ): Record<string, unknown> | null {

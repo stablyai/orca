@@ -201,7 +201,9 @@ export function buildPluginApprovalRequest(
     grants,
     why: pluginNeedsCliApproval(subject.manifest)
       ? `It can run code or act in Orca, so Orca does not enable it without an explicit approval bound to exactly these files and this access.${devNote}`
-      : 'It now comes from a different repository or folder, so Orca does not keep it on without an explicit approval bound to exactly these files.',
+      : context.update?.growth?.chatApp && !context.update.repositoryMoved
+        ? 'It replaces a plugin that connects a chat app, so Orca does not install it without an explicit approval bound to exactly these files.'
+        : 'It now comes from a different repository or folder, so Orca does not keep it on without an explicit approval bound to exactly these files.',
     approveFlag,
     nextSteps: [
       'Approving grants the access listed above. Confirm with your user first unless they already asked for exactly this plugin and access.',
@@ -224,6 +226,10 @@ function updateLines(update: PluginApprovalUpdateInfo, version: string): string[
     if (asks.length > 0) {
       lines.push(
         `Updating ${update.fromVersion} → ${version} asks for more access: ${asks.join(', ')}.`
+      )
+    } else if (growth.chatApp) {
+      lines.push(
+        `Updating ${update.fromVersion} → ${version} asks for nothing new. Orca asks before every update of a plugin that connects a chat app.`
       )
     }
   }

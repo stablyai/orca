@@ -16,8 +16,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import { sourceKindLabel } from '../presentation/skill-display-labels'
 import { skillAgentLabel } from './skill-agent-filter'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -93,15 +93,17 @@ export function SkillDetailDialog({
   }
 
   const agents = agentNames(skill, agentByRootPath)
+  const previewTarget = skill.installed ? runtimeTarget : null
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
         size="flush"
+        scrollable
         className={
-          skill.installed && runtimeTarget
-            ? 'flex h-[min(52rem,calc(100dvh-2rem))] w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-6xl'
-            : 'overflow-hidden sm:max-w-2xl'
+          previewTarget
+            ? 'h-[min(52rem,calc(100dvh-3rem))] w-[calc(100vw-2rem)] grid-rows-[auto_auto_minmax(5rem,1fr)_auto] sm:max-w-6xl'
+            : 'max-w-2xl grid-rows-[auto_minmax(5rem,1fr)_auto]'
         }
       >
         {/* Why: pr-10 keeps the title clear of the dialog's own close button. */}
@@ -129,8 +131,14 @@ export function SkillDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="scrollbar-sleek max-h-[22dvh] shrink-0 space-y-2 overflow-y-auto px-5 py-3">
-          <p className="whitespace-pre-wrap break-words text-sm leading-5">
+        <div
+          className={
+            previewTarget
+              ? 'scrollbar-sleek relative max-h-[22dvh] min-h-0 space-y-2 overflow-y-auto px-5 py-3'
+              : 'scrollbar-sleek relative max-h-[60vh] min-h-0 space-y-4 overflow-y-auto px-5 py-4'
+          }
+        >
+          <p className="whitespace-pre-wrap break-words text-sm leading-6">
             {skill.description ??
               t('auto.components.skills.SkillsPage.9963dff6d3', 'No description found.')}
           </p>
@@ -161,11 +169,11 @@ export function SkillDetailDialog({
             </DetailRow>
           </dl>
         </div>
-        {skill.installed && runtimeTarget ? (
+        {previewTarget ? (
           <SkillFilePreviewPanel
             key={JSON.stringify([ownerHostId, skill.id])}
             skillId={skill.id}
-            target={runtimeTarget}
+            target={previewTarget}
           />
         ) : null}
 

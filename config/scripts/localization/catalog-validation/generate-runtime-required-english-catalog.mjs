@@ -7,7 +7,7 @@ import {
   collectLocalizationReferences,
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
-import { readLocalizationSurface } from './localization-surfaces.mjs'
+import { LOCALIZATION_SURFACES, readLocalizationSurface } from './localization-surfaces.mjs'
 
 // i18next resolves CLDR plural suffixes only from catalog, never defaultValue.
 const PLURAL_SUFFIX_RE = /_(zero|one|two|few|many|other)$/
@@ -115,6 +115,26 @@ function reportKeys(label, keys) {
   }
 }
 
+// These dynamic translation calls pass the table's English. Compare it like any literal fallback.
+async function mobileTableFallbacks() {
+  const { BOT_FAILURE_COPY } = await import('../../../../src/shared/bots/core/bot-failure-copy.ts')
+  const { KNOWN_RATE_LIMIT_ERRORS_A } =
+    await import('../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog-a.ts')
+  const { KNOWN_RATE_LIMIT_ERRORS_B } =
+    await import('../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog-b.ts')
+  const { KNOWN_RATE_LIMIT_ERRORS_C } =
+    await import('../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog-c.ts')
+  return [
+    ...Object.entries(BOT_FAILURE_COPY).map(([code, fallback]) => ({
+      key: `bots.failures.${code}`,
+      fallback
+    })),
+    ...KNOWN_RATE_LIMIT_ERRORS_A,
+    ...KNOWN_RATE_LIMIT_ERRORS_B,
+    ...KNOWN_RATE_LIMIT_ERRORS_C
+  ]
+}
+
 export async function main(root = process.cwd(), argv = process.argv.slice(2), sharedReferences) {
   const fix = argv.includes('--fix')
   const surface = readLocalizationSurface(argv)
@@ -128,7 +148,9 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2), s
   }
   const requiredKeys = collectRuntimeRequiredKeys(
     catalogEntries,
-    references,
+    surface === LOCALIZATION_SURFACES.mobile
+      ? [...references, ...(await mobileTableFallbacks())]
+      : references,
     surface.sourceDefaultedKeys
   )
   const outputPath = path.join(root, surface.runtimeRequiredPath)

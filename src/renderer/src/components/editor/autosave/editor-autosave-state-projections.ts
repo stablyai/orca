@@ -6,7 +6,7 @@ import {
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 
-export type AutosaveSubscriberInputs = {
+type AutosaveSubscriberInputs = {
   openFiles: AppState['openFiles']
   editorDrafts: AppState['editorDrafts']
   editorAutoSave: boolean | undefined

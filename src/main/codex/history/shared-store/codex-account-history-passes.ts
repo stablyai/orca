@@ -2,7 +2,7 @@ import type * as HistoryLinks from './codex-account-history-links'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { basename, dirname, join } from 'node:path'
 import { withSpan } from '../../../observability/tracer'
-import { normalizeRuntimePathForComparison as normalizeHome } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison as normalizeHome } from '#shared/file-access/cross-platform-path'
 import {
   getOrcaUserDataPath,
   getSystemCodexHomePath
