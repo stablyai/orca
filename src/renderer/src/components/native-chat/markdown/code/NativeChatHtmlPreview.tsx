@@ -185,7 +185,7 @@ export function NativeChatHtmlPreview({
         onDoubleClick={() => onHeightChange(undefined)}
         onKeyDown={handleKeyDown}
         className={cn(
-          'group/resize flex h-3.5 w-full cursor-row-resize select-none items-center justify-center border-t border-chat-code-border bg-chat-code-surface transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'group/resize flex h-3.5 w-full cursor-row-resize touch-none select-none items-center justify-center border-t border-chat-code-border bg-chat-code-surface transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           resizing && 'bg-accent/60'
         )}
       >

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { chmod, mkdtemp, readdir, readFile, rm, stat, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -46,7 +46,7 @@ describe('openHtmlPreviewInSystemBrowser', () => {
       getTempRoot: () => root,
       openFileInBrowser: async (filePath) => {
         openedPath = filePath
-        return true
+        return 'opened'
       }
     })
 
@@ -58,7 +58,12 @@ describe('openHtmlPreviewInSystemBrowser', () => {
 
     const written = await readFile(openedPath, 'utf8')
     expect(written.startsWith(INERT_HTML_FRAME_HEAD)).toBe(true)
+    expect(written).toContain("form-action 'none'")
     expect(written).toContain('<h1>Hi</h1>')
+    if (process.platform !== 'win32') {
+      const info = await stat(openedPath)
+      expect(info.mode & 0o777).toBe(0o600)
+    }
   })
 
   it('does not double-prepend the inert CSP header when already present', async () => {
@@ -69,7 +74,7 @@ describe('openHtmlPreviewInSystemBrowser', () => {
       getTempRoot: () => root,
       openFileInBrowser: async (filePath) => {
         openedPath = filePath
-        return true
+        return 'opened'
       }
     })
 
@@ -79,7 +84,7 @@ describe('openHtmlPreviewInSystemBrowser', () => {
 
   it('rejects empty, non-string, and oversized payloads before creating files', async () => {
     const root = await createTempRoot()
-    const openFileInBrowser = vi.fn(async () => true)
+    const openFileInBrowser = vi.fn(async () => 'opened' as const)
     const deps = { getTempRoot: () => root, openFileInBrowser }
 
     await expect(openHtmlPreviewInSystemBrowser('', deps)).resolves.toBe(false)
@@ -93,6 +98,59 @@ describe('openHtmlPreviewInSystemBrowser', () => {
     expect(await readdir(root)).toEqual([])
   })
 
+  it('refuses a symlinked preview root directory', async () => {
+    const parent = await createTempRoot()
+    const target = await createTempRoot()
+    const symlinkRoot = join(parent, 'linked-root')
+    await symlink(target, symlinkRoot)
+    const openFileInBrowser = vi.fn(async () => 'opened' as const)
+
+    await expect(
+      openHtmlPreviewInSystemBrowser('<html><body>hi</body></html>', {
+        getTempRoot: () => symlinkRoot,
+        openFileInBrowser
+      })
+    ).resolves.toBe(false)
+
+    expect(openFileInBrowser).not.toHaveBeenCalled()
+    expect(await readdir(target)).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a group- or world-writable preview root directory on POSIX',
+    async () => {
+      const root = await createTempRoot()
+      await chmod(root, 0o777)
+      const openFileInBrowser = vi.fn(async () => 'opened' as const)
+
+      await expect(
+        openHtmlPreviewInSystemBrowser('<html><body>hi</body></html>', {
+          getTempRoot: () => root,
+          openFileInBrowser
+        })
+      ).resolves.toBe(false)
+
+      expect(openFileInBrowser).not.toHaveBeenCalled()
+      expect(await readdir(root)).toEqual([])
+    }
+  )
+
+  it('retains the preview directory when the browser launcher outcome is unconfirmed', async () => {
+    const root = await createTempRoot()
+    let openedPath = ''
+    const result = await openHtmlPreviewInSystemBrowser('<html><body>slow start</body></html>', {
+      getTempRoot: () => root,
+      openFileInBrowser: async (filePath) => {
+        openedPath = filePath
+        return 'unconfirmed'
+      }
+    })
+
+    expect(result).toBe(true)
+    expect(openedPath).not.toBe('')
+    await expect(readFile(openedPath, 'utf8')).resolves.toContain('slow start')
+  })
+
   it('cleans up the temp preview directory when opening the browser fails', async () => {
     const root = await createTempRoot()
     let attemptedDir = ''
@@ -100,7 +158,7 @@ describe('openHtmlPreviewInSystemBrowser', () => {
       getTempRoot: () => root,
       openFileInBrowser: async (filePath) => {
         attemptedDir = dirname(filePath)
-        return false
+        return 'failed'
       }
     })
 
