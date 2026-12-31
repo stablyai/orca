@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { CircleAlert, Copy, RotateCcw, X } from 'lucide-react-native'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   ActionSheetModal,
   type ActionSheetAction
@@ -15,8 +15,8 @@ import { triggerError } from '../../../platform/haptics/haptics'
 import { pressedStyle, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { slackMirrorPostLine } from '../../../../../src/shared/connectors/slack-mirror-post-line'
-import type { SlackMirrorCopy } from '../../../../../src/shared/connectors/slack-mirror-state'
+import { slackMirrorPostLine } from '#shared/connectors/slack-mirror-post-line'
+import type { SlackMirrorCopy } from '#shared/connectors/slack-mirror-state'
 import { chatMetaType } from '../transcript/messages/mobile-native-chat-message-styles'
 import { mobileNativeChatDisplayCopyText } from '../transcript/messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from './use-mobile-slack-mirror'

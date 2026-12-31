@@ -1,4 +1,4 @@
-import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
+import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '#shared/new-workspace/workspace-source'
 import type { WorkspaceCreateTaskItem } from '../creation/workspace-create-params'
 
 /** The composer's linked issue, PR or ticket, as the host's task-workspace source. */

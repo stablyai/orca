@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostQueryKey } from '../../query/host-query-key'
 import { takeReadWake, useUserOpenRead } from '../../query/user-open-intent'
