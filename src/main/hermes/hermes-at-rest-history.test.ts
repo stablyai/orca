@@ -360,6 +360,40 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('keeps a Hermes steer with its own words, including when only the sidecar has them', async () => {
+    const chat = await adoptedChat('steer', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN display_kind TEXT')
+    db.exec('ALTER TABLE messages ADD COLUMN api_content TEXT')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    const marker = (text: string) =>
+      `[OUT-OF-BAND USER MESSAGE — delivered once]\n${text}\n[/OUT-OF-BAND USER MESSAGE]`
+    const steer = (n: number, text: string, sidecar: string | null) =>
+      insert.run(providerSessionId, 'user', text, BASE_TS + n, 'steer', sidecar)
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, null, null)
+    insert.run(providerSessionId, 'user', 'List all messages', BASE_TS + 2, null, null)
+    steer(3, marker('Only unread'), marker('Stale'))
+    steer(4, 'List all messages', `Private prefix\n${marker('Include senders')}\nPrivate suffix`)
+    insert.run(providerSessionId, 'user', marker('Quoted'), BASE_TS + 5, null, null)
+    steer(6, 'Keep this', 'Private context')
+    const parts = [{ type: 'text', text: marker('Include dates') }]
+    steer(7, `\u0000json:${JSON.stringify(parts)}`, null)
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      'List all messages',
+      'Only unread',
+      'Include senders',
+      marker('Quoted'),
+      'Keep this',
+      'Include dates'
+    ])
+  })
+
   it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
     const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
     insertRow(chat.db, chat.providerSessionId, 1)

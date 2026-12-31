@@ -46,6 +46,7 @@ export type MessageRow = {
   role: string
   content: string | null
   content_truncated: number
+  steer_text: string | null
   compressed_summary: number
   tool_calls: string | null
   tool_call_id: string | null
@@ -185,6 +186,39 @@ export function displayedMessages(
   })
 }
 
+// A Hermes steer is a mid-turn user correction wrapped in instructions for the model.
+// Older stores can put the original prompt in content and the correction only in
+// api_content. Never select that sidecar verbatim. Extract before clipping long rows.
+function steerWords(source: string): string {
+  return `(WITH candidate AS (SELECT ${source} AS value), frame AS (
+      SELECT substr(value, instr(value, '[OUT-OF-BAND USER MESSAGE')) AS body
+      FROM candidate WHERE instr(value, '[OUT-OF-BAND USER MESSAGE') > 0
+    ), bounds AS (
+      SELECT body, instr(body, char(10)) AS opening, instr(body, '[/OUT-OF-BAND USER MESSAGE]') AS closing
+      FROM frame
+    )
+    SELECT nullif(trim(substr(body, opening + 1, closing - opening - 1), char(9, 10, 13, 32)), '')
+    FROM bounds WHERE closing > opening AND opening > 0
+      AND substr(rtrim(substr(body, 1, opening - 1), char(13)), -1) = ']')`
+}
+
+function steerText(schema: HermesSchema): string {
+  if (!schema.messages.has('display_kind')) {
+    return 'NULL'
+  }
+  const text = `CASE WHEN ${MULTIMODAL_ARRAY} THEN (
+    SELECT group_concat(CASE
+      WHEN p.type = 'text' THEN p.value
+      WHEN p.type = 'object' THEN CASE
+        WHEN coalesce(json_extract(p.value, '$.type'), 'text') IN ('text', 'input_text', 'output_text')
+        THEN json_extract(p.value, '$.text') END
+      END, char(10)) FROM json_each(${PARTS}) p
+  ) ELSE m.content END`
+  const sidecar = schema.messages.has('api_content') ? steerWords('m.api_content') : 'NULL'
+  return `CASE WHEN m.role = 'user' AND m.display_kind = 'steer'
+    THEN coalesce(${steerWords(text)}, ${sidecar}) END`
+}
+
 function bodyColumns(
   schema: HermesSchema,
   options: { full: boolean; tools: boolean; textChars?: number }
@@ -197,11 +231,12 @@ function bodyColumns(
   const text = has('_compressed_summary')
     ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
     : 'm.content'
-  const plainContent = !full
-    ? `CAST(substr(CAST(${text} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
-    : textChars
-      ? `substr(${text}, 1, ${textChars})`
-      : text
+  const limited = (source: string) =>
+    !full
+      ? `CAST(substr(CAST(${source} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
+      : textChars
+        ? `substr(${source}, 1, ${textChars})`
+        : source
   return [
     'm.id',
     'm.session_id',
@@ -211,7 +246,8 @@ function bodyColumns(
       ? 'm._compressed_summary AS compressed_summary'
       : '0 AS compressed_summary',
     // Multimodal content is JSON whose text a cut would lose; only plain text is cut.
-    `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_CONTENT} ELSE ${plainContent} END AS content`,
+    `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_CONTENT} ELSE ${limited(text)} END AS content`,
+    `${limited(steerText(schema))} AS steer_text`,
     full
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
@@ -244,6 +280,13 @@ export function* readMessageBodies(
     for (const row of batch) {
       const body = byId.get(row.id)
       if (body?.role === 'user') {
+        const steer = body.steer_text?.trim()
+        if (steer) {
+          // A user can quote a replay or continuation marker in the correction itself.
+          body.content = steer
+          yield body
+          continue
+        }
         if (body.content === CONTINUE) {
           continue
         }
