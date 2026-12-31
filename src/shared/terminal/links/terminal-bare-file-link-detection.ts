@@ -151,8 +151,9 @@ export function detectBareFilenameLinks(
           unglued && (link.line === null || !NON_ASCII_MARK.test(lineText[range.endIndex] ?? ''))
         // `console.log를` and `$` names are ambiguous; only the host's existence check may make them links.
         const readings = glued || link.pathText.includes('$') ? guesses : links
-        // That location's last number may start the matched text (`3个`), so it is no column.
-        readings.push(unglued && !glued ? { ...link, column: null } : link)
+        // That location's last number may start the matched text (`3个`), so it is no column; `#L12C3` is.
+        const mayEndInText = unglued && !glued && !link.displayText.includes('#')
+        readings.push(mayEndInText ? { ...link, column: null } : link)
         continue
       }
     }
