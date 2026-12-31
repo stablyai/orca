@@ -66,8 +66,9 @@ export function planWorkerAgentFallback(
     agent: options.agent,
     model: options.model,
     fallbackAgents: readWorkerFallbackEntries(recorded?.fallbackAgents, recorded?.fallbackEntries),
-    // A model a move carried over from its entry is Orca's, so that worker may move on again.
-    modelPinned: options.model !== undefined && !recorded?.agentFallback,
+    // Nobody named a model that a move carried over from its entry, or that came with a bot chat.
+    modelPinned:
+      options.model !== undefined && !options.modelFromBotChat && !recorded?.agentFallback,
     reusedTerminal: Boolean(recorded?.terminal?.trim()),
     trigger
   })
@@ -100,8 +101,29 @@ const REPORT_RETRY_MS = 30_000
 const REPORT_RETRIES = 20
 const REPORT_SLOW_RETRY_MS = 5 * 60_000
 
-/** `released`: a reset removed the mailbox, so this move's mail is owed no more. */
-type Handoff = { running: boolean; released?: true; retry?: ReturnType<typeof setTimeout> }
+type HandedStop = {
+  db: OrchestrationDb
+  dispatch: DispatchContextRow
+  stop: WorkerTurnStop
+  report: () => boolean
+  stored: () => void
+  presence?: WorkerStopPresence
+}
+
+type Handoff = {
+  running: boolean
+  first: HandedStop
+  /** A newer stop of the same worker, answered once this hand-off ends. */
+  later?: HandedStop
+  /** The move ended in the usual report, so the worker was not replaced. */
+  reported?: true
+  /** A reset removed the mailbox, so this move's mail is owed no more. */
+  released?: true
+  retry?: ReturnType<typeof setTimeout>
+}
+
+const sameStop = (a: HandedStop, b: HandedStop): boolean =>
+  a.stop.reason === b.stop.reason && a.presence?.generation === b.presence?.generation
 
 /** One move per Dispatch: while it runs, or its mail still owes the coordinator, the same stop seen
  *  again stays quiet. */
@@ -119,26 +141,81 @@ export class WorkerAgentFallbackHandoffs {
     presence?: WorkerStopPresence
   ): boolean {
     const id = dispatch.id
-    if (this.handoffs.has(id)) {
-      return workerFallbackTrigger(stop) !== null
+    const handed: HandedStop = {
+      db,
+      dispatch,
+      stop,
+      report,
+      stored,
+      ...(presence ? { presence } : {})
+    }
+    const open = this.handoffs.get(id)
+    if (open) {
+      if (workerFallbackTrigger(stop) === null) {
+        return false
+      }
+      if (!sameStop(open.first, handed)) {
+        open.later = handed
+      }
+      return true
     }
     const plan = planWorkerAgentFallback(db, dispatch, stop, presence)
     if (!plan) {
       return false
     }
-    const entry: Handoff = { running: true }
+    const entry: Handoff = { running: true, first: handed }
     this.handoffs.set(id, entry)
-    const settle = () => {
-      if (!entry.running && !entry.retry && this.handoffs.get(id) === entry) {
-        this.handoffs.delete(id)
+    const deliver = this.delivery(entry)
+    let delivered = false
+    const deliverOnce = (write: () => boolean) => {
+      delivered = true
+      return deliver(write)
+    }
+    const reportStop = () => {
+      entry.reported = true
+      return deliverOnce(report)
+    }
+    // After the report's transaction: the move stops this worker and starts another.
+    setImmediate(() => {
+      this.move({ ...plan, report: reportStop, deliver: deliverOnce })
+        .catch((error: unknown) => {
+          console.warn('[orchestration] moving a worker to its fallback agent failed', id, error)
+          // The coordinator must still hear of the stop.
+          if (!delivered) {
+            reportStop()
+          }
+        })
+        .finally(() => {
+          entry.running = false
+          this.settle(entry)
+        })
+    })
+    return true
+  }
+
+  /** Writes the hand-off's mail, retrying one that cannot be written now until it is. */
+  private delivery(entry: Handoff): (write: () => boolean) => boolean {
+    const { id } = entry.first.dispatch
+    // The stop stays pending on disk until mail of the move is written, so a restart still owes it.
+    const written = (write: () => boolean) => {
+      try {
+        const sent = write()
+        if (sent) {
+          entry.first.stored()
+        }
+        return sent
+      } catch (error) {
+        // An uncaught error in the retry timer would end the host.
+        console.warn('[orchestration] could not write a worker fallback report', id, error)
+        return false
       }
     }
     const retry = (write: () => boolean, left: number) => {
       entry.retry = setTimeout(
         () => {
           entry.retry = undefined
-          if (write()) {
-            settle()
+          if (written(write)) {
+            this.settle(entry)
           } else {
             retry(write, left - 1)
           }
@@ -147,43 +224,44 @@ export class WorkerAgentFallbackHandoffs {
       )
       entry.retry.unref?.()
     }
-    let delivered = false
-    // The stop stays pending on disk until mail of the move is written, so a restart still owes it.
-    const written = (write: () => boolean) => {
-      const sent = write()
-      if (sent) {
-        stored()
-      }
-      return sent
-    }
-    const deliver = (write: () => boolean) => {
-      delivered = true
+    return (write) => {
       if (entry.released) {
         return false
       }
       const sent = written(write)
       // Mail that could not be written stays owed until it is.
       if (!sent && !entry.retry) {
-        retry(() => written(write), REPORT_RETRIES)
+        retry(write, REPORT_RETRIES)
       }
       return sent
     }
-    // After the report's transaction: the move stops this worker and starts another.
-    setImmediate(() => {
-      this.move({ ...plan, report: () => deliver(report), deliver })
-        .catch((error: unknown) => {
-          console.warn('[orchestration] moving a worker to its fallback agent failed', id, error)
-          // The coordinator must still hear of the stop.
-          if (!delivered) {
-            deliver(report)
-          }
-        })
-        .finally(() => {
-          entry.running = false
-          settle()
-        })
-    })
-    return true
+  }
+
+  private settle(entry: Handoff): void {
+    const { id } = entry.first.dispatch
+    if (entry.running || entry.retry || this.handoffs.get(id) !== entry) {
+      return
+    }
+    this.handoffs.delete(id)
+    const { later } = entry
+    if (!later || entry.released) {
+      return
+    }
+    // A move that told its own outcome covers the later stop; the usual report of the first does not.
+    const answer = entry.reported ? later.report : () => true
+    const { db, stop, report, stored, presence } = later
+    const dispatch = db.dispatches.getDispatchContextById(id) ?? later.dispatch
+    if (entry.reported && this.handOff(db, dispatch, stop, report, stored, presence)) {
+      return
+    }
+    const owed: Handoff = {
+      running: false,
+      first: later,
+      ...(entry.reported ? { reported: true } : {})
+    }
+    this.handoffs.set(id, owed)
+    this.delivery(owed)(answer)
+    this.settle(owed)
   }
 
   /** A reset removed the mailbox owed mail would land in: none is owed any more. */

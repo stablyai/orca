@@ -7,7 +7,10 @@ import {
   readFallbackEntries,
   type FallbackAgentEntry
 } from '../../bots/fallback/fallback-agent-entries'
-import { parseFallbackEntrySpec } from '../../bots/fallback/fallback-agent-entry-spec'
+import {
+  parseFallbackEntrySpec,
+  splitFallbackEntryWords
+} from '../../bots/fallback/fallback-agent-entry-spec'
 
 export const WORKER_FALLBACK_AGENTS_MAX = 8
 
@@ -20,10 +23,7 @@ export type WorkerFallbackEntry = FallbackAgentEntry<string>
 export function parseWorkerFallbackAgents(
   values: readonly string[]
 ): { entries: WorkerFallbackEntry[] } | { invalid: string } | { error: string } {
-  const words = values
-    .flatMap((value) => value.split(/[\s,]+/))
-    .map((word) => word.trim())
-    .filter((word) => word.length > 0)
+  const words = values.flatMap(splitFallbackEntryWords)
   if (words.length === 1 && (words[0] === 'none' || words[0] === 'off')) {
     return { entries: [] }
   }

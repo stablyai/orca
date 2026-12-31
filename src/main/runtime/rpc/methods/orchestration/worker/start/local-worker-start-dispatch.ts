@@ -45,7 +45,7 @@ function fallbackStartOptions(
     requested,
     shared: requested === undefined ? runtime.parts.workers.getSharedFallbackAgents() : [],
     movedByFallback: params.agentFallbackFrom !== undefined,
-    modelPinned: params.model !== undefined,
+    modelPinned: params.model !== undefined && !params.modelFromBotChat,
     reusedTerminal: Boolean(params.terminal),
     onServer: Boolean(params.on)
   })
@@ -212,6 +212,7 @@ export function createLocalWorkerStartDispatch(
     terminal: params.terminal ?? null,
     agent: agent ?? null,
     ...fallbackOptions,
+    ...(params.modelFromBotChat ? { modelFromBotChat: true } : {}),
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',

@@ -11,6 +11,7 @@ import {
   workerAgentFallbackHandOff,
   WorkerAgentFallbackHandoffs
 } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import { readWorkerPresence } from '../../../../../orchestration/db/worker-presence/worker-presence-store'
 import { observeWorker } from '../../../../../orchestration/workers/turn-stops/worker-presence-report'
 import { moveWorkerToFallbackAgent } from './worker-agent-fallback-move'
 import { stopWorkerAndHelpers } from '../worker-stop'
@@ -597,5 +598,181 @@ describe('worker fallback agents', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('starts nothing in place of a worker someone stops while the move is stopping it', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    const { closeTerminal } = fixture.runtime.parts.tabClose
+    const close = vi.mocked(closeTerminal).getMockImplementation()!
+    let closing!: () => void
+    const reached = new Promise<void>((resolve) => (closing = resolve))
+    let proceed!: () => void
+    const paused = new Promise<void>((resolve) => (proceed = resolve))
+    vi.mocked(closeTerminal).mockImplementationOnce(async (...args) => {
+      closing()
+      await paused
+      return close(...args)
+    })
+    const report = vi.fn(() => true)
+    const moving = moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report,
+      deliver: (write) => write()
+    })
+    await reached
+    const stopping = stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+    proceed()
+    expect(await stopping).toMatchObject({ state: 'stopped' })
+    await moving
+    expect(report).toHaveBeenCalledTimes(1)
+    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+  })
+
+  it('stops the replacement when someone stops the worker while it starts', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
+    const terminals = vi.mocked(fixture.runtime.parts.launches.createTerminal)
+    const create = terminals.getMockImplementation()!
+    terminals.mockImplementationOnce(async (...args) => {
+      await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+      return create(...args)
+    })
+    const report = vi.fn(() => true)
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...plan,
+      report,
+      deliver: (write) => write()
+    })
+    const replacement = fixture.db.dispatches.getDispatchContext(first.taskId)!.id
+    expect(replacement).not.toBe(first.dispatchId)
+    expect(fixture.db.workerDispatches.getWorkerDispatch(replacement)?.state).toBe('stopped')
+    expect(report).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts no backup beside an abandoned helper, whose agent may still run', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const helper = await startWithFallback(fixture, {})
+    fixture.db.db
+      .prepare("UPDATE worker_dispatches SET state = 'abandoned' WHERE dispatch_id = ?")
+      .run(helper.dispatchId)
+    const listHelpers = fixture.db.workerStops.listHelperDispatchIds.bind(fixture.db.workerStops)
+    vi.spyOn(fixture.db.workerStops, 'listHelperDispatchIds').mockImplementation((creator) =>
+      creator === first.dispatchId ? [helper.dispatchId] : listHelpers(creator)
+    )
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    await moveWorkerToFallbackAgent(fixture.runtime, {
+      ...planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!,
+      report: () => true,
+      deliver: (write) => write()
+    })
+    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+    expect(
+      fixture.db.inbox.getMessageById(stopReportId(first.dispatchId, 'agent-fallback-helpers'))
+        ?.body
+    ).toContain(`${helper.dispatchId}: abandoned`)
+  })
+
+  it('moves a worker whose model only came with its bot chat, which nobody pinned', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'], model: 'gpt-5.5' })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    expect(planWorkerAgentFallback(fixture.db, dispatch, limitedStop())).toBeNull()
+    fixture.db.db
+      .prepare('UPDATE worker_dispatches SET start_options = ? WHERE dispatch_id = ?')
+      .run(
+        JSON.stringify({ ...startOptions(fixture.db, first.dispatchId), modelFromBotChat: true }),
+        first.dispatchId
+      )
+    expect(planWorkerAgentFallback(fixture.db, dispatch, limitedStop())).toMatchObject({
+      candidates: [{ agent: 'claude' }]
+    })
+  })
+
+  it('retries a stop whose row could not be settled, instead of ending the host', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const write = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+      const stored = vi.fn(() => {
+        if (stored.mock.calls.length === 1) {
+          throw new Error('database is locked')
+        }
+      })
+      const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+        move.deliver(write)
+      })
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true, stored)).toBe(true)
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(stored).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(stored).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('answers a newer stop once the move ends without replacing the worker', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+      // The worker ended before the move could stop it.
+      fixture.db.workerStops.beginWorkerStop(first.dispatchId, 'epoch')
+      move.report()
+    })
+    const report = vi.fn(() => true)
+    const stored = vi.fn()
+    handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true)
+    const newer = { generation: 2, current: () => 2 }
+    expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), report, stored, newer)).toBe(true)
+    await vi.waitFor(() => expect(stored).toHaveBeenCalledTimes(1))
+    expect(report).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a new rest owed when its report could not be saved', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, {})
+    const target = {
+      kind: 'local' as const,
+      dispatch: fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    }
+    fixture.db.db.exec(`CREATE TRIGGER refuse_settle BEFORE INSERT ON worker_presence
+      WHEN NEW.report IS NULL AND NEW.reported_generation IS NOT NULL
+      BEGIN SELECT RAISE(ABORT, 'database is locked'); END`)
+    observeWorker(
+      fixture.db,
+      target,
+      {
+        presence: 'at-rest',
+        fence: 'turn:1',
+        rest: { from: 'term_worker_1', lastOutput: undefined, ...usageLimit, reason: 'errored' },
+        legacyStopKey: 'usage-limit'
+      },
+      { getDb: () => fixture.db, isWaitingForMail: () => false, notify: () => {} }
+    )
+    expect(readWorkerPresence(fixture.db, first.dispatchId)?.report).toBeTruthy()
   })
 })

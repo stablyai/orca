@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import * as startReport from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import '../../../../../../orchestration/db/contract-constants'
@@ -177,6 +178,42 @@ describe('a worker start waiting on a startup prompt', () => {
     })
     await vi.advanceTimersByTimeAsync(5_000)
     screen = 'agent-sign-in-prompt'
+    pane.repaint()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(
+      vi.mocked(startReport.reportBlockedWorkerStart).mock.calls.map((call) => call[4])
+    ).toEqual(['agent-trust-workspace', 'agent-sign-in-prompt'])
+  })
+
+  it('reports a sign-in screen that comes a quiet moment after another prompt was answered', async () => {
+    vi.useFakeTimers()
+    vi.mocked(startReport.reportBlockedWorkerStart).mockClear()
+    const { db, dispatchId, identity, bindTerminal } = startingDispatch()
+    let answered = false
+    const pane = promptPane(() => (answered ? null : 'agent-trust-workspace'))
+    vi.mocked(waitForWorkerAgentReady).mockResolvedValueOnce({
+      handle: identity.handle,
+      condition: 'tui-idle',
+      satisfied: false,
+      status: 'running',
+      exitCode: null,
+      blockedReason: 'agent-sign-in-prompt'
+    })
+    awaitWorkerAgentInBackground({
+      runtime: pane.runtime,
+      db,
+      dispatchId,
+      terminalHandle: identity.handle,
+      readiness: { agent: 'claude', reusesTerminal: false },
+      setup: SETUP,
+      launchedAt: Date.now(),
+      blockedReason: 'agent-trust-workspace',
+      handOver: vi.fn(async () => {}),
+      bindTerminal,
+      fail: vi.fn(async () => {})
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    answered = true
     pane.repaint()
     await vi.advanceTimersByTimeAsync(5_000)
     expect(
