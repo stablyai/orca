@@ -238,6 +238,7 @@
       "keyRow": "Tuş satırı",
       "leaveAppFooter": "Terminallerin bilgisayarınızın boyutuna ne zaman döneceği. “Hiçbir zaman” telefon boyutunu korur.",
       "leaveAppSaveFailed": "{{name}} için seçiminiz kaydedilmedi. Yeniden deneyin.",
+      "leaveAppNeedsNewerOrca": "Bunu değiştirmek daha yeni bir sürüm gerektirir.",
       "noComputers": "Henüz eşleştirilmiş bilgisayar yok.",
       "pinchFooter": "Boyutu değiştirmek için terminalde iki parmağınızla kıstırın.",
       "reorderKeys": "Tuşları yeniden sırala",
@@ -1901,7 +1902,8 @@
       "denied": "Bilgisayarınız Orca’ya bunun için izin vermedi.",
       "exists": "Bu adda bir öğe zaten var.",
       "missing": "Bu artık bilgisayarınızda değil.",
-      "diskFull": "Bilgisayarınızın diski dolu."
+      "diskFull": "Bilgisayarınızın diski dolu.",
+      "needsUpdate": "Bunu kullanmak için bilgisayarınızdaki Orca’yı güncelleyin."
     },
     "offline": {
       "waitingFor": "{{host}} bekleniyor",
@@ -3717,6 +3719,7 @@
     "sent": {
       "ready": "Hazır",
       "unconfirmed": "Çalışma alanı doğrulanamadı",
+      "unconfirmedStart": "Başladığı doğrulanamadı",
       "title": "Yeni çalışma alanları",
       "creatingSeveral_one": "{{count}} çalışma alanı oluşturuluyor…",
       "creatingSeveral_other": "{{count}} çalışma alanı oluşturuluyor…",
@@ -6173,7 +6176,7 @@
       "switchWorkspaceFailed": "Çalışma alanı değiştirilemedi",
       "teams_one": "{{count}} takım",
       "teams_other": "{{count}} takım",
-      "statesFailed": "Durumlar yüklenemedi. Yeniden denemek için kapatıp açın."
+      "statesFailed": "Durumlar yüklenemedi."
     },
     "githubProjectList": {
       "browseProjects": "Projelere göz at",

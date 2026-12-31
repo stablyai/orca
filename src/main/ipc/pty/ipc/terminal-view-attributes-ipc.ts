@@ -29,6 +29,7 @@ export function installTerminalViewAttributesIpc(
     }
   }
   syncSavedColors(session.getSettings?.())
+  session.options?.onSystemThemeChanged?.(() => syncSavedColors(session.getSettings?.()))
   session.store?.onSettingsChanged?.((updates, settings) => {
     if (touchesTerminalPalette(updates)) {
       syncSavedColors(settings)
