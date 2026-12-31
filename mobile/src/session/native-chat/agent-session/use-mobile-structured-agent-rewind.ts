@@ -1,24 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as z from 'zod'
-import { AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS } from '../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
+import { AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import {
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type {
-  AgentSessionRewindCheckpointAvailability,
-  AgentSessionRewindResult
-} from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { AgentSessionRewindCheckpointAvailability } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   agentSessionRewindReasonNotice,
   createAgentSessionRewindHook,
   queuedMessagesBlockRewind,
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
-} from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
-import { isBotGroupMemberSession } from '../../../../../src/shared/bots/groups/bot-group'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
-import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
 import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/workspace-server-context'
 import { sayMobileNativeChatRewind } from '../history/mobile-native-chat-rewind-copy'
@@ -29,7 +26,7 @@ import type { useMobileStructuredAgentOptions } from '../input/session-options/u
 import type { MobileStructuredAgentSessionArgs } from './mobile-structured-agent-session-contract'
 import type { MobileStructuredBackgroundTasks } from '../input/tasks/use-mobile-structured-background-tasks'
 import type { MobileStructuredSendsOut } from '../composer/delivery/use-mobile-structured-stop-offer'
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 
@@ -144,7 +141,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
         return { kind: 'dropped' }
       }
       const { itemId, expectedEpoch, restoreFiles } = fields
-      const result = await requestStructuredAgentSessionMutation<AgentSessionRewindResult>({
+      const result = await requestStructuredAgentSessionMutation({
         client,
         method: 'agentSession.rewind',
         fingerprintMethod: 'agentSession.rewind',

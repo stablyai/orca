@@ -19,10 +19,12 @@ export function createLocalWorkerStartDispatch(
     coordinator,
     callerSession,
     callerScope,
+    startedFor,
     existingTask,
     orchestrationMutation,
     helperCreator,
     itemWaitEvent,
+    handoffMessageId,
     followUp,
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
@@ -102,7 +104,7 @@ export function createLocalWorkerStartDispatch(
       : 'existing_worktree'
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
+    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),
     maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,
@@ -140,6 +142,7 @@ export function createLocalWorkerStartDispatch(
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
     answersDispatch: followUp?.answersDispatch,
+    handoffMessageId,
     ...(params.origin ? { originRef: params.origin } : {}),
     ...(params.forQuestion
       ? { forMessageId: params.forQuestion, questionInferred: params.questionInferred }

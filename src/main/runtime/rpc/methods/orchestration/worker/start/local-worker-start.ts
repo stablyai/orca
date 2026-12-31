@@ -1,4 +1,5 @@
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import { refuseAgentWorkerInStoppedDistro } from './admission/agent-worker-stopped-distro'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -66,6 +67,13 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   )
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
+  await refuseAgentWorkerInStoppedDistro(args, {
+    chat,
+    existingWorktree,
+    ...(createsWorktree && {
+      creationRepo: async () => (await creationTargetFor(coordinatorWorktreeId)).repoSelector
+    })
+  })
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
   const resolvedLaunch = await resolveLocalWorkerStartLaunch({
     params,

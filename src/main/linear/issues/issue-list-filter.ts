@@ -1,8 +1,8 @@
 import {
   isEmptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../shared/linear/issue-attribute-filter'
-import { LINEAR_CLOSED_STATE_TYPES } from '../../../shared/linear/issue-types'
+} from '#shared/linear/issue-attribute-filter'
+import { LINEAR_CLOSED_STATE_TYPES } from '#shared/linear/issue-types'
 import type { LinearListFilter } from './linear-issue-listing'
 
 // Structural SDK filter subset; merge facets before pagination so hasMore describes the filtered set.

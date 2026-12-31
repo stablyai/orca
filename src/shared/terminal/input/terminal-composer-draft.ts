@@ -1,5 +1,9 @@
+import { terminalDisplayWidth } from '../display-width/terminal-display-width'
 import { detectDshComposerDraft } from './dsh-composer-draft'
 import { isStockPlaceholder } from './terminal-composer-stock-placeholder'
+
+/** Screen columns from `start` up to, not including, `end`. */
+export type TerminalPaneColumns = { start: number; end: number }
 
 export type TerminalCursorContext = {
   rows: string[]
@@ -23,6 +27,10 @@ export type TerminalCursorContext = {
   /** Read only while the native cursor is hidden; absent means unknown. */
   activeBuffer?: 'normal' | 'alternate'
   cursorInverse?: boolean
+  /** The program asked for focus reports, so it may stop painting its caret while unfocused. */
+  focusReporting?: boolean
+  /** Where the cursor's pane stands in a screen split into side-by-side panes; the rows here are that pane alone. */
+  paneColumns?: TerminalPaneColumns
 }
 
 export type TerminalComposerDraft = {
@@ -31,13 +39,21 @@ export type TerminalComposerDraft = {
   cursorRow: number
   endRow: number
   promptGlyph: '❯' | '›' | '»'
+  /** Set when Claude's composer shows only `text` of a taller draft: `text`, padded with empty lines for the
+   *  other rows, so that its line count is the whole draft's height. */
+  scrolledText?: string
 }
 
 type TerminalComposerMatch = TerminalComposerDraft & { placeholder: boolean }
 
-const COMPOSER_PROMPT_PREFIX = /^(?:\s*[\u276F\u203A\u00BB]\s?|! )/
+const COMPOSER_PROMPT_PREFIX = /^(?:\s*[\u276F\u203A\u00BB]\s?|!(?:\s|$))/
 export const COMPOSER_FRAME_LINE = /^[\u2500\u2501-]{8,}\s*$/
-export const COMPOSER_TOP_FRAME_PREFIX = /^[\u2500\u2501-]{8,}/
+// Full-screen Claude scrolls a tall draft, prompt glyph included; its rules then count the rows out of view.
+const ROWS_HIDDEN_ABOVE = /^\u2500+ \u2191 (\d+) more /
+const ROWS_HIDDEN_BELOW = /^\u2500+ \u2193 (\d+) more /
+// More rows than any clear can empty; a higher count, which a screen can fake, says nothing more.
+const MAX_COUNTED_ROWS = 20
+export const COMPOSER_TOP_FRAME_PREFIX = /^(?:[\u2500\u2501-]{8,}|\u2500+ \u2191 \d+ more )/
 // Codex can follow the model with reasoning effort and service tier (`gpt-5.4 high Fast`).
 const CODEX_FOOTER_LINE = /^\s*(?:gpt-\S+|o\d\S*)(?:\s+[\w-]+){0,2}\s+[\u00B7\u2022]\s+\S.*$/i
 // Codex marks rows scrolled out of view with a dim arrow (U+2191, U+2193) right of the first or last row.
@@ -81,10 +97,41 @@ function isCodexPrompt(
   )
 }
 
+function findComposerBottomFrame(context: TerminalCursorContext): number {
+  const plain = context.rowsBelow.findIndex(
+    (row) => COMPOSER_FRAME_LINE.test(row) || ROWS_HIDDEN_BELOW.test(row)
+  )
+  if (plain !== -1) {
+    return plain
+  }
+  // Claude's /buddy can share the rule's row and continue beside the status line.
+  const decorated = context.rowsBelow.findLastIndex((row, index) => {
+    const rule = /^\u2500{8,}(?= {2,}\S)/.exec(row)
+    if (
+      !rule ||
+      context.rowsBelowWrapped?.[index] !== false ||
+      context.rowsBelowWrapped[index + 1] !== false
+    ) {
+      return false
+    }
+    const status = (context.rowsBelow[index + 1] ?? '').trimEnd()
+    const gap = status.lastIndexOf('  ')
+    return gap !== -1 && terminalDisplayWidth(status.slice(0, gap + 2)) >= rule[0].length
+  })
+  if (decorated === -1) {
+    return -1
+  }
+  const prompt = context.rows.findLast(
+    (row, index) => !context.rowsWrapped?.[index] && COMPOSER_PROMPT_PREFIX.test(row)
+  )
+  return prompt && /^(?:\s*\u276F|!\u00a0)/.test(prompt) ? decorated : -1
+}
+
 function composerContinuationRows(
   context: TerminalCursorContext,
   afterCursor: string,
   codexFooterIndex: number,
+  bottomFrame: number,
   typedOnly: boolean
 ): { text: string; wrapped: boolean }[] {
   if (!afterCursor.trim() && !context.typedRowsBelow.some((row) => row.trim())) {
@@ -94,8 +141,7 @@ function composerContinuationRows(
   const hasTypedContinuationAfter = context.rowsBelow.map(() => false)
   let hasFollowingTyped = false
   for (let index = context.rowsBelow.length - 1; index >= 0; index -= 1) {
-    const raw = context.rowsBelow[index] ?? ''
-    if (COMPOSER_FRAME_LINE.test(raw) || index === codexFooterIndex) {
+    if (index === bottomFrame || index === codexFooterIndex) {
       hasFollowingTyped = false
       continue
     }
@@ -106,7 +152,7 @@ function composerContinuationRows(
   }
   for (let index = 0; index < context.rowsBelow.length; index += 1) {
     const raw = context.rowsBelow[index] ?? ''
-    if (COMPOSER_FRAME_LINE.test(raw) || index === codexFooterIndex) {
+    if (index === bottomFrame || index === codexFooterIndex) {
       break
     }
     const typed = context.typedRowsBelow[index] ?? ''
@@ -158,18 +204,37 @@ function findCodexFooterIndex(context: TerminalCursorContext): number {
   return -1
 }
 
+// Why: a program that asked for focus reports stops painting its caret while unfocused. Text only right
+// of that cursor may be a suggestion, which a light theme doesn't dim, so it proves nothing. Typed reads
+// drop dim text, so for them a dim suggestion alone still leaves the box empty.
+function isUnfocusedComposer(
+  context: TerminalCursorContext,
+  cursorOnPromptRow: boolean,
+  typedOnly: boolean
+): boolean {
+  return (
+    context.focusReporting === true &&
+    (!cursorOnPromptRow ||
+      !(typedOnly ? context.afterCursor : context.rawAfterCursor).trim() ||
+      Boolean(context.beforeCursor.replace(COMPOSER_PROMPT_PREFIX, '').trim()))
+  )
+}
+
 // Why: Claude's default caret hides the native cursor and parks it at a painted caret cell. That paint
 // drops on focus-out, so it is required only where another program's alternate-screen frame could
 // mimic the box; a complete frame with the cursor inside is always required.
 function isHiddenComposerCaret(
   context: TerminalCursorContext,
   cursorOnPromptRow: boolean,
-  closedByFrame: boolean
+  closedByFrame: boolean,
+  typedOnly: boolean
 ): boolean {
   return (
     closedByFrame &&
     (!cursorOnPromptRow || /^\s*\u276F/.test(context.beforeCursor)) &&
-    (context.activeBuffer === 'normal' || context.cursorInverse === true)
+    (context.activeBuffer === 'normal' ||
+      context.cursorInverse === true ||
+      isUnfocusedComposer(context, cursorOnPromptRow, typedOnly))
   )
 }
 
@@ -188,6 +253,52 @@ function isCaretOverDimSuggestion(context: TerminalCursorContext): boolean {
   )
 }
 
+/** Codex and Claude show a typed `!` in place of their prompt: Codex in bold, Claude between its rules
+ *  and before a no-break space. That is never a suggestion, so it needs no painted caret. */
+function shellPromptGlyph(
+  context: TerminalCursorContext,
+  index: number,
+  closedByFrame: boolean
+): '❯' | '›' | undefined {
+  const row = context.rows[index] ?? ''
+  if (context.promptGlyphBoldRows[index] === true && /^!(?: |$)/.test(row)) {
+    return '›'
+  }
+  return closedByFrame &&
+    row.startsWith('!\u00a0') &&
+    COMPOSER_TOP_FRAME_PREFIX.test(context.rows[index - 1] ?? '')
+    ? '❯'
+    : undefined
+}
+
+function isClaudePrompt(
+  context: TerminalCursorContext,
+  index: number,
+  closedByFrame: boolean,
+  scrolled: boolean,
+  typedOnly: boolean
+): boolean {
+  const top = context.rows[index - 1] ?? ''
+  // Placeholders and suggestions fit the box, so text in a scrolled one is a draft wherever the cursor is.
+  const cursorOnPromptRow = index === context.rows.length - 1 && !scrolled
+  return (
+    (COMPOSER_FRAME_LINE.test(top) ||
+      (closedByFrame && COMPOSER_TOP_FRAME_PREFIX.test(top.trimStart()))) &&
+    (!context.cursorHidden ||
+      shellPromptGlyph(context, index, closedByFrame) !== undefined ||
+      isHiddenComposerCaret(context, cursorOnPromptRow, closedByFrame, typedOnly))
+  )
+}
+
+function hiddenRowCount(rule: RegExp, row = ''): number {
+  return Number(rule.exec(row)?.[1] ?? 0)
+}
+
+function padToRowCount(text: string, rowCount: number): string {
+  const missing = Math.min(rowCount, MAX_COUNTED_ROWS) - text.split('\n').length
+  return text + '\n'.repeat(Math.max(0, missing))
+}
+
 function detectTerminalComposer(
   context: TerminalCursorContext | null | undefined,
   typedOnly = false
@@ -199,46 +310,51 @@ function detectTerminalComposer(
   const codexFooterIndex = findCodexFooterIndex(context)
   const typedAfter = isCaretOverDimSuggestion(context) ? '' : context.afterCursor
   let afterCursor = typedOnly ? typedAfter : typedAfter || context.rawAfterCursor
-  let continuationRows = composerContinuationRows(context, afterCursor, codexFooterIndex, typedOnly)
-  // Why: the continuation walk stops at the row that would close the frame; typed-only walks also
-  // stop at dim suggestion rows, which still sit inside the frame.
+  const bottomFrame = findComposerBottomFrame(context)
+  let continuationRows = composerContinuationRows(
+    context,
+    afterCursor,
+    codexFooterIndex,
+    bottomFrame,
+    typedOnly
+  )
+  // Why: the continuation walk stops at the row that would close the frame. It also stops at the draft's
+  // last empty rows and, when typed-only, at dim suggestion rows, which still sit inside the frame.
+  const readRowsBelow = typedOnly ? context.typedRowsBelow : context.rowsBelow
   let frameIndex = continuationRows.length
-  while (
-    typedOnly &&
-    (context.rowsBelow[frameIndex] ?? '').trim() &&
-    !(context.typedRowsBelow[frameIndex] ?? '').trim() &&
-    !COMPOSER_FRAME_LINE.test(context.rowsBelow[frameIndex] ?? '')
-  ) {
+  while (frameIndex < bottomFrame && !(readRowsBelow[frameIndex] ?? '').trim()) {
     frameIndex += 1
   }
-  const closedByFrame = COMPOSER_FRAME_LINE.test(context.rowsBelow[frameIndex] ?? '')
-  // Typed-only reads already drop dim placeholders; undimmed text that matches one is the user's.
-  const placeholder = !typedOnly && isStockPlaceholder(afterCursor, continuationRows)
-  if (placeholder) {
-    afterCursor = ''
-    continuationRows = []
-  }
-  const cursorText = `${context.beforeCursor}${afterCursor}`
+  const closedByFrame = frameIndex === bottomFrame
+  const hiddenBelow = closedByFrame
+    ? hiddenRowCount(ROWS_HIDDEN_BELOW, context.rowsBelow[bottomFrame])
+    : 0
   for (let index = cursorIndex; index >= 0; index -= 1) {
     const row = context.rows[index] ?? ''
-    // Codex paints the typed ! as a bold prompt. Keep it in the draft under the regular prompt.
-    const shell = row.startsWith('! ') && context.promptGlyphBoldRows[index] === true
-    const matched = shell ? '›' : row.match(/^\s*([\u276F\u203A\u00BB])/)?.[1]
+    const shell = shellPromptGlyph(context, index, closedByFrame)
+    const hiddenAbove = closedByFrame
+      ? hiddenRowCount(ROWS_HIDDEN_ABOVE, context.rows[index - 1])
+      : 0
+    const scrolled = hiddenAbove + hiddenBelow > 0
+    const matched = shell ?? (hiddenAbove ? '❯' : row.match(/^\s*([\u276F\u203A\u00BB])/)?.[1])
     const glyph = (['❯', '›', '»'] as const).find((candidate) => candidate === matched)
-    if (glyph) {
-      if (glyph === '❯') {
-        const top = context.rows[index - 1] ?? ''
-        if (
-          (!COMPOSER_FRAME_LINE.test(top) &&
-            (!COMPOSER_TOP_FRAME_PREFIX.test(top.trimStart()) || !closedByFrame)) ||
-          (context.cursorHidden &&
-            !isHiddenComposerCaret(context, index === cursorIndex, closedByFrame))
-        ) {
-          return null
-        }
-      } else if (!isCodexPrompt(context, index, codexFooterIndex, frameIndex, typedOnly)) {
-        return null
+    // Why the walk goes on otherwise: a line of the draft can start with a prompt sign too, as a command
+    // copied from a terminal does.
+    if (
+      glyph &&
+      (glyph === '❯'
+        ? isClaudePrompt(context, index, closedByFrame, scrolled, typedOnly)
+        : isCodexPrompt(context, index, codexFooterIndex, frameIndex, typedOnly))
+    ) {
+      // Typed-only reads already drop dim placeholders; undimmed text that matches one is the user's.
+      // Shell mode shows none, so there it is part of the command.
+      const placeholder =
+        !typedOnly && !shell && !scrolled && isStockPlaceholder(afterCursor, continuationRows)
+      if (placeholder) {
+        afterCursor = ''
+        continuationRows = []
       }
+      const cursorText = `${context.beforeCursor}${afterCursor}`
       const lines: { text: string; wrapped: boolean }[] =
         index === cursorIndex
           ? [
@@ -262,7 +378,7 @@ function detectTerminalComposer(
             ]
       // The agent pads continuation rows to the width of its prompt; deeper indentation is the user's.
       const layoutPadding = typedOnly ? (row.match(COMPOSER_PROMPT_PREFIX)?.[0].length ?? 0) : 0
-      const text = lines
+      const typed = lines
         .map((line, lineIndex) => {
           const continuesPrevious = lineIndex > 0 && line.wrapped
           const continuesNext = lines[lineIndex + 1]?.wrapped ?? false
@@ -276,16 +392,22 @@ function detectTerminalComposer(
         })
         .join('')
         .trim()
-      if (!text && !placeholder && !typedOnly) {
+      // Why a lone `!` counts: whatever Orca adds after it runs as a shell command.
+      const text = shell ? `!${typed}` : typed
+      if (!text && !placeholder && !typedOnly && !scrolled) {
         return null
       }
+      const visibleRows = cursorIndex - index + 1 + bottomFrame
       return {
-        text: shell && text ? `!${text}` : text,
+        text,
         promptRow: context.cursorViewportRow - (cursorIndex - index),
         cursorRow: context.cursorViewportRow,
         endRow: context.cursorViewportRow + continuationRows.length,
         promptGlyph: glyph,
-        placeholder: !text && placeholder
+        placeholder: !text && placeholder,
+        scrolledText: scrolled
+          ? padToRowCount(text, hiddenAbove + visibleRows + hiddenBelow)
+          : undefined
       }
     }
     if (row.length > 0 && context.rowsWrapped?.[index] !== true && !/^\s/.test(row)) {
@@ -311,17 +433,46 @@ export function detectTerminalComposerDraft(
     promptRow: match.promptRow,
     cursorRow: match.cursorRow,
     endRow: match.endRow,
-    promptGlyph: match.promptGlyph
+    promptGlyph: match.promptGlyph,
+    scrolledText: match.scrolledText
   }
 }
 
-/** The user's own text in the composer, '' when it holds only a placeholder or a dim suggestion, null when no composer is visible. */
+/** The user's own text in the composer, '' when it holds only a placeholder or a dim suggestion, null when no composer is visible or it is scrolled. */
 export function readTerminalComposerTypedText(
   context: TerminalCursorContext | null | undefined
 ): string | null {
+  const dsh = detectDshComposerDraft(context)
+  if (dsh) {
+    return dsh.text
+  }
+  const match = detectTerminalComposer(context, true)
+  return match && match.scrolledText === undefined ? match.text : null
+}
+
+// Frames the draft reader does not accept: Grok's box, and Muse's rule with its voice hint.
+const EMPTY_FRAME_TOP = /^\s*(?:\u256D\u2500{8,}.*\u256E|\u2500{2} .+ \u2500{8,})\s*$/
+const EMPTY_FRAME_BOTTOM = /^\s*(?:\u2570\u2500{8,}.*\u256F|\u2500{8,})\s*$/
+
+/** Whether the cursor sits in a framed one-line composer that holds nothing at all. */
+export function isFramedTerminalComposerEmpty(
+  context: TerminalCursorContext | null | undefined
+): boolean {
   return (
-    detectDshComposerDraft(context)?.text ?? detectTerminalComposer(context, true)?.text ?? null
+    context != null &&
+    !context.cursorHidden &&
+    /^\s*(?:\u2502\s*)?\u276F\s*$/.test(context.beforeCursor) &&
+    /^\s*\u2502?\s*$/.test(context.rawAfterCursor) &&
+    EMPTY_FRAME_TOP.test(context.rows.at(-2) ?? '') &&
+    EMPTY_FRAME_BOTTOM.test(context.rowsBelow[0] ?? '')
   )
+}
+
+/** Whether the agent would run text added to its composer as a shell command. */
+export function isTerminalComposerInShellMode(
+  context: TerminalCursorContext | null | undefined
+): boolean {
+  return readTerminalComposerTypedText(context)?.startsWith('!') === true
 }
 
 /** True when a verified composer paints only a placeholder, suggestion or dim hint right of its cursor. */

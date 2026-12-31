@@ -1,17 +1,17 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { botHostHas, useBotHostHas } from '@/lib/bot-host-status'
-import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { ComponentType } from 'react'
 import { useSyncExternalStore } from 'react'
 import {
   readLocalRuntimeCapabilitiesOrUnknown,
   subscribeLocalRuntimeCapabilityObservation
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { IMESSAGE_HOST_CAPABILITY } from '../../../../../shared/connector-imessage-contract'
+import { IMESSAGE_HOST_CAPABILITY } from '#shared/connector-imessage-contract'
 import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
@@ -29,7 +29,7 @@ import {
   botTeamsCompanies,
   botTelegramBots,
   type Bot
-} from '../../../../../shared/bot-types'
+} from '#shared/bot-types'
 import { localConnectorStartupError } from './bot-connector-status'
 import { DiscordIcon } from '../../icons/DiscordIcon'
 import { GitHubIcon } from '../../icons/GitHubIcon'
@@ -112,7 +112,7 @@ export function useBotConnectorAvailable(
   const discord = useBotDiscord(hostId)
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
-  const teams = useTeamsOffer(hostId, !teammate)
+  const teams = useTeamsOffer(hostId)
   const cloudOn = {
     // These sign in as the owner.
     linear: !teammate && cloudHasIt(linear.status),
@@ -123,7 +123,7 @@ export function useBotConnectorAvailable(
       cloudHasIt(discord.status) &&
       (discord.status !== 'ready' || discord.discord.allowed),
     // Only once the cloud lists it for this account: no guess while it can't be read.
-    teams: !teammate && teams.status === 'on',
+    teams: teams.status === 'on' && teams.setUp,
     telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
     lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
   }
@@ -237,12 +237,17 @@ export function localConnectorAvailable(view: { status: string; error?: string }
 
 /** The action that adds access to a connected account connector, on its chat card and its row: GitHub's
  *  install page adds repositories or organizations, Slack and Linear another workspace. */
-export function connectorAddAccessLabel(id: 'slack' | 'linear' | 'github' | 'discord'): string {
+export function connectorAddAccessLabel(
+  id: 'slack' | 'linear' | 'github' | 'discord' | 'teams'
+): string {
   if (id === 'github') {
     return translate('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
   }
   if (id === 'discord') {
     return translate('bots.connectors.addAnotherServer', 'Add another server')
+  }
+  if (id === 'teams') {
+    return translate('bots.teams.connection.addCompany', 'Add to another company')
   }
   return translate('bots.connectors.addAnotherWorkspace', 'Add another workspace')
 }

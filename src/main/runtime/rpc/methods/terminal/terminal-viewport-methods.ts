@@ -107,12 +107,12 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
     handler: async (params, { runtime, connectionId, subscriptionRegistrationVersion }) => {
       if (params.requestId !== undefined) {
         // Unknown requests cannot fall back to a slot that may hold a newer stream.
-        runtime.releaseSubscriptionByRequest(connectionId, params.requestId, true)
+        runtime.parts.events.subscriptions.releaseByRequest(connectionId, params.requestId, true)
         return { unsubscribed: true }
       }
       // COMPAT(terminal request-addressed unsubscribe): slot path for phones that predate `requestId`.
       // Fence both socket replacement and a newer subscription on the same socket.
-      let unsubscribed = runtime.cleanupSubscriptionIfOwnedByConnection(
+      let unsubscribed = runtime.parts.events.subscriptions.cleanupIfOwnedByConnection(
         params.subscriptionId,
         connectionId,
         subscriptionRegistrationVersion,
@@ -121,7 +121,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
       // Older builds use bare-handle ids; try reconstructed client keys too. AND actual teardown results: missing ids are not refusals.
       if (params.client && !params.subscriptionId.includes(':')) {
         unsubscribed =
-          runtime.cleanupSubscriptionIfOwnedByConnection(
+          runtime.parts.events.subscriptions.cleanupIfOwnedByConnection(
             `${params.subscriptionId}:${params.client.id}`,
             connectionId,
             subscriptionRegistrationVersion,

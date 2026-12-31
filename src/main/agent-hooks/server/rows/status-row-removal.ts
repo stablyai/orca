@@ -1,4 +1,5 @@
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { RefusedPaneResume } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { TmuxPaneStatus } from '../ingest/tmux-pane-status'
 import type { LaunchAuthority } from '../panes/launch-authority'
@@ -91,7 +92,7 @@ export class StatusRowRemoval {
       refused.expectedStatus &&
       row.receivedAt <= refused.expectedStatus.receivedAt &&
       row.stateStartedAt === refused.expectedStatus.stateStartedAt &&
-      row.payload.agentType === refused.agent &&
+      conversationAgentOf(row.payload.agentType) === refused.agent &&
       agentProviderSessionsEqual(refused.agent, row.providerSession, refused.providerSession)
     ) {
       this.drop(ownerKey, { preserveResumeIdentity: false })

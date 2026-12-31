@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { WslMoveStayedWorkspace } from '../../../../shared/wsl-move/wsl-move-stayed-workspace'
+import type { WslMoveStayedWorkspace } from '#shared/wsl-move/wsl-move-stayed-workspace'
 import { WslMoveStayedWorkspaceNoticeView } from './WslMoveStayedWorkspaceNotice'
 
 const notice = (kept: Partial<WslMoveStayedWorkspace>, width = 720) =>

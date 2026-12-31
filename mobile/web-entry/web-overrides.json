@@ -159,7 +159,7 @@
     },
     {
       "file": "src/platform/speech/on-device-speech-locale.web.ts",
-      "reason": "The language the phone's recognizer is asked about. The native file reads the device's language list through expo-localization, which the page does not load; the WebView's navigator.languages is that same list, so the shell's Voice settings and the session page ask about one locale."
+      "reason": "The language the phone's recognizer is asked about. The native file reads the device's language list through expo-localization, which the page does not load; this one reads the WebView's navigator.languages, whose region can differ, so the shell uses its own locale and only older shells use the one the page sends."
     },
     {
       "file": "src/platform/document-viewing/document-opener.web.ts",
@@ -188,6 +188,10 @@
     {
       "file": "src/mobile-web-shell/routing/page-owns-host-area.web.ts",
       "reason": "Natively there is no `init` and the shell layout decides who draws the host sidebar. Inside the page the only answer is the `ownsHostArea` init fact, never the page's own width, because a detail-route page on a wide iPad sits beside the shell's sidebar."
+    },
+    {
+      "file": "src/components/bottom-drawer/sheet-content-pull-down.web.ts",
+      "reason": "A browser that starts its own pan on a sheet's scroller sends pointercancel, so the sheet's Gesture Handler drag dies after one move and a pull-down at the content's top never moved the sheet. Native ScrollViews share that pull with the drag by themselves. This override attaches a non-passive touchmove guard to sheet scrollers only, holding the browser back for a touch the content cannot scroll; every other touch scrolls natively."
     },
     {
       "file": "src/components/reorder/drag-reorder-scroll-lock.web.ts",
@@ -260,6 +264,10 @@
     {
       "file": "src/platform/accessibility/accessibility-announcer.web.ts",
       "reason": "React Native Web's announceForAccessibility is a no-op and VoiceOver in the shell's WebView doesn't read the page's live regions, so the page asks the shell to announce through native.a11y.announce; without it, the caller keeps its live region."
+    },
+    {
+      "file": "src/components/list/RefreshControl.web.tsx",
+      "reason": "React Native Web's RefreshControl renders a plain View and drops onRefresh, so pulling a page list down did nothing, including the computer page's forced fresh snapshot after a stale reconnect (#8498). The web file draws the pull from touch events at the list's top: the edge rubber band, a release past the line to refresh, the spinner held while refreshing, and the snap haptic over the bridge. The native file is React Native's own control."
     }
   ]
 }

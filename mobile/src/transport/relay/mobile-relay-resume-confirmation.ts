@@ -1,13 +1,13 @@
 import {
   PairingGetEndpointsResultSchema,
   type DeviceResumeConfirmed
-} from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { settleMobileRuntimeCapabilities } from '../connection/mobile-runtime-capability-negotiation'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
 import type { ShowPass } from '../../account/computers/phone-pass'
 
 // Pipelines capability advertisement (counter 1) ahead of pairing.getEndpoints (counter 2) so post-auth RPCs observe capabilities in FIFO order.
-export async function confirmMobileRelayResume(args: {
+async function confirmMobileRelayResume(args: {
   relayHostId: string
   resumeConfirmReqId: string
   hostId?: string
@@ -109,7 +109,7 @@ export function createMobileRelayResumeConfirmationTracker(args: {
   }
 }
 
-export type ResumeConfirmationWaitOutcome<T> =
+type ResumeConfirmationWaitOutcome<T> =
   | { status: 'confirmed'; value: T }
   | { status: 'failed' }
   | { status: 'released-early' }

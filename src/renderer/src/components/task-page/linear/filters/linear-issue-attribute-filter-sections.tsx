@@ -14,7 +14,7 @@ import {
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PROJECT_IDS,
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_STATE_IDS,
   type LinearIssueAttributeFilter
-} from '../../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 import { getLinearPriorityLabel } from '../../task-page-localized-options'
 import type { LinearProjectFilterOptions } from './use-linear-project-filter-options'
 import { LinearFacetCoverageNotice } from './linear-issue-attribute-filter-coverage-notice'

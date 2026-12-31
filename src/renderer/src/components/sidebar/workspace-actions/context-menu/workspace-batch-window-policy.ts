@@ -1,20 +1,20 @@
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   claimItemIdentity,
   workspaceIdentityOf,
   type ClaimItemIdentity,
   type WindowOwnershipSnapshot,
   type WorkspaceWindowClaim
-} from '../../../../../../shared/window-ownership/window-claims'
-import { poppedBatchClaims } from '../../../../../../shared/window-ownership/window-claim-batch-mutations'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/window-ownership/window-claims'
+import { poppedBatchClaims } from '#shared/window-ownership/window-claim-batch-mutations'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { Worktree } from '#shared/worktree/types'
 
-export type WorkspaceBatchWindowMenuPlan = {
+type WorkspaceBatchWindowMenuPlan = {
   readonly eligibleClaims: readonly WorkspaceWindowClaim[]
   readonly poppedDirectClaims: readonly WorkspaceWindowClaim[]
   readonly allEligiblePopped: boolean

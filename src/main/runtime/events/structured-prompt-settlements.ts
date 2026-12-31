@@ -7,11 +7,16 @@ type Listener = (state: StructuredAttentionState) => void
 export class StructuredPromptSettlements {
   private readonly listeners = new Set<Listener>()
 
-  constructor(private readonly reconcilePhones: Listener) {}
+  constructor(
+    private readonly reconcilePhones: (
+      state: StructuredAttentionState,
+      source?: 'desktop-queue'
+    ) => void
+  ) {}
 
   /** `state` holds the prompts still pending on this host, or a remote session's settled one. */
-  settle(state: StructuredAttentionState): void {
-    this.reconcilePhones(state)
+  settle(state: StructuredAttentionState, source?: 'desktop-queue'): void {
+    this.reconcilePhones(state, source)
     notifyRuntimeListeners(
       this.listeners,
       (listener) => listener(state),

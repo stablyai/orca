@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { isStructuredAgentSessionHostCommand } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
-import { agentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { isStructuredAgentSessionHostCommand } from '#shared/agent-session/view/structured-agent-session-composer'
+import { agentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
-import { createNativeChatSteerChordPreviewHook } from '../../../../../../src/shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
-import { readMobileNativeChatPickedSkills } from '../drafts/mobile-native-chat-draft-store'
+import { createNativeChatSteerChordPreviewHook } from '#shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
+import { readMobileNativeChatSkillOrigin } from '../drafts/mobile-native-chat-draft-store'
 import type {
   MobileNativeChatSteerChordPreview,
   MobileNativeChatSteerChordPreviewInput
@@ -36,9 +36,8 @@ export function useMobileNativeChatSteerChordPreview({
     !structured ||
     (agentSessionInteractionCommand(agent ?? '', value) !== null &&
       draftScopeKey != null &&
-      readMobileNativeChatPickedSkills(draftScopeKey).some(
-        (skill) => value.trimEnd().toLowerCase() === `/${skill.name}`.toLowerCase()
-      )) ||
+      readMobileNativeChatSkillOrigin(draftScopeKey)?.toLowerCase() ===
+        value.trimEnd().toLowerCase()) ||
     !isStructuredAgentSessionHostCommand(
       value,
       structured.threadGoal?.changes === 'host',

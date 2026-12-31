@@ -14,7 +14,7 @@ export function webKitRunsThePage(): boolean {
   }
 }
 
-export type IosTooOldCopy = { message: string; detail: string }
+type IosTooOldCopy = { message: string; detail: string }
 
 // iPhone and iPod WebViews name the version; an iPad's desktop-class one does not.
 function iosVersion(userAgent: string): { major: number; minor: number; text: string } | null {

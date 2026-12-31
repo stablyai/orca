@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../src/shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { defineHostQuery, type HostQueryRead, type HostSignalEvent } from '../../query/host-query'
 import { takeUserOpen, userOpenKey } from '../../query/user-open-intent'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
@@ -19,7 +19,7 @@ import {
   readMobileGitRefusal
 } from './mobile-git-status'
 import { SELECTOR_RETRY_COUNT, SELECTOR_RETRY_DELAY_MS } from './mobile-source-control-screen-state'
-import { sleep } from '../../../../src/shared/timers/sleep'
+import { sleep } from '#shared/timers/sleep'
 
 /** The key a tap or a pushed route notes for this workspace's Source Control opening. */
 export function gitStatusOpenKey(worktreeId: string): string {
@@ -30,9 +30,17 @@ export type GitStatusRead =
   // `keptRows`: the newest read failed, and the rows are from the last one that worked.
   { kind: 'ready'; status: MobileGitStatusHostPayload; keptRows?: true } | { kind: 'unavailable' }
 
+/** When the shown rows were read; null when a newer read failed and kept older ones. */
+export const rowsReadAt = (read: GitStatusRead | undefined, updatedAt: number): number | null =>
+  read?.kind === 'ready' && !read.keptRows ? updatedAt : null
+
 // A failed read lists no rows reliably, so the last ones stay; push and merge act on branch and upstream, so those never do.
 function keepLastRead(read: GitStatusRead, previous: GitStatusRead | undefined): GitStatusRead {
   if (previous?.kind !== 'ready' || read.kind !== 'ready' || read.status.readError === undefined) {
+    return read
+  }
+  // A confirmed folder is an empty answer, not a failed refresh of the previous checkout.
+  if (read.status.folderProject) {
     return read
   }
   // No read has worked yet, so the newest one's partial rows are the best known.
@@ -85,17 +93,22 @@ async function readGitStatus(
   }
 }
 
-// The desktop's own repos only: its watcher never sees a relayed server's.
-function namesThisStatus(event: HostSignalEvent, target: HostQueryTarget): boolean {
-  if (event.type !== 'gitStatusChanged' || target.exec !== LOCAL_EXECUTION_HOST_ID) {
-    return false
-  }
-  const worktreeId = target.worktree ?? ''
-  if (getRepoIdFromWorktreeId(worktreeId) !== event.repoId) {
-    return false
-  }
-  return event.worktreeIds?.some((id) => worktreeIdsEqual(id, worktreeId)) ?? true
+/** Whether a Git event is about this worktree. */
+export function gitEventNames(
+  event: Extract<HostSignalEvent, { type: 'gitStatusChanged' }>,
+  worktreeId: string
+): boolean {
+  return (
+    event.repoId === getRepoIdFromWorktreeId(worktreeId) &&
+    (event.worktreeIds?.some((id) => worktreeIdsEqual(id, worktreeId)) ?? true)
+  )
 }
+
+// The desktop's own repos only: its watcher never sees a relayed server's.
+const namesThisStatus = (event: HostSignalEvent, target: HostQueryTarget): boolean =>
+  event.type === 'gitStatusChanged' &&
+  target.exec === LOCAL_EXECUTION_HOST_ID &&
+  gitEventNames(event, target.worktree ?? '')
 
 // Commits, staging and checkouts signal; working-tree edits, SSH and serve don't, so focus and foreground still revalidate once older than 3 s.
 export const gitStatusQuery = defineHostQuery({

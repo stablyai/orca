@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -299,7 +300,7 @@ async function renameOnHost<Method extends 'accounts.renameClaude' | 'accounts.r
 
 /** Hosts older than account names lack the rename methods; say what to do instead of the raw RPC error. */
 export function renameUnsupportedOnOldHost(error: unknown, hostLabel: string | null): unknown {
-  if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
+  if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_292)) {
     return error
   }
   return new Error(

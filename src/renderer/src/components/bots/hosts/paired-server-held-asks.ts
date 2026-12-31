@@ -1,4 +1,4 @@
-import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
 
 /** Whether a host's cards still hold message `messageId`: one card stands for every message waiting
  *  behind its server's prompt; an older host's card names only its own. */

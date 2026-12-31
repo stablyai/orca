@@ -1,16 +1,11 @@
-import { access } from 'node:fs/promises'
 import { hostname } from 'node:os'
-import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { app, ipcMain } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
-import { ANIMATION_OFFLOAD_STATUS_CHANNEL } from '#shared/app-lifecycle/animation-offload-contract'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
-import { readAnimationOffloadStatus } from '../startup/animation-offload/animation-offload'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
 import { setBeforeRelaunchHook } from '../startup/quit/app-relaunch'
@@ -21,7 +16,7 @@ import {
 import { rebuildSystemTrayMenu } from '../tray/system-tray'
 import { resolveSenderWindow } from '../window/app-window-routing'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
-import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
+import { readCommandStdout } from '../keyboard/macos-keyboard-input-source'
 import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-keyboard-layout-change-notifications'
 import { registerMacSymbolicHotkeysProbeHandler } from './keyboard/macos-symbolic-hotkeys-probe'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
@@ -31,7 +26,7 @@ import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from './ui'
 export type NativeAppSettingsSource = Pick<NativeSettingsProjection, 'getSettings'>
 
 export type RegisterNativeAppHandlersOptions = {
-  onBeforeRelaunch?: () => void | Promise<void>
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
   onQuit?: () => void
 }
@@ -41,10 +36,8 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:getSystemLanguageDetection',
   'app:getWindowsAdministratorStatus',
   'app:getMacosUpgradeSupport',
-  'app:getFeatureWallAssetBaseUrl',
   'app:getLocalHostname',
   'app:getIdentity',
-  ANIMATION_OFFLOAD_STATUS_CHANNEL,
   'wsl:resolveMappedDrivePath',
   'wsl:resolveDriveMountPaths',
   'app:getKeyboardInputSourceId',
@@ -55,39 +48,6 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:setUnreadDockBadgeCount',
   'app:getMacCapturedDigitRowChords'
 ] as const
-
-async function resolveDevFeatureWallAssetDir(): Promise<string> {
-  const relativeDir = path.join('resources', 'onboarding', 'feature-wall')
-  const candidates = [
-    path.join(app.getAppPath(), relativeDir),
-    path.resolve(app.getAppPath(), '..', '..', relativeDir),
-    path.join(process.cwd(), relativeDir)
-  ]
-  for (const candidate of candidates) {
-    try {
-      await access(candidate)
-      return candidate
-    } catch {
-      // E2E app paths can be out/main while resources remain at the repository root.
-    }
-  }
-  return candidates[0]
-}
-
-async function getFeatureWallAssetBaseUrl(): Promise<string> {
-  const assetDir = app.isPackaged
-    ? path.join(process.resourcesPath, 'onboarding', 'feature-wall')
-    : await resolveDevFeatureWallAssetDir()
-
-  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    const vitePath = assetDir.split(path.sep).join('/')
-    const absoluteVitePath = vitePath.startsWith('/') ? vitePath : `/${vitePath}`
-    // Dev HTTP origins cannot load file images; serve media through Vite /@fs.
-    return new URL(`/@fs${absoluteVitePath}/`, process.env.ELECTRON_RENDERER_URL).toString()
-  }
-
-  return `${pathToFileURL(assetDir).toString()}/`
-}
 
 /** Registers Store-free app, keyboard, and host-probe IPC channels shared by main and backend modes. */
 export function registerNativeAppHandlers(
@@ -126,11 +86,7 @@ export function registerNativeAppHandlers(
       minimumMacosVersion
     )
   )
-  ipcMain.handle('app:getFeatureWallAssetBaseUrl', (): Promise<string> =>
-    getFeatureWallAssetBaseUrl()
-  )
   ipcMain.handle('app:getLocalHostname', (): string => hostname())
-  ipcMain.handle(ANIMATION_OFFLOAD_STATUS_CHANNEL, readAnimationOffloadStatus)
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
     return {
@@ -170,7 +126,7 @@ export function registerNativeAppHandlers(
     }
     try {
       // Focus-in probes must not block the main loop.
-      const { readKeyboardInputSourceId } = await import('./keyboard/macos-keyboard-input-source')
+      const { readKeyboardInputSourceId } = await import('../keyboard/macos-keyboard-input-source')
       const trimmed = (await readKeyboardInputSourceId())?.trim() ?? ''
       return trimmed.length > 0 ? trimmed : null
     } catch {
@@ -179,7 +135,7 @@ export function registerNativeAppHandlers(
     }
   })
   ipcMain.handle('app:getKeyboardLayoutSnapshot', async () =>
-    (await import('./keyboard/macos-keyboard-layout-snapshot')).readMacKeyboardLayoutSnapshot()
+    (await import('../keyboard/macos-keyboard-layout-snapshot')).readMacKeyboardLayoutSnapshot()
   )
   ipcMain.handle('app:setWindowMaterialSuppressed', (event, suppressed: unknown) => {
     const window = isFullTrustUIRenderer(event.sender) ? resolveSenderWindow(event.sender) : null

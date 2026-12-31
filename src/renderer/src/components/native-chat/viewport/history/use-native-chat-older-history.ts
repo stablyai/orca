@@ -6,8 +6,8 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { ReadState } from '../../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatSessionTransport } from '../../session/terminal/read/native-chat-session-transport'
 import type { useNativeChatTranscriptLifecycle } from '../../session/terminal/read/use-native-chat-transcript-lifecycle'

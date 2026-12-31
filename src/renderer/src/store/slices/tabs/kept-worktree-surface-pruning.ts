@@ -3,7 +3,7 @@ import {
   toVisibleTabType,
   type Tab,
   type TabGroup
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { sanitizeRecentTabIds } from './tab-selection-history'
 import type { RecordDraft } from '../../record-transitions/keyed-record-transitions'
 
