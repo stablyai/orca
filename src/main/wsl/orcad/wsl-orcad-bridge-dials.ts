@@ -11,7 +11,8 @@ const TIMED_OUT_MS = REMOTE_RUNTIME_CONNECT_TIMEOUT_MS - 2_000
 type Dial = { wait: WslMoveConnectWait; startedAt: number }
 
 const unanswered = new Map<string, Set<Dial>>()
-const lastTimedOut = new Map<string, { wait: WslMoveConnectWait; at: number }>()
+/** Per distro, when a dial last closed timed out at each wait. */
+const timedOutAt = new Map<string, Map<WslMoveConnectWait, number>>()
 
 function distroKey(distro: string): string {
   return distro.trim().toLowerCase()
@@ -31,23 +32,31 @@ export function watchWslOrcadBridgeDial(distro: string): OrcadStdioBridgeDial {
     closed: () => {
       const at = performance.now()
       if (dials.delete(dial) && at - dial.startedAt >= TIMED_OUT_MS) {
-        lastTimedOut.set(key, { wait: dial.wait, at })
+        const closed = timedOutAt.get(key) ?? new Map<WslMoveConnectWait, number>()
+        timedOutAt.set(key, closed.set(dial.wait, at))
       }
     }
   }
 }
 
-/** Ask right after a connect timed out: its bridge may not have seen the socket close yet. */
+/**
+ * Ask right after a connect timed out: its bridge may not have seen the socket close yet. Which dial
+ * was the caller's isn't known, so dials that waited for different things give no answer.
+ */
 export function recentWslOrcadConnectWait(distro: string): WslMoveConnectWait | undefined {
   const key = distroKey(distro)
   const now = performance.now()
-  // The youngest is the one that just timed out.
-  const timedOut = [...(unanswered.get(key) ?? [])].findLast(
-    ({ startedAt }) => now - startedAt >= TIMED_OUT_MS
-  )
-  if (timedOut) {
-    return timedOut.wait
+  const waits = new Set<WslMoveConnectWait>()
+  for (const { wait, startedAt } of unanswered.get(key) ?? []) {
+    if (now - startedAt >= TIMED_OUT_MS) {
+      waits.add(wait)
+    }
   }
-  const last = lastTimedOut.get(key)
-  return last && now - last.at <= RECENT_MS ? last.wait : undefined
+  for (const [wait, at] of timedOutAt.get(key) ?? []) {
+    if (now - at <= RECENT_MS) {
+      waits.add(wait)
+    }
+  }
+  const [wait] = waits
+  return waits.size === 1 ? wait : undefined
 }
