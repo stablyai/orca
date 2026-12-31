@@ -1,0 +1,137 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { _resetKnownHostsCache } from '../projects/gitlab-known-host-probe'
+import { getMergeRequestForBranchOrThrow } from './merge-request-lookup'
+
+vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
+  glabExecFileAsync: vi.fn()
+}))
+
+let repoPath: string
+let isFork: boolean
+let reviews: { project: string; iid: number; state: string }[]
+let unreadable: string | null
+let asked: string[]
+
+function answer(url: string): unknown {
+  const [, encoded, list, iid] = /^projects\/([^/?]+)(\/merge_requests)?(?:\/(\d+))?/.exec(url)!
+  const project = decodeURIComponent(encoded)
+  asked.push(`${project}${list ? (iid ? ` !${iid}` : ' list') : ''}`)
+  if (!list) {
+    return {
+      id: 2,
+      path_with_namespace: project,
+      ...(isFork ? { forked_from_project: { id: 1, path_with_namespace: 'team/orca' } } : {})
+    }
+  }
+  if (project === unreadable) {
+    throw new Error('glab: 403 Forbidden (HTTP 403)')
+  }
+  const rows = reviews
+    .filter((review) => review.project === project)
+    .map((review) => ({
+      iid: review.iid,
+      state: review.state,
+      title: 'Demo',
+      source_project_id: 2,
+      target_project_id: project === 'me/orca' ? 2 : 1,
+      source_branch: 'demo',
+      target_branch: 'release',
+      updated_at: '2026-01-01T00:00:00Z',
+      sha: 'a'.repeat(40)
+    }))
+  if (!iid) {
+    return rows
+  }
+  const row = rows.find((candidate) => candidate.iid === Number(iid))
+  if (!row) {
+    throw new Error('glab: 404 Not Found (HTTP 404)')
+  }
+  return row
+}
+
+async function look(linked: number | null = null): Promise<{ found: string; asked: string[] }> {
+  asked = []
+  const found = await getMergeRequestForBranchOrThrow(repoPath, 'demo', linked).then(
+    (review) =>
+      review
+        ? `${review.projectRef?.path} !${review.number} base ${review.baseRefName ?? 'withheld'}`
+        : 'none',
+    () => 'unavailable'
+  )
+  return { found, asked }
+}
+
+beforeEach(() => {
+  _resetKnownHostsCache()
+  repoPath = mkdtempSync(join(tmpdir(), 'orca-gitlab-fork-'))
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repoPath, stdio: 'ignore' })
+  git('init', '-b', 'demo')
+  git('remote', 'add', 'origin', 'https://gitlab.com/me/orca.git')
+  isFork = true
+  reviews = []
+  unreadable = null
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const url = args.find((arg) => arg.startsWith('projects/'))
+    return { stdout: url ? JSON.stringify(answer(url)) : '', stderr: '' }
+  })
+})
+
+afterEach(() => {
+  rmSync(repoPath, { recursive: true, force: true })
+})
+
+it('never asks a second project when origin is not a fork', async () => {
+  isFork = false
+  expect(await look()).toEqual({ found: 'none', asked: ['me/orca', 'me/orca list'] })
+  expect(await look()).toEqual({ found: 'none', asked: ['me/orca list'] })
+})
+
+it('shows an open merge request inside the fork without asking the parent', async () => {
+  reviews = [
+    { project: 'me/orca', iid: 3, state: 'opened' },
+    { project: 'team/orca', iid: 7, state: 'opened' }
+  ]
+  expect(await look()).toEqual({
+    found: 'me/orca !3 base release',
+    asked: ['me/orca', 'me/orca list', 'me/orca !3']
+  })
+})
+
+it('finds the merge request into the parent, withholds its base and asks the parent first next time', async () => {
+  reviews = [{ project: 'team/orca', iid: 7, state: 'opened' }]
+  expect(await look()).toEqual({
+    found: 'team/orca !7 base withheld',
+    asked: ['me/orca', 'me/orca list', 'team/orca list', 'team/orca !7']
+  })
+  expect(await look()).toEqual({
+    found: 'team/orca !7 base withheld',
+    asked: ['team/orca list', 'team/orca !7']
+  })
+})
+
+it('does not report a confirmed absence while the parent cannot be read', async () => {
+  unreadable = 'team/orca'
+  expect((await look()).found).toBe('unavailable')
+  reviews = [{ project: 'me/orca', iid: 3, state: 'closed' }]
+  expect((await look()).found).toBe('me/orca !3 base release')
+  expect(await look()).toEqual({
+    found: 'me/orca !3 base release',
+    asked: ['me/orca list', 'me/orca !3']
+  })
+})
+
+it('reads a linked number from the parent only when the fork has no such number', async () => {
+  reviews = [{ project: 'team/orca', iid: 7, state: 'opened' }]
+  expect(await look(7)).toEqual({
+    found: 'team/orca !7 base withheld',
+    asked: ['me/orca !7', 'me/orca', 'team/orca !7']
+  })
+  expect(await look(7)).toEqual({ found: 'team/orca !7 base withheld', asked: ['team/orca !7'] })
+  reviews.push({ project: 'me/orca', iid: 8, state: 'opened' })
+  expect(await look(8)).toEqual({ found: 'me/orca !8 base release', asked: ['me/orca !8'] })
+})

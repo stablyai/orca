@@ -2,7 +2,7 @@ import type { GitReviewBranchSource } from '#shared/git/remotes/git-review-branc
 import { parseRemoteProjectRefCandidate, normalizeGitLabHost } from '../projects/project-ref-parser'
 import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 import { resolveSshRemoteEndpoint } from '../../git/remotes/ssh-alias-remote'
-import { readReviewProjectIdentity } from './review-project-identity'
+import { readReviewProjectIdentity, type ForkParent } from './review-project-identity'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import {
   getGlabHostsForSshHost,
@@ -17,6 +17,13 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 /** An alias to a custom SSH port, where another forge can share the GitLab hostname. */
 type CustomPortAlias = { name: string; host: string; port: number }
 
+type ReviewSourceProject = {
+  project: ProjectRef
+  id: number
+  /** Set when the source is the target project itself and that is a fork. */
+  forkParent?: ForkParent
+}
+
 export async function resolveReviewSourceProject(args: {
   repoPath: string
   target: ProjectRef
@@ -24,8 +31,8 @@ export async function resolveReviewSourceProject(args: {
   connectionId?: string | null
   localGitOptions: LocalGitExecOptions
   force?: boolean
-}): Promise<{ project: ProjectRef; id: number }> {
-  let source: { project: ProjectRef; id: number } | undefined
+}): Promise<ReviewSourceProject> {
+  let source: ReviewSourceProject | undefined
   const seen = new Set<string>()
   const projects: { project: ProjectRef; alias?: CustomPortAlias; isFallback: boolean }[] = []
   for (const url of args.urls) {
@@ -103,6 +110,9 @@ export async function resolveReviewSourceProject(args: {
       throw new Error('Review source has multiple projects')
     }
     source ??= { project: { ...project, path: identity.path }, id: identity.id }
+    if (project.path === args.target.path) {
+      source.forkParent = identity.parent
+    }
   }
   if (!source) {
     throw new Error('Review source is unavailable')
