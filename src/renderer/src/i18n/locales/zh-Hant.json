@@ -1261,7 +1261,7 @@
       "toolbar": {
         "insert": "插入",
         "codeBlock": "程式碼區塊",
-        "math": "數學"
+        "math": "數學公式"
       }
     },
     "markdownPreview": {
@@ -15558,7 +15558,7 @@
           "reconsent": "自你核准後已變更",
           "instructionalWarning": "其命令可代表你或你的代理程式執行操作",
           "mcpServersWarning": "讓你的代理程式使用它的 MCP 伺服器，這些伺服器可以啟動程式並代替代理程式執行動作",
-          "chatAppWarning": "可以在你的聊天應用程式中以你的身分讀取和傳送訊息，並以你的名義向你的機器人下達指令和核准",
+          "chatAppWarning": "可以在你的聊天應用程式中以你的身分讀取和傳送訊息，並能以你的名義向你的 bots 下達指令、核准其請求",
           "declarativeWarning": "僅含內容，不會執行任何程式碼。",
           "enable": "啟用外掛",
           "capability": {
