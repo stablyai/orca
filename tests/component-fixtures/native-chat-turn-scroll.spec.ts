@@ -372,3 +372,93 @@ test.describe('a long translation in a narrow chat', () => {
     })
   }
 })
+
+/** Shows and hides the loading text in a subagent's sheet while its reader stands at the very end. */
+async function playSheetWait(): Promise<{
+  reserve: number
+  growth: number
+  moved: number
+  pastEnd: number
+  clipped: number
+}> {
+  const frame = () => new Promise(requestAnimationFrame)
+  const settle = async () => {
+    for (let count = 0; count < 20; count += 1) {
+      await frame()
+    }
+  }
+  const messages = Array.from({ length: 24 }, (_, index): NativeChatMessage => ({
+    id: `sheet-${index}`,
+    role: 'assistant',
+    agentId: 'helper',
+    blocks: [{ type: 'text', text: 'The importer reads each row once and checks its columns.' }],
+    source: 'transcript',
+    state: 'completed',
+    timestamp: Date.parse('2026-12-04T09:00:00Z') + index * 30_000
+  }))
+  const show = (readCurrent: boolean) => {
+    const showTurn: unknown = Reflect.get(window, 'showTurn')
+    if (typeof showTurn === 'function') {
+      showTurn({ messages, isWorking: false, readCurrent, sheetAgentId: 'helper' })
+    }
+  }
+  const text = () => document.querySelector('[data-native-chat-latest-loading] > div')
+  const lastRowBottom = () =>
+    [...document.querySelectorAll('[data-native-chat-row-key]')].at(-1)!.getBoundingClientRect()
+      .bottom
+  show(true)
+  await settle()
+  const scroller = document.querySelector('[data-native-chat-scroll]')!
+  scroller.scrollTop = scroller.scrollHeight
+  await settle()
+  const restingAt = lastRowBottom()
+  const height = scroller.scrollHeight
+  const outer = document.querySelector('[data-native-chat-transcript-column]')!.parentElement!
+  const reserve = Number.parseFloat(getComputedStyle(outer).paddingBottom)
+  show(false)
+  while (!text()) {
+    await frame()
+  }
+  const growth = scroller.scrollHeight - height
+  let moved = Math.abs(lastRowBottom() - restingAt)
+  // A reader who keeps scrolling down reaches any height the text added.
+  scroller.scrollTop = scroller.scrollHeight
+  await settle()
+  moved = Math.max(moved, Math.abs(lastRowBottom() - restingAt))
+  const line = text()!
+  const pastEnd = line.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom
+  const clipped = line.scrollHeight - line.clientHeight
+  show(true)
+  while (text()) {
+    await frame()
+  }
+  await settle()
+  moved = Math.max(moved, Math.abs(lastRowBottom() - restingAt))
+  return { reserve, growth, moved, pastEnd, clipped }
+}
+
+// The sheet's end padding grew slower than message text, so above 13px the loading text reached past it.
+for (const locale of ['en', 'es']) {
+  test.describe(`a subagent's sheet, ${locale}`, () => {
+    test.use({ locale })
+    for (const { font, ui, line, reserve } of [
+      { font: 13, ui: 14, line: 20, reserve: 24 },
+      { font: 18, ui: 18, line: 28, reserve: 33.14 },
+      { font: 28, ui: 20, line: 43, reserve: 48.71 }
+    ]) {
+      test(`the loading line adds no height, ${font}px`, async ({ page }) => {
+        const id = encodeURIComponent('native-chat/viewport/scroll/NativeChatTurnScroll:turn')
+        await page.goto(`/fixtures.html?theme=dark&id=${id}`)
+        await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
+        await page.addStyleTag({
+          content: `#component-fixture-frame { width: 320px !important }
+            .native-chat-appearance { --chat-font-size: ${font}px !important; --chat-ui-font-size: ${ui}px !important; --chat-line-height: ${line}px !important }`
+        })
+        const played = await page.evaluate(playSheetWait)
+        expect(played).toMatchObject({ growth: 0, moved: 0, clipped: 0 })
+        expect(played.pastEnd).toBeLessThanOrEqual(0.5)
+        expect(played.reserve).toBeCloseTo(reserve, 1)
+      })
+    }
+  })
+}
