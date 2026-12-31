@@ -18,7 +18,10 @@ import type {
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
 } from '#shared/agent-session/journal/journal-connector-reply'
-import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '#shared/agent-session/journal/journal-connector-reply'
+import {
+  isSystemNote,
+  JOURNAL_CONNECTOR_REPLY_PROSE_BYTES
+} from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorResult } from './connector-cloud-request'
 import { flushPendingSentReplies } from './connector-event-wire'
 import { capAnswer } from './connector-snapshot'
@@ -133,7 +136,8 @@ export function replyEventsOf(rows: readonly Filled[]): ConnectorReplyEvent[] {
         ...(links?.length ? { links } : {}),
         ...(outcome === 'answered' && tookMs ? { tookMs } : {}),
         ...(turnStartedAt === undefined ? {} : { turnId: turnStartedAt }),
-        ...(outcome === 'no_answer' && toolsRan ? { toolsRan } : {})
+        ...(outcome === 'no_answer' && toolsRan ? { toolsRan } : {}),
+        ...(isSystemNote(first.fill) ? { systemNote: true as const } : {})
       })
     }
   }
