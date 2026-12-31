@@ -1,4 +1,37 @@
-/** Spawn-env request for one managed account; the host validates it and falls back to the active one. */
+import type { ManagedDataAccountProvider } from '../../agent-accounts/managed-account-types'
+import { TUI_AGENT_DISPLAY_NAMES } from '../catalog/tui-agent-display-names'
+
+type RefusalReason = 'removed' | 'unreadable'
+
+function refusalMessage(provider: ManagedDataAccountProvider, reason: RefusalReason): string {
+  const name = TUI_AGENT_DISPLAY_NAMES[provider]
+  return reason === 'removed'
+    ? `${name} account removed\nThis terminal's conversation was deleted with it.`
+    : `Couldn't read the ${name} account`
+}
+
+export class DataAccountError extends Error {
+  constructor(
+    readonly provider: ManagedDataAccountProvider,
+    readonly reason: RefusalReason
+  ) {
+    super(refusalMessage(provider, reason))
+  }
+}
+
+/** Electron and older RPC bridges carry only the message. Accept only these exact refusals. */
+export function isDataAccountRefusal(message: string | undefined): boolean {
+  return (
+    !!message &&
+    (['opencode', 'devin', 'muse'] as const).some(
+      (provider) =>
+        message === refusalMessage(provider, 'removed') ||
+        message === refusalMessage(provider, 'unreadable')
+    )
+  )
+}
+
+/** Spawn-env request for one managed account; the host must validate it before starting the agent. */
 export const MANAGED_DATA_ACCOUNT_RESUME_ENV = 'ORCA_DATA_ACCOUNT_ID'
 /** Requests the user's own store; older hosts reject it as an unknown account and fall back. */
 export const SYSTEM_DATA_ACCOUNT_RESUME_ID = 'system'

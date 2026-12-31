@@ -5997,8 +5997,8 @@
             "copyTerminalId": "复制终端 ID",
             "2cf85a6a55": "复制窗格 ID",
             "06c2b0f043": "均衡窗格大小",
-            "98bccf4fa2": "向下拆分终端",
-            "20e565d865": "向右拆分终端",
+            "98bccf4fa2": "向下拆分窗格",
+            "20e565d865": "向右拆分窗格",
             "8a7ddb8b8a": "派生智能体会话...",
             "0a82b0608c": "添加快捷命令...",
             "9528a65ef8": "没有快捷命令",
@@ -6408,8 +6408,8 @@
             "20baa43c05": "无",
             "60f958ec75": "固定标签",
             "417722e9c2": "取消固定标签",
-            "splitTerminalRight": "向右拆分终端",
-            "splitTerminalDown": "向下拆分终端"
+            "splitTerminalRight": "向右拆分窗格",
+            "splitTerminalDown": "向下拆分窗格"
           },
           "TabBar": {
             "b1a132357f": "新标签页",
@@ -18473,8 +18473,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "思考中…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "向下拆分终端",
-            "e370fa8c2b": "向右拆分终端",
+            "ca2cfbf188": "向下拆分窗格",
+            "e370fa8c2b": "向右拆分窗格",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "编辑",
             "0d93c298a7": "抛出 src/auth",
@@ -30388,8 +30388,8 @@
       "terminalToggleNativeChat": "在聊天界面和终端之间切换",
       "terminalClosePane": "关闭当前窗格",
       "terminalCopySessionId": "复制会话 ID",
-      "terminalSplitRight": "向右拆分终端",
-      "terminalSplitDown": "向下拆分终端",
+      "terminalSplitRight": "向右拆分窗格",
+      "terminalSplitDown": "向下拆分窗格",
       "terminalSwitchInputSource": "切换输入法/语言（原生）",
       "newAgentTab": "新建 {{agent}} 标签页",
       "eca3c9fdd7": "选择标签页 1–9",
