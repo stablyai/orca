@@ -19,6 +19,7 @@ const IMPORTS = [
   'android.content.res.Configuration',
   'android.os.Bundle',
   'android.util.DisplayMetrics',
+  'com.facebook.react.bridge.LifecycleEventListener',
   'com.facebook.react.uimanager.DisplayMetricsHolder'
 ]
 
@@ -49,6 +50,14 @@ const METHODS = `
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     useWindowDensity()
+    readTextSize()
+  }
+
+  // React Native reads the text size again only as the app comes back, and until then JS sizes its
+  // labels for the old one (split screen, Quick Settings). By name: its class is internal.
+  private fun readTextSize() {
+    val deviceInfo = reactHost?.currentReactContext?.getNativeModule("DeviceInfo")
+    (deviceInfo as? LifecycleEventListener)?.onHostResume()
   }
 
   // React Native's initDisplayMetrics with the pane's density on the real display size, built before
