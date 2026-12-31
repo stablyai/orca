@@ -34364,7 +34364,7 @@
       "haveSetupFile": "Ekibiniz size bir kurulum dosyası verdi mi?",
       "importSetupFile": "Dosyayı içe aktar",
       "hostChoice": {
-        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınıza nasıl oturum açacağını seçin.",
+        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınızda nasıl oturum açacağını seçin.",
         "orca": "Orca’da barındırılıyor",
         "soon": "Yakında",
         "orcaNote": "Google ile oturum açın.",
@@ -35952,7 +35952,7 @@
       "host": "{{host}} üzerindeki {{name}} için",
       "mac": "bu Mac",
       "closed": "Bu Mac’te Mesajlar’ı açın, ardından Orca’ya dönün.",
-      "signIn": "{{host}} üzerinde Mesajlar’a {{name}} olarak oturum açın.",
+      "signIn": "{{host}} üzerinde Mesajlar’da {{name}} olarak oturum açın.",
       "local": "{{host}} üzerinde tamamlayın.",
       "inUse": "Bu Mac’te zaten bağlı.",
       "missing": "Mesajlar’da {{login}} adresine kendinize bir mesaj gönderin ve yeniden deneyin.",
