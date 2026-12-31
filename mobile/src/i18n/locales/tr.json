@@ -6212,9 +6212,9 @@
       "confirmGitHubMerge": "PR #{{number}} birleştirilsin mi?",
       "confirmGitHubSquash": "PR #{{number}} commit’leri squash edilerek birleştirilsin mi?",
       "confirmGitHubRebase": "PR #{{number}} yeniden temellendirilip birleştirilsin mi?",
-      "confirmGitLabMerge": "Birleştirme isteği #{{number}} birleştirilsin mi?",
-      "confirmGitLabSquash": "Birleştirme isteği #{{number}} commit’leri squash edilerek birleştirilsin mi?",
-      "confirmGitLabRebase": "Birleştirme isteği #{{number}} yeniden temellendirilip birleştirilsin mi?"
+      "confirmGitLabMerge": "Merge request #{{number}} birleştirilsin mi?",
+      "confirmGitLabSquash": "Merge request #{{number}} commit’leri squash edilerek birleştirilsin mi?",
+      "confirmGitLabRebase": "Merge request #{{number}} yeniden temellendirilip birleştirilsin mi?"
     },
     "pagination": {
       "pageUnreachable": "{{page}}. sayfa GitHub aramasının döndürebileceği aralığın dışında.",
@@ -9833,7 +9833,7 @@
         "supabase": "Veritabanlarını sorgulayın ve projeleri yönetin",
         "neon": "SQL çalıştırın ve Postgres branch'lerini yönetin",
         "netlify": "Siteleri dağıtın ve derlemelerini kontrol edin",
-        "gitlab": "Sorunları ve birleştirme isteklerini okuyun ve güncelleyin",
+        "gitlab": "Sorunları ve merge request'leri okuyun ve güncelleyin",
         "context7": "Kod kitaplıkları için güncel belgeler ve örnekler",
         "atlassian": "Jira sorunları ve Confluence sayfaları",
         "notion": "Sayfaları arayın, okuyun ve düzenleyin",
