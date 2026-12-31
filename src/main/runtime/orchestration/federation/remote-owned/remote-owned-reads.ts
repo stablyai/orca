@@ -27,7 +27,7 @@ type ReadsRuntime = {
  * latest state for the worker; `repaired` means the pairing was re-made since, so the server no
  * longer reports this worker here.
  */
-export type RemoteWorkerServer = {
+type RemoteWorkerServer = {
   environmentId: string
   name: string
   asOf: string

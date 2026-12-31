@@ -1889,7 +1889,7 @@
       "groupRemoteCompact": "{{name}} runs on {{host}}, so it can't be compacted from here.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
-      "groupReplierGone": "Choose a current member in Room replies.",
+      "groupReplierGone": "Choose a current member under “Replies:”.",
       "groupReplierNotMember": "Choose a room member under Replies: first.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
@@ -3920,8 +3920,8 @@
       "alreadyPairedCloudIdentity": "This server is already paired as \"{{name}}\". The cloud workspace's server reuses that server's identity, so it was not saved.",
       "alreadyPairedCloudWorkspace": "This server is already paired as \"{{name}}\". It belongs to a cloud workspace, which pairs it again when it resumes.",
       "alreadyPairedManagedDeployment": "This server is already paired as \"{{name}}\". Orca runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Orca on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
-      "alreadyPairedSshAccessChangePending": "This server is already paired as \"{{name}}\". This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
-      "alreadyPairedSshAccessLinked": "This server is already paired as \"{{name}}\". Unlink this server's SSH access under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "alreadyPairedSshAccessChangePending": "This server is already paired as \"{{name}}\". This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers before replacing its pairing or removing it.",
+      "alreadyPairedSshAccessLinked": "This server is already paired as \"{{name}}\". Open this server's menu in Settings > Remote Orca Servers, choose \"SSH route…\", then \"Stop using SSH\" before replacing its pairing or removing it.",
       "alreadyPairedUnreadable": "This server is already paired as \"{{name}}\", whose saved settings this version of Orca cannot read.",
       "alreadyPairedWslHost": "This server is already paired as \"{{name}}\". Orca manages it as a WSL host, so its pairing cannot be replaced here.",
       "hostSaveFailed": "Orca verified the host but could not save it. Check local settings storage and try again.",
@@ -3936,8 +3936,8 @@
       "repairCloudWorkspace": "This server belongs to a cloud workspace, which pairs it again when it resumes.",
       "repairSaveFailed": "Orca verified the server but could not save the new pairing. Check local settings storage and try again.",
       "selfPairingCode": "This pairing code is for this Orca itself. Generate the code on the other computer instead.",
-      "sshAccessChangePending": "This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
-      "sshAccessLinked": "Unlink this server's SSH access under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "sshAccessChangePending": "This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers before replacing its pairing or removing it.",
+      "sshAccessLinked": "Open this server's menu in Settings > Remote Orca Servers, choose \"SSH route…\", then \"Stop using SSH\" before replacing its pairing or removing it.",
       "wslHostDeployment": "Orca runs this server in a WSL distro for you; its pairing cannot be replaced or removed here. Remove the WSL host in Orca, or run `orca environment forget --environment <name> --yes` to remove it without contacting its distro."
     }
   },
@@ -4441,6 +4441,14 @@
       "unstagedFilesIncludingUntrackedDescription_one": "This will revert unstaged changes and permanently delete any untracked files among {{count}} file. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_other": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
     },
+    "projectSecrets": {
+      "attentionTitle_one": "{{count}} required secret needs attention",
+      "attentionTitle_other": "{{count}} required secrets need attention",
+      "failedTitle_one": "{{count}} required secret failed to resolve",
+      "failedTitle_other": "{{count}} required secrets failed to resolve",
+      "missingTitle_one": "{{count}} required secret unbound",
+      "missingTitle_other": "{{count}} required secrets unbound"
+    },
     "textGeneration": {
       "errors": {
         "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",
@@ -4512,7 +4520,7 @@
         "openCodeInvalidEvents": "OpenCode returned invalid JSON events.",
         "outputTooLarge": "{{label}} CLI command produced too much output. Check the agent CLI configuration and try again.",
         "planAgentUnsupported": "Agent \"{{agent}}\" does not support AI commit messages.",
-        "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git → AI Commit Messages.",
+        "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.",
         "planModelUnavailable": "Model \"{{model}}\" is not available for {{label}}.",
         "planModelWithoutThinking": "Model \"{{model}}\" does not support a thinking effort level.",
         "planThinkingLevelInvalid": "Thinking level \"{{level}}\" is not valid for {{model}}.",

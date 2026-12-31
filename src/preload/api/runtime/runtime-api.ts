@@ -106,6 +106,7 @@ export type RuntimeApi = {
     onMcpServersChanged?: (callback: () => void) => () => void
   }
   runtimeEnvironments: {
+    readonly previewOnly?: true
     desktopCreatedChatIds?: () => Promise<string[]>
     getStatusSnapshots: () => Promise<RuntimeHostStatusSnapshot[]>
     onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void) => () => void
@@ -135,6 +136,8 @@ export type RuntimeApi = {
     }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
     /** Names the paired server hosting the agent of a teammate view this window opens. */
     bindTeammateView: (args: { view: string; environmentId: string }) => Promise<void>
+    restoreTeammateViews?: () => void
+    releaseTeammateView?: (view: string) => void
     resolve: (args: { selector: string }) => Promise<PublicKnownRuntimeEnvironment>
     remove: (args: { selector: string }) => Promise<RuntimeEnvironmentRemoval>
     disconnect: (args: {

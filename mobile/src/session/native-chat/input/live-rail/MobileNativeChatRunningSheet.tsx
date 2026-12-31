@@ -18,7 +18,7 @@ import { MobileNativeChatWorkflowRows } from './MobileNativeChatWorkflowRows'
 import { ElapsedTime, SheetClock } from './mobile-native-chat-running-sheet-clock'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
-import { backgroundTaskRowStopId } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
+import { backgroundTaskRowStopId } from '#shared/agent-status/presentation/background-tasks/background-task-roster'
 import {
   liveRailClock,
   liveRailTaskName,

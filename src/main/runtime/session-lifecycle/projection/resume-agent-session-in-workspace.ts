@@ -23,7 +23,7 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { WslHostWindowsOnlyAgentError } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import { withAgentSessionAccountEnv } from '../../agent-session/environment/agent-session-account-env'
 
-export type AgentSessionResumeRefusal =
+type AgentSessionResumeRefusal =
   | 'window_owns_wake'
   | 'held_elsewhere'
   | 'no_resume_command'
@@ -31,7 +31,7 @@ export type AgentSessionResumeRefusal =
   | 'create_failed'
   | 'windows_only_cli'
 
-export type AgentSessionResumeResult =
+type AgentSessionResumeResult =
   | { ok: true; handle: string; paneKey: string; ptyId: string }
   | { ok: false; reason: Exclude<AgentSessionResumeRefusal, 'windows_only_cli'> }
   /** A WSL host found only a Windows copy of the agent CLI; message says how to fix it. */
@@ -39,7 +39,7 @@ export type AgentSessionResumeResult =
 
 type CreateTerminal = MobileTerminals['createRuntimeOwnedMobileSessionTerminal']
 
-export type WorkspaceAgentSessionResumeHost = {
+type WorkspaceAgentSessionResumeHost = {
   readonly claims: Pick<AgentSessionResumeClaims, 'claim'>
   /** Resolved as an act of the user's, who asked for the resume. */
   resolveLaunchScope(worktreeSelector: string): Promise<TerminalWorkspaceLaunchScope>

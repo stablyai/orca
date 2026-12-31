@@ -2,14 +2,14 @@ import type { MobileSessionGroups } from './mobile-session-groups'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
-import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type {
   StructuredAgentSessionCreateParams,
   StructuredAgentSessionForkSource
-} from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   createMobileStructuredAgentSession,
   forkMobileStructuredAgentSession

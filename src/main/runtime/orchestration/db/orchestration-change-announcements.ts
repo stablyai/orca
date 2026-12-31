@@ -7,7 +7,7 @@ import type { DispatchRowNotice } from './worker-status-notice'
 import type { OrchestrationDb } from './orchestration-db'
 import type { WorkerTerminalAutoReleaseRearm } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 
-export type OrchestrationChangeAudience = {
+type OrchestrationChangeAudience = {
   getDb(): OrchestrationDb | null
   getStore(): Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'> | null
   readLineageByPaneKey(): Record<string, AgentStatusOrchestrationContext> | undefined

@@ -182,6 +182,8 @@ const transforms = {
         ? [{ find: /^zod$/, replacement: process.env.ORCA_UNIT_ZOD_BUNDLE }]
         : []),
       ...createWorkspaceSourceResolver().aliases,
+      // For tests that load mobile code: mobile's own package.json hides the root `#shared/*`.
+      { find: '#shared', replacement: resolve('src/shared') },
       { find: '@renderer', replacement: resolve('src/renderer/src') },
       { find: '@', replacement: resolve('src/renderer/src') },
       { find: 'fs/promises', replacement: 'node:fs/promises' },

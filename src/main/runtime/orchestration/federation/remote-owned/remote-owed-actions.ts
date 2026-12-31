@@ -117,7 +117,7 @@ export async function sendOwedRemoteStop(
  * Sends the cancel an A reset owes the server for one link. B closes the peer Run and runs its
  * ordinary stop on each live worker; the debt ends when it answers that none remain.
  */
-export async function sendOwedRemoteRunCancel(
+async function sendOwedRemoteRunCancel(
   runtime: RemoteOwnedRuntime,
   link: RemoteRunLinkRow,
   now: () => number = Date.now

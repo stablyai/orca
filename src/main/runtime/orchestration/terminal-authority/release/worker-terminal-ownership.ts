@@ -146,7 +146,7 @@ export function deriveWorkerTerminalListState(params: {
     : 'active'
 }
 
-export type WorkerTerminalReleaseDecision =
+type WorkerTerminalReleaseDecision =
   | { action: 'already_released' }
   | { action: 'retained'; reason: WorkerTerminalRetainedReason }
   | { action: 'proceed' }

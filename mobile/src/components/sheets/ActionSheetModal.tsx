@@ -29,6 +29,8 @@ export type ActionSheetAction = {
   loading?: boolean
   skipAutoClose?: boolean
   closeBeforePress?: boolean
+  /** A menu's row, once the finger has stayed on it: reads what its screen opens on. */
+  readAhead?: () => void
   onPress: () => void
 }
 
@@ -36,6 +38,8 @@ type Props = {
   visible: boolean
   /** Text, or Text-compatible nodes such as a marked name. */
   title?: ReactNode
+  /** How many lines an uncentred title may take; one unless said. */
+  titleLines?: number
   /** What a screen reader hears for a title that is not plain text. */
   titleAccessibilityLabel?: string
   message?: string
@@ -71,6 +75,7 @@ function iconForAction(label: string, destructive?: boolean, icon?: LucideIcon):
 
 type ContentProps = {
   title?: ReactNode
+  titleLines?: number
   titleAccessibilityLabel?: string
   message?: string
   headerIcon?: ReactNode
@@ -87,6 +92,7 @@ type ContentProps = {
 
 export function ActionSheetContent({
   title,
+  titleLines = 1,
   titleAccessibilityLabel,
   message,
   headerIcon,
@@ -151,7 +157,7 @@ export function ActionSheetContent({
             {title ? (
               <Text
                 style={styles.title}
-                numberOfLines={1}
+                numberOfLines={titleLines}
                 accessibilityLabel={titleAccessibilityLabel}
               >
                 {title}
@@ -240,6 +246,7 @@ function groupActions(
 export function ActionSheetModal({
   visible,
   title,
+  titleLines,
   titleAccessibilityLabel,
   message,
   headerIcon,
@@ -281,6 +288,7 @@ export function ActionSheetModal({
     >
       <ActionSheetContent
         title={title}
+        titleLines={titleLines}
         titleAccessibilityLabel={titleAccessibilityLabel}
         message={message}
         headerIcon={headerIcon}

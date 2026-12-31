@@ -2,7 +2,7 @@ import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-ext
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import { getBrowserExtensionProfileStateStore } from '../profile-storage/browser-extension-profile-state-store'
 
-export type BrowserExtensionSidePanelOptions = {
+type BrowserExtensionSidePanelOptions = {
   /** Relative to the extension root; absent until the manifest or setOptions names a page. */
   path?: string
   enabled: boolean

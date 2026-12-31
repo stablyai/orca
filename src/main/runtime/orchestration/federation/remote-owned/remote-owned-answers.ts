@@ -132,7 +132,7 @@ export function errorData(error: unknown): Record<string, unknown> | undefined {
 }
 
 /** What the server's answer says that this Orca says otherwise. */
-export type ServerTerms = {
+type ServerTerms = {
   server: string
   forward?: RemoteForwardKey
   /** The link the call went under: the server's Run for it is this Orca's Run here. */

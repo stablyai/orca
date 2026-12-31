@@ -1,5 +1,6 @@
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeLaunchAccountPin } from '#shared/agent-accounts/launch-account-pin'
+import { customCliNamesClaudeFolder } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -112,9 +113,12 @@ export async function prepareRuntimePtySpawn(
   ctx.codexSelectionTarget = target.codexSelectionTarget
   // A launch pinned to its own account must not take the host's selected one.
   const claudePinned = claudeLaunchAccountPin(args.env) !== null
-  args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  const namesClaudeFolder = customCliNamesClaudeFolder(args.env)
+  if (!namesClaudeFolder) {
+    args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
+  }
   ctx.claudeAuth =
-    ctx.isClaudeLaunch && !claudePinned && ctx.deps.prepareClaudeAuth
+    ctx.isClaudeLaunch && !claudePinned && !namesClaudeFolder && ctx.deps.prepareClaudeAuth
       ? await ctx.deps.prepareClaudeAuth(ctx.codexSelectionTarget)
       : null
 

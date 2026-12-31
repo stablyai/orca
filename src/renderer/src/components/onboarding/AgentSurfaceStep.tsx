@@ -87,7 +87,7 @@ export function AgentSurfaceStep({
             i18n={i18n}
             defaults={t(
               'components.onboarding.agentSurface.switchNote',
-              'Not a permanent choice. Switch any time in <em>Settings → Chat UI</em>.'
+              'Not a permanent choice. Switch any time in <em>Settings → Chat & voice → Chat UI</em>.'
             )}
             components={{
               em: <span className="font-medium text-foreground" />

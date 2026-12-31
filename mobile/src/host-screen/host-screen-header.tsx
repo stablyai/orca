@@ -41,6 +41,7 @@ import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/
 import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useHostFleetTitlePress } from './use-host-fleet-title-press'
+import { useComputerMenuReadAhead } from './use-computer-menu-read-ahead'
 
 function isErrorVerdict(v: ConnectionVerdict): boolean {
   return isConnectionOutage(v) || v.kind === 'auth-failed'
@@ -139,6 +140,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
   const t = useMobileTranslation()
   const {
     actions,
+    client,
     connState,
     embedded,
     floatingWorkspaceEnabled,
@@ -156,6 +158,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
     setMenuOpen(false)
     setSharedLinksOpen(false)
   }
+  useComputerMenuReadAhead(hostId, client, menuOpen)
   // The computer's own bot links, once it lists bots; a server's live under that server's account.
   const listsBots = controller.bots.some(
     (entry) => entry.kind === 'listed' && entry.hostId === LOCAL_EXECUTION_HOST_ID

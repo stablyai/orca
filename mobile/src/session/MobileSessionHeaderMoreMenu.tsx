@@ -11,6 +11,7 @@ import {
   RotateCw,
   SquareChevronRight
 } from 'lucide-react-native'
+import { useAgentHistoryReadAhead } from '../agent-history/use-agent-history-read-ahead'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -98,6 +99,11 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
   const { canSplitTerminals, terminalSplitActive } = controller.terminalWebview
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId, sessionTabs } = controller.tabState
+  const readHistoryAhead = useAgentHistoryReadAhead(
+    hostId,
+    controller.connection.client,
+    worktreeId
+  )
   const { presentedConnState } = controller.connection
   const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const menu = resolveMobileSessionHeaderMenu({
@@ -169,6 +175,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
             renderIcon: () => (
               <MobileAgentSessionHistoryIcon size={17} color={colors.textPrimary} strokeWidth={2} />
             ),
+            readAhead: readHistoryAhead,
             onPress: openAgentSessionHistory
           }
         ]

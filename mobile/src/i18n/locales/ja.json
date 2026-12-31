@@ -3336,6 +3336,12 @@
       "activity": "アクティビティ",
       "sessions": "スレッド"
     },
+    "tabBar": {
+      "workspaces": "スペース",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成果物"
+    },
     "usage": {
       "active": "使用中",
       "connectDesktop": "Agent アカウントの使用状況を表示するには、{{desktop}} に接続してください。",
@@ -4772,7 +4778,6 @@
     "quickCommandRow": {
       "copyCommand": "「{{label}}」をコピー",
       "copyFailed": "コピーできませんでした",
-      "deleteCommand": "「{{label}}」を削除",
       "editCommand": "「{{label}}」を編集",
       "nothingToCopy": "コピーする内容がありません",
       "runCommand": "「{{label}}」を実行"
@@ -4865,8 +4870,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "ターミナルをクリア",
       "rename": "名前を変更する",
-      "switchToDesktop": "デスクトップ表示に切り替え",
-      "switchToPhone": "スマートフォン表示に切り替え"
+      "useDesktopWidth": "デスクトップ幅を使う",
+      "fitToPhone": "スマートフォンに合わせる"
     },
     "terminalLiveInputStatus": {
       "listening": "聞き取り中",
@@ -5241,9 +5246,9 @@
       "stopWorking": "{{title}} はまだ作業中です。タブを閉じると停止します。",
       "stopConfirm": "停止して閉じる",
       "olderCount": "以前の {{count}} 件",
-      "closeFinished_other": "完了した {{count}} 個のタブを閉じる",
+      "closeFinished": "完了したタブを閉じる",
+      "tabs": "タブ",
       "closeFinishedTitle_other": "完了した {{count}} 個のタブを閉じますか？",
-      "closeFinished_one": "完了した {{count}} 個のタブを閉じる",
       "closeFinishedTitle_one": "完了した {{count}} 個のタブを閉じますか？"
     },
     "tabMenu": {
@@ -6057,7 +6062,7 @@
       "agentCannotGenerateBranchName": "Agent「{{agent}}」はソース管理 AI のブランチ名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
       "agentCannotGenerateChatName": "Agent「{{agent}}」はチャット名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
       "noModelForAgent": "{{label}} で利用できるモデルがありません。",
-      "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git → AI コミットメッセージで追加してください。",
+      "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git とレビュー → ソース管理 AI のデフォルトで追加してください。",
       "planAgentUnsupported": "Agent「{{agent}}」は AI コミットメッセージに対応していません。",
       "planModelUnavailable": "モデル「{{model}}」は {{label}} で利用できません。",
       "planModelWithoutThinking": "モデル「{{model}}」は思考の強度設定に対応していません。",

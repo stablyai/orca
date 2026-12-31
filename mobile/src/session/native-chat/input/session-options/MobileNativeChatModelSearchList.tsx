@@ -10,13 +10,13 @@ import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
-import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
-import { nativeChatSessionChoiceLabel } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/native-chat-session-options'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { nativeChatSessionChoiceLabel } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   nativeChatModelSearchIndex,
   nativeChatModelSearchMatcher
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-model-search'
+} from '#shared/native-chat/input/session-options/native-chat-model-search'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import {
   browsedSelectItems,

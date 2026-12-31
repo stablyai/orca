@@ -183,6 +183,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     const readStatuses = async (recover = false): Promise<void> => {
       const owner = generation
       if (recover) {
+        statusApi.restoreTeammateViews?.()
         await refreshRuntimeEnvironmentCatalog()
         if (owner !== generation) {
           return

@@ -90,7 +90,7 @@ import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/i
 type Capabilities = NonNullable<RuntimeStatus['capabilities']>
 
 /** What only the runtime knows of itself; the rest of a capability answer comes from installed slots. */
-export type AdvertisedCapabilityFacts = {
+type AdvertisedCapabilityFacts = {
   hasRenderer: boolean
   hasOffscreen: boolean
   hasUsageRateLimits: boolean

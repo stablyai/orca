@@ -108,7 +108,7 @@ function setArmedPaneCountdown(
 }
 
 /** Reads only terminals with a deadline, through their deadline index, not every unreleased terminal. */
-export const NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL = `SELECT MIN(at) AS at FROM (
+const NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL = `SELECT MIN(at) AS at FROM (
   SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources INDEXED BY idx_worker_terminal_resources_auto_release
    WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
   UNION ALL

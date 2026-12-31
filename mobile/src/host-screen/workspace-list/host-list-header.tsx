@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react'
 import { Text } from 'react-native'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { DesktopLinkPairingBanner } from '../../components/host-connection/DesktopLinkPairingBanner'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { DesktopWslHostNoticeLine } from '../../worktree/execution-hosts/desktop-wsl-host-notice'

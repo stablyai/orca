@@ -1,6 +1,6 @@
 import * as z from 'zod'
-import { normalizedExecutionHostIdSchema as hostId } from '../../../src/shared/execution-host/execution-host-id-schema'
-import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
+import { normalizedExecutionHostIdSchema as hostId } from '#shared/execution-host/execution-host-id-schema'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 export const ownerSelectorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('self') }),
