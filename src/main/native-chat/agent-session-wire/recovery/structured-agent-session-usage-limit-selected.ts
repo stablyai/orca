@@ -1,4 +1,3 @@
-import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
@@ -12,7 +11,6 @@ import * as chain from './structured-agent-session-usage-limit-chain'
 
 type Send = Parameters<typeof send.sendUsageLimitContinue>[0]
 type Context = Pick<Send, 'deps' | 'holds' | 'attempts' | 'cold'> & {
-  preview?: boolean
   activeCut: (id: string, cut: chain.HostUsageLimitCut | null) => chain.HostUsageLimitCut | null
   available: (id: string) => boolean
   tick: () => Promise<void>
@@ -100,14 +98,6 @@ export class SelectedAccountChats {
     }
   }
 
-  preview(provider: string) {
-    if (provider !== 'claude' || !manualAccountMovesEnabled(provider)) {
-      return this
-    }
-    const holds = new UsageLimitAccountHolds(this.context.deps.agentHasOpenWork)
-    return new SelectedAccountChats({ ...this.context, holds, preview: true })
-  }
-
   async prepare(ids: string[]) {
     await this.context.cold.readUnread(ids)
     this.context.holds.beginPass(this.context.deps.now())
@@ -142,7 +132,7 @@ export class SelectedAccountChats {
       if (discovery?.auto || !read || !current()) {
         continue
       }
-      await holds.attribute(id, deps.host, read, deps.now(), this.context.preview)
+      await holds.attribute(id, deps.host, read, deps.now())
       const row = this.row(id, read, provider, switchedAt, assignment)
       if (row) {
         chats.push(row)

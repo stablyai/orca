@@ -1,4 +1,3 @@
-import { keptStartFailure } from '../../../claude/structured/launch/claude-chat-account'
 // Only queued work or provider operations start children. Run waits outside serialization;
 // fence each state commit so concurrent sends remain immediately acceptable.
 
@@ -239,15 +238,10 @@ async function runStart(
     throw error
   }
   if (!attached.ok) {
-    const result = structuredAgentSessionStartRefused(attached.refusal, acquisitionError, {
+    return structuredAgentSessionStartRefused(attached.refusal, acquisitionError, {
       aborted,
       expired
     })
-    if (!result.ok && !aborted && !expired) {
-      const record = context.deps.store.getRecord(sessionId)
-      keptStartFailure(record, result, acquisitionError, accountFence)
-    }
-    return result
   }
   return published
     ? { ok: true }

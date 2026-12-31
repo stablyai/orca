@@ -332,7 +332,7 @@ export type StructuredAgentSessionHostDeps = {
    *  throw while that account's folder is missing; `identity` names it regardless. */
   launchAccountHome?: (
     record: AgentSessionRecord,
-    purpose?: 'read' | 'identity' | 'selection'
+    purpose?: 'read' | 'identity'
   ) => Promise<AccountHome | null>
   /** The MCP servers a chat's agent launched with from Orca (a bot's own, the host list's), against
    *  what its next launch would get; a chat that got none never refreshes for tools. */

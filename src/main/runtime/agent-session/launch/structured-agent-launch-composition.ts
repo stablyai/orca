@@ -7,6 +7,7 @@ import type { SuggestInput, SuggestOutcome } from '../../../bots/look-around/bot
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import * as relayFront from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -77,7 +78,7 @@ export type StructuredAgentLaunchSources = {
 /** Resolve each input lazily once in agent-defined order; refusals before directory reads leave floating records unpinned. */
 export type StructuredAgentLaunchBasis = Pick<
   StructuredLaunchRequest,
-  'start' | 'accountFence' | 'targetAccount' | 'resumeAccount' | 'permissionMode'
+  'start' | 'accountFence' | 'targetAccount'
 > & {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
@@ -104,6 +105,8 @@ export type StructuredAgentLaunchBasis = Pick<
   commandSettings(): StructuredAgentCommandSettings
   /** After a missing program, refresh both environment reads together; absent means no retry. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
+  /** The permission mode the host decided this start runs with; absent asks. */
+  permissionMode?: AgentChatPermissionChoice
   /** The session may only read: the agent's part adds its own enforcement of this mode. */
   readOnly: ReadOnlySessionMode | null
   /** Set only for a look-around run: saves its suggestion without a shell. */
@@ -192,8 +195,7 @@ async function composedPart<L>(
     record,
     start,
     accountFence,
-    targetAccount: input.targetAccount,
-    resumeAccount: input.resumeAccount,
+    ...(input.targetAccount ? { targetAccount: input.targetAccount } : {}),
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,

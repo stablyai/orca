@@ -51,7 +51,7 @@ type CandidateResult =
   | { kind: 'cancelled' }
 
 export type SidecarPromptSuggestionRunInput = {
-  record: AgentSessionRecord
+  record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'accountHome' | 'location'>
   cwd: string
   stateDirectory?: string
   conversationStateXml: string
@@ -260,12 +260,13 @@ async function runSingleCandidate(
     hostBase,
     input.agentEnvResolvers,
     wslDistro,
-    input.signal,
-    binaryOverride ? undefined : input.record
+    input.signal
   )
-  const cancelled = isCancelled()
-  if (cancelled || !preparedEnv.ok) {
-    return { kind: cancelled ? 'cancelled' : 'failed' }
+  if (isCancelled()) {
+    return { kind: 'cancelled' }
+  }
+  if (!preparedEnv.ok) {
+    return { kind: 'failed' }
   }
   const thinkingLevel = resolveSidecarLowEffort(agentId, model)
   const isClaude = agentId === 'claude'

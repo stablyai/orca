@@ -1,4 +1,3 @@
-import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import * as codexLaunch from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -107,7 +106,7 @@ export class StructuredAgentAccountHomes {
    *  folder exists; the default read checks availability. */
   async resolveForRecord(
     record: AgentSessionRecord,
-    purpose: 'read' | 'identity' | 'selection' = 'read'
+    purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
     const metadata = structuredAgentRuntimeMetadata(provider)
@@ -121,18 +120,7 @@ export class StructuredAgentAccountHomes {
     if (!beforeFirstTurn && !(await metadata.launchFollowsSelection?.(launchEnv))) {
       return null
     }
-    const chat = purpose === 'selection' ? undefined : claudeChatAccount(record)
-    if (chat && !chat.selected) {
-      if (chat.reason) {
-        return null
-      }
-      return { variable: 'CLAUDE_CONFIG_DIR', path: chat.home() }
-    }
-    const read = this.resolverFor(
-      provider,
-      '',
-      beforeFirstTurn ? 'catalog' : purpose === 'selection' ? 'read' : purpose
-    )
+    const read = this.resolverFor(provider, '', beforeFirstTurn ? 'catalog' : purpose)
     return (await read?.({ launchEnv, location })) ?? null
   }
 

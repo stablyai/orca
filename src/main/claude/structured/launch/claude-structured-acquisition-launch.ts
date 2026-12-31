@@ -72,25 +72,14 @@ export async function claudeUsesHostCredentials(
 export async function verifyClaudeTargetAuth(
   connection: Pick<ClaudeSession['connection'], 'initializationResult' | 'getSettings'>,
   proof: Pick<ClaudeSession['initialization']['proof'], 'seen'>,
-  timeoutMs: number | undefined,
-  launch: Pick<ClaudeStructuredLaunch, 'resumeAccount' | 'accountRecipe'>
+  timeoutMs: number | undefined
 ): Promise<void> {
-  const chat = launch.resumeAccount
-  if (chat && !chat.current()) {
-    throw launchAccountFencedError()
-  }
-  if (chat?.selected) {
-    return
-  }
   const initialization = await connection.initializationResult()
   const authError = claudeInitializationAuthError(initialization, 'managed')
   if (authError) {
     throw claudeNoLoginStartFailure(authError)
   }
   const settings = await readClaudeStructuredSessionSettings(connection, timeoutMs)
-  if (chat && launch.accountRecipe) {
-    await checkClaudeTarget(chat, chat.router, launch.accountRecipe)
-  }
   if (claudeStartupAccountOverridden(initialization, settings, proof.seen())) {
     throw new AgentSessionAcquisitionRefusal(
       'Claude account overridden',
@@ -167,44 +156,28 @@ export async function resolveClaudeAcquisitionLaunch(args: {
           )
         }
       : input.identity
-    const requested = input.targetAccount
-    if (requested && !requested.current()) {
+    const target = input.targetAccount
+    if (target && !target.current()) {
       throw launchAccountFencedError()
     }
     const launch = await deps
       .resolveLaunch({
         identity: launchIdentity,
-        resumeAccount: input.resumeAccount,
         spawnToken: input.spawnToken,
-        targetAccount: requested,
-        accountFence: input.accountFence,
+        ...(target ? { targetAccount: target, accountFence: input.accountFence } : {}),
         ...(input.permissionMode ? { permissionMode: input.permissionMode } : {})
       })
       .catch((error: unknown) => {
         throw launchPreparationFailure(error)
       })
     acquisitions.assertCurrent(sessionId, attempt)
-    const chat = launch.resumeAccount
-    const target = requested ?? (chat?.selected ? undefined : chat)
-    const fence =
-      input.accountFence ??
-      (chat?.selected ? agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, chat.home()) : undefined)
-    if (chat?.selected) {
-      const prepare = launch.beforeSpawn
-      launch.beforeSpawn = async (cwd, env) => {
-        await prepare?.(cwd, env)
-        if (!chat.current()) {
-          throw launchAccountFencedError()
-        }
-      }
-    }
     // A replayed start launches only on the account its replay was allowed for: an account chosen
     // since then gets no cold start on that allowance, and nothing spawns.
     if (
-      fence &&
+      input.accountFence &&
       !agentSessionAccountHomesEqual(
         agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, launch.claudeConfigDir),
-        fence
+        input.accountFence
       )
     ) {
       throw launchAccountFencedError()

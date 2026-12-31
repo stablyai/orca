@@ -1,4 +1,3 @@
-import type { ClaudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -16,7 +15,6 @@ export type StructuredLaunchRequest = {
   spawnToken: string
   accountFence?: AgentSessionRecord['accountHome']
   targetAccount?: TargetAccount
-  resumeAccount?: ClaudeChatAccount
   start?: { startedFor: string | undefined; passive: boolean; current: () => boolean }
   permissionMode?: AgentChatPermissionChoice
 }

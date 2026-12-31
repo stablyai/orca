@@ -1,4 +1,3 @@
-import type { ClaudeChatAccount } from './claude-chat-account'
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -43,7 +42,6 @@ export type ClaudeStructuredLaunch = {
   beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
-  resumeAccount?: ClaudeChatAccount
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */
   resumeLeafUuid: string | null

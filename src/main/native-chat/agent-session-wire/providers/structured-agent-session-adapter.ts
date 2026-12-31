@@ -1,4 +1,3 @@
-import type { ClaudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
@@ -146,7 +145,6 @@ export type StructuredAgentSessionAcquireInput = Pick<
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
     targetAccount?: TargetAccount
-    resumeAccount?: ClaudeChatAccount
     restartAccountCurrent?: RestartAccountCheck
     startedFor?: string | undefined
     passiveRelayRebind?: boolean | undefined

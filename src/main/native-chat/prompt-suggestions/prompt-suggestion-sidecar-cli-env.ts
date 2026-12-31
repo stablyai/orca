@@ -1,5 +1,3 @@
-import { claudeChatSidecar } from '../../claude/structured/launch/claude-chat-account'
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   processEnvWithoutAgentSession,
@@ -134,8 +132,7 @@ export async function resolveSidecarCliEnv(
   hostBase: Record<string, string> | undefined,
   resolvers: CommitMessageAgentEnvironmentResolvers | undefined,
   wslDistro: string | undefined,
-  signal?: AbortSignal,
-  record?: AgentSessionRecord
+  signal?: AbortSignal
 ): Promise<{ ok: true; env?: NodeJS.ProcessEnv } | { ok: false }> {
   if (!resolvers) {
     return { ok: true }
@@ -153,12 +150,6 @@ export async function resolveSidecarCliEnv(
   inheritWindowsDiscoveryPath(hostBase ?? process.env, base)
   stripInheritedAgentSessionEnv(base)
   try {
-    if (agentId === 'claude' && record) {
-      const chat = await claudeChatSidecar(record, base)
-      if (chat) {
-        return { ok: true, env: chat.env }
-      }
-    }
     if (agentId === 'claude' && resolvers.prepareForClaudeLaunch) {
       applyClaudeLaunchPreparation(
         base,

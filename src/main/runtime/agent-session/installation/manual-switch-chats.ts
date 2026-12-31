@@ -58,7 +58,6 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     return worker !== false && JSON.stringify([id, record.location.workspaceId, from, worker])
   }
   const selected = host.usageLimitContinue.selected
-  const preview = selected.preview(provider)
   let room: ReturnType<typeof quotaCheck> | undefined
   const assignment = (id: string) => [owner(id)]
   const movableSession = (id: string) => {
@@ -107,7 +106,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     }
     const reserved = new Set<string>()
     const switchedAt = Date.now()
-    const [cut] = await preview.list(provider, switchedAt, current, assignment, {
+    const [cut] = await selected.list(provider, switchedAt, current, assignment, {
       ids: [id],
       reserved,
       auto: pick.auto || repeat
