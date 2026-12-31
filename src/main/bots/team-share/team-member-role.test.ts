@@ -1,6 +1,8 @@
 // A team Member uses a shared agent and cannot change it or reach the owner's computer, through the
 // host's real sockets, dispatcher, runtime and stores. What this catches is somebody getting access
 // their team took away.
+import type { RpcContext } from '../../runtime/rpc/core'
+import { updateBot } from '../../runtime/rpc/methods/bots-update'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -250,12 +252,30 @@ describe('a team Member', () => {
     for (const field of ['members', 'notifications'] as const) {
       expect(bot()[field]).toEqual(before[field])
     }
+    // Of the owner's projects, those on this computer, without a value.
+    const project = (id: string) => ({
+      id,
+      displayName: `${id} name`,
+      sourceRepoIds: [],
+      config: { envVars: { URL: 'env-value' }, secretDeclarations: [{ name: `${id} key` }] }
+    })
+    const projects = ['project-1', 'project-2', 'project-ssh'].map(project)
+    vi.spyOn(r.runtime, 'listProjects').mockReturnValue(projects as never)
+    const onSsh = { projectId: 'project-ssh', hostId: 'ssh:target-1' }
+    vi.spyOn(r.runtime, 'listVisibleProjectHostSetups').mockReturnValue([onSsh] as never)
+    const choices = JSON.stringify(await mate.call('bots.projectChoices', { botId }))
+    expect(choices).toMatch(/project-1 key.*project-2 name/)
+    expect(choices).not.toMatch(/project-ssh|project-2 key|env-value/)
     // A grant is for the project it was picked under, which the owner may have changed meanwhile.
     const updates = { projectSecretGrants: ['DEPLOY'] }
     const grant = (forProjectId?: string) =>
       mate.call('bots.update', { botId, updates, ...(forProjectId ? { forProjectId } : {}) })
     expect(await grant()).toMatchObject({ ok: false })
     expect(await grant('project-2')).toMatchObject({ ok: false })
+    expect(bot().projectSecretGrants ?? []).toEqual([])
+    // An older Orca of the owner's names no project: not after a teammate chose this one.
+    const owner = { runtime: r.runtime, callerScope: { kind: 'owner' } } as unknown as RpcContext
+    await expect(updateBot({ botId, updates }, owner)).rejects.toThrow('A teammate changed')
     expect(bot().projectSecretGrants ?? []).toEqual([])
     expect(await grant('project-1')).toMatchObject({ ok: true })
     expect(bot().projectSecretGrants).toEqual(['DEPLOY'])
@@ -274,15 +294,26 @@ describe('a team Member', () => {
     const mate = await matesComputer(r, { worksInWorkspaces: false })
     const { botId } = TEAMMATE
     const { records } = r.runtime.parts.bots
-    await records.update(botId, { permissionMode: 'ask', lookAround: { on: false } })
-    const updates = { permissionMode: 'full-access' }
-    expect(await mate.call('bots.update', { botId, updates })).toMatchObject({ ok: false })
+    const projects = { projectId: 'project-1', skillProjects: ['repo-1'] }
+    await records.update(botId, { permissionMode: 'ask', lookAround: { on: false }, ...projects })
+    for (const updates of [
+      { permissionMode: 'full-access' },
+      { projectId: null },
+      { projectSecretGrants: ['DEPLOY'] },
+      { skillProjects: [] }
+    ]) {
+      const sent = { botId, forProjectId: 'project-1', updates }
+      expect(await mate.call('bots.update', sent)).toMatchObject({ ok: false })
+    }
+    expect(records.list().find(({ id }) => id === botId)).toMatchObject(projects)
     expect(records.list().find(({ id }) => id === botId)?.permissionMode).toBe('ask')
     // What they could change before stays, and its answer shows no more than the list.
     const renamed = await mate.call('bots.update', { botId, updates: { name: 'Two' } })
-    expect(renamed).toMatchObject({ ok: true })
+    expect(renamed.ok).toBe(true)
     for (const seen of [renamed, await mate.call('bots.list')]) {
-      expect(JSON.stringify(seen)).not.toMatch(/permissionMode|lookAround|agentPermission/)
+      expect(JSON.stringify(seen)).not.toMatch(
+        /permissionMode|lookAround|agentPermission|project-1|repo-1/
+      )
     }
   })
 

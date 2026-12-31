@@ -11,8 +11,10 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 const PATH_SCORE_OFFSET = 1000
 const REPO_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
-type RepoMatch = {
-  repo: Repo
+type SearchedRepo = Pick<Repo, 'displayName' | 'path'>
+
+type RepoMatch<T> = {
+  repo: T
   score: number
   index: number
 }
@@ -40,7 +42,7 @@ function indexOfOrNull(text: string, query: string): number | null {
   return index === -1 ? null : index
 }
 
-function matchScore(repo: Repo, query: RepoSearchQuery): number | null {
+function matchScore(repo: SearchedRepo, query: RepoSearchQuery): number | null {
   const displayNameIndex = indexOfRepoSearchText(repo.displayName, query)
   if (displayNameIndex !== -1) {
     return displayNameIndex
@@ -55,7 +57,10 @@ function matchScore(repo: Repo, query: RepoSearchQuery): number | null {
   return null
 }
 
-export function searchRepos(repos: readonly Repo[], rawQuery: string): readonly Repo[] {
+export function searchRepos<T extends SearchedRepo>(
+  repos: readonly T[],
+  rawQuery: string
+): readonly T[] {
   if (isRepoSearchQueryTooLarge(rawQuery)) {
     return []
   }
@@ -64,7 +69,7 @@ export function searchRepos(repos: readonly Repo[], rawQuery: string): readonly 
     return repos
   }
 
-  const matches: RepoMatch[] = []
+  const matches: RepoMatch<T>[] = []
   for (const [index, repo] of repos.entries()) {
     const score = matchScore(repo, query)
     if (score !== null) {

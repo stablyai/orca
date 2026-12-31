@@ -360,7 +360,10 @@ export async function updateBot(
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
-      ...(updates.paused !== undefined && before && { paused: before.paused })
+      ...(updates.paused !== undefined && before && { paused: before.paused }),
+      ...(updates.projectId !== undefined && { projectId: before?.projectId }),
+      ...(updates.projectSecretGrants && { projectSecretGrants: before?.projectSecretGrants }),
+      ...(updates.skillProjects && { skillProjects: before?.skillProjects })
     }
     publish(
       readHostBots(hostId).map((entry) =>

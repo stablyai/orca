@@ -1,6 +1,10 @@
 import { useMemo } from 'react'
 import { FolderKanban, KeyRound } from 'lucide-react'
-import { projectsForBot } from '#shared/bots/workspaces/bot-project-choices'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -36,8 +40,21 @@ export function BotProjectBindingGroup({
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
   const linkableProjects = useMemo(
-    () => shared?.projects ?? projectsForBot(bot, ownProjects, projectHostSetups, repos),
-    [bot, ownProjects, projectHostSetups, repos, shared?.projects]
+    () =>
+      shared?.projects ??
+      ownProjects.filter((project) => {
+        if (project.id === bot.projectId) {
+          return true
+        }
+        const hostIds = getProjectHostIds(project, projectHostSetups, repos)
+        // This computer's Orca also stores the projects on its SSH hosts.
+        return (
+          hostIds.has(bot.hostId) ||
+          (bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+            [...hostIds].some((hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'))
+        )
+      }),
+    [bot.hostId, bot.projectId, ownProjects, projectHostSetups, repos, shared?.projects]
   )
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []

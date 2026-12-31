@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { useSharedBotProjects } from '@/components/bots/settings-view/use-shared-bot-projects'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { catalogOwnsHost } from '@/store/project-groups/project-group-owner-routing'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -9,8 +10,14 @@ import type { Bot } from '#shared/bot-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { BotOwnSkillsView, BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
 
+/** What the Skills page draws of a project. */
+export type BotSkillRepo = Pick<
+  Repo,
+  'id' | 'displayName' | 'path' | 'connectionId' | 'executionHostId'
+>
+
 /** The projects the bot's host lists, the only ones it can resolve: its own, and those it reaches over SSH. */
-export function useBotHostRepos(bot: Bot): readonly Repo[] {
+export function useBotHostRepos(bot: Bot): readonly BotSkillRepo[] {
   const { hostId } = bot
   const repos = useUserManagedRepos()
   const own = useMemo(
@@ -39,6 +46,8 @@ export function useBotSkillProjects(
   const [views, setViews] = useState<Map<string, BotSkillProjectView> | null>(null)
   const key = repoIds.join('\n')
   const { hostId } = bot
+  // Read again once its host is back.
+  const offline = useBotHostOffline(hostId)
   useEffect(() => {
     if (!enabled) {
       return
@@ -59,7 +68,7 @@ export function useBotSkillProjects(
     return () => {
       current = false
     }
-  }, [key, enabled, hostId])
+  }, [key, enabled, hostId, offline])
   return views
 }
 
@@ -70,6 +79,7 @@ export function useBotOwnSkills(
 ): BotOwnSkillsView | null | undefined {
   const [own, setOwn] = useState<BotOwnSkillsView | null | undefined>(undefined)
   const { hostId, id, agent } = bot
+  const offline = useBotHostOffline(hostId)
   useEffect(() => {
     let current = true
     setOwn(undefined)
@@ -87,7 +97,7 @@ export function useBotOwnSkills(
     return () => {
       current = false
     }
-  }, [hostId, id, agent])
+  }, [hostId, id, agent, offline])
   return own
 }
 

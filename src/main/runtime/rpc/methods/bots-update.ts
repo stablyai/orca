@@ -43,7 +43,15 @@ const WHO_CAN_ASK: readonly BotUpdateField[] = [
   'removeMembers'
 ]
 
-const PROJECTS: readonly BotUpdateField[] = ['projectId', 'projectSecretGrants', 'skillProjects']
+const ONLY_THE_OWNERS: readonly BotUpdateField[] = [...WHO_CAN_ASK, 'notifications']
+
+/** Not for a teammate without the bot's settings, nor for an agent. */
+const FULL_ACCESS: readonly BotUpdateField[] = [
+  'permissionMode',
+  'projectId',
+  'projectSecretGrants',
+  'skillProjects'
+]
 
 const CONNECTOR_BINDINGS: readonly BotUpdateField[] = [
   'slack',
@@ -58,6 +66,31 @@ const CONNECTOR_BINDINGS: readonly BotUpdateField[] = [
 
 const changesAny = (updates: BotUpdateParams['updates'], fields: readonly BotUpdateField[]) =>
   fields.some((field) => updates[field] !== undefined)
+
+// Bots whose project a teammate chose since this host started.
+const projectsTeammatesChose = new Set<string>()
+
+/** An edit made under another project than the bot has now. An older Orca of the owner's doesn't say which
+ *  it was made under; that counts only once a teammate chose the project, which its window may not show yet. */
+function refuseMisplacedEdit(
+  { botId, forProjectId, updates }: BotUpdateParams,
+  current: Bot,
+  isTeammate: boolean
+): void {
+  if (forProjectId !== undefined && forProjectId !== (current.projectId ?? null)) {
+    throw new InvalidArgumentError('This bot’s project just changed. Try again.')
+  }
+  const project = updates.projectId === undefined ? forProjectId : updates.projectId
+  if (
+    updates.projectSecretGrants?.length &&
+    !project &&
+    (isTeammate || projectsTeammatesChose.has(botId))
+  ) {
+    throw new InvalidArgumentError(
+      'A teammate changed this bot’s project. Update Orca on this computer to change its secrets.'
+    )
+  }
+}
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -80,26 +113,23 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
-  if (changesAny(u, [...WHO_CAN_ASK, ...PROJECTS, 'permissionMode'])) {
+  if (changesAny(u, WHO_CAN_ASK) || changesAny(u, FULL_ACCESS)) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  if (share && u.permissionMode !== undefined && !teammateHasSettings(share)) {
+  if (share && !teammateHasSettings(share) && changesAny(u, FULL_ACCESS)) {
     throw new InvalidArgumentError(
       'Only somebody with full access changes this, on their computer.'
     )
   }
   if (isTeammate) {
     // What stays the owner's for somebody with full access too.
-    if (changesAny(u, [...WHO_CAN_ASK, 'notifications'])) {
+    if (changesAny(u, ONLY_THE_OWNERS)) {
       throw new InvalidArgumentError(NOT_A_TEAMMATES)
     }
     if (changesAny(u, CONNECTOR_BINDINGS)) {
       throw new InvalidArgumentError(
         'Only the owner can change connector bindings through bots.update.'
       )
-    }
-    if (u.projectSecretGrants && u.projectId === undefined && params.forProjectId === undefined) {
-      throw new InvalidArgumentError('Say which project these secrets are for.')
     }
   }
   const hasSetupMutation =
@@ -128,9 +158,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const updatePromise = context.runtime.parts.bots.records.update(params.botId, (current) => {
-    if (params.forProjectId !== undefined && params.forProjectId !== (current.projectId ?? null)) {
-      throw new InvalidArgumentError('This bot’s project just changed. Try again.')
-    }
+    refuseMisplacedEdit(params, current, isTeammate)
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
@@ -177,6 +205,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
   }
   if (projectChanged) {
+    if (isTeammate) {
+      projectsTeammatesChose.add(bot.id)
+    } else {
+      projectsTeammatesChose.delete(bot.id)
+    }
     // Drop live host MCP reach immediately and relaunch running chats on next turn with the new project.
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
