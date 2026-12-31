@@ -125,7 +125,7 @@ const withImages = (images: PluginHostImages | undefined) =>
 
 /** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
  *  a components panel ignores it. */
-export function projectPluginPanelRetention(
+function projectPluginPanelRetention(
   panel: Pick<PluginPanelContribution, 'whenHidden' | 'ui'>
 ): Pick<PluginHostPanel, 'retainWhenHidden'> {
   return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}

@@ -1,4 +1,5 @@
 import { BackendDocumentDelivery, serverStreamEndpoint } from '../backend/backend-document-delivery'
+import { setupDriverWriteHarness } from '../ipc/pty/delivery/pty-window-holder-test-harness'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
@@ -22,11 +23,8 @@ import {
   type BackendPortIpcRenderer
 } from '../../preload/backend/acquire-backend-port'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
+import { createMockPortPair } from './backend-document-port-test-helper'
 import type { MessagePortMain, UtilityProcess, WebContents, WebFrameMain } from 'electron'
-
-type MockBackendPort = MessagePortMain & { closed: boolean; toBackendPort(): BackendPort }
-type MockRendererPort = MessagePort & { closed: boolean; toBackendPort(): BackendPort }
-type MockPortPair = { backendSide: MockBackendPort; rendererSide: MockRendererPort }
 
 function toMessagePortMain(port: unknown): MessagePortMain {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test double implements the MessagePortMain methods exercised by BackendDocumentPortBroker.
@@ -38,134 +36,6 @@ function toUtilityChild(child: {
 }): UtilityProcess {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Broker only invokes postMessage on the child handle.
   return child as unknown as UtilityProcess
-}
-
-function createMockPortPair(): MockPortPair {
-  const backendListeners = new Set<(event: { data: unknown }) => void>()
-  const rendererListeners = new Set<(event: MessageEvent) => void>()
-  const backendClose = new Set<() => void>()
-  const rendererClose = new Set<() => void>()
-  let closed = false
-
-  const closeAll = (): void => {
-    if (closed) {
-      return
-    }
-    closed = true
-    backendSide.closed = true
-    rendererSide.closed = true
-    for (const fn of Array.from(backendClose)) {
-      fn()
-    }
-    for (const fn of Array.from(rendererClose)) {
-      fn()
-    }
-  }
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal in-memory MessagePortMain double for broker tests.
-  const backendSide = {
-    closed: false,
-    postMessage(message: unknown) {
-      if (closed) {
-        throw new Error('Port closed')
-      }
-      queueMicrotask(() => {
-        if (closed) {
-          return
-        }
-        const event = new MessageEvent('message', { data: message })
-        for (const fn of Array.from(rendererListeners)) {
-          fn(event)
-        }
-      })
-    },
-    start() {},
-    close: closeAll,
-    toBackendPort(): BackendPort {
-      return {
-        postMessage: (message) => backendSide.postMessage(message),
-        onMessage(listener) {
-          const wrapped = (event: { data: unknown }): void => listener(event.data)
-          backendListeners.add(wrapped)
-          return () => backendListeners.delete(wrapped)
-        },
-        onClose(listener) {
-          backendClose.add(listener)
-          return () => backendClose.delete(listener)
-        },
-        close: closeAll
-      }
-    }
-  } as unknown as MockBackendPort
-
-  const listenerMap = new WeakMap<EventListenerOrEventListenerObject, () => void>()
-  const messageListenerMap = new WeakMap<
-    EventListenerOrEventListenerObject,
-    (event: MessageEvent) => void
-  >()
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal in-memory MessagePort double for preload acquisition tests.
-  const rendererSide = {
-    closed: false,
-    postMessage(message: unknown) {
-      if (closed) {
-        throw new Error('Port closed')
-      }
-      queueMicrotask(() => {
-        if (closed) {
-          return
-        }
-        for (const fn of Array.from(backendListeners)) {
-          fn({ data: message })
-        }
-      })
-    },
-    start() {},
-    close: closeAll,
-    addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-      if (type === 'message' && typeof listener === 'function') {
-        const wrapped = (event: MessageEvent): void => listener(event)
-        messageListenerMap.set(listener, wrapped)
-        rendererListeners.add(wrapped)
-      }
-      if (type === 'close' && typeof listener === 'function') {
-        const wrapped = (): void => listener(new Event('close'))
-        listenerMap.set(listener, wrapped)
-        rendererClose.add(wrapped)
-      }
-    },
-    removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-      if (type === 'message') {
-        const wrapped = messageListenerMap.get(listener)
-        if (wrapped) {
-          rendererListeners.delete(wrapped)
-        }
-      }
-      if (type === 'close') {
-        const wrapped = listenerMap.get(listener)
-        if (wrapped) {
-          rendererClose.delete(wrapped)
-        }
-      }
-    },
-    toBackendPort(): BackendPort {
-      return {
-        postMessage: (message) => rendererSide.postMessage(message),
-        onMessage(listener) {
-          const wrapped = (event: MessageEvent): void => listener(event.data)
-          rendererListeners.add(wrapped)
-          return () => rendererListeners.delete(wrapped)
-        },
-        onClose(listener) {
-          rendererClose.add(listener)
-          return () => rendererClose.delete(listener)
-        },
-        close: closeAll
-      }
-    }
-  } as unknown as MockRendererPort
-
-  return { backendSide, rendererSide }
 }
 
 function createFakeContents(id: number, frameToken: string) {
@@ -557,6 +427,67 @@ it('requires a fresh Enter to submit a damaged line after another reconnect', as
     off()
   } finally {
     again.backendSide.close()
+    pair.backendSide.close()
+    replacement.backendSide.close()
+    vi.useRealTimers()
+  }
+})
+
+it('keeps typing in order after a phone refuses a key, Escape or paste and hands back control', async () => {
+  const { pair, replacement } = mockPtyPorts()
+  const { ipc, main, fakeProvider, admission, setDriver, cleanup } = setupDriverWriteHarness(
+    't',
+    'mobile'
+  )
+  const peers = new BackendDocumentPeers('one', async () => false, undefined, {
+    onAdmit: (_b, send) => void (main.webContents.send = (c, p) => void send({ t: 'pty', c, p })),
+    onStream: (_b, f) => {
+      if (f.t === 'pty') {
+        ipc.emitFrom(main.webContents, f.c, f.p)
+      }
+    },
+    invoke: async (_b, m, p) => ipc.invokeFrom(main.webContents, m, p)
+  })
+  try {
+    expect(peers.admit(admission, pair.backendSide.toBackendPort(), true)).toBe(true)
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const lost: string[] = []
+    const off = ptyApi.onDroppedReconnectInput?.((ids) => lost.push(...ids))
+    const offData = ptyApi.onData(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    ptyApi.write('t', 'x', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    setDriver('desktop')
+    ptyApi.write('t', 'fresh', 'driving')
+    ptyApi.write('t', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fakeProvider.writes.map((w) => w.data)).toEqual(['fresh', '\r'])
+    expect(lost).toEqual([])
+    setDriver('mobile')
+    await expect(ptyApi.writeAccepted('t', '\x1b', 'driving')).resolves.toBe(false)
+    await expect(ptyApi.writeAccepted('t', 'pasted text', 'driving')).resolves.toBe(false)
+    expect(
+      ipc.invokeFrom(main.webContents, 'pty:writeAccepted', {
+        id: 't',
+        data: 'v',
+        inputKind: 'driving',
+        requireWriteSettlement: 'typing'
+      })
+    ).toBe(false)
+    setDriver('desktop')
+    ptyApi.write('t', 'after-paste', 'driving')
+    ptyApi.write('t', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fakeProvider.writes.map((w) => w.data)).toEqual(['fresh', '\r', 'after-paste', '\r'])
+    expect(lost).toEqual([])
+    fakeProvider.state.refuseWrites = true
+    await expect(ptyApi.writeAccepted('t', 'drop', 'driving')).resolves.toBe(false)
+    expect(lost).toEqual(['t'])
+    offData()
+    off?.()
+  } finally {
+    peers.closeAll()
+    cleanup()
     pair.backendSide.close()
     replacement.backendSide.close()
     vi.useRealTimers()
