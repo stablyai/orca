@@ -8,7 +8,8 @@ import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
 import { reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { formatOpenSshForwardHost } from './system-ssh-muxed-forward-cancel'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 
 export const SYSTEM_SSH_FORWARD_STARTUP_GRACE_MS = 750
 export const SYSTEM_SSH_FORWARD_LISTENER_PROBE_INTERVAL_MS = 50
@@ -62,7 +63,7 @@ export function buildSystemSshPortForwardArgs(
     '-o',
     'ExitOnForwardFailure=no',
     '-L',
-    `127.0.0.1:${localPort}:${remoteHost}:${remotePort}`
+    `127.0.0.1:${localPort}:${formatOpenSshForwardHost(remoteHost)}:${remotePort}`
   ]
   if (destinationIndex === -1) {
     args.unshift(...forwardArgs)

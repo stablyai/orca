@@ -1,18 +1,19 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { OrchestrationCoordinatorKey } from '../addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { MESSAGE_TYPES } from '../db/orchestration-records'
 import { exposeUtcTimestamp } from '../db/utc-timestamp'
 import { currentRunCoordinatorOrcaSessionIdSql } from '../db/runs/run-coordinator-orca-session'
 import {
   closedApproval,
   type WorkerApprovalPayload
-} from '../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import { readApprovalReport } from '../workers/approvals/worker-approval-report'
 
 const nullable = lazyZodSchema(() => z.string().nullable())
-export const CrewAssignment = lazyZodSchema(() =>
+const CrewAssignment = lazyZodSchema(() =>
   z.object({
     ordinal: z.number(),
     id: z.string(),
@@ -133,7 +134,7 @@ const Traffic = lazyZodSchema(() =>
     created_at: z.string()
   })
 )
-export type CrewTraffic = z.infer<typeof Traffic>
+type CrewTraffic = z.infer<typeof Traffic>
 
 // Only an agent's own words can be a row's latest line: Orca's failure notices (escalations), empty setup
 // receipts and rejected lifecycle rewrites carry IDs or nothing. Heartbeat stays its own term so the
@@ -184,6 +185,45 @@ const WORKER_ENDED = {
 // Why a bound: one coordinator's approvals, the still-open ones first, then the newest receipts.
 const CREW_APPROVAL_ROWS = 100
 
+const STOP_REPORT_ID = `id LIKE 'msg\\_stop\\_%' ESCAPE '\\'`
+// Every type is named so the index can seek by sequence.
+const STOP_REPORT = `type IN (${MESSAGE_TYPES.map((type) => `'${type}'`).join(', ')}) AND ${STOP_REPORT_ID}`
+// Each type costs a seek per lookup, so a lookup tries only those some report has.
+const STOP_REPORT_TYPES = `SELECT value FROM json_each('${JSON.stringify(MESSAGE_TYPES)}')
+  WHERE EXISTS (SELECT 1 FROM messages INDEXED BY idx_messages_stop_reports_type_seq
+    WHERE type = value AND ${STOP_REPORT_ID})`
+
+const APPROVAL_REPORT = `payload LIKE '%"approval":%' AND json_valid(payload)
+  AND json_type(payload, '$.approval') = 'object'`
+const APPROVAL_COLUMNS = `sequence, created_at,
+  json_extract(payload, '$.approval.approvalId') AS approval_id`
+// Walk the shorter list, counting reports no further than the mail. CROSS JOIN tests the choice first,
+// so the other branch never starts. Neither opens the party's other mail; a correlated condition on
+// the mailbox walk would, as SQLite tests those only after the payload.
+const OWN_APPROVAL_REPORTS = `mail AS MATERIALIZED (
+    SELECT COUNT(*) AS total, MIN(sequence) AS oldest
+    FROM messages INDEXED BY idx_messages_to_handle_sequence
+    WHERE to_handle IN (SELECT value FROM json_each(?1))),
+  walk AS MATERIALIZED (
+    SELECT COUNT(*) >= (SELECT total FROM mail) AS by_mail FROM (
+      SELECT 1 FROM messages INDEXED BY idx_messages_stop_reports_type_seq
+      WHERE ${STOP_REPORT} AND sequence >= (SELECT oldest FROM mail)
+      LIMIT (SELECT total FROM mail))),
+  own_reports AS (
+    SELECT ${APPROVAL_COLUMNS} FROM walk
+    CROSS JOIN (SELECT sequence AS mail_sequence FROM messages INDEXED BY idx_messages_to_handle_sequence
+      WHERE to_handle IN (SELECT value FROM json_each(?1)))
+    CROSS JOIN messages INDEXED BY idx_messages_stop_reports_type_seq
+    WHERE by_mail AND type IN (${STOP_REPORT_TYPES}) AND ${STOP_REPORT_ID}
+      AND sequence = mail_sequence AND ${APPROVAL_REPORT}
+    UNION ALL
+    SELECT ${APPROVAL_COLUMNS} FROM walk
+    CROSS JOIN messages INDEXED BY idx_messages_to_handle_sequence
+    WHERE NOT by_mail AND to_handle IN (SELECT value FROM json_each(?1))
+      AND +sequence IN (SELECT sequence FROM messages INDEXED BY idx_messages_stop_reports_type_seq
+        WHERE ${STOP_REPORT} AND sequence >= (SELECT oldest FROM mail))
+      AND ${APPROVAL_REPORT})`
+
 /** Each worker approval's newest report to this party, oldest first: receipts are the chat's
  *  history, so they stay. Only Orca's own stop reports count, never a payload a worker sent itself. */
 export function readCrewApprovals(
@@ -205,19 +245,9 @@ export function readCrewApprovals(
     .array()
     .parse(
       db.db
-        .prepare(`WITH newest AS (
+        .prepare(`WITH ${OWN_APPROVAL_REPORTS}, newest AS (
           SELECT MAX(sequence) AS sequence, MIN(created_at) AS asked_at, MIN(sequence) AS asked_sequence
-          FROM messages INDEXED BY idx_messages_to_handle_sequence
-          WHERE to_handle IN (SELECT value FROM json_each(?1))
-            -- Both lists come from an index, so a party's other mail is never opened; the + walks its
-            -- mailbox once, not once per report. MIN skips other chats' reports from before this one's mail.
-            AND +sequence IN (SELECT sequence FROM messages INDEXED BY idx_messages_stop_reports_type_seq
-              WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\'
-                AND sequence >= (SELECT MIN(sequence) FROM messages INDEXED BY idx_messages_to_handle_sequence
-                  WHERE to_handle IN (SELECT value FROM json_each(?1))))
-            AND payload LIKE '%"approval":%' AND json_valid(payload)
-            AND json_type(payload, '$.approval') = 'object'
-          GROUP BY json_extract(payload, '$.approval.approvalId'))
+          FROM own_reports GROUP BY approval_id)
         SELECT reports.id, reports.payload, reports.created_at, newest.asked_at, newest.asked_sequence,
           ${approvalEnded} AS ended,
           COALESCE(d.completed_at, rd.updated_at, reports.created_at) AS ended_at

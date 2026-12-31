@@ -13,6 +13,14 @@ export function uncertainCreateMessage(inFolder: boolean): string {
       )
 }
 
+/** The create skipped setup, and the form that could review it has closed. */
+export function setupChangedMessage(): string {
+  return translate(
+    'newWorkspace.createdSetupReview.changedAfterClose',
+    "Setup didn't run: this workspace's orca.yaml is different from the one you approved."
+  )
+}
+
 /** The folder screen still owns a create for this repository. */
 export function folderCreateBusyMessage(): string {
   return translate(

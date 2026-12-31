@@ -1,6 +1,6 @@
-import { MAX_TIMER_DELAY_MS } from '../../../../shared/concurrency/timer-delay'
+import { MAX_TIMER_DELAY_MS } from '#shared/concurrency/timer-delay'
 
-export type RuntimeMobileFilePathInventory = {
+type RuntimeMobileFilePathInventory = {
   paths: string[]
   totalCount: number
   truncated: boolean

@@ -1,13 +1,14 @@
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import {
   prepareStructuredWorkspaceAuthority,
   StructuredWorkspaceUnavailable
 } from './structured-workspace-authority'
+import { withCatalogReads } from '../../construction/test-context/catalog-reads-fixture'
 
 const NFD_DIR = 'ア\u30d5\u309aリ'
 const NFC_DIR = 'ア\u30d7リ'
@@ -17,13 +18,13 @@ function storeWithRepos(
   worktreeMeta: Record<string, Partial<WorktreeMeta>> = {}
 ): RuntimeStore {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these tests only exercise repo and worktree-meta reads.
-  return {
+  return withCatalogReads({
     getRepos: () => repos,
     getAllWorktreeMeta: () => worktreeMeta,
     getWorktreeMeta: (id: string) => worktreeMeta[id],
     getWorktreeMetaForHost: (id: string) => worktreeMeta[id],
     getAllWorktreeMetaForHost: () => worktreeMeta
-  } as unknown as RuntimeStore
+  }) as unknown as RuntimeStore
 }
 
 async function revealFailure(store: RuntimeStore) {

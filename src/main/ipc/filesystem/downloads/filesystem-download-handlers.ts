@@ -14,7 +14,7 @@ import {
   promoteDownloadedFile,
   createSiblingTransferPath,
   type DownloadFileResult
-} from './filesystem-download-promotion'
+} from '../../../filesystem/downloads/filesystem-download-promotion'
 
 function validateRequiredString(value: unknown, label: string): string {
   if (typeof value !== 'string' || value.trim() === '') {

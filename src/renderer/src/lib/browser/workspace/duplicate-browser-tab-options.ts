@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 
 export function buildDuplicatedBrowserTabOptions(
   source: Pick<BrowserWorkspace, 'title' | 'sessionProfileId' | 'sessionPartition'>

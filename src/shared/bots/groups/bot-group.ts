@@ -1,11 +1,16 @@
 import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../../agent-session/requests/structured-agent-session-turn-reply'
-import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
+import { isBotGroupMemberSession } from './bot-group-member-session'
 
+export { isBotGroupMemberSession } from './bot-group-member-session'
 export {
   botGroupOperationAdmitted,
   botGroupSendOperation,
@@ -128,11 +133,6 @@ export function botGroupRoomMembers(
   return [group.members, ...(group.threads ?? []).map((thread) => thread.members)]
 }
 
-/** A group member's own native session, as opposed to Home or any other chat. */
-export function isBotGroupMemberSession(sessionId: string | null | undefined): sessionId is string {
-  return sessionId?.startsWith('bot-group-member-') === true
-}
-
 /** A group thread room's id, as opposed to the group's original room id. */
 export function isBotGroupThreadId(roomId: string | null | undefined): roomId is string {
   return roomId?.startsWith('bot-group-thread-') === true
@@ -143,6 +143,9 @@ const WOKEN_OPERATION_PREFIX = 'woken:'
 /** The room's operation id for a turn a member opened on its own, which no send in its chat has. */
 export const botGroupWokenOperation = (sessionId: string, turnItemId: string): string =>
   `${WOKEN_OPERATION_PREFIX}${sessionId}:${turnItemId}`
+
+/** What a turn leaves on its post once its answer is a line of its own; clients read both as one. */
+export const MOVED_GROUP_TURN = ':moved'
 
 export const isBotGroupWokenOperation = (operationId: string): boolean =>
   operationId.startsWith(WOKEN_OPERATION_PREFIX)
@@ -191,19 +194,27 @@ export function botGroupContext(
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
   const messages = posts.filter((message) => !message.command)
+  // A mark of a turn that never ran marks nothing its member had read.
+  const unread = new Set(neverReached)
+  messages.forEach(({ turns }) =>
+    turns.forEach((turn) => turn.error && unread.add(turn.operationId))
+  )
   const seen = messages.findLastIndex((message) =>
     local
       ? message.turns.some(
           (turn) =>
             turn.sessionId === local.sessionId &&
             !turn.mailbox &&
-            !turn.error &&
-            !neverReached?.has(turn.operationId)
+            !unread.has(turn.operationId) &&
+            !(
+              turn.operationId.endsWith(MOVED_GROUP_TURN) &&
+              unread.has(turn.operationId.slice(0, -MOVED_GROUP_TURN.length))
+            )
         )
       : remoteMemberAsked(message, remoteKey)
   )
   const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
-    ...(seen !== -1 && index === 0
+    ...((seen !== -1 && index === 0) || !(message.text || message.images?.length)
       ? []
       : [
           {
@@ -228,28 +239,57 @@ export function botGroupContext(
 /** The serialized room history a member turn quotes, at most. */
 export const BOT_GROUP_CONTEXT_MAX = 24_000
 
-/** Room history lines serialized under the context budget: the oldest go first, never the last
- *  `kept` (lines a turn must see, such as the reply that handed it the turn). */
+/** A line cut shorter than this says too little to keep. */
+const SHORTENED_LINE_MIN = 200
+
+/** Room history lines serialized under the context budget, newest first: the first line past it loses
+ *  its middle and the ones before go. Never the last `kept` (lines a turn must see, such as the reply
+ *  that handed it the turn). */
 export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string {
-  // Try the whole history and one trim before encoding individual lines.
-  let start = 0
-  while (start < 2) {
-    const context = JSON.stringify(lines.slice(start))
-    if (context.length <= BOT_GROUP_CONTEXT_MAX || start >= lines.length - kept) {
-      return context
-    }
-    start++
+  const whole = JSON.stringify(lines)
+  if (whole.length <= BOT_GROUP_CONTEXT_MAX) {
+    return whole
   }
   const tail: string[] = []
   // Count the opening bracket, then each line and its comma or closing bracket.
-  let length = 1
-  for (let index = lines.length - 1; index >= start; index--) {
+  let room = BOT_GROUP_CONTEXT_MAX - 1
+  let index = lines.length - 1
+  for (; index >= 0; index--) {
     const encoded = JSON.stringify(lines[index]) ?? 'null'
-    length += encoded.length + 1
-    if (length > BOT_GROUP_CONTEXT_MAX && index < lines.length - kept) {
+    if (encoded.length >= room && index < lines.length - kept) {
       break
     }
     tail.push(encoded)
+    room -= encoded.length + 1
+  }
+  const shortened = index >= 0 ? shortenedLine(lines[index], room - 1) : null
+  if (shortened) {
+    tail.push(shortened)
   }
   return `[${tail.toReversed().join(',')}]`
+}
+
+/** `line` serialized within `room`, its text's start and end around an ellipsis; null when little fits. */
+function shortenedLine(line: unknown, room: number): string | null {
+  if (typeof line !== 'object' || !line || !('text' in line) || typeof line.text !== 'string') {
+    return null
+  }
+  const { text } = line
+  const cut = (length: number): string =>
+    JSON.stringify({
+      ...line,
+      text: `${sliceAtCodeUnitLimit(text, Math.floor(length / 2))}…${sliceTailAtCodeUnitLimit(text, Math.floor(length / 2))}`
+    })
+  // Color codes and quotes take several characters each when encoded, so look for the longest cut that fits.
+  let fits = 0
+  let tooLong = Math.min(text.length, room) + 1
+  while (tooLong - fits > 1) {
+    const length = Math.floor((fits + tooLong) / 2)
+    if (cut(length).length <= room) {
+      fits = length
+    } else {
+      tooLong = length
+    }
+  }
+  return fits < SHORTENED_LINE_MIN ? null : cut(fits)
 }

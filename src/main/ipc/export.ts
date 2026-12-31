@@ -4,11 +4,11 @@ import { writeFile } from 'node:fs/promises'
 import { ExportTimeoutError, htmlToPdf } from '../lib/html-to-pdf'
 import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   pdfExportFailure,
   type PdfExportResult
-} from '../../shared/document-preview/pdf-export-failure-copy'
+} from '#shared/document-preview/pdf-export-failure-copy'
 
 export type ExportHtmlToPdfArgs = {
   html: string

@@ -24,6 +24,12 @@ async function writeSkill(relativeFolder: string, name: string): Promise<void> {
   await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\ndescription: ${name} skill\n---\n`)
 }
 
+async function writeSkillFrontmatter(relativeFolder: string, lines: string[]): Promise<void> {
+  const folder = join(project, relativeFolder)
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, 'SKILL.md'), ['---', ...lines, '---', ''].join('\n'))
+}
+
 async function writeClaudeSkillsWithSyncedAccounts(): Promise<void> {
   await writeSkill('.claude/skills/own', 'own')
   await writeSkill('.claude/skills/synced/acc-A/pdf', 'pdf')
@@ -78,6 +84,41 @@ describe('a linked project skill scan', () => {
   it('keeps a skill under a real .agents/skills/synced folder', async () => {
     await writeSkill('.agents/skills/synced/x', 'x')
     expect(await scannedNames()).toEqual(['x'])
+  })
+
+  it('reads quoted frontmatter keys and a quoted manual-only flag', async () => {
+    await writeSkillFrontmatter('.agents/skills/quote-build', [
+      '"name": quote-build',
+      "'description': Build docs",
+      '"disable-model-invocation": true'
+    ])
+    const scanned = await scanSkillProject(project)
+    expect(scanned?.skills).toHaveLength(1)
+    expect(scanned?.skills[0]).toMatchObject({
+      name: 'quote-build',
+      description: 'Build docs',
+      manualOnly: true
+    })
+  })
+
+  it('reads quoted keys alongside bare keys in the same project', async () => {
+    await writeSkillFrontmatter('.agents/skills/name-quoted', [
+      '"name": name-quoted',
+      'description: Name quoted docs'
+    ])
+    await writeSkillFrontmatter('.agents/skills/description-quoted', [
+      'name: description-quoted',
+      "'description': Description quoted docs"
+    ])
+    await writeSkillFrontmatter('.agents/skills/bare', ['name: bare', 'description: Bare docs'])
+    const skills = (await scanSkillProject(project))?.skills ?? []
+    expect(
+      skills.map(({ name, description, manualOnly }) => ({ name, description, manualOnly }))
+    ).toEqual([
+      { name: 'bare', description: 'Bare docs', manualOnly: undefined },
+      { name: 'description-quoted', description: 'Description quoted docs', manualOnly: undefined },
+      { name: 'name-quoted', description: 'Name quoted docs', manualOnly: undefined }
+    ])
   })
 })
 

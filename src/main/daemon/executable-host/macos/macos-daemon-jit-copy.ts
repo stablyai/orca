@@ -1,10 +1,7 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
-import { normalizeTagToVersion } from '../../../../shared/updater/release-channel'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import {
   claimReadyMacDaemonCopy,
   describeMacDaemonCopy,
@@ -12,6 +9,7 @@ import {
 } from './macos-daemon-bundle'
 
 const READY_FILE = 'ready-for'
+const NODE_STANDBY_FILE = 'standby-for'
 /** An offered update nobody installs must not keep its helper for good. */
 const UNUSED_NEXT_VERSION_MS = 14 * 24 * 60 * 60 * 1000
 
@@ -69,7 +67,29 @@ export async function claimReadyMacDaemonJitCopy(
   return directory ? claimReadyMacDaemonCopy(directory, 'bun-jit') : null
 }
 
-/** This version's helper, and the newest one fetched ahead of an update. */
+/** Keeps this Node copy for as long as the version's JIT helper, which may need it to fall back. */
+export async function recordMacDaemonNodeStandby(
+  directory: string,
+  version: string
+): Promise<void> {
+  await writeFile(join(directory, NODE_STANDBY_FILE), normalizeTagToVersion(version), {
+    mode: 0o600
+  })
+}
+
+async function listNodeStandbyCopies(root: string, version: string): Promise<string[]> {
+  const directories = (await readdir(root).catch((): string[] => []))
+    .filter((name) => !name.includes('.staging-'))
+    .map((name) => join(root, name))
+  const versions = await Promise.all(
+    directories.map((directory) =>
+      readFile(join(directory, NODE_STANDBY_FILE), 'utf8').catch(() => null)
+    )
+  )
+  return directories.filter((_, index) => versions[index] === version)
+}
+
+/** This version's helper with its Node standby, and the newest helper fetched ahead of an update. */
 export async function macDaemonJitCopiesToKeep(
   root: string,
   appVersion: string
@@ -84,9 +104,13 @@ export async function macDaemonJitCopiesToKeep(
     )
     .sort((a, b) => compareAppVersions(b.version, a.version))
     .at(0)
-  return new Set(
-    copies
+  const standbys = copies.some(({ version }) => version === current)
+    ? await listNodeStandbyCopies(root, current)
+    : []
+  return new Set([
+    ...copies
       .filter((copy) => copy.version === current || copy === next)
-      .map(({ directory }) => directory)
-  )
+      .map(({ directory }) => directory),
+    ...standbys
+  ])
 }

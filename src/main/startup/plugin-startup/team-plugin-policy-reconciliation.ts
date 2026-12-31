@@ -5,7 +5,7 @@ import {
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
 import type {
   PluginMarketplaceInstallPreview,
   PluginMarketplacePreviewIdentity
@@ -14,7 +14,7 @@ import { BrowserWindow } from 'electron'
 import { recordRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import * as teamPolicy from '../../plugins/installation/plugin-team-install-policy'
 import type { Store } from '../../persistence/loading-store/store'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
 
@@ -38,13 +38,11 @@ export function teamPluginPolicySnapshot(): string | undefined {
     : undefined
 }
 
-type PendingApproval = PluginMarketplacePreviewIdentity &
-  Pick<PluginMarketplaceInstallPreview, 'contentHash' | 'consentFingerprint' | 'source'> & {
+type PendingApproval = Omit<PluginMarketplacePreviewIdentity, 'marketplaceCommit'> &
+  Pick<PluginMarketplaceInstallPreview, 'contentHash' | 'consentFingerprint'> & {
     required: () => boolean
     scanId: number
   }
-
-type RequiredPreview = PluginMarketplacePreviewIdentity & { source?: PendingApproval['source'] }
 
 export type WatchTeamPluginPolicyOptions = {
   /** Shared initial discovery promise so an immediate policy wake reuses it instead of queueing a second pass. */
@@ -161,7 +159,7 @@ export function watchTeamPluginPolicy(
           { marketplace, installer },
           { installRequiredTeamPlugins },
           { enableIfDataPlugin },
-          { marketplaceInstallOf },
+          { marketplaceInstallMoved, marketplaceInstallOf },
           { createStaleMarketplaceRefresh, MISSING_SNAPSHOT_RETRY_MS },
           { applyPluginConsent, pluginConsentRevision }
         ] = await Promise.all([
@@ -182,7 +180,6 @@ export function watchTeamPluginPolicy(
         const refreshStale = refreshStaleCatalogs
         const matchesInstall = (key: string, entry?: PluginLockEntry): boolean => {
           const approval = pendingApprovals.get(key)
-          const source = marketplaceInstallOf(entry ?? null)
           return (
             approval?.required() === true &&
             entry?.pluginKey === key &&
@@ -190,11 +187,8 @@ export function watchTeamPluginPolicy(
             entry.contentHash === approval.contentHash &&
             entry.consentFingerprint === approval.consentFingerprint &&
             entry.resolvedCommit === approval.resolvedCommit &&
-            source?.sourceId === approval.marketplaceSourceId &&
-            source.marketplace.resolvedCommit === approval.marketplaceCommit &&
-            source.plugin.url === approval.source.url &&
-            source.plugin.ref === approval.source.ref &&
-            source.plugin.path === approval.source.path
+            marketplaceInstallOf(entry)?.sourceId === approval.marketplaceSourceId &&
+            !marketplaceInstallMoved(entry, approval.source)
           )
         }
         const approve = async (pluginKey: string, reviewedFingerprint: string): Promise<void> => {
@@ -241,7 +235,7 @@ export function watchTeamPluginPolicy(
           return
         }
         const scopedInstaller: typeof installer = Object.create(installer)
-        scopedInstaller.install = async (preview: RequiredPreview, options) => {
+        scopedInstaller.install = async (preview, options) => {
           const allowed = () => stillAllowed() && options?.stillAllowed?.() !== false
           if (!allowed()) {
             throw new Error('Required plugin installation was superseded')
@@ -256,12 +250,11 @@ export function watchTeamPluginPolicy(
             isDeepStrictEqual(getActiveTeamProfileScope(), scope) &&
             pluginConsentRevision(store, pluginKey) === consentRevision
           // Data releases can share a fingerprint, even across repositories.
-          if (result.ok && !result.repositoryMoved && preview.source && required()) {
+          if (result.ok && !result.repositoryMoved && required()) {
             pendingApprovals.set(result.pluginKey, {
               ...result,
               source: { ...preview.source },
               marketplaceSourceId: preview.marketplaceSourceId,
-              marketplaceCommit: preview.marketplaceCommit,
               resolvedCommit: preview.resolvedCommit,
               scanId: plugins.getLatestEnqueuedScanId() + 1,
               required

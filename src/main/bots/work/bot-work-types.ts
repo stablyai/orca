@@ -1,7 +1,7 @@
 // The work record's shapes: what it reads from orchestration and workspaces.
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { OrchestrationSessionWorkerState } from '../../../shared/orchestration-session-workers'
-import type { BotWorkPullRequest } from '../../../shared/bots/work/bot-work-pull-request'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { OrchestrationSessionWorkerState } from '#shared/orchestration-session-workers'
+import type { BotWorkPullRequest } from '#shared/bots/work/bot-work-pull-request'
 import type { BotWorkRemote } from './bot-work-ops'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 
@@ -15,6 +15,9 @@ export type BotWorkWorker = {
   /** Its Dispatch is open but its agent waits, on its coordinator or an answer. */
   idle?: boolean
   waitsOnBackground?: boolean
+  /** Its turn ended without a pending question or background wait. */
+  turnEnded?: boolean
+  phaseKey?: string
   progressNote?: string | null
   progressUpdatedAt?: number | null
   /** Its durable record says it was stopped or abandoned. */

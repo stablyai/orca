@@ -1,12 +1,19 @@
-import { slackPlaceOfConversation } from '../../../../../shared/connectors/slack-place'
-import { cloudConversation } from '../../../../../shared/connectors/connector-cloud-contract'
-import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '../../../../../shared/connector-cloud-features'
+import { slackPlaceOfConversation } from '#shared/connectors/slack-place'
+import { cloudConversation } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '#shared/connector-cloud-features'
 import {
   dispatchLocalConnectorAction,
   enforceScopedSource,
-  scopeCloudResponse
+  readsPlace,
+  scopeCloudResponse,
+  withWhyNotAsThem
 } from './connector-act-scope'
-import { ConnectorAct } from '../../../../../shared/rpc-contract/connectors/connector-params'
+import { ConnectorAct } from '#shared/rpc-contract/connectors/connector-params'
+import {
+  noteSentFiles,
+  stageSentFile,
+  takeStagedFiles
+} from '../../../../bots/connectors/bot-note-sent-files'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import {
   LOOK_AROUND_REFUSAL,
@@ -23,6 +30,7 @@ import type { ReplyTarget } from '../../../../external-conversations/external-co
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
+import { turnPersonOf, whomReadIsFor } from '../../../../bots/turns/bot-read-for'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -38,8 +46,12 @@ import {
   localConnectorTextOnly,
   signedOutError
 } from './connector-act-error'
-import { orcaCloudNeedsSignIn } from '../../../../../shared/bots/hosts/host-orca-sign-in'
-import { requireCloudCapabilities, requireStillPostable } from './connector-act-capabilities'
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
+import {
+  requireCloudCapabilities,
+  requireStillPostable,
+  stillTaken
+} from './connector-act-capabilities'
 
 export { actFailure, ConnectorActError } from './connector-act-error'
 
@@ -61,7 +73,7 @@ type ActRequest = z.infer<typeof ConnectorAct>
 
 /** A look-around run only reads; its tidy-up run only replies. */
 function refuseLookAroundRun(
-  { lookAround }: RpcContext['runtime'],
+  { lookAround }: RpcContext['runtime']['parts']['bots'],
   callerSessions: readonly string[],
   { verb, args }: ActRequest
 ): void {
@@ -77,13 +89,13 @@ function refuseLookAroundRun(
 }
 
 function connectedCloud(runtime: RpcContext['runtime'], botName: string) {
-  const cloud = runtime.getConnectorCloud()
+  const cloud = runtime.parts.bots.getConnectorCloud()
   const features = cloud?.cloudFeatures()
   const cloudStatus = cloud?.status()
   // Signed out, or a sign-in Orca Cloud refused after its hello (features stay cached): say so, and
   // on a headless server how it signs in, before calling a cloud that would refuse it.
   if (orcaCloudNeedsSignIn(cloudStatus)) {
-    throw signedOutError({ server: orcaSignInServer(runtime), botName })
+    throw signedOutError({ server: orcaSignInServer(runtime.parts.host), botName })
   }
   if (!cloud || !features) {
     throw new ConnectorActError(
@@ -116,11 +128,23 @@ function postsIntoOwnThread({ verb, ref, args }: ActRequest, answersThread: bool
   return verb === 'reply' || ((verb === 'post' || verb === 'attach') && !ref && answersThread)
 }
 
+/** Remembers the file behind an upload slot; once Slack took the post, its chat shows them. */
+async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued: unknown) {
+  if (args.postId && args.upload && localPath) {
+    await stageSentFile(`${sessionId}:${args.postId}`, localPath, args.upload)
+  } else if (args.postId && args.files && !queued) {
+    const files = takeStagedFiles(args.files.map((id) => `${sessionId}:${id}`))
+    await noteSentFiles(sessionId, { id: args.postId, text: args.text, files })
+  }
+}
+
 /** `turn`: the chat's running turn when the caller already read it, so it is not read again. */
 export async function actAsBot(request: ActRequest, context: RpcContext, turn?: BotActingTurn) {
   const { sessionId, source, verb, ref, args } = request
   const { runtime } = context
-  const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+  const bot = runtime.parts.bots.records.enabled()
+    ? botOfSession(runtime.parts.bots.records, sessionId)
+    : null
   if (!bot) {
     throw new ConnectorActError(
       'not_a_bot_session',
@@ -134,7 +158,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   const verifiedSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   // The verified caller too: a look-around run may name another chat's session.
   const callerSessions = [sessionId, verifiedSessionId].filter((id) => id !== undefined)
-  refuseLookAroundRun(runtime, callerSessions, request)
+  refuseLookAroundRun(runtime.parts.bots, callerSessions, request)
   const proactiveCard = verb === 'post' && args.card !== undefined
   if (proactiveCard && args.postAt !== undefined) {
     throw new ConnectorActError('connector_invalid_request', 'Cards cannot be scheduled with --at.')
@@ -142,7 +166,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   enforceScopedSource(source, ref, args.workspace)
   const localAnswer = await dispatchLocalConnectorAction(
     { bot, sessionId, source, verb, ref, args },
-    context
+    context,
+    { verifiedSessionId, turn }
   )
   if (localAnswer !== null) {
     return localAnswer
@@ -151,18 +176,20 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   requireCloudCapabilities(request, features)
   const scopedSource = features.has(CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE) ? source : undefined
   const signal = context.signal ?? new AbortController().signal
-  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
+  const target = runtime.parts.bots
+    .getExternalConversationSeam()
+    ?.replyTarget(chatPaneKey(sessionId))
   const conversation = target ? cloudConversation(target.key) : null
   const scheduled = verb === 'post' && args.postAt !== undefined
   const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target) : ref
-  const actsFor = await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
-  // Any other verb says only owner: the cloud believes a host's other answer over its own record.
-  const turnFor =
-    verb === 'post' || verb === 'reply' || verb === 'attach' || actsFor === 'owner'
-      ? actsFor
-      : undefined
+  // Any other verb says owner, or that it is for someone else.
+  const posts = verb === 'post' || verb === 'reply' || verb === 'attach'
+  const { turnFor, person, notAlone } = posts
+    ? { turnFor: await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn) }
+    : await whomReadIsFor(runtime, bot.id, sessionId, verifiedSessionId, turn)
+  const turnPerson = readsPlace(verb, args) ? turnPersonOf(person) : undefined
   requireStillPostable(request, cloud.cloudFeatures())
   const toSlack =
     proactiveCard ||
@@ -184,9 +211,12 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       args: toSlack ? slackActionArgs(args) : args,
       ...(conversation ? { conversation } : {}),
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
-      ...(turnFor ? { turnFor } : {})
+      ...(turnFor ? { turnFor } : {}),
+      ...(turnPerson ? { turnPerson } : {})
     },
-    signal
+    signal,
+    undefined,
+    () => stillTaken(request, cloud.cloudFeatures())
   )
   const certain = certainlyNotPosted(answer)
   if (certain) {
@@ -197,16 +227,24 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {
-      server: orcaSignInServer(runtime),
+      server: orcaSignInServer(runtime.parts.host),
       botName: bot.name
     })
   }
-  const scoped = scopeCloudResponse(source, answer.value)
+  const scoped = withWhyNotAsThem(
+    scopeCloudResponse(source, answer.value),
+    { source, verb, ref: place, args },
+    notAlone,
+    conversation !== null
+  )
   if (verb === 'post' && !scheduled && scoped.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>
       console.warn('[bots] could not note a post for a bot request', error)
     )
+  }
+  if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
+    await noteReplyFiles(request, scoped.result.queued)
   }
   // A reply lands in the conversation that woke the run, which the bot names as Orca does.
   return verb === 'reply' && scoped.ok && target

@@ -36,6 +36,7 @@ const CORPUS: readonly string[] = [
   '| foo | bar |\n| --- | --- |\n| baz | bim |',
   '| f\\|oo  |\n| ------ |\n| b `\\|` az |\n| b **\\|** im |',
   '| abc | def |\n| --- | --- |\n| bar | baz |\n> bar',
+  '| abc | def |\n| --- | --- |\n| bar | baz |\nbar\n\nbar',
   '| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |',
   '| abc | def |\n| --- | --- |',
   '| abc | defghi |\n:-: | -----------:\nbar | baz',
@@ -95,7 +96,7 @@ const CORPUS: readonly string[] = [
   '- [ ] ```js\n  - [x] flights\n\n  Renew passport first.\n- [ ] Groceries'
 ]
 
-const reference = new MarkdownIt()
+const reference = new MarkdownIt({ html: true })
 
 // The reader is looser than CommonMark on purpose (raw hrefs, literal escapes), but its code blocks and tables are not.
 function codeAndTables(html: string, editor: boolean) {
@@ -187,7 +188,14 @@ it.each([
   // §2.2: a tab after the marker stops at column 4, so a tab-indented block below stays in the item
   '-\tone\n\n\ttwo',
   '1.\tone\n\n\ttwo\n2.\tthree',
-  '-\tone\n\n \t    code'
+  '-\tone\n\n \t    code',
+  // §4.6: an HTML line indented to an item's content stays in it, and the steps below keep their level
+  '1. a\n   - b\n     <!-- c -->\n   - d\n2. e',
+  '- [ ] a\n  <details>\n  t\n  </details>\n- [x] b',
+  '- a\n\n  <!-- c -->\noutside',
+  '- step\n  <!-- c -->\nTitle\n===\n\ntext',
+  '1. Install\n   - Run it\n\n     <!-- note -->\n   **Tip:** restart.\n\n   More\n   - Check it\n2. Done',
+  '- a\n  <details>\n - b\n- c'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })
@@ -241,7 +249,15 @@ it('preserves lazy quote paragraphs without pulling outside blocks into the quot
     ['> [foo]: /url\noutside', '> [foo]: /url\n\noutside'],
     ['> - ```\n>   code\noutside', '> - ```\n>   code\n>   ```\n\noutside'],
     ['> a\n#', '> a\n\n#'],
-    ['> a\n\noutside', '> a\n\noutside']
+    ['> a\n\noutside', '> a\n\noutside'],
+    // An item's second paragraph under a callout keeps its indent, not a spelled-out `&#32;`
+    ['> [!TIP]\n> 1. a\n>\n>    b\n> 2. c', '> [!TIP]\n> 1. a\n>\n>    b\n> 2. c'],
+    ['> Steps:\n> - a\n>   - b\n>\n>     c', '> Steps:\n> - a\n>   - b\n>\n>     c'],
+    ['>  1. a\n>\n>    outside\n> - b\n>   c', '>  1. a\n>\n>    outside\n> - b\n>   c'],
+    [
+      '> [!TIP]\n> - Setup\n>   - Pick a plan\n>\n>     | Plan | Price |\n>     | --- | --- |\n>     | Pro | 10 |\n>\n>     Then restart the app.\n> - Done',
+      '> [!TIP]\n> - Setup\n>   - Pick a plan\n>\n>     | Plan | Price |\n>     | --- | --- |\n>     | Pro | 10 |\n>\n>     Then restart the app.\n> - Done'
+    ]
   ] as const
   for (const [markdown, saved] of cases) {
     expect(currentMarkdown(load(markdown).scope), markdown).toBe(saved)

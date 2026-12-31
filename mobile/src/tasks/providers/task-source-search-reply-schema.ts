@@ -1,5 +1,6 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { prMergeMethodSettings } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import { linearIssueRowSchema } from '../item-detail/task-item-detail-reply-schema'
 
 // Keep guarded identity fields optional; labels are the unguarded exception shared by both provider editors.
@@ -18,7 +19,8 @@ const workItemRow = z.looseObject({
   // Label editors call filter unguarded; drop rows without the list.
   labels: salvagingArray(z.string()),
   // Explicit null author renders differently from unreported author.
-  author: salvagedOptional('author', z.string().nullable())
+  author: salvagedOptional('author', z.string().nullable()),
+  mergeMethodSettings: prMergeMethodSettings('mergeMethodSettings')
 })
 
 // items is mapped unguarded; banner fields retain their own per-member checks and partial-success data.

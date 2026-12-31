@@ -11,7 +11,8 @@ export const FEATURE_EDUCATION_CONTEXTUAL_TOUR_IDS = [
   'floating-workspace',
   'workspace-creation',
   'projects-collapse-all',
-  'app-rail'
+  'app-rail',
+  'unified-sidebar'
 ] as const satisfies readonly ContextualTourId[]
 
 export const FEATURE_EDUCATION_SOURCES = [
@@ -28,6 +29,7 @@ export const FEATURE_EDUCATION_SOURCES = [
   'workspace_creation_modal',
   'setup_guide_parallel_work',
   'app_rail_intro',
+  'unified_sidebar_visible',
   'unknown'
 ] as const
 
@@ -49,7 +51,7 @@ export const TERMINAL_PANE_SPLIT_SOURCES = [
   'unknown'
 ] as const
 
-export type FeatureEducationSource = (typeof FEATURE_EDUCATION_SOURCES)[number]
+type FeatureEducationSource = (typeof FEATURE_EDUCATION_SOURCES)[number]
 export type ContextualTourOutcome = (typeof CONTEXTUAL_TOUR_OUTCOMES)[number]
 export type SetupGuideSource = (typeof SETUP_GUIDE_SOURCES)[number]
 export type SetupGuideCloseOutcome = (typeof SETUP_GUIDE_CLOSE_OUTCOMES)[number]

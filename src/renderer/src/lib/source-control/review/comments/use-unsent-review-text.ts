@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
-import type { GitHubPRReviewEvent } from '../../../../../../shared/github/pull-requests/pr-review-submission'
+import type { GitHubPRReviewEvent } from '#shared/github/pull-requests/pr-review-submission'
 
 type UnsentReviewText = {
   body: string
@@ -32,6 +32,19 @@ function addUnconfirmedBody(key: string, body: string): void {
   if (text) {
     write(key, { unconfirmedBodies: [...new Set([...(text.unconfirmedBodies ?? []), body])] })
   }
+}
+
+export function hasUnsentReviewText(key: string): boolean {
+  const { body, sending } = read(key)
+  return sending || Boolean(body.trim())
+}
+
+export function isSendingReviewText(key: string): boolean {
+  return read(key).sending
+}
+
+export function discardUnsentReviewText(key: string): void {
+  unsentTexts.delete(key)
 }
 
 /** Why: a verdict left without words must not wait, already picked, for the next visit. */

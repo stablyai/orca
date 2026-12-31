@@ -7,7 +7,7 @@
  * error, which retires its binding and starts a fresh shell on the managed server. When the relay
  * can't be reached, the pane stays bound and reattaches once it can: loss of contact is never exit.
  */
-import type { LegacyRelayBridgeAttachResult } from '../../../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import type { LegacyRelayBridgeAttachResult } from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import type { PtyConnectResult, PtyTransport } from '../pty-transport-types'
 import type { RemoteRuntimeSnapshotRequestOptions } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts'
 import { SSH_SESSION_EXPIRED_ERROR } from '../host-ownership/ssh-session-gone-verdict'
@@ -236,7 +236,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     ownsRecovery: () => (bridged() ? false : (inner.ownsRecovery?.() ?? false)),
     retryRecovery: (askedByUser) =>
       bridged() ? false : (inner.retryRecovery?.(askedByUser) ?? false),
-    reopenAfterHostReturned: () => !bridged() && (inner.reopenAfterHostReturned?.() ?? false),
+    reopenAfterHostReturned: (refusal) =>
+      !bridged() && (inner.reopenAfterHostReturned?.(refusal) ?? false),
     setOutputPaused: (paused, replayNeeded) => {
       if (!bridged()) {
         return inner.setOutputPaused?.(paused) ?? false
@@ -293,9 +294,11 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     isConnected: () => (bridged() ? viewer !== null : inner.isConnected()),
     isGridHoldKnown: () => bridged() || (inner.isGridHoldKnown?.() ?? true),
     getPtyId: () => (bridged() ? ptyId : inner.getPtyId()),
+    getPtyIncarnationId: () => (bridged() ? null : (inner.getPtyIncarnationId?.() ?? null)),
     isConnectPending: () => (bridged() ? false : (inner.isConnectPending?.() ?? false)),
     // Why not pending: selecting the bridge never drains the inner hold.
     isHoldingInput: () => mode === 'inner' && (inner.isHoldingInput?.() ?? false),
+    takesInput: () => mode === 'inner' && (inner.takesInput?.() ?? false),
     getRuntimeEnvironmentId: () => (bridged() ? null : (inner.getRuntimeEnvironmentId?.() ?? null)),
     getExecutionHostId: () => (bridged() ? null : (inner.getExecutionHostId?.() ?? null)),
     onExecutionHostChange: (listener) => inner.onExecutionHostChange?.(listener) ?? (() => {}),
@@ -328,6 +331,6 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       return inner.destroy?.(options)
     },
     abandonPreconnectInput: () => inner.abandonPreconnectInput?.(),
-    notifyErrorSurfaceDismissed: () => inner.notifyErrorSurfaceDismissed?.()
+    notifyErrorSurfaceDismissed: (message) => inner.notifyErrorSurfaceDismissed?.(message)
   }
 }

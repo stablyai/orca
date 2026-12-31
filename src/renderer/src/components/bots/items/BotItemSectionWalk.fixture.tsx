@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
   filterBotItems,
   groupBotItems,
   type BotItemFilter
-} from '../../../../../shared/bots/bot-item-groups'
-import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
+} from '#shared/bots/bot-item-groups'
+import { botItemWalkReturnRow } from '#shared/bots/items/bot-item-walk'
 import { BotItemPaneFrame, type BotItemPaneSlots } from './BotItemPane'
 import { BotItemBody } from './BotItemView'
 import { BotItemsList } from './list/BotItemsList'

@@ -1,9 +1,8 @@
-import { assertFileMutationOwnershipCapability } from '../../../../../shared/file-write/file-mutation-ownership'
+import { assertFileMutationOwnershipCapability } from '#shared/file-write/file-mutation-ownership'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   runtimeHostContactRegainedSince,
   subscribeRuntimeHostContactRegained,
@@ -11,6 +10,7 @@ import {
 } from '../../hosts/connections/runtime-host-contact-regained'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { isRuntimeConnectionChangedError } from './runtime-file-mutation-rpc'
 
@@ -59,6 +59,7 @@ export async function removeRuntimeTempFile(
 function hostNotReached(error: unknown): boolean {
   return (
     isRuntimeConnectionChangedError(error) ||
+    isIdleStopRefusal(error) ||
     isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
   )
 }
@@ -71,7 +72,7 @@ async function deleteFromAnsweringHost(host: TempFileHost, params: unknown): Pro
     // Nobody asked for this cleanup: it must never wake a host Orca stopped idle.
     background: true
   }
-  const status = await callRuntimeRpc<RuntimeStatus>(host.target, 'status.get', undefined, options)
+  const status = await callRuntimeRpc(host.target, 'status.get', undefined, options)
   assertFileMutationOwnershipCapability(status)
   await callRuntimeRpc(host.target, 'files.delete', params, {
     ...options,

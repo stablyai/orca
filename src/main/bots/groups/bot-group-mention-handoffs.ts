@@ -8,8 +8,10 @@ import {
 import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
 import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { blankMarkdown } from '../../../shared/markdown/blank-markdown'
+import { readMarkdownProse } from '../../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
+import { quotedWords } from './bot-group-late-answer'
+import { rootOf } from './bot-group-mail-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
@@ -26,8 +28,7 @@ export async function handOffGroupMentions(
   reply: GroupMemberReply,
   isCurrent: () => boolean
 ): Promise<void> {
-  const rootRequestId = message.rootRequestId ?? message.id
-  const rootSequence = message.rootSequence ?? message.sequence
+  const { rootRequestId, rootSequence } = rootOf(message)
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
     if (!isCurrent()) {
@@ -57,13 +58,12 @@ export async function handOffGroupMentions(
     if (speaking.answer !== undefined && requester) {
       mailed.add(requester.id)
     }
-    const bots = groups.runtime.bots.list()
-    const named = active(turn.botId, turn.sessionId)
-      ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
-          ({ id }) =>
-            active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
-        )
-      : []
+    const bots = groups.runtime.parts.bots.records.list()
+    const speakerActive = active(turn.botId, turn.sessionId)
+    const { prose, linkData } = await readMarkdownProse(speakerActive ? reply.full : '')
+    const named = botGroupReplyMentions(prose, room, bots, turn.botId, linkData).filter(
+      ({ id }) => active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
+    )
     if (!isCurrent()) {
       return []
     }
@@ -94,7 +94,16 @@ export async function handOffGroupMentions(
         contexts.set(woken.operationId, withNamingReply(context, turn, reply, start))
       }
     }
-    const place = { groupId, ...(threadId ? { threadId } : {}), rootRequestId, rootSequence }
+    const place = {
+      groupId,
+      ...(threadId ? { threadId } : {}),
+      ...rootOf(message),
+      serves: {
+        id: rootRequestId,
+        text: quotedWords(reply.full),
+        from: { id: turn.botId, name: turn.botName, operationId: turn.operationId }
+      }
+    }
     const speaker = { kind: 'bot' as const, id: turn.botId, name: turn.botName }
     const stored: BotGroupMessage[] = []
     // The marker and each woken line with its owed delivery commit together.
@@ -136,11 +145,15 @@ export function noteGroupTurnMailed(
   sent: GroupTurnOperation | null | undefined,
   botId: string
 ): void {
-  const message = sent ? groups.store.operationMessage(sent.operationId) : null
+  const operationId = sent && mailNotedOn(groups, sent)
+  const message = operationId ? groups.store.operationMessage(operationId) : null
   if (!sent || !message) {
     return
   }
-  const { operationId, wokenOperationId } = sent
+  const { wokenOperationId } = sent
+  if (wokenOperationId) {
+    groups.store.bindPeerMail(wokenOperationId, sent.operationId)
+  }
   const adding = (botIds: string[] = []) => (botIds.includes(botId) ? botIds : [...botIds, botId])
   groups.store.update({
     ...message,
@@ -158,11 +171,19 @@ export function noteGroupTurnMailed(
   })
 }
 
+/** Bound by the woken turn's own id at its first mail: the question its record names can change. */
+const mailNotedOn = (
+  { store }: BotGroupRuntime,
+  { operationId, wokenOperationId }: GroupTurnOperation
+) => (wokenOperationId && store.peerMailOperation(wokenOperationId)) || operationId
+
 /** Whom a turn that no send opened mailed. */
 export function wokenGroupTurnMailed(
   groups: BotGroupRuntime,
-  { operationId, wokenOperationId }: GroupTurnOperation
+  sent: GroupTurnOperation
 ): string[] | undefined {
+  const { wokenOperationId } = sent
+  const operationId = mailNotedOn(groups, sent)
   const turns = groups.store.operationMessage(operationId)?.turns
   const turn = turns?.find((candidate) => candidate.operationId === operationId)
   return wokenOperationId ? turn?.wokenMailed?.[wokenOperationId] : undefined
@@ -213,18 +234,34 @@ function withNamingReply(
     after = Math.floor(after / 2)
     text = excerpt(source, at, before, after)
   }
-  const index = lines.findIndex(
-    (line) =>
-      typeof line === 'object' &&
-      line !== null &&
-      'text' in line &&
-      line.text === text &&
-      'author' in line &&
-      JSON.stringify(line.author) === JSON.stringify(author)
+  const saidBySpeaker = (line: unknown, matches: (text: string) => boolean): boolean =>
+    typeof line === 'object' &&
+    line !== null &&
+    'text' in line &&
+    typeof line.text === 'string' &&
+    matches(line.text) &&
+    'author' in line &&
+    JSON.stringify(line.author) === JSON.stringify(author)
+  const index = lines.findIndex((line) => saidBySpeaker(line, (said) => said === text))
+  if (index !== -1) {
+    return fitBotGroupContext(lines, lines.length - index)
+  }
+  // Only the oldest line can be shortened; the kept line replaces it.
+  const others = saidBySpeaker(lines[0], (said) => isShortened(said, reply.text))
+    ? lines.slice(1)
+    : lines
+  return fitBotGroupContext([...others, { author, text }], 1)
+}
+
+/** Whether `text` is `full` with its middle cut out around an ellipsis. */
+function isShortened(text: string, full: string): boolean {
+  const cut = text.indexOf('…', Math.floor(text.length / 2) - 2)
+  return (
+    cut !== -1 &&
+    text.length < full.length &&
+    full.startsWith(text.slice(0, cut)) &&
+    full.endsWith(text.slice(cut + 1))
   )
-  return index === -1
-    ? fitBotGroupContext([...lines, { author, text }], 1)
-    : fitBotGroupContext(lines, lines.length - index)
 }
 
 /** `source` from `before` units ahead of `at` to `after` units past it, marked where cut. */

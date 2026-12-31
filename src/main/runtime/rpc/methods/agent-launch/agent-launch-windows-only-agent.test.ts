@@ -27,9 +27,13 @@ function contextOf<T>(runtime: T): HostLaunchContext {
 
 it('answers a launch into a workspace refused for a Windows-only agent with its reason', async () => {
   const runtime = {
-    callerTabLists: { holderOf: async () => null },
-    createTerminal: async () => {
-      throw new WslHostWindowsOnlyAgentError('claude is installed only on Windows')
+    parts: {
+      tabs: { callerTabLists: { holderOf: async () => null } },
+      launches: {
+        createTerminal: async () => {
+          throw new WslHostWindowsOnlyAgentError('claude is installed only on Windows')
+        }
+      }
     }
   }
   const context = contextOf(runtime)
@@ -74,11 +78,16 @@ it.each<
 ])('answers a failed worktree create when %s', async (_case, reported, expected) => {
   const runtime = {
     showRepo: async () => ({ id: 'repo', path: '/home/dev/app', kind: 'git' }),
-    createManagedWorktree: async (args: RuntimeManagedWorktreeCreateArgs) => {
-      for (const report of reported) {
-        args[report]?.('repo::/home/dev/x')
+    parts: {
+      commands: { automations: {} },
+      workspaceCreation: {
+        createManagedWorktree: async (args: RuntimeManagedWorktreeCreateArgs) => {
+          for (const report of reported) {
+            args[report]?.('repo::/home/dev/x')
+          }
+          throw new Error(badBase.message)
+        }
       }
-      throw new Error(badBase.message)
     }
   }
   const context = contextOf(runtime)

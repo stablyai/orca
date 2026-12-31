@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { JOURNAL_DOMAIN_ITEM_COLUMNS } from './journal-domain-item-read-columns'
 import type { ItemsByKindRowRead } from './journal-items-by-kind-page'
 import {
@@ -100,7 +100,7 @@ export function hydrateJournalStoredItem<T extends AgentJournalRenderItem>(
   })
 }
 
-export type JournalStoredItemRow<V> = {
+type JournalStoredItemRow<V> = {
   payload: string
   values: V[]
   blob: Buffer | null

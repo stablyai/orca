@@ -1,5 +1,5 @@
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
+import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { resolveConfiguredRemoteBranchName } from '../snapshot/branch-ref-snapshot-data'
 
 export type BranchNamespaceConflictScope = 'local' | 'remote'

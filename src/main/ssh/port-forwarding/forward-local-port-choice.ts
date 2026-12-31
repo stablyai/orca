@@ -1,8 +1,8 @@
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { assertPortNotShadowingListener } from '../../runtime/rpc/transports/websocket/shadowed-port-probe'
 import { assertIpv6LoopbackPortFree } from './local-forward-ipv6-loopback-probe'
-import { serializePortForwardChange } from '../../ipc/ssh/ssh-managed-port-forward-restore'
-import { portForwardManager as sshPortForwardManager } from '../../ipc/ssh/ssh-ipc-context'
+import { serializePortForwardChange } from './ssh-managed-port-forward-restore'
+import { portForwardManager as sshPortForwardManager } from '../application/ssh-application-context'
 
 // Loopback answers at once on POSIX; Windows retries a refused SYN for seconds, which also means nothing listens.
 const LOOPBACK_PROBE_TIMEOUT_MS = 150
@@ -33,11 +33,11 @@ const LISTENER_POLL_MS = 100
 async function waitForLoopbackListener(
   port: number,
   timeoutMs: number,
-  isOpen: () => boolean
+  isOpen: () => Promise<boolean>
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    if (!isOpen()) {
+    if (!(await isOpen())) {
       throw new Error(`Port forward on 127.0.0.1:${port} closed while starting`)
     }
     const answered = await assertPortNotShadowingListener(
@@ -86,7 +86,12 @@ type FreeLocalPortForward = {
   reservedLocalPorts?: ReadonlySet<number>
   /** For a forward whose start can return before it listens: wait this long for 127.0.0.1 to answer,
    *  while `isOpen` says the forward is still up. */
-  listening?: { timeoutMs: number; isOpen: (entry: PortForwardEntry) => boolean }
+  listening?: {
+    timeoutMs: number
+    isOpen: (entry: PortForwardEntry) => Promise<boolean>
+    /** True when the forward already listens, so only `isOpen` is checked and no connection is made. */
+    listensOnStart?: (entry: PortForwardEntry) => boolean
+  }
 }
 
 // One automatic start at a time across every host: a start that hasn't bound yet leaves its port
@@ -102,8 +107,18 @@ export function addForwardOnFreeLocalPort(
     const entry = await startOnFreeLocalPort(forward)
     const { listening } = forward
     if (listening) {
-      await waitForLoopbackListener(entry.localPort, listening.timeoutMs, () =>
-        listening.isOpen(entry)
+      await (
+        listening.listensOnStart?.(entry)
+          ? listening.isOpen(entry).then((open) => {
+              if (!open) {
+                throw new Error(
+                  `Port forward on 127.0.0.1:${entry.localPort} closed while starting`
+                )
+              }
+            })
+          : waitForLoopbackListener(entry.localPort, listening.timeoutMs, () =>
+              listening.isOpen(entry)
+            )
       ).catch(async (error: unknown) => {
         await forward.remove(entry.id)
         throw error

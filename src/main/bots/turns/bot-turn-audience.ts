@@ -1,9 +1,9 @@
 // Whom a bot chat's turns are for, from Orca's acting-for record: the one place that decides what of
 // the owner's a turn hears, and who it is told is asking.
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
-import type { BotAgent } from '../../../shared/bot-types'
-import { actsForOwner, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import { inlineUntrusted, quotedFor } from '../../../shared/quoted-text-fence'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { BotAgent } from '#shared/bot-types'
+import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { inlineUntrusted, quotedFor } from '#shared/quoted-text-fence'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readBotConversationActsFor,
@@ -18,10 +18,10 @@ export type BotTurnAudience =
   /** People the owner shared the bot with, by Orca account, however they asked (in Orca, or from
    *  a Slack login linked to that account); one each, in account order. */
   | { kind: 'teammates'; people: readonly BotTurnTeammate[] }
-  /** Someone on the bot's Who can ask without a linked Orca account, whichever connector they asked
+  /** Someone, or another app, on the bot's Who can ask without a linked Orca account, whichever connector they asked
    *  through (Slack, GitHub, Discord, Telegram, Feishu/Lark), alone or beside the owner. */
   | { kind: 'guests' }
-  /** No teammate or guest and not only the owner (someone Orca can't name, another app, a
+  /** No teammate or guest and not only the owner (someone Orca can't name, a
    *  look-around run), or not recorded yet. */
   | { kind: 'other' }
 
@@ -80,7 +80,7 @@ function quotedNames(people: readonly BotTurnTeammate[], agent: BotAgent | undef
 
 /** The teammate an asker is, by Orca account: in Orca, or through a Slack login linked to it (as
  *  `shareOwnsChat` reads them); null for the owner or anyone else. */
-function teammateOf(asker: BotRequestAsker): BotTurnTeammate | null {
+export function teammateOf(asker: BotRequestAsker): BotTurnTeammate | null {
   if (asker.kind !== 'person' || asker.role === 'owner') {
     return null
   }
@@ -112,7 +112,7 @@ export function botTurnAudienceOf(
       people: [...people.values()].toSorted((a, b) => a.accountId.localeCompare(b.accountId))
     }
   }
-  return actsFor.some((asker) => asker.kind === 'person' && asker.role === 'member')
+  return actsFor.some((asker) => asker.kind === 'person' && asker.role !== 'owner')
     ? { kind: 'guests' }
     : { kind: 'other' }
 }

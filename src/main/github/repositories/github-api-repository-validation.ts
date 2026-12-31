@@ -1,5 +1,5 @@
-import { GITHUB_OWNER_SLUG_RE } from '../../../shared/github/repositories/owner-slug'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import { GITHUB_OWNER_SLUG_RE } from '#shared/github/repositories/owner-slug'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 
 export type GitHubApiRepositoryResolution =
   | GitHubOwnerRepo

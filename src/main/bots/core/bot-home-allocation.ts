@@ -1,8 +1,10 @@
-import type { Bot } from '../../../shared/bot-types'
-import { proposalSoul } from '../../../shared/bots/create/bot-proposal'
-import { botTemplate } from '../../../shared/bots/create/bot-templates'
-import { templateBotFolderName } from '../../../shared/bots/create/bot-template-view'
-import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { proposalSoul } from '#shared/bots/create/bot-proposal'
+import { botTemplate } from '#shared/bots/create/bot-templates'
+import { templateBotFolderName } from '#shared/bots/create/bot-template-view'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { BotControllerDependencies } from './bot-controller'
 import type { BotAllocationCheckpoint } from './bot-controller-store'
@@ -36,8 +38,8 @@ export type BotsHomeCreateInput = {
   name: string
   folderPath: string
   agentLaunchMode: 'structured'
-  /** Absent for a shared agent's home: its owner's computer runs it, on an agent not known here. */
-  createdWithAgent?: Bot['agent']
+  /** Absent for a shared agent's home or custom ACP bot: its agent is not a built-in TUI agent. */
+  createdWithAgent?: TuiAgent
 }
 
 export function botsHomeCreateInput(
@@ -50,7 +52,7 @@ export function botsHomeCreateInput(
     name: home.name,
     folderPath: home.folderPath,
     agentLaunchMode: 'structured',
-    ...(home.agent ? { createdWithAgent: home.agent } : {})
+    ...(home.agent && isTuiAgent(home.agent) ? { createdWithAgent: home.agent } : {})
   }
 }
 

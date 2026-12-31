@@ -19,7 +19,7 @@ import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
 import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import { toWireTabList } from './person-workspace-target'
 
-export type TeammateWorkspaceFramesHost = {
+type TeammateWorkspaceFramesHost = {
   getStore(): RuntimeStore | null
   hydrate(list: string): void
   getRows(list: string): RuntimeMobileSessionTabsSnapshot | undefined
@@ -87,7 +87,7 @@ export class TeammateWorkspaceFrames {
   }
 }
 
-export type TeammateWorkspaceEndingHost = {
+type TeammateWorkspaceEndingHost = {
   getStore(): RuntimeStore | null
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null
@@ -151,7 +151,7 @@ export class TeammateWorkspaceEnding {
 /** Whether a teammate's own workspace's person still has a usable share of its agent, now. */
 function teammateStillShared(store: RuntimeStore | null, key: string): boolean {
   const ref = parsePersonWorkspaceKey(key)
-  return (store?.getBots?.() ?? []).some(
+  return (store?.getBots() ?? []).some(
     (bot) =>
       bot.id === ref?.botId &&
       bot.shares?.some(

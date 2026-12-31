@@ -1,4 +1,5 @@
 import { stripCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
+import { stripCodexManagedAuthStore } from './config-toml-managed-auth-store'
 import { stripCodexSharedSqliteHome } from './config-toml-shared-sqlite-home'
 import {
   createTomlLineScanState,
@@ -315,8 +316,10 @@ export function extractOrdinaryCodexSettings(config: string): string {
       .filter((section) => isRuntimeProjectTomlSection(section))
       .map((section) => getTomlSectionHeaderKey(section))
   )
-  // The daemon override and shared sqlite_home belong to the managed home and must not be promoted.
+  // The daemon override, managed auth store and shared sqlite_home belong to the managed home and must not be promoted.
   return stripCodexSharedSqliteHome(
-    stripCodexDaemonOverride(stripRuntimeOwnedTomlSections(config, projectHeaders))
+    stripCodexManagedAuthStore(
+      stripCodexDaemonOverride(stripRuntimeOwnedTomlSections(config, projectHeaders))
+    )
   ).trimEnd()
 }

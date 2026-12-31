@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type { ReviewerPickerRows } from './use-reviewer-picker-rows'
 
 export function handleReviewerPickerKeyDown(
@@ -7,11 +7,12 @@ export function handleReviewerPickerKeyDown(
   {
     actionableReviewerRows: rows,
     activeReviewerIndex,
-    setActiveReviewerIndex
+    setActiveReviewerIndex,
+    loading
   }: Pick<
     ReviewerPickerRows,
     'actionableReviewerRows' | 'activeReviewerIndex' | 'setActiveReviewerIndex'
-  >,
+  > & { loading: boolean },
   actions: {
     onSelect: (reviewer: GitHubAssignableUser) => void
     onSubmitInput: () => void
@@ -28,7 +29,10 @@ export function handleReviewerPickerKeyDown(
     event.preventDefault()
     const activeReviewer = rows[activeReviewerIndex]
     if (activeReviewer) {
-      actions.onSelect(activeReviewer)
+      // The list hides its rows while loading, so the user can't see which one Enter would toggle.
+      if (!loading) {
+        actions.onSelect(activeReviewer)
+      }
     } else {
       actions.onSubmitInput()
     }

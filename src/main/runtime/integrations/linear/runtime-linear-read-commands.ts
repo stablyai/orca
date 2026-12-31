@@ -1,4 +1,4 @@
-import { clampLinearIssueListLimit } from '../../../../shared/linear/issue-read-limits'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import { requireConnectedWorkspaces } from '../../../linear/issues/context/linear-connected-workspaces'
 import { readLinearIssueContext } from '../../../linear/issues/context/read-issue-context'
 import { searchLinearIssuesForAgents } from '../../../linear/issues/context/issue-context-resolution'
@@ -6,11 +6,12 @@ import type {
   LinearIssueRequest,
   LinearIssueListFilter,
   LinearErrorCode
-} from '../../../../shared/linear/agent-access'
+} from '#shared/linear/agent-access'
+import type { LinearWorkspaceError } from '#shared/linear/workspace-types'
 import { listIssues as listLinearIssues } from '../../../linear/issues/linear-issue-listing'
 import { sanitizeLinearErrorMessage } from '../../../linear/issues/context/linear-access-errors'
 import { listProjects as listLinearProjects } from '../../../linear/projects/linear-project-queries'
-import { clampLinearSearchLimit } from '../../../../shared/linear/agent-access'
+import { clampLinearSearchLimit } from '#shared/linear/agent-access'
 import { listMcpIssues } from '../../../linear/issues/mcp-issue-list'
 import {
   getTeamMembersOrThrow as getLinearTeamMembersOrThrow,
@@ -23,12 +24,12 @@ import type {
   LinearTeamListResult,
   LinearTeamMembersResult,
   LinearTeamStatesResult
-} from '../../../../shared/linear/agent-result-types'
+} from '#shared/linear/agent-result-types'
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
-} from '../../../../shared/linear/mcp-issue-list'
-import { linearPriorityLabel } from '../../../../shared/linear/priority-label'
+} from '#shared/linear/mcp-issue-list'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
 import { mapLinearReadFailure } from './linear-read-failure'
 import { resolveLinearTeamInput } from './linear-team-resolution'
 import { getLinearTeamLabelsForWrite } from './linear-label-resolution'
@@ -249,17 +250,18 @@ export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
   }
 }
 
-function linearWorkspaceErrorCode(type: string): LinearErrorCode {
-  if (type === 'auth') {
-    return 'linear_auth_expired'
+// Why: a read must never report `linear_write_failed`; matches the view-list mapper for the same error type.
+function linearWorkspaceErrorCode(type: LinearWorkspaceError['type']): LinearErrorCode {
+  switch (type) {
+    case 'auth':
+      return 'linear_auth_expired'
+    case 'rate_limited':
+      return 'linear_rate_limited'
+    case 'network':
+      return 'linear_network_error'
+    case 'unknown':
+      return 'linear_partial'
   }
-  if (type === 'network') {
-    return 'linear_network_error'
-  }
-  if (type === 'rate_limited') {
-    return 'linear_rate_limited'
-  }
-  return 'linear_write_failed'
 }
 
 function linearTeamSummary(team: {

@@ -81,13 +81,13 @@ export function createSessionCallerHarness(
 ): SessionCallerHarness {
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === WORKER_HANDLE ? WORKER_PANE : null
   )
   vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
-    runtime.getTerminalPaneKey(handle)
+    runtime.parts.records.getTerminalPaneKey(handle)
   )
   const records = new Map<string, AgentSessionRecord>([
     [SESSION_X, sessionRecord(SESSION_X, { providerId: PROVIDER_ID_X })],

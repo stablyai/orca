@@ -1,5 +1,5 @@
-import type { NativeChatBlock } from '../../../shared/native-chat/native-chat-types'
-import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import {
   PI_GOAL_CUSTOM_TYPE,
   PI_GOAL_EVENT_FRAME_KIND,
@@ -7,8 +7,8 @@ import {
   PI_GOAL_EVENT_PRESENTATION,
   parsePiGoalEventDetails,
   piGoalEventSummaryText
-} from '../../../shared/native-chat/transcript/notices/pi-goal-event'
-import { extractString } from '../../../shared/text/trimmed-string'
+} from '#shared/native-chat/transcript/notices/pi-goal-event'
+import { extractString } from '#shared/text/trimmed-string'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import {
   boundPayload,

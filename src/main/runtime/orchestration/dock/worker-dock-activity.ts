@@ -1,21 +1,23 @@
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TerminalRecordsPart } from '../../terminal/records/terminal-records-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { workerDockSession } from './worker-dock-source'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isAgentStatusFresh
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   createSessionWorkerLivenessReader,
   structuredWorkerSessionIdOf
 } from '../workers/lifecycle/session-worker-liveness'
 import { chatAssigneeSessionId } from '../workers/lifecycle/chat-assignee'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { mintFleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
+import { sessionWorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockActivity = {
   episode: string
@@ -25,8 +27,8 @@ export type WorkerDockActivity = {
   startedAt?: number
   /** The pane a fresh status was read from. */
   paneKey?: string
-  /** Clean idle eviction; still ages out of the dock like an unverified row. */
-  exited?: true
+  /** When a clean idle eviction stopped it; it ages out of the dock from then. */
+  exitedAt?: number
 }
 type WorkerDockActivityStore = {
   revision: number
@@ -61,13 +63,16 @@ export function workerDockActivityRevision(db: OrchestrationDb): number {
   return stores.get(db)?.revision ?? 0
 }
 
-export type ActivityRuntime = Pick<
-  OrcaRuntimeService,
-  | 'readAgentStatusOfPanes'
-  | 'readObservedAgentStatusPaneIdentityFn'
-  | 'getAgentStatusTerminalHandleForPaneKey'
-  | 'getTerminalProcessIncarnation'
->
+export type ActivityRuntime = {
+  parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalProcessIncarnation'>
+    host: Pick<RuntimeHostPart, 'readObservedAgentStatusPaneIdentityFn'>
+    agents: Pick<
+      PaneAgentsPart,
+      'readAgentStatusOfPanes' | 'getAgentStatusTerminalHandleForPaneKey'
+    >
+  }
+}
 
 function statusFresh(status: AgentStatusIpcPayload, now: number): boolean {
   return (
@@ -85,7 +90,7 @@ function statusFresh(status: AgentStatusIpcPayload, now: number): boolean {
 }
 
 export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatusIpcPayload[] {
-  return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
+  return runtime.parts.agents.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
 /** Antigravity restamps its turn at every model call, so its row keeps the dispatch's start. */
@@ -114,7 +119,9 @@ export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: numbe
 export function workerDockActivitySource(
   db: OrchestrationDb,
   party: string,
-  runtime: ActivityRuntime & Pick<OrcaRuntimeService, 'subscribeAgentStatusRowChanges'>
+  runtime: ActivityRuntime & {
+    parts: { host: Pick<RuntimeHostPart, 'subscribeAgentStatusRowChanges'> }
+  }
 ): { refresh: () => number | null; subscribe: (wake: () => void) => () => void } {
   const panes = new Set<string>()
   const seen = new Map<string, string>()
@@ -133,7 +140,7 @@ export function workerDockActivitySource(
       return expiresAt
     },
     subscribe: (wake) =>
-      runtime.subscribeAgentStatusRowChanges((pane) => {
+      runtime.parts.host.subscribeAgentStatusRowChanges((pane) => {
         if (!panes.has(pane)) {
           return
         }
@@ -230,14 +237,15 @@ export function deriveActivity(
         : typeof row.assignee_pane_key === 'string'
           ? row.assignee_pane_key
           : null
-    const observed = pane ? runtime.readObservedAgentStatusPaneIdentityFn(pane) : null
+    const observed = pane ? runtime.parts.host.readObservedAgentStatusPaneIdentityFn(pane) : null
     const status = pane ? statusOf(pane) : undefined
     const bound =
       observed?.kind === 'observed' &&
       observed.dispatchId === id &&
       observed.terminalHandle === row.assignee_handle &&
-      runtime.getAgentStatusTerminalHandleForPaneKey(pane!) === observed.terminalHandle &&
-      runtime.getTerminalProcessIncarnation(observed.terminalHandle) ===
+      runtime.parts.agents.getAgentStatusTerminalHandleForPaneKey(pane!) ===
+        observed.terminalHandle &&
+      runtime.parts.records.getTerminalProcessIncarnation(observed.terminalHandle) ===
         observed.processIncarnation &&
       (!row.process_incarnation || row.process_incarnation === observed.processIncarnation)
     const fresh =
@@ -259,6 +267,7 @@ export function deriveActivity(
         })
       : null
     const evictedIdle = !fresh && session?.status === 'exited' && session.evictedIdle === true
+    const exitedAt = evictedIdle ? session.exitedAt : undefined
     const state = !fresh
       ? session?.status === 'exited'
         ? evictedIdle
@@ -275,7 +284,12 @@ export function deriveActivity(
       ? statusEpisode(status, row.process_incarnation, state, kept, now)
       : { episode: state, changedAt: kept?.episode === state ? kept.changedAt : now }
     const paneKey = fresh && pane ? pane : undefined
-    if (kept?.episode === episode && kept.paneKey === paneKey && kept.startedAt === startedAt) {
+    if (
+      kept?.episode === episode &&
+      kept.paneKey === paneKey &&
+      kept.startedAt === startedAt &&
+      kept.exitedAt === exitedAt
+    ) {
       next.set(id, kept)
     } else {
       next.set(id, {
@@ -284,7 +298,7 @@ export function deriveActivity(
         changedAt,
         ...(startedAt !== undefined ? { startedAt } : {}),
         ...(paneKey ? { paneKey } : {}),
-        ...(evictedIdle ? { exited: true } : {})
+        ...(exitedAt === undefined ? {} : { exitedAt })
       })
       changed = true
     }

@@ -20,7 +20,7 @@ function watchedPr(name: string, on: readonly AutomationLabelTrigger[] | undefin
 }
 
 /** Where the label stands: a header chip on its own, or after "Wait" in an Activity line. */
-export type AutomationLabelForm = 'chip' | 'activity'
+type AutomationLabelForm = 'chip' | 'activity'
 
 /** A PR watch kept at its default name reads "Watching PR #48061" as a chip and "on PR #48061" in
  *  Activity ("Wait on PR #48061 woke …"); any other keeps its stored name, unchanged. */

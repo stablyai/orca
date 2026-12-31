@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { Text, View } from 'react-native'
-import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import {
   agentRowSwipeActions,
   clearSwipeAction,
@@ -57,7 +58,7 @@ function rowText(entry: ActivityEntry, project: ActivityProject | null, t: Trans
         person: accessRequestPerson(request),
         bot: bot.title
       }),
-      preview: [request.source === 'slack' ? 'Slack' : 'Linear', request.workspaceName]
+      preview: [CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
         .filter(Boolean)
         .join(' · '),
       source: bot.title,
@@ -129,6 +130,7 @@ export const MobileActivityRow = memo(function MobileActivityRow(props: {
       leading={leading}
       trailing={swipe.trailing}
       trailingCommits
+      inMenu={longPress !== undefined}
     >
       {(guardPress) => (
         <AgentAgedPressable

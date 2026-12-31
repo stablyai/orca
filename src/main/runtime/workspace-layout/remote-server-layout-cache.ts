@@ -4,25 +4,25 @@
 import {
   LAYOUT_CACHE_ORACLE_ENV,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   filterUnknownServerTabKinds,
   serverLayoutForDesktop
-} from '../../../shared/workspace-layout/published-layout/server-layout-ids'
-import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/server-layout-ids'
+import { workspaceLayoutFromPublished } from '#shared/workspace-layout/published-layout/workspace-layout-from-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyWorkspaceLayoutRecordChange,
   diffPublishedLayouts,
   indexPublishedLayout,
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   WorkspaceLayoutChangeFrame,
   WorkspaceLayoutSnapshotEntry
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   verifyRemoteCacheIndexes,
   verifyRemoteDesktopTranslation
@@ -53,6 +53,7 @@ export class RemoteServerLayoutCache {
   private readonly warned = new Set<string>()
   private _status: RemoteServerStreamStatus = 'connecting'
   private _epoch: string | undefined
+  private _runtimeId: string | undefined
   private _seq: number | undefined
   private _hadLiveSnapshot = false
 
@@ -61,6 +62,12 @@ export class RemoteServerLayoutCache {
   get status(): RemoteServerStreamStatus {
     return this._status
   }
+
+  /** The server run that sent the snapshot. */
+  get runtimeId(): string | undefined {
+    return this._runtimeId
+  }
+
   get epoch(): string | undefined {
     return this._epoch
   }
@@ -198,6 +205,7 @@ export class RemoteServerLayoutCache {
   private applySnapshot(
     frame: Extract<WorkspaceLayoutChangeFrame, { type: 'snapshot' }>
   ): RemoteCacheApplyResult {
+    this._runtimeId = frame.sourceRuntimeId
     const liveEpoch =
       this._hadLiveSnapshot &&
       this._epoch !== undefined &&

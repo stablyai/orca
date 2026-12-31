@@ -3,8 +3,8 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import type { LastSeenProjectionResult } from './remote-server-last-seen-store'
 

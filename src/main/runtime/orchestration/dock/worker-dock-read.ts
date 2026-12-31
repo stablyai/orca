@@ -9,7 +9,7 @@ import {
   workerStartOptionsAgentValue
 } from '../workers/launch/worker-launch-observation'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   type WorkerDockRead,
@@ -19,7 +19,7 @@ import {
   WORKER_DOCK_UNKNOWN_MS,
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockSnapshot
-} from '../../../../shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/dock/worker-dock'
 import {
   readProviderFailureIdentities,
   readProviderFailureRows
@@ -173,7 +173,7 @@ function readWorkerDockOnce(
                 ? WORKER_DOCK_FAILURE_MS
                 : undefined
           if (window !== undefined) {
-            const expires = (identity.changedAt ?? 0) + window
+            const expires = (live?.exitedAt ?? identity.changedAt ?? 0) + window
             if (expires <= now) {
               hasUnverifiedWorkers ||= unverified
               omitted.push(identity.dispatchId)

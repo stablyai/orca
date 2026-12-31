@@ -18,7 +18,7 @@ import {
   persistAdmittedStablePaneBinding
 } from './stable-owner'
 import { attemptStablePaneAttach } from './stable-pane-attach'
-import { PaneOwnerContentionError } from './pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import { admitPtySpawnOwnership, registerPersistedPtySpawn } from './spawn-registration'
 import {
   assertSpawnReplyWasLive,
@@ -30,6 +30,7 @@ import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/ws
 import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
+import { matchEarlyAttachOutput } from '../spawn/early-attach-output'
 import { ptySizes } from '../delivery/visibility-state'
 import {
   resolveCommittedPtySize,
@@ -54,18 +55,21 @@ export async function completePaneAdoption(
   const paneKey = makePaneKey(owner.tabId, owner.leafId)
   const adoptTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
   if (adoptTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       owner.ptyId,
       workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
       owner.tabId
     )
   }
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
-  const claim = runtime?.beginPtyRegistration?.(owner.ptyId, owner.runtimeIncarnationId)
+  const claim = runtime?.parts.registry.beginPtyRegistration(
+    owner.ptyId,
+    owner.runtimeIncarnationId
+  )
   runtime?.parts.ptyHost.ptyExecutionContexts.prepare(owner.ptyId, null, {
     preserveExisting: true
   })
-  const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const beforeAttach = runtime?.parts.output.getPtyOutputSequence(owner.ptyId) ?? 0
   const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
@@ -91,18 +95,27 @@ export async function completePaneAdoption(
     }
     assertClaim()
     assertSpawnReplyWasLive(result)
-    runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
-    const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
+    runtime?.parts.registry.assertPtyRegistrationAllowed(result.id, result.incarnationId)
+    const beforeReconcile = runtime?.parts.output.getPtyOutputSequence(result.id) ?? 0
     const continuedSnapshotSeq = result.providerSequence
-      ? runtime?.resolveProviderSnapshotSequence?.(result.id, result.providerSequence, beforeAttach)
-      : undefined
-    const snapshotSeq = result.providerSequence
-      ? runtime?.synchronizePtyOutputSequenceFromProvider?.(
+      ? runtime?.parts.screens.resolveProviderSnapshotSequence(
           result.id,
           result.providerSequence,
           beforeAttach
         )
       : undefined
+    const snapshotSeq = result.providerSequence
+      ? runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
+          result.id,
+          result.providerSequence,
+          beforeAttach
+        )
+      : undefined
+    const earlyOutput = matchEarlyAttachOutput(result, {
+      beforeSpawn: beforeAttach,
+      beforeMatch: beforeReconcile,
+      matched: snapshotSeq
+    })
     ensureWslHookRelayForReattach(result, args.connectionId)
     if (result.wslDistro && !args.connectionId) {
       wslLocalPtyPresence.noteLive(result.id, result.wslDistro)
@@ -110,7 +123,7 @@ export async function completePaneAdoption(
     runtime?.parts.ptyHost.ptyExecutionContexts.prepare(result.id, result.wslDistro ?? null, {
       preserveExisting: result.wslDistro === undefined
     })
-    admitPtySpawnOwnership(runtime, result)
+    admitPtySpawnOwnership(runtime?.parts.registry, result)
     if (
       !result.wslDistro &&
       isNativeWindowsLocalPtySpawn({
@@ -121,7 +134,7 @@ export async function completePaneAdoption(
     ) {
       markNativeWindowsConptyPty(result.id)
     }
-    seedHeadlessTerminalFromSpawnResult(runtime, result)
+    seedHeadlessTerminalFromSpawnResult(runtime?.parts.screens, result)
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     try {
       await persistAdmittedStablePaneBinding({
@@ -178,7 +191,7 @@ export async function completePaneAdoption(
         ? snapshotSeq + providerSnapshotLead(result.providerSequence)
         : undefined)
     const response = {
-      ...provenSpawnResponse(result, provedSnapshotSeq),
+      ...provenSpawnResponse(result, provedSnapshotSeq, earlyOutput),
       ...(effectiveShellOverride ? { effectiveShellOverride } : {})
     }
     if (rejected) {
@@ -200,9 +213,9 @@ export async function completePaneAdoption(
         }
       }
     }
-    runtime?.noteTerminalSpawnCommit?.(result)
+    runtime?.parts.records.noteTerminalSpawnCommit(result)
     if (!owner.handle && terminalHandle) {
-      runtime?.registerPreAllocatedHandleForPty?.(result.id, terminalHandle)
+      runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, terminalHandle)
     }
     const committedSize = resolveCommittedPtySize({
       result,
@@ -213,12 +226,12 @@ export async function completePaneAdoption(
     reflowHeadlessTerminalToCommittedGrid({
       result,
       committedSize,
-      reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
+      screens: runtime?.parts.screens
     })
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     rememberPaneKeyForPty(result.id, paneKey, true)
     if (adoptTarget) {
-      runtime?.windowOwnership?.bindPty(
+      runtime?.parts.window.windowOwnership?.bindPty(
         result.id,
         workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
         owner.tabId
@@ -240,7 +253,7 @@ export async function completePaneAdoption(
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
     if (!args.connectionId && !result.wslDistro) {
-      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+      runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(paneKey)
     }
     const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
     if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
@@ -255,6 +268,6 @@ export async function completePaneAdoption(
       materialized: true as const
     }
   } finally {
-    runtime?.cancelPendingPtyRegistration?.(owner.ptyId, incarnationId, claim)
+    runtime?.parts.registry.cancelPendingPtyRegistration(owner.ptyId, incarnationId, claim)
   }
 }

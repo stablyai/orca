@@ -1,8 +1,8 @@
 import { automationCreateLaunchFields, type UpdateFields } from './automation-draft-launch'
 import { translate } from '../i18n/mobile-i18n'
-import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { assertAutomationExtraAgentArgs } from '../../../src/shared/automations/launch/automation-extra-agent-args-record'
-import type { RpcSendParams } from '../../../src/shared/rpc-contract/rpc-send-params'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { assertAutomationExtraAgentArgs } from '#shared/automations/launch/automation-extra-agent-args-record'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { MobileAutomation } from './automation-reply-schema'
 import type { AutomationTargets } from './automation-target-inventory'
 import { AutomationDraftValidationError } from './automation-error'
@@ -13,9 +13,9 @@ import {
   automationSetupKey,
   workspaceMatchesSetup
 } from './automation-target-inventory'
-import { acceptsAutomationDraftSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-input-gate'
-import { isValidAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-parsing'
-import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '../../../src/shared/automations/launch/automation-precheck'
+import { acceptsAutomationDraftSchedule } from '#shared/automations/scheduling/automation-schedule-input-gate'
+import { isValidAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-parsing'
+import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '#shared/automations/launch/automation-precheck'
 
 export type AutomationDraft = {
   targetEdited?: boolean
@@ -92,7 +92,6 @@ function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
 
 export function validateAutomationDraft(
   draft: AutomationDraft,
-  step: number,
   saved?: MobileAutomation
 ): string | null {
   if (!draft.name.trim() || !draft.prompt.trim() || !draft.agentId) {
@@ -123,9 +122,6 @@ export function validateAutomationDraft(
             'Check the extra agent arguments.'
           )
     }
-  }
-  if (step < 2) {
-    return null
   }
   if (
     !acceptsAutomationDraftSchedule({
@@ -178,7 +174,7 @@ export function validateAutomationDraft(
 function editableFields(draft: AutomationDraft): UpdateFields {
   return {
     name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
+    prompt: draft.prompt,
     // A saved agent this build doesn't know is never written back.
     ...(isTuiAgent(draft.agentId) ? { agentId: draft.agentId } : {}),
     rrule: draft.rrule,
@@ -276,7 +272,7 @@ export function automationCreateParams(
     ...automationCreateLaunchFields(draft.surface, editableFields(draft)),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
+    prompt: draft.prompt,
     agentId: draft.agentId,
     creationKey,
     ...target,

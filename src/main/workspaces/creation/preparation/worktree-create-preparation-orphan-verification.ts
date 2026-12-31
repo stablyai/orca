@@ -1,12 +1,12 @@
 import { join, posix, win32 } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath,
   type GitMetadataPathOptions
-} from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/git/metadata/git-metadata-path'
 import { lstatBigInt, readUtf8File } from '../../../filesystem/asar-transparent-fs'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import {
@@ -74,14 +74,23 @@ export function matchesCheckoutIdentity(
   )
 }
 
-export async function hasLiveGitPointer(
-  entryWorktreePath: string,
-  hostEntryPath: string,
-  canonicalCommonDir: string,
-  options: AddWorktreeOptions,
-  metadataOptions: GitMetadataPathOptions,
+type GitPointerCheck = {
+  entryWorktreePath: string
+  hostEntryPath: string
+  canonicalCommonDir: string
+  options: AddWorktreeOptions
+  metadataOptions: GitMetadataPathOptions
   signal: AbortSignal
-): Promise<boolean> {
+}
+
+export async function hasLiveGitPointer({
+  entryWorktreePath,
+  hostEntryPath,
+  canonicalCommonDir,
+  options,
+  metadataOptions,
+  signal
+}: GitPointerCheck): Promise<boolean> {
   const gitFilePath = toHostFilesystemPath(join(hostEntryPath, '.git'))
   let gitStat
   try {
@@ -281,14 +290,14 @@ export async function verifyOrphanCandidateSafeToDelete(params: {
     if (!matchesCheckoutIdentity(currentEntryStat, candidate.expectedIdentity)) {
       return false
     }
-    return !(await hasLiveGitPointer(
-      treeWorktreePath,
-      treeHostPath,
+    return !(await hasLiveGitPointer({
+      entryWorktreePath: treeWorktreePath,
+      hostEntryPath: treeHostPath,
       canonicalCommonDir,
       options,
       metadataOptions,
       signal
-    ))
+    }))
   } catch {
     return false
   }

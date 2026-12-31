@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 // #73754: command starts and managed passes repeatedly scanned duplicate saved IDs.
