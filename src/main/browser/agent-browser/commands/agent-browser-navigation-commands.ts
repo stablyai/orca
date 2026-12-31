@@ -21,6 +21,7 @@ import {
   waitForInFlightNavigation
 } from './agent-browser-navigation-settle'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
+import { untilLoadedOrUsable } from '../../guest-lifecycle/browser-guest-document'
 import { claimBrowserPageFirstLoad } from '../../guest-lifecycle/browser-page-memory'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { navigateWebContentsHistory } from './agent-browser-history-navigation'
@@ -64,7 +65,7 @@ export class AgentBrowserNavigationCommands {
           : null
         if (firstLoad && firstLoad.guest === wc) {
           const deadline = Date.now() + EMBEDDED_NAVIGATION_TIMEOUT_MS
-          await firstLoad.load
+          await untilLoadedOrUsable(wc, firstLoad.load)
           // Its address committed long ago, so a navigation the page started since still counts.
           return this.settleNavigation(worktreeId, target, wc, navigationUrl, false, deadline, true)
         }
@@ -85,7 +86,7 @@ export class AgentBrowserNavigationCommands {
         let navigationTimeout: ReturnType<typeof setTimeout> | null = null
         try {
           await Promise.race([
-            wc.loadURL(navigationUrl),
+            untilLoadedOrUsable(wc, wc.loadURL(navigationUrl)),
             new Promise<never>((_resolve, reject) => {
               navigationTimeout = setTimeout(
                 () =>
@@ -164,9 +165,9 @@ export class AgentBrowserNavigationCommands {
       (isWaitingForMainFrameResponse(wc) || (pendingUrl !== null && pendingUrl !== committedUrl))
     const navigationInFlight = navigationAborted || settledBeforeCommit
     if (navigationInFlight) {
-      const outcome = await waitForInFlightNavigation(
+      const outcome = await untilLoadedOrUsable(
         wc,
-        Math.max(0, navigationDeadline - Date.now())
+        waitForInFlightNavigation(wc, Math.max(0, navigationDeadline - Date.now()))
       )
       // Only an aborted load fails at the deadline; an early-settled one reports the current page.
       if (navigationAborted && outcome === 'timed-out') {
