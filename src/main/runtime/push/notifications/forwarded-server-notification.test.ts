@@ -692,5 +692,29 @@ describe('forwarded-server-notification', () => {
       'epoch-big'
     )
     expect(emitted).toEqual([])
+
+    // 4) After an interrupted catch-up on E1, a spoke restart to E2 must not let stale E1 live watermarks suppress E2 dismissals or alerts.
+    emitted.length = 0
+    const epochRestartSession = new RemoteNotificationStreamSession('env-ep', controller, () => NOW)
+    const epSeed = epochRestartSession.onReady('E1')
+    epochRestartSession.completeMissedRead(epSeed.generation, [], 'E1')
+    epochRestartSession.onDisconnected()
+    epochRestartSession.onReady('E1')
+    epochRestartSession.onLiveEvent(
+      createNotificationWire({
+        notificationEpoch: 'E1',
+        notificationSeq: 3,
+        notificationId: 'alert-ep'
+      })
+    )
+    emitted.length = 0
+    epochRestartSession.onDisconnected()
+    const e2Catchup = epochRestartSession.onReady('E2')
+    epochRestartSession.completeMissedRead(
+      e2Catchup.generation,
+      [createDismissWire('alert-ep', 1, 'E2')],
+      'E2'
+    )
+    expect(emitted).toEqual(['dismiss:["runtime:env-ep","alert-ep"]'])
   })
 })

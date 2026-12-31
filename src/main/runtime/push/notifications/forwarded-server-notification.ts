@@ -24,7 +24,8 @@ type LiveWatermark = { epoch: string | undefined; seq: number | undefined }
 
 function isEventSupersededByLive(
   event: RemoteNotificationWireEvent,
-  supersededById: ReadonlyMap<string, LiveWatermark>
+  supersededById: ReadonlyMap<string, LiveWatermark>,
+  effectiveEpoch: string | undefined
 ): boolean {
   if (event.notificationId === undefined) {
     return false
@@ -33,10 +34,14 @@ function isEventSupersededByLive(
   if (!live) {
     return false
   }
-  if (event.notificationSeq === undefined || live.seq === undefined) {
-    return true
+  // A live watermark from an older epoch never supersedes events from the current epoch.
+  if (effectiveEpoch && live.epoch && live.epoch !== effectiveEpoch) {
+    return false
   }
   if (event.notificationEpoch && live.epoch && event.notificationEpoch !== live.epoch) {
+    return true
+  }
+  if (event.notificationSeq === undefined || live.seq === undefined) {
     return true
   }
   return event.notificationSeq < live.seq
@@ -143,6 +148,18 @@ export class RemoteNotificationStreamSession {
     this.pendingLiveMinSeq = undefined
     this.pendingLiveMaxEpoch = undefined
     this.pendingLiveMaxSeq = 0
+    if (readyEpoch) {
+      for (const [id, watermark] of this.liveSupersededById) {
+        if (watermark.epoch && watermark.epoch !== readyEpoch) {
+          this.liveSupersededById.delete(id)
+        }
+      }
+      for (const epoch of this.deliveredDuringGapRanges.keys()) {
+        if (epoch !== readyEpoch) {
+          this.deliveredDuringGapRanges.delete(epoch)
+        }
+      }
+    }
     if (!this.hasWatermark) {
       this.pendingMode = 'seed'
       return { mode: 'seed', epoch: readyEpoch, generation: this.generation }
@@ -207,7 +224,7 @@ export class RemoteNotificationStreamSession {
 
     if (mode === 'seed') {
       retireSurvivingSeedDeliveries(this.target, this.environmentId, preLiveMissed, (event) =>
-        isEventSupersededByLive(event, supersededById)
+        isEventSupersededByLive(event, supersededById, effectiveEpoch)
       )
       // Advance only the history watermark in seed mode, not lastDeliveredSeq, so a post-ready
       // live frame arriving on a separate socket after the seed snapshot is still delivered.
@@ -224,7 +241,7 @@ export class RemoteNotificationStreamSession {
       : preLiveMissed
     const now = this.now()
     for (const event of selectReconnectCatchupEvents(unseen, now)) {
-      if (isEventSupersededByLive(event, supersededById)) {
+      if (isEventSupersededByLive(event, supersededById, effectiveEpoch)) {
         continue
       }
       deliverForwardedServerNotificationEvent(this.target, this.environmentId, event, now)
