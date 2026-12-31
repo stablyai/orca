@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
+import { botToolLauncher, botToolLaunchTarget } from './bots/tools/bot-tool-launch-target'
 import type { ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
@@ -294,6 +295,16 @@ export function botToolNameFrom(detail: string): string {
     }
   }
   return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
+}
+
+/** A short name for a start command, from its separate words so a quoted value stays whole. */
+export function botToolNameFromCommand(words: readonly string[]): string {
+  const launcher = botToolLauncher(words)
+  if (!launcher) {
+    return botToolNameFrom(words.join(' '))
+  }
+  const target = botToolLaunchTarget(words)
+  return target ? botToolNameFrom(`${launcher} ${target}`) : launcher
 }
 
 /** `name`, or the first of name-2, name-3… that nothing in `taken` uses. */
