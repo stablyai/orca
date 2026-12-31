@@ -3214,10 +3214,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "바이너리 파일을 미리 볼 수 없습니다.",
       "bytes": "{{size}} B",
-      "fileChanged": "데스크톱에서 파일이 변경되었습니다. 저장하기 전에 미리보기를 새로고침하세요.",
+      "fileChanged": "컴퓨터에서 파일이 변경되었습니다. 저장하기 전에 미리보기를 새로고침하세요.",
       "fileNotFound": "파일을 찾을 수 없습니다.",
       "fileTooLarge": "파일이 너무 커서 모바일에서 미리 볼 수 없습니다.",
-      "filesystemUnreachable": "데스크톱 파일 시스템에 연결할 수 없습니다.",
+      "filesystemUnreachable": "컴퓨터의 파일에 연결할 수 없습니다.",
       "kilobytes": "{{size}} KB",
       "loadFailed": "미리보기를 불러올 수 없습니다.",
       "megabytes": "{{size}} MB",
@@ -3282,7 +3282,7 @@
       "attachmentNeedsUpdate": "다른 앱에서 채팅 첨부 파일을 열려면 Orca 모바일을 업데이트하세요."
     },
     "unsavedEditsOffer": {
-      "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",
+      "changedSince": "{{time}} 편집 이후 컴퓨터에서 변경됨",
       "closedSince": "컴퓨터에 더 이상 열려 있지 않습니다. {{time}} 편집 내용은 여기에만 있습니다",
       "copyMyEdits": "내 편집 복사",
       "discard": "버리기",
@@ -4704,7 +4704,6 @@
       "checks": "체크"
     },
     "markdownReader": {
-      "changedOnDesktop": "데스크톱에서 변경됨",
       "copyLoaded": "불러온 내용 복사",
       "loading": "문서 로드 중…",
       "discard": "버리기",
@@ -4869,7 +4868,7 @@
       "copyPath": "경로 복사",
       "discard": "버리기",
       "discardChanges": "변경 사항 버리기",
-      "discardMessage": "휴대폰의 초안을 데스크톱의 최신 파일로 바꾸시겠습니까?",
+      "discardMessage": "휴대폰의 초안을 컴퓨터의 최신 파일로 바꾸시겠습니까?",
       "markdownNote": "Markdown 노트",
       "newTab": "새 탭",
       "notesCopied": "메모를 복사했습니다.",
@@ -5247,7 +5246,7 @@
       "markdownFailed": "Markdown을 불러오지 못했습니다",
       "diffFailed": "차이점 미리보기를 불러오지 못했습니다",
       "fileFailed": "파일 미리보기를 불러오지 못했습니다",
-      "outsideWorkspace": "이 파일은 워크스페이스 밖에 있습니다. 데스크톱에서 열어 확인하세요."
+      "outsideWorkspace": "이 파일은 워크스페이스 밖에 있습니다. 컴퓨터에서 열어 확인하세요."
     },
     "linkActionSheet": {
       "openInOrca": "Orca 브라우저에서 열기",
@@ -7130,7 +7129,8 @@
       "scheduledElsewhere": "여기에 저장되어 있지만 원격 런타임에서 실행되도록 예약되어 있습니다.",
       "targetMissing": "SSH 호스트가 더 이상 등록되어 있지 않습니다.",
       "targetReplaced": "SSH 호스트가 제거된 후 다시 추가되었으므로 이 자동화를 다시 연결해야 합니다.",
-      "workspaceHostAmbiguous": "워크스페이스가 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다."
+      "workspaceHostAmbiguous": "워크스페이스가 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다.",
+      "workspaceOnPairedServer": "워크스페이스가 페어링된 서버에 속해 있어 여기에서 실행할 수 없습니다."
     },
     "runFailures": {
       "precheckExitLine": "종료 {{exitCode}} · {{line}}",
@@ -7560,7 +7560,6 @@
       "unread": "읽지 않음",
       "hideWorkers": "{{workers}} 숨기기",
       "showWorkers": "{{workers}} 표시",
-      "noComputerTitle": "연결된 컴퓨터 없음",
       "showMore": "{{shown}}개 더 보기",
       "remaining": "{{left}}개 남음",
       "showMoreWorkspaces_one": "워크스페이스 {{count}}개 더 보기",
@@ -10768,7 +10767,6 @@
       "caughtUp": "새 활동이 없습니다",
       "pairComputer": "컴퓨터를 페어링하면 해당 컴퓨터의 활동이 여기에 표시됩니다.",
       "loading": "활동 불러오는 중…",
-      "noComputerBody": "컴퓨터가 연결되면 여기에 활동이 표시됩니다.",
       "noUnread": "읽지 않은 활동이 없습니다",
       "body": "확인이 필요한 에이전트, 완료된 턴, bot의 요청이 여기에 표시됩니다."
     },
@@ -10815,7 +10813,6 @@
     "emptyTitle": "아직 스레드가 없습니다",
     "pairComputer": "컴퓨터를 페어링하면 스레드가 여기에 표시됩니다.",
     "loading": "스레드를 불러오는 중…",
-    "noComputerBody": "컴퓨터가 연결되면 스레드가 여기에 표시됩니다.",
     "emptyBody": "에이전트를 시작하면 스레드가 여기에 표시됩니다.",
     "segments": {
       "workspaces": "워크스페이스"
@@ -10828,7 +10825,6 @@
     "emptyTitle": "워크스페이스가 없습니다",
     "pairComputer": "컴퓨터를 페어링하면 워크스페이스가 여기에 표시됩니다.",
     "loading": "워크스페이스를 불러오는 중…",
-    "noComputerBody": "컴퓨터가 연결되면 워크스페이스가 여기에 표시됩니다.",
     "filteredTitle": "이 필터와 일치하는 워크스페이스가 없습니다",
     "clearFilters": "필터 지우기",
     "emptyBody": "워크스페이스를 만들면 여기에 표시됩니다.",

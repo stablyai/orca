@@ -3221,10 +3221,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "Vorschau für Binärdateien nicht verfügbar",
       "bytes": "{{size}} B",
-      "fileChanged": "Datei wurde auf dem Desktop geändert. Vorschau vor dem Speichern neu laden",
+      "fileChanged": "Datei wurde auf deinem Computer geändert. Vorschau vor dem Speichern neu laden",
       "fileNotFound": "Datei nicht gefunden",
       "fileTooLarge": "Datei zu groß für die mobile Vorschau",
-      "filesystemUnreachable": "Dateisystem des Desktops konnte nicht erreicht werden",
+      "filesystemUnreachable": "Dateien auf deinem Computer konnten nicht erreicht werden",
       "kilobytes": "{{size}} KB",
       "loadFailed": "Vorschau konnte nicht geladen werden",
       "megabytes": "{{size}} MB",
@@ -3289,7 +3289,7 @@
       "attachmentNeedsUpdate": "Aktualisiere Orca Mobile, um Chat-Anhänge in einer anderen App zu öffnen."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Auf dem Desktop geändert seit deinen Änderungen von {{time}}",
+      "changedSince": "Auf deinem Computer geändert seit deinen Änderungen von {{time}}",
       "closedSince": "Auf deinem Computer nicht mehr geöffnet. Deine Änderungen von {{time}} sind nur hier.",
       "copyMyEdits": "Meine Änderungen kopieren",
       "discard": "Verwerfen",
@@ -4705,7 +4705,6 @@
       "checks": "Checks"
     },
     "markdownReader": {
-      "changedOnDesktop": "Auf dem Desktop geändert",
       "copyLoaded": "Geladenen Text kopieren",
       "loading": "Dokument wird geladen…",
       "discard": "Verwerfen",
@@ -4869,7 +4868,7 @@
       "copyPath": "Pfad kopieren",
       "discard": "Verwerfen",
       "discardChanges": "Änderungen verwerfen",
-      "discardMessage": "Entwurf auf dem Smartphone durch die neueste Datei vom Desktop ersetzen?",
+      "discardMessage": "Entwurf auf dem Smartphone durch die neueste Datei von deinem Computer ersetzen?",
       "markdownNote": "Markdown-Notiz",
       "newTab": "Neuer Tab",
       "notesCopied": "Notizen kopiert",
@@ -5248,7 +5247,7 @@
       "markdownFailed": "Markdown konnte nicht geladen werden",
       "diffFailed": "Diff-Vorschau konnte nicht geladen werden",
       "fileFailed": "Dateivorschau konnte nicht geladen werden",
-      "outsideWorkspace": "Diese Datei liegt außerhalb des Arbeitsbereichs. Zum Anzeigen auf dem Desktop öffnen."
+      "outsideWorkspace": "Diese Datei liegt außerhalb des Arbeitsbereichs. Zum Anzeigen auf deinem Computer öffnen."
     },
     "linkActionSheet": {
       "openInOrca": "Im Orca-Browser öffnen",
@@ -7131,7 +7130,8 @@
       "scheduledElsewhere": "Sie ist hier gespeichert, wird aber auf einer entfernten Laufzeitumgebung ausgeführt.",
       "targetMissing": "Ihr SSH-Host ist nicht mehr registriert.",
       "targetReplaced": "Ihr SSH-Host wurde entfernt und erneut hinzugefügt. Daher muss sie erneut übernommen werden.",
-      "workspaceHostAmbiguous": "Ihr Arbeitsbereich erstreckt sich über mehrere Hosts und hat daher keinen eindeutigen Besitzer."
+      "workspaceHostAmbiguous": "Ihr Arbeitsbereich erstreckt sich über mehrere Hosts und hat daher keinen eindeutigen Besitzer.",
+      "workspaceOnPairedServer": "Ihr Arbeitsbereich gehört zu einem gekoppelten Server, daher kann sie hier nicht ausgeführt werden."
     },
     "runFailures": {
       "precheckExitLine": "Exit-Code {{exitCode}} · {{line}}",
@@ -7561,7 +7561,6 @@
       "unread": "Ungelesen",
       "hideWorkers": "{{workers}} ausblenden",
       "showWorkers": "{{workers}} anzeigen",
-      "noComputerTitle": "Kein Computer verbunden",
       "showMore": "{{shown}} weitere anzeigen",
       "remaining": "{{left}} verbleibend",
       "showMoreWorkspaces_one": "{{count}} weiteren Arbeitsbereich anzeigen",
@@ -10778,7 +10777,6 @@
       "caughtUp": "Alles auf dem neuesten Stand",
       "pairComputer": "Kopple einen Computer, um seine Aktivitäten hier zu sehen.",
       "loading": "Aktivität wird geladen…",
-      "noComputerBody": "Sobald ein Computer verbunden ist, siehst du hier seine Aktivitäten.",
       "noUnread": "Keine ungelesenen Einträge",
       "body": "Hier siehst du Agenten, die deine Aufmerksamkeit brauchen, abgeschlossene Durchgänge und Anfragen von Bots."
     },
@@ -10825,7 +10823,6 @@
     "emptyTitle": "Noch keine Threads",
     "pairComputer": "Kopple einen Computer, um seine Threads hier zu sehen.",
     "loading": "Threads werden geladen…",
-    "noComputerBody": "Threads erscheinen hier, sobald ein Computer verbunden ist.",
     "emptyBody": "Starte einen Agenten, dann erscheint sein Thread hier.",
     "segments": {
       "workspaces": "Arbeitsbereiche"
@@ -10838,7 +10835,6 @@
     "emptyTitle": "Keine Arbeitsbereiche",
     "pairComputer": "Kopple einen Computer, um seine Arbeitsbereiche hier zu sehen.",
     "loading": "Arbeitsbereiche werden geladen…",
-    "noComputerBody": "Arbeitsbereiche erscheinen hier, sobald ein Computer verbunden ist.",
     "filteredTitle": "Keine Arbeitsbereiche für diese Filter",
     "clearFilters": "Filter zurücksetzen",
     "emptyBody": "Erstelle einen Arbeitsbereich, dann erscheint er hier.",
