@@ -14,6 +14,7 @@ import { isAgentRpcCaller, isPersonRpcCaller } from '../../callers/rpc-caller-id
 import type { BotRequestAsker, BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { isAnother, whomByAccess, whomCallerWorksFor } from '../../../../bots/turns/bot-read-for'
 import { actingTeammateOf, botShareAsker } from '../../../../bots/team-share/bot-share-chats'
+import { openerOf, runningTurnOf } from '../../../../bots/turns/bot-turn-for'
 import { isTheirs } from '../../../../bots/team-share/teammate-automations'
 import { fromOwnersTerminal } from '../bots/access/owner-turn'
 import { memberInTurn } from '../bots/access/member-turn'
@@ -170,8 +171,24 @@ export async function whoChanges(
 const TIME_AND_NAME =
   /^(enabled|name|rrule|dtstart|timezone(Explicit)?|missedRunGraceMinutes|once)$/
 
-/** What an edit sends along, refused as `whoChanges` says. New instructions from the owner make an
- *  automation the owner's. */
+/** Whether whoever asks for a change is the person the automation is for already. */
+async function asksForTheirOwn(
+  context: RpcContext,
+  caller: string | undefined,
+  bot: AutomationBotTarget
+): Promise<boolean> {
+  const teammate = teammateAsking(context)
+  const inChat = !teammate && caller && botOfSession(context.runtime.parts.bots.records, caller)
+  const asked = teammate
+    ? [teammate]
+    : inChat
+      ? openerOf(await runningTurnOf(context.runtime, caller))
+      : []
+  return asked.length > 0 && asked.every((one) => one.kind === 'person' && isTheirs(bot, one))
+}
+
+/** What an edit sends along, refused as `whoChanges` says. New instructions from the owner, or from
+ *  another with full access, make an automation the owner's. */
 export async function editedFor(
   context: RpcContext,
   caller: string | undefined,
@@ -200,6 +217,10 @@ export async function editedFor(
   }
   if (!bot?.isFor || !rewritten) {
     return {}
+  }
+  if (bot.isFor.kind === 'person' && (await asksForTheirOwn(context, caller, bot))) {
+    const { relayed: _others, ...person } = bot.isFor
+    return { bot: { ...(updates.bot ?? bot), isFor: person } }
   }
   const target: AutomationBotTarget = { ...(updates.bot ?? bot), isFor: { kind: 'owner' } }
   return whom?.kind === 'owner' || (!caller && (await editsAsOwner(context))) ? { bot: target } : {}

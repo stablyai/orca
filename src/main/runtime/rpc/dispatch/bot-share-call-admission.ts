@@ -16,7 +16,8 @@ export type BotShareRefusal =
   | 'session_not_found'
   | 'method_not_found'
   | 'path_not_found'
-  | 'automation_not_found'
+  /** What its method says of one that is gone, so another's answers the same. */
+  | 'Automation not found.'
   /** Theirs to see, and an Admin's to do: answered with the Admins' names. */
   | 'member_refused'
 
@@ -62,12 +63,11 @@ export async function refuseBotShareCall(
       const automation = runtime.parts.commands.automations
         .list()
         .find((entry) => entry.id === named?.id)
-      // One that is gone goes on to its method, whose answer says so.
-      return named &&
-        (named.toBotId ?? scope.botId) === scope.botId &&
-        (!automation || teammateFindsAutomation(scope, automation))
+      return automation &&
+        (named?.toBotId ?? scope.botId) === scope.botId &&
+        teammateFindsAutomation(scope, automation)
         ? null
-        : 'automation_not_found'
+        : 'Automation not found.'
     }
     case undefined:
       return 'method_not_found'

@@ -1,5 +1,6 @@
 // Which automations a teammate's app lists, opens and changes: the ones they made themselves. It is
 // what they find as their own, not a secret: whoever uses a bot can ask it about the others.
+import { asksForNewWebhook } from '#shared/automation-event-triggers'
 import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
@@ -17,7 +18,8 @@ export function isTheirs({ home, isFor }: AutomationBotTarget, person: BotReques
   return idsOf(person).some((id) => id !== undefined && theirs.includes(id))
 }
 
-const isOfAccount = (target: AutomationBotTarget, accountId: string): boolean =>
+/** `isTheirs`, by their Orca account: the app and a chat's commands ask the same. */
+export const isOfAccount = (target: AutomationBotTarget, accountId: string): boolean =>
   isTheirs(target, {
     kind: 'person',
     source: 'orca',
@@ -25,6 +27,15 @@ const isOfAccount = (target: AutomationBotTarget, accountId: string): boolean =>
     workspaceId: null,
     role: 'member'
   })
+
+export type SavedAutomationFields = Partial<Pick<Automation, 'on' | 'precheck'>>
+
+/** What no Member's automation gets, from their app or by a chat's command: a check command, which
+ *  would not run (`botPrecheckRefusal`), and a new webhook. */
+export const savesWhatMembersMayNot = (
+  write: SavedAutomationFields & { updates?: SavedAutomationFields }
+): boolean =>
+  [write, write.updates].some((made) => Boolean(made?.precheck) || asksForNewWebhook(made?.on))
 
 /** The one rule for the Automations page, the Home tab and an automation's line in a chat. */
 export function teammateFindsAutomation(

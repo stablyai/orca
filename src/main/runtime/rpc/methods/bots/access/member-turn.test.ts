@@ -283,6 +283,11 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   }
   expect(await removes({ bot: { ...bot, home: 'lea' } })).toBe(false)
   expect(await removes({ bot: { ...bot, home: 'ben' } })).toBe(true)
+  // Made in Slack by the login they linked; and one in their Home that is for somebody else.
+  const isFor = { kind: 'person', ...slack('U_LEA', 'lea').asker }
+  expect(await removes({ bot: { ...bot, isFor } })).toBe(false)
+  const bens = { ...isFor, userId: 'U_BEN', viaAccount: 'ben' }
+  expect(await removes({ bot: { ...bot, home: 'lea', isFor: bens } })).toBe(true)
   // Their own, moved to another bot.
   saved = { bot: { ...bot, home: 'lea' } }
   const moved = (botId: string) =>

@@ -1,9 +1,15 @@
 // Which automations a teammate's own app lists, opens and changes: the ones they made on the shared bot.
-import { expect, it, vi } from 'vitest'
-import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import { AGENT_HOME } from '../../automations/automation-launch.test-fixture'
+import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import { RuntimeAutomationController } from '../../runtime/integrations/automations/runtime-automation-controller'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
@@ -18,36 +24,66 @@ const leaInSlack: BotRequestAsker = {
   viaAccount: LEA,
   role: 'member'
 }
-const automation = (id: string, bot?: Partial<AutomationBotTarget>): Automation =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing and editing read only these fields.
-  ({
-    id,
-    name: id,
-    prompt: 'Read the guide',
-    enabled: true,
-    ...(bot ? { bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none', ...bot } } : {})
-  }) as unknown as Automation
-const SAVED = [
-  automation('leas', { home: LEA }),
-  automation('leas-from-slack', { isFor: leaInSlack }),
-  automation('sams', { home: 'acct-sam' }),
-  automation('owners', {}),
-  automation('leas-on-another-bot', { botId: 'ranger', home: LEA }),
-  automation('owners-project')
-]
+const target = { botId: 'scout', runsIn: 'new', resultsTo: 'none' } as const
+const SAVED: Record<string, Partial<AutomationBotTarget> | undefined> = {
+  leas: { home: LEA },
+  'leas-from-slack': { isFor: leaInSlack },
+  sams: { home: 'acct-sam' },
+  owners: {},
+  'leas-on-another-bot': { botId: 'ranger', home: LEA },
+  'owners-project': undefined
+}
+const theirs = ['leas', 'leas-from-slack']
 
+const unused = async () => {
+  throw new Error('unexpected lookup')
+}
+
+/** The app's calls, against the real store and its writes. */
 function host(member: boolean) {
-  const update = vi.fn(async (id: string, updates: object) => ({ ...automation(id), ...updates }))
-  const bot = makeTestBot({ id: 'scout', folderWorkspaceId: 'home' })
+  const bots = ['scout', 'ranger'].map((id) => makeTestBot({ id, folderWorkspaceId: 'home' }))
+  const store = createStore()
+  vi.spyOn(store, 'getBots').mockReturnValue(bots)
+  vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([{ ...AGENT_HOME, id: 'home' }])
+  store.addRepo({ id: 'r1', path: '/repo', displayName: 'test', badgeColor: '#fff', addedAt: 1 })
+  for (const [id, bot] of Object.entries(SAVED)) {
+    store.createAutomation(
+      {
+        name: id,
+        prompt: 'Read the guide',
+        agentId: 'claude',
+        projectId: 'r1',
+        workspaceMode: 'existing',
+        workspaceId: 'r1::wt1',
+        timezone: 'UTC',
+        rrule: '0 9 * * *',
+        dtstart: 1,
+        ...(bot ? { bot: { ...target, ...bot } } : {})
+      },
+      { id }
+    )
+  }
+  const automations = new RuntimeAutomationController(store, {
+    showRepo: unused,
+    showManagedWorktree: unused
+  })
+  const mint = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a save asks only these of the webhooks.
+  automations.webhooks.set({
+    advertised: () => true,
+    signedOut: () => false,
+    settle: mint
+  } as unknown as Parameters<typeof automations.webhooks.set>[0])
+  let access = member ? 'member' : 'full'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a teammate's automation calls read only these parts.
   const runtime = {
     parts: {
       bots: {
         records: {
-          list: () => [bot],
+          list: () => bots,
           enabled: () => true,
           shareRoles: {
-            accessOf: () => (member ? 'member' : 'full'),
+            accessOf: () => access,
             roleOf: () => undefined,
             adminNames: () => []
           }
@@ -56,98 +92,117 @@ function host(member: boolean) {
       },
       browser: noClientBrowserPages,
       host: { getRuntimeId: () => 'test-runtime' },
-      commands: {
-        automations: {
-          list: () => SAVED,
-          listForScope: () => ({
-            automations: SAVED,
-            items: SAVED.map(({ id }) => ({ automationId: id, selector: { kind: 'self' } })),
-            orphanCount: 3
-          }),
-          listRunsByAutomation: () => new Map(),
-          show: (id: string) => {
-            const found = SAVED.find((entry) => entry.id === id)
-            if (!found) {
-              throw new Error('Automation not found.')
-            }
-            return found
-          },
-          ownerPrecondition: () => null,
-          update
-        }
-      }
+      commands: { automations }
     }
   } as unknown as OrcaRuntimeService
   const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
-  const callerScope: BotShareCallerScope = {
-    kind: 'bot-share',
-    botId: 'scout',
-    accountId: LEA,
-    workspaceTier: true,
-    ...(member ? { member: true as const } : {})
-  }
   const call = async (method: string, params: object = {}) =>
     await dispatcher.dispatch(
       { id: 'r', authToken: 't', method, params },
-      { callerScope, caller: { kind: 'paired-device', deviceId: 'leas' }, pairedDeviceId: 'leas' }
+      {
+        callerScope: {
+          kind: 'bot-share',
+          botId: 'scout',
+          accountId: LEA,
+          workspaceTier: true,
+          ...(access === 'member' ? { member: true as const } : {})
+        },
+        caller: { kind: 'paired-device', deviceId: 'leas' },
+        pairedDeviceId: 'leas'
+      }
     )
-  return { call, update }
+  const becomes = (now: 'member' | 'full') => (access = now)
+  return { call, mint, becomes, saved: (id: string) => automations.show(id) }
 }
 
+beforeEach(() => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-teammate-automations-'))
+})
+afterEach(async () => {
+  await closeTestStores()
+  rmSync(testState.dir, { recursive: true, force: true })
+})
+
+vi.mock('electron', () => ({
+  app: { getPath: () => testState.dir },
+  safeStorage: { isEncryptionAvailable: () => false }
+}))
 vi.mock('../../runtime/automation-saved-card', () => ({ recordAutomationSavedCard: () => {} }))
 vi.mock('../../persistence/moving-wsl-projects/quiescence/wsl-move-host-held-automations', () => ({
   withoutWslMoveHostHeldAutomations: (listed: unknown) => listed,
   assertWslMoveAutomationRunsHere: () => {}
 }))
 
+const listedIds = async ({ call }: ReturnType<typeof host>) => {
+  const listed = await call('automation.list')
+  return (
+    listed.ok &&
+    AutomationIds.parse(listed.result)
+      .automations.map(({ id }) => id)
+      .toSorted()
+  )
+}
+const AutomationIds = z.object({ automations: z.array(z.object({ id: z.string() })) })
+
 it.each([
   ['a Member', true],
   ['somebody with full access', false]
-])('lists and opens for %s only what they made on the shared bot', async (_, member) => {
-  const { call, update } = host(member)
-  const listed = await call('automation.list')
-  expect(listed).toMatchObject({
-    ok: true,
-    result: {
-      automations: [{ id: 'leas' }, { id: 'leas-from-slack' }],
-      items: [{ automationId: 'leas' }, { automationId: 'leas-from-slack' }],
-      orphanCount: 0
-    }
-  })
-  expect(await call('automation.show', { id: 'leas' })).toMatchObject({ ok: true })
-  expect(await call('automation.show', { id: 'deleted' })).toMatchObject({
-    error: { message: 'Automation not found.' }
-  })
-  const edit = { updates: { prompt: 'The map' } }
-  for (const id of ['sams', 'owners', 'leas-on-another-bot', 'owners-project']) {
-    const refused = { ok: false, error: { message: 'automation_not_found' } }
-    expect(await call('automation.show', { id })).toMatchObject(refused)
-    expect(await call('automation.update', { id, ...edit })).toMatchObject(refused)
-    expect(await call('automation.delete', { id })).toMatchObject(refused)
-    expect(await call('automation.runs', { automationId: id })).toMatchObject(refused)
-  }
+])('lists, opens and changes for %s only what they made on the shared bot', async (_, member) => {
+  const app = host(member)
+  expect(await listedIds(app)).toEqual(theirs)
+  expect(await app.call('automation.show', { id: 'leas' })).toMatchObject({ ok: true })
   // Every run on the host.
-  expect(await call('automation.runs')).toMatchObject({ ok: false })
-  expect(update).not.toHaveBeenCalled()
-  expect(await call('automation.update', { id: 'leas', ...edit })).toMatchObject({ ok: true })
-  expect(update).toHaveBeenCalledOnce()
+  expect(await app.call('automation.runs')).toMatchObject({ ok: false })
+  const methods = AUTOMATION_METHODS.filter(
+    ({ share }) => share !== 'not-shared' && share.kind === 'automation'
+  )
+  expect(methods.length).toBeGreaterThan(6)
+  for (const { name } of methods) {
+    const answers = async (id: string) =>
+      await app.call(name, { id, automationId: id, runId: 'run', updates: { prompt: 'The map' } })
+    const gone = await answers('deleted')
+    expect(gone).toMatchObject({
+      ok: false,
+      error: { code: 'not_found', message: 'Automation not found.' }
+    })
+    for (const id of Object.keys(SAVED).filter((one) => !theirs.includes(one))) {
+      expect(await answers(id)).toEqual(gone)
+      expect(app.saved(id).prompt).toBe('Read the guide')
+    }
+  }
 })
 
-it('takes from their app what it takes from them in chat: no check command, and no other bot', async () => {
+it('keeps whose an automation is when they rewrite it after getting full access', async () => {
+  const app = host(true)
+  app.becomes('full')
+  for (const id of theirs) {
+    const updates = { prompt: 'Read the map' }
+    expect(await app.call('automation.update', { id, updates })).toMatchObject({ ok: true })
+    expect(app.saved(id)).toMatchObject({ prompt: 'Read the map', bot: SAVED[id] })
+  }
+  expect(await listedIds(app)).toEqual(theirs)
+  app.becomes('member')
+  expect(await listedIds(app)).toEqual(theirs)
+})
+
+it('takes from their app what it takes from them in chat: no check command, new webhook or other bot', async () => {
   const precheck = { command: 'ls', timeoutSeconds: 5 }
-  const member = host(true)
-  expect(
-    await member.call('automation.update', { id: 'leas', updates: { precheck } })
-  ).toMatchObject({ ok: false, error: { message: expect.stringContaining('check command') } })
-  const full = host(false)
-  expect(await full.call('automation.update', { id: 'leas', updates: { precheck } })).toMatchObject(
-    { ok: true }
-  )
-  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'none' }
-  expect(await full.call('automation.update', { id: 'leas', updates: { bot } })).toMatchObject({
+  const on = [{ id: '', source: 'webhook', event: 'call', rev: 0 }]
+  const app = host(true)
+  const edits = async (updates: object) =>
+    await app.call('automation.update', { id: 'leas', updates })
+  for (const updates of [{ precheck }, { on }]) {
+    expect(await edits(updates)).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+  }
+  expect(app.mint).not.toHaveBeenCalled()
+  expect(app.saved('leas').precheck ?? null).toBeNull()
+  app.becomes('full')
+  expect(await edits({ precheck })).toMatchObject({ ok: true })
+  app.mint.mockResolvedValue({ on: [] })
+  await edits({ on })
+  expect(app.mint).toHaveBeenCalledOnce()
+  expect(await edits({ bot: { ...target, botId: 'ranger' } })).toMatchObject({
     ok: false,
-    error: { message: 'automation_not_found' }
+    error: { message: 'Automation not found.' }
   })
-  expect(member.update).not.toHaveBeenCalled()
-  expect(full.update).toHaveBeenCalledOnce()
 })
