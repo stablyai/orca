@@ -1,23 +1,37 @@
 // A bot's own `orca bot change`: Orca, not the bot, reads who wrote the turn and so whether it needs a yes.
 import type * as z from 'zod'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import {
+  actsForOwner,
+  askedBy,
+  distinctAskers,
+  type BotRequestAsker
+} from '#shared/bots/access/bot-acts-for'
 import type { BotWishAsked } from '#shared/bots/wishes/bot-wish'
 import type { BotWishesAsk } from '#shared/rpc-contract/bots-wishes-params'
 import { hostOwnerName } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
+import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { readBotWriteTurn } from '../access/write-turn'
 
-const UNKNOWN: readonly BotRequestAsker[] = [{ kind: 'unknown' }]
-
 export async function askForBotChange(
-  { callerSessionId, requestId, old, next, ...params }: z.output<typeof BotWishesAsk>,
-  { runtime, pairedDeviceId }: Pick<RpcContext, 'runtime' | 'pairedDeviceId'>
+  { requestId, old, next, ...params }: z.output<typeof BotWishesAsk>,
+  {
+    runtime,
+    orchestrationCaller,
+    pairedDeviceId
+  }: Pick<RpcContext, 'runtime' | 'orchestrationCaller' | 'pairedDeviceId'>
 ): Promise<BotWishAsked> {
-  const read = await readBotWriteTurn(runtime, callerSessionId, pairedDeviceId)
-  if (!read) {
+  // Only the chat Orca verified, never one the call names.
+  const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
+  const chatId =
+    sessionId && isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  const read = await readBotWriteTurn(runtime, sessionId, pairedDeviceId)
+  const { dispatchBriefs } = runtime.parts.orchestration.getOrchestrationDb()
+  if (!read || !chatId || dispatchBriefs.workerChatStamp(chatId) !== null) {
     throw new InvalidArgumentError(
       'Only a bot can ask for this, from the chat it was asked in. In a worker, report the change back instead.'
     )
@@ -25,27 +39,31 @@ export async function askForBotChange(
   const { bot, turn, inConversation } = read
   const { botWishes, records } = runtime.parts.bots
   const { shareRoles } = records
-  const wrote = turn.wrote?.length ? turn.wrote : UNKNOWN
+  const wrote = turn.wrote ?? []
+  // A worker's report or another bot's request says whom the work is for, but is no word of theirs.
+  const byMail = [turn, turn.goesOn].some(
+    (one) => one && (one.actingOnRequestId !== null || one.reportFor || one.nobodysMail)
+  )
   const mayChange = (one: BotRequestAsker): boolean => {
+    if (one.kind === 'person' && one.relayed) {
+      return false
+    }
     const accountId = teammateOf(one)?.accountId
     return (
       actsForOwner([one]) ||
-      (accountId !== undefined &&
-        !(one.kind === 'person' && one.relayed) &&
-        shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
+      (accountId !== undefined && shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
     )
   }
   const noTeam = shareRoles.readable() && !shareRoles.teamOf(bot.id)
-  if (!requestId && (noTeam || wrote.every(mayChange))) {
+  const allMay = !byMail && wrote.length > 0 && wrote.every(mayChange)
+  if (!requestId && (noTeam || allMay)) {
     return { kind: 'allowed' }
   }
   const lines = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n$/, '')
   const words = {
     ...params,
     botId: bot.id,
-    chatId: isOrcaSessionId(callerSessionId)
-      ? canonicalOrcaSessionId(callerSessionId)
-      : callerSessionId,
+    chatId,
     edits: [{ old: lines(old), next: lines(next) }]
   }
   // Outside Orca the bot may repeat it to anyone, so it names nobody else.
@@ -54,14 +72,16 @@ export async function askForBotChange(
     await botWishes.reword(requestId, words)
     return { kind: 'asked', id: requestId, again: false, approvers }
   }
-  const names = wrote.flatMap((one) => {
-    const name = one.kind === 'person' && !mayChange(one) ? one.name?.trim() : undefined
+  // Whoever joined the turn wants it as well.
+  const people = distinctAskers([...turnsWorkIsFor(turn), ...(byMail ? [] : wrote.map(askedBy))])
+  const names = (byMail ? people : wrote.filter((one) => !mayChange(one))).flatMap((one) => {
+    const name = one.kind === 'person' ? one.name?.trim() : undefined
     return name && !name.includes('@') ? [name] : []
   })
   const made = await botWishes.make({
     ...words,
     askedBy: [...new Set(names)].join(', ') || null,
-    people: [...(turn.isFor?.people ?? turn.askers)]
+    people
   })
   return { kind: 'asked', ...made, approvers }
 }

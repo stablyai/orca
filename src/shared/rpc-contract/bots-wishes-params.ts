@@ -38,12 +38,14 @@ const oneLine = (max: number, name: string) =>
     .max(max, `Shorten ${name} to ${max} characters`)
     .regex(/^[^\r\n]*$/, `Keep ${name} on one line`)
 
+const lines = (name: string) =>
+  z.string().max(BOT_WISH_LIMITS.text, `${name} is too long. Ask for the change in parts.`)
+
 export const BotWishesAsk = lazyZodSchema(() =>
   z.object({
-    callerSessionId: requiredString('Run this from the chat you were asked in.'),
     file: z.enum(['soul', 'memory']),
-    old: z.string(),
-    next: z.string(),
+    old: lines('--old'),
+    next: lines('--new'),
     title: oneLine(BOT_WISH_LIMITS.title, '--title'),
     why: oneLine(BOT_WISH_LIMITS.why, '--why'),
     /** A new version of this request, which then needs a yes of its own. */

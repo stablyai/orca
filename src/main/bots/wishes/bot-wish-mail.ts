@@ -71,27 +71,26 @@ function askersGone(runtime: OrcaRuntimeService, botId: string, people: BotReque
   )
 }
 
-/** False: the chat can't be reached now, so it is still owed. */
+/** `later`: the chat can't be reached now, so it is still owed. */
 export async function tellBotWish(
   runtime: OrcaRuntimeService,
   wish: StoredWish,
   bot: Bot
-): Promise<boolean> {
+): Promise<'done' | 'later' | 'closed'> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   // Nothing waits from here to the insert, so a chat that closes meanwhile hears nothing.
   const reach = botChatMailReachNow(runtime, bot, wish.chatId)
   const { decided, told } = wish
-  if (
-    (!decided && !told) ||
-    reach.kind === 'closed' ||
-    (decided && askersGone(runtime, bot.id, wish.people))
-  ) {
-    return true
+  if ((!decided && !told) || (decided && askersGone(runtime, bot.id, wish.people))) {
+    return 'done'
+  }
+  if (reach.kind !== 'reachable') {
+    return reach.kind === 'closed' ? 'closed' : 'later'
   }
   const id = botWishMailId(wish.id, decided ? undefined : told?.at)
-  if (reach.kind === 'unavailable' || db.inbox.getMessageById(id)) {
-    return reach.kind !== 'unavailable'
+  if (db.inbox.getMessageById(id)) {
+    return 'done'
   }
   const mail = decided ? botWishMail(wish, decided) : toldMail(wish, told!)
   const to = `orca_session_id:${reach.sessionId}`
@@ -112,5 +111,5 @@ export async function tellBotWish(
     orcaAuthored: 'item-mail'
   })
   runtime.parts.mail.notifyMessageArrived(to, 'status')
-  return true
+  return 'done'
 }

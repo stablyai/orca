@@ -25,9 +25,6 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'pairing-code':
     '--pairing-code <code>  Run against a remote Orca server using an orca://pair?... code',
   'element-index': '--element-index <n>   Element index from get-app-state',
-  old: '--old <lines>          Whole lines to change or remove, exactly as they stand there',
-  new: '--new <lines>          What stands there instead, or what to add',
-  request: '--request <id>         Send a new version of this request',
   title: '--title <text>         Custom title for the terminal tab (omit to reset)',
   enter: '--enter                Append Enter after sending text',
   'wait-submit':

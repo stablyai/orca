@@ -42,8 +42,8 @@ export class BotWishes {
       ownerName: () => string | null
       /** Whether mail to the asking chat goes out now. */
       reaches: (wish: StoredWish, bot: Bot) => Promise<boolean>
-      /** Tells the asking chat; false to try again later. */
-      tell: (wish: StoredWish, bot: Bot) => Promise<boolean>
+      /** Tells the asking chat; `later` when it can't be reached now. */
+      tell: (wish: StoredWish, bot: Bot) => Promise<'done' | 'later' | 'closed'>
     }
   ) {}
 
@@ -89,12 +89,17 @@ export class BotWishes {
     )
   }
 
-  /** The bot asks; `again`: the same people's same request already waits, in the chat it was asked in. */
+  /** The bot asks; `again`: the same people's same request from this chat already waits. */
   make(
     words: BotWishWords & Pick<StoredWish, 'askedBy' | 'people'>
   ): Promise<{ id: string; again: boolean }> {
     return this.asked(async () => {
-      const key = ({ file, edits, people }: typeof words) => ({ file, edits, people })
+      const key = ({ chatId, file, edits, people }: typeof words) => ({
+        chatId,
+        file,
+        edits,
+        people
+      })
       const same = this.ofBot(words.botId).find(
         (wish) => !wish.decided && isDeepStrictEqual(key(wish), key(words))
       )
@@ -130,14 +135,17 @@ export class BotWishes {
   /** Words to the bot, which are never a yes; none ask it to combine both texts. */
   say({ words, by, ...answer }: BotWishAnswer & { words: string | null }): Promise<void> {
     return this.asked(async () => {
+      const { wish } = await this.answered(answer)
       const bot = this.botOf(answer.botId)
-      if (!bot || !(await this.deps.reaches(this.waiting(answer.botId, answer.id), bot))) {
+      if (!bot || !(await this.deps.reaches(wish, bot))) {
         throw new BotItemError(
           'item_closed',
           'Orca can’t reach the chat this was asked in, so your answer was not sent. You can still approve or decline it.'
         )
       }
-      const { wish } = await this.answered(answer)
+      if (!answer.mayDecide()) {
+        throw noWish()
+      }
       await this.put({ ...wish, told: { words, by, at: Date.now() }, owed: true })
     })
   }
@@ -191,11 +199,16 @@ export class BotWishes {
   private async tell(wish: StoredWish): Promise<void> {
     const { store, tell } = this.deps
     const bot = this.botOf(wish.botId)
-    if (bot && (await tell(wish, bot))) {
+    const went = bot ? await tell(wish, bot) : 'later'
+    if (went !== 'later') {
       await this.step(async () => {
         // An answer given meanwhile is owed itself.
         if (store.all().some((now) => isDeepStrictEqual(now, wish))) {
-          await store.put({ ...wish, owed: false })
+          const { told, ...open } = wish
+          // Words nobody heard leave the request to whoever decides, in sight.
+          await (told && !wish.decided && went === 'closed'
+            ? this.put({ ...open, owed: false })
+            : store.put({ ...wish, owed: false }))
         }
       })
     }
@@ -293,10 +306,10 @@ export class BotWishes {
 
   private async assertFits(wish: StoredWish): Promise<void> {
     const { edits, file } = wish
-    const { fit } = await this.read(wish)
     if (JSON.stringify(edits).length > BOT_WISH_LIMITS.text) {
       throw new BotItemError('invalid_argument', 'This change is too long. Ask for it in parts.')
     }
+    const { fit } = await this.read(wish)
     if (fit !== 'fits') {
       throw new BotItemError('invalid_argument', NO_FIT[fit](file))
     }
@@ -306,7 +319,8 @@ export class BotWishes {
     const bot = this.botOf(wish.botId)
     const today = bot ? await this.deps.fs.readText(fileOf(bot, wish)) : null
     const seen: BotWishReading = today === null ? { fit: 'unread' } : readBotWish(wish, today)
-    const shown = JSON.stringify([wish.id, wish.edits, wish.told, today, seen])
+    const { id, edits, title, why, told } = wish
+    const shown = JSON.stringify([id, edits, title, why, told, today, seen])
     return { ...seen, mark: createHash('sha256').update(shown).digest('hex') }
   }
 

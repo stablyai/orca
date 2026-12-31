@@ -81,6 +81,7 @@ const runtime = (): RpcContext['runtime'] => {
     mail: { notifyMessageArrived: () => {} },
     orchestration: {
       getOrchestrationDb: () => ({
+        dispatchBriefs: { workerChatStamp: () => null },
         inbox: { getMessageById: () => null },
         messages: { insertMessage: (mail: (typeof sent)[number]) => sent.push(mail) }
       })
@@ -93,7 +94,11 @@ const runtime = (): RpcContext['runtime'] => {
 /** Orca as it starts: nothing in memory, only its files. */
 function start(): void {
   store = new BotWishStore(() => file())
-  wishes = new BotWishes({
+  wishes = opened()
+}
+
+function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}): BotWishes {
+  return new BotWishes({
     store,
     bots: () => bots,
     fs: {
@@ -107,7 +112,8 @@ function start(): void {
     changed: () => {},
     ownerName: () => 'Maya Lind',
     reaches: async () => reach.kind === 'reachable',
-    tell: (wish, bot) => tellBotWish(runtime(), wish, bot)
+    tell: (wish, bot) => tellBotWish(runtime(), wish, bot),
+    ...more
   })
 }
 
@@ -196,10 +202,15 @@ async function ask(wish: Partial<StoredWish> = {}): Promise<string> {
 }
 
 /** One call as the owner (null), or as somebody the bot is shared with. */
-async function call(who: string | null, name: string, params: Record<string, unknown> = {}) {
+async function call(
+  who: string | null,
+  name: string,
+  { chat, ...params }: Record<string, unknown> = {}
+) {
   const method = BOT_WISH_METHODS.find((entry) => entry.name === `bots.wishes.${name}`)!
   const context = {
     ...(who ? { callerScope: { kind: 'bot-share', botId: BOT.id, accountId: who } } : {}),
+    ...(chat ? { orchestrationCaller: { sessionId: chat } } : {}),
     runtime: runtime()
   }
   return method.handler(
@@ -463,31 +474,18 @@ describe('a wish for the soul or memory', () => {
     const change = (wrote: unknown[], more = {}) => {
       writers.wrote = wrote
       const [title, why] = ['No weekend deploys', 'Lea wants quiet weekends.']
-      const params = { callerSessionId: 'lea-chat', file: 'soul', old: FRIDAY.old, title, why }
+      const params = { chat: 'lea-chat', file: 'soul', old: FRIDAY.old, title, why }
       return call(null, 'ask', { ...params, next: FRIDAY.next, ...more })
     }
 
-    it.each([
-      ['the owner', [{ kind: 'owner' }], 'allowed'],
-      ['an admin', [person(BEN)], 'allowed'],
-      ['an admin through another assistant', [person(BEN, { relayed: true })], 'asked'],
-      ['a Member', [person(LEA)], 'asked'],
-      ['a Member and the owner', [{ kind: 'owner' }, person(LEA)], 'asked'],
-      ['somebody with the bot by hand', [person(ROSA)], 'allowed'],
-      ['somebody in Slack without an account', [person('U9', { source: 'slack' })], 'asked'],
-      ['somebody Orca can’t name', [{ kind: 'unknown' }], 'asked'],
-      ['nobody Orca knows of', [], 'asked']
-    ])('needs a yes unless everybody who wrote may change it: %s', async (_who, wrote, kind) => {
-      expect(await change(wrote)).toMatchObject({ kind })
-      expect(await call(null, 'list')).toHaveLength(kind === 'asked' ? 1 : 0)
-      expect(text()).toBe(SOUL)
-    })
-
-    it('makes one request of the same people’s same change', async () => {
+    it('makes one request of a chat’s same change, and one for each chat that waits for its answer', async () => {
       const first = await change([person(LEA)])
       expect(await change([person(LEA)])).toEqual({ ...Object(first), again: true })
+      expect(await change([person(LEA)], { chat: 'lea-other-chat' })).toMatchObject({
+        again: false
+      })
       expect(await change([person('tom')])).toMatchObject({ again: false })
-      expect(await call(null, 'list')).toHaveLength(2)
+      expect(await call(null, 'list')).toHaveLength(3)
     })
 
     it('needs a new yes for a new version, whatever was pressed or said before', async () => {
@@ -502,8 +500,10 @@ describe('a wish for the soul or memory', () => {
       // The thread it was asked in hears nothing before it is decided.
       expect(sent[0]).toMatchObject({ payload: expect.not.stringContaining('askedInConversation') })
       const told = await show(id)
-      await change([{ kind: 'unknown' }], { requestId: id, next: 'Never deploy in summer.' })
-      for (const seen of [mark, told.mark]) {
+      await change([person(LEA)], { requestId: id, title: 'Same words, new title' })
+      const renamed = await show(id)
+      await change([person(LEA)], { requestId: id, next: 'Never deploy in summer.' })
+      for (const seen of [mark, told.mark, renamed.mark]) {
         await expect(call(null, 'decide', { id, mark: seen, yes: true })).rejects.toMatchObject({
           code: 'item_changed'
         })
@@ -524,10 +524,34 @@ describe('a wish for the soul or memory', () => {
       expect(await show(id)).toMatchObject({ status: 'open', mark })
     })
 
+    it('tells nobody who may not decide anything of a request they answer', async () => {
+      const id = await ask()
+      const { mark } = await show(id)
+      reach.kind = 'closed'
+      const say = () => call(LEA, 'say', { id, mark, words: null })
+      await expect(say()).rejects.toMatchObject({ code: 'not_found' })
+      await press(id, false)
+      await expect(say()).rejects.toMatchObject({ code: 'not_found' })
+    })
+
+    it('puts a request back in sight when its chat closed before it heard the words', async () => {
+      const id = await ask()
+      const { mark } = await show(id)
+      reach.kind = 'unavailable'
+      onRead = async () => {}
+      wishes = opened({ reaches: async () => true })
+      await call(BEN, 'say', { id, mark, words: null })
+      expect(await show(id)).toMatchObject({ status: 'told' })
+      reach.kind = 'closed'
+      await wishes.tellOwed()
+      expect(await show(id)).toMatchObject({ status: 'open' })
+      expect(sent).toEqual([])
+    })
+
     it('takes a new version from the chat it was asked in alone', async () => {
       const id = await ask()
       await expect(
-        change([person(LEA)], { requestId: id, callerSessionId: 'tom-chat' })
+        change([person(LEA)], { requestId: id, chat: 'tom-chat' })
       ).rejects.toMatchObject({ code: 'not_found' })
     })
   })

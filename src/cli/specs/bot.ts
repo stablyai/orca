@@ -142,7 +142,6 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Run it from the bot’s chat it was asked in. With --new alone it adds, with --old alone it removes.',
       '--old is whole lines, exactly as they stand in SOUL.md or MEMORY.md. For memory, ask line by line.',
-      '--title says the change in 25 characters, --why who wants it and what for in one sentence of 120.',
       '--request sends a new version of a request somebody answered.'
     ],
     examples: [

@@ -24,6 +24,8 @@ import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
+import { whoAsked, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { askForBotChange } from '../wishes/ask-for-bot-change'
 import { memberTurnRefuses } from './member-turn'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
@@ -262,6 +264,58 @@ it('reads nothing for a bot without a team', () => {
   expect(memberTurnRefuses(runtime, 'bots.update', {}, RANGER_THREAD, caller)).toBe(false)
 })
 
+async function askForChange() {
+  const change = { file: 'soul', old: '', next: 'x', title: 'x', why: 'x' } as const
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the verified session is read.
+  const orchestrationCaller = { sessionId: RANGER_THREAD } as OrchestrationSessionCaller
+  return askForBotChange(change, { runtime, orchestrationCaller })
+}
+
+const FROM_A_BOT = { from: { agent: 'claude', orchestration: { message: 'other' } } }
+
+it.each<[string, Record<string, unknown>[], asked: string[] | null]>([
+  ['the owner', [typed()], null],
+  ['an Admin', [typed('ben')], null],
+  ['someone it was shared with by hand', [typed('ana')], null],
+  ['the owner with an Admin who joined', [typed(), typed('ben')], null],
+  ['a Member', [typed('lea')], ['Lea']],
+  ['the owner with a Member who joined', [typed(), typed('lea')], ['Lea']],
+  ['an Admin with a Member who joined', [typed('ben'), typed('lea')], ['Lea']],
+  ['a Member in Slack, by their linked login', [slack('U_LEA', 'lea')], []],
+  ['someone without Orca who may ask in Slack', [slack('U_DANA')], []],
+  ['a report or another bot’s mail', [FROM_A_BOT], []]
+])(
+  'needs a yes for a change unless everybody who wrote may make it: %s',
+  async (_who, bodies, asked) => {
+    journals[RANGER_THREAD] = [
+      ...bodies.map((body, index) => message(`u${index}`, body)),
+      {
+        ...message('t1'),
+        body: { kind: 'turn' as const, turnId: 'p1', state: 'running' as const, userItemId: 'u0' }
+      }
+    ].map((item) =>
+      item.itemId === 'u1'
+        ? { ...item, turnScope: { kind: 'turn' as const, turnItemId: 't1' } }
+        : item
+    )
+    const wishes: { askedBy: string | null; people: BotRequestAsker[] }[] = []
+    const make = async (wish: (typeof wishes)[number]) => {
+      wishes.push(wish)
+      return { id: 'w1', again: false }
+    }
+    Object.assign(runtime.parts.bots, { botWishes: { make } })
+    expect(await askForChange()).toMatchObject({ kind: asked ? 'asked' : 'allowed' })
+    if (asked) {
+      const wish = wishes[0]!
+      expect(wish.askedBy).toBe(asked[0] ?? null)
+      // Whoever is told the answer: without their mark, nobody who asked would count as asking.
+      expect(whoAsked(wish.people).flatMap((one) => ('name' in one ? [one.name] : []))).toEqual(
+        expect.arrayContaining(asked)
+      )
+    }
+  }
+)
+
 it.each<[string, Record<string, unknown>]>([
   ['the owner', typed()],
   ['somebody it was shared with by hand', typed('ana')],
@@ -273,12 +327,7 @@ it.each<[string, Record<string, unknown>]>([
   const item = message('m1', body)
   expect(await lines.line(RANGER_THREAD, asMessage(item.body), false)).toBeNull()
   journals[RANGER_THREAD] = [item]
-  const change = { file: 'soul', old: '', next: 'x', title: 'x', why: 'x' } as const
-  expect(await askForBotChange({ callerSessionId: RANGER_THREAD, ...change }, { runtime })).toEqual(
-    {
-      kind: 'allowed'
-    }
-  )
+  expect(await askForChange()).toEqual({ kind: 'allowed' })
   expect(await run('bots.memory.forget')).toBe('ran')
 })
 
