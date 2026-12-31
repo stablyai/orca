@@ -144,6 +144,9 @@ const setBox = <T extends HTMLElement>(el: T, h: number, s: number, t = 0): T =>
     scrollHeight: { value: s, configurable: true },
     scrollTop: { value: t, writable: true, configurable: true }
   })
+const SHOWN: { isVisible: boolean; fillsWhileWaiting?: boolean; sourceKey?: string } = {
+  isVisible: true
+}
 
 /** The transcript's own history hooks over a real read owner. */
 function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; sourceKey?: string }) {
@@ -153,15 +156,8 @@ function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; source
   const work = { commits: 0 }
   const noop = () => {}
   const no = () => false
-  const initialProps: { isVisible: boolean; sourceKey?: string } = { isVisible: true }
   const { result, rerender } = renderHook(
-    ({
-      isVisible,
-      sourceKey = options?.sourceKey ?? 'chat'
-    }: {
-      isVisible: boolean
-      sourceKey?: string
-    }) => {
+    ({ isVisible, fillsWhileWaiting = false, sourceKey = options?.sourceKey ?? 'chat' }) => {
       const scrollRef = useRef<HTMLDivElement | null>(root)
       const contentRef = useRef<HTMLDivElement | null>(content)
       const { state, ...snapshot } = useSyncExternalStore(owner.subscribe, owner.getSnapshot)
@@ -199,6 +195,7 @@ function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; source
       const homeRestManual = Boolean(options?.manualAtRest && !retention.pagingOlder)
       const history = useNativeChatOlderHistoryAutoload({
         scrollRef,
+        fillsWhileWaiting,
         historyKey: `${sourceKey}:${snapshot.olderHistoryGeneration}`,
         isVisible,
         hasMore: state.hasOlder,
@@ -238,7 +235,7 @@ function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; source
       })
       return { history, jump, retention, readerInput, scroll }
     },
-    { initialProps }
+    { initialProps: SHOWN }
   )
   return { result, rerender, work, root }
 }
@@ -356,6 +353,24 @@ describe('older history on return to a chat', () => {
     } finally {
       io.restore()
     }
+  })
+
+  it('fills a short page while the newest rows are slow, with four reads at most', async () => {
+    const { owner, leave } = await keptChat(2_001, 2_300)
+    leave()
+    const answerOlderReads = holdOlderReads(2_301)
+    const { rerender } = showTranscript(owner)
+    owner.activate(EFFECTS)
+    await settle(400)
+    expect(host.history).not.toHaveBeenCalled()
+    rerender({ isVisible: true, fillsWhileWaiting: true })
+    for (let read = 0; read < 8; read++) {
+      await settle(100)
+      answerOlderReads()
+    }
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
+    expect(oldestRow(owner)).toBe(1_201)
   })
 
   it('offers a manual load only once catching up fails, and until it is current', async () => {

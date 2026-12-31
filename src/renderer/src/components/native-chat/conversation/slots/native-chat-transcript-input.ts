@@ -27,6 +27,8 @@ export type NativeChatTranscriptSlotsInput = {
   partialTurnKey?: string
   /** First exposed suffix cut for this visit: separates prepended/catch-up folds and protects painted partial turns. */
   paintedCut?: NativeChatPaintedCut
+  /** An ended turn whose start is not loaded: folded, with no bar until its record loads. */
+  cutTurnKey?: string
   /** The current turn owns the running clock and live rows; undefined before a turn opens. */
   liveTurnKey: string | undefined
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
