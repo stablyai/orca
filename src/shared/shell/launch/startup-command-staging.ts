@@ -36,6 +36,9 @@ const STAGING_SHELLS = new Set(['bash', 'zsh', 'sh', 'dash', 'fish', 'ksh', 'mks
 // ksh sourcing loses the agent’s process group/Ctrl-Z; use /bin/sh for long launches (mksh conservatively follows).
 const SOURCING_SHELLS = new Set(['bash', 'zsh', 'sh', 'dash', 'fish'])
 
+// The zsh of macOS can crash on a history line of about 32 KiB.
+const HISTORY_COMMAND_MAX_BYTES = 8 * 1024
+
 const encoder = new TextEncoder()
 
 export function stagingShellName(shellPath: string | undefined): string | null {
@@ -78,6 +81,15 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
     : `/bin/sh ${quotedPath}`
 }
 
+/** Puts a person's command into the shell's history, so Up and Enter run it again after Ctrl+C.
+ *  By itself the shell remembers only the name of the script, which is deleted by then. */
+function rememberCommandLine(shellName: string | null, command: string): string {
+  const add = shellName === 'zsh' ? 'print -rs' : shellName === 'bash' ? 'history -s' : null
+  return add && encoder.encode(command).byteLength <= HISTORY_COMMAND_MAX_BYTES
+    ? `${add} -- ${quoteStartupArg(command, 'posix')}\n`
+    : ''
+}
+
 let staleSweepStarted = false
 
 export function stageStartupCommand(args: {
@@ -103,13 +115,14 @@ export function stageStartupCommand(args: {
     `${STAGED_STARTUP_COMMAND_PREFIX}${randomBytes(8).toString('hex')}.sh`
   )
   const quotedPath = quoteStartupArg(scriptPath, 'posix')
+  const body = stripSubmitTerminator(args.command)
+  const remember = args.orcaBuiltLine ? '' : rememberCommandLine(shellName, body)
   try {
     // Unlink before the agent starts; the shell continues reading its open file.
-    writeFileSync(
-      scriptPath,
-      `command rm -f -- ${quotedPath}\n${stripSubmitTerminator(args.command)}\n`,
-      { mode: 0o600, flag: 'wx' }
-    )
+    writeFileSync(scriptPath, `command rm -f -- ${quotedPath}\n${remember}${body}\n`, {
+      mode: 0o600,
+      flag: 'wx'
+    })
   } catch (error) {
     return {
       command: args.command,
