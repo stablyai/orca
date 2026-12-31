@@ -195,6 +195,11 @@ export async function scanAntigravityUsageFiles(
           eventOwnerByKey.delete(key)
         }
       }
+      // If a deferred retry of an unchanged file fails, force a reparse on the next scan.
+      const retained = processedByPath.get(log.path)
+      if (retained && retained.mtimeMs === log.mtimeMs && retained.size === log.size) {
+        processedByPath.set(log.path, { ...retained, mtimeMs: -1 })
+      }
     }
     onFilesScanned?.(1)
     parsedCount++
