@@ -28,7 +28,8 @@ import { mobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
 import {
   automationRunErrorText,
   automationRunStartedAt,
-  automationRunStatusLabel
+  automationRunStatusLabel,
+  runMatchesOutcome
 } from './automation-run-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
@@ -210,7 +211,10 @@ export function AutomationRunDetails(props: {
                 : t('automations.mobile.scheduledFor', 'Scheduled for')
             }
             value={mobileUsageLimitClock(
-              startedAt ?? getAutomationRunOccurrenceAt(run),
+              startedAt ??
+                (runMatchesOutcome(run, 'skipped')
+                  ? getAutomationRunOccurrenceAt(run)
+                  : run.scheduledFor),
               openedAt,
               intlLocale
             )}
