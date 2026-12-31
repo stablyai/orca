@@ -2,7 +2,7 @@ import {
   claudeTranscriptConfigDir,
   resolveClaudePaneFolder,
   type ClaudeHostFolders
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+} from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 

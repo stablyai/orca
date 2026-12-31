@@ -1,6 +1,6 @@
 import type { z } from 'zod'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { WorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { WorkspaceCleanupUIState } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { UiUpdateFieldsSchema } from './client-ui-schemas'
 import type { AssertNoMissingKeys, AssertNoMissingValues } from './ui-state-schema-parity'
 
@@ -43,6 +43,7 @@ type MainOwnedUIState =
   | 'threadRecords'
   // Written only through agentQuestions.add and agentQuestions.clear.
   | 'agentQuestions'
+  | 'threadRecordsFloor'
   // Written only through mobileAnnouncements.seen.
   | 'mobileAnnouncementsSeen'
 const _uiUpdateParity: AssertNoMissingKeys<

@@ -1,14 +1,14 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useWindowDimensions } from 'react-native'
-import type { AgentSessionMcpServer } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
-import type { BotToolProblem } from '../../../../../src/shared/bot-tools'
-import { createAgentSessionMcpPanelHook } from '../../../../../src/shared/agent-session/view/use-agent-session-mcp-panel'
+import type { AgentSessionMcpServer } from '#shared/agent-session/options/protocol/agent-session-mcp'
+import type { BotToolProblem } from '#shared/bot-tools'
+import { createAgentSessionMcpPanelHook } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 import {
   newMcpProblemsRequestId,
   ORCA_MCP_SOURCE,
   uncheckedOrcaMcpServerIds,
   withOrcaMcpProblems
-} from '../../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
+} from '#shared/agent-session/view/agent-session-mcp-server-presentation'
 import {
   MobileMcpSignInSheet,
   type McpSignInTarget
@@ -17,7 +17,7 @@ import {
   mcpServerProblemsCancel,
   mcpServerProblemsRead
 } from '../../../mcp-servers/mcp-server-operations'
-import { useMcpHostName } from '../../../mcp-servers/use-mcp-host-name'
+import { useHostName } from '../../../host-catalog/use-host-name'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { WorkspaceServerContext } from '../../../worktree/execution-hosts/workspace-server-context'
 import { useMobileNativeChatLowerGeometry } from '../lower-region/mobile-native-chat-lower-region-context'
@@ -114,7 +114,7 @@ function McpTrayContent({ panel }: { panel: MobileStructuredMcpPanel }) {
   // On a remote workspace server, name that server in the sign-in sheet instead of the paired desktop.
   const workspaceServer = useContext(WorkspaceServerContext)
   const serverName = workspaceServer?.name?.trim() ?? ''
-  const pairedHostName = useMcpHostName(signingIn && !serverName ? (panel.orca?.hostId ?? '') : '')
+  const pairedHostName = useHostName(signingIn && !serverName ? (panel.orca?.hostId ?? '') : '')
   const hostName = serverName || pairedHostName
   const readAgain = state.retry
   const signInWithOrca = useCallback((server: AgentSessionMcpServer) => {

@@ -26,7 +26,7 @@ export const BOT_TEMPLATE_CATEGORIES = [
 export type BotTemplateCategory = (typeof BOT_TEMPLATE_CATEGORIES)[number]
 
 /** Our own small skills, shared across templates; the host writes each into the new bot's home. */
-export const BOT_TEMPLATE_SKILLS = [
+const BOT_TEMPLATE_SKILLS = [
   'pr-review-checklist',
   'bug-reproduction',
   'ci-failure-triage',
@@ -55,7 +55,7 @@ export type BotTemplateSchedule = {
 }
 
 /** An event automation the bot offers in its first chat: it needs a repo or channel only the owner knows. */
-export type BotTemplateEvent = {
+type BotTemplateEvent = {
   id: string
   /** "When you’re asked to review a pull request: review it and post here". */
   name: string

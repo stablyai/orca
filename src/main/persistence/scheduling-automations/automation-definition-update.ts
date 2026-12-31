@@ -12,6 +12,7 @@ import type {
   AutomationUpdateInput,
   SentAutomation
 } from '../../../shared/automations/automation-definition'
+import { onceAfterEdit } from '#shared/automation-once'
 import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
 import { assertAutomationExtraAgentArgs } from '../../../shared/automations/launch/automation-extra-agent-args-record'
 import { settleAutomationTriggers } from '../../webhooks/webhook-rule-check'
@@ -155,6 +156,9 @@ export function mergeAutomationUpdate(
   const merged: Automation = {
     ...current,
     ...definedUpdates,
+    ...(definedUpdates.once
+      ? { once: onceAfterEdit(current, definedUpdates.once, Date.now()) }
+      : {}),
     name: updates.name !== undefined ? updates.name.trim() || 'Untitled automation' : current.name,
     precheck: Object.hasOwn(definedUpdates, 'precheck')
       ? normalizeAutomationPrecheck(definedUpdates.precheck)

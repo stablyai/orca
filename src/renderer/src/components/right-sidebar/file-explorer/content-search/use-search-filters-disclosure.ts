@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Labels the include and exclude lists separately, e.g. "Include: src/** · Exclude: dist/**"; empty when none. */
-export function useSearchFilterSummary(includePattern: string, excludePattern: string): string {
+function useSearchFilterSummary(includePattern: string, excludePattern: string): string {
   const t = useTranslate()
   const include = includePattern.trim()
   const exclude = excludePattern.trim()

@@ -5,9 +5,9 @@ import {
   EVENT_ONLY_SCHEDULE,
   hasAutomationSchedule,
   type AutomationEventTrigger
-} from '../../../shared/automation-event-triggers'
-import { waitRunsAt } from '../../../shared/automation-once'
-import type { AutomationLabelTrigger } from '../../../shared/automations/automation-wait-label'
+} from '#shared/automation-event-triggers'
+import { waitRunsAt } from '#shared/automation-once'
+import type { AutomationLabelTrigger } from '#shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
   botItemPrUrl,
@@ -15,9 +15,9 @@ import {
   type BotItemLinkView,
   type BotItemPullRequest,
   type BotItemWorkerState
-} from '../../../shared/bots/items/bot-items'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/bots/items/bot-items'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { IssueInfo, PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import type { workspaceReader, BotWorkRuntime } from '../work/bot-work-runtime'

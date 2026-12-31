@@ -52,6 +52,7 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'threadRecords',
   // Questions stay on the host whose agent asked; old hosts reject the unknown key.
   'agentQuestions',
+  'threadRecordsFloor',
   'mobileAnnouncementsSeen',
   'manuallyUnreadTurnsByPaneKey',
   // Teammates' own marks stay on the host; the owner's devices have no use for them.

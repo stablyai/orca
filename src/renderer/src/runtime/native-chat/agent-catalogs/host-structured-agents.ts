@@ -221,7 +221,7 @@ export function refreshLocalHostStructuredAgents(): Promise<void> {
   return refreshHostStructuredAgents(LOCAL_EXECUTION_HOST_ID, null, null)
 }
 
-export function readRegisteredAgent(
+function readRegisteredAgent(
   agent: string,
   executionHostId?: string,
   statuses?: HostStructuredAgentsStatuses

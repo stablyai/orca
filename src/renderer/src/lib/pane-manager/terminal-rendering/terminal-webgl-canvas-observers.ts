@@ -11,7 +11,7 @@ export type CanvasReleaseHooks =
       isVisible?: () => boolean
     }
 
-export type CanvasGeometryTarget = {
+type CanvasGeometryTarget = {
   terminalKey?: object
   hasBox: boolean
   boxHiddenDeadline: number | null

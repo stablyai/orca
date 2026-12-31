@@ -1,9 +1,9 @@
 import { useCallback, useRef } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { BulkDiscardResult } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
-import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { BulkDiscardResult } from '#shared/source-control/listing/source-control-discard-all-sequence'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import {
   editorFileHoldKey,
   pathMutationHoldKeys

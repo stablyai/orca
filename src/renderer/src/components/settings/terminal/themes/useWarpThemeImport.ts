@@ -13,7 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { appStoreActions } from '@/store/actions'
 
-export type ThemeImportMode = 'warp' | 'yaml'
+type ThemeImportMode = 'warp' | 'yaml'
 
 export type UseWarpThemeImportReturn = {
   open: boolean

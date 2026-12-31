@@ -1,6 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 
-/** The one name for the login an agent already has on its machine, for every provider's row. */
+/** The login an OpenCode or Devin profile falls back to; Codex and Claude name theirs after the CLI. */
 export function systemDefaultLabel(t: Translate): string {
-  return t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  return t('accounts.managedData.system', 'System default')
 }

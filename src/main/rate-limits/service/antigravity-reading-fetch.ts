@@ -1,16 +1,16 @@
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-accounts/local-account-runtime'
 import {
   antigravityAccountUnconfirmedUsage,
   UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX
-} from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+} from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot

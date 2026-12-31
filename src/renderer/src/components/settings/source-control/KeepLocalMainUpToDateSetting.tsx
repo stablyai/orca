@@ -1,5 +1,5 @@
 import { Trans } from 'react-i18next'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -17,9 +17,9 @@ import {
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
-export const KEEP_LOCAL_MAIN_UP_TO_DATE_DESCRIPTION =
+const KEEP_LOCAL_MAIN_UP_TO_DATE_DESCRIPTION =
   'Refresh the remote base and fast-forward the matching local branch when creating a workspace. Skip branches with uncommitted changes or local-only commits.'
-export const KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS = [
+const KEEP_LOCAL_MAIN_UP_TO_DATE_KEYWORDS = [
   'main',
   'master',
   'origin/main',

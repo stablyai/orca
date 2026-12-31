@@ -4,8 +4,8 @@ import { toast } from 'sonner'
 import {
   parsePluginInstallLink,
   type PluginInstallLink
-} from '../../../../../shared/plugins/catalog/plugin-install-link'
-import type { PluginMarketplaceGitSource } from '../../../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-install-link'
+import type { PluginMarketplaceGitSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { PluginFilterKind } from './plugin-filter-kind'

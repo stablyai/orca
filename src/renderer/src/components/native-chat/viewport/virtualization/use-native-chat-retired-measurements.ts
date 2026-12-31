@@ -11,7 +11,7 @@ import {
 import { retainMeasuredRowSizes } from './use-native-chat-kept-row-sizes'
 
 /** Compact retired measurement keys before capped-transcript churn accumulates material stale state. */
-export const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
+const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
 
 type TranscriptKeyState = { keys: readonly string[] }
 
