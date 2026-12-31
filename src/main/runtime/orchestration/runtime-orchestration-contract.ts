@@ -35,6 +35,7 @@ import type {
 } from './terminal-authority/orchestration-compatibility-authority'
 import type { OrchestrationSshAttachments } from './terminal-authority/orchestration-ssh-attachments'
 import type { retireOrchestrationAuthorityAbsentFromInventory } from './terminal-authority/runtime-restored-orchestration-authority-sweep'
+import type { StartupWorkerAuthorityRestore } from './terminal-authority/startup-worker-authority-restore'
 import type { OrchestrationCallerVerifier } from './terminal-authority/verify-orchestration-compatibility-caller'
 import type { AgentWorkers } from './workers/agent-workers-contract'
 import type { OrchestrationCliTarget } from './workers/launch/orchestration-cli-command'
@@ -52,6 +53,7 @@ export type RuntimeOrchestration = {
   /** The database once something opened it; reading this never opens the file. */
   readonly openedDb: OrchestrationDb | null
   readonly orchestrationCallerVerifier: OrchestrationCallerVerifier
+  readonly startupWorkerAuthority: StartupWorkerAuthorityRestore
 
   agentOrchestrationDependencies(
     bound?: Partial<RuntimeAgentOrchestrationDependencies>

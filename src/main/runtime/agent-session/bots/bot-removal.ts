@@ -33,7 +33,10 @@ type BotLeftovers = {
   messaging: BotMessagingHosts
 }
 
-export async function leaveBotGroups({ host }: RuntimeBotsDeps, botId: string): Promise<void> {
+export async function leaveBotGroups(
+  { host }: { host: Pick<RuntimeBotsDeps['host'], 'service'> },
+  botId: string
+): Promise<void> {
   const { forgetPairedServerAsksOf } =
     await import('../../orchestration/federation/paired-server-asks/paired-server-ask-removal')
   forgetPairedServerAsksOf(host.service, botId)

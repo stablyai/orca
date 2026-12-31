@@ -30,6 +30,13 @@ describe('markdown-carousel', () => {
     ])
   })
 
+  it('decodes named entities in image paths, alt text and titles', () => {
+    const source = '![Caf&eacute;](./caf&eacute;.png "Coffee &amp; th&eacute;")'
+    expect(parseMarkdownImageCarousel(source)).toEqual([
+      { src: './café.png', alt: 'Café', title: 'Coffee & thé' }
+    ])
+  })
+
   it('returns null for non-image slides, empty slides, nested fences, or blocked schemes', () => {
     expect(parseMarkdownImageCarousel('')).toBeNull()
     expect(parseMarkdownImageCarousel(`${slides}\nOther content`)).toBeNull()

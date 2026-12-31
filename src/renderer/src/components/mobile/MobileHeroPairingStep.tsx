@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import { useEffect, useRef, useState } from 'react'
-import { Trans } from 'react-i18next'
 import { ChevronDown, CircleAlert, Check, Copy, RefreshCw } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { cn } from '../../lib/class-names'
@@ -16,7 +15,7 @@ import { MobileRelayMintFailureNotice } from './mobile-relay-mint-failure-notice
 import { WindowsFirewallNotice } from './WindowsFirewallNotice'
 import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
-import { i18n, translate } from '@/i18n/i18n'
+import { translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -210,14 +209,10 @@ export function MobileHeroPairingStep({
         </div>
         <h2 className="mp-h2">{pairDeviceHeading(t)}</h2>
         <p className="mp-lead-sm">
-          <Trans
-            i18n={i18n}
-            defaults={t(
-              'auto.components.mobile.MobileHero.openAppAndScan',
-              'Open Orca Mobile, tap <strong>Pair Desktop</strong>, and scan the code.'
-            )}
-            components={{ strong: <strong /> }}
-          />
+          {t(
+            'auto.components.mobile.MobileHero.scanWithApp',
+            'Open Orca Mobile and scan this code.'
+          )}
         </p>
         <MachineNameField id="mobile-hero-machine-name" className="mp-pairing-machine" />
       </div>
@@ -226,7 +221,7 @@ export function MobileHeroPairingStep({
           value={connectionMode}
           onChange={onConnectionModeChange}
           compact
-          relayMintFailed={relayMintFailure != null}
+          relayMintFailure={relayMintFailure}
           relayMintRetrying={relayMintFailure != null && pairLoading}
         />
         <MobileRelayBetaNotice className="mt-1.5" />
