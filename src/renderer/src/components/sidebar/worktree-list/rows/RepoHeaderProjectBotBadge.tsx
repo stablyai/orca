@@ -42,7 +42,7 @@ import type { SectionHeaderRowContext } from './section-header-row-context'
 const EMPTY_WORKTREES_BY_REPO: Readonly<Record<string, readonly Worktree[]>> = {}
 const WORKTREE_LOOKUP_FIELDS = ['worktreesByRepo'] as const
 
-export type ProjectBotHeaderPresentation = {
+type ProjectBotHeaderPresentation = {
   projectBot: ProjectBotHeaderBinding | undefined
   isActive: boolean
   surfaceAttributes: Record<string, string | undefined>
@@ -138,7 +138,6 @@ export function ProjectBotHeaderHoverWrapper({
     <ActivityThreadHoverCardRoot
       open={hoverOpen}
       onOpenChange={setHoverOpen}
-      closeDelay={120}
       trigger={
         <div
           className={cn('min-w-0', dimmed && 'opacity-60')}

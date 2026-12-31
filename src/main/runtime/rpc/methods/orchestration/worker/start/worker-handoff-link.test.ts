@@ -8,6 +8,10 @@ import type { StructuredAgentSessionHost } from '../../../../../../native-chat/a
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { readWorkerDock } from '../../../../../orchestration/dock/worker-dock-read'
+import { readWorkerHandoffs } from '../../../../../orchestration/db/bot-requests/worker-handoff-reports'
+import { chatHandles } from '../../messaging/bot-status-waiting-ask'
+import { sessionMailTaker } from '../../../../../orchestration/db/messages/mail-taker'
+import { workerReportObservation } from '../../../../../orchestration/workers/reports/worker-report-observation'
 import { handoffOfWorkerStart } from './worker-handoff-link'
 
 const MAPLE = testOrcaSessionId('00000001')
@@ -286,4 +290,37 @@ it('keeps a finished handoff’s own running worker and none started later', asy
   expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
   settle(worker, 'succeeded')
   expect(pill(MAPLE)).toEqual([])
+})
+
+it('keeps a handoff open until the chat consumes both workers’ reports', async () => {
+  const handoff = handOver(MAPLE)
+  const take = (id: string) => db.inbox.markAsReadAndDelivered([id], sessionMailTaker(CEDAR))
+  take(handoff)
+  turn(CEDAR, handoff)
+  const workers = [await start(), await start()]
+  const [first, last] = workers.map((dispatchId) => {
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
+    const report = db.messages.insertMessage({
+      type: 'worker_done',
+      from: `dispatch:${dispatchId}`,
+      to: `run:${dispatch.run_id}`,
+      runId: dispatch.run_id,
+      senderDispatchId: dispatchId,
+      subject: 'Tidy done'
+    })
+    db.workerReports.settleWorkerReport({
+      taskId: dispatch.task_id,
+      dispatchId,
+      outcome: 'succeeded',
+      result: report.subject,
+      observation: workerReportObservation(report)
+    })
+    return report.id
+  })
+  const reported = (id: string) =>
+    readWorkerHandoffs(db, { botId: CEDAR, handles: chatHandles(CEDAR), reports: [id] })?.ids ?? []
+  take(first)
+  expect(reported(first)).toEqual([])
+  take(last)
+  expect(reported(last)).toEqual([handoff])
 })

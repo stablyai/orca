@@ -12,7 +12,7 @@ import type { CliWorkspaceProvenance } from '../../../../../../shared/worktree/t
 import type { WorktreeCardActiveWorkerDisplay } from '../metadata/worktree-card-meta-types'
 import { WorktreeCardCliDetailSection } from './WorktreeCardCliDetailSection'
 
-export function WorktreeCardBotDetailSection({
+function WorktreeCardBotDetailSection({
   bot
 }: {
   bot: Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>

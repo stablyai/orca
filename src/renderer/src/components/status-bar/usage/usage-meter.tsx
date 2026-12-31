@@ -1,27 +1,26 @@
-import React from 'react'
+import React, { createContext, useContext } from 'react'
 import { ArrowUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { computeUsagePace, type UsagePaceWindow } from '#shared/agent-usage/display/usage-pace'
 import {
-  computeUsagePace,
-  type UsagePaceWindow
-} from '../../../../../shared/agent-usage/display/usage-pace'
-import {
-  getDisplayedUsagePercentage,
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { formatUsagePaceTitle } from './usage-pace-title'
 import { formatBareUsagePercentage } from './usage-percentage-label'
-import { usageBarClass, type UsageBarTone } from './usage-health-tone'
+import { usageFill, type UsageBarTone } from './usage-health-tone'
 import { appStoreActions } from '@/store/actions'
 
+/** Whether a spent limit draws a full red bar in Left too: account popover and Settings, not chat. */
+export const FullSpentBarContext = createContext(false)
+
 /**
- * Track stays neutral; the fill is the displayed %. Only a provider's details card passes
- * tone="health" to color the fill by consumption; everywhere else it stays grey.
+ * Track stays neutral; the fill is the displayed %. Only account cards and rows pass tone="health"
+ * to color the fill by consumption; everywhere else it stays grey. No number leaves the space empty.
  */
 export function UsageBar({
   usedPercent,
@@ -47,8 +46,9 @@ export function UsageBar({
   fillClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const fill = usageFill(usedPercent, display, tone, useContext(FullSpentBarContext))
   const pace =
-    paceWindow && now !== undefined
+    fill && paceWindow && now !== undefined
       ? computeUsagePace({ ...paceWindow, usedPercent }, now, display)
       : null
   const paceTitle = pace && showPaceTitle ? formatUsagePaceTitle(pace, display, t) : undefined
@@ -57,17 +57,19 @@ export function UsageBar({
     <span
       data-usage-bar
       title={paceTitle}
-      className={cn('relative block rounded-full', trackClassName, className)}
+      className={cn('relative block rounded-full', fill && trackClassName, className)}
     >
-      <span className="block h-full w-full overflow-hidden rounded-full">
-        <span
-          className={cn(
-            'block h-full rounded-full transition-all duration-300 motion-reduce:transition-none',
-            fillClassName ?? usageBarClass(usedPercent, tone)
-          )}
-          style={{ width: `${getDisplayedUsagePercentage(usedPercent, display)}%` }}
-        />
-      </span>
+      {fill ? (
+        <span className="block h-full w-full overflow-hidden rounded-full">
+          <span
+            className={cn(
+              'block h-full rounded-full transition-all duration-300 motion-reduce:transition-none',
+              fillClassName ?? fill.className
+            )}
+            style={{ width: `${fill.width}%` }}
+          />
+        </span>
+      ) : null}
       {pace ? (
         <span
           data-usage-pace
@@ -101,7 +103,7 @@ export function UsageValue({
   )
 }
 
-export function useUsageDisplayLabel(display: UsagePercentageDisplay): string {
+function useUsageDisplayLabel(display: UsagePercentageDisplay): string {
   const t = useTranslate()
   return display === 'used'
     ? t('auto.components.status.bar.AccountSwitchList.used', 'Used')

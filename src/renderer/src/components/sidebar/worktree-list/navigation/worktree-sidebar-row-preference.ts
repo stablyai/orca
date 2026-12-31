@@ -21,7 +21,7 @@ import type {
   WorktreeRow
 } from '#shared/sidebar-list/row-types'
 
-export type BoundProjectBotHeaderRow = ProjectBotHeaderRow & {
+type BoundProjectBotHeaderRow = ProjectBotHeaderRow & {
   projectBot: ProjectBotHeaderBinding
 }
 

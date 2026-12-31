@@ -12,7 +12,7 @@ export type UsagePaceWindow = {
   resetsAt: number | null | undefined
 }
 
-export type UsagePaceStatus = 'ahead' | 'behind' | 'on-pace'
+type UsagePaceStatus = 'ahead' | 'behind' | 'on-pace'
 
 export type UsagePace = {
   /** Fraction of the window elapsed, clamped to [0, 1]. */

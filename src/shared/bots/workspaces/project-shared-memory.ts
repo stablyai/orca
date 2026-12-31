@@ -29,10 +29,7 @@ export function utf8ByteLength(text: string): number {
 }
 
 /** Truncates `text` to at most `maxBytes` UTF-8 bytes without splitting multi-byte characters or surrogate pairs. */
-export function truncateUtf8Safe(
-  text: string,
-  maxBytes: number
-): { text: string; truncated: boolean } {
+function truncateUtf8Safe(text: string, maxBytes: number): { text: string; truncated: boolean } {
   if (maxBytes <= 0) {
     return { text: '', truncated: text.length > 0 }
   }
@@ -49,7 +46,7 @@ export function truncateUtf8Safe(
   return { text, truncated: false }
 }
 
-export type CappedProjectSharedMemory = {
+type CappedProjectSharedMemory = {
   text: string
   truncated: boolean
   omittedLines: number

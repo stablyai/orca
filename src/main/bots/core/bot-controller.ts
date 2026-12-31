@@ -79,6 +79,8 @@ export type BotControllerDependencies = {
   deleteBotAutomations: (botId: string) => Promise<void>
   /** Saved on another agent: its automations that follow it record that agent. */
   botAgentChanged?: (bot: Bot) => void
+  /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
+  forgetLogins?: (botId: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string
@@ -458,6 +460,8 @@ export class BotController {
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
       }
+      // After the checks that refuse a delete; a failure leaves the bot, and its logins, to retry.
+      await this.deps.forgetLogins?.(botId)
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
       await this.deps.deleteBotAutomations(botId)
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.

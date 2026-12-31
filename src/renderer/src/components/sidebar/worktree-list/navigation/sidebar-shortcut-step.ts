@@ -6,7 +6,7 @@ import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-cli
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { readBotsKeyboardCycleEntries } from './bots-keyboard-cycle-entries'
 import {
   getSidebarCycleStopIdentity,

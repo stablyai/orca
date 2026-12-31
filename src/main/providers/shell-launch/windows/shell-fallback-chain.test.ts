@@ -1,3 +1,8 @@
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { buildWindowsHostInteractiveLoginSpawn } from './windows-interactive-login-spawn'
 import { describe, expect, it } from 'vitest'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
@@ -222,3 +227,37 @@ describe('Windows PowerShell spawn chain startup command', () => {
     expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
   })
 })
+
+it.runIf(process.platform === 'win32')(
+  'preserves a script exit after an inner command fails and reports a missing program as 127',
+  async ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'login-relay-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const script = join(dir, 'login.ps1')
+    writeFileSync(script, 'orca-missing-inner-command\r\nexit 0')
+    for (const [command, expected, relay] of [
+      [join(dir, 'missing.exe'), 127, 'cli_missing'],
+      [script, 0, 0]
+    ] as const) {
+      const login = buildWindowsHostInteractiveLoginSpawn(command, [])
+      try {
+        const [program, ...args] = login.args.slice(5)
+        const options = { windowsHide: true, timeout: 5000 }
+        // Group policy can prohibit even local scripts. Exercise the shim only where allowed.
+        if (
+          command === script &&
+          spawnSync(program!, ['-NoProfile', '-File', script], options).status !== 0
+        ) {
+          continue
+        }
+        const result = spawnSync(program!, args, options)
+        expect(result.status).toBe(expected)
+        expect(await login.readExitCode()).toBe(relay)
+      } finally {
+        await login.cleanup()
+      }
+    }
+  },
+  // Three sequential Windows PowerShell launches on shared runners.
+  20000
+)

@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
+import type { SetupDecision as WorkspaceCreateSetupDecision } from '#shared/worktree/create-types'
 import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'

@@ -64,10 +64,14 @@ export async function renameFileWithWindowsRetryAsync(
   }
 }
 
-export async function readTextFileWithWindowsRetryAsync(path: string): Promise<string> {
+export function readTextFileWithWindowsRetryAsync(path: string): Promise<string> {
+  return retryWindowsFileOperationAsync(() => readFile(path, 'utf8'))
+}
+
+export async function retryWindowsFileOperationAsync<T>(operation: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await readFile(path, 'utf8')
+      return await operation()
     } catch (error) {
       if (!shouldRetryFileOperation(error, attempt)) {
         throw error

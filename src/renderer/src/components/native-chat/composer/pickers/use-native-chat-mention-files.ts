@@ -9,10 +9,13 @@ import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import {
   isProjectOwnedBot,
   resolveProjectBotPrimaryWorktree
-} from '../../../../../../shared/bots/workspaces/project-bot'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/bots/workspaces/project-bot'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useWslHostHold, type WslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
+import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../../links/actions/native-chat-file-link-context'
+import { findNativeChatMovedCheckout } from '../../pane/routing/native-chat-moved-checkout'
 import { useWslMovedChatFileLinkContext } from '../../links/actions/wsl-moved-chat-file-link-context'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
@@ -20,7 +23,7 @@ import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
-import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-folder-paths'
+import { withFolderPaths } from '#shared/quick-open/quick-open-folder-paths'
 
 const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []
@@ -60,7 +63,25 @@ export function useNativeChatMentionFiles(args: {
   // The agent reads a picked path from its own folder, so only that same folder's files fit.
   const movedWorktreeId =
     moved && moved.worktreePath === moved.wslMove?.hostRoot ? moved.worktreeId : null
-  const homeBot = useBotForWorkspace(enabled && !moved ? chatWorktreeId : null)
+  const heldElsewhere = useAppStoreFieldsWhen(
+    enabled,
+    [
+      'unifiedTabsByWorktree',
+      'structuredSessionLaunchDirectoryByTabId',
+      ...FILE_LINK_CONTEXT_INPUT_KEYS
+    ],
+    (state) =>
+      chatWorktreeId
+        ? findNativeChatMovedCheckout(
+            state,
+            terminalTabId,
+            chatWorktreeId,
+            getKnownExecutionHostIdForWorktree(state, chatWorktreeId)
+          )
+        : null,
+    null
+  )
+  const homeBot = useBotForWorkspace(enabled && !moved && !heldElsewhere ? chatWorktreeId : null)
   const projectBot = homeBot && isProjectOwnedBot(homeBot) ? homeBot : null
   const projectBotWorktreeId = useAppStoreFieldsWhen(
     projectBot !== null,
@@ -94,12 +115,16 @@ export function useNativeChatMentionFiles(args: {
     ? enabled
       ? movedWorktreeId
       : null
-    : (projectBotWorktreeId ?? chatWorktreeId)
-  const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
+    : (heldElsewhere?.id ?? projectBotWorktreeId ?? chatWorktreeId)
+  const folderHostId = moved
+    ? undefined
+    : (heldElsewhere?.hostId ?? (projectBotWorktreeId ? projectBot?.hostId : undefined))
+  const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId, folderHostId))
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({
     enabled: enabled && hostHold === null,
     worktreeId,
+    folderHostId,
     query: query ?? '',
     recentPaths: history,
     whenCapped: 'search-local-host'

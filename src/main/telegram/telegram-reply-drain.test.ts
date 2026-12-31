@@ -6,8 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   JournalConnectorReplyOutcome,
   JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
-import { BotSchema, type Bot } from '../../shared/bot-types'
+} from '#shared/agent-session/journal/journal-connector-reply'
+import { BotSchema, type Bot } from '#shared/bot-types'
+import { installLocalItemCards, type LocalItemCards } from '../bots/items/bot-item-local-cards'
 import { postToLocalResultPlace } from '../bots/runs/bot-result-place'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -123,6 +124,7 @@ describe('Telegram reply drain', () => {
       progress?: TelegramAnswerProgress
       finishSlot?: (id: string, ids: readonly string[]) => Promise<TelegramFinishedSlot | undefined>
       onRetryAfter?: (delayMs: number) => void
+      getBot?: () => Bot
     } = {}
   ) =>
     drainTelegramOutboxForBot({
@@ -130,12 +132,52 @@ describe('Telegram reply drain', () => {
       telegramBotId: BOT_ID,
       client: h.client,
       stateStore: h.stateStore,
-      getBot: () => bot,
+      getBot: extra.getBot ?? (() => bot),
       finishSlot: extra.finishSlot ?? (async () => undefined),
       progress: extra.progress ?? new TelegramAnswerProgress(),
       onRetryAfter: extra.onRetryAfter ?? (() => {}),
       now: () => NOW
     })
+
+  it('never remembers a post for the bot its account moved to while it was on its way', async () => {
+    const h = await harness()
+    const { journal, rows, sentIds } = memoryJournal([row('post:1', 'post:1', 'For Scout only.')])
+    let owner = bot
+    const send = h.client.sendMessage.bind(h.client)
+    vi.spyOn(h.client, 'sendMessage').mockImplementationOnce(async (...args) => {
+      owner = { ...bot, id: 'bot-pip' }
+      return send(...args)
+    })
+    await drain(h, journal, { getBot: () => owner })
+    owner = bot
+    rows.push(row('post:2', 'post:2', 'Does Friday work?'))
+    await drain(h, journal, { getBot: () => owner })
+
+    expect(sentIds).toEqual(['post:1', 'post:2'])
+    expect(h.stateStore.postsBefore(BOT_ID, 500001, 10_000)).toMatchObject([
+      { botId: 'bot-scout', text: 'Does Friday work?' }
+    ])
+  })
+
+  it('frees a waiting question card only once the reply is off the outbox, a quiet one too', async () => {
+    const h = await harness()
+    const { journal, sentIds } = memoryJournal([
+      row('d-1', 'a-1', 'On it.'),
+      row('d-2', 'a-2', '', DM, 'quiet')
+    ])
+    const freed: string[][] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drain calls only this.
+    installLocalItemCards({
+      each: () => {},
+      replySent: (account: string, id: string) => freed.push([account, id, ...sentIds])
+    } as unknown as LocalItemCards)
+    cleanups.push(() => installLocalItemCards(null))
+    await drain(h, journal)
+    expect(freed).toEqual([
+      [telegramReplyAccount(BOT_ID), DM, 'd-1'],
+      [telegramReplyAccount(BOT_ID), DM, 'd-1', 'd-2']
+    ])
+  })
 
   it("tells a run what became of its result, and follows a group's new id", async () => {
     const h = await harness()
@@ -166,7 +208,8 @@ describe('Telegram reply drain', () => {
         runtime,
         from,
         { channel: ref, ref },
-        { postId, text, sessionId: 's-1' }
+        { postId, text, sessionId: 's-1' },
+        async () => null
       )
     const fault = (status: number, description: string, migrateToChatId?: number) =>
       h.fake.injectNextError(TOKEN, 'sendMessage', {
@@ -348,6 +391,68 @@ describe('Telegram reply drain', () => {
     await Promise.all([running, woken])
     expect(h.posts().map((p) => p.text)).toEqual(['First answer', 'Second answer'])
   })
+
+  // Else the card changes or answers somebody else's message with that number in the new group.
+  it.each(['noted', 'only in the refusal'])(
+    'follows a moved group with an item card and leaves its old message: %s',
+    async (known) => {
+      const h = await harness()
+      const conversationId = `telegram:${BOT_ID}:-1001:chain:70`
+      const chain = { botId: bot.id, chatId: -1001, kind: 'chain' as const, rootMessageId: 70 }
+      const thread = { ...chain, conversationId, messageIds: [70], updatedAt: NOW }
+      await h.stateStore.bindThread(BOT_ID, thread)
+      const bridge = new TelegramBridge({
+        seam: () => null,
+        host: () => ({}),
+        stateStore: h.stateStore,
+        getClient: () => h.client,
+        listConnectedBotIds: () => [BOT_ID],
+        getBotForTelegramId: () => bot,
+        replyJournal: () => memoryJournal([]).journal,
+        now: () => NOW
+      })
+      const isNoted = known === 'noted'
+      const refuses = (method: string) =>
+        isNoted ||
+        h.fake.injectNextError(TOKEN, method, {
+          status: 400,
+          errorCode: 400,
+          description: 'Bad Request: group chat was upgraded to a supergroup chat',
+          migrateToChatId: -100999
+        })
+      if (isNoted) {
+        await h.stateStore.migrateChat(BOT_ID, -1001, -100999)
+      }
+      const card = { key: 'k', title: 'Notes', body: 'Which week?', options: [] }
+      const closed = { ...card, closed: { how: 'answeredInOrca' as const } }
+      const edits = () =>
+        h
+          .calls('editMessageText')
+          .map(({ body }) => `${String(body.chat_id)}/${String(body.message_id)}`)
+      const first = isNoted ? [] : [{ chatId: -1001, replyTo: 70 }]
+      const second = { chatId: -100999, replyTo: undefined }
+
+      refuses('sendMessage')
+      const ref = (await bridge.putItemCard(conversationId, card))!
+      expect(ref).toMatch(/^-100999\/\d+$/)
+      expect(await bridge.putItemCard(conversationId, { ...card, body: 'Which day?' }, ref)).toBe(
+        ref
+      )
+      expect(await bridge.putItemCard(conversationId, closed, ref)).toBe(ref)
+      expect(edits()).toEqual([ref, ref])
+      expect(h.posts()).toMatchObject([...first, second])
+
+      // The card of before the move.
+      refuses('editMessageText')
+      expect(await bridge.putItemCard(conversationId, closed, '-1001/5')).toBe('-1001/5')
+      refuses('editMessageText')
+      refuses('sendMessage')
+      expect(await bridge.putItemCard(conversationId, card, '-1001/5')).toMatch(/^-100999\//)
+      expect(edits()).toEqual([ref, ref, ...(isNoted ? [] : ['-1001/5', '-1001/5'])])
+      expect(h.posts()).toMatchObject([...first, second, ...first, second])
+      expect(h.stateStore.findThreadByReply(BOT_ID, -1001, 70)?.messageIds).toEqual([70])
+    }
+  )
 
   it('posts a reply whose wake lands at any point after a drain’s last read', async () => {
     const h = await harness()

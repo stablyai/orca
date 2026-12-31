@@ -32,13 +32,13 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { botSidebarEntryKey, useHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { buildBotWindowShortcutTargets } from './bot-window-shortcut-targets'
 
-export type UnresolvedBotWindowClaim = {
+type UnresolvedBotWindowClaim = {
   readonly claim: BotWindowClaim
   readonly bot: Bot | null
 }
 
 /** Scope all listed bots and bot groups down to only those claimed by a popped-out bot window. */
-export function scopeBotWindowItems(
+function scopeBotWindowItems(
   claims: readonly BotWindowClaim[],
   allBots: readonly Bot[],
   allGroups: readonly BotGroup[]
@@ -99,10 +99,7 @@ export function collectUnresolvedBotWindowClaims(
 }
 
 /** True when a bot window has a claim that does not match any known bot (so it may be a bot group). */
-export function hasUnmatchedBotClaim(
-  claims: readonly BotWindowClaim[],
-  allBots: readonly Bot[]
-): boolean {
+function hasUnmatchedBotClaim(claims: readonly BotWindowClaim[], allBots: readonly Bot[]): boolean {
   if (claims.length === 0) {
     return false
   }

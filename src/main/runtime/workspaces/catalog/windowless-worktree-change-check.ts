@@ -27,7 +27,8 @@ export function installWindowlessWorktreeChangeCheck(
 ): () => void {
   const pending = new Map<string, ReturnType<typeof setTimeout>>()
   const lastCheckedAt = new Map<string, number>()
-  const knownFingerprints = new Map<string, string>()
+  // A null baseline: a head patch cleared the fingerprint, so the first readable probe is a change.
+  const knownFingerprints = new Map<string, string | null>()
   let disposed = false
 
   /** The repo with its last listing, or null when a window's watcher covers it or reading is unsafe. */
@@ -41,7 +42,7 @@ export function installWindowlessWorktreeChangeCheck(
       .getRepos()
       .find((row) => row.id === repoId && getRepoExecutionHostId(row) === LOCAL_EXECUTION_HOST_ID)
     const observation = repo && host.repoScans.peekObservation(repo)?.observation
-    if (!repo || !observation?.adminFingerprint || observation.outcome.kind !== 'rows') {
+    if (!repo || observation?.outcome.kind !== 'rows') {
       return null
     }
     // Reading a distro's files from Windows starts a stopped one.
@@ -53,7 +54,7 @@ export function installWindowlessWorktreeChangeCheck(
   const check = async (repoId: string): Promise<void> => {
     const listed = checkable(repoId)
     const known = knownFingerprints.get(repoId)
-    if (!listed || !known) {
+    if (!listed || known === undefined) {
       knownFingerprints.delete(repoId)
       return
     }

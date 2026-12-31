@@ -1,6 +1,6 @@
 import type { RenderRow } from '../listing/render-row'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PinnedWorktreeDisplayPolicy } from '#shared/sidebar-list/row-types'
 import {
   isPinnedWorktreeRow,
   isWorkspaceItemRow,

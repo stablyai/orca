@@ -6,12 +6,15 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
 import {
+  parsePluginMarketplaceAsync,
+  parsePluginMarketplaceListingAsync,
   pluginMarketplaceGitSourceSchema,
-  pluginMarketplaceListingSchema,
-  pluginMarketplaceSchema,
+  type AsyncCatalogParseResult,
   type PluginMarketplace,
-  type PluginMarketplaceGitSource
+  type PluginMarketplaceGitSource,
+  type PluginMarketplaceV1
 } from '#shared/plugins/catalog/plugin-marketplace'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { errorMessage } from '#shared/errors/error-message'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 
@@ -40,25 +43,29 @@ const snapshotFields = {
 }
 // Why two cache keys: builds that predate release records parse `<id>.json` strictly, so a
 // downgrade must find only v1-shaped data there and refetch rather than fail.
-const legacySnapshotSchema = lazyZodSchema(() =>
+const legacySnapshotEnvelopeSchema = lazyZodSchema(() =>
   z.strictObject({
     schemaVersion: z.literal(1),
     ...snapshotFields,
-    marketplace: pluginMarketplaceSchema
+    marketplace: z.unknown()
   })
 )
-const cachedSnapshotSchema = lazyZodSchema(() =>
+const cachedSnapshotEnvelopeSchema = lazyZodSchema(() =>
   z.strictObject({
     schemaVersion: z.literal(2),
     ...snapshotFields,
-    marketplace: pluginMarketplaceListingSchema
+    marketplace: z.unknown()
   })
 )
 
 export type PluginMarketplaceRegisteredSource = z.infer<typeof registeredSourceSchema>
 export type PluginMarketplaceCachedSnapshot =
-  | z.infer<typeof cachedSnapshotSchema>
-  | z.infer<typeof legacySnapshotSchema>
+  | (Omit<z.infer<typeof cachedSnapshotEnvelopeSchema>, 'marketplace'> & {
+      marketplace: PluginMarketplace
+    })
+  | (Omit<z.infer<typeof legacySnapshotEnvelopeSchema>, 'marketplace'> & {
+      marketplace: PluginMarketplaceV1
+    })
 
 // Why a separate file: sources.json is parsed strictly by older builds, so it can't gain fields.
 const seededDefaultsSchema = lazyZodSchema(() =>
@@ -173,7 +180,7 @@ export class PluginMarketplaceStore {
     fetchedAt?: number
     marketplace: PluginMarketplace
   }): Promise<PluginMarketplaceCachedSnapshot> {
-    const snapshot = cachedSnapshotSchema.parse({
+    const envelope = cachedSnapshotEnvelopeSchema.parse({
       schemaVersion: 2,
       sourceId: input.source.id,
       source: input.source.source,
@@ -181,8 +188,12 @@ export class PluginMarketplaceStore {
       fetchedAt: input.fetchedAt ?? Date.now(),
       marketplace: input.marketplace
     })
-    await writeAtomicJson(this.snapshotPath(input.source.id), snapshot, { compact: true })
-    this.snapshots.set(input.source.id, Promise.resolve(snapshot))
+    const snapshot: PluginMarketplaceCachedSnapshot = {
+      ...envelope,
+      marketplace: input.marketplace
+    }
+    await writeAtomicJson(this.snapshotPath(envelope.sourceId), snapshot, { compact: true })
+    this.snapshots.set(envelope.sourceId, Promise.resolve(snapshot))
     return snapshot
   }
 
@@ -191,10 +202,15 @@ export class PluginMarketplaceStore {
     const parsedId = sourceIdSchema.parse(sourceId)
     let snapshot = this.snapshots.get(parsedId)
     if (!snapshot) {
-      snapshot = this.readSnapshotFromDisk(parsedId)
-      this.snapshots.set(parsedId, snapshot)
-      // Why: a failed read must be retried, not cached.
-      void snapshot.catch(() => this.snapshots.delete(parsedId))
+      const pending = this.readSnapshotFromDisk(parsedId)
+      snapshot = pending
+      this.snapshots.set(parsedId, pending)
+      // Why: a failed read must be retried, not cached, without evicting a newer write.
+      void pending.catch(() => {
+        if (this.snapshots.get(parsedId) === pending) {
+          this.snapshots.delete(parsedId)
+        }
+      })
     }
     return snapshot
   }
@@ -203,26 +219,49 @@ export class PluginMarketplaceStore {
     sourceId: string
   ): Promise<PluginMarketplaceCachedSnapshot | null> {
     return (
-      (await this.readSnapshotFile(this.snapshotPath(sourceId), sourceId, cachedSnapshotSchema)) ??
+      (await this.readSnapshotFile(
+        this.snapshotPath(sourceId),
+        sourceId,
+        cachedSnapshotEnvelopeSchema,
+        parsePluginMarketplaceListingAsync
+      )) ??
       (await this.readSnapshotFile(
         this.legacySnapshotPath(sourceId),
         sourceId,
-        legacySnapshotSchema
+        legacySnapshotEnvelopeSchema,
+        parsePluginMarketplaceAsync
       ))
     )
   }
 
-  private async readSnapshotFile<T extends { sourceId: string }>(
+  private async readSnapshotFile<
+    TEnvelope extends { sourceId: string; marketplace?: unknown },
+    TMarketplace extends PluginMarketplace
+  >(
     path: string,
     sourceId: string,
-    schema: z.ZodType<T>
-  ): Promise<T | null> {
+    envelopeSchema: z.ZodType<TEnvelope>,
+    parseMarketplace: (raw: unknown) => Promise<AsyncCatalogParseResult<TMarketplace>>
+  ): Promise<(Omit<TEnvelope, 'marketplace'> & { marketplace: TMarketplace }) | null> {
     try {
-      const parsed = schema.parse(JSON.parse(await readBoundedText(path, SNAPSHOT_FILE_MAX_BYTES)))
-      if (parsed.sourceId !== sourceId) {
+      const envelope = envelopeSchema.parse(
+        JSON.parse(await readBoundedText(path, SNAPSHOT_FILE_MAX_BYTES))
+      )
+      if (envelope.sourceId !== sourceId) {
         throw new Error('marketplace snapshot source identity does not match its cache path')
       }
-      return parsed
+      // Separate JSON.parse from the first validation slice so neither stacks on one event-loop turn.
+      await yieldToEventLoop()
+      const parsed = await parseMarketplace(envelope.marketplace)
+      if (!parsed.success) {
+        throw new z.ZodError(
+          parsed.error.issues.map((issue) => ({
+            ...issue,
+            path: ['marketplace', ...issue.path]
+          }))
+        )
+      }
+      return { ...envelope, marketplace: parsed.data }
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return null

@@ -88,7 +88,7 @@ export function RailPageToolbar({
   )
 }
 
-export type RailPageViewItem<T extends string> = {
+type RailPageViewItem<T extends string> = {
   value: T
   label: React.ReactNode
   /** Counts show only when every item has a true total (UX-D #5). */
@@ -211,7 +211,7 @@ export function RailPageViews<T extends string>({
   )
 }
 
-export type RailPageNavItem = {
+type RailPageNavItem = {
   key: string
   label: React.ReactNode
   count?: number | null

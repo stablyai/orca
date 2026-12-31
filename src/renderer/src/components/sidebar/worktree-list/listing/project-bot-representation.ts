@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 type Publisher = {
   owner: symbol
@@ -7,18 +8,6 @@ type Publisher = {
 
 let published: Publisher | null = null
 const listeners = new Set<() => void>()
-
-function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const key of a) {
-    if (!b.has(key)) {
-      return false
-    }
-  }
-  return true
-}
 
 function notify(): void {
   for (const listener of listeners) {

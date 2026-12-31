@@ -2,26 +2,26 @@
  * What the move dialog shows about its projects, read from the renderer catalog. Main decides what
  * moves; this only names rows, counts what they hold, and maps blockers back to their project.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { wslHostMovableDistroOfPath } from '#shared/file-access/wsl-paths'
 import type {
   WslMoveBlocker,
   WslMoveRowRef,
   WslMoveScopeCounts
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 
 export type WslMoveCatalog = {
   repos: readonly Repo[]

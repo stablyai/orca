@@ -288,6 +288,7 @@ function FileExplorerRowActions({
                 filePath: node.path,
                 relativePath: fileExplorerNodeTabRelativePath(node),
                 worktreeId: targetWorktreeId,
+                // Why never undefined: that would read the file from the default host.
                 runtimeEnvironmentId: targetRuntimeEnvironmentId ?? null,
                 language: 'markdown'
               },

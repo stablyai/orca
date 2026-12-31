@@ -2,7 +2,7 @@ import type { WorktreeStatus } from '../../worktree/row-display/worktree-status-
 import type { Worktree } from '../../worktree/types'
 import { isTopLevelBotWorkspace } from './bot-homes'
 
-export type ProjectBotHeaderRollup = {
+type ProjectBotHeaderRollup = {
   status: WorktreeStatus | null
   unread: boolean
   /** Count of hidden Project Bot private worker workspaces currently waiting for permission/input. */

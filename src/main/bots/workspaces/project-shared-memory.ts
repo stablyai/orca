@@ -84,7 +84,7 @@ async function readBoundedUtf8File(
 export type ProjectSharedMemoryStore = ProjectBotWorkspaceStore
 
 /** Reads and formats a local Project Bot's concise read-only MEMORY.md (never SOUL.md) for dispatched workers. */
-export async function readProjectBotSharedMemory(args: {
+async function readProjectBotSharedMemory(args: {
   bot: Pick<Bot, 'name' | 'folder' | 'projectId' | 'projectOwned' | 'hostId'> &
     Partial<Pick<Bot, 'paused'>>
   projectName?: string | null

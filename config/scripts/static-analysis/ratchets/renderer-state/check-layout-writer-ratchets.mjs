@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
 
 import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import {
@@ -157,12 +157,19 @@ export function isScannedPath(rel) {
   )
 }
 
-const ASSIGNMENT_OPERATORS = new Set([
-  ts.SyntaxKind.EqualsToken,
-  ts.SyntaxKind.QuestionQuestionEqualsToken,
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken
-])
+let ts
+let assignmentOperators
+function ensureTypeScript() {
+  if (!ts) {
+    ts = getTypeScript()
+    assignmentOperators = new Set([
+      ts.SyntaxKind.EqualsToken,
+      ts.SyntaxKind.QuestionQuestionEqualsToken,
+      ts.SyntaxKind.BarBarEqualsToken,
+      ts.SyntaxKind.AmpersandAmpersandEqualsToken
+    ])
+  }
+}
 
 /** A string-literal key; a variable key (`exitCodes[ptyId]`) names no field. */
 function literalKey(node) {
@@ -373,6 +380,7 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
   if (!names.some((name) => sourceText.includes(name))) {
     return 0
   }
+  ensureTypeScript()
   const sourceFile = ts.createSourceFile(
     fileName,
     sourceText,
@@ -391,7 +399,7 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
       count += 1
     } else if (
       ts.isBinaryExpression(node) &&
-      ASSIGNMENT_OPERATORS.has(node.operatorToken.kind) &&
+      assignmentOperators.has(node.operatorToken.kind) &&
       targetedField(node.left, ratchet.assignedFields) !== null
     ) {
       const field = targetedField(node.left, ratchet.assignedFields)
