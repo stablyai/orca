@@ -311,6 +311,17 @@ it.each([
   ['could not start', agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true })],
   ['is not installed', agentSessionFailureFact('cliMissing', { neverReachedAgent: true })],
   [
+    'is signed out before delivery',
+    agentSessionFailureFact('notSignedIn', { neverReachedAgent: true })
+  ],
+  [
+    'no longer offers the model',
+    agentSessionFailureFact('modelUnavailable', {
+      neverReachedAgent: true,
+      modelConfirmedGone: true
+    })
+  ],
+  [
     'cannot run its command',
     agentSessionFailureFact('agentCommandNotRunnable', { neverReachedAgent: true })
   ]
@@ -400,8 +411,8 @@ it('moves a bot chat whose agent crashed mid-turn, once the exit cleanup saved t
 
 it.each([
   [
-    'a sign-in failure',
-    agentSessionFailureFact('notSignedIn', { neverReachedAgent: true }),
+    'an unconfirmed model failure',
+    agentSessionFailureFact('modelUnavailable', { neverReachedAgent: true }),
     undefined
   ],
   ['an ordinary provider refusal', agentSessionFailureFact('providerRejected', {}), undefined],
