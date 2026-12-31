@@ -12,6 +12,11 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
   const delimiter = 'string.heredoc.delimiter'
   const uncertainOpener = /(?=<<-?\s*["'\\]?([\w-]+))/
   const looseEnd = /^[\t ]*$S2(?=\s*$|[`)])/
+  // Inside a word `#` is text, so whatever closes takes the `#` after it. Any other `#` starts a comment.
+  const closeInWord = (close: string): MonarchRule => [
+    new RegExp(`(${close})(#*)`),
+    [{ token: 'variable', next: '@pop' }, 'delimiter']
+  ]
   const stockRoot = root.map((rule): MonarchRule =>
     'include' in rule && rule.include === '@heredoc' ? { include: '@stockHeredoc' } : rule
   )
@@ -56,31 +61,35 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
       ],
       // Monaco ends `$(` at the first `)`, even one in quotes or in a nested `(`.
       parameterBodyParen: [
-        [/^#.*/, 'variable'],
-        [/\\./, 'variable'],
+        [/#.*/, 'variable'],
+        { include: '@parenWord' },
+        [/\(/, 'variable', '@parameterBodyParen'],
+        [uncertainOpener, { token: '', switchTo: '@parenHeredoc.$1' }],
+        [/([^#:%*@\-!_()<'"`\\$]*[^#:%*@\-!_()<'"`\\$\s;&|]|\$\$?)(#*)/, ['variable', 'delimiter']],
+        [/[\s;&|]+|<+/, 'variable'],
+        [/[:%*@\-!_]#*/, 'delimiter'],
+        ...parameterBodyParen
+      ],
+      parenWord: [
+        [/(\\.)(#*)/, ['variable', 'delimiter']],
         [/\$'/, 'variable', '@parameterBodyQuote'],
         [/'/, 'variable', '@parenQuote'],
         [/"/, 'variable', '@parenDoubleQuote'],
         [/`/, 'variable', '@parenBacktick'],
-        [/\$\{(?:[^'"`\\{}]|\\.)*\}/, 'variable'],
-        [/\(/, 'variable', '@parameterBodyParen'],
-        [uncertainOpener, { token: '', switchTo: '@parenHeredoc.$1' }],
-        [/(?:[^#:%*@\-!_()<'"`\\\s$]|[^\S\n]+(?![\s#]))+|\$\$?|<+/, 'variable'],
-        [/\s+(?:#.*)?/, 'variable'],
-        ...parameterBodyParen
+        [/\$\{/, 'variable', '@parenBrace'],
+        [/\$\(/, 'variable', '@parenSubstitution']
       ],
-      parenQuote: [
-        [/[^']+/, 'variable'],
-        [/'/, 'variable', '@pop']
+      parenSubstitution: [closeInWord('\\)'), { include: '@parameterBodyParen' }],
+      // Only `}` ends `${`: a `{`, `(` or `#` in its pattern or default is text.
+      parenBrace: [
+        closeInWord('}'),
+        { include: '@parenWord' },
+        [/[^#:%*@\-!_'"`\\$}]+|\$/, 'variable'],
+        [/[#:%*@\-!_]/, 'delimiter']
       ],
-      parenDoubleQuote: [
-        [/[^"\\]+|\\.?/, 'variable'],
-        [/"/, 'variable', '@pop']
-      ],
-      parenBacktick: [
-        [/[^`\\]+|\\.?/, 'variable'],
-        [/`/, 'variable', '@pop']
-      ],
+      parenQuote: [[/[^']+/, 'variable'], closeInWord("'")],
+      parenDoubleQuote: [[/[^"\\]+|\\.?/, 'variable'], closeInWord('"')],
+      parenBacktick: [[/[^`\\]+|\\.?/, 'variable'], closeInWord('`')],
       // Monaco ends `$(` at the first `)`, which may be in the heredoc's body.
       parenHeredoc: [
         [looseEnd, { token: text, switchTo: '@parameterBodyParen' }],
@@ -96,7 +105,11 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/"/, 'string', '@pop'],
         [/[^"\\]+|\\.?/, 'string']
       ],
-      parameterBodyQuote: [[/[^#:%*@\-!_'\\]*\\./, 'variable'], ...parameterBodyQuote],
+      parameterBodyQuote: [
+        [/[^#:%*@\-!_'\\]*\\./, 'variable'],
+        closeInWord("'"),
+        ...parameterBodyQuote
+      ],
       parameterBodyDoubleQuote: [[/[^#:%*@\-!_"\\]*\\./, 'variable'], ...parameterBodyDoubleQuote],
       stockHeredoc: heredoc,
       // In another language's Justfile recipe, `<<` is a shift or an append. An unindented line ends the recipe.

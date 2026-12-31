@@ -31,10 +31,29 @@ it('returns to code after quotes and parentheses in a command', async () => {
     String.raw`x=$(printf a$'b\'c')`,
     String.raw`x=$(printf 'a\')`,
     `x=$(echo $$'a')`,
-    'x=$(echo ${y%%(*})'
-  ].filter((line) => {
-    const { endState } = tokenizer.tokenize(line, true, tokenizer.getInitialState())
-    return tokenizer.tokenize('# comment', true, endState).tokens[0].type !== 'comment.shell'
+    'x=$(echo ${y%%(*})',
+    'x=$(echo ${v%%[({]*})',
+    'x=$(echo ${v:-"default" #})',
+    'x=$(echo ${v:-"}" #})',
+    "x=$(# don't\n  printf ok\n)",
+    "x=$(printf a;# don't\n)",
+    "x=$(printf a|# don't\n  cat)",
+    "x=$(printf a&&# don't\n  printf b)",
+    "x=$(printf a||# don't\n  printf b)",
+    // A `#` inside a word is text, so the quote or bracket after it still counts.
+    `x=$(echo a#b' c' $# \${#x} 16#ff)`,
+    `x=$(echo 'a'#')' "a"#')' $(a)#')')`,
+    // Whatever closes at the end of a line must close there.
+    "x=$(\n'a'\n$(b)\n${c}\n)",
+    "echo $'a'"
+  ].filter((script) => {
+    let state = tokenizer.getInitialState()
+    const firstTokens = `${script}\n# comment\nif true; then`.split('\n').map((line) => {
+      const { tokens, endState } = tokenizer.tokenize(line, true, state)
+      state = endState
+      return tokens[0].type
+    })
+    return firstTokens.slice(-2).join() !== 'comment.shell,keyword.shell'
   })
   expect(stuck).toEqual([])
 })
