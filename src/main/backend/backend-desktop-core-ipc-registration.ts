@@ -1,5 +1,10 @@
+import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
+import { stopQuitService } from '../startup/quit/quit-service-stop'
 import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
+import { toggleAppearanceSetting } from '../persistence/applying-settings/toggle-appearance-setting'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
+import { watchSavedBrowserTabs } from './backend-saved-browser-tabs'
+import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
 import {
   BackendDesktopCoreCallSchema,
   GetSshTargetResultSchema,
@@ -11,6 +16,7 @@ import {
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -19,9 +25,10 @@ import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
+  readonly notifyHost?: (snapshot: SavedBrowserTabs) => Promise<void>
   readonly store: Store
   readonly runtime: OrcaRuntimeService
-  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
+  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome' | 'plugins'>
 }
 
 type BackendDesktopCoreResult =
@@ -32,6 +39,7 @@ type BackendDesktopCoreResult =
   | ApproveUncHostResult
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
+  | BotDeepLinkOutcome
   | boolean
   | Record<string, unknown>
   | null
@@ -39,6 +47,7 @@ type BackendDesktopCoreResult =
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
   const { registrar, store, runtime, services } = deps
+  let stopWatching: ReturnType<typeof watchSavedBrowserTabs>['stop'] | undefined
   const disposeGroups = registerBackendDesktopGroups(deps)
   let disposed = false
 
@@ -49,6 +58,21 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         throw new Error('Backend desktop core calls are disposed.')
       }
       const req = BackendDesktopCoreCallSchema.parse(raw)
+      if (req.call === 'toggleAppearance') {
+        toggleAppearanceSetting(store, req.args.key)
+        return true
+      }
+      if (req.call === 'setPluginShortcuts') {
+        const plugins = services?.plugins
+        if (plugins) {
+          plugins.keybindings = {
+            getOverrides: () => req.args.overrides,
+            committedFloatingWorkspaceShortcutsActive: () => req.args.floating
+          }
+          await plugins.pluginService?.reconcileActivationState()
+        }
+        return true
+      }
       if (req.call === 'authorizeLocalPath') {
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')
@@ -75,10 +99,18 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         }
         return true
       }
+      if (req.call === 'openBotDeepLink') {
+        const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
+        return openBotDeepLink(store, req.args, runtime)
+      }
       if (req.call === 'restoreTerminals') {
         const { restoreTerminalsForWindow } =
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
         await restoreTerminalsForWindow(runtime, req.args.step)
+        return true
+      }
+      if (req.call === 'recordSystemSessionEnd') {
+        await recordAgentSessionRuntimeEndAsync('quit')
         return true
       }
       if (req.call === 'flushDiagnostics') {
@@ -86,6 +118,8 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         return flushCoreDiagnostics(req.cutoffMs)
       }
       if (req.call === 'settleCloudSessions') {
+        const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
+        stopQuitService('hook status persistence', () => agentHookServer.flushStatusPersistSync())
         const { settleCloudSessions } =
           await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
         await settleCloudSessions()
@@ -140,6 +174,19 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       if (req.call === 'listLocalSshTargetIds') {
         return store.getSshTargets().map((target) => target.id)
       }
+      if (req.call === 'watchSavedBrowserTabs') {
+        const missed = stopWatching?.()
+        stopWatching = undefined
+        if (req.watching) {
+          if (!deps.notifyHost) {
+            throw new Error('Saved browser tab delivery is unavailable.')
+          }
+          const watch = watchSavedBrowserTabs(store, deps.notifyHost, missed)
+          stopWatching = watch.stop
+          await watch.ready
+        }
+        return true
+      }
       if (req.call === 'getBrowserStartupState') {
         return collectBackendBrowserStartupState(store)
       }
@@ -185,6 +232,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       return
     }
     disposed = true
+    stopWatching?.()
     disposeGroups()
     registrar.removeHandler?.(BACKEND_DESKTOP_CORE_CHANNEL)
   }

@@ -2,6 +2,7 @@ import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createHash } from 'node:crypto'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
+  isSystemNote,
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorFilledReply,
   type JournalConnectorReplyRow
@@ -292,7 +293,7 @@ export function localReplyText(
     return null
   }
   const trimmed = prose?.trim()
-  if (outcome === 'answered' && trimmed) {
+  if ((outcome === 'answered' || isSystemNote(fill)) && trimmed) {
     return redactPostText(unwrapLocalLinks(trimmed))
   }
   const sentence = localFailureText(fill, botName) ?? outcomeSentence(outcome, hostName, toolsRan)

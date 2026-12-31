@@ -16,7 +16,8 @@ import { BridgePageRouteGrantsSchema } from './bridge-page-route-grants'
 import { BridgeSafeAreaInsetsSchema } from '../page-geometry/bridge-safe-area-insets'
 import {
   BridgeKeyboardInsetSchema,
-  BridgeKeyboardMotionMsSchema
+  BridgeKeyboardMotionMsSchema,
+  BridgeKeyboardMoveSchema
 } from '../page-geometry/bridge-keyboard-inset'
 import { BridgePageGeometrySchema } from '../page-geometry/bridge-page-geometry'
 import { BridgeFoldDivisionSchema } from '../page-geometry/bridge-fold-division'
@@ -268,6 +269,7 @@ const BridgeHostMessageSchema = z.union([
     safeAreaInsets: BridgeSafeAreaInsetsSchema.optional(),
     keyboardInset: BridgeKeyboardInsetSchema.optional(),
     keyboardMotionMs: salvagedOptional('keyboardMotionMs', BridgeKeyboardMotionMsSchema).optional(),
+    keyboardMove: salvagedOptional('keyboardMove', BridgeKeyboardMoveSchema).optional(),
     // Older pages strip this key; salvage an unknown future scheme so it cannot invalidate the whole init.
     colorScheme: salvagedOptional('colorScheme', BridgeColorSchemeSchema).optional(),
     /** The phone's text size, for a page whose WebView does not zoom its own text; absent reads as 1. */

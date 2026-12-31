@@ -132,8 +132,7 @@ export function renderMobileTasksSearchControl(
                     : (hostedRepos[0]?.id ?? null)
                 )
                 setShowCreateTask(true)
-              },
-              plain: true
+              }
             }
           : undefined
       }

@@ -251,7 +251,6 @@ export function useMobileNativeChatRowKeys(
   landedEchoes?: ReadonlyMap<string, string>
 ): MobileNativeChatRowKeys & {
   runOwners: ReadonlyMap<string, string>
-  runPlacements: ReadonlyMap<string, string>
 } {
   // Commit snapshots only: discarded React renders must not become the next baseline. Kept per chat, so a
   // return keeps the keys its disclosures and reading place were saved under.
@@ -264,7 +263,6 @@ export function useMobileNativeChatRowKeys(
           echoes?: ReadonlyMap<string, string>
           displayed: Assigned & { distinct: boolean }
           serial: number
-          runPlacements: ReadonlyMap<string, string>
         }
     >()
   )
@@ -304,9 +302,6 @@ export function useMobileNativeChatRowKeys(
             () => runs.map((run) => run.sources)
           )
         }
-    const runPlacements = repeated
-      ? previous.runPlacements
-      : new Map(Array.from(displayed.keyById, ([row, owner]) => [owner, row]))
     return {
       scope,
       rows,
@@ -316,7 +311,6 @@ export function useMobileNativeChatRowKeys(
       echoes: confirmedEchoKeys(previous?.echoes, landedEchoes, physical, messages),
       displayed,
       serial,
-      runPlacements,
       presentation,
       runs
     }
@@ -328,7 +322,6 @@ export function useMobileNativeChatRowKeys(
     let idByKey: Map<string, string> | undefined
     return {
       runOwners: assigned.displayed.keyById,
-      runPlacements: assigned.runPlacements,
       scope: assigned.scope,
       messages: assigned.messages,
       keyOf: (message: NativeChatMessage) => assigned.keyById.get(message.id) ?? message.id,

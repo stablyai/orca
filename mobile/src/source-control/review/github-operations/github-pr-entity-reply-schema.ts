@@ -192,12 +192,18 @@ const reactionSchema = z
   .looseObject({ content: z.enum(REACTION_CONTENT), count: z.number().finite() })
   .transform((reaction): GitHubReaction => ({ content: reaction.content, count: reaction.count }))
 
+/** Where a private picture can be read for a while, by the address in the text. */
+export function signedImageUrls(name: string) {
+  return salvagedOptional(name, z.record(z.string(), z.string()))
+}
+
 const prCommentSchema = z
   .looseObject({
     id: z.number().finite(),
     author: prText('author'),
     authorAvatarUrl: prText('authorAvatarUrl'),
     body: prText('body'),
+    bodyImageUrls: signedImageUrls('bodyImageUrls'),
     createdAt: prText('createdAt'),
     url: prText('url'),
     reactions: salvagedOptional('reactions', salvagingArray(reactionSchema)),
@@ -219,6 +225,7 @@ const prCommentSchema = z
     author: comment.author ?? '',
     authorAvatarUrl: comment.authorAvatarUrl ?? '',
     body: comment.body ?? '',
+    ...(comment.bodyImageUrls ? { bodyImageUrls: comment.bodyImageUrls } : {}),
     createdAt: comment.createdAt ?? '',
     url: comment.url ?? '',
     reactions: comment.reactions?.length ? comment.reactions : undefined,

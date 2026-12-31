@@ -7,15 +7,13 @@ export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     backgroundColor: colors.groupedPage
   },
-  topChrome: {
-    backgroundColor: colors.groupedPage
-  },
   errorBanner: {
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.xs,
+    paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill
   },
   errorText: {
     color: colors.statusRed,
@@ -52,7 +50,7 @@ export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
   sourceErrorRetry: {
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs
   },

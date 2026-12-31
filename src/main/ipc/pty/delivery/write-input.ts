@@ -1,4 +1,7 @@
-import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
+import {
+  isTerminalInputPaused,
+  TerminalInputPausedError
+} from '../../../runtime/terminal/input/terminal-input-admission'
 import type { PtyIpcEvent } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { PtyWindowHolderRegistry } from './pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -19,7 +22,7 @@ import {
 } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
-type Verification = boolean | 'typing'
+type Verification = boolean | 'typing' | 'numbered'
 
 export type PtyWritePayload = {
   id: string
@@ -67,6 +70,9 @@ export function createPtyWriteInput(deps: {
   ): boolean | Promise<boolean> => {
     const { id, data } = args
     if (runtime && isTerminalInputPaused(runtime.parts.views, id, 'desktop')) {
+      if (verify === 'numbered') {
+        throw new TerminalInputPausedError()
+      }
       return false
     }
     if (
@@ -112,7 +118,7 @@ export function createPtyWriteInput(deps: {
     const settlement = provider.writeWithSettlement(
       id,
       data,
-      verify === 'typing' ? 'typing' : undefined
+      verify === true ? undefined : 'typing'
     )
     return isSettledWrite(settlement)
       ? acceptedSettlement(id, settlement)
@@ -258,7 +264,10 @@ export function createPtyWriteInput(deps: {
     }
   }
 
-  const writePtyInputSettled = (args: PtyWritePayload): boolean | Promise<boolean> => {
+  const writePtyInputSettled = (
+    args: PtyWritePayload,
+    verify: Verification = 'numbered'
+  ): boolean | Promise<boolean> => {
     if (!ptyOwnership.has(args.id)) {
       return false
     }
@@ -266,16 +275,19 @@ export function createPtyWriteInput(deps: {
     if (!provider?.hasPty?.(args.id)) {
       return false
     }
-    return writeAndObserveInput(
-      provider,
-      args,
-      args.seq ? 'typing' : (args.requireWriteSettlement ?? true)
-    )
+    return writeAndObserveInput(provider, args, verify)
   }
 
   const writePtyInputAccepted = (args: PtyWritePayload): boolean | Promise<boolean> => {
     if (args.requireWriteSettlement === true || args.requireWriteSettlement === 'typing') {
-      return writePtyInputSettled(args)
+      const verify: Verification =
+        args.requireWriteSettlement === 'typing' &&
+        typeof args.seq === 'number' &&
+        Number.isSafeInteger(args.seq) &&
+        args.seq > 0
+          ? 'numbered'
+          : args.requireWriteSettlement
+      return writePtyInputSettled(args, verify)
     }
     // Only local ownership can acknowledge delivery; SSH relay writes remain fire-and-forget.
     if (ptyOwnership.get(args.id) !== LOCAL_EXECUTION_HOST_ID) {

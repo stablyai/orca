@@ -14,6 +14,7 @@ import { MOTION_ROLES } from '../motion/motion-roles'
 import { useMotionState } from '../motion/page-motion'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { PagerScrollContext } from '../nav-bar/sheet-page-scroll'
+import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 
 const { crossfadeMs, crossfadeOutMs } = MOTION_ROLES.contentSwap
 
@@ -111,6 +112,7 @@ function ContentLayer(props: {
   children: ReactNode
 }) {
   const { id, shown, onGone } = props
+  const routeShown = useRouteShown()
   const [entered, setEntered] = useState(props.first)
   useLayoutEffect(() => setEntered(true), [])
   useEffect(() => {
@@ -131,7 +133,8 @@ function ContentLayer(props: {
       pointerEvents={shown ? undefined : 'none'}
       aria-hidden={!shown}
     >
-      {props.children}
+      {/* On its way out it no longer takes Back. */}
+      <RouteShownContext value={routeShown && shown}>{props.children}</RouteShownContext>
     </MotionView>
   )
 }
