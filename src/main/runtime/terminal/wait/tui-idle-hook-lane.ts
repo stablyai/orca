@@ -123,6 +123,19 @@ export function hasFreshHookPermissionState(read: HookTurnRowRead): boolean {
   )
 }
 
+function hookPredatesInput(read: TuiIdleHookTurnRead, row: AgentStatusIpcPayload): boolean {
+  const inputAt = read.lastInputAt ?? -1
+  if (row.receivedAt < inputAt) {
+    return true
+  }
+  if (read.agent !== 'qoder' && read.agent !== 'qoder-cn') {
+    return false
+  }
+  // A replay can arrive after the answer. Some spool writers only date the question to the second.
+  const at = row.evidenceObservedAt ?? row.receivedAt
+  return at % 1000 === 0 ? at + 1000 <= inputAt : at < inputAt
+}
+
 /** Read the freshest pane/handle-joined hook row for this agent and process; unjoinable, stale or foreign rows leave other lanes to decide. */
 export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn | null {
   const row = selectCurrentHookRow(read) ?? readClaudeBackgroundHoldRow(read)
@@ -130,12 +143,7 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
     return null
   }
   const state = hookLeadTurnState(row)
-  // Replaying a Qoder question after its answer renews receipt, not the question.
-  const reportedAt =
-    read.agent === 'qoder' || read.agent === 'qoder-cn'
-      ? (row.evidenceObservedAt ?? row.receivedAt)
-      : row.receivedAt
-  const predatesInput = reportedAt < (read.lastInputAt ?? -1)
+  const predatesInput = hookPredatesInput(read, row)
   if (state === null || (state === 'done' && predatesInput)) {
     return null
   }
