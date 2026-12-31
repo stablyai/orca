@@ -24,7 +24,7 @@ export function BotSidebarFilterHint({
   const t = useTranslate()
   const paused = search && search.pausedMatches > 0
   // The search's own filter goes first, so the saved list filters stay as they are.
-  const clearStatuses = paused ? undefined : search?.clearStatuses
+  const clearStatuses = paused && !search.hasOtherFilters ? undefined : search?.clearStatuses
   const clearFilters = !search || search.hasOtherFilters || clearStatuses !== undefined
   const recover = (event: React.MouseEvent<HTMLButtonElement>): void => {
     if (clearStatuses) {
