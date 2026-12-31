@@ -239,6 +239,8 @@ export function VirtualizedList<TRow>({
     // A raw scrollTop write leaves the virtualizer's offset stale; its next row measurement scrolls back.
     if (virtualize) {
       virtualizer.scrollToOffset(0)
+      // The browser reports the scroll after painting; until then the rows of the old offset would leave the list blank.
+      scrollElement?.dispatchEvent(new Event('scroll'))
     } else if (scrollElement) {
       scrollElement.scrollTop = 0
     }
