@@ -72,20 +72,29 @@ function resolveTerminalCreateEnvironment(
   return environmentId
 }
 
+function unavailableTerminalTarget(
+  rollback?: WebRuntimeSessionWorkspaceSelectionRollback | null
+): CreatedWebRuntimeSessionTerminal {
+  if (rollback) {
+    restoreActiveWorkspaceSelection(rollback)
+  }
+  return {
+    outcome: {
+      status: 'failed',
+      message: translate(
+        'auto.runtime.webRuntimeSession.remoteHostDisconnected',
+        'The workspace is not connected to a remote Orca host.'
+      )
+    }
+  }
+}
+
 export async function createWebRuntimeSessionTerminalResult(
   args: CreateWebRuntimeSessionTerminalOnHostArgs
 ): Promise<CreatedWebRuntimeSessionTerminal> {
   const environmentId = resolveTerminalCreateEnvironment(args)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
-    return {
-      outcome: {
-        status: 'failed',
-        message: translate(
-          'auto.runtime.webRuntimeSession.remoteHostDisconnected',
-          'The workspace is not connected to a remote Orca host.'
-        )
-      }
-    }
+    return unavailableTerminalTarget()
   }
   const intentOwner = captureWebSessionIntentOwner(environmentId)
   const callEnvironment = captureRuntimeEnvironmentCall(
@@ -235,6 +244,10 @@ export async function createWebRuntimeSessionTerminalResult(
       }
     } else {
       const params = await buildPlainCreateTerminalParams(environmentId, args)
+      if (args.cwdPairing && !args.cwdPairing.isCurrent()) {
+        releaseTerminalCreateSelection(selection)
+        return unavailableTerminalTarget(workspaceSelectionRollback)
+      }
       args.cwdPairing?.assertCurrent()
       const response = await callEnvironment({
         method: 'session.tabs.createTerminal',

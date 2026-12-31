@@ -126,7 +126,8 @@ export function openInTerminalLinkAction(
       }
       createNewTerminalTab(worktreeId, undefined, {
         startupCwd,
-        cwdPairing,
+        // A newer link can supersede this click even while the same host wakes.
+        cwdPairing: { ...cwdPairing, isCurrent: () => isCurrent() && canLaunch() },
         onSettled: (started) => {
           if (!started && isCurrent()) {
             unavailable()
