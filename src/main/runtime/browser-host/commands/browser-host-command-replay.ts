@@ -9,6 +9,7 @@ export function replayOutstandingBrowserHostCommands(
     for (const record of page.records.values()) {
       if (!record.settled) {
         delivery(record.event)
+        record.detached = false
       }
     }
   }

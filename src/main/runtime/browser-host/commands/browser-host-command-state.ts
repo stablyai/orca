@@ -22,6 +22,7 @@ export type BrowserHostCommandInput = {
   pageHostGeneration: number
   command: BrowserClientHostCommandEvent['command']
   resultAdmission?: BrowserHostCommandResultAdmission
+  allowDetached?: boolean
 }
 
 export type BrowserHostCommandResultParams = Omit<
@@ -42,6 +43,7 @@ export type BrowserHostCommandResultChunkParams = Omit<
 export type BrowserHostCommandRecord = {
   event: BrowserClientHostCommandEvent
   resultAdmission: BrowserHostCommandResultAdmission
+  detached?: boolean
   result: Promise<BrowserClientHostCommandResult>
   resolve: (result: BrowserClientHostCommandResult) => void
   reject: (error: Error) => void

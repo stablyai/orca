@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { CLIENT_HOSTED_BROWSER_PAGE_RECORD_VERSION } from '#shared/workspace-session/client-hosted-browser-page-record'
-import { rehydrateClientHostedBrowserPages } from '../../browser/client-pages/client-hosted-browser-page-persistence'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { retireRuntimeBrowserClientPage } from '../../browser/client-pages/browser-client-page-close'
+import {
+  persistClientHostedBrowserPages,
+  rehydrateClientHostedBrowserPages
+} from '../../browser/client-pages/client-hosted-browser-page-persistence'
 import { isRecoverableByLease } from '../../browser/client-pages/runtime-browser-client-page-recovery-authority'
 import { RuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { BrowserRowRetirement } from '../../session-tabs/layout/browser-row-retirement'
 import { BrowserHostLeaseRegistry } from './browser-host-lease-registry'
 
 const FULL_CAPABILITIES = ['webview', BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY] as const
@@ -264,5 +271,390 @@ describe('BrowserHostLeaseRegistry composite (pairedDeviceId, browserHostClientI
     expect(registry.requireLease(newPairing.lease)).toBe(newPairing.lease)
 
     newPairing.release()
+  })
+})
+
+describe('BrowserHostLeaseRegistry detached close during reconnect grace', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function createCloseHarness(
+    registry: BrowserHostLeaseRegistry,
+    pages: RuntimeBrowserPageRegistry
+  ) {
+    let session: WorkspaceSessionState = {
+      activeRepoId: null,
+      activeWorktreeId: 'ws-1',
+      activeTabId: null,
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {}
+    }
+    const persistenceHost = {
+      getWorkspaceSession: () => session,
+      setWorkspaceSession: (_worktreeId: string, next: WorkspaceSessionState) => {
+        session = next
+      }
+    }
+    const syncSaved = (worktreeId: string) => {
+      persistClientHostedBrowserPages(persistenceHost, pages.everyPage(worktreeId), worktreeId)
+    }
+    const retirement = new BrowserRowRetirement({
+      closeSaved: () => false,
+      republishClientRows: syncSaved,
+      getRows: () => undefined,
+      publish: () => {}
+    })
+    const host = {
+      getRuntimeBrowserPageRegistry: () => pages,
+      getBrowserHostLeaseRegistry: () => registry,
+      retireRuntimeOwnedBrowserSessionTab: (worktreeId: string, browserPageId: string) =>
+        retirement.retire(worktreeId, browserPageId),
+      notifyHeadlessBrowserSessionTabsChanged: () => {},
+      notifyBrowserPageList: (page: { workspaceId: string }) => syncSaved(page.workspaceId),
+      resolveBrowserWorkspace: async () => ({ id: 'ws-1', path: '/ws-1' }),
+      readBrowserTabBar: () => undefined
+    }
+    return {
+      host,
+      syncSaved,
+      getSession: () => session
+    }
+  }
+
+  function settleCommand(
+    registry: BrowserHostLeaseRegistry,
+    lease: ReturnType<BrowserHostLeaseRegistry['attach']>['lease'],
+    event: BrowserClientHostCommandEvent,
+    result: { status: 'completed' } | { status: 'failed'; errorCode: string } = {
+      status: 'completed'
+    }
+  ) {
+    const { type: _type, command: _command, ...rest } = event
+    registry.settleClientPageCommand(
+      {
+        authorityEpoch: lease.authorityEpoch,
+        browserHostClientId: lease.browserHostClientId,
+        browserHostGeneration: lease.browserHostGeneration,
+        pairedDeviceId: lease.pairedDeviceId,
+        connectionId: lease.connectionId
+      },
+      { ...rest, result }
+    )
+  }
+
+  async function createPublishedPage(
+    registry: BrowserHostLeaseRegistry,
+    pages: RuntimeBrowserPageRegistry,
+    lease: ReturnType<BrowserHostLeaseRegistry['attach']>['lease'],
+    browserPageId: string,
+    syncSaved: (worktreeId: string) => void
+  ) {
+    const placement = await registry.createClientPage({
+      browserPageId,
+      browserHostClientId: lease.browserHostClientId,
+      pairedDeviceId: lease.pairedDeviceId,
+      browserProfileId: 'default',
+      executionHostKey: 'native:runtime-owner:1',
+      workspaceId: 'ws-1'
+    })
+    const page = pages.publishClientPage({
+      browserPageId,
+      workspaceId: 'ws-1',
+      browserProfileId: 'default',
+      executionHostKey: 'native:runtime-owner:1',
+      placement,
+      pairedDeviceId: lease.pairedDeviceId,
+      url: `https://example.test/${browserPageId}`,
+      loading: false,
+      active: true
+    })
+    syncSaved('ws-1')
+    return page
+  }
+
+  it('closes during reconnect grace, removes the saved row across rehydrate, and leaves a second device untouched', async () => {
+    vi.useFakeTimers()
+    const registry = makeRegistry(15_000)
+    const pages = new RuntimeBrowserPageRegistry()
+    const { host, syncSaved, getSession } = createCloseHarness(registry, pages)
+
+    const grantA = registry.attach(
+      attachInput({ pairedDeviceId: 'device-a', connectionId: 'conn-a' })
+    )
+    const grantB = registry.attach(
+      attachInput({ pairedDeviceId: 'device-b', connectionId: 'conn-b' })
+    )
+    const deliveredA: BrowserClientHostCommandEvent[] = []
+    const deliveredB: BrowserClientHostCommandEvent[] = []
+    const detachA = registry.attachCommandDelivery(grantA.lease, (event) => {
+      deliveredA.push(event)
+      queueMicrotask(() => settleCommand(registry, grantA.lease, event))
+    })
+    const detachB = registry.attachCommandDelivery(grantB.lease, (event) => {
+      deliveredB.push(event)
+      queueMicrotask(() => settleCommand(registry, grantB.lease, event))
+    })
+
+    const pageA = await createPublishedPage(registry, pages, grantA.lease, 'page-a', syncSaved)
+    const pageB = await createPublishedPage(registry, pages, grantB.lease, 'page-b', syncSaved)
+    expect(
+      getSession().clientHostedBrowserPagesByWorktree?.['ws-1']?.map((r) => r.browserPageId)
+    ).toEqual(['page-a', 'page-b'])
+
+    // Device A drops into reconnect grace; no replacement attach occurs.
+    detachA()
+    grantA.disconnect()
+
+    await expect(retireRuntimeBrowserClientPage(host, pageA)).resolves.toEqual({ closed: true })
+    expect(pages.getPage('page-a')).toBeUndefined()
+    expect(
+      getSession().clientHostedBrowserPagesByWorktree?.['ws-1']?.map((r) => r.browserPageId)
+    ).toEqual(['page-b'])
+
+    // Rehydrating into a fresh registry does not bring the closed row back.
+    const rehydrated = new RuntimeBrowserPageRegistry()
+    rehydrateClientHostedBrowserPages(rehydrated, {
+      isKnownWorktree: () => true,
+      listWorkspaceSessions: () => [getSession()]
+    })
+    expect(rehydrated.getPage('page-a')).toBeUndefined()
+    expect(rehydrated.getPage('page-b')).toBeDefined()
+
+    // Device B received nothing for page-a and its own page stays usable.
+    expect(deliveredB.map((e) => `${e.browserPageId}:${e.command.type}`)).toEqual([
+      'page-b:createPage'
+    ])
+    const navB = registry.issueClientPageCommand(
+      {
+        authorityRuntimeId: registry.authorityRuntimeId,
+        authorityEpoch: registry.authorityEpoch,
+        browserPageId: 'page-b',
+        browserHostClientId: pageB.placement.browserHostClientId,
+        browserHostGeneration: pageB.placement.browserHostGeneration,
+        pageHostGeneration: pageB.placement.pageHostGeneration
+      },
+      { type: 'navigate', url: 'https://example.test/still-live' }
+    )
+    await expect(navB.result).resolves.toEqual({ status: 'completed' })
+
+    // Grace expiry fences grant A cleanly without leaking placement/grant or restoring page-a.
+    await vi.advanceTimersByTimeAsync(15_000)
+    await expect(grantA.whenFenced).resolves.toBe('released')
+    expect(registry.getPlacement('page-a')).toBeUndefined()
+    expect(registry.getClientPageExecutionHostKey('page-a')).toBeUndefined()
+    expect(pages.getPage('page-a')).toBeUndefined()
+    expect(registry.requireLease(grantB.lease)).toBe(grantB.lease)
+
+    detachB()
+    grantB.release()
+  })
+
+  it('replays the queued close exactly once when the same device returns with its page alive and cleans up placement and grant', async () => {
+    const registry = makeRegistry(15_000)
+    const pages = new RuntimeBrowserPageRegistry()
+    const { host, syncSaved } = createCloseHarness(registry, pages)
+
+    const grantA = registry.attach(
+      attachInput({ pairedDeviceId: 'device-a', connectionId: 'conn-a-1' })
+    )
+    const detachA1 = registry.attachCommandDelivery(grantA.lease, (event) => {
+      queueMicrotask(() => settleCommand(registry, grantA.lease, event))
+    })
+    const pageA = await createPublishedPage(registry, pages, grantA.lease, 'page-a', syncSaved)
+
+    detachA1()
+    grantA.disconnect()
+
+    await expect(retireRuntimeBrowserClientPage(host, pageA)).resolves.toEqual({ closed: true })
+    expect(pages.getPage('page-a')).toBeUndefined()
+    expect(registry.getPlacement('page-a')).toEqual(pageA.placement)
+
+    const restored = registry.attach(
+      attachInput({
+        pairedDeviceId: 'device-a',
+        connectionId: 'conn-a-2',
+        pageInventory: [
+          {
+            authorityRuntimeId: registry.authorityRuntimeId,
+            authorityEpoch: registry.authorityEpoch,
+            browserHostClientId: grantA.lease.browserHostClientId,
+            browserHostGeneration: grantA.lease.browserHostGeneration,
+            pageHostGeneration: pageA.placement.pageHostGeneration,
+            browserPageId: 'page-a',
+            browserProfileId: 'default',
+            executionHostKey: 'native:runtime-owner:1',
+            workspaceId: 'ws-1',
+            state: 'active',
+            currentUrl: 'https://example.test/page-a'
+          }
+        ]
+      })
+    )
+    expect(restored.lease.browserHostGeneration).toBe(grantA.lease.browserHostGeneration)
+
+    const replayed: BrowserClientHostCommandEvent[] = []
+    const detachA2 = registry.attachCommandDelivery(restored.lease, (event) => {
+      replayed.push(event)
+      queueMicrotask(() => settleCommand(registry, restored.lease, event))
+    })
+    expect(replayed).toHaveLength(1)
+    expect(replayed[0]).toMatchObject({
+      browserPageId: 'page-a',
+      commandSequence: 2,
+      command: { type: 'closePage' }
+    })
+
+    // Flush microtasks for command settlement and background placement/grant retirement.
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(registry.getPlacement('page-a')).toBeUndefined()
+    expect(registry.getClientPageExecutionHostKey('page-a')).toBeUndefined()
+
+    detachA2()
+    restored.release()
+  })
+
+  it('retires a queued detached close before replay when the same device returns with an empty inventory so its lease survives', async () => {
+    const registry = makeRegistry(15_000)
+    const pages = new RuntimeBrowserPageRegistry()
+    const { host, syncSaved } = createCloseHarness(registry, pages)
+
+    const grantA = registry.attach(
+      attachInput({ pairedDeviceId: 'device-a', connectionId: 'conn-a-1' })
+    )
+    const detachA1 = registry.attachCommandDelivery(grantA.lease, (event) => {
+      queueMicrotask(() => settleCommand(registry, grantA.lease, event))
+    })
+    const pageA = await createPublishedPage(registry, pages, grantA.lease, 'page-a', syncSaved)
+
+    detachA1()
+    grantA.disconnect()
+
+    await expect(retireRuntimeBrowserClientPage(host, pageA)).resolves.toEqual({ closed: true })
+
+    // Fresh desktop reconnects inside grace with an empty inventory.
+    const restored = registry.attach(
+      attachInput({
+        pairedDeviceId: 'device-a',
+        connectionId: 'conn-a-fresh',
+        pageInventory: []
+      })
+    )
+    expect(restored.lease.browserHostGeneration).toBe(grantA.lease.browserHostGeneration)
+    expect(registry.getPlacement('page-a')).toBeUndefined()
+    expect(registry.getClientPageExecutionHostKey('page-a')).toBeUndefined()
+
+    const replayed: BrowserClientHostCommandEvent[] = []
+    const detachA2 = registry.attachCommandDelivery(restored.lease, (event) => {
+      replayed.push(event)
+      queueMicrotask(() => settleCommand(registry, restored.lease, event))
+    })
+    expect(replayed).toEqual([])
+
+    // Lease remains active and can host new pages without hitting sequence_gap.
+    const nextPlacement = await registry.createClientPage({
+      browserPageId: 'page-new',
+      browserHostClientId: restored.lease.browserHostClientId,
+      pairedDeviceId: restored.lease.pairedDeviceId,
+      browserProfileId: 'default',
+      executionHostKey: 'native:runtime-owner:1',
+      workspaceId: 'ws-1'
+    })
+    expect(nextPlacement.browserHostGeneration).toBe(restored.lease.browserHostGeneration)
+
+    detachA2()
+    restored.release()
+  })
+
+  it('propagates a live page refusal and accepts a retry during reconnect when a close was already issued', async () => {
+    const registry = makeRegistry(15_000)
+    const pages = new RuntimeBrowserPageRegistry()
+    const { host, syncSaved, getSession } = createCloseHarness(registry, pages)
+
+    const grantA = registry.attach(
+      attachInput({ pairedDeviceId: 'device-a', connectionId: 'conn-a-1' })
+    )
+    let closeMode: 'refuse' | 'hold' = 'refuse'
+    const delivered: BrowserClientHostCommandEvent[] = []
+    const detachA1 = registry.attachCommandDelivery(grantA.lease, (event) => {
+      delivered.push(event)
+      if (event.command.type === 'closePage') {
+        if (closeMode === 'refuse') {
+          queueMicrotask(() =>
+            settleCommand(registry, grantA.lease, event, {
+              status: 'failed',
+              errorCode: 'browser_close_refused'
+            })
+          )
+        }
+        return
+      }
+      queueMicrotask(() => settleCommand(registry, grantA.lease, event))
+    })
+    const pageA = await createPublishedPage(registry, pages, grantA.lease, 'page-a', syncSaved)
+
+    // Live refusal reaches the user and leaves the page and saved row intact.
+    await expect(retireRuntimeBrowserClientPage(host, pageA)).rejects.toThrow(
+      'browser_close_refused'
+    )
+    expect(pages.getPage('page-a')).toBeDefined()
+    expect(registry.getPlacement('page-a')).toEqual(pageA.placement)
+    expect(
+      getSession().clientHostedBrowserPagesByWorktree?.['ws-1']?.map((r) => r.browserPageId)
+    ).toEqual(['page-a'])
+
+    // A close sent right before disconnect is already issued; a retry while reconnecting accepts it without issuing a second close.
+    closeMode = 'hold'
+    const inFlightClose = retireRuntimeBrowserClientPage(host, pageA)
+    await Promise.resolve()
+    const closeCountBeforeDrop = delivered.filter((e) => e.command.type === 'closePage').length
+
+    detachA1()
+    grantA.disconnect()
+
+    await expect(retireRuntimeBrowserClientPage(host, pageA)).resolves.toEqual({ closed: true })
+    expect(pages.getPage('page-a')).toBeUndefined()
+    expect(getSession().clientHostedBrowserPagesByWorktree?.['ws-1']).toBeUndefined()
+
+    // Returning with page alive replays only the original in-flight close (never a second one).
+    const restored = registry.attach(
+      attachInput({
+        pairedDeviceId: 'device-a',
+        connectionId: 'conn-a-2',
+        pageInventory: [
+          {
+            authorityRuntimeId: registry.authorityRuntimeId,
+            authorityEpoch: registry.authorityEpoch,
+            browserHostClientId: grantA.lease.browserHostClientId,
+            browserHostGeneration: grantA.lease.browserHostGeneration,
+            pageHostGeneration: pageA.placement.pageHostGeneration,
+            browserPageId: 'page-a',
+            browserProfileId: 'default',
+            executionHostKey: 'native:runtime-owner:1',
+            workspaceId: 'ws-1',
+            state: 'active',
+            currentUrl: 'https://example.test/page-a'
+          }
+        ]
+      })
+    )
+    const replayed: BrowserClientHostCommandEvent[] = []
+    const detachA2 = registry.attachCommandDelivery(restored.lease, (event) => {
+      replayed.push(event)
+      queueMicrotask(() => settleCommand(registry, restored.lease, event))
+    })
+    expect(replayed).toHaveLength(1)
+    expect(replayed[0]?.command.type).toBe('closePage')
+    expect(delivered.filter((e) => e.command.type === 'closePage').length).toBe(
+      closeCountBeforeDrop
+    )
+
+    await inFlightClose.catch(() => undefined)
+    await Promise.resolve()
+    expect(registry.getPlacement('page-a')).toBeUndefined()
+
+    detachA2()
+    restored.release()
   })
 })

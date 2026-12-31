@@ -99,7 +99,8 @@ export class BrowserHostCommandLedger {
     if (this.closed) {
       throw new Error('browser_host_command_ledger_closed')
     }
-    if (!this.delivery) {
+    const detached = input.allowDetached === true && input.command.type === 'closePage'
+    if (!this.delivery && !detached) {
       throw new Error('browser_host_command_delivery_required')
     }
     if (this.outstandingCommands >= this.maxOutstandingCommands) {
@@ -140,13 +141,45 @@ export class BrowserHostCommandLedger {
     page.outstanding += 1
     this.outstandingCommands += 1
     onAdmitted?.()
+    if (detached) {
+      record.detached = true
+      return { event, result: record.result }
+    }
     try {
-      this.delivery(event)
+      this.delivery!(event)
     } catch {
       this.close()
       throw new Error('browser_host_command_delivery_failed')
     }
     return { event, result: record.result }
+  }
+
+  terminalCloseResult(browserPageId: string, pageHostGeneration: number) {
+    const page = this.pages.get(browserPageId)
+    if (!page || page.generation !== pageHostGeneration || !page.terminalCommandIssued) {
+      return undefined
+    }
+    for (const r of page.records.values()) {
+      if (r.event.command.type === 'closePage' && r.settled?.status !== 'failed') {
+        return r.result
+      }
+    }
+    return page.activeCapacityReleased
+      ? Promise.resolve({ status: 'completed' as const })
+      : undefined
+  }
+
+  pendingDetachedCloses() {
+    const pending: { browserPageId: string; pageHostGeneration: number }[] = []
+    for (const [browserPageId, page] of this.pages) {
+      for (const r of page.records.values()) {
+        if (r.detached && !r.settled && r.event.command.type === 'closePage') {
+          pending.push({ browserPageId, pageHostGeneration: page.generation })
+          break
+        }
+      }
+    }
+    return pending
   }
 
   isReconciliationResult(params: BrowserHostCommandResultParams): boolean {

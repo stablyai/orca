@@ -6,6 +6,7 @@ import { switchBrowserHostClientProfile } from '../profiles/browser-host-client-
 import { randomUUID } from 'node:crypto'
 import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserHostCommandResultParams } from '../commands/browser-host-command-state'
+import { assertBrowserHostPageCommandAdmission } from '../commands/browser-host-page-command-admission'
 import { requireBrowserHostCommandResultLedger } from './browser-host-lease-records'
 import type {
   BrowserHostCommandResultIdentity,
@@ -50,7 +51,10 @@ import {
   type BrowserHostLeaseAttachInput
 } from './browser-host-lease-attachment'
 import { BrowserHostTunnelRegistry } from './browser-host-tunnel-registry'
-import { requireBrowserHostLeaseState } from './browser-host-lease-state-resolution'
+import {
+  findBrowserHostLeaseStateByGeneration,
+  requireBrowserHostLeaseState
+} from './browser-host-lease-state-resolution'
 import {
   requireBrowserClientPageConnection,
   type BrowserClientPageConnectionInput
@@ -102,6 +106,19 @@ export class BrowserHostLeaseRegistry {
       leasesByKey: this.leasesByKey,
       reconnects: this.controllers.reconnects,
       generations: this.generations,
+      retireDetachedClose: (state, id, gen) => {
+        const p = this.pagePlacements.getPlacement(id)
+        if (
+          p?.kind === 'client' &&
+          p.browserHostClientId === state.lease.browserHostClientId &&
+          p.browserHostGeneration === state.lease.browserHostGeneration &&
+          p.pageHostGeneration === gen
+        ) {
+          this.completePageRetirement(this.beginPageRetirement(id, p))
+        } else {
+          state.commandLedger?.retirePage(id, gen)
+        }
+      },
       observeInventory: this.controllers.observeInventory(onReconciled),
       fenceLease: (state) => this.fenceLease(state, 'replaced')
     })
@@ -264,6 +281,60 @@ export class BrowserHostLeaseRegistry {
   ): ReturnType<typeof issueBrowserHostClientPageCommand> {
     this.requireClientPage(authority)
     return issueBrowserHostClientPageCommand(authority, command, this.leasesByKey)
+  }
+
+  closeClientPage(authority: BrowserClientPageAuthority, pairedDeviceId?: string) {
+    const placement = this.pagePlacements.requireClientPage(authority)
+    const { state, hasClientId } = findBrowserHostLeaseStateByGeneration(
+      this.leasesByKey,
+      authority.browserHostClientId,
+      authority.browserHostGeneration
+    )
+    if (!state || (pairedDeviceId !== undefined && state.lease.pairedDeviceId !== pairedDeviceId)) {
+      throw new Error(
+        !state && !hasClientId ? 'browser_host_lease_required' : 'browser_host_lease_stale'
+      )
+    }
+    const ledger = state.commandLedger
+    if (!ledger) {
+      throw new Error('browser_host_command_protocol_required')
+    }
+    const { browserPageId: id, ...targetAuthority } = authority
+    const command: BrowserClientHostCommandEvent['command'] = { type: 'closePage', targetAuthority }
+    assertBrowserHostPageCommandAdmission(state.lease, command, (k) =>
+      state.executionHostGrants.require(k)
+    )
+    const detached = state.status !== 'active'
+    const { pageHostGeneration } = authority
+    const result =
+      ledger.terminalCloseResult(id, pageHostGeneration) ??
+      ledger.issue({ browserPageId: id, pageHostGeneration, command, allowDetached: detached })
+        .result
+    const done = result.then((settled) => {
+      if (settled.status === 'failed') {
+        if (!detached) {
+          throw new Error(settled.errorCode)
+        }
+        console.warn('[browser-host-lease] detached client page close failed:', {
+          browserPageId: id,
+          errorCode: settled.errorCode
+        })
+      }
+      const current = detached
+        ? this.pagePlacements.getPlacement(id)
+        : this.requireClientPage(authority)
+      if (detached && current !== placement) {
+        return
+      }
+      if (!this.completePageRetirement(this.beginPageRetirement(id, current!)) && !detached) {
+        throw new Error('browser_page_placement_stale')
+      }
+    })
+    if (!detached) {
+      return done
+    }
+    void done.catch(() => undefined)
+    return null
   }
 
   settleClientPageCommand(

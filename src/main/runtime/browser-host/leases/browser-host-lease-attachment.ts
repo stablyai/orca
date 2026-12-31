@@ -114,6 +114,32 @@ function createBrowserHostLeaseState(options: {
   return state
 }
 
+function retireAbsentDetachedCloses(
+  state: BrowserHostLeaseState,
+  inventory: readonly BrowserClientHostedPageInventory[] | undefined,
+  retire: (state: BrowserHostLeaseState, id: string, gen: number) => void
+): void {
+  const pending = state.commandLedger?.pendingDetachedCloses()
+  if (!inventory || !pending?.length) {
+    return
+  }
+  const byPage = new Map(inventory.map((page) => [page.browserPageId, page]))
+  const { lease } = state
+  for (const { browserPageId, pageHostGeneration } of pending) {
+    const page = byPage.get(browserPageId)
+    if (
+      page?.authorityRuntimeId === lease.authorityRuntimeId &&
+      page.authorityEpoch === lease.authorityEpoch &&
+      page.browserHostClientId === lease.browserHostClientId &&
+      page.browserHostGeneration === lease.browserHostGeneration &&
+      page.pageHostGeneration === pageHostGeneration
+    ) {
+      continue
+    }
+    retire(state, browserPageId, pageHostGeneration)
+  }
+}
+
 export function attachBrowserHostLease(
   input: BrowserHostLeaseAttachInput,
   context: {
@@ -122,6 +148,7 @@ export function attachBrowserHostLease(
     leasesByKey: Map<string, BrowserHostLeaseState>
     reconnects: BrowserHostLeaseReconnectController
     generations: BrowserHostGenerationCounter
+    retireDetachedClose(state: BrowserHostLeaseState, id: string, gen: number): void
     observeInventory(
       state: BrowserHostLeaseState,
       inventory: readonly BrowserClientHostedPageInventory[] | undefined
@@ -136,6 +163,7 @@ export function attachBrowserHostLease(
   assertBrowserHostLeaseAdmission(context.leasesByKey.values(), input, existing)
   const restored = existing ? context.reconnects.restore(existing, input, pageInventory) : undefined
   if (restored && existing) {
+    retireAbsentDetachedCloses(existing, pageInventory, context.retireDetachedClose)
     context.observeInventory(existing, pageInventory)
     return restored
   }
