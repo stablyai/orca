@@ -13,6 +13,7 @@ import {
   buildHardWrappedPathLogicalLineCandidates,
   buildWrappedLogicalLine,
   rangeForParsedFileLink,
+  toWrappedLogicalLine,
   type WrappedLogicalLine
 } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferRange } from './terminal-link-buffer'
@@ -86,9 +87,9 @@ function findHttpLinkInLogicalLines(
 
 // Why: a wrongly joined path is dropped as missing, but nothing checks a joined line number.
 function withoutNextRowNumber(candidate: WrappedLogicalLine): WrappedLogicalLine {
-  const { text, rows, fingerprint } = candidate
+  const { text, rows } = candidate
   const cut = rows.findIndex((row, index) => {
-    if (index === 0 || !/^\d/.test(row.text)) {
+    if (index === 0 || row.isWrapped || !/^\d/.test(row.text)) {
       return false
     }
     const previous = rows[index - 1]
@@ -100,11 +101,7 @@ function withoutNextRowNumber(candidate: WrappedLogicalLine): WrappedLogicalLine
   })
   return cut === -1
     ? candidate
-    : {
-        text: text.slice(0, rows[cut].startIndex),
-        rows: rows.slice(0, cut),
-        fingerprint: fingerprint.split('\n', cut).join('\n')
-      }
+    : toWrappedLogicalLine(rows.slice(0, cut), text.slice(0, rows[cut].startIndex))
 }
 
 export function buildCandidateLogicalLinesForBufferPosition(

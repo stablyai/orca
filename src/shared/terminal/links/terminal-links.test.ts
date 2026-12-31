@@ -397,7 +397,9 @@ describe('terminal path helpers', () => {
 
   it.each([
     [['see src/components/Butt', `${' '.repeat(11)}on.tsx:2`, '     3  src/a.ts:4'], 2],
-    [['→src/components/Butt', `${' '.repeat(11)}on.tsx:1`, '23', '4 errors'], 123]
+    [['→src/components/Butt', `${' '.repeat(11)}on.tsx:1`, '23', '4 errors'], 123],
+    // xterm itself wrapped before `6  error`.
+    [[`src/components/Button.tsx:${'0'.repeat(20)}126  error`], 126]
   ])('reads the line number of the path hard-wrapped as %j', async (rows, line) => {
     const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
     await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
