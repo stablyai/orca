@@ -11,6 +11,7 @@ import type { BotWishAsked } from '#shared/bots/wishes/bot-wish'
 import type { BotWishesAsk } from '#shared/rpc-contract/bots-wishes-params'
 import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import { hostOwnerName } from '../../../../../bots/team-share/bot-share-scoped-view'
+import { decidersForBot, nameForBot } from '../../../../../bots/team-share/name-for-bot'
 import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
 import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -18,12 +19,12 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { readBotWriteTurn } from '../access/write-turn'
 
-/** What is kept of who asked goes to the bot with the answer: a mail address in place of a name doesn't. */
-function withoutMail(one: BotRequestAsker): BotRequestAsker {
-  if (one.kind !== 'person' || !one.name?.includes('@')) {
+/** What is kept of who asked goes to the bot with the answer, so only a name it may hear is. */
+function asBotHears(one: BotRequestAsker): BotRequestAsker {
+  if (one.kind !== 'person' || nameForBot(one.name)) {
     return one
   }
-  const { name: _mail, ...unnamed } = one
+  const { name: _name, ...unnamed } = one
   return unnamed
 }
 
@@ -82,19 +83,17 @@ export async function askForBotChange(
     edits: [{ old: lines(old), next: lines(next) }]
   }
   // Outside Orca the bot may repeat it to anyone, so it names nobody else.
-  const approvers = inConversation ? [] : shareRoles.adminNames(bot.id, hostOwnerName())
+  const approvers = inConversation ? [] : decidersForBot(shareRoles.teamOf(bot.id), hostOwnerName())
   if (requestId) {
     const id = await botWishes.reword(requestId, words)
     return { kind: 'asked', id, again: false, approvers }
   }
   // Whoever joined the turn wants it as well.
   const people: BotRequestAsker[] = itsTurn
-    ? distinctAskers([...turnsWorkIsFor(turn), ...wrote.map(askedBy)]).map(withoutMail)
+    ? distinctAskers([...turnsWorkIsFor(turn), ...wrote.map(askedBy)]).map(asBotHears)
     : [{ kind: 'unknown' }]
   const wantIt = turn.onlyPeopleWrote ? wrote.filter((one) => !mayChange(one)) : people
-  const names = wantIt
-    .map(withoutMail)
-    .flatMap((one) => (one.kind === 'person' && one.name?.trim()) || [])
+  const names = wantIt.flatMap((one) => (one.kind === 'person' && nameForBot(one.name)) || [])
   const made = await botWishes.make({
     ...words,
     askedBy: [...new Set(names)].join(', ') || null,

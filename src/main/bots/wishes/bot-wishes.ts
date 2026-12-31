@@ -13,6 +13,7 @@ import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-h
 import { BOT_WISH_LIMITS, type BotWish, type BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { deciderForBot } from '../team-share/name-for-bot'
 import { teammateOf } from '../turns/bot-turn-audience'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotWishStore, StoredWish } from './bot-wish-store'
@@ -314,7 +315,8 @@ export class BotWishes {
     const wish = this.find(botId, id)
     if (wish.decided) {
       const did = wish.decided.how === 'no' ? 'said no' : 'approved this'
-      throw new BotItemError('item_closed', `${wish.decided.by ?? 'The owner'} already ${did}.`)
+      const who = deciderForBot(wish.decided.by, 'The owner')
+      throw new BotItemError('item_closed', `${who} already ${did}.`)
     }
     if (wish.saving) {
       throw notKnownYet()
