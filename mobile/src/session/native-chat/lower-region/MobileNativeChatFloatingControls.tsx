@@ -6,6 +6,7 @@ import { useReduceMotion } from '../../../platform/accessibility/use-reduced-mot
 import { feedback } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { stylesSheet } from '../mobile-native-chat-view-styles'
+import { GLASS_ON } from '../../../components/glass/glass-surface'
 import { MobileEdgeFade } from '../../../components/list/MobileEdgeFade'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -42,9 +43,13 @@ export function MobileNativeChatFloatingControls({
   const scale = reducedMotion ? 1 : shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] })
   return (
     <>
-      {/* Rows fade into the canvas under the tabs and above the composer, not at a hard edge. */}
-      {canvasFades ? <MobileEdgeFade edge="top" color={colors.chatCanvas} /> : null}
-      {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.chatCanvas} /> : null}
+      {/* Rows fade into the canvas under the tabs and above the composer, not at a hard edge; glass lets them run on under both. */}
+      {canvasFades && !GLASS_ON ? (
+        <>
+          <MobileEdgeFade edge="top" color={colors.chatCanvas} />
+          <MobileEdgeFade edge="bottom" color={colors.chatCanvas} />
+        </>
+      ) : null}
       <View pointerEvents="box-none" style={styles.floatingControls}>
         <Animated.View
           pointerEvents={showJumpToTail ? 'box-none' : 'none'}
