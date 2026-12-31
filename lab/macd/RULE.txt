@@ -208,6 +208,8 @@ SHARED BUILD  Written before it was started. One signed adhoc build of nwparker/
           The audit above was wrong on one point: automatic updates are on by default, so a build numbered below the latest release does download it. OLDER and BOTH start each profile
           with an older published version, which made the daily check without downloading. Script fault, fixed before the one repeat: the lab's profile sets updates to "notify", the
           app's own setting (not in the updater part). The guard and all rules stay. Whole part rerun, both runs reported.
+          Run 52912409384, the repeat: PANES 2 passed whole, 87 lines, no download. Click to working pane: Node 14.6 s (silent) and 14.6 s (dismissed), Bun 20.8 s, limit 25 s. "recovers":
+          same service and same shell on Node and on Bun, without Retry. Named with the Bun rows: the cleanup of old Bun files is not tested, because of the build's number.
           Same run, NOTICE (arm64, fix build): UNANSWERED, 13 FAILED. The click on the Settings button timed out in every row, so Restart was never pressed; nothing of #94528 was tested.
           The picture shows the button in place. The script dropped the error text, so the part "gear" (diagnosis, judges nothing) runs first. The other three NOTICE jobs were cancelled
           unread: the Intel one had the same script, the two on v1.4.327 had not reported. Rules unchanged.
