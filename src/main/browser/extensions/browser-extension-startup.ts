@@ -3,7 +3,7 @@ import { browserExtensionSourceProfileId } from './profile-sessions/browser-exte
 import { app, ipcMain, webContents } from 'electron'
 import { isHiddenHelperContents } from '../hidden-helper-window'
 import { BROWSER_EXTENSIONS_CHANGED_CHANNEL } from '#shared/browser/extensions/browser-extension-types'
-import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-webstore'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-channels'
 import {
   installBrowserExtensionApiHost,
   getBrowserExtensionProfileIdForSession
