@@ -277,37 +277,54 @@ describe('a workspace teammate on a shared agent', () => {
     ])
   })
 
-  it('nests only the agent’s workers; the owner’s other tasks never reach a teammate or a Member', async () => {
+  it('nests only the agent’s workers; the owner’s other tasks, titles and parents never reach a teammate or a Member', async () => {
     const paneOf = (tabId: string) => `${tabId}:${chat(9)}`
+    const home = chatPaneKey(OWNERS_WORKSPACE_CHAT)
+    const elsewhere = chatPaneKey(OWNERS_OTHER_CHAT)
+    const [worker, placed, owners] = ['worker-tab', 'placed-tab', 'owner-tab'].map(paneOf)
     const terminals = new Map([
-      [paneOf('worker-tab'), WORKER],
-      [paneOf('owner-tab'), OWNERS]
+      [worker, WORKER],
+      [placed, WORKER],
+      [owners, OWNERS]
     ])
-    const contexts = Object.fromEntries(
-      [chatPaneKey(OWNERS_WORKSPACE_CHAT), chatPaneKey(OWNERS_OTHER_CHAT), ...terminals.keys()].map(
-        (paneKey) => [paneKey, { taskId: 't', dispatchId: 'd', taskTitle: paneKey }]
-      )
-    )
+    const ids = { taskId: 't', dispatchId: 'd', dispatchStatus: 'completed' }
+    const work = {
+      ...ids,
+      taskTitle: 'private title',
+      displayName: 'private name',
+      parentTerminalHandle: 'private parent',
+      coordinatorHandle: 'private coordinator',
+      orchestrationRunId: 'private run'
+    }
+    const contexts = {
+      [worker]: { ...work, parentPaneKey: home },
+      [placed]: { ...work, parentPaneKey: elsewhere },
+      [owners]: { ...work, parentPaneKey: home },
+      [home]: work
+    }
+    const restoredContexts = {
+      [worker]: { ...work, restoredParentPaneKey: home },
+      [placed]: { ...work, restoredParentPaneKey: elsewhere }
+    }
     vi.spyOn(runtime.parts.records, 'getTerminalWorktreeIdForPaneKey').mockImplementation(
       (paneKey) => terminals.get(paneKey) ?? null
     )
     vi.spyOn(runtime.parts.crew, 'readAgentOrchestrationSince').mockReturnValue(
-      fake({ contexts, restoredContexts: contexts, revision: 7 })
+      fake({ contexts, restoredContexts, revision: 7 })
     )
-    const theirs = {
-      [chatPaneKey(OWNERS_WORKSPACE_CHAT)]: contexts[chatPaneKey(OWNERS_WORKSPACE_CHAT)],
-      [paneOf('worker-tab')]: contexts[paneOf('worker-tab')]
-    }
     for (const scope of [TEAMMATE, MEMBER]) {
       expect(await call(scope, 'agentActivity.orchestration', {})).toEqual({
-        result: { contexts: theirs, restoredContexts: theirs }
+        result: {
+          contexts: { [worker]: { ...ids, parentPaneKey: home } },
+          restoredContexts: { [worker]: { ...ids, restoredParentPaneKey: home } }
+        }
       })
     }
     expect(await call(CHATS_ONLY, 'agentActivity.orchestration', {})).toMatchObject({
       code: 'forbidden'
     })
     expect(await call(OWNER, 'agentActivity.orchestration', {})).toEqual({
-      result: { contexts, restoredContexts: contexts, revision: 7 }
+      result: { contexts, restoredContexts, revision: 7 }
     })
   })
 

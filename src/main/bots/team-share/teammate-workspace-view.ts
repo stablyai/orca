@@ -8,6 +8,7 @@ import {
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agent-activity/agent-activity-params'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import { chatWorkspaceOf } from './teammate-client-events'
@@ -90,15 +91,42 @@ export async function teammateAgentOrchestration(
       : records.getTerminalWorktreeIdForPaneKey(paneKey)
     return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId))
   }
-  const kept = <T>(contexts: Record<string, T>): Record<string, T> =>
-    Object.fromEntries(Object.entries(contexts).filter(([paneKey]) => isTheirs(paneKey)))
   const answer = crew.readAgentOrchestrationSince()
   return answer.unchanged
     ? { contexts: {} }
     : {
-        contexts: kept(answer.contexts),
-        ...(answer.restoredContexts ? { restoredContexts: kept(answer.restoredContexts) } : {})
+        contexts: nestingOnly(answer.contexts, isTheirs),
+        ...(answer.restoredContexts
+          ? { restoredContexts: nestingOnly(answer.restoredContexts, isTheirs) }
+          : {})
       }
+}
+
+/** The edges with both ends in the share, without titles, names or handles: a worker there can have
+ *  been started from the owner's other work. */
+function nestingOnly(
+  contexts: Record<string, AgentStatusOrchestrationContext>,
+  isTheirs: (paneKey: string) => boolean
+): Record<string, AgentStatusOrchestrationContext> {
+  const theirs = (paneKey: string | undefined) =>
+    paneKey !== undefined && isTheirs(paneKey) ? paneKey : undefined
+  const edges: Record<string, AgentStatusOrchestrationContext> = {}
+  for (const [paneKey, context] of Object.entries(contexts)) {
+    const parentPaneKey = theirs(context.parentPaneKey)
+    const restoredParentPaneKey = theirs(context.restoredParentPaneKey)
+    if (!isTheirs(paneKey) || (!parentPaneKey && !restoredParentPaneKey)) {
+      continue
+    }
+    edges[paneKey] = {
+      taskId: context.taskId,
+      dispatchId: context.dispatchId,
+      // Without it a reader takes a finished worker for a running one.
+      ...(context.dispatchStatus ? { dispatchStatus: context.dispatchStatus } : {}),
+      ...(parentPaneKey ? { parentPaneKey } : {}),
+      ...(restoredParentPaneKey ? { restoredParentPaneKey } : {})
+    }
+  }
+  return edges
 }
 
 /** A tab stream's scope for a workspace teammate, once the set is read: the home's own tabs, its
