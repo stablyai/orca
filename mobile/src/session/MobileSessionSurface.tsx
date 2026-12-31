@@ -21,8 +21,9 @@ import {
 } from '../bots/items/bot-item-open'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
+import { useNavRail } from '../layout/nav-rail'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { useIsBesideHome } from '../navigation/open-beside'
+import { useIsBesideHome, useOpensBeside } from '../navigation/open-beside'
 import {
   MobileSessionSidebar,
   type MobileSessionSidebarController
@@ -36,6 +37,7 @@ import {
 } from './tabs/use-mobile-session-tab-summaries'
 import { SessionStepStage } from './motion/SessionStepStage'
 import { useSessionPageMotion } from './motion/use-session-page-motion'
+import { SessionThreads, type SessionThreadsController } from './threads/SessionThreads'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 
@@ -51,6 +53,7 @@ type MobileSessionSurfaceController = Pick<
   | 'bot'
   | 'nativeSessions'
 > &
+  SessionThreadsController &
   MobileSessionSidebarController &
   MobileSessionHeaderController &
   MobileWorkerAutoCloseStripController &
@@ -65,6 +68,7 @@ export function MobileSessionSurface({
   const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
+  const inRail = useNavRail()
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
   const { rememberChat } = controller.fileActions.chatReturn
   const latestChatTabScope: BotChatTabScope = {
@@ -132,6 +136,7 @@ export function MobileSessionSurface({
   )
   // With Home's list folded away a lone chat stays as wide as reads well, in the middle.
   const besideHome = useIsBesideHome()
+  const opensBeside = useOpensBeside()
   const alone = !sidebarOpen && controller.screenLayout.activePanel === null
   const margin =
     besideHome && alone && controller.nativeChat.showNativeChat
@@ -199,6 +204,8 @@ export function MobileSessionSurface({
           </BotItemOpenContext.Provider>
         </SessionStepStage>
       </MobileSessionSidebarStage>
+      {/* On an opened iPhone Duo Home's list and tabs are right here. */}
+      {inRail && !opensBeside ? <SessionThreads controller={controller} /> : null}
       <MobileSessionSheets
         controller={controller}
         onShowNote={() => {
