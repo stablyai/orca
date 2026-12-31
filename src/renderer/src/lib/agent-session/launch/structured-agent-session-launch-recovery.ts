@@ -81,17 +81,16 @@ export async function recoverPublishedSessionReceipt(
         state.intent.params.firstMessage.clientMessageId
       )
     : undefined
+  if (state.intent.createMessageSupport === true) {
+    // The newest row alone would stand as the whole chat, and draw as empty when it is a card.
+    const wholePage = history.page.hasOlder ? null : history.page
+    publishStructuredAgentSessionCreateHydration(state.intent, wholePage, fence)
+  }
   if (state.intent.params.firstMessage && !firstMessage) {
-    if (state.intent.createMessageSupport === true) {
-      publishStructuredAgentSessionCreateHydration(state.intent, history.page, fence)
-    }
     throw new StructuredAgentSessionCreateUnknownOutcomeError(
       'The history page did not confirm the opening message.',
       'agent_session_operation_unknown'
     )
-  }
-  if (state.intent.createMessageSupport === true) {
-    publishStructuredAgentSessionCreateHydration(state.intent, history.page, fence)
   }
   return {
     sessionId: state.intent.sessionId,

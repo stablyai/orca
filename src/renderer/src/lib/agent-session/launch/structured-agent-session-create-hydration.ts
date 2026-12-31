@@ -5,10 +5,11 @@ import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/s
 import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 
-/** The host's create proof belongs to the existing reader until its tab closes. */
+/** The host's create proof belongs to the existing reader until its tab closes. Without a whole
+ *  first page the reader reads its own. */
 export function publishStructuredAgentSessionCreateHydration(
   intent: StructuredAgentSessionLaunchIntent,
-  page: AgentSessionHistoryPage,
+  page: AgentSessionHistoryPage | null,
   fence: number
 ): void {
   if (
@@ -18,6 +19,8 @@ export function publishStructuredAgentSessionCreateHydration(
   ) {
     return
   }
-  getStructuredAgentSessionReadOwner(intent.sessionId, intent.target).publishCreated(page)
+  if (page) {
+    getStructuredAgentSessionReadOwner(intent.sessionId, intent.target).publishCreated(page)
+  }
   noteStructuredAgentSessionFence(intent.sessionId, fence)
 }

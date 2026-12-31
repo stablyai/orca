@@ -28,6 +28,8 @@ export type StructuredLaunchState = StructuredLaunchRecoveryState & {
   selection: StructuredLaunchSelection
   /** A host list showed the chat, so its create reply needs no protection from older lists. */
   hostListed?: true
+  /** Read back after a restart or reload, so its chat may already hold a conversation. */
+  restored?: true
   /** The bounded caller finished; this identity may still observe exact late evidence. */
   operationEnded?: true
 }
