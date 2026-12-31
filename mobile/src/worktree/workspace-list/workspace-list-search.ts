@@ -24,7 +24,7 @@ export function buildProjectGroupSearchScope(
 ): ProjectGroupSearchScope {
   const searchQuery = toComposedSearchQuery(foldSearchText(query))
   const matchesRepoName = (repo: SectionRepo): boolean =>
-    includesComposedSearchText(foldSearchText(repo.displayName), searchQuery)
+    includesComposedSearchText(foldSearchText(repo.displayName.toLowerCase()), searchQuery)
   if (!query || projectGroups.length === 0) {
     return { matchedGroupIds: EMPTY_MATCHED_GROUP_IDS, matchesRow: undefined, matchesRepoName }
   }
@@ -33,7 +33,7 @@ export function buildProjectGroupSearchScope(
   for (const group of projectGroups) {
     if (
       matchedGroupIds.has(group.id) ||
-      !includesComposedSearchText(foldSearchText(group.name), searchQuery)
+      !includesComposedSearchText(foldSearchText(group.name.toLowerCase()), searchQuery)
     ) {
       continue
     }

@@ -8,9 +8,9 @@ import type { Section, Worktree } from '../../worktree/workspace-list/workspace-
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 const matchesRow = (row: Worktree, query: ComposedSearchQuery): boolean =>
-  includesComposedSearchText(foldSearchText(row.displayName), query) ||
-  includesComposedSearchText(foldSearchText(shortBranchName(row.branch)), query) ||
-  includesComposedSearchText(foldSearchText(row.repo), query)
+  includesComposedSearchText(foldSearchText(row.displayName.toLowerCase()), query) ||
+  includesComposedSearchText(foldSearchText(shortBranchName(row.branch).toLowerCase()), query) ||
+  includesComposedSearchText(foldSearchText(row.repo.toLowerCase()), query)
 
 const rowIdentity = (row: Worktree): string => `${row.hostId ?? ''}\0${row.worktreeId}`
 
@@ -84,7 +84,10 @@ export function narrowFeedSections(
   for (const section of sections) {
     if (hostHeaderKeys.has(section.key)) {
       groups.length = 0
-      const matchedByTitle = includesComposedSearchText(foldSearchText(section.title), searchQuery)
+      const matchedByTitle = includesComposedSearchText(
+        foldSearchText(section.title.toLowerCase()),
+        searchQuery
+      )
       const data = filterData(section, matchedByTitle)
       const matchedIds = new Set(data.map((item) => rowIdentity(item.row)))
       host = {
@@ -104,7 +107,8 @@ export function narrowFeedSections(
       groups.pop()
     }
     const matchedByTitle =
-      inMatchedAncestor() || includesComposedSearchText(foldSearchText(section.title), searchQuery)
+      inMatchedAncestor() ||
+      includesComposedSearchText(foldSearchText(section.title.toLowerCase()), searchQuery)
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(

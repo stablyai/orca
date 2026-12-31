@@ -100,7 +100,7 @@ export function phonePurposeSnippet(
 }
 
 export const matches = (row: Worktree, query: ComposedSearchQuery): boolean =>
-  includesComposedSearchText(foldSearchText(row.displayName), query)
+  includesComposedSearchText(foldSearchText(row.displayName.toLowerCase()), query)
 
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 export function placeWorkerLine(
