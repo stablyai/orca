@@ -4,14 +4,9 @@ import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 
-/**
- * A Stop hook that returns `additionalContext` makes Claude go on in the same turn, and no frame
- * says so. The stream still shows it: a root message stopped with `end_turn`, then the next root
- * message starts with no result and no user frame between. That finished reply gets a reply boundary.
- * Any root user frame between them cancels the boundary: a send-back or a steer already marks the
- * reply with its own row, but one that leaves no row (a task notification) leaves it unmarked.
- * Command turns hide their replies, so they get none, and neither does output outside a turn.
- */
+/** A Stop hook's `additionalContext` makes Claude go on in the same turn with no frame saying so: a root
+ *  `end_turn` message is followed by another with no result or user frame between, so mark that reply's end.
+ *  Command turns hide their replies, so they get no mark. */
 export function createClaudeReplyBoundary(deps: {
   sink: StructuredAgentSessionEventSink
   turn: Pick<ClaudeOpenTurn, 'id' | 'command' | 'turnScope'>
