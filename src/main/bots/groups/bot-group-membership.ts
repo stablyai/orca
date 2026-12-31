@@ -124,6 +124,10 @@ export async function updateBotGroup(
       const next: BotGroup = {
         ...previous,
         name: input.name ?? previous.name,
+        announcement:
+          input.announcement === undefined
+            ? previous.announcement
+            : input.announcement?.trim() || undefined,
         members: roster(previous.members, joining[0] ?? []),
         remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
         ...(previous.threads && {

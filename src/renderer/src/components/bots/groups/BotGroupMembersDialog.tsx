@@ -22,11 +22,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useBots } from '@/lib/bot-catalog'
 import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH } from '#shared/bots/groups/bot-group-announcement'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -89,6 +91,7 @@ export function BotGroupMembersDialog({
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const [name, setName] = useState(group?.name ?? '')
+  const [announcement, setAnnouncement] = useState(group?.announcement ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -118,9 +121,11 @@ export function BotGroupMembersDialog({
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
-  // Editing saves only a real change: a new name, or other members or order.
+  // Editing saves only a real change: name, announcement, or other members or order.
   const unchanged =
-    group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+    group !== undefined &&
+    botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order) &&
+    announcement.trim() === (group.announcement ?? '')
   const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || order.length > 0
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
@@ -192,6 +197,7 @@ export function BotGroupMembersDialog({
       const roster = {
         name: name.trim(),
         botIds: local.map((bot) => bot.id),
+        ...(group ? { announcement: announcement.trim() || null } : {}),
         // Sent only where a room spans computers, so a same-computer room's call is as before.
         ...(spans && remoteBots ? { remoteBots } : {})
       }
@@ -289,6 +295,7 @@ export function BotGroupMembersDialog({
         </div>
         <BotNameSuggestion suggestion={suggestion} onTake={setName} compact={!group} />
       </div>
+      {group ? <BotGroupAnnouncementField value={announcement} onChange={setAnnouncement} /> : null}
       {/* Size the picker in the dialog grid so a wrapped error still leaves room to scroll it. */}
       <div className={group ? undefined : 'contents'}>
         <div className={group ? undefined : '-mb-2 grid gap-1.5'}>
@@ -405,6 +412,35 @@ export function BotGroupMembersDialog({
         {body}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function BotGroupAnnouncementField({
+  value,
+  onChange
+}: {
+  value: string
+  onChange: (value: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor="bot-group-announcement">
+          {t('bots.panel.contextInstructions', 'Instructions')}
+        </Label>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {value.length} / {BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH}
+        </span>
+      </div>
+      <Textarea
+        id="bot-group-announcement"
+        rows={5}
+        value={value}
+        maxLength={BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
   )
 }
 

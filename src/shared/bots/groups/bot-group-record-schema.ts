@@ -4,6 +4,7 @@ import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH } from './bot-group-announcement'
 
 // Read back through readBotFailure, which drops a code this build doesn't know.
 export const StoredBotFailureSchema = lazyZodSchema(() =>
@@ -109,6 +110,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
     name: BotNameSchema,
+    /** Owner-written guidance every member sees on each turn; absent in groups saved by older builds. */
+    announcement: z.string().max(BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH).optional().catch(undefined),
     hostId: z.literal('local'),
     revision: z.number().int().positive(),
     /** Its hidden home, `~/.orca/bots/<folder>`, which holds the room tab as a bot's home holds its chat. */
