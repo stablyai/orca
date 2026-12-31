@@ -113,6 +113,7 @@ function Card({
   )
   const [drafts, setDrafts] = useState<readonly string[]>(() => shape.decisions.map(() => ''))
   const [reopened, setReopened] = useState<number | null>(null)
+  const [selected, setSelected] = useState<number | null>(null)
   const [skipped, setSkipped] = useState<readonly number[]>([])
   const lines = shape.decisions.flatMap((_, index) => (answered[index] ? [] : [index]))
   const steps: BotItemQuestionSteps = {
@@ -122,6 +123,9 @@ function Card({
     lines,
     pick: (index, words) => {
       setReopened((at) => (at === index ? null : at))
+      if (words) {
+        setSelected((at) => (at === index ? null : at))
+      }
       setSkipped((at) => at.filter((line) => line !== index))
       setPicks((previous) =>
         previous.map((held, at) => {
@@ -136,12 +140,28 @@ function Card({
       )
       return null
     },
-    bind: () => {},
+    bind: (index) => {
+      setReopened(null)
+      setSelected(index)
+      setSkipped((at) => at.filter((line) => line !== index))
+      setPicks((previous) => previous.map((held, at) => (at === index ? null : held)))
+    },
     reopened,
-    reopen: setReopened,
+    reopen: (index) => {
+      setSelected(null)
+      setReopened(index)
+    },
+    selected,
     skipped,
-    skip: (index, on) =>
-      setSkipped((at) => [...at.filter((line) => line !== index), ...(on ? [index] : [])]),
+    skip: (index, on) => {
+      if (on) {
+        setSelected((at) => (at === index ? null : at))
+      } else {
+        setReopened(null)
+        setSelected(index)
+      }
+      setSkipped((at) => [...at.filter((line) => line !== index), ...(on ? [index] : [])])
+    },
     send: (override) => {
       const posting = picks.map((pick, at) =>
         override && at === override.index
@@ -150,7 +170,11 @@ function Card({
             : null
           : pick
       )
-      return posting.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'
+      if (posting.some(Boolean)) {
+        setSelected(null)
+        return 'sent'
+      }
+      return lines.length > 0 ? 'empty' : 'none'
     },
     sending: false
   }

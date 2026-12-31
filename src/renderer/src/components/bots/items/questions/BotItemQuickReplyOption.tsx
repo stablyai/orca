@@ -38,6 +38,7 @@ export function BotItemQuickReplyOption({
       ref={buttonRef}
       type="button"
       disabled={disabled}
+      data-bot-item-choice=""
       aria-pressed={pressed}
       aria-keyshortcuts={multi && position <= 9 ? String(position) : undefined}
       className={cn(
