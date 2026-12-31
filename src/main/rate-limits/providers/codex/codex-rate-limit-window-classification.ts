@@ -1,6 +1,11 @@
 export const CODEX_SESSION_WINDOW_MINUTES = 300
 export const CODEX_WEEKLY_WINDOW_MINUTES = 10080
 export const CODEX_MONTHLY_WINDOW_MINUTES = 43_200
+const CODEX_NOMINAL_WINDOW_MINUTES = [
+  CODEX_SESSION_WINDOW_MINUTES,
+  CODEX_WEEKLY_WINDOW_MINUTES,
+  CODEX_MONTHLY_WINDOW_MINUTES
+]
 
 // Older Codex bucket lengths drift by one minute; tolerate that without absorbing other durations.
 const CODEX_WINDOW_DURATION_TOLERANCE_MINUTES = 1
@@ -38,7 +43,8 @@ function isMappableCodexRateWindowSnapshot(
   return typeof raw?.usedPercent === 'number' && Number.isFinite(raw.usedPercent)
 }
 
-function classifyDurationMinutes(duration: unknown): CodexRateLimitWindowKind {
+function classifyWindowDuration(raw: MappableCodexRateWindowSnapshot): CodexRateLimitWindowKind {
+  const duration = raw.windowDurationMins
   if (typeof duration !== 'number' || !Number.isFinite(duration)) {
     return null
   }
@@ -53,19 +59,17 @@ function classifyDurationMinutes(duration: unknown): CodexRateLimitWindowKind {
   return null
 }
 
-/** Reported window length with 5h/7d drift snapped; Free/Go plans report a single 30-day window. */
+/** Reported window length with one-minute drift snapped; Free/Go plans report a single 30-day window. */
 export function resolveCodexWindowMinutes(duration: unknown, fallbackMinutes: number): number {
-  const kind = classifyDurationMinutes(duration)
-  if (kind === 'session') {
-    return CODEX_SESSION_WINDOW_MINUTES
+  // Phones reject a whole account snapshot whose window is longer than MAX_SAFE_INTEGER.
+  if (typeof duration !== 'number' || !(duration > 0 && duration <= Number.MAX_SAFE_INTEGER)) {
+    return fallbackMinutes
   }
-  if (kind === 'weekly') {
-    return CODEX_WEEKLY_WINDOW_MINUTES
-  }
-  // Phones reject a whole account snapshot whose window is longer than this.
-  return typeof duration === 'number' && duration > 0 && duration <= Number.MAX_SAFE_INTEGER
-    ? duration
-    : fallbackMinutes
+  return (
+    CODEX_NOMINAL_WINDOW_MINUTES.find(
+      (nominal) => Math.abs(duration - nominal) <= CODEX_WINDOW_DURATION_TOLERANCE_MINUTES
+    ) ?? duration
+  )
 }
 
 export function classifyCodexRateLimitWindows(
@@ -83,7 +87,7 @@ export function classifyCodexRateLimitWindows(
     if (!window) {
       continue
     }
-    const kind = classifyDurationMinutes(window.windowDurationMins)
+    const kind = classifyWindowDuration(window)
     if (kind === 'session' && !session) {
       session = window
     } else if (kind === 'weekly' && !weekly) {
@@ -92,10 +96,10 @@ export function classifyCodexRateLimitWindows(
   }
 
   // Unknown durations preserve legacy primary/session and secondary/weekly mapping.
-  if (!session && primary && classifyDurationMinutes(primary.windowDurationMins) === null) {
+  if (!session && primary && classifyWindowDuration(primary) === null) {
     session = primary
   }
-  if (!weekly && secondary && classifyDurationMinutes(secondary.windowDurationMins) === null) {
+  if (!weekly && secondary && classifyWindowDuration(secondary) === null) {
     weekly = secondary
   }
 
