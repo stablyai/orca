@@ -2,6 +2,7 @@ import { hostCopyDataCode, hostCopyDataParams } from '#shared/host-copy/host-cop
 import { offlineWslRefusalText } from '../../automations/automation-offline-wsl-project-text'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
+import { missingMethodText } from './mobile-method-unavailable'
 import { RpcRefusedError } from './rpc-refused-error'
 
 // Apply fallback only to host refusals; transport messages, including empty ones, must pass through verbatim.
@@ -35,7 +36,7 @@ export function hostRpcErrorText(reply: { message: string; data?: unknown }, t: 
 export function hostRpcErrorText(error: unknown, t: Translate): string {
   if (error instanceof Error) {
     const data = error instanceof RpcRefusedError ? error.data : undefined
-    return hostErrorWords(error.message, data, t)
+    return missingMethodText(error, t) ?? hostErrorWords(error.message, data, t)
   }
   if (
     typeof error === 'object' &&
