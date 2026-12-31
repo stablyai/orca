@@ -103,7 +103,11 @@ function updateBotItemLineDrafts(
 const droppedLine = (line: BotItemLineDraft): BotItemLineDraft =>
   line.words || line.checked ? { words: '' } : line
 
-function dropBotItemLineDraft(scopeKey: string, shape: BotItemQuestionShape, index: number): void {
+export function dropBotItemLineDraft(
+  scopeKey: string,
+  shape: BotItemQuestionShape,
+  index: number
+): void {
   updateBotItemLineDrafts(scopeKey, shape, (line, at) => (at === index ? droppedLine(line) : line))
 }
 

@@ -42,6 +42,7 @@ import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-
 import {
   botItemCommentWithLineDraft,
   botItemOtherDraftsScope,
+  dropBotItemLineDraft,
   useBotItemReopenedLine
 } from './bot-item-other-drafts'
 import type {
@@ -264,8 +265,9 @@ export function useBotItemQuestionSteps(
         : -1
       // The reply target decides which line the box names; it names only open lines.
       if (waiting && lines.includes(line)) {
-        const words = commentWithLineDraft(waiting, line, text)
-        const result = holdOrSend(line, botItemHeldAnswer(words, paths, skills), true)
+        const answer = botItemHeldAnswer(text, paths, skills)
+        const words = commentWithLineDraft(waiting, line, answer.words)
+        const result = holdOrSend(line, { ...answer, words }, true)
         if (!result || 'heldAskId' in result) {
           target.release()
           settle(line)
@@ -301,6 +303,10 @@ export function useBotItemQuestionSteps(
           ? (botItemAskedIntent(asked, words) ?? { askId: questionId, shape: NO_ASK, answers: [] })
           : undefined
       send(words, paths, questionId, questionId === undefined, skills, undefined, intent)
+      // The comment carries them now: kept on the card, a second answer would send them again.
+      if (questionId !== undefined && asked) {
+        dropBotItemLineDraft(botItemOtherDraftsScope(bot, item.uid, asked.askId), asked.shape, 0)
+      }
       return null
     }
   )
