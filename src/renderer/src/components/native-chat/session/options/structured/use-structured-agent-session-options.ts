@@ -30,6 +30,7 @@ import {
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { structuredAgentSessionStatusForProvider } from '../../status/structured-agent-session-status-hooks'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
@@ -149,7 +150,11 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       view,
       snapshot: lockSnapshotRef.current(structuredAgentSessionOptionSnapshot(view)),
       savedEffort: () =>
-        getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId)?.effort,
+        structuredAgentSessionStatusForProvider(
+          getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId),
+          agent,
+          args.providerSwitchFence
+        )?.effort,
       ready: acceptsPicks && interactionReadyRef.current,
       providerStarting,
       existingChat: !newLaunch || args.hasTurn === true,

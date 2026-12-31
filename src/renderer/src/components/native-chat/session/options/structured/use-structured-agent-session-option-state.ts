@@ -5,7 +5,7 @@ import {
 import { useStructuredSessionSelectionReads } from './use-structured-session-selection-reads'
 import { applyRuntimePermissionReport } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useStructuredAgentSessionPermissionStatus } from '../../status/structured-agent-session-status-hooks'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { usesInstalledAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -55,6 +55,7 @@ export function useStructuredAgentSessionOptionState(args: {
   turnId: string | null
   unloadedTurnRevisions: number | undefined
   onProviderObserved?: (agent: AgentType, providerSwitchedAtFence: number) => void
+  providerSwitchFence?: number | null
 }) {
   const {
     agent,
@@ -63,6 +64,7 @@ export function useStructuredAgentSessionOptionState(args: {
     newLaunch,
     onProviderObserved,
     optionCatalog,
+    providerSwitchFence,
     seedsModel,
     providerStarting,
     providerVisible,
@@ -72,7 +74,7 @@ export function useStructuredAgentSessionOptionState(args: {
     worktree
   } = args
   const { permissionReport, launchPermissionMode, runningPermissionMode, observation } =
-    useStructuredAgentSessionPermissionStatus(sessionId, target, fence)
+    useStructuredAgentSessionPermissionStatus(sessionId, target, fence, agent, providerSwitchFence)
   const authority = structuredSessionSelectionAuthority(target)
   const controller = structuredSessionSelectionController(target, sessionId, agent)
   const hostKey = structuredAgentSessionHostKey(target)
@@ -84,28 +86,19 @@ export function useStructuredAgentSessionOptionState(args: {
     () => [agent, sessionId, hostKey, identity, lifetime],
     [agent, sessionId, hostKey, identity, lifetime]
   )
-  const [readers] = useState(
+  const reader = useMemo(
     () =>
-      new WeakMap<
-        readonly unknown[],
-        ReturnType<typeof createStructuredAgentSessionOptionsReadOwner>
-      >()
+      recomputeOn([owner], () =>
+        createStructuredAgentSessionOptionsReadOwner(
+          firstFrameOptionState(agent, target, {
+            newLaunch,
+            seedsModel,
+            ...(worktree ? { worktree } : {})
+          })
+        )
+      ),
+    [owner, agent, target, newLaunch, seedsModel, worktree]
   )
-  const reader = useMemo(() => {
-    const existing = readers.get(owner)
-    if (existing) {
-      return existing
-    }
-    const created = createStructuredAgentSessionOptionsReadOwner(
-      firstFrameOptionState(agent, target, {
-        newLaunch,
-        seedsModel,
-        ...(worktree ? { worktree } : {})
-      })
-    )
-    readers.set(owner, created)
-    return created
-  }, [readers, owner, agent, target, newLaunch, seedsModel, worktree])
   const readerSnapshot = useSyncExternalStore(reader.subscribe, reader.getSnapshot)
   const { optionState } = readerSnapshot
   const acceptedSupport = recomputeOn([readerSnapshot], () => reader.supportFor(owner))

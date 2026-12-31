@@ -17,6 +17,7 @@ export type StructuredAgentSessionOptionsArgs = {
   providerRunning?: boolean
   hostOptionStamp?: string
   onProviderObserved?: (agent: AgentType, providerSwitchedAtFence: number) => void
+  providerSwitchFence?: number | null
   fence: number | null
   turnId: string | null
   /** The chat has a turn or a send: its value picks keep the remembered new-chat model. */

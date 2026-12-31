@@ -15,8 +15,10 @@ import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatRewindHost } from './messages/actions/use-native-chat-rewind-host'
 import {
+  EMPTY_STRUCTURED_AGENT_SESSION_HOST_EXECUTION,
   structuredAgentSessionHostExecutionArgs,
-  useStructuredAgentSessionHostExecution
+  useStructuredAgentSessionHostExecution,
+  type StructuredAgentSessionHostExecution
 } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { runtimeEnvironmentLifetime } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
@@ -27,25 +29,63 @@ type ObservedStructuredProvider = {
   providerSwitchedAtFence: number
 }
 
+type ResolvedStructuredSessionProvider = {
+  agent: AgentType
+  switchFence: number | null
+  statusSuperseded: boolean
+}
+
 /** Higher switch fence wins, status wins ties, missing status keeps the observed agent, and absent evidence falls back to matching Home then tab. */
-export function resolveStructuredSessionActiveAgent(input: {
+function resolveStructuredSessionProvider(input: {
   statusAgent: AgentType | null
   statusSwitchFence: number | null
   observed: Pick<ObservedStructuredProvider, 'agent' | 'providerSwitchedAtFence'> | null
   homeAgent: AgentType | null
   tabAgent: AgentType
-}): AgentType {
+}): ResolvedStructuredSessionProvider {
   if (input.statusAgent !== null) {
     if (
       input.statusSwitchFence !== null &&
       input.observed !== null &&
       input.observed.providerSwitchedAtFence > input.statusSwitchFence
     ) {
-      return input.observed.agent
+      return {
+        agent: input.observed.agent,
+        switchFence: input.observed.providerSwitchedAtFence,
+        statusSuperseded: true
+      }
     }
-    return input.statusAgent
+    return {
+      agent: input.statusAgent,
+      switchFence: input.statusSwitchFence,
+      statusSuperseded: false
+    }
   }
-  return input.observed?.agent ?? input.homeAgent ?? input.tabAgent
+  if (input.observed !== null) {
+    return {
+      agent: input.observed.agent,
+      switchFence: input.observed.providerSwitchedAtFence,
+      statusSuperseded: false
+    }
+  }
+  return {
+    agent: input.homeAgent ?? input.tabAgent,
+    switchFence: null,
+    statusSuperseded: false
+  }
+}
+
+export function resolveStructuredSessionActiveAgent(
+  input: Parameters<typeof resolveStructuredSessionProvider>[0]
+): AgentType {
+  return resolveStructuredSessionProvider(input).agent
+}
+
+function resolveStructuredSessionHostExecution(
+  hostExecution: StructuredAgentSessionHostExecution,
+  statusSuperseded: boolean
+): StructuredAgentSessionHostExecution {
+  return statusSuperseded ? EMPTY_STRUCTURED_AGENT_SESSION_HOST_EXECUTION : hostExecution
 }
 
 export function useNativeChatStructuredSessionController(
@@ -53,7 +93,7 @@ export function useNativeChatStructuredSessionController(
   provisionalLaunch: ReturnType<typeof useNativeChatProvisionalLaunch>
 ) {
   // The host's own word on whether the provider child has answered startup yet.
-  const hostExecution = useStructuredAgentSessionHostExecution(props.sessionId, props.target)
+  const rawHostExecution = useStructuredAgentSessionHostExecution(props.sessionId, props.target)
   const machineScope =
     props.target.kind === 'environment'
       ? runtimeEnvironmentLifetime(props.target.environmentId).signal
@@ -97,13 +137,18 @@ export function useNativeChatStructuredSessionController(
     chatBot && workspaceHomeSessionId(chatBot, visualOwner?.worktreeId) === props.sessionId
       ? chatBot.agent
       : null
-  const activeAgent = resolveStructuredSessionActiveAgent({
-    statusAgent: hostExecution.agent,
-    statusSwitchFence: hostExecution.providerSwitchedAtFence,
+  const provider = resolveStructuredSessionProvider({
+    statusAgent: rawHostExecution.agent,
+    statusSwitchFence: rawHostExecution.providerSwitchedAtFence,
     observed: scopedObserved,
     homeAgent,
     tabAgent: props.agent
   })
+  const activeAgent = provider.agent
+  const hostExecution = resolveStructuredSessionHostExecution(
+    rawHostExecution,
+    provider.statusSuperseded
+  )
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   const paneKey = chatPaneKey(props.sessionId)
   const isBotChat = chatBot !== null
@@ -121,6 +166,7 @@ export function useNativeChatStructuredSessionController(
     composerScopeKey: structuredAgentSessionDraftScopeKey(props.sessionId),
     queueFollowUps,
     ...structuredAgentSessionHostExecutionArgs(hostExecution),
+    providerSwitchFence: provider.switchFence,
     onProviderObserved,
     rewind: rewindHost,
     transportEnabled: provisionalLaunch.transportEnabled,

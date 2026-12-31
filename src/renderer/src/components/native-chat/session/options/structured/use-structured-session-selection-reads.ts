@@ -18,14 +18,17 @@ export function useStructuredSessionSelectionReads(args: {
   const [, setContact] = useState(0)
   const selectionRevision = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const terminal = recomputeOn([selectionRevision], () => controller.terminalSnapshot())
-  const readStamp = JSON.stringify([hostOptionStamp, turnId])
-  const seenReadStamp = useRef(readStamp)
+  const seenStamp = useRef(hostOptionStamp)
+  const seenTurnId = useRef(turnId)
   useEffect(() => {
-    if (seenReadStamp.current !== readStamp) {
-      seenReadStamp.current = readStamp
+    const stampChanged = seenStamp.current !== hostOptionStamp
+    const turnChanged = seenTurnId.current !== turnId
+    seenStamp.current = hostOptionStamp
+    seenTurnId.current = turnId
+    if ((stampChanged && hostOptionStamp !== '') || turnChanged) {
       rereadOptions()
     }
-  }, [readStamp, rereadOptions])
+  }, [hostOptionStamp, turnId, rereadOptions])
   useEffect(() => {
     if (terminal) {
       rereadOptions()

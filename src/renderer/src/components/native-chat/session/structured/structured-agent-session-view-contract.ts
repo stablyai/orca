@@ -29,6 +29,8 @@ export type StructuredAgentSessionViewArgs = {
   hostOptionStamp?: string
   /** Tagged provider evidence observed on an options reply. */
   onProviderObserved?: (agent: AgentType, providerSwitchedAtFence: number) => void
+  /** Winning switch fence for `agent`; null when untagged or unknown. */
+  providerSwitchFence?: number | null
   /** The host's rewind latch and what follows a message returned by a rewind. */
   rewind?: NativeChatRewindHost
 }

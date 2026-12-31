@@ -105,6 +105,9 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     ...(args.providerRunning ? { providerRunning: true } : {}),
     ...(args.hostOptionStamp ? { hostOptionStamp: args.hostOptionStamp } : {}),
     ...(args.onProviderObserved ? { onProviderObserved: args.onProviderObserved } : {}),
+    ...(args.providerSwitchFence !== undefined
+      ? { providerSwitchFence: args.providerSwitchFence }
+      : {}),
     fence: state.fence,
     turnId: transportState.turnId,
     hasTurn: transportState.latestTurn != null || transportState.submissions.length > 0,
