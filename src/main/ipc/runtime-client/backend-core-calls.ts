@@ -31,6 +31,7 @@ import {
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
+  prestageBunAotRuntime(version: string): Promise<void>
   trustFloatingDirectory(path: string): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
@@ -67,6 +68,9 @@ export function createBackendDesktopCoreCalls(
   }
 
   return {
+    async prestageBunAotRuntime(version) {
+      await invoke({ call: 'prestageBunAotRuntime', args: { version } })
+    },
     async flushDiagnostics(cutoffMs, signal) {
       const result = await invoke({ call: 'flushDiagnostics', cutoffMs }, signal)
       return z

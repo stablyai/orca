@@ -30,6 +30,7 @@ import {
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
 import { registerFloatingWorkspacePickers } from '../ipc/app'
+import { setBunAotRuntimePrestageHandler } from '../bun-runtime/bun-aot-runtime-lifecycle'
 import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
 import {
   PET_IPC_CHANNELS,
@@ -291,6 +292,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazySettingsImportAndAppIconHandlers(nativeSettings)
   const coreCalls = createBackendDesktopCoreCalls(state.backend)
   registerFloatingWorkspacePickers(coreCalls.trustFloatingDirectory)
+  setBunAotRuntimePrestageHandler((version) =>
+    coreCalls.prestageBunAotRuntime(version).catch(() => {})
+  )
   setCoreDiagnosticsReader(coreCalls.flushDiagnostics)
   registerLazyDiagnosticsHandlers()
   registerLazyComputerUsePermissionHandlers()
@@ -370,6 +374,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     if (state.core.keybindings === keybindings) {
       state.core.keybindings = null
     }
+    setBunAotRuntimePrestageHandler(null)
     setCoreDiagnosticsReader(null)
     disposeDesktopActions()
     disposeNativeApp()
