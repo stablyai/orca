@@ -18,7 +18,7 @@ const quoteFontFamilies = fontFamilyListBuilder([])
 
 export function monacoTypographyOptions(typography: EditorTypography): MonacoTypographyOptions {
   return {
-    fontFamily: quoteFontFamilies(typography.fontFamily),
+    fontFamily: quoteFontFamilies(typography.fontFamily) || 'monospace',
     fontSize: typography.fontSize,
     fontWeight: typography.fontWeight,
     lineHeight: typography.lineHeight,
