@@ -1,6 +1,6 @@
 // Who a list's rows belong to: one bot, or a group's members, each row acting on its own bot.
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import type { BotNeedView } from '../../needs-you/use-bot-now'
 
 /** Only list and walk keys include the member. RPCs and saved open items keep the original UID. */

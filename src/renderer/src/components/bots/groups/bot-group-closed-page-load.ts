@@ -134,7 +134,7 @@ export function useGroupClosedPageLoad<T extends GroupClosedMemberRead>(
   }, [shownReads, memberClosed, generation, retry, visible, activeLoadsRef, owners])
 }
 
-export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
+function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
   args: {
     memberClosed: (read: T) => ClosedRows
     current: () => GroupClosedReports<T> | null

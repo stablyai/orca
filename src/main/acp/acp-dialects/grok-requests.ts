@@ -1,11 +1,15 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers
-} from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { AcpRpcError } from '../transport/acp-errors'
-import { acpFormElicitationPresentation } from '../requests/acp-form-elicitation'
+import {
+  acpFormElicitationPresentation,
+  acpFormShowsEveryField
+} from '../requests/acp-form-elicitation'
+import { unsupportedForm } from '../requests/acp-form-field-choices'
 import { acpUrlElicitationPresentation } from '../requests/acp-url-elicitation'
 import {
   pendingAcpResolution,
@@ -133,6 +137,9 @@ function mcpElicitRequest(params: unknown): AcpRequestPresentation {
     return acpUrlElicitationPresentation(named, (action) => ({ outcome: action }))
   }
   const form = acpFormElicitationPresentation(named)
+  if (!acpFormShowsEveryField(named, form)) {
+    throw unsupportedForm()
+  }
   return {
     ...form,
     // Grok reads the same answer under `outcome` rather than ACP's `action`.

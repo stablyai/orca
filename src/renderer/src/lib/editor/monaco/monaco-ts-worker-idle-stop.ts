@@ -1,5 +1,5 @@
 // Monaco's TS WorkerManager has no idle stop, so one viewed .ts file kept a ~40 MB worker alive for the session.
-export const TS_WORKER_IDLE_STOP_MS = 60_000
+const TS_WORKER_IDLE_STOP_MS = 60_000
 
 const TS_LANGUAGE_IDS = new Set(['typescript', 'javascript'])
 
@@ -15,7 +15,7 @@ type LanguageDefaults<Options> = {
   setCompilerOptions(options: Options): void
 }
 /** The slice of the monaco namespace this reads; the real namespace satisfies it structurally. */
-export type MonacoTsWorkerHost<Options> = {
+type MonacoTsWorkerHost<Options> = {
   editor: {
     getModels(): readonly Model[]
     onDidCreateModel: ModelEvent<Model>

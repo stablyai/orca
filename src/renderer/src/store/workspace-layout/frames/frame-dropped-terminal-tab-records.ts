@@ -1,8 +1,8 @@
 // The window's own per-tab terminal state, reconciled against main's frame by identity: a tab the
 // frame dropped, or a pane it closed, takes its bindings, scrollback and startup with it.
 
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '../../types'
 import { shownOutside } from './frame-records-shown-outside'
 import { recordDraft, tabBucketDraft } from '../../record-transitions/keyed-record-transitions'

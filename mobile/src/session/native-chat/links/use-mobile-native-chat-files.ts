@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
-import { chatFolderFileReference } from '../../../../../src/shared/native-chat/input/composer/native-chat-mention-folder'
-import { nativeChatPathBase } from '../../../../../src/shared/native-chat/file-access/native-chat-path-base'
+import { chatFolderFileReference } from '#shared/native-chat/input/composer/native-chat-mention-folder'
+import { nativeChatPathBase } from '#shared/native-chat/file-access/native-chat-path-base'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import { useMobileStructuredSessionLaunchDirectory } from '../agent-session/use-mobile-structured-session-host-execution'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
@@ -27,7 +27,7 @@ export function useMobileNativeChatFiles({
   worktreeHostId?: string | null
   imageSource: MobileNativeChatImageSource | undefined
   connState: ConnectionState
-  onOpenFile: (pathText: string, cwd?: string) => void
+  onOpenFile?: (pathText: string, cwd?: string) => void
 }) {
   // Set only for a structured chat on a host with item detail; hosts that pin sub-folders also have
   // the status feed, and an older host's refusal leaves the workspace as the base.
@@ -71,8 +71,8 @@ export function useMobileNativeChatFiles({
     linksBareGitHubReferences: controller.nativeChatLinksBareGitHubReferences
   })
   const openFile = useCallback(
-    (pathText: string) => onOpenFile(pathText, pathBase ?? undefined),
+    (pathText: string) => onOpenFile?.(pathText, pathBase ?? undefined),
     [onOpenFile, pathBase]
   )
-  return { mentionFiles, markdownLinks, openFile }
+  return { mentionFiles, markdownLinks, openFile: onOpenFile && openFile }
 }

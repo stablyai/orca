@@ -6,7 +6,11 @@ import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { writeRuntimeFileBytes } from '@/runtime/files/mutations/runtime-file-bytes-write'
 import type { CustomEditorBinaryDocument } from '../../plugin-editors/plugin-custom-editor-host-types'
-import type { EditorSaveResult, EditorSaveTrigger } from '../queue/editor-save-disk-precondition'
+import {
+  mayRecreateDeletedFile,
+  type EditorSaveResult,
+  type EditorSaveTrigger
+} from '../queue/editor-save-disk-precondition'
 import {
   clearSelfWrite,
   recordSelfWrite,
@@ -16,7 +20,7 @@ import { markEditorSaveRefusal } from '../queue/editor-save-rebaseline'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { bytesDocumentBoxes, type BytesDocumentBox } from './editor-bytes-document-boxes'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { bytesToHex } from '#shared/hashing/orca-hook-content-hash'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
@@ -235,7 +239,7 @@ export async function saveEditorBytesDraft(
   trigger: EditorSaveTrigger,
   /** A Don't Save since the request; checked at the last moment before the write. */
   discarded: () => boolean,
-  assertWriterCurrent?: () => void
+  assertWriterCurrent?: (provenRuntimeId?: string) => void
 ): Promise<EditorSaveResult> {
   const box = recordBytesBox(file.id)
   const document = box?.current
@@ -261,9 +265,9 @@ export async function saveEditorBytesDraft(
       editorTabFileAccess(getState(), file),
       trigger === 'overwrite'
         ? {}
-        : { expectedSha256: document.savedSha256, allowMissing: trigger !== 'autosave' },
-      () => {
-        assertWriterCurrent?.()
+        : { expectedSha256: document.savedSha256, allowMissing: mayRecreateDeletedFile(trigger) },
+      (provenRuntimeId) => {
+        assertWriterCurrent?.(provenRuntimeId)
         if (discarded()) {
           throw new EditorSaveDiscardedError()
         }

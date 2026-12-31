@@ -1,5 +1,5 @@
 // Rows of a long group found again after an update: by uid, looked for first where they were.
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 
 export type RowId = Pick<BotItem, 'uid'>
 

@@ -1,8 +1,5 @@
 import { parse as parseDomain } from 'tldts'
-import {
-  PUBLIC_SUFFIX_OPTIONS,
-  isListedSuffix
-} from '../../../../shared/browser/cookies/cookie-import-sites'
+import { PUBLIC_SUFFIX_OPTIONS, isListedSuffix } from '#shared/browser/cookies/cookie-import-sites'
 import { normalizeCookieDomain } from './cookie-domain-normalization'
 
 export { normalizeCookieDomain, PUBLIC_SUFFIX_OPTIONS }

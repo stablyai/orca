@@ -8,7 +8,7 @@ import {
 import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 import { moving } from './structured-agent-session-account-move-transition'
 import { expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { QUEUED_RIG_CALLER } from './testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW,

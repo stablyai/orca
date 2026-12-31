@@ -19,7 +19,10 @@ import type { PaneAgents, PaneAgentsDeps } from './pane-agents-contract'
 export function createPaneAgentStatusReaders(
   deps: PaneAgentsDeps,
   identities: PaneAgentIdentities,
-  { reattachedAgentStatus }: Pick<PaneAgentDetection, 'reattachedAgentStatus'>,
+  {
+    reattachedAgentStatus,
+    launchedAgentForegrounds
+  }: Pick<PaneAgentDetection, 'reattachedAgentStatus' | 'launchedAgentForegrounds'>,
   isRunningAgent: PaneAgents['isTerminalRunningAgent']
 ) {
   const { window, host, orchestration, records, ptyHost, screens, input, mail } = deps
@@ -95,6 +98,8 @@ export function createPaneAgentStatusReaders(
     getForegroundProcess: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId) ?? null,
     confirmForegroundProcess: (ptyId) =>
       ptyHost.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
+    shellProvenInFront: async (ptyId) =>
+      (await launchedAgentForegrounds.readLaunchedAgentForeground(ptyId, null)) === 'shell',
     getTitleDisplayClear
   })
 
@@ -120,7 +125,8 @@ export function createPaneAgentStatusReaders(
       getRespawnedAt,
       getLastInputAt: (ptyId) => records.terminalRunFacts.readLastInputAt(ptyId),
       getLifecycle: (ptyId) => input().agentPromptLifecycles.get(ptyId),
-      getStatusSnapshot: (handle, ptyId) => terminalAgentStatus.getSnapshot(handle, ptyId)
+      getBlockedSnapshot: (handle, ptyId, agent) =>
+        terminalAgentStatus.getBlockedSnapshot(handle, ptyId, agent)
     },
     ptyHookRows
   )
@@ -136,6 +142,9 @@ export function createPaneAgentStatusReaders(
     readScreenLines: (ptyId) => screens.terminalScreens.readLines(ptyId),
     readRuledScreen: (ptyId) => screens.terminalScreens.readRuled(ptyId),
     readCaughtUpRuledScreen: (ptyId) => screens.terminalScreens.readCaughtUpRuled(ptyId),
+    readPlaceholderPrefix: (ptyId, fromBottom, line) =>
+      screens.terminalScreens.wholeModel(ptyId)?.emulator.readPlaceholderPrefix(fromBottom, line) ??
+      null,
     getOutputClockAt: (ptyId) => reattachedAgentStatus.readOutputClockAt(ptyId),
     // Why the pane's own agent: a wait's caller types at once, without mail's probe of a hook-named one.
     isSettledForDelivery: (ptyId) =>

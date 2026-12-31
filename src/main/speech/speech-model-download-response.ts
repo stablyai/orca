@@ -1,4 +1,4 @@
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Shared response shape for Electron net and Node https. */
 export type DownloadIncomingMessage = NodeJS.ReadableStream & {

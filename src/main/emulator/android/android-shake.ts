@@ -1,4 +1,4 @@
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { EmulatorError } from '../emulator-errors'
 import { ensureAdbOk } from './android-adb-result'
 import type { AndroidCommandRunner } from './android-command-runner'

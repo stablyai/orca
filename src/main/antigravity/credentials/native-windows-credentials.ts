@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import {
   loadWindowsSecurityAsync,
   type WindowsSecurityAddon
-} from '../../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 import {
   decodeAntigravityWindowsToken,
   parseAntigravityWindowsSnapshot,

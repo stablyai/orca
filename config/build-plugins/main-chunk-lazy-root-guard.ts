@@ -42,9 +42,13 @@ const ISOLATED_LAZY_CHUNKS = [
   },
   {
     name: 'packed-backend-deferred',
-    roots: ['/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts'],
+    roots: [
+      '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
+      '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
+      '/src/main/runtime/rpc/methods/host-management/stats.ts'
+    ],
     rootsName: 'DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES',
-    why: 'Every launch loads the relay service; in packed-backend-lazy-misc it loads most lazy domains too.'
+    why: 'Every launch loads the relay service; Windows adds the shell checks and Settings the stats. From packed-backend-lazy-misc, each would load most lazy domains.'
   },
   {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-rpc`,
@@ -58,6 +62,16 @@ const ISOLATED_LAZY_CHUNKS = [
       `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-queries`
     ]),
     why: 'Keep terminal.list independent of unrelated feature code.'
+  },
+  {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}link-preview`,
+    roots: [
+      '/src/main/runtime/rpc/methods/link-preview/link-preview.ts',
+      '/src/main/link-preview/link-preview.ts',
+      '/src/shared/browser/link-preview.ts'
+    ],
+    rootsName: 'the link-preview rule in MAIN_LAZY_DOMAIN_RULES',
+    why: "A link's first hover card must not load unrelated feature code."
   }
 ] as const
 

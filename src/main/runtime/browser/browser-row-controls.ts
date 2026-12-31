@@ -1,4 +1,3 @@
-import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
 import { MobileBrowserTabClose } from '../session-lifecycle/close/mobile-browser-tab-close'
 import { SavedBrowserTabClose } from '../session-lifecycle/close/saved-browser-tab-close'
 import { buildRuntimeClientBrowserTabs } from '../session-lifecycle/projection/build-runtime-client-browser-tabs'
@@ -15,13 +14,17 @@ import type { RuntimeBrowser, RuntimeBrowserDeps } from './runtime-browser-contr
 /** What the rows ask of the part that owns them. */
 type BrowserRowOwner = Pick<
   RuntimeBrowser,
-  'browserHostBindings' | 'browserTabClose' | 'cancelBrowserMetadataChanges' | 'serveBrowserTabs'
+  | 'browserHostBindings'
+  | 'browserTabClose'
+  | 'cancelBrowserMetadataChanges'
+  | 'hostLeases'
+  | 'serveBrowserTabs'
 > & {
   /** A page changed in this list and its rows do not show that yet. */
   hasPendingMetadata(list: string): boolean
 }
 
-export type BrowserRowControls = {
+type BrowserRowControls = {
   mobileBrowserTabs: MobileBrowserTabOwnership
   headlessBrowserTabRows: HeadlessBrowserTabRows
   headlessBrowserTabs: HeadlessBrowserTabReconciliation
@@ -53,7 +56,7 @@ export function createBrowserRowControls(
     isRendererOwnedTab: (snapshot, tab) => mobileBrowserTabs.isRendererOwned(snapshot, tab),
     storeSnapshot: (worktreeId, snapshot) => tabs().storeMobileSessionSnapshot(worktreeId, snapshot)
   })
-  const clientHostedBrowserRows = createClientHostedRows(deps)
+  const clientHostedBrowserRows = createClientHostedRows(deps, owner)
   const clientBrowserPageSaves = new ClientHostedBrowserPageSaves({
     getStore: () => host.store,
     getRegistry: () => getRuntimeBrowserPageRegistry(host.key),
@@ -118,7 +121,7 @@ export function createBrowserRowControls(
 
 function createHeadlessRows(
   { window, host, sessions }: RuntimeBrowserDeps,
-  { browserHostBindings, serveBrowserTabs }: BrowserRowOwner,
+  { browserHostBindings, hostLeases, serveBrowserTabs }: BrowserRowOwner,
   mobileBrowserTabs: MobileBrowserTabOwnership
 ): HeadlessBrowserTabRows {
   return new HeadlessBrowserTabRows({
@@ -130,28 +133,26 @@ function createHeadlessRows(
     listClientHostedTabs: (worktreeId) =>
       buildRuntimeClientBrowserTabs(
         getRuntimeBrowserPageRegistry(host.key).pagesOf(worktreeId),
-        getBrowserHostLeaseRegistry(host.service)
+        hostLeases
       ),
     getWorkspaceSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId)
   })
 }
 
-function createClientHostedRows({
-  window,
-  host
-}: RuntimeBrowserDeps): ClientHostedBrowserRowPublisher {
+function createClientHostedRows(
+  { window, host }: RuntimeBrowserDeps,
+  { hostLeases }: BrowserRowOwner
+): ClientHostedBrowserRowPublisher {
   return new ClientHostedBrowserRowPublisher({
     listClientPages: (worktreeId) => getRuntimeBrowserPageRegistry(host.key).pagesOf(worktreeId),
     getClientPage: (browserPageId) =>
       getRuntimeBrowserPageRegistry(host.key).getPage(browserPageId),
-    hasLivePlacement: (browserPageId) =>
-      getBrowserHostLeaseRegistry(host.service).getPlacement(browserPageId) !== undefined,
+    hasLivePlacement: (browserPageId) => hostLeases.getPlacement(browserPageId) !== undefined,
     resolveDeviceName: (pairedDeviceId) => host.pairedDeviceName(pairedDeviceId),
     isOwnerDevice: (pairedDeviceId) => host.botShareDevices?.isOwnerDevice(pairedDeviceId) ?? false,
     getEmitter: () => {
       const { notifier } = window
-      const send = notifier?.clientHostedBrowserRowsChanged
-      return send ? (event) => send.call(notifier, event) : null
+      return notifier ? (event) => notifier.clientHostedBrowserRowsChanged(event) : null
     }
   })
 }

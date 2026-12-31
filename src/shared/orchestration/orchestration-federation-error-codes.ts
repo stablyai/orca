@@ -6,6 +6,7 @@ export const ORCHESTRATION_FEDERATION_ERROR_CODES = [
   'peer_changed',
   'remote_runtime_unavailable',
   'runtime_timeout',
+  'runtime_idle_stopped',
   'invalid_runtime_response',
   'capability_unsupported',
   'relay_quota_exceeded',

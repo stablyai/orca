@@ -1,8 +1,8 @@
 // Racy-safe stat fingerprint validation and bounded in-process caches for skill trees and SKILL.md admission.
 import type { BigIntStats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { admittedSkill, type ScannedSkill } from './bot-skill-projects'
 import {
   digestSkillTree,
@@ -14,7 +14,7 @@ import {
 } from './bot-skill-copy-tree'
 
 // 2 s margin covers coarse timestamp volumes (FAT/SMB/1 s clocks) so same-tick edits never slip past.
-export const RACY_STAT_WINDOW_MS = 2_000
+const RACY_STAT_WINDOW_MS = 2_000
 const MAX_VERIFIED_STAT_CACHE = 32_768
 const MAX_ADMITTED_SKILL_CACHE = 65_536
 
@@ -30,7 +30,7 @@ function cacheKey(dir: string, allowSkippedLinks: boolean, platform: NodeJS.Plat
   return `${allowSkippedLinks ? '1' : '0'}:${normalizeSkillEntryKey(dir, platform)}`
 }
 
-export function isSettledStat(
+function isSettledStat(
   stat: Pick<TreeStatFingerprint, 'maxTimestampMs'>,
   verifiedAtMs: number,
   nowMs = Date.now()
@@ -41,7 +41,7 @@ export function isSettledStat(
   )
 }
 
-export function matchesTrustedStat(
+function matchesTrustedStat(
   live: TreeStatFingerprint,
   recorded: RecordedSkillTreeStat | undefined,
   nowMs = Date.now()
@@ -88,7 +88,7 @@ function lookupCachedDigest(
   return cached
 }
 
-export function rememberVerifiedTree(
+function rememberVerifiedTree(
   dir: string,
   allowSkippedLinks: boolean,
   stat: TreeStatFingerprint,

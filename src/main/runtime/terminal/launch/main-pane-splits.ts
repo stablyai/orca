@@ -29,9 +29,9 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 // Allows a cold macOS lsof; past it the split starts in its fallback cwd.
 const SPLIT_CWD_LOOKUP_MS = 1000
 
-export type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
+type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
 
-export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
+type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
   direction: 'horizontal' | 'vertical'
   /** The caller's id for the new pane; main refuses one another pane holds. */
   newLeafId?: string
@@ -39,6 +39,7 @@ export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageV
   /** Without `cwd`: start in the source pane's live cwd, read after the pane shows, else `fallback`. */
   inheritCwd?: { ptyId?: string | null; fallback?: string }
   initialSize?: PtyGridSize
+  equalize?: boolean
   command?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -52,7 +53,7 @@ export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageV
   preAllocatedHandle?: string
 }
 
-export type MainPaneSplitsHost = {
+type MainPaneSplitsHost = {
   getPtyController(): RuntimePtyController | null
   getStore(): RuntimeStore | null
   resolveLaunchScope: ResolveTerminalLaunchScope
@@ -126,6 +127,7 @@ export class MainPaneSplits {
       tabId: source.tabId,
       leafId,
       persistHostSessionBinding: true,
+      equalize: opts.equalize,
       placement: runtimeSplitPlacement(source.leafId, opts.direction),
       ...this.starts.paneStarts.spawnArgs(
         opts.keepPaneOnStartFailure ? { keepPaneOnStartFailure: true } : {}
@@ -170,7 +172,7 @@ export class MainPaneSplits {
       leafId,
       title: null,
       activate: opts.activate !== false,
-      split: { splitFromLeafId: source.leafId, direction: opts.direction }
+      split: { splitFromLeafId: source.leafId, direction: opts.direction, equalize: opts.equalize }
     })
     return {
       handle: this.starts.spawned.issueHandle(createdPty),
@@ -194,6 +196,7 @@ export class MainPaneSplits {
           tabId: source.tabId,
           leafId: source.leafId,
           direction: opts.direction,
+          equalize: opts.equalize,
           newLeafId: opts.newLeafId
         })
         .catch((writeError: unknown) => {

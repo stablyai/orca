@@ -13,17 +13,22 @@ import {
   botGroupNeedSource,
   type BotGroupItemsScope
 } from '../../../../../shared/bots/groups/bot-group-items-scope'
-import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
+import {
+  BOT_ITEM_GROUP_IDS,
+  BOT_ITEM_NO_FILTER,
+  type BotItemFilter
+} from '../../../../../shared/bots/bot-item-groups'
 import type { BotNeedView } from '../needs-you/use-bot-now'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { BotGroupItemsListView } from './BotGroupItemsListView'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
-import { useBotGroupMembers } from './use-bot-group-members'
+import { useBotGroupMemberResolution } from './use-bot-group-members'
 import { BotGroupFacePicturesContext, useBotGroupFacePictures } from './bot-group-face-pictures'
 import { BotItemPane } from '../items/BotItemPane'
 import { BotItemRoomContext } from '../items/links/bot-item-link-context'
 import { BotItemOwnerCheck } from '../items/bot-item-owner-check'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
+import { useBotItemsFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { parseBotRefKey } from '../items/opening/bot-item-open-storage'
@@ -33,7 +38,7 @@ import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-
 import { loadedBotItemWalkList, useBotItemWalk } from '../items/use-bot-item-walk'
 import { useGroupOpenItemOwner } from '../items/bot-item-cold-restore'
 import { useBotItemBackFocus } from '../items/use-bot-item-back-focus'
-import { useBotGroupItems } from './use-bot-group-items'
+import { useBotGroupItems, type BotGroupItems } from './use-bot-group-items'
 import { useBotGroupItemsScope } from './use-bot-group-items-scope'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
@@ -48,6 +53,34 @@ function includesShownMembers(filter: BotItemFilter, shown: BotItemFilter): bool
   return selected === null || shown.botIds?.every((key) => selected.includes(key)) === true
 }
 
+// While the next scope loads, an unavailable member can leave asks even without any item rows.
+function retainedGroupItems(
+  source: BotGroupItems,
+  selected: BotItemFilter['botIds'],
+  available: (bot: Bot) => boolean
+): BotGroupItems {
+  const unavailable = source.reads.filter(
+    ({ bot }) => !available(bot) && (selected === null || selected.includes(botRefKey(bot)))
+  )
+  if (unavailable.length === 0) {
+    return source
+  }
+  const shown = source.shown.filter((item) => available(source.botOf(item)))
+  const retained = new Set(shown)
+  const groups = { ...source.list.groups }
+  for (const id of BOT_ITEM_GROUP_IDS) {
+    groups[id] = groups[id].filter((item) => retained.has(item))
+  }
+  const stopped = new Set(unavailable.flatMap((read) => read.stoppedForSignIn))
+  return {
+    ...source,
+    shown,
+    list: { ...source.list, groups, closedTotal: groups.closed.length },
+    needs: source.needs.filter((need) => available(source.needBot(need))),
+    stoppedForSignIn: source.stoppedForSignIn.filter((row) => !stopped.has(row))
+  }
+}
+
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
   const walkKey = `group:${botRefKey(group)}`
@@ -59,10 +92,10 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       heldByWalk.set(walkKey, heldKey)
     }
   }, [walkKey, heldKey])
-  const members = useBotGroupMembers(group, heldKey)
+  const { members, hasUnresolvedRemotes } = useBotGroupMemberResolution(group, heldKey)
   const [scope, setScopeState] = useBotGroupItemsScope(group)
-  const [memberKeys, setMemberKeys] = useState<readonly string[] | null>(null)
-  const [needsYouOnly, setNeedsYouOnly] = useState(false)
+  const [{ botIds: memberKeys, needsYou: needsYouOnly }, setPickedFilter] =
+    useBotItemsFilter(walkKey)
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
   const groupChatIdsKey = botGroupSessionIds([group, ...(group.threads ?? [])]).join('\n')
   const groupChatIds = useMemo(
@@ -82,8 +115,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const setFilter = (next: BotItemFilter): void => {
     setReturnTo(null)
     hold()
-    setMemberKeys(next.botIds)
-    setNeedsYouOnly(next.needsYou)
+    setPickedFilter(next)
   }
   const removeBotFilter = (key: string): void => {
     const rest = (filter.botIds ?? []).filter((entry) => entry !== key)
@@ -96,8 +128,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   }
   const clearFilters = (): void => {
     setScope('group')
-    setMemberKeys(null)
-    setNeedsYouOnly(false)
+    setPickedFilter(BOT_ITEM_NO_FILTER)
   }
   const clock = useNow(60_000)
   const memberChatIds = useMemo(
@@ -118,31 +149,16 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const isHeld = holding && includesShownMembers(filter, view.shownFilter)
   const { merged: source, shownScope, shownFilter } = isHeld ? view : currentView
   const liveHosts = useLiveBotHostIds(isHeld)
-  const ownerOf = source.botOf
-  const availableOwner = useMemo(() => {
+  const available = useMemo(() => {
     const keys = new Set(
       members.filter((bot) => !isHeld || liveHosts.includes(bot.hostId)).map(botRefKey)
     )
-    return (item: BotItem): Bot | null => {
-      const owner = ownerOf(item)
-      return keys.has(botRefKey(owner)) && !isBotHostDown(owner.hostId) ? owner : null
-    }
-  }, [members, isHeld, liveHosts, ownerOf])
-  // A retained list can outlive a member. Remove its rows before search and the detail walk diverge.
-  const merged = useMemo(() => {
-    if (!isHeld) {
-      return source
-    }
-    const shown = source.shown.filter(availableOwner)
-    if (shown.length === source.shown.length) {
-      return source
-    }
-    const groups = { ...source.list.groups }
-    for (const id of BOT_ITEM_GROUP_IDS) {
-      groups[id] = groups[id].filter(availableOwner)
-    }
-    return { ...source, shown, list: { ...source.list, groups, closedTotal: groups.closed.length } }
-  }, [source, isHeld, availableOwner])
+    return (bot: Bot) => keys.has(botRefKey(bot)) && !isBotHostDown(bot.hostId)
+  }, [members, isHeld, liveHosts])
+  const merged = useMemo(
+    () => (isHeld ? retainedGroupItems(source, shownFilter.botIds, available) : source),
+    [source, isHeld, shownFilter.botIds, available]
+  )
   const offline = merged.offline || latest.offline
   const allGroups = useBotGroups(shownScope === 'all')
   const pictures = useBotGroupFacePictures()
@@ -152,8 +168,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const canSearch = merged.shown.length > 0
   const openRow = (item: BotItem): void => {
-    const owner = availableOwner(item)
-    if (owner) {
+    const owner = merged.botOf(item)
+    if (available(owner)) {
       openItem(item.uid, owner.id, owner.hostId)
     }
   }
@@ -162,7 +178,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     rowKey: merged.rowKey,
     panelRef: scroll,
     enabled: canSearch,
-    canOpen: (item) => availableOwner(item) !== null,
+    canOpen: (item) => available(merged.botOf(item)),
     onOpen: offline ? undefined : openRow
   })
   const activeSearch = canSearch ? search.result : null
@@ -261,7 +277,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     let waiting = hosts.length
     let live = true
     for (const host of hosts) {
-      void callBotRpc<{ item: BotItem }>(host, 'bots.items.owner.show', {
+      void callBotRpc<'bots.items.owner.show', { item: object }>(host, 'bots.items.owner.show', {
         item: openUid,
         newest: true
       })
@@ -328,6 +344,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     !shownFilter.needsYou &&
     !asking &&
     !offline &&
+    !hasUnresolvedRemotes &&
     merged.list.groups.needs_you.length + merged.list.groups.working.length === 0
   // The readers stay mounted in one place across list and item: the item's walk and bot come from them.
   return (

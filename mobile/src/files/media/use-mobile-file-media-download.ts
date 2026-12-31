@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '../../../../src/shared/file-preview/raster-image-preview-limits'
+import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '#shared/file-preview/raster-image-preview-limits'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
@@ -34,7 +34,7 @@ import { translate } from '../../i18n/mobile-i18n'
 
 const MOBILE_LARGE_IMAGE_MAX_BYTES = 25 * 1024 * 1024
 
-export type MobileMediaDownloadState =
+type MobileMediaDownloadState =
   | { uri: string }
   | { stream: MobileProgressiveMediaStream }
   | { error: string }

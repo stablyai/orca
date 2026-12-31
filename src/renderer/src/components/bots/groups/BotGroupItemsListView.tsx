@@ -182,6 +182,7 @@ export function BotGroupItemsListView({
   const searching = activeSearch !== null
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
   const rows = merged.shown.length > 0 || asking
+  const ready = merged.ready && (!isHeld || rows)
 
   return (
     <div
@@ -240,7 +241,7 @@ export function BotGroupItemsListView({
         className="contents [&_*]:scroll-mt-[var(--group-items-clearance)]"
       >
         {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
-        {merged.ready && failedRetry ? <BotItemsReadFailed stale onRetry={failedRetry} /> : null}
+        {ready && failedRetry ? <BotItemsReadFailed stale onRetry={failedRetry} /> : null}
         <BotItemsList
           allClear={
             allClear
@@ -259,6 +260,7 @@ export function BotGroupItemsListView({
             placed
           }}
           groups={activeSearch?.groups ?? merged.list.groups}
+          listKey={`${walkKey}:${shownScope}`}
           rowKey={merged.rowKey}
           cancellationScope={JSON.stringify([
             scope,
@@ -291,7 +293,7 @@ export function BotGroupItemsListView({
         />
         <BotGroupItemsNote
           hasMembers={members.length > 0}
-          ready={merged.ready}
+          ready={ready}
           failedRetry={failedRetry}
           rows={rows}
           searching={searching}

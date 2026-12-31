@@ -123,7 +123,7 @@ export function removeGroupLayoutLeaf(
 }
 
 /** Builds a record from `previous` with one entry set, or deleted for null; the renderer passes its seam helper. */
-export type ReplaceRecordEntries = <V>(
+type ReplaceRecordEntries = <V>(
   previous: Readonly<Record<string, V>>,
   replacements: Iterable<readonly [key: string, value: V | null]>
 ) => Record<string, V>

@@ -10,7 +10,7 @@ import {
   startFileExplorerOp,
   undoFileExplorer
 } from './fileExplorerUndoRedo'
-import { FileWriteRefusedError } from '../../../../../shared/file-write/file-write-disk-precondition'
+import { FileWriteRefusedError } from '#shared/file-write/file-write-disk-precondition'
 
 function gate(): { wait: Promise<void>; open: () => void } {
   let open = (): void => {}
@@ -22,6 +22,24 @@ function gate(): { wait: Promise<void>; open: () => void } {
 
 beforeEach(() => {
   clearFileExplorerUndoHistory()
+})
+
+it('keeps Redo when an import from the previous worktree finishes', async () => {
+  const importMark = getFileExplorerHistoryMark()
+  clearFileExplorerUndoHistory()
+  let redone = false
+  commitFileExplorerOp(getFileExplorerHistoryMark(), {
+    undo: async () => {},
+    redo: async () => {
+      redone = true
+    }
+  })
+  await undoFileExplorer()
+
+  dropFileExplorerHistoryThrough(importMark)
+
+  await redoFileExplorer()
+  expect(redone).toBe(true)
 })
 
 it('does not put back a Redo that was still finishing when an unrestorable delete reset history', async () => {

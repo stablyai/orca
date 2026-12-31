@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { OrcaCloudTeamPolicy } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
+import type { OrcaCloudTeamPolicy } from '#shared/orca-profiles/orca-cloud-team-policy'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession

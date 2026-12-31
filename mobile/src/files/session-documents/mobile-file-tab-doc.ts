@@ -5,7 +5,7 @@ import {
   playableMobileFileMedia,
   type MobileFileMedia
 } from '../media/mobile-file-media'
-import { buildImageDataUri } from '../../../../src/shared/file-preview/image-data-uri'
+import { buildImageDataUri } from '#shared/file-preview/image-data-uri'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { readMobileHtmlFileViaChunks } from '../preview/mobile-html-chunk-read'
 import { isCachedHtmlPagePastSingleRead } from '../preview/mobile-html-page-cache'
@@ -23,7 +23,7 @@ import {
 } from './mobile-file-tab-doc-operations'
 
 // Keep the ready document shape outside the route so its loader stays testable without Expo.
-export type MobileFileTabDoc =
+type MobileFileTabDoc =
   | { status: 'ready'; kind: 'media'; media: MobileFileMedia }
   | { status: 'ready'; kind: 'file'; content: string; truncated: boolean; byteLength: number }
   | { status: 'ready'; kind: 'diff'; lines: MobileDiffLine[]; truncated: boolean }
@@ -31,11 +31,12 @@ export type MobileFileTabDoc =
   | { status: 'ready'; kind: 'html'; content: string }
   | { status: 'ready'; kind: 'svg'; content: string; truncated: boolean; byteLength: number }
 
-export type MobileFileTabDocRequest = {
+type MobileFileTabDocRequest = {
   worktreeId: string
   relativePath: string
   diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
   oldPath?: string
+  stagedInSubmodule?: boolean
   ignoreTrimWhitespace?: boolean
   /** The user opened or refreshed this diff, so it may start a stopped WSL distro. */
   wakeWslDistro?: boolean
@@ -54,6 +55,9 @@ export async function resolveMobileFileTabDoc(
       worktree,
       filePath: relativePath,
       staged: request.diffSource === 'staged',
+      ...(request.diffSource === 'staged' && request.stagedInSubmodule
+        ? { stagedInSubmodule: true }
+        : {}),
       ...(request.diffSource === 'staged' && request.oldPath ? { oldPath: request.oldPath } : {}),
       ...(request.wakeWslDistro ? { wakeWslDistro: true } : {})
     })

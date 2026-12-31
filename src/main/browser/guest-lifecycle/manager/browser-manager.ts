@@ -4,7 +4,6 @@ import type {
   BrowserLoadError
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
-import '../../../../shared/orca-profiles/constants'
 import type { ManagedBrowserGuestContext } from '../../certificate-trust/browser-certificate-challenge'
 import { BrowserCertificateTrustController } from '../../certificate-trust/browser-certificate-trust-controller'
 import { setLoadedBrowserManager } from '../../loaded-browser-singletons'
@@ -292,6 +291,10 @@ export class BrowserManager {
 
   reportRouteGuestPopupBlocked(input: { openerWebContentsId: number; url: string }): void {
     this.parts.popups.reportRouteGuestPopupBlocked(input)
+  }
+
+  recordRouteGuestPopupOpened(input: { openerWebContentsId: number; url: string }): void {
+    this.parts.popupWindows.recordOpenedPopup(input)
   }
 
   notifyPermissionDenied(args: {

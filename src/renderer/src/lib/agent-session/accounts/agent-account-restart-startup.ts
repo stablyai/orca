@@ -119,6 +119,9 @@ export function resolveAgentAccountRestartResumeStartup(
   if (agentType !== agent) {
     return null
   }
+  if (agent === 'claude' && entry?.executionHost === 'shared') {
+    return null
+  }
   const providerSession =
     normalizeAgentProviderSession(entry?.providerSession) ??
     normalizeAgentProviderSession(sleeping?.agent === agent ? sleeping.providerSession : undefined)

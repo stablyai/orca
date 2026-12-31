@@ -5,11 +5,11 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from '../view/terminal-surface-deadlines'
 import type { RestoredPane } from '../recovery/restored-pane-start'
-import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '#shared/agent-launch/contracts/agent-launch-pane-verdict'
 
 type CallerBounds = { signal?: AbortSignal; timeoutMs?: number }
 
-export type RestoredHandlePanesHost = {
+type RestoredHandlePanesHost = {
   /** Resume an Agent-slept pane in place; null when the handle names no slept agent. */
   wakeSleptAgentHandle(handle: string, bounds: CallerBounds): Promise<string> | null
   ensurePaneStarted(pane: RestoredPane): Promise<{ id: string } | null>

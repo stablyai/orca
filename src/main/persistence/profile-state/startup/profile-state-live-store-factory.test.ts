@@ -1,14 +1,17 @@
 import { build } from 'esbuild'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import Database from '../../../sqlite/sync-database'
+import { isSqliteReadOnly, sqliteErrcode } from '../../../sqlite/sqlite-read-failure'
 import { hasProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
 import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly
 } from '../database/profile-state-database'
 import {
+  PROFILE_STATE_AUTOMATION_RUNS_ORDINAL_INDEX,
   PROFILE_STATE_DATABASE_SCHEMA_VERSION,
   PROFILE_STATE_DOCUMENT_PARTS_TABLE
 } from '../database/profile-state-database-schema'
@@ -55,6 +58,7 @@ function profileFixture(
   options: {
     corruptUnusedTable?: boolean
     divergedJson?: boolean
+    dropAdditiveIndex?: boolean
     schemaVersion?: number
   } = {}
 ) {
@@ -77,6 +81,9 @@ function profileFixture(
     )
     if (options.schemaVersion !== undefined) {
       opened.db.pragma(`user_version = ${options.schemaVersion}`)
+    }
+    if (options.dropAdditiveIndex) {
+      opened.db.exec(`DROP INDEX IF EXISTS ${PROFILE_STATE_AUTOMATION_RUNS_ORDINAL_INDEX}`)
     }
     opened.db.pragma('wal_checkpoint(TRUNCATE)')
     pageSize = Number(opened.db.pragma('page_size', { simple: true }))
@@ -206,5 +213,105 @@ describe('live profile state store deferred integrity verification', () => {
     expect(futureError).toBeInstanceOf(ProfileStateRecoveryRequiredError)
     expect(profileStateStartupFailureClass(futureError)).toBe('recovery-required')
     expect(futureError).not.toBeInstanceOf(ProfileStateDocumentCorruptionError)
+  })
+
+  it('does not ask for recovery when startup fails with SQLite read-only', async (context) => {
+    if (process.platform === 'win32') {
+      context.skip()
+    }
+    const readOnlyDir = profileFixture()
+    const probeFile = join(readOnlyDir.root, '.write-probe')
+    chmodSync(readOnlyDir.root, 0o555)
+    let blocksDirWrites = false
+    try {
+      writeFileSync(probeFile, '')
+      rmSync(probeFile, { force: true })
+    } catch {
+      blocksDirWrites = true
+    }
+    if (!blocksDirWrites) {
+      chmodSync(readOnlyDir.root, 0o700)
+      context.skip()
+    }
+
+    try {
+      const dirError = await createLiveProfileStateStore(
+        {
+          dataFile: readOnlyDir.dataFile,
+          databaseFile: readOnlyDir.databaseFile,
+          profileId: readOnlyDir.profileId
+        },
+        { workerPath }
+      ).catch((caught: unknown) => caught)
+
+      expect(dirError).toBeInstanceOf(ProfileStateDatabaseOpenError)
+      expect(dirError).not.toBeInstanceOf(ProfileStateRecoveryRequiredError)
+      if (dirError instanceof ProfileStateDatabaseOpenError) {
+        expect(sqliteErrcode(dirError.cause)).toBe(1544)
+        expect(isSqliteReadOnly(dirError.cause)).toBe(true)
+      }
+      expect(profileStateStartupFailureClass(dirError)).toBeUndefined()
+      expect(formatProfileStateStartupFailure(dirError)).toBeUndefined()
+
+      chmodSync(readOnlyDir.root, 0o700)
+      const dirRecovered = await createLiveProfileStateStore(
+        {
+          dataFile: readOnlyDir.dataFile,
+          databaseFile: readOnlyDir.databaseFile,
+          profileId: readOnlyDir.profileId
+        },
+        { workerPath }
+      )
+      await dirRecovered.store.freezeWritesAsync()
+    } finally {
+      chmodSync(readOnlyDir.root, 0o700)
+    }
+
+    const { dataFile, databaseFile, profileId } = profileFixture({ dropAdditiveIndex: true })
+    chmodSync(databaseFile, 0o444)
+    let blocksFileWrites = false
+    const probe = new Database(databaseFile)
+    try {
+      probe.exec('UPDATE profile_state_meta SET value = value WHERE 0')
+    } catch {
+      blocksFileWrites = true
+    } finally {
+      probe.close()
+    }
+    if (!blocksFileWrites) {
+      chmodSync(databaseFile, 0o644)
+      context.skip()
+    }
+
+    const restoreWritable = (): void => {
+      for (const path of [databaseFile, `${databaseFile}-wal`, `${databaseFile}-shm`]) {
+        if (existsSync(path)) {
+          chmodSync(path, 0o644)
+        }
+      }
+    }
+    try {
+      const readOnlyError = await createLiveProfileStateStore(
+        { dataFile, databaseFile, profileId },
+        { workerPath }
+      ).catch((caught: unknown) => caught)
+
+      expect(readOnlyError).toBeInstanceOf(ProfileStateDatabaseOpenError)
+      expect(readOnlyError).not.toBeInstanceOf(ProfileStateRecoveryRequiredError)
+      if (readOnlyError instanceof ProfileStateDatabaseOpenError) {
+        expect(isSqliteReadOnly(readOnlyError.cause)).toBe(true)
+      }
+      expect(profileStateStartupFailureClass(readOnlyError)).toBeUndefined()
+      expect(formatProfileStateStartupFailure(readOnlyError)).toBeUndefined()
+
+      restoreWritable()
+      const recovered = await createLiveProfileStateStore(
+        { dataFile, databaseFile, profileId },
+        { workerPath }
+      )
+      await recovered.store.freezeWritesAsync()
+    } finally {
+      restoreWritable()
+    }
   })
 })

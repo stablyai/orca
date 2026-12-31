@@ -93,7 +93,7 @@ async function headlessServerWithOnePane() {
     release: () => {},
     requested: 0
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,
@@ -104,11 +104,11 @@ async function headlessServerWithOnePane() {
         await new Promise<void>((resolve) => (stops.release = resolve))
       }
       live.delete(ptyId)
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
       return true
     }
   })
-  const terminal = await runtime.createTerminal(`id:${WORKTREE_ID}`, {})
+  const terminal = await runtime.parts.launches.createTerminal(`id:${WORKTREE_ID}`, {})
   const { paneKey, tabId } = terminal
   if (!paneKey || !tabId) {
     throw new Error('the created terminal names no pane')
@@ -123,7 +123,7 @@ async function headlessServerWithOnePane() {
       intent ? { intent, person: 'owner' } : { person: 'owner' }
     )
   const paneState = async () => {
-    const tab = (await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs[0]
+    const tab = (await runtime.parts.tabs.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs[0]
     return tab?.type === 'terminal' ? { status: tab.status, ptyId: tab.ptyId } : null
   }
   return { runtime, sessions, spawn, nextSpawns, stops, created, activate, paneState }
@@ -190,7 +190,7 @@ describe('releasing a chat worker by sleeping its workspace', () => {
         notice.phase === 'ended' && ended.push(notice.slept)
     })
 
-    const [outcome] = await runtime.sleepWorkspaces({
+    const [outcome] = await runtime.parts.workspaces.sleepWorkspaces({
       targets: [{ worktreeId: WORKTREE_ID, terminalHost: { kind: 'self' }, chatHosts: [] }],
       workerRelease: { stopped: false }
     })

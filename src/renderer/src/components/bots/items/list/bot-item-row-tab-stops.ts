@@ -8,7 +8,7 @@ export type BotItemRowEdge = 'first' | 'last'
 
 /** The row's controls Tab stops at, in order: shown and enabled; `inOrder` also in the Tab order now (a
  *  row out of the long group's Tab order has every control out of it). */
-export function rowTabStops(row: HTMLElement, inOrder = true): HTMLElement[] {
+function rowTabStops(row: HTMLElement, inOrder = true): HTMLElement[] {
   return [
     ...row.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]')
   ].filter(
@@ -58,7 +58,7 @@ export function focusBotItemRow(
 }
 
 /** Tab or Shift+Tab, with no other modifier and not already handled. */
-export function plainTab(event: React.KeyboardEvent<HTMLElement>): boolean {
+function plainTab(event: React.KeyboardEvent<HTMLElement>): boolean {
   return (
     event.key === 'Tab' &&
     !event.defaultPrevented &&
@@ -71,7 +71,7 @@ export function plainTab(event: React.KeyboardEvent<HTMLElement>): boolean {
 /** The row Tab goes on to: from a row's last control the next row, and with Shift from its first the one
  *  before (drawn, then focused at the end Tab came in from), so moving by Tab reaches every row as in a
  *  plain list. Null leaves Tab to the browser. */
-export function rowTabTarget(
+function rowTabTarget(
   event: React.KeyboardEvent<HTMLElement>,
   items: readonly RowId[]
 ): { uid: string; at: number; edge: BotItemRowEdge } | null {

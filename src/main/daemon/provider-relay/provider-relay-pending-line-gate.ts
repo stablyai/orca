@@ -1,7 +1,7 @@
 import {
   leadingJsonEnvelope,
   type LeadingProperty
-} from '../../../shared/json-stream/json-rpc-record-prefix'
+} from '#shared/json-stream/json-rpc-record-prefix'
 
 /**
  * Agent lines are gated by their leading envelope fields (`id`, `method`, `type`), which every
@@ -32,7 +32,7 @@ export const EXTENSION_UI_DECORATIONS: ReadonlySet<string> = new Set([
   'set_editor_text'
 ])
 
-export function mayHideKey(line: string): boolean {
+function mayHideKey(line: string): boolean {
   return line.includes('\\u00') && ESCAPED_LETTER.test(line)
 }
 
@@ -75,7 +75,7 @@ export function pruneExtensionUiDialogs(
   }
 }
 
-export type AgentLineGateState = {
+type AgentLineGateState = {
   awaitingAnswer: boolean
   awaitingInitialize: boolean
   hasExtensionUiDialogs: boolean

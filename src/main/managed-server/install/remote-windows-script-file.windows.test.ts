@@ -9,13 +9,23 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { powerShellScriptFileCommand } from '../../ssh/remote-exec/ssh-remote-powershell'
 import {
   windowsInstallLockStaleProbeCommand,
   windowsStealInstallLockScript
 } from './remote-install-lock-commands'
+import { withRuntimeStoreLock } from './remote-node-runtime-store-lock'
+import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
+import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { unusedSshConnection } from '../testing/managed-host-transport.test-fixture'
+
+vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => ({
+  ...(await importOriginal<typeof ExecCommandModule>()),
+  execCommand: vi.fn()
+}))
 
 const POWERSHELL = 'powershell.exe'
 const directories: string[] = []
@@ -67,5 +77,31 @@ describe.skipIf(process.platform !== 'win32')('Windows script file, run for real
       )
     ).toBe('OK')
     expect(readFileSync(join(lock, owner.fileName), 'utf8')).toBe('successor')
+  })
+
+  it('releases its own runtime store lock, never the lock of a successor', async () => {
+    vi.mocked(execCommand).mockImplementation(async (_conn, command) => {
+      const { code, lines } = await run(command)
+      if (code !== 0) {
+        throw new Error(`exit ${code}`)
+      }
+      return lines.join('\n')
+    })
+    const directory = stage()
+    const lock = join(directory, '.store-lock')
+    const holder = join(lock, '.holder')
+    const hold = (task: () => Promise<void>): Promise<void> =>
+      withRuntimeStoreLock(
+        unusedSshConnection(),
+        getRemoteHostPlatform('win32-x64'),
+        directory,
+        task
+      )
+
+    await hold(async () => expect(readFileSync(holder, 'utf8')).toMatch(/^[0-9a-f-]{36}$/))
+    expect(existsSync(lock)).toBe(false)
+
+    await hold(async () => writeFileSync(holder, 'successor'))
+    expect(readFileSync(holder, 'utf8')).toBe('successor')
   })
 })

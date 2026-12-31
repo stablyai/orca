@@ -1,15 +1,15 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
-import { canResumeAiVaultSessionOnTarget } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
+import { canResumeAiVaultSessionOnTarget } from '#shared/ai-vault/resume/ai-vault-resume-target'
 import {
   getAiVaultResumeWorkspaceExecutionHostId,
   getAiVaultResumeWorkspaceTargetStatus
 } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { translate } from '@/i18n/i18n'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   isKnownAiVaultResumeWorkspaceTarget,
   type AiVaultSessionResumeTargetState
@@ -45,7 +45,7 @@ export function resolveAiVaultTargetWorkspacePath(
   return findFirstIndexedWorktree(selectWorktreesByRepo(state), worktreeId)?.path ?? null
 }
 
-export type AiVaultSessionLaunchTarget =
+type AiVaultSessionLaunchTarget =
   | { status: 'missing' }
   | {
       status: 'unsupported'

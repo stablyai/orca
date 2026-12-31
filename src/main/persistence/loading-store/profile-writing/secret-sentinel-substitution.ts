@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { escapeRegex } from '../../../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 export type SecretSentinelSubstitution = {
   sentinel: string
@@ -23,7 +23,7 @@ const textOutput: SecretSubstitutionOutput<string> = {
   concat: (chunks) => chunks.join('')
 }
 
-export type TextSecretSentinelSubstituter = {
+type TextSecretSentinelSubstituter = {
   apply: (
     serialized: string,
     hashPrefix?: string,

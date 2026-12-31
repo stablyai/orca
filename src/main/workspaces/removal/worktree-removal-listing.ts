@@ -1,8 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   areWorktreePathsEqual,
   canonicalWorktreePath
@@ -83,7 +83,7 @@ export async function withUnregisteredRemovalCheckouts(
       record.trashPath
         ? await worktreeCheckoutExists(record.trashPath)
         : (!failed && (await worktreeCheckoutExists(record.worktreePath))) ||
-          (failed && (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath)))
+          (failed && (await isUnregisteredRemovalLeftover(record)))
     ) {
       leftovers.push({
         path: record.worktreePath,

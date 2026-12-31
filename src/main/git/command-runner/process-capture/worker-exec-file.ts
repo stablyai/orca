@@ -1,8 +1,8 @@
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ChildProcess, ExecFileOptions } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { boundChildOutputAfterExit } from '../../../../shared/process-streams/bounded-child-output-drain'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import { boundChildOutputAfterExit } from '#shared/process-streams/bounded-child-output-drain'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { hasLocalCommandSelection } from '../../../command-path/command-path-resolver'
 import {
   isWorkerChildStdinWriteError,
@@ -40,7 +40,7 @@ export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> &
     gitEnvRecipe?: GitEnvRecipe
   }
 
-export type ExitDrainOptions = { boundOutputAfterExit?: boolean }
+type ExitDrainOptions = { boundOutputAfterExit?: boolean }
 
 type CaptureOptions = {
   cwd?: string | URL
@@ -71,6 +71,9 @@ export async function capturesOnWorker(
   }
   if (options.canStart || hasLocalCommandSelection(command)) {
     return false
+  }
+  if (process.platform === 'darwin') {
+    return options.spawnOnWorkerThread !== false && whenSpawnWorkerReady()
   }
   // A booting worker would delay this result, so main spawns meanwhile unless the caller must stay off main.
   return options.spawnOnWorkerThread === true ? whenSpawnWorkerReady() : spawnWorkerReadyNow()

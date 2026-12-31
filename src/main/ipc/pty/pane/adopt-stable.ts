@@ -1,13 +1,13 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import { isClosedPaneFenced } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
-import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { hasClosedTerminalTabRecord } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { reconcilePaneOwner } from './stable-pane-attach'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getProvider } from '../../../providers/pty/registry'
 import {
   joinPaneSpawn,
@@ -24,7 +24,7 @@ import {
   type AbsentPaneBinding,
   type PaneSpawnOperation
 } from './pane-spawn-operation'
-import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 
 /** Owns attachment through publication, including the lazy fresh path, under one reservation. */
@@ -286,7 +286,13 @@ export function consumeExitedPaneOperation(
     ) {
       throw new Error('terminal_pane_owner_changed')
     }
-    if (!runtime?.terminalSplitSources?.hasPaneView(args.worktreeId, args.tabId, args.leafId)) {
+    if (
+      !runtime?.parts.tabs.terminalSplitSources.hasPaneView(
+        args.worktreeId,
+        args.tabId,
+        args.leafId
+      )
+    ) {
       assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
     }
   }
