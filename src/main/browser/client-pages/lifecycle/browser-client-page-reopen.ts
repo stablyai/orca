@@ -1,5 +1,5 @@
-import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import type { BrowserClientPageCommandExecutorDependencies } from '../execution/browser-client-page-command-executor-dependencies'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import {
@@ -41,6 +41,7 @@ export function startFreedPageReopen(input: {
     })
     .catch((error) => {
       if (
+        !page.retiring &&
         input.reopening.get(input.browserPageId) === nav &&
         input.pages.get(input.browserPageId) === input.page &&
         input.page.generation === input.freed.inventory.pageHostGeneration

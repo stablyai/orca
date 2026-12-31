@@ -8,7 +8,7 @@ const JCODE_TITLE_STATUS_RE =
   /^[\p{Extended_Pictographic}\u{FE0F}\u{200D}]+\s*|(^|\S)(?:\s+\u00B7\s+(?:\+\d+\s+-\d+|(?:work|last)\s+~\S+|working)(?=\s+\u00B7\s+|$))+/gu
 
 /** The jcode title with its per-session emoji and live diff/duration segments removed. */
-export function stripJcodeTitleStatus(title: string): string {
+function stripJcodeTitleStatus(title: string): string {
   return title.replace(JCODE_TITLE_STATUS_RE, '$1').trim()
 }
 

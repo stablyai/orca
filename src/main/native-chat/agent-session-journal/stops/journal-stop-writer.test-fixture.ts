@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { ensureAgentSessionAttachmentClaimTables } from '../../agent-session-attachments/agent-session-attachment-claims'
 import type { StructuredAgentSessionEventSink } from '../../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { structuredAgentSessionJournalAppendOptions } from '../../agent-session-wire/journal-ingress/structured-agent-session-journal-append-options'

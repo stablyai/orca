@@ -1,8 +1,8 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { AgentListStatus } from '../../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 import type { AgentChildren, Group, Placement } from './agent-row-display-model'
 import { EMPTY_KEYS, sameKeys } from './agent-row-display-model'
-import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
+import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 
 export type DisplayIndexTransferState = {
   ownerKeys: Map<string, readonly string[]>

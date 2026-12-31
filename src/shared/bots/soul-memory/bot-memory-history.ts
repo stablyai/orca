@@ -6,10 +6,14 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const BOT_MEMORY_HISTORY_DAYS = 90
 
 const BotMemoryLineSchema = lazyZodSchema(() =>
-  z.object({ line: z.string(), after: z.string().nullable() })
+  z.object({
+    line: z.string(),
+    after: z.string().nullable(),
+    alreadyInFile: z.boolean().optional()
+  })
 )
 
-export const BotMemoryAuthorSchema = lazyZodSchema(() =>
+const BotMemoryAuthorSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     /** A chat's turn wrote it; `source` is who outside spoke in that window, null the owner. */
     z.object({ kind: z.literal('chat'), sessionId: z.string(), source: z.string().nullable() }),

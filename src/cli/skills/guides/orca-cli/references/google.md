@@ -11,10 +11,10 @@ Google commands (Gmail, Calendar, Drive, Docs, Sheets, Contacts) act **as your o
 | Connect Google when your owner asks | `ORCA bot connectors --offer google`: shows a Connect card using the Google already set up on this computer |
 | Show or change default Google account | `ORCA google default` / `ORCA google default <email>` (one of the connected accounts) |
 | Set up Google from scratch (setup card asked, or `--offer google` says Google isn't set up here) | `ORCA skills get orca-cli --reference google-setup` first, then `ORCA bot google-setup show` |
-| Search or read Gmail | `ORCA gmail search "<Gmail search>"`, then `ORCA gmail read <gmail:thread:…>` (`--offset` pages long threads; `--download <gmail:att:…>` saves attachments) |
-| Draft, reply to, or forward Gmail | `ORCA gmail draft --to <email> --subject '<text>' --body-file -` (`--reply-to <gmail:msg:…> [--reply-all]`, `--forward <msg>`, `--draft <ref>` to revise after feedback) |
+| Search or read Gmail | `ORCA gmail search "<Gmail search>"`, then `ORCA gmail read <gmail:thread:…>` (`--offset` pages long threads; `--download <gmail:att:…>` saves attachments). Search leaves out Spam and Trash: before you say a mail doesn't exist, search again with `in:anywhere` |
+| Draft, reply to, or forward Gmail | `ORCA gmail draft --to <email> --subject '<text>' --body-file -` (`--reply-to <gmail:msg:…> [--reply-all]`, `--forward <msg>`, `--draft <ref>` to revise after feedback). `ORCA gmail trash-draft <ref>` moves a draft to Trash: only one you made that a new one replaces, or one the person wants gone |
 | Send Gmail | `ORCA gmail send <gmail:draft:…>` only when the person asked you to send it; otherwise leave the draft for your owner. Automations draft unless told to send. |
-| Archive, mark read, or label Gmail | `ORCA gmail archive\|mark-read <refs>`, `ORCA gmail label <refs> --add <label> --remove <label>` |
+| Archive, mark read, or label Gmail | `ORCA gmail archive\|mark-read <refs>`, `ORCA gmail label <refs> --add <label> --remove <label>` (not spam: `--add Inbox` takes mail out of Spam) |
 | Read Calendar | `ORCA calendar list [--from <day> --to <day>]`, `ORCA calendar get <ref>`, `--calendars` lists shared ones (times use the calendar's zone shown after "Now:") |
 | Find a time and book a meeting | `ORCA calendar suggest-time --with <emails> --duration 30m`, then `ORCA calendar create --title '...' --start <time> --with ...` (`--meet` only when asked; guests are emailed unless `--no-notify`) |
 | Move, cancel, or answer a Calendar event | `ORCA calendar update <ref> --start <time>` (`--start <day> --all-day` makes it all-day), `ORCA calendar delete <ref>`, `ORCA calendar respond <ref> accept\|decline\|maybe` (one occurrence unless `--series`) |

@@ -44,7 +44,7 @@ async function question({ settings, runtime }: ReturnType<typeof setup>, count: 
     getSettings: () => settings,
     updateSettings: (patch) => Object.assign(settings, patch)
   })
-  selectionCommits.get(runtime.requireStore())!(queue, 'b', false, result)
+  selectionCommits.get(runtime.parts.host.requireStore())!(queue, 'b', false, result)
   const pick = await desktopSelection(Promise.resolve(result), 'b', 'desktop')
   const params = { provider: 'codex', version: 1, accountId: 'b' } as const
   const offer = await manualSwitch(runtime, 'desktop', {
@@ -106,16 +106,18 @@ it.each([1, 2])(
     const fixture = setup(false)
     const { terminal, sent, runtime } = fixture
     const answer = await question(fixture, 2)
-    const watch = runtime.watchPtyChanges
+    const watch = runtime.parts.records.watchPtyChanges
     let listeners = 0
-    vi.spyOn(runtime, 'watchPtyChanges').mockImplementation((listener) => {
-      const off = watch(listener)
-      listeners++
-      return () => {
-        listeners--
-        off()
+    vi.spyOn(runtime.parts.records, 'watchPtyChanges', 'get').mockImplementation(
+      () => (listener) => {
+        const off = watch(listener)
+        listeners++
+        return () => {
+          listeners--
+          off()
+        }
       }
-    })
+    )
     const list = terminal.panes
     let scans = 0
     terminal.panes = async () => {
@@ -154,8 +156,8 @@ it.each([
     }
     const working = new Set([panes[9].paneKey, panes[11].paneKey])
     const phaseOf = (key: string) => (working.has(key) ? ('working' as const) : ('done' as const))
-    vi.mocked(runtime.agentTransitions.phaseOf).mockImplementation(phaseOf)
-    vi.mocked(runtime.agentTransitions.latestRow).mockReturnValue(null)
+    vi.mocked(runtime.parts.agents.agentTransitions.phaseOf).mockImplementation(phaseOf)
+    vi.mocked(runtime.parts.agents.agentTransitions.latestRow).mockReturnValue(null)
     vi.spyOn(runtime.parts.restarts, 'manualPaneRestartRefusal').mockResolvedValue(null)
     const gate = Promise.withResolvers<void>()
     const starts: string[] = []
@@ -193,7 +195,7 @@ it.each([
     const stoppedAt = Date.now()
     working.clear()
     working.add(panes[10].paneKey)
-    vi.mocked(runtime.agentTransitions.latestRow).mockImplementation((key) =>
+    vi.mocked(runtime.parts.agents.agentTransitions.latestRow).mockImplementation((key) =>
       key === panes[11].paneKey
         ? makeRow({
             paneKey: key,

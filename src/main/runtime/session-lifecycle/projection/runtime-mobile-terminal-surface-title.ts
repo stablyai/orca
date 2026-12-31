@@ -1,21 +1,21 @@
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { extractFolderTitle } from '../../../../shared/agent-status/presentation/plain-shell-title'
-import { resolvePaneHeaderTitle } from '../../../../shared/agent-status/presentation/pane-header-title'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { extractFolderTitle } from '#shared/agent-status/presentation/plain-shell-title'
+import { resolvePaneHeaderTitle } from '#shared/agent-status/presentation/pane-header-title'
 import type {
   RuntimeMobileSessionClientTab,
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   disambiguatePlainShellTabTitles,
   parsePlainShellFolderLabelOrdinal,
   parseTerminalDefaultOrdinal,
   resolveTerminalTabTitle,
   type PlainShellDisambiguationTab
-} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+} from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 
 const PLACEHOLDER_TITLE_RE = /^(?:terminal(?: \d+)?)?$/i
 

@@ -4,8 +4,8 @@ import {
   getTaskSourceCacheScope,
   getTaskSourceRuntimeSettings,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import type { JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
+} from '#shared/work-items/task-source-context'
+import type { JiraConnectionStatus } from '#shared/jira/jira-types'
 import {
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
@@ -39,7 +39,7 @@ export function canReuseLoadedJiraStatus(
   return !status.connected || (status.sites?.length ?? 0) > 0
 }
 
-export function getJiraSourceConnectionRevisionKey(
+function getJiraSourceConnectionRevisionKey(
   sourceContext: TaskSourceContext | null
 ): string | null {
   return sourceContext

@@ -9,13 +9,17 @@ import {
   ProviderRelayWorkReader
 } from './provider-relay-work-markers'
 
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { ProviderDetachedJobs } from '../../provider-process/provider-detached-jobs'
 import type { ProviderRelayStop } from './provider-relay-detached-cap'
 
 export { readProviderRelayDetachPolicy } from './provider-relay-detach-policy'
 
 /** The marker group of an agent's turns: one blocked on an approval is waiting, not busy. */
-export const PROVIDER_RELAY_TURN_GROUP = 'turn'
+const PROVIDER_RELAY_TURN_GROUP = 'turn'
+
+/** Each read starts a process, and after a sleep every relay can fall due at once. */
+const jobReadSlots = new PrioritySemaphore(8)
 
 type IdleStopHost = {
   attached: () => boolean
@@ -171,8 +175,14 @@ export class ProviderRelayIdleStop {
     return this.armed && this.work !== null && !this.work.busy && this.host.pendingCount() === 0
   }
 
-  async detachedJobs(): Promise<ProviderDetachedJobs> {
-    return (await this.host.detachedJobs?.()) ?? 'none'
+  /** Waits for a slot, then reads only if the caller still wants the answer. */
+  async detachedJobs(wanted: () => boolean): Promise<ProviderDetachedJobs> {
+    const release = await jobReadSlots.acquire(0)
+    try {
+      return wanted() ? ((await this.host.detachedJobs?.()) ?? 'none') : 'unknown'
+    } finally {
+      release()
+    }
   }
 
   /** Learned at spawn or attach, for a stream that drops without a detach of its own. */
@@ -266,10 +276,8 @@ export class ProviderRelayIdleStop {
       }
     } else if (this.handed && this.reader) {
       // Only ends matter: the app's own view (replayed from its cursor) holds what started since.
-      for (const change of this.reader.read(line)) {
-        if (change.effect !== 'start') {
-          this.handed.apply(change)
-        }
+      for (const change of this.reader.read(line, 'carried')) {
+        this.handed.apply(change)
       }
       if (!this.handed.busy) {
         this.handed = null
@@ -360,7 +368,9 @@ export class ProviderRelayIdleStop {
 
   private async stopUnlessJobRuns(idleStopMs: number): Promise<void> {
     const { work, lastActivityAt } = this
-    const jobs = await this.detachedJobs()
+    const jobs = await this.detachedJobs(
+      () => this.armed && this.work === work && this.lastActivityAt === lastActivityAt
+    )
     // Attached, ended or detached afresh meanwhile: that owns what happens next.
     if (!this.armed || this.work !== work) {
       return

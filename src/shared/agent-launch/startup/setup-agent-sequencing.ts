@@ -130,8 +130,12 @@ function buildPosixSetupScript(
 
   return [
     `rm -f ${marker} ${tmp} 2>/dev/null`,
+    // A closed Setup tab must end the agent's wait. Not INT: after Ctrl+C, Setup can run again there.
+    'trap : HUP TERM',
     setupCommand,
     'status=$?',
+    // A closing terminal signals more than once, and `mv` would die of it.
+    "trap '' HUP TERM",
     `printf '%s:%s\\n' ${nonceValue} "$status" > ${tmp}`,
     `mv -f ${tmp} ${marker}`,
     ...(completionToken
@@ -195,33 +199,35 @@ function hasLeadingPosixEnvAssignment(command: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*=/.test(command.trimStart())
 }
 
-function hasUnquotedPosixCommandSeparator(command: string): boolean {
+const hasUnquotedPosixCommandSeparator = (command: string): boolean =>
+  posixCommandSteps(command).length > 1
+
+/** What a shell runs one after the other, side by side or in a pipe: `a; b && c` is three steps. */
+export function posixCommandSteps(command: string): string[] {
+  const steps: string[] = []
   let quote: "'" | '"' | null = null
-  let escaped = false
-  for (const char of command) {
-    if (escaped) {
-      escaped = false
+  let isAnsi = false
+  let step = ''
+  for (let index = 0; index < command.length; index += 1) {
+    const char = command[index]
+    if (char === '\\' && (quote !== "'" || isAnsi)) {
+      step += command.slice(index, index + 2)
+      index += 1
       continue
     }
-    if (char === '\\') {
-      escaped = true
+    if (quote ? char === quote : char === "'" || char === '"') {
+      quote = quote ? null : char === "'" ? "'" : '"'
+      // In $'it\'s' a backslash escapes, unlike in other single quotes.
+      isAnsi = quote === "'" && command[index - 1] === '$'
+    } else if (!quote && /[;&|\n\r]/.test(char)) {
+      steps.push(step)
+      step = ''
       continue
     }
-    if (quote) {
-      if (char === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (char === "'" || char === '"') {
-      quote = char
-      continue
-    }
-    if (char === ';' || char === '&' || char === '|' || char === '\n' || char === '\r') {
-      return true
-    }
+    step += char
   }
-  return false
+  steps.push(step)
+  return steps
 }
 
 function buildWindowsSetupCommand(

@@ -1,4 +1,3 @@
-import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import {
   getRenderedAttributes,
   mergeAttributes,
@@ -10,13 +9,13 @@ import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
 import { RichMarkdownPlaceholder } from './rich-markdown-placeholder'
-import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
+import { createRichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable, richMarkdownTableCells } from '../tables/rich-markdown-table'
+import { RichMarkdownCellCheckbox } from '../tables/rich-markdown-cell-checkbox'
 import { TableRow } from '@tiptap/extension-table'
-import { BlockMath } from '@tiptap/extension-mathematics'
-import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
-import { RichMarkdownInlineMath, typesetMathOnceMounted } from './rich-markdown-inline-math'
+import { RichMarkdownBlockMath } from './rich-markdown-block-math'
+import { RichMarkdownInlineMath } from './rich-markdown-inline-math'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
   acquireLocalImageSrcLease,
@@ -47,6 +46,9 @@ import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownUnderline } from './rich-markdown-underline'
+import { RichMarkdownUndoableChanges } from './rich-markdown-undoable-changes'
+import { RichMarkdownSpaceAfterCode } from './rich-markdown-space-after-code'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
@@ -58,8 +60,11 @@ import {
 } from '../images/rich-markdown-image-context'
 
 const RichMarkdownCode = Code.extend({
-  // Permit linked code labels while keeping emphasis marks excluded.
-  excludes: 'code bold italic strike underline'
+  // Markdown can link and emphasize code, but `++` around it is not read back as underline.
+  // A mark excluded here is lost as soon as its paragraph is typed in.
+  excludes: 'code underline',
+  // prepareMarkdownCodeSpans adds the rest of the fence, and Tiptap's own fence would double it.
+  renderMarkdown: (node, helpers) => `\`${helpers.renderChildren(node.content ?? [])}\``
 })
 
 export function createRichMarkdownExtensions({
@@ -95,14 +100,18 @@ export function createRichMarkdownExtensions({
       listKeymap: false,
       heading: false,
       paragraph: false,
-      trailingNode: false
+      trailingNode: false,
+      underline: false
     }),
+    RichMarkdownUnderline,
     RichMarkdownListKeymap,
     RichMarkdownListItem,
     hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
+    RichMarkdownUndoableChanges,
     RichMarkdownCode,
+    RichMarkdownSpaceAfterCode,
     RichMarkdownCodeBlockLowlight.extend({
       addNodeView() {
         // This component never reads getPos; earlier typing must not rerender it merely by shifting its position.
@@ -275,25 +284,14 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    RichMarkdownTaskItem.configure({ nested: true }),
+    createRichMarkdownTaskItem(codec.transport.key).configure({ nested: true }),
     ...createOrcaDetailsExtensions(),
     createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
     ...richMarkdownTableCells,
+    RichMarkdownCellCheckbox,
     RichMarkdownInlineMath,
-    BlockMath.extend({
-      ...typesetMathOnceMounted,
-      markdownTokenizer:
-        BlockMath.config.markdownTokenizer &&
-        typeof BlockMath.config.markdownTokenizer !== 'function'
-          ? {
-              ...BlockMath.config.markdownTokenizer,
-              start: createMarkdownTokenizerStart('$$')
-            }
-          : BlockMath.config.markdownTokenizer
-    }).configure({
-      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, displayMode: true, throwOnError: false }
-    }),
+    RichMarkdownBlockMath,
     createRichMarkdownLiteral(codec.transport),
     ...(htmlSuperscriptLinks
       ? [createRichMarkdownHtmlSuperscriptLink(codec.transport, htmlSuperscriptLinkContext!)]
@@ -302,7 +300,8 @@ export function createRichMarkdownExtensions({
     createRawMarkdownHtmlBlock(codec.transport),
     createMarkdownDocLink(codec.transport),
     DragSelectionGuard,
-    createRichMarkdownExtension(codec, htmlSuperscriptLinks).configure({
+    // Only notes: elsewhere an escape may keep `$a^*$ or $b^*$` from turning italic.
+    createRichMarkdownExtension(codec, htmlSuperscriptLinks, hidesIndentation).configure({
       marked: codec.marked,
       markedOptions: {
         gfm: true

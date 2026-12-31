@@ -246,6 +246,8 @@ it('unwraps echoed Antigravity background-task notices across surfaces while pre
     '<SYSTEM_MESSAGE>\n\n[Message] sender=t/task-1 content=Task id "t/task-1" finished.\n</SYSTEM_MESSAGE>'
   )
   check(`${mailNotice}\n\nuser\n${t1('t/task-2')}\n\nmodel\nDone.`, 'Done.')
+  const hookLine = '<SYSTEM_MESSAGE>\nLOG | hit: none\n</SYSTEM_MESSAGE>'
+  check(`Reply.\nuser\n${mailNotice}\n${hookLine}`, `Reply.\n\n${hookLine}`)
   // Fail-closed guards: fenced/blank-line/tab-close, multiline backtick, table->heading, mixed indent, blockquoted,
   // unfenced after prose, mismatched sender/taskId, non-task system msg, unclosed notices, non-Antigravity/subagent/user.
   const fencedCloseOnly =

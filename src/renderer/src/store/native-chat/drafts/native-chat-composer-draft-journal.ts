@@ -10,22 +10,25 @@ import { replayedPaneEdits } from './native-chat-pane-draft-edits'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import * as launches from './native-chat-launch-draft-checkpoint'
 import {
+  hasReturnedDraftPrefix,
   parseLaunchAddition,
+  withIndependentNativeChatComposerDraft,
   withNativeChatComposerDraftAddition,
   type NativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
 import {
   parseStoredNativeChatComposerDraft,
+  type NativeChatComposerDraftOwner,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 import {
+  JOURNAL_KEY,
   PANE_JOURNAL_KEY,
   readPaneJournal,
   writeDraftJournal
 } from './native-chat-pane-draft-quota'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-const JOURNAL_KEY = 'orca:nativeChatComposerDraftJournal:v1'
 // Cap whole drafts and additions separately to protect localStorage quota; always retain removals including the text a transfer cleared to prevent sent drafts returning.
 export const MAX_JOURNAL_CHARS = 256_000
 export const MAX_JOURNAL_ADDITIONS_CHARS = 800_000
@@ -39,7 +42,11 @@ type DraftEntry = EntryBase & {
   readonly draft: StoredNativeChatComposerDraft | null
   readonly transfer?: PaneTransfer
 }
-type AdditionEntry = EntryBase & { readonly addition: NativeChatComposerDraftAddition }
+type AdditionEntry = EntryBase & {
+  readonly addition: NativeChatComposerDraftAddition
+  readonly priorCopies?: number
+  readonly destinationOwner?: NativeChatComposerDraftOwner
+}
 type JournalEntry = DraftEntry | AdditionEntry
 
 function isAddition(entry: JournalEntry): entry is AdditionEntry {
@@ -77,6 +84,8 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
   }
   const parsed = parseStoredNativeChatComposerDraft({
     ...addition,
+    // Older moves journaled the source workspace in addition.owner.
+    owner: entry.destinationOwner,
     text: typeof addition.text === 'string' ? addition.text : '',
     images: Array.isArray(addition.images) ? addition.images : [],
     savedAt: at
@@ -87,6 +96,8 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
           scopeKey,
           at,
           run,
+          priorCopies: typeof entry.priorCopies === 'number' ? entry.priorCopies : undefined,
+          destinationOwner: parsed.owner,
           addition: {
             ...parseLaunchAddition(addition),
             text: parsed.text,
@@ -165,7 +176,7 @@ export function replayNativeChatComposerDraftJournal(
     changed.add(scope)
   }
   const additions = entries.filter(isAddition).sort((left, right) => left.at - right.at)
-  for (const { scopeKey, at, addition } of additions) {
+  for (const { scopeKey, at, addition, priorCopies, destinationOwner } of additions) {
     // Launch additions replay with their source and receipt in one transaction, once the chat exists.
     if (addition.launchSource) {
       continue
@@ -176,11 +187,50 @@ export function replayNativeChatComposerDraftJournal(
       continue
     }
     const from = base ?? { text: '', images: [], savedAt: 0 }
-    const next = withNativeChatComposerDraftAddition(from, addition)
-    drafts.set(scopeKey, { ...from, ...next, savedAt: at })
+    const next = recoverAddition(from, addition, priorCopies)
+    drafts.set(scopeKey, { ...from, ...next, owner: from.owner ?? destinationOwner, savedAt: at })
     changed.add(scopeKey)
   }
   return changed
+}
+
+function trailingCopies(text: string, returned = ''): number {
+  const message = returned.trimEnd()
+  let copies = 0
+  let end = text.trimEnd().length
+  while (message && text.endsWith(message, end)) {
+    end -= message.length
+    if (end && !text.endsWith('\n\n', end)) {
+      break
+    }
+    copies++
+    end -= 2
+  }
+  return copies
+}
+
+function recoverAddition(
+  draft: StoredNativeChatComposerDraft,
+  addition: NativeChatComposerDraftAddition,
+  priorCopies?: number
+) {
+  // A failed write can leave the expected number of copies on disk already.
+  if (priorCopies && trailingCopies(draft.text, addition.text) <= priorCopies) {
+    return withIndependentNativeChatComposerDraft(draft, addition)
+  }
+  if (priorCopies !== undefined && draft.images.length && addition.images?.length) {
+    const held = new Set(draft.images.map(({ id }) => id))
+    const images = addition.images.filter(({ id }) => !held.has(id))
+    // A saved photo may precede the rest of the submission or survive later typing.
+    if (images.length < addition.images.length) {
+      const present = hasReturnedDraftPrefix(draft, addition)
+      return withNativeChatComposerDraftAddition(
+        draft,
+        present ? { images } : { ...addition, images }
+      )
+    }
+  }
+  return withNativeChatComposerDraftAddition(draft, addition)
 }
 
 function selectCheckpoints(held: JournalEntry[], edits: DraftEntry[]): JournalEntry[] | undefined {
@@ -279,11 +329,15 @@ export function journalNativeChatComposerDraftChanges(
   // A failed transfer checkpoint cannot replace ordinary writes at either address.
   if (
     unchanged ||
-    writeDraftJournal(PANE_JOURNAL_KEY, transfers) ||
-    writeDraftJournal(PANE_JOURNAL_KEY, transfers.map(compact)) ||
+    writeDraftJournal(PANE_JOURNAL_KEY, transfers, () => transfers.map(compact)) ||
     plain.length === edits.length
   ) {
-    return writeDraftJournal(JOURNAL_KEY, entries.filter(isOrdinary))
+    const ordinary = entries.filter(isOrdinary)
+    // Skip rewriting the ordinary journal when a pane-only change kept every entry.
+    return (
+      (!plain.length && ordinary.length === held.length - previous.length) ||
+      writeDraftJournal(JOURNAL_KEY, ordinary)
+    )
   }
   return false
 }
@@ -292,12 +346,22 @@ export function journalNativeChatComposerDraftChanges(
 export function journalNativeChatComposerDraftAddition(
   scopeKey: string,
   addition: NativeChatComposerDraftAddition,
-  at: number
+  at: number,
+  before?: string,
+  destinationOwner?: NativeChatComposerDraftOwner
 ): boolean {
   const entries = readEntries(JOURNAL_KEY)
-  entries.push({ scopeKey, at, run: THIS_RUN, addition })
-  const additions = JSON.stringify(entries.filter(isAddition)).length
-  return additions <= MAX_JOURNAL_ADDITIONS_CHARS && writeDraftJournal(JOURNAL_KEY, entries)
+  const copies = before === undefined ? undefined : trailingCopies(before, addition.text)
+  const priorCopies = copies || addition.images?.length ? copies : undefined
+  entries.push({ scopeKey, at, run: THIS_RUN, addition, priorCopies, destinationOwner })
+  // Recovery metadata must not displace a returned message at the input limit.
+  const additions = entries
+    .filter(isAddition)
+    .map((entry) => ({ ...entry, priorCopies: undefined, destinationOwner: undefined }))
+  if (JSON.stringify(additions).length > MAX_JOURNAL_ADDITIONS_CHARS) {
+    return false
+  }
+  return writeDraftJournal(JOURNAL_KEY, entries)
 }
 
 /** A newer timestamp in another window does not acknowledge this window's move. */

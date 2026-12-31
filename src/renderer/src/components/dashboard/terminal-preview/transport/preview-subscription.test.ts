@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type {
   TerminalPreviewConnectResult,
   TerminalPreviewDataPayload
-} from '../../../../../../shared/terminal/replay/terminal-preview'
+} from '#shared/terminal/replay/terminal-preview'
 import { subscribeToPreview } from './preview-subscription'
 
 it('discards a retired snapshot and late write credit while resuming a live preview', async () => {

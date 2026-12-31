@@ -6,7 +6,7 @@ import type { SessionTabsInventoryPublication } from './session-tabs-inventory-p
 // shows up within this long, while a burst of reads still shares one census.
 const LOCAL_TERMINAL_CENSUS_REUSE_MS = 1_000
 
-export type LocalTerminalCensusHost = {
+type LocalTerminalCensusHost = {
   hasPtyController(): boolean
   getPtyControllerGeneration(): number
   listResolvedWorktrees(): Promise<ResolvedWorktree[]>

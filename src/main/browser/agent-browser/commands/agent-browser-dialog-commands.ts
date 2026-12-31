@@ -7,7 +7,7 @@ import {
   answerBrowserJavaScriptDialog,
   getBrowserJavaScriptDialog
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { formatBrowserPasskeyRequest } from '../../../../shared/browser/prompts/browser-passkey-request'
+import { formatBrowserPasskeyRequest } from '#shared/browser/prompts/browser-passkey-request'
 import { cancelBrowserWebAuthnAccountRequests } from '../../webauthn/browser-webauthn-account-picker'
 import {
   ExpectedPageUrlGuard,

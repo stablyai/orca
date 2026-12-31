@@ -1,7 +1,4 @@
-import {
-  childrenByParent,
-  descendants
-} from '../../shared/process-observation/tables/process-tree-walk'
+import { childrenByParent, descendants } from '#shared/process-observation/tables/process-tree-walk'
 import type { WindowsProcessIdentityRow } from './windows-process-table'
 import type {
   WindowsProcessIdentity,

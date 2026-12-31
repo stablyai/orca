@@ -8,7 +8,7 @@ import { computeCodexTrustKey as computeTrustKey } from '../identity/codex-trust
 
 type HooksByEvent = Record<string, HookDefinition[]>
 
-export type CodexUserHookTrustMove = {
+type CodexUserHookTrustMove = {
   oldKey: string
   newKey: string
 }
@@ -44,7 +44,7 @@ function entriesByHookObject(
   return result
 }
 
-export function getMovedCodexUserHookTrust(
+function getMovedCodexUserHookTrust(
   sourcePath: string,
   beforeHooks: HooksByEvent,
   afterHooks: HooksByEvent

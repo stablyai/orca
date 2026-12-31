@@ -9,7 +9,7 @@ import type { RuntimeRepositoryRegistrationController } from '../repositories/ru
 import type { RuntimeRepositorySettingsController } from '../repositories/runtime-repository-settings-controller'
 import type { RuntimeRepositorySparsePresets } from '../repositories/runtime-repository-sparse-presets'
 import { getDefaultCreateProjectParent } from '../repositories/default-create-project-parent'
-import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 export class LazyRuntimeNestedRepoImport {
   private readonly load: () => Promise<RuntimeNestedRepoImport>
@@ -190,7 +190,7 @@ export class LazyRuntimeRepositorySettingsController {
 
   reorder: RuntimeRepositorySettingsController['reorder'] = (orderedIds) => {
     const store = this.deps.getStore()
-    if (!store?.reorderRepos) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     if (!store.reorderRepos(orderedIds)) {

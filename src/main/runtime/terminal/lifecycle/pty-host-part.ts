@@ -65,6 +65,14 @@ export class PtyHostPart implements PtyHost {
       this.deps.startupPrompts().watchLaunchComposer(ptyId, agent),
     readLaunchedAgentForeground: (ptyId, agent, exact) =>
       this.deps.agents().readLaunchedAgentForeground(ptyId, agent, exact),
+    retireLaunch: (ptyId, confirmedExit) => {
+      this.deps.orchestration.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
+      const pty = this.deps.records.ptysById.get(ptyId)
+      if (pty) {
+        pty.foregroundAgent = null
+      }
+      this.deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
+    },
     retireLaunchlessAgent: (paneKey) =>
       this.deps.orchestration.retireHookAuthority(paneKey, { launchRetired: true })
   })
@@ -165,7 +173,7 @@ export class PtyHostPart implements PtyHost {
     // Project-group folder workspaces are not in the worktree map; they resolve on their own.
     const workspaces = [
       ...(await catalog.getResolvedWorktreeMap()).values(),
-      ...(host.store?.getFolderWorkspaces?.() ?? []).map((folder) =>
+      ...(host.store?.getFolderWorkspaces() ?? []).map((folder) =>
         catalog.folderWorkspaceToResolvedWorktree(folder)
       )
     ]
@@ -200,8 +208,8 @@ export class PtyHostPart implements PtyHost {
   }
 
   // Whether a terminal is alive.
-  markPtyLivenessUnverifiable(ptyId: string, reason: string): void {
-    this.ptyLiveness.markUnverifiable(ptyId, reason)
+  markPtyLivenessUnverifiable(...args: Parameters<PtyLiveness['markUnverifiable']>): void {
+    this.ptyLiveness.markUnverifiable(...args)
   }
 
   markPtyLivenessLive(ptyId: string, observedNoLaterThan?: number): void {

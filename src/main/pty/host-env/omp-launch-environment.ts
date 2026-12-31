@@ -1,6 +1,6 @@
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
-import { detectExplicitPiAgentKindFromCommand } from '../../../shared/agent-launch/catalog/pi-agent-kind'
-import { resolveSetupAgentSequenceLaunchCommand } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
+import { detectExplicitPiAgentKindFromCommand } from '#shared/agent-launch/catalog/pi-agent-kind'
+import { resolveSetupAgentSequenceLaunchCommand } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 
 const OMP_DIRECTORY_ENV_KEYS = [

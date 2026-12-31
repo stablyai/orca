@@ -35,7 +35,7 @@ export function markRelayDatabaseError(error: unknown): void {
   }
 }
 
-export function isFencedRelayDatabaseRejection(reason: unknown): boolean {
+function isFencedRelayDatabaseRejection(reason: unknown): boolean {
   if (typeof reason !== 'object' || reason === null) {
     return false
   }

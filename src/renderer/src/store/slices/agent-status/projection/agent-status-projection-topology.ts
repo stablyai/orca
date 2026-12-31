@@ -3,14 +3,14 @@ import {
   orchestrationForStatusRows,
   remoteRowContextsFor
 } from '@/runtime/agent-orchestration/remote-row-orchestration'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { parseAgentStatusPaneIdentity } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import { buildTitleDerivedAgentRows } from '@/lib/workspace/activity/worktree-title-derived-agent-rows'
-import { AgentStatusStoreDraftTable } from '../../../../../../shared/agent-status/store/agent-status-store-table'
-import { migrationUnsupportedToAgentStatusEntry } from '../../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
+import { AgentStatusStoreDraftTable } from '#shared/agent-status/store/agent-status-store-table'
+import { migrationUnsupportedToAgentStatusEntry } from '#shared/agent-status/presentation/migration-unsupported-agent-entry'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 import { stageChatTabTopology } from './agent-status-projection-chat-tabs'
 import {

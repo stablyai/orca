@@ -7,10 +7,10 @@ import {
   RELAY_HOST_DATA_E2EE_READY_HEADER,
   RELAY_HOST_DATA_GENERATION_HEADER,
   RELAY_HOST_DATA_TICKET_HEADER
-} from '../../../../shared/remote-runtime/relay/mobile-relay-phone-protocol'
+} from '#shared/remote-runtime/relay/mobile-relay-phone-protocol'
 import type { PreparedEarlyRelayE2EE } from '../mobile/mobile-socket-wiring'
 
-export type RelayMessagePayload = string | Uint8Array<ArrayBufferLike>
+type RelayMessagePayload = string | Uint8Array<ArrayBufferLike>
 
 export function buildRelayDataUpgradeHeaders(args: {
   connTicket: string
