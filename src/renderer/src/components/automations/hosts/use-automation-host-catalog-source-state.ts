@@ -4,6 +4,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { getManagedOrcadSshTargetId } from '#shared/execution-host/managed-orcad-execution-host'
+import { AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import { useTranslate } from '@/i18n/use-translate'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { automationRuntimePairingRevision } from './automation-authority-identity'
 import type {
   AutomationCatalogRuntimeSource,
   AutomationCatalogSshSource,
@@ -52,7 +56,7 @@ export function useAutomationHostCatalogSourceState({
     ]
   )
 
-  const runtimes = useMemo(
+  const pairedRuntimes = useMemo(
     (): AutomationCatalogRuntimeSource[] =>
       runtimeEnvironments.map((environment) => {
         const bucket = sshStateByEnvironment.get(environment.id)
@@ -77,6 +81,30 @@ export function useAutomationHostCatalogSourceState({
         }
       }),
     [runtimeEnvironments, runtimeStatusByEnvironmentId, sshStateByEnvironment]
+  )
+  const sharedBotHosts = useSharedBotHosts()
+  const t = useTranslate()
+  const runtimes = useMemo(
+    () => [
+      ...pairedRuntimes,
+      ...sharedBotHosts.flatMap(
+        ({ environmentId, ownerName }): AutomationCatalogRuntimeSource[] => {
+          const status = runtimeStatusByEnvironmentId.get(environmentId)?.status
+          return status?.capabilities?.includes(AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY)
+            ? [
+                {
+                  environmentId,
+                  label: t('bots.share.ownersComputer', '{{name}}’s computer', { name: ownerName }),
+                  pairingRevision: automationRuntimePairingRevision([], environmentId),
+                  status: { status },
+                  ssh: undefined
+                }
+              ]
+            : []
+        }
+      )
+    ],
+    [pairedRuntimes, runtimeStatusByEnvironmentId, sharedBotHosts, t]
   )
 
   // A web client's local calls are its paired server's, so Desktop and that runtime are one authority.

@@ -355,8 +355,12 @@ export async function admitTeammateCall<A extends Admitted>(
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
     return 'refusal' in answer ? answer : { ...admitted, params: answer.params }
   }
-  // The shared agent itself, its views, and the caller's own connection: as for any teammate.
-  if (method.share !== 'not-shared' && ['bot', 'scoped', 'self'].includes(method.share.kind)) {
+  // The shared agent itself, its views, their automations and the caller's own connection: as for any
+  // teammate.
+  if (
+    method.share !== 'not-shared' &&
+    ['bot', 'scoped', 'self', 'automation'].includes(method.share.kind)
+  ) {
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
     return 'refusal' in answer
       ? answer

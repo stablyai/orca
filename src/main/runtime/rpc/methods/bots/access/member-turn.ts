@@ -86,7 +86,8 @@ export function memberTurnRefuses(
   if (
     !sessionId ||
     !memberMayNotRun(method) ||
-    memberMayCall(method) ||
+    // Their app checks whose automation it is; in a chat's turn that is read below.
+    (memberMayCall(method) && !isAutomationWrite(method)) ||
     transport.pairedDeviceId !== undefined ||
     transport.plugin !== undefined ||
     !isAgentRpcCaller(resolveRpcCallerIdentity(transport))

@@ -12,8 +12,9 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller, isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import type { BotRequestAsker, BotRequestPerson } from '#shared/bots/access/bot-acts-for'
-import { isAnother, whomCallerWorksFor } from '../../../../bots/turns/bot-read-for'
-import { teammateOf } from '../../../../bots/turns/bot-turn-audience'
+import { isAnother, whomByAccess, whomCallerWorksFor } from '../../../../bots/turns/bot-read-for'
+import { actingTeammateOf, botShareAsker } from '../../../../bots/team-share/bot-share-chats'
+import { isTheirs } from '../../../../bots/team-share/teammate-automations'
 import { fromOwnersTerminal } from '../bots/access/owner-turn'
 import { memberInTurn } from '../bots/access/member-turn'
 import { callerBotChat } from '../bots/chats/chat-list'
@@ -26,13 +27,17 @@ const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
 export function assertBotGroupRoomAutomationCaller(
   target: AutomationBotTarget | undefined,
   caller: string | undefined,
-  context: Pick<RpcContext, 'caller' | 'runtime'>
+  context: Pick<RpcContext, 'caller' | 'callerScope' | 'runtime'>
 ): void {
   const seat = botGroupRoomSeatOfTarget(target)
   if (!target || !seat) {
     return
   }
-  if (context.caller !== undefined && !isAgentRpcCaller(context.caller)) {
+  if (
+    context.caller !== undefined &&
+    !isAgentRpcCaller(context.caller) &&
+    context.callerScope?.kind !== 'bot-share'
+  ) {
     return
   }
   if (
@@ -95,12 +100,27 @@ function refuseIf(refused: unknown, why: string): void {
   }
 }
 
-/** `whomCallerWorksFor`, refused when it can't be read. A person's window or device is no turn's. */
+/** The teammate whose own app makes this call, as their messages in chat name them. */
+export function teammateAsking(context: RpcContext): BotRequestPerson | null {
+  const scope = actingTeammateOf(context)
+  if (!scope) {
+    return null
+  }
+  const bots = context.runtime.parts.bots.records.list()
+  return botShareAsker(bots.find((bot) => bot.id === scope.botId) ?? {}, scope)
+}
+
+/** `whomCallerWorksFor`, refused when it can't be read. A teammate's app asks as they do in chat; the
+ *  owner's own window or device is no turn's. */
 export async function whoAsks(
   context: RpcContext,
   sessionId: string | undefined,
   botId: string | undefined
 ): Promise<BotRequestAsker | undefined> {
+  const teammate = teammateAsking(context)
+  if (teammate && botId) {
+    return whomByAccess(context.runtime, botId, [teammate])
+  }
   if (isPersonRpcCaller(context) || context.pairedDeviceId !== undefined) {
     return undefined
   }
@@ -111,16 +131,6 @@ export async function whoAsks(
       'Orca couldn’t read who asks for this, so it changed nothing. Run the same command again.'
     )
   })
-}
-
-/** Whether an automation was made for this person, by their login or their Orca account. */
-function isTheirs({ home, isFor }: AutomationBotTarget, person: BotRequestPerson): boolean {
-  const idsOf = (one: BotRequestPerson) => [
-    `${one.source}:${one.workspaceId}:${one.userId}`,
-    teammateOf(one)?.accountId
-  ]
-  const theirs = isFor?.kind === 'person' ? idsOf(isFor) : [home]
-  return idsOf(person).some((id) => id !== undefined && theirs.includes(id))
 }
 
 /** An automation someone who may only ask has made keeps them; a teammate's (`home`) already is theirs. */
