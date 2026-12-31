@@ -246,18 +246,20 @@ it.each<[string, Record<string, unknown>[], refused: boolean, chat?: string]>([
 })
 
 it('runs a removed person’s resumed automation, but none for somebody the team no longer has', async () => {
-  const homeOf = (home: string) =>
+  const homeOf = (home: string | undefined, isFor?: AutomationBotTarget['isFor']) =>
     runtimeBotAutomationSessions(runtime).homeOf(makeTestBot({ id: 'ranger', shares }), {
       botId: 'ranger',
       runsIn: 'new',
       resultsTo: 'chat',
-      home
+      ...(home ? { home } : {}),
+      ...(isFor ? { isFor } : {})
     })
   shares = shares.filter((entry) => entry.shareId !== 'share-ana')
   expect(homeOf('ana')).toEqual({ accountId: 'ana' })
   expect(homeOf('lea')).toEqual({ accountId: 'lea' })
   await saveTeam({ ben: 'admin' })
   expect(() => homeOf('lea')).toThrow('no longer has this bot')
+  expect(() => homeOf(undefined, leasChat[0])).toThrow('no longer has this bot')
   expect(homeOf('ana')).toEqual({ accountId: 'ana' })
 })
 
