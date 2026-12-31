@@ -52,22 +52,22 @@ const TS_OBJECT_FUNCTIONS = `[
   (satisfies_expression [${OBJECT_FUNCTIONS} (as_expression ${OBJECT_FUNCTIONS})])
 ]`
 
-const FUNCTION_ASSIGNMENT = `(assignment_expression
-  left: (member_expression property: (property_identifier) @outline_name)
-  right: [(arrow_function) (function_expression) (generator_function) (class)])`
+const chainedFunction = (depth: number): string =>
+  `[(arrow_function) (function_expression) (generator_function) (class)${
+    depth === 0 ? '' : ` (assignment_expression right: ${chainedFunction(depth - 1)})`
+  }]`
 
-// `app.use = function () {}`, and both names of `res.set = res.header = function () {}`.
-const ASSIGNED_FUNCTIONS = [
-  FUNCTION_ASSIGNMENT,
-  `(assignment_expression right: ${FUNCTION_ASSIGNMENT})`,
-  `(assignment_expression
-    left: (member_expression property: (property_identifier) @outline_name)
-    right: (assignment_expression right: [(arrow_function) (function_expression) (generator_function) (class)]))`
-]
-  .map(
-    (assignment) =>
-      `(program (expression_statement ${assignment}) (#not-eq? @outline_name "exports"))`
-  )
+const FUNCTION_ASSIGNMENT = `(assignment_expression
+  left: (member_expression property: (property_identifier) @outline_name) @_target
+  right: ${chainedFunction(4)})`
+
+// `app.use = function () {}`, and each of up to five names in `res.set = res.header = function () {}`.
+const ASSIGNED_FUNCTIONS = [0, 1, 2, 3, 4]
+  .map((depth) => {
+    const assignment =
+      '(assignment_expression right: '.repeat(depth) + FUNCTION_ASSIGNMENT + ')'.repeat(depth)
+    return `(program (expression_statement ${assignment}) (#not-eq? @_target "module.exports"))`
+  })
   .join('\n  ')
 
 export const TS_COMMON_DEFINITIONS = `
