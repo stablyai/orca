@@ -6391,9 +6391,9 @@
       "confirmGitHubMerge": "Fusionner la PR nº {{number}} ?",
       "confirmGitHubSquash": "Compresser les commits et fusionner la PR nº {{number}} ?",
       "confirmGitHubRebase": "Rebaser et fusionner la PR nº {{number}} ?",
-      "confirmGitLabMerge": "Fusionner la demande de fusion nº {{number}} ?",
-      "confirmGitLabSquash": "Compresser les commits et fusionner la demande de fusion nº {{number}} ?",
-      "confirmGitLabRebase": "Rebaser et fusionner la demande de fusion nº {{number}} ?"
+      "confirmGitLabMerge": "Fusionner la merge request nº {{number}} ?",
+      "confirmGitLabSquash": "Compresser les commits et fusionner la merge request nº {{number}} ?",
+      "confirmGitLabRebase": "Rebaser et fusionner la merge request nº {{number}} ?"
     },
     "pagination": {
       "pageUnreachable": "La page {{page}} dépasse la limite des résultats de recherche GitHub.",
