@@ -185,17 +185,11 @@ export function structuredAgentSessionRideAlong(
         words: AgentJournalMessageItem,
         text = plan?.text
       ): AgentJournalMessageItem => {
-        if (!carried && text) {
-          // One context block ahead of the words: merging them would glue it on with a single `\n`.
-          return {
-            ...words,
-            blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...words.blocks]
-          }
-        }
-        return prepend(
-          withRideAlong(words, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
-          ahead
-        )
+        const parts = [...ahead, ...(text ? [text] : []), ...automationResultsRideAlong(results)]
+        return !carried && text
+          ? // One context block ahead of the words: merging them would glue it on with a single `\n`.
+            { ...words, blocks: [{ type: 'text', text: parts.join('\n\n') }, ...words.blocks] }
+          : prepend(words, parts)
       }
       // A plan may only vouch for what the launch gave, with nothing to say.
       const message = compose(sent)

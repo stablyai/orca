@@ -15,6 +15,7 @@ import {
   DESKTOP_CORE_OWNER_SET_ENABLED_CHANNEL,
   type DesktopCoreOwnerStatus
 } from '../../shared/backend/desktop-core-owner-contract'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import {
   BUN_AOT_RUNTIME_ACTIVE_ARGUMENT,
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
@@ -66,6 +67,7 @@ export const appApi = {
       awaitBeforeUnloadCheckpoint
     ),
   desktopCoreOwner: {
+    activeInSession: ORCA_DESKTOP_CORE_OWNER_IS_BACKEND,
     getStatus: (): Promise<DesktopCoreOwnerStatus> =>
       ipcRenderer.invoke(DESKTOP_CORE_OWNER_GET_STATUS_CHANNEL),
     setEnabled: (enabled: boolean): Promise<DesktopCoreOwnerStatus> =>
