@@ -78,16 +78,25 @@ export class InstallPreparation {
       return false
     }
 
+    const afterDownload = trigger === 'after-download'
     const wslHold = wslMoveInstallHold()
-    if (!wslHold && !chatMoveInstallHeld() && !(automatic && hasAutomaticInstallBlockingWork())) {
+    if (
+      !wslHold &&
+      !chatMoveInstallHeld() &&
+      !((automatic || afterDownload) && hasAutomaticInstallBlockingWork())
+    ) {
       return true
     }
 
     handoff.reset()
     status.notifyWindow('updater:quitAndInstallAborted')
     if (!wslHold) {
-      // Live sessions deliberately hold the restart; the update stays ready and a later check retries.
-      status.send({ state: 'downloaded', version, automaticInstallHeld: true }, { force: true })
+      // Live sessions deliberately hold the restart; a later check retries only if automatic installs are on.
+      const retriesLater = !afterDownload || settings.isAutomaticDownloadAndInstallEnabled()
+      status.send(
+        { state: 'downloaded', version, ...(retriesLater ? { automaticInstallHeld: true } : {}) },
+        { force: true }
+      )
       return false
     }
     recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
