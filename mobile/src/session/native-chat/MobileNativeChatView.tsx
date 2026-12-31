@@ -77,6 +77,7 @@ export function MobileNativeChatView({
   status,
   error,
   readFailedFinally = false,
+  onRetryRead,
   clearing = false,
   agent,
   sessionLive,
@@ -370,7 +371,12 @@ export function MobileNativeChatView({
     t,
     turnIndicator?.afterStop
   )
-  const emptyStateView = emptyState ? <MobileNativeChatEmptyStateView copy={emptyState} /> : null
+  const emptyStateView = emptyState ? (
+    <MobileNativeChatEmptyStateView
+      copy={emptyState}
+      onRetry={status === 'error' && !readFailedFinally ? onRetryRead : undefined}
+    />
+  ) : null
 
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (

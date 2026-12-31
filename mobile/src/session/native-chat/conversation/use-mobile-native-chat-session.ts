@@ -47,6 +47,8 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** The read failed for good (damage, or a newer Orca's chat): the error says why, once, and
    *  there is nothing to send into. */
   readFailedFinally?: boolean
+  /** Reads a chat that failed to load again now, ahead of its own next try. */
+  retryRead?: () => void
   /** This phone's /clear is out and its divider has not landed: the old rows are hidden. */
   clearing?: boolean
   hasMore: boolean

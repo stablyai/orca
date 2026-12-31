@@ -263,6 +263,7 @@ export function useMobileStructuredAgentSession(
       status,
       transcriptLoading: status === 'loading' || savedAt !== null,
       ...useMobileStructuredReadError(state),
+      retryRead: sessionState.retryRead,
       clearing,
       hasMore: state.hasOlder && sessionState.olderPages !== 'unavailable' && !clearing,
       olderPages: sessionState.olderPages,
