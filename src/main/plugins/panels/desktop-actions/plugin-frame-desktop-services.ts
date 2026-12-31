@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, shell, webContents } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
+import { grantedHosts, rememberHost } from './plugin-external-host-grants'
 import type { PanelMessageBudget } from '../../../../shared/plugins/frames/plugin-panel-message-budget'
 import type { PluginDesktopFrameServices } from '../../workers/host-api/plugin-host-method-bindings'
 import {
@@ -25,6 +26,7 @@ const DESKTOP_FRAME_RATE_LIMIT = {
 
 // Every main window that hosts plugin frames; a call is honoured only from one of them.
 const hostWindows = new Set<BrowserWindow>()
+const trackedWindows = new WeakSet<BrowserWindow>()
 const budgets = new Map<string, PanelMessageBudget>()
 let services: PluginDesktopFrameServices | null = null
 const getAskOnce = memoizeSuccessfulLoad(() =>
@@ -57,7 +59,7 @@ function callingWindow(scope: PluginHostCallScope): BrowserWindow {
 
 /** Where a host confirmation shows: the calling frame's window; for workers, Orca's focused
  *  full window, else the first one the person can see. */
-function confirmationWindow(
+export function confirmationWindow(
   scope: PluginHostCallScope,
   canConfirmInWindow: (window: BrowserWindow | null) => window is BrowserWindow
 ): BrowserWindow | null {
@@ -93,21 +95,32 @@ async function admit(window: BrowserWindow, pluginId: string): Promise<void> {
 
 export function installPluginDesktopFrameServices(
   window: BrowserWindow,
-  store: Pick<Store, 'getSettings' | 'updateSettings'>
-): void {
-  hostWindows.add(window)
-  window.once('closed', () => {
-    hostWindows.delete(window)
-    for (const key of budgets.keys()) {
-      if (key.startsWith(`${window.id}\0`)) {
-        budgets.delete(key)
+  store:
+    | Pick<Store, 'getSettings' | 'updateSettings'>
+    | {
+        granted: boolean
+        remember: () => void
       }
-    }
-  })
-  if (services) {
-    return
+): PluginDesktopFrameServices {
+  if ('getSettings' in store) {
+    hostWindows.add(window)
   }
-  services = {
+  if (!trackedWindows.has(window)) {
+    trackedWindows.add(window)
+    window.once('closed', () => {
+      hostWindows.delete(window)
+      for (const key of budgets.keys()) {
+        if (key.startsWith(`${window.id}\0`)) {
+          budgets.delete(key)
+        }
+      }
+    })
+  }
+  if ('getSettings' in store && services) {
+    return services
+  }
+  const backend = 'getSettings' in store ? null : store
+  const installed: PluginDesktopFrameServices = {
     async confirm(pluginId, subject, scope) {
       const [{ canConfirmInWindow, confirmPluginAction }, { pluginConfirmationCopy }, askOnce] =
         await Promise.all([
@@ -115,12 +128,18 @@ export function installPluginDesktopFrameServices(
           import('../../consent/plugin-confirmation-copy'),
           getAskOnce()
         ])
+      if (backend) {
+        scope.assertActive()
+      }
       const window = confirmationWindow(scope, canConfirmInWindow)
       if (!canConfirmInWindow(window)) {
         return 'unavailable'
       }
       return askOnce(pluginId, async () => {
         await admit(window, pluginId)
+        if (backend) {
+          scope.assertActive()
+        }
         // A worker that exits or cancels the call closes its question, freeing the plugin's turn.
         const { answer } = await confirmPluginAction(
           window,
@@ -143,12 +162,18 @@ export function installPluginDesktopFrameServices(
       if (!isPluginExternalUrl(url)) {
         throw new Error('url must be an http:, https: or mailto: URL')
       }
+      if (backend) {
+        scope.assertActive()
+      }
       const window = callingWindow(scope)
       const pluginName = scope.pluginName ?? pluginId
       const consent = await confirmPluginExternalOpen({
         window,
-        store,
-        pluginId,
+        granted: (host) =>
+          'getSettings' in store ? grantedHosts(store, pluginId).includes(host) : store.granted,
+        remember: (host) =>
+          'getSettings' in store ? rememberHost(store, pluginId, host) : store.remember(),
+        signal: backend ? scope.signal : undefined,
         pluginName,
         url,
         log: scope.log,
@@ -213,6 +238,9 @@ export function installPluginDesktopFrameServices(
       }
       const parent = callingWindow(scope)
       await admit(parent, pluginId)
+      if (backend) {
+        scope.assertActive()
+      }
       refuseBlocked(input.suggestedName ?? '')
       const name = normalizeBrowserDownloadFilename(
         input.suggestedName ?? 'download',
@@ -232,11 +260,36 @@ export function installPluginDesktopFrameServices(
       // The dialog may have stayed open while the plugin was disabled or removed.
       scope.assertActive()
       const { data } = input
-      await writeFile(result.filePath, data instanceof ArrayBuffer ? new Uint8Array(data) : data)
-      await markPluginSavedFileAsDownloaded(result.filePath)
+      const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data
+      if (backend) {
+        const { replaceLocalFileBytesIfUnchanged } =
+          await import('../../../filesystem/local-file-io/local-disk-bytes-replace')
+        scope.assertActive()
+        const written = await replaceLocalFileBytesIfUnchanged(
+          result.filePath,
+          async (temp, options) => {
+            scope.assertActive()
+            await writeFile(temp, bytes, options)
+            scope.assertActive()
+            await markPluginSavedFileAsDownloaded(temp)
+          },
+          {},
+          scope.assertActive
+        )
+        if (!written.ok) {
+          throw new Error('The destination changed while saving the file')
+        }
+      } else {
+        await writeFile(result.filePath, bytes)
+        await markPluginSavedFileAsDownloaded(result.filePath)
+      }
       return true
     }
   }
+  if (!backend) {
+    services = installed
+  }
+  return installed
 }
 
 /** Any MIME type is accepted; the filter only follows the suggested name's extension. */

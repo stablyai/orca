@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 
 export type OperationRowOperation = Exclude<GitConflictOperation, 'unknown'>
 

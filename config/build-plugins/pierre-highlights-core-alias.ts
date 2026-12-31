@@ -10,14 +10,17 @@ export function createPierreHighlightsCoreAliasPlugin(): Plugin {
   return {
     name: 'orca-pierre-highlights-core-alias',
     enforce: 'pre',
-    resolveId(source, importer) {
-      if (
-        source !== '@pierre/highlights' ||
-        !importer?.replaceAll('\\', '/').includes('/@pierre/diffs/')
-      ) {
-        return null
+    resolveId: {
+      filter: { id: /^@pierre\/highlights$/ },
+      handler(source, importer) {
+        if (
+          source !== '@pierre/highlights' ||
+          !importer?.replaceAll('\\', '/').includes('/@pierre/diffs/')
+        ) {
+          return null
+        }
+        return CORE_ENTRY
       }
-      return CORE_ENTRY
     }
   }
 }

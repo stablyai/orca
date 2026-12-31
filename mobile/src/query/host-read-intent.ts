@@ -1,7 +1,7 @@
 import type { HostQueryRead } from './host-query'
 
 /** The app just came to the foreground: its next reads are the user looking, not a timer. */
-export const FOREGROUND_READ_WINDOW_MS = 5_000
+const FOREGROUND_READ_WINDOW_MS = 5_000
 
 let lastForegroundAt = Date.now()
 
@@ -11,7 +11,7 @@ export function noteAppForegrounded(now = Date.now()): void {
 }
 
 /** A clock set back before the last foreground says nothing about a recent return. */
-export function wasAppForegroundedRecently(now = Date.now()): boolean {
+function wasAppForegroundedRecently(now = Date.now()): boolean {
   const elapsed = now - lastForegroundAt
   return elapsed >= 0 && elapsed < FOREGROUND_READ_WINDOW_MS
 }

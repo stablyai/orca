@@ -90,7 +90,7 @@ export function classifyCodexManagedLaunch(
     managedVersion: managed ? parseCliVersion(basename(dirname(dirname(resolvedCommand)))) : null
   }
 }
-export type CodexManagedFreshness =
+type CodexManagedFreshness =
   | { kind: 'outdated' }
   | { kind: 'current-managed'; version: string | null }
   | { kind: 'unmanaged' }

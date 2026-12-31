@@ -11,7 +11,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type { IMessageAccess } from '../../../../../shared/connector-imessage-contract'
+import type { IMessageAccess } from '#shared/connector-imessage-contract'
 import { SignedInAs } from '../connectors/connector-connect-parts'
 
 export function Access({

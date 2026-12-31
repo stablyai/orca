@@ -21,7 +21,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
-} from '../../../../../../shared/markdown/markdown-carousel'
+} from '#shared/markdown/markdown-carousel'
 import {
   getRichMarkdownImageResolverContextVersion,
   readRichMarkdownImageResolverContext,

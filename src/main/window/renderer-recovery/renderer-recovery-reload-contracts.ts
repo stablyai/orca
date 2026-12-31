@@ -46,6 +46,7 @@ export type RendererRecoveryReloadWatchdog = {
 }
 
 export type RecoveryReload = {
+  trigger: RecoveryReloadTrigger
   attempt: number
   details: Electron.RenderProcessGoneDetails
   recentRecoveryCount: number

@@ -1,4 +1,8 @@
-import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+import {
+  isBuiltInAiVaultAgent,
+  type AiVaultSession,
+  type BuiltInAiVaultAgent
+} from '../contracts/ai-vault-types'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { isOrcaJournalSessionPath } from './orca-journal-session-path'
 
@@ -76,13 +80,13 @@ const logFileResolvers = {
     kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null,
   // Compressed .jsonl.zstd DSH logs cannot open as plain text in Monaco; match Codex's .jsonl-only policy.
   dsh: jsonlLog
-} satisfies Record<AiVaultAgent, LogFileResolver>
+} satisfies Record<BuiltInAiVaultAgent, LogFileResolver>
 
 export function aiVaultSessionLogFilePath(
   session: Pick<AiVaultSession, 'agent' | 'filePath'>
 ): string | null {
   const filePath = session.filePath.trim()
-  if (!filePath || isOrcaJournalSessionPath(filePath)) {
+  if (!filePath || isOrcaJournalSessionPath(filePath) || !isBuiltInAiVaultAgent(session.agent)) {
     return null
   }
   return logFileResolvers[session.agent](filePath)

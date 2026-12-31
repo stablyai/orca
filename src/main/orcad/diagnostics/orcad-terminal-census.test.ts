@@ -18,7 +18,7 @@ import {
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { rollbackRecountRefusal } from '../../managed-server/lifecycle/orcad-rollback-admission'
-import { countOrcadTerminals } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { countOrcadTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { retireOrcadDaemonIfIdle } from '../daemon/orcad-daemon-retirement'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
 

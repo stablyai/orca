@@ -5,6 +5,7 @@ import { onHostShutdown } from '../../../host/host-shutdown-state'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { PhoneAlerts, PhoneAlertsDeps } from './phone-alerts-contract'
 import { TerminalAgentPhonePush } from './terminal-agent-phone-push'
+import { isPhoneFinishSnoozed } from './thread-notification-snoozes'
 import { readTerminalAgentWorkspaceLabels } from './terminal-agent-workspace-labels'
 
 export class PhoneAlertsPart implements PhoneAlerts {
@@ -13,6 +14,8 @@ export class PhoneAlertsPart implements PhoneAlerts {
   constructor(private readonly deps: PhoneAlertsDeps) {
     const { host, records, catalog, events, agents, bots } = deps
     this.terminalAgentPhonePush = new TerminalAgentPhonePush({
+      isFinishSnoozed: (paneKey, news) =>
+        !!host.store && isPhoneFinishSnoozed(host.store, paneKey, news),
       hasWindow: () => this.windowPushesPhones(),
       readNotificationSettings: () => host.store?.getSettings().notifications,
       readWorkspaceLabels: (worktreeId, paneKey) => this.readWorkspaceLabels(worktreeId, paneKey),

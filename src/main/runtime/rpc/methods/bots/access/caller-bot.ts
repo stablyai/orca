@@ -20,6 +20,18 @@ export function botNamed(
   return bot
 }
 
+/** The bot with this id only, for a caller that already has one: no name, no check that bots are on. */
+export function botById(
+  context: { runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } } },
+  botId: string
+): Bot {
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+  if (!bot) {
+    throw new InvalidArgumentError('bot_not_found')
+  }
+  return bot
+}
+
 /** The bot `botId` names, else the calling chat's; a session id names a chat only on its own host,
  *  so a paired client's claim names none. */
 export function namedOrCallerBot(

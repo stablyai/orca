@@ -72,7 +72,8 @@ type UseIpynbDocumentEditingArgs = {
   notebook: ParsedIpynb | null
   onContentChange: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
-  onDeactivateEditor: () => void
+  /** Null ends editing. */
+  onEditCell: (cellKey: string | null) => void
 }
 
 export function useIpynbDocumentEditing({
@@ -81,7 +82,7 @@ export function useIpynbDocumentEditing({
   notebook,
   onContentChange,
   onDirtyStateHint,
-  onDeactivateEditor
+  onEditCell
 }: UseIpynbDocumentEditingArgs) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [sourceDrafts, setSourceDrafts] = useState<Record<string, string>>({})
@@ -264,7 +265,7 @@ export function useIpynbDocumentEditing({
   const applyStructuralChange = useCallback(
     (getNextContent: StructuralChange): void => {
       const text = flushSourceDrafts()
-      onDeactivateEditor()
+      onEditCell(null)
       requestStructuralFrame(structuralFrameIdsRef, () => {
         // Why: read in the frame, or this edit would overwrite an earlier one in the same frame.
         const latest = latestNotebook()
@@ -274,7 +275,7 @@ export function useIpynbDocumentEditing({
         }
       })
     },
-    [applyContent, flushSourceDrafts, latestNotebook, onDeactivateEditor]
+    [applyContent, flushSourceDrafts, latestNotebook, onEditCell]
   )
   const applyCellChange = (index: number, getNextContent: CellChange): void => {
     const rendered = notebookRef.current
@@ -288,7 +289,7 @@ export function useIpynbDocumentEditing({
     applyCellChange(index, (latest, at) => updateIpynbCellKind(latest, at, kind))
   }
   const insertCell = (index: number, kind: IpynbCellKind): void => {
-    applyCellChange(index, (latest, at) => insertIpynbCell(latest, at, kind))
+    applyCellChange(index, (latest, at) => insertIpynbCell(latest, at, kind, onEditCell))
   }
   const moveCell = (index: number, direction: -1 | 1): void => {
     applyCellChange(index, (latest, at) => moveIpynbCell(latest, at, direction))

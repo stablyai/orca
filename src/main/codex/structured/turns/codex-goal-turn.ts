@@ -7,7 +7,14 @@ import type { CodexSession } from '../session-lifecycle/codex-structured-session
 export function noteCodexGoalTurn(
   session: Pick<
     CodexSession,
-    'threadId' | 'connection' | 'dispatchEchoes' | 'goalActive' | 'goalTurnId'
+    | 'threadId'
+    | 'connection'
+    | 'dispatchEchoes'
+    | 'goalActive'
+    | 'goalTurnId'
+    | 'appliedSettings'
+    | 'appliedTurnOptions'
+    | 'appliedTurnInputOptions'
   >,
   method: string,
   params: unknown
@@ -25,12 +32,19 @@ export function noteCodexGoalTurn(
   const turnId = readCodexTurnId(params)
   if (turnId) {
     // The send behind a replayed turn belongs to an earlier acquisition, so its opener is unknown.
-    session.goalTurnId =
-      session.goalActive &&
-      !isCodexHistoricalReplay(session) &&
-      !session.dispatchEchoes.mayHaveOpened(threadId, turnId)
-        ? turnId
-        : undefined
+    const startedItself =
+      !isCodexHistoricalReplay(session) && !session.dispatchEchoes.mayHaveOpened(threadId, turnId)
+    session.goalTurnId = session.goalActive && startedItself ? turnId : undefined
+    const interactionMode = session.appliedSettings?.confirmedInteractionMode
+    // A send records its own turn's mode; a turn Codex starts by itself runs in the thread's.
+    if (
+      startedItself &&
+      interactionMode &&
+      interactionMode !== session.appliedTurnInputOptions?.interactionMode
+    ) {
+      session.appliedTurnOptions = { ...session.appliedTurnOptions, interactionMode }
+      session.appliedTurnInputOptions = { ...session.appliedTurnInputOptions, interactionMode }
+    }
   }
 }
 

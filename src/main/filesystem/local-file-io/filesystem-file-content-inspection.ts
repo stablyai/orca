@@ -1,12 +1,12 @@
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
   filePreviewExtension
-} from '../../../shared/file-preview/file-preview-kind'
-import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
-import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
-import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebook-size-limits'
-import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
-import { hasUtf16ByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/file-preview/file-preview-kind'
+import { localLogFileIdentity } from './local-log-tail-reader'
+import { BINARY_PROBE_BYTES, isBinaryBuffer } from '#shared/file-preview/binary-buffer'
+import { MAX_NOTEBOOK_FILE_BYTES } from '#shared/editor/notebooks/notebook-size-limits'
+import type { LocalFileContent } from '#shared/file-content/local-file-content'
+import { hasUtf16ByteOrderMark } from '#shared/text/byte-order-mark'
 import { readUtf16Text } from './utf16-disk-signature'
 import {
   fileTooLargeError,

@@ -1,7 +1,7 @@
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 /** "Ana", "Ana or Bo", "Ana, Bo or Cy". */
 function botNames(bots: readonly Bot[], t: Translate): string {

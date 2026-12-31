@@ -18,7 +18,7 @@ import { JiraIssueCell, JiraPriorityText, unassignedLabel } from './task-page-ji
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-export type TaskPageJiraIssueSection = {
+type TaskPageJiraIssueSection = {
   key: string
   label: string
   issues: JiraIssue[]
@@ -120,6 +120,8 @@ function JiraIssueRow({
   onOpenWorkspace?: (workspace: Worktree) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Shared by both copy menus, so a click beside the popover keeps what was typed.
+  const [otherPrompt, setOtherPrompt] = useState('')
   const workspaces = getIssueWorkspaces?.(issue) ?? []
   const labels = issue.labels.slice(0, 3)
   const contextLabel =
@@ -130,7 +132,11 @@ function JiraIssueRow({
   return (
     // Why: the row contains action buttons, so a native button wrapper would
     // create invalid nested buttons; role + keyboard handling preserves access.
-    <JiraIssueRowCopyMenu issue={issue}>
+    <JiraIssueRowCopyMenu
+      issue={issue}
+      otherPrompt={otherPrompt}
+      onOtherPromptChange={setOtherPrompt}
+    >
       <div
         role="button"
         tabIndex={0}
@@ -210,7 +216,11 @@ function JiraIssueRow({
           ))}
 
         <div className="flex shrink-0 items-center justify-end gap-1">
-          <JiraIssueRowCopyMenu issue={issue} />
+          <JiraIssueRowCopyMenu
+            issue={issue}
+            otherPrompt={otherPrompt}
+            onOtherPromptChange={setOtherPrompt}
+          />
           {onOpenWorkspace && workspaces.length > 0 ? (
             <JiraLinkedWorkspaceAction
               issue={issue}

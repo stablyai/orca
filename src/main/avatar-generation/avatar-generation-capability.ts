@@ -55,6 +55,8 @@ async function quickOutput(
     child.stdout?.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf-8')
     })
+    // Unread stderr keeps a Windows job child from closing; `codex login status` answers there.
+    child.stderr?.resume()
     child.on('error', () => {
       clearTimeout(timer)
       resolve(null)
@@ -67,7 +69,7 @@ async function quickOutput(
 }
 
 /** `codex features list` prints one `name  stage  enabled` row per feature. */
-export function codexImageGenerationEnabled(featureList: string): boolean {
+function codexImageGenerationEnabled(featureList: string): boolean {
   return /^image_generation\s+.*\btrue\s*$/m.test(featureList)
 }
 

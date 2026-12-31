@@ -65,7 +65,8 @@ const EVENTS: Pick<AutomationConnectorEventTrigger, 'source' | 'event'>[] = [
   ...AUTOMATION_EVENT_KINDS.github.map((event) => ({ source: 'github' as const, event })),
   ...AUTOMATION_EVENT_KINDS.linear.map((event) => ({ source: 'linear' as const, event })),
   ...AUTOMATION_EVENT_KINDS.lark.map((event) => ({ source: 'lark' as const, event })),
-  ...AUTOMATION_EVENT_KINDS.telegram.map((event) => ({ source: 'telegram' as const, event }))
+  ...AUTOMATION_EVENT_KINDS.telegram.map((event) => ({ source: 'telegram' as const, event })),
+  ...AUTOMATION_EVENT_KINDS.teams.map((event) => ({ source: 'teams' as const, event }))
 ]
 
 function eventOf(head: string): Pick<AutomationConnectorEventTrigger, 'source' | 'event'> {

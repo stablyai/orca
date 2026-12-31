@@ -1,10 +1,14 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
 import { canonicalJson } from '#shared/json/canonical-json'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { fingerprintString } from '#shared/text/string-fingerprint'
-import { questionAnswerDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  approvalWordsDraftScopeKey,
+  questionAnswerDraftScopeKey
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
@@ -20,7 +24,7 @@ export type NativeChatQuestionForm = {
 export type NativeChatQuestionAnswerDraftKey = {
   sessionId: string
   promptKey: string
-  /** `nativeChatQuestionsAskedKey` of the prompt's questions. */
+  /** Fingerprint of the whole request, `nativeChatQuestionsAskedKey` for a question. */
   asked: string
 }
 
@@ -41,8 +45,8 @@ const StoredAnswer = lazyZodSchema(() =>
   })
 )
 
-function readStoredAnswer(sessionId: string) {
-  const stored = readNativeChatDraftCache(questionAnswerDraftScopeKey(sessionId))
+function readStoredAnswer(scopeKey: string) {
+  const stored = readNativeChatDraftCache(scopeKey)
   if (!stored) {
     return undefined
   }
@@ -53,12 +57,11 @@ function readStoredAnswer(sessionId: string) {
   }
 }
 
-export function readNativeChatQuestionAnswerDraft({
-  sessionId,
-  promptKey,
-  asked
-}: NativeChatQuestionAnswerDraftKey): NativeChatQuestionForm | undefined {
-  const stored = readStoredAnswer(sessionId)
+export function readNativeChatQuestionAnswerDraft(
+  { sessionId, promptKey, asked }: NativeChatQuestionAnswerDraftKey,
+  scopeKey = questionAnswerDraftScopeKey(sessionId)
+): NativeChatQuestionForm | undefined {
+  const stored = readStoredAnswer(scopeKey)
   return stored?.promptKey === promptKey && stored.asked === asked
     ? { index: stored.index, selections: stored.selections, otherText: stored.otherText }
     : undefined
@@ -67,19 +70,43 @@ export function readNativeChatQuestionAnswerDraft({
 /** Null drops this prompt's saved answer and leaves another prompt's alone. */
 export function writeNativeChatQuestionAnswerDraft(
   { sessionId, promptKey, asked }: NativeChatQuestionAnswerDraftKey,
-  form: NativeChatQuestionForm | null
+  form: NativeChatQuestionForm | null,
+  scopeKey = questionAnswerDraftScopeKey(sessionId)
 ): void {
   if (form) {
-    writeNativeChatDraftCache(
-      questionAnswerDraftScopeKey(sessionId),
-      JSON.stringify({ v: 1, promptKey, asked, ...form })
-    )
-  } else if (readStoredAnswer(sessionId)?.promptKey === promptKey) {
-    writeNativeChatDraftCache(questionAnswerDraftScopeKey(sessionId), '')
+    writeNativeChatDraftCache(scopeKey, JSON.stringify({ v: 1, promptKey, asked, ...form }))
+  } else if (readStoredAnswer(scopeKey)?.promptKey === promptKey) {
+    writeNativeChatDraftCache(scopeKey, '')
   }
 }
 
-/** Drops the saved answer once the host no longer has its question open, wherever it was settled. */
+/** The words typed on a chat's open approval, saved apart from the answer to its question. */
+export function useNativeChatApprovalWords(key: NativeChatQuestionAnswerDraftKey | null) {
+  const scopeKey = key ? approvalWordsDraftScopeKey(key.sessionId) : undefined
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      scopeKey === undefined ? () => {} : subscribeToNativeChatComposerDraft(scopeKey, listener),
+    [scopeKey]
+  )
+  const words = useSyncExternalStore(subscribe, () =>
+    key ? (readNativeChatQuestionAnswerDraft(key, scopeKey)?.otherText[0] ?? '') : ''
+  )
+  const setWords = (text: string): void => {
+    if (key) {
+      const form = text ? { index: 0, selections: [], otherText: [text] } : null
+      writeNativeChatQuestionAnswerDraft(key, form, scopeKey)
+    }
+  }
+  /** Puts refused words back, unless something was typed since. */
+  const returnWords = (text: string): void => {
+    if (scopeKey && !readStoredAnswer(scopeKey)) {
+      setWords(text)
+    }
+  }
+  return { words, setWords, returnWords }
+}
+
+/** Drops a saved answer or approval's words once the host no longer has that prompt open. */
 export function useNativeChatQuestionAnswerDraftCleanup(
   sessionId: string,
   controller: Pick<
@@ -93,9 +120,17 @@ export function useNativeChatQuestionAnswerDraftCleanup(
     controller.prompts.map(({ itemId, revision }) => `${itemId}:${revision}`)
   )
   useEffect(() => {
-    const stored = isHostAnswer ? readStoredAnswer(sessionId) : undefined
-    if (stored && !openKeys.includes(JSON.stringify(stored.promptKey))) {
-      writeNativeChatDraftCache(questionAnswerDraftScopeKey(sessionId), '')
+    if (!isHostAnswer) {
+      return
+    }
+    for (const scopeKey of [
+      questionAnswerDraftScopeKey(sessionId),
+      approvalWordsDraftScopeKey(sessionId)
+    ]) {
+      const stored = readStoredAnswer(scopeKey)
+      if (stored && !openKeys.includes(JSON.stringify(stored.promptKey))) {
+        writeNativeChatDraftCache(scopeKey, '')
+      }
     }
   }, [sessionId, isHostAnswer, openKeys])
 }

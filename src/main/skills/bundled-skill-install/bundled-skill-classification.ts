@@ -10,10 +10,10 @@ import { bundledSkillTreeSignature } from './bundled-skill-tree-signature'
 import type { BundledSkillFilesystem } from './bundled-skill-filesystem'
 
 /** `current`/`released`: the folder holds only Orca's SKILL.md, so it is safe to replace or delete. */
-export type BundledSkillFolderClass = 'absent' | 'current' | 'released' | 'edited' | 'other'
+type BundledSkillFolderClass = 'absent' | 'current' | 'released' | 'edited' | 'other'
 
 /** Planning also tells another Orca build's copy apart from a user edit. */
-export type PlannedFolderClass = BundledSkillFolderClass | 'other-build'
+type PlannedFolderClass = BundledSkillFolderClass | 'other-build'
 
 export const ORCA_COPY_CLASSES = new Set<PlannedFolderClass>([
   'current',
@@ -22,7 +22,7 @@ export const ORCA_COPY_CLASSES = new Set<PlannedFolderClass>([
   'other-build'
 ])
 
-export type ClassifiedBundledSkillPath = {
+type ClassifiedBundledSkillPath = {
   folderClass: BundledSkillFolderClass
   observed: BundledSkillObserved
 }

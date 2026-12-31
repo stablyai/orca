@@ -24,7 +24,7 @@ export async function listWindowsDrives(
 ): Promise<DriveListing> {
   // Keep the separator because bare `M:` is drive-relative on Windows.
   const roots = await Promise.all(
-    [...DRIVE_LETTERS].map(async (letter) => {
+    DRIVE_LETTERS.split('').map(async (letter) => {
       const root = `${letter}:\\`
       let stats: Stats
       try {

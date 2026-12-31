@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import {
   getAutomationRunListedAt,
   type AutomationRun
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   formatAutomationDateTime,
@@ -15,12 +15,10 @@ import {
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
-import { formatAutomationRunLabel } from '../runs/automation-run-identity-label'
+import { formatAutomationRunLabel, RECENT_RUN_LIMIT } from '../runs/automation-run-identity-label'
 import { automationRunSkipReason } from '../runs/automation-run-error-copy'
 import { AutomationRunStatusDot } from '../runs/AutomationRunStatusDot'
-import { getAutomationPrecheckSkipDetail } from '../../../../../shared/automations/launch/automation-precheck'
-
-const RECENT_RUN_LIMIT = 8
+import { getAutomationPrecheckSkipDetail } from '#shared/automations/launch/automation-precheck'
 
 /** The newest runs beside the settings; each opens its run page. */
 export function AutomationRecentRunsRail({
@@ -51,12 +49,14 @@ export function AutomationRecentRunsRail({
       <h3
         id="automation-recent-runs-title"
         className={cn(
-          'flex items-center justify-between border-b border-border/60 px-4 py-2.5 text-muted-foreground',
+          'flex items-center justify-between border-b border-border/60 px-4 py-2.5',
           AUTOMATION_EDITOR_SECTION_LABEL_CLASS
         )}
       >
         {t('auto.components.automations.recentRuns.title', 'Recent runs')}
-        {notice ? null : <span className="font-normal tabular-nums">{runs.length}</span>}
+        {notice ? null : (
+          <span className="font-normal tabular-nums text-muted-foreground">{runs.length}</span>
+        )}
       </h3>
       {notice ? (
         <div className="grid gap-2 px-4 py-3" data-testid="automation-run-history-failure">

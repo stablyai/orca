@@ -1,14 +1,16 @@
-import { measureUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { parseCsv } from './csv-parse'
 import { CSV_MAX_COLUMNS, CSV_RECORD_BYTES } from './csv-byte-index'
 import { assertCsvTableEditBytes } from './csv-table-edit-budget'
-import { editCsvTextCells } from './csv-text-cell-edits'
+import { detectCsvDelimiter, isBlankCsvSniffText } from './csv-delimiter-detection'
+import { editCsvTextCells, protectCsvHeaderDelimiter } from './csv-text-cell-edits'
 import { csvRecordTokens } from './csv-source-record'
 import { serializeCsvRecord } from './csv-serialization'
 import { CsvPreviewError } from './csv-preview-error'
 
 export type CsvTextDocument = {
   source: string
+  filePath: string
   delimiter: string
   rows: string[][]
   columnCount: number
@@ -30,7 +32,11 @@ export type CsvTableMutation =
   | { kind: 'delete-columns'; columns: number[] }
   | { kind: 'move-column'; from: number; to: number }
 
-export function parseCsvTextDocument(source: string, delimiter: string): CsvTextDocument {
+export function parseCsvTextDocument(
+  source: string,
+  delimiter: string,
+  filePath = ''
+): CsvTextDocument {
   const starts: number[] = []
   const contentEnds: number[] = []
   const ends: number[] = []
@@ -47,6 +53,7 @@ export function parseCsvTextDocument(source: string, delimiter: string): CsvText
   const terminated = ends.findIndex((end, index) => end > contentEnds[index]!)
   return {
     source,
+    filePath,
     delimiter,
     rows: parsed.rows,
     columnCount: parsed.maxColumns,
@@ -113,6 +120,8 @@ export function mutateCsvTextDocument(
       const column = columns.splice(mutation.from, 1)[0]!
       columns.splice(mutation.to, 0, column)
     }
+    // Column edits pad every row. Even empty cells need a separator between consecutive fields or records.
+    assertCsvTableEditBytes(Math.max(0, rows.length * columns.length - 1))
     for (let index = 0; index < rows.length; index += 1) {
       const original = rows[index]!
       rows[index] = columns.map((column) =>
@@ -191,19 +200,29 @@ export function mutateCsvTextDocument(
     previousEnding = ending
   }
   const result = parts.join('')
+  let header = ''
   parseCsv(result, document.delimiter, {
     maxCells: 1024 * 1024 + 1,
     maxColumns: CSV_MAX_COLUMNS,
     maxRecordLength: CSV_RECORD_BYTES,
     retainRows: false,
     onRecord: (start, contentEnd) => {
-      if (
-        measureUtf8ByteLength(result.slice(start, contentEnd), { stopAfterBytes: CSV_RECORD_BYTES })
-          .exceededLimit
-      ) {
+      const record = result.slice(start, contentEnd)
+      if (!header && !isBlankCsvSniffText(record)) {
+        header = record
+      }
+      if (measureUtf8ByteLength(record, { stopAfterBytes: CSV_RECORD_BYTES }).exceededLimit) {
         throw new CsvPreviewError('record-limit')
       }
     }
   })
-  return result
+  const detected = detectCsvDelimiter(document.filePath, result)
+  if (
+    detected === document.delimiter ||
+    !header.includes(detected) ||
+    detectCsvDelimiter(document.filePath, document.source) !== document.delimiter
+  ) {
+    return result
+  }
+  return protectCsvHeaderDelimiter(document, result, header, detected, bytes)
 }
