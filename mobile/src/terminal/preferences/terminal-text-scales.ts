@@ -25,8 +25,7 @@ export function snapTerminalTextScale(scale: number): number {
 
 /** A resting two-finger touch drifts a few percent, so a pinch must move a whole point before the size changes. */
 export function pinchedTerminalTextScale(current: number, pinched: number): number {
-  // Why: scales are points / 13, so an exact one-point move such as 9 -> 8 computes to 0.99999…;
-  // allow for that float error or the pinch can never reach the 8 pt and 26 pt limits.
+  // An exact one-point move, such as 9 to the 8 pt limit, computes to just under 1.
   return Math.abs(pinched - current) * TERMINAL_BASE_FONT_PX < 1 - 1e-9
     ? current
     : snapTerminalTextScale(pinched)
