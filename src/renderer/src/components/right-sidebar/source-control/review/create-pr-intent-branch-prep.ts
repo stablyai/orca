@@ -1,8 +1,7 @@
-import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
 import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
-import { extractIpcErrorMessage, outcomeUnknownText } from '@/runtime/errors/ipc-error'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import {
   getCreatePrIntentCommitFailureNoticeMessage,
@@ -207,21 +206,18 @@ export async function runCreatePrIntentBranchPrep({
     const commitFailure = operationStore.getState().commitError
     setCreatePrIntentNotice({
       tone: 'destructive',
-      message:
-        commitFailure === BACKEND_OUTCOME_UNKNOWN_CODE
-          ? outcomeUnknownText()
-          : getCreatePrIntentCommitFailureNoticeMessage(commitFailure, {
-              fallback: translate(
-                'auto.components.right.sidebar.SourceControl.createPrIntentCommitFailed',
-                'Could not commit changes. Fix the issue, then retry Create PR.'
-              ),
-              withSummary: (summary) =>
-                translate(
-                  'auto.components.right.sidebar.SourceControl.createPrIntentCommitBlockedSummary',
-                  'Commit blocked: {{value0}} Fix the issue, then retry Create PR.',
-                  { value0: summary }
-                )
-            })
+      message: getCreatePrIntentCommitFailureNoticeMessage(commitFailure, {
+        fallback: translate(
+          'auto.components.right.sidebar.SourceControl.createPrIntentCommitFailed',
+          'Could not commit changes. Fix the issue, then retry Create PR.'
+        ),
+        withSummary: (summary) =>
+          translate(
+            'auto.components.right.sidebar.SourceControl.createPrIntentCommitBlockedSummary',
+            'Commit blocked: {{value0}} Fix the issue, then retry Create PR.',
+            { value0: summary }
+          )
+      })
     })
     return false
   }

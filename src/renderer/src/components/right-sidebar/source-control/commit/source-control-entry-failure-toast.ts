@@ -1,5 +1,4 @@
 import { toast } from 'sonner'
-import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { translate } from '@/i18n/i18n'
 import { readGitCommandFailureMessage } from './git-command-failure-message'
 import { useAppStore } from '@/store/index'
@@ -91,8 +90,7 @@ export function showSourceControlEntryFailureToast({
 }): void {
   const isActiveWorktree = useAppStore.getState().activeWorktreeId === worktreeId
   const title = entryFailureTitle(operation, filePath, deletesFile)
-  const offerRetry =
-    Boolean(onRetry) && entryRowsVisible(worktreeId) && !isBackendOutcomeUnknown(error)
+  const offerRetry = Boolean(onRetry) && entryRowsVisible(worktreeId)
   const failure: EntryFailure = { worktreeId }
   shownEntryFailure = failure
   toast.error(

@@ -117,7 +117,6 @@ export class BackendHeldCalls {
           attempts >= MAX_LOSSES ||
           (isRead && this.failedStarts >= MAX_LOSSES)
         ) {
-          dispatch.sent = again || undefined
           throw error
         }
         // A stalled port closes before the child exits.

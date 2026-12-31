@@ -27488,7 +27488,6 @@
       "undoCreateKeptContent": "L’annulation a conservé « {{name}} », car du contenu a été ajouté après sa création.",
       "fileMoveFailed": "Impossible de déplacer « {{name}} ».",
       "fileRenameFailed": "Impossible de renommer « {{name}} ».",
-      "orcaRestartedMayBeDone": "Orca a redémarré avant de pouvoir le confirmer. L’action a peut-être été effectuée.",
       "worktreeCreateFailed": "Impossible de créer le worktree.",
       "missingBaseBranchHelp": "Créez un premier commit (par exemple sur main), ou sélectionnez une branche existante dans « Créer à partir de », puis réessayez.",
       "baseBranchLookupFailedTitle": "Impossible de déterminer la branche de base",
