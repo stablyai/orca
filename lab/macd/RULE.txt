@@ -460,6 +460,11 @@ MOVED   Same request, same job, added before any run. v1.4.329's Bun service wit
           "Restart service" to a working pane: Node 14.8 s (silent), 14.1 s (dismissed); Bun updated from v1.4.329 19.3 s; the hourly's own Bun 19.9 s; limit 25 s. "recovers": same shell, no Retry.
           CLEANUP: on both updates the old service handed its terminals over and ended within 90 s, so "its file stays as long as the service lives" was not met by a living service. The old
           file was still there then, and gone right after Restart, before the next start. MOVED: the current service ran on Node, not on Bun, before and after Restart.
+INTEL   Asked for by the coordinator, written before the run: PANES 3, CLEANUP and MOVED on one Intel Mac (macos-15-intel), same hourly, its own Intel Bun file. Same rules. The limit stays
+          25 s: in the SILENT rows that match PANES, Intel took 8.8-9.4 s on Node and 14.2-14.7 s on Bun, arm64 8.7-8.8 s and 13.8-14.1 s. (Bun beside an older service took 23 s on Intel;
+          PANES has no such row.) If it takes longer here, that is a FAILED row to report, not a reason to change the limit afterwards.
+          MOVED changed, stricter: Restart is pressed only once the hourly's Bun file is there, then a second time after 12 s. First from Node, then from Bun, all rules for each press; both
+          times the new service runs on Bun. If the current service isn't on the named runtime before a press, that press is UNANSWERED.
           (A first draft of PANES 3 and CLEANUP, with v1.4.327 only, stood here beside this one by mistake; removed before any run.)
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one

@@ -422,6 +422,10 @@ const press = (at) =>
 /** Presses the real button in Settings, as a user does. */
 async function pressRestartDaemon(p) {
   const button = (name, scope = p) => scope.getByRole('button', { name })
+  const restart = button(/^restart daemon$/i, p.locator('#terminal-manage-sessions'))
+  if (await restart.count()) {
+    return press(restart)
+  }
   await press(button(/not now/i))
   await press(button(/got it/i))
   // A second card lies over the Settings button for 10 s.
@@ -434,7 +438,6 @@ async function pressRestartDaemon(p) {
   await delay(2000)
   await press(button(/^terminal$/i, p.locator('[data-settings-sidebar]')))
   await delay(2000)
-  const restart = button(/^restart daemon$/i, p.locator('#terminal-manage-sessions'))
   if (!(await restart.count())) {
     await p.getByPlaceholder('Search settings').first().fill('Manage Sessions', { timeout: 5000 })
     await delay(1500)
@@ -491,6 +494,42 @@ const asideNow = () => {
     : 0
 }
 
+/** The current service runs on `from`; after Restart it runs on Bun. */
+async function healthyRestart(p, { from, old, agent, row }) {
+  const why = `Restart from ${from}`
+  // A service younger than 10 s is never named.
+  await delay(12_000)
+  const logged = statSync(join(LAB, 'app-log.txt')).size
+  const current = () => m.daemons().find((d) => d.pid !== old.pid)
+  const before = current()
+  verdict(before?.runtime === from, `UNANSWERED unless true: ${why} starts there`, row())
+  const pressed = await pressRestartDaemon(p)
+  const said = await answerRestart(p, from)
+  await delay(8000)
+  const text = readFileSync(join(LAB, 'app-log.txt')).subarray(logged).toString()
+  say(`MOVED ${why}: ${JSON.stringify(said)}; ${row()}`)
+  verdict(
+    pressed && said.questions.length > 0,
+    `${why}: the real Restart button asked`,
+    said.questions.length
+  )
+  verdict(
+    before && !alive(before.pid) && current()?.runtime === 'bun',
+    `${why}: a new service on Bun replaced the current one`,
+    `was ${before?.pid}, now ${current()?.pid}`
+  )
+  verdict(
+    said.toasts.some((t) => /Daemon restarted\./.test(t)),
+    `${why}: the usual message`,
+    said.toasts.join(' | ')
+  )
+  verdict(
+    ![...said.questions, ...said.toasts].some((t) => NOTICE.test(t)) && !text.includes(LOGGED),
+    `${why}: neither question, message nor log names an older service`
+  )
+  verdict(alive(old.pid) && alive(agent), `${why}: the moved service and its chat run on`, row())
+}
+
 async function moved() {
   installBefore()
   const old = await serveOn('bun', ['t1'])
@@ -508,40 +547,18 @@ async function moved() {
     'UNANSWERED unless true: the old service moved aside with its chat',
     row()
   )
-  // A service younger than 10 s is never named.
-  await delay(12_000)
-  const logged = statSync(join(LAB, 'app-log.txt')).size
+  verdict(
+    await until(() => versions().includes(NEW), 240_000, 1000),
+    `${NEW} has its own Bun file before Restart`
+  )
   const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
   const p = browser
     .contexts()[0]
     .pages()
     .find((x) => !/devtools/.test(x.url()))
-  const before = m.daemons().find((d) => d.pid !== old.pid)?.pid
-  const pressed = await pressRestartDaemon(p)
-  const said = await answerRestart(p, 'healthy')
-  await delay(8000)
-  const text = readFileSync(join(LAB, 'app-log.txt')).subarray(logged).toString()
-  say(`MOVED ${JSON.stringify(said)}; ${row()}`)
-  verdict(
-    pressed && said.questions.length > 0,
-    'the real Restart button asked',
-    said.questions.length
-  )
-  verdict(
-    before && !alive(before) && m.daemons().some((d) => d.pid !== old.pid),
-    'Restart replaced the current service',
-    `was ${before}`
-  )
-  verdict(
-    said.toasts.some((t) => /Daemon restarted\./.test(t)),
-    'the usual message',
-    said.toasts.join(' | ')
-  )
-  verdict(
-    ![...said.questions, ...said.toasts].some((t) => NOTICE.test(t)) && !text.includes(LOGGED),
-    'neither question, message nor log names an older service'
-  )
-  verdict(alive(old.pid) && alive(agent), 'the moved service and its chat run on', row())
+  for (const from of ['node', 'bun']) {
+    await healthyRestart(p, { from, old, agent, row })
+  }
   await browser.close()
   m.forget()
   await m.term('after')
