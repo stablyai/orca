@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
 import {
   endpointIsProvenDead,
   probeSocketConnect
@@ -10,6 +11,11 @@ import {
   type ParsedDaemonPid
 } from '../endpoint/identity/daemon-pid-file-parse'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
+import {
+  readDaemonPidRecordAsync,
+  sameEndpointIdentity,
+  type DaemonPidOwner
+} from '../endpoint/identity/daemon-endpoint-incarnation'
 import { shortDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { loadDaemonSocketBindRefusal } from '../endpoint/publication/daemon-unix-socket-path'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -42,6 +48,36 @@ export function listDaemonPidFileProtocols(runtimeDir: string): number[] {
     // Discovery errors leave no known pid records.
     return []
   }
+}
+
+const pipeChecks = new InFlightPromiseDedupe<boolean>()
+
+/** All chats reattaching to this daemon can share one check. A later retry needs fresh evidence. */
+export function windowsDaemonPipeAccessDenied(
+  runtimeDir: string,
+  owner: DaemonPidOwner
+): Promise<boolean> {
+  const key = JSON.stringify([runtimeDir, owner.launchNonce, owner.pid, owner.startedAtMs])
+  return pipeChecks.run(key, () => checkPipeAccess(runtimeDir, owner))
+}
+
+/** A pipe name is reused across launches. Only explain a denial for the same start on both reads. */
+async function checkPipeAccess(runtimeDir: string, owner: DaemonPidOwner): Promise<boolean> {
+  const names = await readDirNames(runtimeDir)
+  for (const version of namedProtocols(names ?? [], PID_FILE_PATTERN)) {
+    const path = getDaemonPidPath(runtimeDir, version)
+    const record = await readDaemonPidRecordAsync(path)
+    if (!record || !sameEndpointIdentity(record, owner)) {
+      continue
+    }
+    let denied = false
+    await probeSocketConnect(getDaemonSocketPath(runtimeDir, version), () => {
+      denied = true
+    })
+    const current = denied && (await readDaemonPidRecordAsync(path))
+    return !!current && sameEndpointIdentity(current, owner)
+  }
+  return false
 }
 
 async function probeDaemonEndpoint(

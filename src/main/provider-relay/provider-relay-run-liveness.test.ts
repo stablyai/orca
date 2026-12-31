@@ -67,6 +67,60 @@ describe('targeted provider relay liveness lookup', () => {
     vi.restoreAllMocks()
   })
 
+  it('explains a denied Windows pipe without allowing a second agent or carrying the advice into a retry', async () => {
+    const relays = await import('./app-provider-relays')
+    const { pooledRelayRunGate } = await import('./provider-relay-pooled-runs')
+    const { forgetProviderRelayRunVerdict } = await import('./provider-relay-run-verdicts')
+    const sessionId = 'chat-denied-pipe'
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    const daemon = { instance: 'denied-daemon', pid: process.pid, startedAtMs }
+    const record = {
+      sessionId,
+      provider: PROVIDER,
+      location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+      lastRunPlacement: {
+        fence: 1,
+        kind: 'relayed',
+        daemon,
+        relayId: 'denied-pipe',
+        workload: 'live-server',
+        agent: {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          pid: process.pid,
+          processStartTimeMs: startedAtMs,
+          spawnToken: 'live'
+        }
+      }
+    }
+    let denied = true
+    relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+    relays.installProviderRelayRoute({
+      current: async () => null,
+      all: async () => [],
+      appVersion: '1.4.329',
+      idleStopMs: () => null,
+      windowsAccessDenied: async (owner) => denied && owner.instance === daemon.instance
+    })
+    relays.installProviderRelayRunGate(() =>
+      relays.providerRelayRunLiveness(record, { fresh: true })
+    )
+    try {
+      await expect(pooledRelayRunGate(sessionId)).rejects.toMatchObject({
+        code: 'windows-access-denied',
+        providerDiagnostic: {
+          audience: 'person',
+          text: expect.stringContaining('Windows denied access')
+        }
+      })
+      denied = false
+      await expect(pooledRelayRunGate(sessionId)).rejects.toMatchObject({ code: 'unreachable' })
+    } finally {
+      relays.installProviderRelayRunGate(null)
+      forgetProviderRelayRunVerdict(sessionId)
+      relays.installProviderRelayRoute(null)
+    }
+  })
+
   it('settles a pooled run with an unanswered daemon only when the shared server is proven gone by pid/start time, never via spawn token or under requireTreeCloseProof', async () => {
     const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
     const absentPid = await deadPid()
