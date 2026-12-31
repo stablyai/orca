@@ -18,7 +18,7 @@ export class HiddenOutputRestoreQueue {
 
   /** Output is waiting, or was lost to the cap. */
   get blocksOutput(): boolean {
-    return this.queued.length > 0 || this.overflow
+    return this.chars > 0 || this.overflow
   }
 
   /** False when the chunk would pass the cap; the caller then overflows the queue. */
@@ -29,6 +29,17 @@ export class HiddenOutputRestoreQueue {
     this.queued.push(chunk)
     this.chars += chunk.data.length
     return true
+  }
+
+  /** Output without text only keeps the place of what follows it, so nothing waits for it. */
+  pushStatusPart(seq: number, rawLength: number): void {
+    const last = this.queued.at(-1)
+    if (last?.data === '' && last.seq === seq - rawLength) {
+      last.seq = seq
+      last.rawLength = (last.rawLength ?? 0) + rawLength
+    } else {
+      this.queued.push({ data: '', seq, rawLength })
+    }
   }
 
   /** The pane now shows image number `image`: what arrived before it, up to `seq`, must not be written over it. */

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { restorePtyModelsAfterPortReplacement } from '../../pty-transport/delivery/pty-model-restore-channel'
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
+import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
 import { bindForegroundOutputRefresh } from '../output/foreground-output-refresh'
 import { bindLiveDataCallback } from '../output/live-data-callback'
@@ -206,6 +207,60 @@ it('asks the program for lost inline images once, after the last snapshot', asyn
   answer(2)
   await vi.advanceTimersByTimeAsync(10_000)
   expect(writes).toEqual(['snapshot:frame', 'snapshot:frame', 'snapshot:frame', 'ask-redraw'])
+})
+
+/** A local pane whose repaint is on its way, fed with raw output by its start position. */
+function createFedPane(getMainBufferSnapshot: () => Promise<unknown>) {
+  const { session, writes } = createRevealedPane(getMainBufferSnapshot)
+  const record = session.writePtyOutputToXterm
+  bindWritePtyOutputToXterm(session)
+  Object.assign(session, { writePtyOutputToXterm: record, skippedQueryCarry: null })
+  const { processData } = createPtyOutputProcessor({})
+  const feed = (raw: string, startSeq: number, midEscape?: true): void =>
+    processData(
+      raw,
+      { onData: (data, meta) => session.queueLiveChunkDuringRestore(data, meta) },
+      {},
+      { seq: startSeq + raw.length, midEscape }
+    )
+  processData('$ ', {}, {}, { seq: 100 })
+  session.streamPosition.anchor(LOCAL_PTY, 100, '')
+  session.markHiddenOutputRestoreNeeded()
+  return { session, writes, feed }
+}
+
+it.each(['drained after the repaint', 'written at the deadline'])(
+  'keeps the text behind a block that was only part of a status record, %s',
+  async (way) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes, feed } = createFedPane(getMainBufferSnapshot)
+    feed('\x1b]9999;{"state":', 100)
+    feed('"working"}\x07text', 116, true)
+    if (way === 'drained after the repaint') {
+      answer(0)
+      await vi.advanceTimersByTimeAsync(100)
+    } else {
+      session.abandonHiddenOutputRestoreAndDrainPendingForeground(LOCAL_PTY, {
+        quiet: true,
+        preserveReplayState: true
+      })
+    }
+    expect(writes.at(-1)).toBe('text')
+  }
+)
+
+it('repaints once more when a status record cut short by lost output hid text', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes, feed } = createFedPane(getMainBufferSnapshot)
+  feed('\x1b]9999;{"state":', 100)
+  // 116 to 200 was dropped, and the repaint shows it.
+  feed('hidden ', 200)
+  feed('\x1b]0;title\x07text', 207, true)
+  session.streamPosition.anchor(LOCAL_PTY, 200, '')
+  answer(0, { data: 'frame', seq: 200 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+  expect(writes).not.toContain('text')
 })
 
 it('never writes output an image the host pushed later already shows over that image', async () => {

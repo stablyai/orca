@@ -6,6 +6,7 @@ import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execut
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 import { requestInlineImageRedraw } from './hidden-inline-image-redraw'
 import type {
   HiddenOutputRestore,
@@ -33,6 +34,25 @@ type HiddenOutputRestoreDrainSession = PaneSessionBase &
     'noteHiddenOutputRestoreFloodBackpressure' | 'requestRemoteProgramRedraw'
   >
 
+type PaneStreamPlace = Pick<
+  ConnectPanePtySession,
+  'transport' | 'streamPosition' | 'restoredSnapshot'
+>
+
+/** What to write for a queued status part, if anything. */
+export function passStatusPart(
+  { transport, streamPosition, restoredSnapshot }: PaneStreamPlace,
+  { seq = 0, rawLength = 0 }: PendingHiddenOutputRestoreChunk
+): string {
+  const ptyId = transport.getPtyId()
+  const written = ptyId ? streamPosition.passStatusPart(ptyId, seq - rawLength, seq) : null
+  if (written === null) {
+    return ''
+  }
+  restoredSnapshot.advanceTo(seq)
+  return written
+}
+
 export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSession): void {
   // 'drained' = painted all queued bytes; 'overflow' = queue blew its cap (stream outran fetch+replay); 'refetch' = offsets unmappable, need a fresher snapshot.
   session.drainPendingLiveChunksAfterSnapshot = function (
@@ -47,6 +67,13 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
     while (session.hiddenRestoreQueue.chunks.length > 0) {
       const chunks = session.hiddenRestoreQueue.takeAll()
       for (const [index, chunk] of chunks.entries()) {
+        if (!chunk.data) {
+          const written = passStatusPart(session, chunk)
+          if (written) {
+            session.writePtyOutputToXterm(written, true)
+          }
+          continue
+        }
         const data = session.getChunkDataAfterSnapshot(chunk, snapshotSeq)
         if (data === null) {
           // Why: renderer-only OSC stripping makes raw seq offsets unmappable onto cleaned text; refetch instead of risking duplicate output.
@@ -124,7 +151,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           session.hiddenRestoreQueue.overflowed ||
           session.hiddenRestore.needsSnapshotAfter(replayed.seq) ||
           session.hiddenRestoreQueue.chunks.some(
-            (chunk) => session.getChunkDataAfterSnapshot(chunk, replayed.seq) === null
+            (chunk) => chunk.data && session.getChunkDataAfterSnapshot(chunk, replayed.seq) === null
           )
         preserveReplayState = !needsRepaint
         if (needsRepaint) {

@@ -1,5 +1,6 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase, HiddenRestoreProgress } from '../pane-session-field-groups'
 import type { RestoredSnapshotReconciliation } from './restored-snapshot-baseline'
@@ -133,6 +134,11 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
 
   session.queueLiveChunkDuringRestore = function (data: string, meta?: PtyDataMeta): void {
     if (!data) {
+      // Remote runtime positions do not count characters, so nothing is placed by them.
+      const isPlaced = !isRemoteRuntimePtyId(session.transport.getPtyId())
+      if (isPlaced && meta?.isStatusPart && typeof meta.seq === 'number' && meta.rawLength) {
+        session.hiddenRestoreQueue.pushStatusPart(meta.seq, meta.rawLength)
+      }
       return
     }
     const ptyId = session.transport.getPtyId()
