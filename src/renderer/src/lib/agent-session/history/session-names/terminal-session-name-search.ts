@@ -1,14 +1,11 @@
-import {
-  aiVaultHistoryAgents,
-  type AiVaultAgent
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultHistoryAgents, type AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
   AI_VAULT_TITLE_FIT,
   aiVaultTitleFit,
   aiVaultTitleQuery,
   type AiVaultSearchNamedSession
-} from '../../../../../../shared/ai-vault/search/ai-vault-search-title-match'
+} from '#shared/ai-vault/search/ai-vault-search-title-match'
 import { terminalSessionNameEntries } from './terminal-session-names'
 
 /** History rows whose saved tab name has the query's words; a null host takes every host's. */

@@ -4,7 +4,7 @@ import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownershi
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../terminal/pty/pty-window-holder-bridge'
 import { ownerOfTab, ptyTabResolver } from './window-group-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'

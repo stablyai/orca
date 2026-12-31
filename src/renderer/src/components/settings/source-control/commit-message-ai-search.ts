@@ -2,6 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
+import { SOURCE_CONTROL_ACTION_IDS } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { getSourceControlActionLabel } from './source-control-action-recipe-options'
 
 export const PR_CREATION_DEFAULTS_SETTING_ID = 'source-control-pr-creation-defaults'
 
@@ -29,7 +31,7 @@ export const getShowSourceControlAiActionsSearchEntry = createLocalizedCatalog(
   })
 )
 
-export const getActionRecipesSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+const getActionRecipesSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.commit.message.ai.search.3c4e5e5938',
     'Action recipes'
@@ -53,7 +55,8 @@ export const getActionRecipesSearchEntry = createLocalizedCatalog((): SettingsSe
     ['auto.components.settings.commit.message.ai.search.d22a6459e4', 'conflicts'],
     ['auto.components.settings.commit.message.ai.search.127d512e75', 'commit'],
     ['auto.components.settings.commit.message.ai.search.110be48b81', 'pull request'],
-    ['auto.components.settings.commit.message.ai.search.d32936bb2a', 'branch']
+    ['auto.components.settings.commit.message.ai.search.d32936bb2a', 'branch'],
+    ...SOURCE_CONTROL_ACTION_IDS.map((actionId) => getSourceControlActionLabel(actionId))
   ])
 }))
 
@@ -80,7 +83,20 @@ export const getHostedReviewCreationDefaultsSearchEntry = createLocalizedCatalog
       ['auto.components.settings.commit.message.ai.search.7e264b926b', 'draft'],
       ['auto.components.settings.commit.message.ai.search.b7d50da4d8', 'template'],
       ['auto.components.settings.commit.message.ai.search.8e9cc598d7', 'generate'],
-      ['auto.components.settings.commit.message.ai.search.181cdb0637', 'open']
+      ['auto.components.settings.commit.message.ai.search.181cdb0637', 'open'],
+      ['auto.components.settings.CommitMessageAiPane.6ba48f07a4', 'Draft by default'],
+      [
+        'auto.components.settings.CommitMessageAiPane.d8b6764d79',
+        'Use review template when available'
+      ],
+      [
+        'auto.components.settings.CommitMessageAiPane.d5f0de6309',
+        'Generate details when opening Create PR'
+      ],
+      [
+        'auto.components.settings.CommitMessageAiPane.7662715213',
+        'Open hosted review after creation'
+      ]
     ])
   })
 )

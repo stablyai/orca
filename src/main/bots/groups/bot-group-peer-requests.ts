@@ -5,17 +5,14 @@ import {
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
-} from '../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import {
   guessedOperation,
   sendingGroupOperation,
   type GroupTurnOperation
 } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
-import {
-  startsBotGroupRequest,
-  type BotGroupPeerScope
-} from '../../../shared/bots/groups/bot-group-schema'
+import { startsBotGroupRequest, type BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -223,12 +220,12 @@ export function reserveGroupMailTurn(
     groups.changed(group.id)
     return
   }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === member.botId)
+  const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === member.botId)
   if (!bot || bot.paused) {
     throw new Error('This group bot is paused or unavailable.')
   }
   const botOf = (sessionId: string) =>
-    groups.runtime.bots
+    groups.runtime.parts.bots.records
       .list()
       .find(
         (entry) => entry.id === group.members.find((other) => other.sessionId === sessionId)?.botId

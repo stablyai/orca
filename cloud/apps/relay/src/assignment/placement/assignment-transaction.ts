@@ -48,18 +48,30 @@ import { cellAdmissionStates } from '../../cell/admission/cell-admission-selecto
 import type { DeadCellVerdict } from '../../cell/seats/cell-poll-reachability.js'
 import type { RelayDatabase } from '../../database/database.js'
 
-export async function assignOnce(
-  context: AssignmentStoreContext,
-  identity: AssignmentIdentity,
-  inventoryScope: AssignmentInventoryScope,
-  lockMode: CellInventoryLockMode,
-  preferredRegion?: RelayRegion,
-  placementRegion: RelayRegion = preferredRegion ?? RELAY_DEFAULT_REGION,
+type AssignmentAttempt = {
+  context: AssignmentStoreContext
+  identity: AssignmentIdentity
+  inventoryScope: AssignmentInventoryScope
+  lockMode: CellInventoryLockMode
+  preferredRegion?: RelayRegion
+  placementRegion?: RelayRegion
+  epochFloor?: number
+  hostRequested?: boolean
+  // Refuse to spill out of placementRegion: AssignmentRegionFull instead.
+  keepRegion?: boolean
+}
+
+export async function assignOnce({
+  context,
+  identity,
+  inventoryScope,
+  lockMode,
+  preferredRegion,
+  placementRegion = preferredRegion ?? RELAY_DEFAULT_REGION,
   epochFloor = 0,
   hostRequested = false,
-  // Refuse to spill out of placementRegion: AssignmentRegionFull instead.
   keepRegion = false
-): Promise<AssignedRelayAssignment> {
+}: AssignmentAttempt): Promise<AssignedRelayAssignment> {
   const now = context.now()
   // An isolated retry takes its tier's rows before anything reassigns this,
   // so a lock timeout there must retry the same tier, not fall to 'all'.

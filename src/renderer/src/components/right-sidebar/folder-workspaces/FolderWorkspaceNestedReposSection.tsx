@@ -53,9 +53,11 @@ export function FolderWorkspaceNestedReposSection({
   const hasRepos = Boolean(snapshot && snapshot.repositories.length > 0)
 
   return (
-    <Collapse open={hasRepos} className="shrink-0 empty:hidden">
+    <Collapse open={hasRepos} className="-mb-2.5 shrink-0">
       {snapshot && snapshot.repositories.length > 0 ? (
-        <RepositoryStatusList snapshot={snapshot} />
+        <div className="pb-2.5">
+          <RepositoryStatusList snapshot={snapshot} />
+        </div>
       ) : null}
     </Collapse>
   )
@@ -95,14 +97,18 @@ export function RepositoryStatusList({
               ) : (
                 <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
               )}
-              <span className="truncate font-medium text-foreground">{repo.displayName}</span>
-              {repo.branch ? (
-                <span className="inline-flex items-center gap-1 truncate font-mono text-2xs text-muted-foreground">
-                  <GitBranch className="size-3 shrink-0" />
-                  {repo.branch}
-                </span>
-              ) : null}
-              <Badge variant="secondary" className="ml-auto shrink-0">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="truncate font-medium text-foreground">{repo.displayName}</span>
+                {repo.branch ? (
+                  <span className="flex min-w-0 items-center gap-1 font-mono text-2xs text-muted-foreground">
+                    <GitBranch className="size-3 shrink-0" />
+                    <span className="truncate" title={repo.branch}>
+                      {repo.branch}
+                    </span>
+                  </span>
+                ) : null}
+              </span>
+              <Badge variant="secondary" className="shrink-0">
                 {repo.error
                   ? t('sourceControl.multiRepo.unavailable', 'Unavailable')
                   : repo.changes.length}

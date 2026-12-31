@@ -114,7 +114,16 @@ export class TerminalOscColorOverrideTracker {
       this.palette.clear()
       this.overridesBase = null
     }
-    return { ...base, ...this.overrides }
+    const foreground = this.overrides.foreground ?? base.foreground
+    const background = this.overrides.background ?? base.background
+    const resolved: TerminalOscColorQueryReplyColors = {}
+    if (foreground !== undefined) {
+      resolved.foreground = foreground
+    }
+    if (background !== undefined) {
+      resolved.background = background
+    }
+    return resolved
   }
 
   /** App-set cursor and palette colours, valid only after `resolve` has seen the current base. */
@@ -143,11 +152,14 @@ export class TerminalOscColorOverrideTracker {
       return
     }
     if (reset) {
-      const { foreground, background } = this.overrides
-      this.overrides = {
-        ...(reset !== 'foreground' && foreground ? { foreground } : {}),
-        ...(reset !== 'background' && background ? { background } : {})
+      const next: TerminalOscColorQueryReplyColors = {}
+      if (reset !== 'foreground' && this.overrides.foreground) {
+        next.foreground = this.overrides.foreground
       }
+      if (reset !== 'background' && this.overrides.background) {
+        next.background = this.overrides.background
+      }
+      this.overrides = next
       return
     }
     for (const [index, slot] of (SET_SLOTS[ident] ?? []).entries()) {
@@ -157,7 +169,17 @@ export class TerminalOscColorOverrideTracker {
         if (slot === 'cursor') {
           this.cursor = rgb
         } else {
-          this.overrides = { ...this.overrides, [slot]: terminalViewRgbToCssHex(rgb) }
+          const hex = terminalViewRgbToCssHex(rgb)
+          const next: TerminalOscColorQueryReplyColors = {}
+          const fg = slot === 'foreground' ? hex : this.overrides.foreground
+          const bg = slot === 'background' ? hex : this.overrides.background
+          if (fg !== undefined) {
+            next.foreground = fg
+          }
+          if (bg !== undefined) {
+            next.background = bg
+          }
+          this.overrides = next
         }
       }
     }
@@ -171,16 +193,20 @@ export class TerminalOscColorOverrideTracker {
     if (ident === '104') {
       if (params.length === 0 || (params.length === 1 && params[0] === '')) {
         this.palette.clear()
+        return
       }
       for (const param of params) {
-        this.palette.delete(Number(param))
+        const index = parsePaletteIndex(param)
+        if (index !== -1) {
+          this.palette.delete(index)
+        }
       }
       return
     }
     for (let i = 0; i + 1 < params.length; i += 2) {
-      const index = /^\d+$/.test(params[i]) ? Number(params[i]) : -1
+      const index = parsePaletteIndex(params[i])
       const rgb = parseXColorSpec(params[i + 1])
-      if (index >= 0 && index < TERMINAL_VIEW_ANSI_COLOR_COUNT && rgb) {
+      if (index !== -1 && rgb) {
         this.rebase(currentBase)
         this.palette.set(index, rgb)
       }
@@ -193,6 +219,14 @@ export class TerminalOscColorOverrideTracker {
     this.resolve(base)
     this.overridesBase = baseKey(base)
   }
+}
+
+function parsePaletteIndex(param: string): number {
+  if (!/^\d+$/.test(param)) {
+    return -1
+  }
+  const index = Number(param)
+  return index < TERMINAL_VIEW_ANSI_COLOR_COUNT ? index : -1
 }
 
 function baseKey(colors: TerminalOscColorQueryReplyColors): string {

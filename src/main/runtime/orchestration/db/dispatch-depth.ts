@@ -4,10 +4,11 @@ import { requireOrchestrationAdmission } from '../addressing/orchestration-admis
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 
 import type { OrchestrationDb } from './orchestration-db'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { DispatchContextRow, RemoteDispatchAttachmentRow } from './orchestration-records'
 import { potentiallyLiveRemoteAttachmentSql } from './federation/remote-attachment-liveness'
 import {
@@ -41,6 +42,8 @@ export type DispatchCreator = (
 ) & {
   /** Whose work a Dispatch it creates is (`DispatchStarter`), stamped on the row once. */
   starter?: string
+  /** Whom the turn that starts it is for (`startedWorkIsFor`). */
+  startedFor?: readonly BotRequestAsker[]
 }
 
 /** Creator identity to persist on a new row, so depth can later tell delegation from bookkeeping. */
@@ -51,8 +54,10 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
   creatorTurnSource: DispatchCreatorTurnSource | null
   creatorAnswerDeliveryId: string | null
   creatorStarter: string | null
+  creatorStartedFor: readonly BotRequestAsker[] | null
 } {
   const creatorStarter = creator.starter ?? null
+  const creatorStartedFor = creator.startedFor ?? null
   if (creator.kind === 'system') {
     return {
       creatorHandle: null,
@@ -60,7 +65,8 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorOrcaSessionId: null,
       creatorTurnSource: null,
       creatorAnswerDeliveryId: null,
-      creatorStarter
+      creatorStarter,
+      creatorStartedFor
     }
   }
   const creatorTurnSource = creator.turnSource ?? null
@@ -72,7 +78,8 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorOrcaSessionId: creator.orcaSessionId,
       creatorTurnSource,
       creatorAnswerDeliveryId,
-      creatorStarter
+      creatorStarter,
+      creatorStartedFor
     }
   }
   return {
@@ -81,7 +88,8 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
     creatorOrcaSessionId: creator.orcaSessionId ?? null,
     creatorTurnSource,
     creatorAnswerDeliveryId,
-    creatorStarter
+    creatorStarter,
+    creatorStartedFor
   }
 }
 

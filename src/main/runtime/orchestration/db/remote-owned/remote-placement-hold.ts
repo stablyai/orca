@@ -198,22 +198,6 @@ export function markRemotePlacementNeverSent(
 }
 
 /**
- * A cancel of the Task retires its reservation when no start for it can have reached the server:
- * no attempt there, and every send failed before leaving this Orca. Any other reservation may
- * stand for a Dispatch the server created, so it keeps holding the Task.
- */
-export function retireNeverSentReservation(db: OrchestrationDb, taskId: string): void {
-  db.db
-    .prepare(
-      `DELETE FROM remote_placements
-       WHERE task_id = ? AND state = 'reserved' AND dispatch_id IS NULL
-         AND never_sent_at IS NOT NULL
-         AND conversation_id IN (SELECT conversation_id FROM remote_run_links WHERE state = 'open')`
-    )
-    .run(taskId)
-}
-
-/**
  * A Task placed on this server through a link its re-made or removed pairing closed is still held
  * there under that link's Run, which this pairing cannot reach; the Task is not reused there.
  */

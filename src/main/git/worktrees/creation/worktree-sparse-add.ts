@@ -5,7 +5,7 @@ import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-wo
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
+import { retryOnGitLockContention } from '#shared/git/commands/git-lock-contention'
 import { resolveRevParsePath } from '../catalog/worktree-path-comparison'
 import { readWorktreeHeadOid } from '../catalog/worktree-list-reader'
 import { verifySkippedPathsAbsent } from './verify-skipped-paths-absent'

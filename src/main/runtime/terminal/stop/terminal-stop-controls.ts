@@ -58,7 +58,8 @@ export function createTerminalStopControls(
     {
       getPtys: () => records.ptysById,
       getPtyController: () => ptyHost.ptyController,
-      assertAgentSleepAdmitted: (ptyId) => resume.assertAgentSleepAdmitted(ptyId)
+      assertAgentSleepAdmitted: (ptyId) => resume.assertAgentSleepAdmitted(ptyId),
+      commitLateSleep: (worktreeId, ptyId) => worktreeTerminalSleep.commitLate(worktreeId, ptyId)
     },
     readyGraphWorkspaces,
     terminalInventory,
@@ -71,6 +72,14 @@ export function createTerminalStopControls(
       getPtyController: () => ptyHost.ptyController,
       getTerminalHandlesForPtyId: (ptyId) => records.getTerminalHandlesForPtyId(ptyId),
       noteWorkspaceSleepStops: (ptyIds) => resume.sleptAgents.noteWorkspaceSleepStops(ptyIds),
+      stillHoldsPane: (ptyId) => {
+        const pty = records.ptysById.get(ptyId)
+        const { paneKey } = records.paneOfPty(pty)
+        const incarnationId = pty?.incarnationId ?? undefined
+        return (
+          !!paneKey && !records.ptyExitFacts.paneHasSuccessorProcess(paneKey, ptyId, incarnationId)
+        )
+      },
       markPaneSleeping,
       emitClientEvent: (event) => events.emitClientEvent(event)
     },
@@ -83,7 +92,8 @@ export function createTerminalStopControls(
   const sharedWorktreeSleeps = new SharedWorktreeSleeps(
     {
       getRepos: () => host.store?.getRepos() ?? [],
-      resolveWorkspaceSelector: (selector) => catalog.resolveWorkspaceSelector(selector)
+      resolveWorkspaceSelector: (selector) => catalog.resolveWorkspaceSelector(selector),
+      savedLocalWorktree: (worktreeId) => catalog.worktreeCatalog.savedLocal(worktreeId)
     },
     worktreeTerminalSleep
   )

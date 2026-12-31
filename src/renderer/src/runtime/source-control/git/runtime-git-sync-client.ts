@@ -1,21 +1,22 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
-} from '../../../../../shared/git/remotes/git-fork-sync'
-import type { GitUpstreamDivergedProbeMode } from '../../../../../shared/git/remotes/git-upstream-status'
+} from '#shared/git/remotes/git-fork-sync'
+import type { GitUpstreamDivergedProbeMode } from '#shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,
   GitUpstreamStatus,
   RebaseFromBaseResult,
   GitPullResult
-} from '../../../../../shared/git/status/git-status-types'
-import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-rebase-source'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
-import type { GitCommitOutcome } from '../../../../../shared/host-copy/host-copy'
+} from '#shared/git/status/git-status-types'
+import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '#shared/git/remotes/git-rebase-source'
+import type { GitPushTarget } from '#shared/worktree/types'
+import type { GitCommitOutcome } from '#shared/host-copy/host-copy'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { translate } from '@/i18n/i18n'
+import { callRememberedRuntimeWrite } from '../../rpc/calls/remembered-runtime-write'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 function expectedRunIdentityParams(request: GitAbortOperationRequest) {
@@ -260,7 +261,7 @@ export async function commitRuntimeGit(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc(
+  return callRememberedRuntimeWrite(
     target,
     'git.commit',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), message },
@@ -286,7 +287,7 @@ export async function completeRuntimeGitMerge(
       { timeoutMs: 30_000 }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_246)) {
       return {
         success: false,
         error: translate(

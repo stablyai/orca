@@ -7,7 +7,7 @@ import {
 } from '#shared/connector-bot-slack-contract'
 import { botSlackApps, type Bot, type BotSlackApp, type BotSlackLink } from '#shared/bot-types'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 
 function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp): BotSlackApp[] {
   const apps = botSlackApps(bot)
@@ -16,7 +16,7 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
     : [...apps, set]
 }
 
-export type SlackRecordChange =
+type SlackRecordChange =
   | { set: BotSlackApp }
   | { pending: string; accountChanged: () => boolean }
   /** `before`: the bot as it was when the state was asked for. */
@@ -29,13 +29,13 @@ export type SlackRecordChange =
     }
 
 export async function recordSlack(
-  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   botId: string,
   change: SlackRecordChange
 ): Promise<BotSlackResult<undefined>> {
   let error: string | undefined
   try {
-    await runtime.bots.update(botId, (bot) => {
+    await runtime.parts.bots.records.update(botId, (bot) => {
       if ('remove' in change) {
         if (change.accountChanged()) {
           error = CONNECT_ACCOUNT_CHANGED
@@ -100,7 +100,7 @@ export async function recordSlack(
 /** Orca adds a bot in the cloud after its person allowed it, maybe with this app closed and in more
  *  than one workspace: the first read that shows its apps records them. */
 export async function recordAddedSlack(
-  runtime: Pick<OrcaRuntimeService, 'bots'>,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   before: Bot | undefined,
   state: BotSlackResult<ConnectorBotSlackStateResponse>,
   accountChanged: () => boolean

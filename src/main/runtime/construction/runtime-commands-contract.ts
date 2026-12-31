@@ -6,7 +6,7 @@ import type { RuntimeClientSettingsController } from '../client/settings/runtime
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { RuntimeFileCommands } from '../files/runtime-file-commands'
 import type { AdvertisedRuntimeCapabilities } from '../hosts/advertised-runtime-capabilities'
-import type { RuntimeAutomationCommandSurface } from '../integrations/automations/runtime-automation-command-surface'
+import type { RuntimeAutomationCommands } from '../integrations/automations/runtime-automation-commands'
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { Late } from '../parts/late'
@@ -29,7 +29,8 @@ import type { RuntimeHost } from './runtime-host-contract'
 /** The file, git, review, account and skill commands. */
 export type RuntimeCommands = {
   readonly clientSettings: RuntimeClientSettingsController
-  readonly automation: RuntimeAutomationController
+  /** Behind `automations`, which wraps it; parts wire their hooks here. */
+  readonly automationController: RuntimeAutomationController
   readonly runtimeFileTargets: RuntimeWorkspaceFileTargets
   readonly aiVault: LazyRuntimeAiVaultCommands
   readonly files: RuntimeFileCommands
@@ -46,8 +47,7 @@ export type RuntimeCommands = {
   }>
   readonly advertisedCapabilities: AdvertisedRuntimeCapabilities
   readonly workspaceFileTargets: RuntimeWorkspaceFileTargetLookup
-  /** The automation commands, which the service also offers as its own. */
-  readonly automations: RuntimeAutomationCommandSurface
+  readonly automations: RuntimeAutomationCommands
 
   resolveRuntimeGitTarget(
     worktreeSelector: string

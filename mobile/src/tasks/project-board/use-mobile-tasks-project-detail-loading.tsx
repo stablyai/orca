@@ -1,52 +1,31 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { ItemDetailMetadataEffectsModel as ItemDetailLoadingModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
-import { useEffect, useLayoutEffect } from 'react'
-import type { ProjectRowEditorState } from './use-project-row-editor-state'
+import type { ListAndDetailEffectsModel as ItemDetailLoadingModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
+import { useEffect } from 'react'
+import type { OpenProjectRow } from './use-open-project-row'
+import type { ProjectBoard } from './use-project-board'
 import { projectRowType, splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import { githubProjectRowDetailRead } from './mobile-task-project-board-operations'
 
-export function useMobileTasksProjectDetailLoading<
-  Model extends Pick<
-    ItemDetailLoadingModel,
-    | 'activeGitHubProjectHost'
-    | 'client'
-    | 'githubProjectTable'
-    | 'projectRowDetailRefreshSeq'
+/** Loads the open row's details. */
+export function useMobileTasksProjectDetailLoading(
+  screen: Pick<ItemDetailLoadingModel, 'client' | 'tasksSupported'>,
+  openRow: Pick<
+    OpenProjectRow,
     | 'projectRowItem'
-    | 'setExpandedPrFilePath'
-    | 'setPrFileCommentDrafts'
-    | 'resetPrFiles'
     | 'setProjectRowDetail'
     | 'setProjectRowDetailError'
     | 'setProjectRowDetailLoading'
-    | 'tasksSupported'
-  >
->(model: Model, resetProjectRowDrafts: ProjectRowEditorState['resetProjectRowDrafts']) {
+  >,
+  board: Pick<ProjectBoard, 'activeGitHubProjectHost'>
+) {
+  const { activeGitHubProjectHost } = board
+  const { client, tasksSupported } = screen
   const {
-    activeGitHubProjectHost,
-    client,
-    githubProjectTable,
-    projectRowDetailRefreshSeq,
     projectRowItem,
-    setExpandedPrFilePath,
-    setPrFileCommentDrafts,
-    resetPrFiles,
     setProjectRowDetail,
     setProjectRowDetailError,
-    setProjectRowDetailLoading,
-    tasksSupported
-  } = model
-  useLayoutEffect(() => {
-    resetPrFiles()
-  }, [projectRowItem, client, projectRowDetailRefreshSeq, resetPrFiles])
-  // Keyed on row id: field edits, merges and reconnects hand over a new object for the same row.
-  const projectRowId = projectRowItem?.id ?? null
-  useEffect(() => {
-    resetProjectRowDrafts(projectRowItem, githubProjectTable)
-    setExpandedPrFilePath(null)
-    setPrFileCommentDrafts({})
-  }, [projectRowId])
-
+    setProjectRowDetailLoading
+  } = openRow
   useEffect(() => {
     if (!projectRowItem) {
       setProjectRowDetail(null)
@@ -76,7 +55,8 @@ export function useMobileTasksProjectDetailLoading<
           repo: slug.repo,
           host: activeGitHubProjectHost,
           number: projectRowItem.content.number,
-          type
+          type,
+          withMergeMethods: true
         },
         { timeoutMs: 30_000 }
       )
@@ -88,21 +68,16 @@ export function useMobileTasksProjectDetailLoading<
         if (!result.ok) {
           throw new Error(result.error.message)
         }
-        // Forward reviewDecision unchanged: null and absence represent distinct review states.
         setProjectRowDetail({
           provider: 'github',
           body: result.details.body ?? '',
+          imageUrls: result.details.bodyImageUrls,
           comments: result.details.comments ?? [],
           labels: result.details.item?.labels ?? projectRowItem.content.labels.map((l) => l.name),
           assignees: result.details.assignees ?? [],
-          reviewDecision: result.details.item?.reviewDecision,
-          reviewRequests: result.details.item?.reviewRequests ?? [],
-          latestReviews: result.details.item?.latestReviews ?? [],
           headSha: result.details.headSha,
-          baseSha: result.details.baseSha,
-          pullRequestId: result.details.pullRequestId,
-          checks: result.details.checks ?? [],
-          files: result.details.files ?? []
+          mergeMethodSettings: result.details.item?.mergeMethodSettings,
+          checks: result.details.checks ?? []
         })
       })
       .catch((err) => {
@@ -123,9 +98,5 @@ export function useMobileTasksProjectDetailLoading<
     return () => {
       stale = true
     }
-  }, [activeGitHubProjectHost, client, projectRowDetailRefreshSeq, projectRowItem, tasksSupported])
-  return model
+  }, [activeGitHubProjectHost, client, projectRowItem, tasksSupported])
 }
-
-export type ProjectDetailLoadingModel = ItemDetailLoadingModel &
-  ReturnType<typeof useMobileTasksProjectDetailLoading>

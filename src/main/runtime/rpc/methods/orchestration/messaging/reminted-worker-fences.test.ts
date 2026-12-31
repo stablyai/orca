@@ -77,7 +77,7 @@ describe('restart-recovered worker fences after entry', () => {
       taskId: 'task_remote_fences',
       homePeerFingerprint: 'home_peer',
       protocolVersion: 1,
-      runtimeEpoch: runtime.getRuntimeId(),
+      runtimeEpoch: runtime.parts.host.getRuntimeId(),
       mutationReceipt: {
         callerFingerprint: 'home_peer',
         requestId: `attach_request_${dispatchId}`,

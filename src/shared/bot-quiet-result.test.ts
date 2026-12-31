@@ -72,6 +72,12 @@ it.each([
   ['Got it. Noted.NO_REPLY', 'Got it. Noted.'],
   ['Is a reply needed? No.NO_REPLY', 'Is a reply needed? No.'],
   ['Done!NO_REPLY', 'Done!'],
+  ['完成。NO_REPLY', '完成。'],
+  ['请注意。NO_REPLY是静默标记', '请注意。NO_REPLY是静默标记'],
+  ['説明！ NO_REPLYは制御用', '説明！ NO_REPLYは制御用'],
+  ['確認！ **NO_REPLY**', '確認！'],
+  ['確認？NO_REPLY', '確認？'],
+  ['查看 `完成。NO_REPLY`。NO_REPLY', '查看 `完成。NO_REPLY`。'],
   ['Ready?NO_REPLY', 'Ready?'],
   ['Wait...NO_REPLY', 'Wait...'],
   ['Done.**NO_REPLY**', 'Done.'],
@@ -122,7 +128,22 @@ it.each([
   ['> Item\n> ===\n    NO_REPLY', '> Item\n> ===\n    NO_REPLY'],
   ['>\n> ===\n    NO_REPLY', '>\n> ==='],
   ['> - Item\n> ===\n    NO_REPLY', '> - Item\n> ==='],
+  ['<pre>\nfoo\n\n    NO_REPLY', '<pre>\nfoo'],
+  ['<?x\n# H\n    NO_REPLY', '<?x\n# H'],
+  ['<?x?>\n    NO_REPLY', '<?x?>\n    NO_REPLY'],
+  ['```\nx\n```~\nDone.NO_REPLY', '```\nx\n```~\nDone.NO_REPLY'],
+  ['~~~\nx\n~~~\t\nDone.NO_REPLY', '~~~\nx\n~~~\t\nDone.'],
+  ['<!-- a\n\n    NO_REPLY', '<!-- a'],
   ['<div>\n> # Intro\n    NO_REPLY', '<div>\n> # Intro'],
+  [
+    '> quoted\n<div\tclass="test">\n# Heading\n    NO_REPLY',
+    '> quoted\n<div\tclass="test">\n# Heading'
+  ],
+  ['>  <span>\n    NO_REPLY', '>  <span>\n    NO_REPLY'],
+  ['1. Item\n  2. ~~~\n    NO_REPLY', '1. Item\n  2. ~~~\n    NO_REPLY'],
+  ['> <div>\n# H\n> # H\n    NO_REPLY', '> <div>\n# H\n> # H\n    NO_REPLY'],
+  ['<pre>\n</style>\n> # H\n    NO_REPLY', '<pre>\n</style>\n> # H\n    NO_REPLY'],
+  ['<span title=">">\n# H\n    NO_REPLY', '<span title=">">\n# H'],
   ['# Title\n    NO_REPLY', '# Title\n    NO_REPLY'],
   ['Title\n===\n    NO_REPLY\n\nNO_REPLY', 'Title\n===\n    NO_REPLY'],
   ['~~~\nx\n~~~\n    NO_REPLY', '~~~\nx\n~~~\n    NO_REPLY'],
@@ -281,6 +302,9 @@ it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming',
     inAutomationTurn: false,
     inActingTurn: false
   }
+  expect(quietBotAnswer('完成。NO_RE', streamingRow).words).toBe('完成。')
+  const explanation = '请注意。NO_REPLY是静默标记'
+  expect(quietBotAnswer(explanation, streamingRow).words).toBe(explanation)
   expect(quietBotAnswer('```ts\nNO_REPLY', streamingRow)).toEqual({
     words: '```ts\nNO_REPLY',
     quiet: false,

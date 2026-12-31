@@ -1,14 +1,17 @@
 import { tmpdir } from 'node:os'
 import {
+  parsePluginMarketplaceAsync,
   PLUGIN_MARKETPLACE_FILENAME,
   pluginMarketplaceSchema,
   type PluginMarketplace
 } from '#shared/plugins/catalog/plugin-marketplace'
 import {
+  parsePluginCatalogAsync,
   PLUGIN_CATALOG_FILENAME,
   pluginCatalogSchema,
   pluginCatalogVersionError
 } from '#shared/plugins/catalog/plugin-catalog'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { formatPluginSchemaIssues } from '#shared/plugins/manifest/plugin-schema-issues'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { errorMessage } from '#shared/errors/error-message'
@@ -134,7 +137,7 @@ async function readMarketplaceAtCommit(
   }).catch((error: unknown) => {
     throw isMaxBufferOverflowError(error) ? new Error(`${filename} exceeds its size limit`) : error
   })
-  const index = parsePluginMarketplaceIndex(filename, bytes.stdout)
+  const index = await parsePluginMarketplaceIndexAsync(filename, bytes.stdout)
   const loaded: CatalogLoadState = {
     files: new Map(),
     listed: new Map(),
@@ -184,13 +187,16 @@ async function readMarketplaceAtCommit(
   return { ...extracted, blobless: false }
 }
 
-export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): PluginMarketplace {
-  let raw: unknown
+function parseMarketplaceIndexJson(filename: string, bytes: Buffer): unknown {
   try {
-    raw = parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
+    return parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
   } catch (error) {
     throw new Error(`invalid ${filename}: ${errorMessage(error)}`)
   }
+}
+
+export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): PluginMarketplace {
+  const raw = parseMarketplaceIndexJson(filename, bytes)
   if (filename === PLUGIN_CATALOG_FILENAME) {
     const tooNew = pluginCatalogVersionError(raw)
     if (tooNew) {
@@ -204,6 +210,32 @@ export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): Pl
     return { name, owner, plugins }
   }
   const parsed = pluginMarketplaceSchema.safeParse(raw)
+  if (!parsed.success) {
+    throw new Error(`invalid ${filename}: ${formatPluginSchemaIssues(parsed.error.issues, raw)}`)
+  }
+  return parsed.data
+}
+
+export async function parsePluginMarketplaceIndexAsync(
+  filename: string,
+  bytes: Buffer
+): Promise<PluginMarketplace> {
+  const raw = parseMarketplaceIndexJson(filename, bytes)
+  // Separate JSON.parse from the first validation slice so neither stacks on one event-loop turn.
+  await yieldToEventLoop()
+  if (filename === PLUGIN_CATALOG_FILENAME) {
+    const tooNew = pluginCatalogVersionError(raw)
+    if (tooNew) {
+      throw new Error(`${filename} ${tooNew}`)
+    }
+    const parsed = await parsePluginCatalogAsync(raw)
+    if (!parsed.success) {
+      throw new Error(`invalid ${filename}: ${formatPluginSchemaIssues(parsed.error.issues, raw)}`)
+    }
+    const { name, owner, plugins } = parsed.data
+    return { name, owner, plugins }
+  }
+  const parsed = await parsePluginMarketplaceAsync(raw)
   if (!parsed.success) {
     throw new Error(`invalid ${filename}: ${formatPluginSchemaIssues(parsed.error.issues, raw)}`)
   }

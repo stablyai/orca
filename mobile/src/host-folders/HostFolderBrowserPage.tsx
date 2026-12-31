@@ -33,6 +33,7 @@ import {
   hostParentPath,
   isHostDriveList
 } from './host-folder-paths'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 import { searchHostFolders } from './host-folder-search'
 
 /** A folder picked on the computer: its path there, how it reads with `~`, and what's in it. */
@@ -67,8 +68,8 @@ export function HostFolderBrowserPage(props: {
   markGitRepos?: boolean
   /** The pick is running: the button spins and nothing else can be opened. */
   picking?: boolean
-  /** Why the last pick failed, shown above the button. */
-  pickError?: string | null
+  /** Why picking the folder at `path` failed, shown above the button while that folder shows. */
+  pickError?: { path: string; message: string } | null
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -122,10 +123,15 @@ export function HostFolderBrowserPage(props: {
 
   const current = stack.at(-1)
   const busy = opening !== null || props.picking === true
+  const failedToOpen = failure?.folder !== undefined
   const back = () => {
     navigation.current += 1
     setOpening(null)
     setFailure(null)
+    // A folder that failed to open was never added to the stack.
+    if (failedToOpen) {
+      return
+    }
     if (stack.length > 1) {
       setQuery('')
       setStack(stack.slice(0, -1))
@@ -135,9 +141,12 @@ export function HostFolderBrowserPage(props: {
   }
   // Android Back walks folder history as the header does; at the first folder the owner's Back takes over.
   useBackClaim(
-    stack.length > 1
+    failedToOpen || stack.length > 1
       ? () => {
-          back()
+          // Held while picking, so a refusal shows on the folder it names.
+          if (!props.picking) {
+            back()
+          }
           return true
         }
       : null
@@ -203,7 +212,11 @@ export function HostFolderBrowserPage(props: {
             : t('hostFolders.chooseFolderTitle', 'Choose a folder')
         }
         subtitle={t('hostFolders.onHost', 'On {{host}}', { host: props.hostLabel })}
-        onBack={{ label: t('common.back', 'Back'), onPress: back }}
+        onBack={{
+          label: t('common.back', 'Back'),
+          onPress: back,
+          disabled: props.picking
+        }}
       />
       {failure ? (
         <MobileLoadErrorState
@@ -278,11 +291,7 @@ export function HostFolderBrowserPage(props: {
                       leading={<Icon size={18} color={colors.textSecondary} />}
                       title={entry.name}
                       navigates={opening !== path}
-                      accessory={
-                        opening === path ? (
-                          <ActivityIndicator size="small" color={colors.textSecondary} />
-                        ) : undefined
-                      }
+                      accessory={opening === path ? <WaitSpinner /> : undefined}
                       busy={busy}
                       onPress={() => void open(path, path)}
                     />
@@ -291,7 +300,9 @@ export function HostFolderBrowserPage(props: {
               />
             )}
           </View>
-          {props.pickError ? <Text style={styles.error}>{props.pickError}</Text> : null}
+          {props.pickError && props.pickError.path === folder?.path ? (
+            <Text style={styles.error}>{props.pickError.message}</Text>
+          ) : null}
           <View style={styles.foot}>
             <SheetPrimaryButton
               label={

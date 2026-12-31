@@ -1,7 +1,7 @@
 // One Linear workspace's page in Connectors: the desktop's BotLinearCard with the workspace's part of
 // LinearAccountSettings. How to ask, who the host is linked as and its default bot, Who can ask, Remove.
 import { saveRemovingMembers } from '../core/bot-sheet-operations'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
 import { useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, LogIn, Plus, Unlink } from 'lucide-react-native'
 import {
@@ -10,8 +10,8 @@ import {
   linearMembersOf,
   type BotLinearLink,
   type BotMember
-} from '../../../../src/shared/bot-types'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+} from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -29,6 +29,7 @@ import { slackCall } from './bot-slack-operations'
 import { ConnectorDefaultBotPage, useConnectorPeople } from './MobileConnectorAccountParts'
 import { connectorAccountErrorMessage, linearWorkspaceLabel } from './mobile-connector-account-copy'
 import type { PhoneLinearView } from './use-phone-connector-account'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotLinearPage(props: {
   client: RpcClient | null
@@ -66,6 +67,7 @@ export function MobileBotLinearPage(props: {
     bot,
     accessBot: props.accessBot,
     people: linearMembersOf(bot.members, workspace.workspaceId),
+    owner: linked && { name: linked.userName },
     requests: (props.access?.requests ?? []).filter(
       (request) => request.source === 'linear' && request.workspaceId === workspace.workspaceId
     ),
@@ -112,7 +114,8 @@ export function MobileBotLinearPage(props: {
             linearSetDefaultBot.interpret
           ).then(async (result) => {
             if (!result.ok) {
-              props.showToast(
+              failToast(
+                props.showToast,
                 connectorAccountErrorMessage('linear', result.error, hostName, t),
                 2400
               )
@@ -185,7 +188,11 @@ export function MobileBotLinearPage(props: {
       linearUnlink.interpret
     ).then((result) => {
       if (!result.ok) {
-        props.showToast(connectorAccountErrorMessage('linear', result.error, hostName, t), 2400)
+        failToast(
+          props.showToast,
+          connectorAccountErrorMessage('linear', result.error, hostName, t),
+          2400
+        )
       } else if (reconnect) {
         props.onSetUp(workspace.workspaceId, true)
       }

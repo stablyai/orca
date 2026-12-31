@@ -1,7 +1,7 @@
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../src/shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 // toLowerCase picks ς or σ by position in the word; fold both to σ so a partial name still matches.
 const lowerFolderText = (text: string): string => text.toLowerCase().replaceAll('\u03c2', '\u03c3')
