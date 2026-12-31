@@ -154,7 +154,9 @@ export function sessionsMatchedByTitle(
     const notFound = 'id NOT IN (SELECT value FROM json_each(?))'
     const found = JSON.stringify([...sessionsFound.map((session) => session.id), ...namedIds])
     // Words that start spaced words are in the title index: newest row first, no table read.
-    const indexed = terms.every(aiVaultTitleTermStartsWords)
+    // The title tokenizer treats both prolonged sound marks as separators. A mark alone
+    // has no FTS token, so keep the literal term for the bounded scan below.
+    const indexed = terms.every((term) => aiVaultTitleTermStartsWords(term.replace(/[ーｰ]/gu, '')))
       ? read(
           {
             from: TITLE_INDEX,
