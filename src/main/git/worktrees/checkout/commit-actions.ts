@@ -27,7 +27,6 @@ import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import {
   findLocalFileInTheWay,
-  IGNORED_FILES,
   INCOMING_DIFF_ARGS,
   INCOMING_DIFF_MAX_BUFFER
 } from '../../source-control/mutations/local-file-in-the-way'
@@ -193,7 +192,7 @@ async function mayOverwriteIgnoredFile(
     ],
     { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
   )
-  const inTheWay = await findLocalFileInTheWay(stdout, execution, IGNORED_FILES)
+  const inTheWay = await findLocalFileInTheWay(stdout, execution, { ignoredOnly: true })
   return inTheWay !== null
 }
 

@@ -209,11 +209,9 @@ async function refuseOverLocalFiles(
   }
   // Every untracked file counts: the rebase can bring in the rule that makes Git ignore one midway.
   // With HEAD's tree, a file only staged for removal stays autostash's to keep.
-  const path = await findLocalFileInTheWay(
-    incoming,
-    options,
-    replayUpstream ? ['--with-tree=HEAD'] : []
-  )
+  const path = await findLocalFileInTheWay(incoming, options, {
+    includeHeadTree: replayUpstream !== null
+  })
   if (path === null || (replayUpstream === rebaseRef && (await isUpToDate(rebaseRef, options)))) {
     return
   }
