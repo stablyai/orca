@@ -1,4 +1,12 @@
-import { Fragment, isValidElement, useContext, type ReactNode } from 'react'
+import {
+  Fragment,
+  isValidElement,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -7,6 +15,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type HostInstance,
   type StyleProp,
   type ViewStyle
 } from 'react-native'
@@ -84,9 +93,9 @@ export function SheetHeader({
   const hasTextAction = Boolean(leading || trailing)
   const largeText = useLargeSystemText()
   // Two words leave a large title no room between them.
-  const titleAbove =
-    titleAboveActions ||
-    (largeText && Boolean(leading && trailing) && !titleLeading && !onTitlePress)
+  const canStack = Boolean(leading && trailing) && !titleLeading && !onTitlePress
+  const [crowded, setCrowded] = useState(false)
+  const titleAbove = titleAboveActions || (canStack && (largeText || crowded))
   const titleLines = largeText ? 2 : 1
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
@@ -129,6 +138,14 @@ export function SheetHeader({
         ) : null}
         {titleAbove ? belowTitle : null}
         <View style={styles.header}>
+          {leading && trailing && title && canStack && !largeText && !titleAboveActions ? (
+            <HeaderRuler
+              title={title}
+              leading={leading.label}
+              trailing={trailing.label}
+              onCrowdedChange={setCrowded}
+            />
+          ) : null}
           <View style={side}>
             {leading ? (
               <TextAction action={leading} emphasis={false} />
@@ -214,6 +231,51 @@ export function SheetHeader({
   )
 }
 
+/** Hidden copies at their natural width, so the answer never depends on the layout it picks. */
+function HeaderRuler({
+  title,
+  leading,
+  trailing,
+  onCrowdedChange
+}: {
+  title: ReactNode
+  leading: string
+  trailing: string
+  onCrowdedChange: (crowded: boolean) => void
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const headerRef = useRef<HostInstance>(null)
+  const sideRef = useRef<HostInstance>(null)
+  const titleRef = useRef<HostInstance>(null)
+  const measure = () => {
+    const width = (ref: typeof headerRef) => ref.current?.getBoundingClientRect?.().width ?? 0
+    const available = width(headerRef)
+    if (available > 0) {
+      // Both sides are as wide as the wider action, which keeps the title centred.
+      onCrowdedChange(2 * width(sideRef) + width(titleRef) > available)
+    }
+  }
+  // Before the first paint; onLayout follows later width and font changes.
+  useLayoutEffect(measure, [title, leading, trailing])
+  return (
+    <View ref={headerRef} style={styles.ruler} pointerEvents="none" aria-hidden onLayout={measure}>
+      <View ref={sideRef} style={styles.rulerSide} onLayout={measure}>
+        <Text style={styles.actionLabel} numberOfLines={1}>
+          {leading}
+        </Text>
+        <Text style={[styles.actionLabel, styles.actionEmphasis]} numberOfLines={1}>
+          {trailing}
+        </Text>
+      </View>
+      <View ref={titleRef} style={styles.rulerTitle} onLayout={measure}>
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
 function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: boolean }) {
   const notePress = useStartTick(action.busy === true)
   const colors = useMobileColors()
@@ -251,6 +313,8 @@ function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: b
   )
 }
 
+const SIDE_WIDTH = 84
+
 const PINNED: StyleProp<ViewStyle> = Platform.select({
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
   web: { position: 'sticky' as 'relative', top: 0 }
@@ -274,8 +338,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center'
   },
+  ruler: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    overflow: 'hidden',
+    opacity: 0
+  },
+  rulerSide: { flexShrink: 0, minWidth: SIDE_WIDTH, paddingHorizontal: spacing.xs },
+  rulerTitle: { flexShrink: 0 },
   side: {
-    width: 84,
+    width: SIDE_WIDTH,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
