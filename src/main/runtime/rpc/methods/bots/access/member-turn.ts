@@ -11,7 +11,6 @@ import {
   savesWhatMembersMayNot
 } from '../../../../../bots/team-share/teammate-automations'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
-import type { BotWriteTurn } from '../../../../../bots/access/bot-owner-writes'
 import { helperWorksFor } from '../../../../../bots/turns/bot-read-for'
 import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -19,10 +18,6 @@ import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
 import { InvalidArgumentError } from '../../../core'
 import { readBotWriteTurn } from './write-turn'
-
-type WriteTurn = BotWriteTurn['turn']
-
-const writersOf = (turn: WriteTurn): BotRequestAsker[] => [...turn.askedBy, ...(turn.carried ?? [])]
 
 /** The team Members among these people, by today's roles, with whoever lost the bot meanwhile, and
  *  whether nobody else is. */
@@ -39,8 +34,8 @@ function membersAmong(
   return { members, alone: members.length > 0 && members.length === ids.length }
 }
 
-/** The team Members who alone wrote the chat's newest turn, or whom the mail that opened it is for; null
- *  when anyone else did or may have, and when it can't be read. */
+/** The team Members whose alone the chat's newest turn is (`BotActingTurn.wrote`); null when anyone
+ *  else has or may have a part in it, and when it can't be read. */
 async function onlyMembersOfTurn(
   runtime: OrcaRuntimeService,
   sessionId: string,
@@ -50,12 +45,7 @@ async function onlyMembersOfTurn(
   if (!read) {
     return null
   }
-  const { turn } = read
-  if (!turn.reportFor && (turn.rootItemId === null || turn.readBack || turn.typedByUnnamed)) {
-    return null
-  }
-  // The turn such mail reads back to is an earlier one, so who wrote that has no part in this.
-  const { members, alone } = membersAmong(runtime, botId, turn.reportFor ?? writersOf(turn))
+  const { members, alone } = membersAmong(runtime, botId, read.turn.wrote ?? [])
   return alone ? { botId, members } : null
 }
 
@@ -76,13 +66,6 @@ async function onlyMembersOfHelper(
 const SEVERAL_MEMBERS =
   'Several Members wrote in this turn, so Orca can’t tell whose automation this is. Ask whoever wants it to send that again on its own.'
 
-/** Whom the mail that opened a turn is for comes before the earlier turn's writers it reads back to. */
-function membersWithPart(runtime: OrcaRuntimeService, botId: string, turn: WriteTurn): string[] {
-  const among = (people: readonly BotRequestAsker[]) => membersAmong(runtime, botId, people).members
-  const mailed = among(turn.reportFor ?? [])
-  return mailed.length > 0 ? mailed : among([...writersOf(turn), ...(turn.goesOn?.reportFor ?? [])])
-}
-
 /** A Member with any part in the chat's newest turn: an automation made in it is theirs, whoever else
  *  wrote. Throws when the turn can't be read or several Members wrote in it, so none is saved as the
  *  wrong person's. */
@@ -94,7 +77,8 @@ export async function memberInTurn(
   const { shareRoles } = runtime.parts.bots.records
   const mayHaveTeam = !shareRoles.readable() || shareRoles.teamOf(botId)
   const read = mayHaveTeam && (await readBotWriteTurn(runtime, sessionId, undefined))
-  const [accountId, ...others] = read ? membersWithPart(runtime, botId, read.turn) : []
+  const wrote = (read && read.turn.wrote) || []
+  const [accountId, ...others] = membersAmong(runtime, botId, wrote).members
   if (others.length > 0) {
     throw new InvalidArgumentError(SEVERAL_MEMBERS)
   }

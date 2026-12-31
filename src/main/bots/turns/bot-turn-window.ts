@@ -122,6 +122,18 @@ const runIsFor = (
 ): readonly BotRequestAsker[] =>
   run.isFor ? [run.isFor] : runActsFor(run, lookups.personName ?? noName)
 
+/** Whose turn an automation's run is: whom it was made for and whose Home it has, or the owner's. */
+function runWriters(
+  { home, isFor }: Pick<AutomationRunMessage, 'home' | 'isFor'>,
+  lookups: BotActingTurnLookups
+): readonly BotRequestAsker[] {
+  if (!home) {
+    return runIsFor({ isFor }, lookups)
+  }
+  const theirs = runActsFor({ home }, lookups.personName ?? noName)
+  return isFor?.kind === 'person' ? [...theirs, isFor] : theirs
+}
+
 /** `BotActingTurn.isFor`, from the chat's record and the turn's opening message alone. */
 function turnIsFor(
   readings: readonly { item: AgentJournalRenderItem; reading: ItemReading }[],
@@ -221,8 +233,8 @@ function teammatesCard(
 export const isPersonsMessage = ({ body }: AgentJournalRenderItem): boolean =>
   body.kind === 'message' && !(body.from ?? body.automationRun ?? body.memorySource)
 
-/** Everyone who wrote these messages of a turn (`BotActingTurn.wrote`), each on its own word: the chat
- *  they are in names nobody. */
+/** Whose these messages of a turn are (`BotActingTurn.wrote`), each on its own word: the chat they are
+ *  in names nobody. The one place that says so. */
 export function turnWriters(
   window: readonly AgentJournalRenderItem[],
   lookups: BotActingTurnLookups
@@ -244,7 +256,7 @@ export function turnWriters(
         return reportIsFor([item], lookups).reportFor ?? nobodyKnown
       case 'conversation':
         return reading.run
-          ? runIsFor(reading.run, lookups)
+          ? runWriters(reading.run, lookups)
           : body.kind === 'message' &&
               !body.memorySource &&
               botMessageTypist(null, body.typedBy) === 'owner'
