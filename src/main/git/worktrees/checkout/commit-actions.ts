@@ -1,7 +1,4 @@
-import type { Stats } from 'node:fs'
-import { lstat, readFile, readlink } from 'node:fs/promises'
-import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
-import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
@@ -27,13 +24,13 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
-import { blobHash, compareHiddenFiles, type HiddenFile } from '../removal/hidden-file-conversions'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import {
-  ignoreAbsence,
-  parentGitPaths,
-  worktreeHostPaths
-} from '../../source-control/mutations/tracked-restore-guard'
+  findLocalFileInTheWay,
+  IGNORED_FILES,
+  INCOMING_DIFF_ARGS,
+  INCOMING_DIFF_MAX_BUFFER
+} from '../../source-control/mutations/local-file-in-the-way'
 
 function throwSequencerFailure(error: unknown): never {
   throw new Error(
@@ -177,11 +174,6 @@ async function finishEmptyCommitAction(
   }
 }
 
-// About 1.5 million paths; a larger listing refuses the action.
-const COMMIT_PATHS_MAX_BUFFER = 256 * 1024 * 1024
-// hash-object --stdin-paths cannot take a raw newline or leading quote.
-const UNHASHABLE_PATH = /^"|[\r\n]/
-
 /** Unlike checkout, Git's sequencer has no --no-overwrite-ignore option. */
 async function mayOverwriteIgnoredFile(
   commitId: string,
@@ -192,89 +184,17 @@ async function mayOverwriteIgnoredFile(
     [
       'diff-tree',
       '--no-commit-id',
-      '--raw',
-      '-r',
-      '-z',
       '--root',
-      '--no-renames',
-      '--no-abbrev',
-      '--ignore-submodules=none',
+      ...INCOMING_DIFF_ARGS,
       '--diff-filter=AMT',
       ...(operation === 'revert' ? ['-R'] : []),
       commitId,
       '--'
     ],
-    { ...execution, maxBuffer: COMMIT_PATHS_MAX_BUFFER }
+    { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
   )
-  const fields = stdout.split('\0')
-  const incoming = new Map<string, { mode: string; oid: string }>()
-  // A parent folder or gitlink can reuse an existing directory; only a file there is in the way.
-  const directories = new Set<string>()
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    const [, mode, oid] = /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) [AMT]$/.exec(fields[i]) ?? []
-    const path = fields[i + 1]
-    if (!mode || !oid || !path) {
-      return true
-    }
-    if (mode === '160000') {
-      directories.add(path)
-    } else {
-      incoming.set(path, { mode, oid })
-    }
-    for (const parent of parentGitPaths(path)) {
-      directories.add(parent)
-    }
-  }
-  const { stdout: root } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], execution)
-  const { hostWorktree, toHostPath } = worktreeHostPaths(root.replace(/\r?\n$/, ''), {
-    ...execution,
-    wslDistro: wslDistroForCommand(execution.cwd, execution.wslDistro) ?? undefined
-  })
-  const occupied = new Map<string, Stats>()
-  await forEachWithConcurrency([...incoming.keys(), ...directories], 16, async (path) => {
-    const stats = await lstat(toHostPath(path)).catch(ignoreAbsence)
-    if (stats && !(directories.has(path) && stats.isDirectory())) {
-      occupied.set(path, stats)
-    }
-  })
-  if (!occupied.size) {
-    return false
-  }
-  const { stdout: ignoreCase } = await gitExecFileAsync(
-    ['config', '--type=bool', '--default=false', '--get', 'core.ignorecase'],
-    execution
-  )
-  const magic = ignoreCase.trim() === 'true' ? 'top,literal,icase' : 'top,literal'
-  const sameNameFiles: HiddenFile[] = []
-  for (const args of bulkPathspecCommands(
-    ['ls-files', '--others', '--ignored', '--exclude-standard', '--full-name', '-z', '--'],
-    [...occupied.keys()],
-    execution.cwd,
-    execution,
-    (path) => `:(${magic})${path}`
-  )) {
-    const { stdout: ignored } = await gitExecFileAsync(args, execution)
-    for (const path of ignored.split('\0').filter(Boolean)) {
-      const file = incoming.get(path)
-      const stats = occupied.get(path)
-      if (!file || !stats) {
-        return true
-      }
-      if (stats.isSymbolicLink() && file.mode === '120000') {
-        const target = await readlink(toHostPath(path), { encoding: 'buffer' })
-        const hash = blobHash({ oid: file.oid, size: target.length })
-        if (hash.update(target).digest('hex') !== file.oid) {
-          return true
-        }
-      } else if (stats.isFile() && !UNHASHABLE_PATH.test(path)) {
-        sameNameFiles.push({ path, mode: file.mode, oid: file.oid, size: stats.size })
-      } else {
-        return true
-      }
-    }
-  }
-  const changed = await compareHiddenFiles(sameNameFiles, { ...execution, cwd: hostWorktree })
-  return changed.length > 0
+  const inTheWay = await findLocalFileInTheWay(stdout, execution, IGNORED_FILES)
+  return inTheWay !== null
 }
 
 export async function applyCommit(
