@@ -159,7 +159,10 @@ export function useOpenTaskItem(
       // Picked now, so its details are read again as someone's own.
       const again = item !== null && update === item && unaskedItem.current === item
       unasked.current = null
-      unaskedItem.current = null
+      // Dropped as it opens, its load still runs once and must know nobody asked.
+      if (update !== null) {
+        unaskedItem.current = null
+      }
       return publish(again ? { ...item } : update, 'open')
     },
     [publish]
