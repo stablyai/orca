@@ -4,9 +4,9 @@ import type { InstallDirAclPoisonDiagnosis } from '../../startup/windows-install
 import type { RecoveryExhaustionCause } from './renderer-recovery-reload-watchdog'
 import type { RendererLaunchProbeResult } from './renderer-launch-failure-probe'
 
-export type RendererRecoveryPromptFailure = RecoveryExhaustionCause
+type RendererRecoveryPromptFailure = RecoveryExhaustionCause
 
-export type RendererRecoveryPromptDeps = {
+type RendererRecoveryPromptDeps = {
   recentRecoveryCount: number
   failure?: RendererRecoveryPromptFailure
   /** Shown with failure 'low-commit'. */
