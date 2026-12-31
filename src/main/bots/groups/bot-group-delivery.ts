@@ -87,7 +87,9 @@ export async function sendBotGroupMessage(
       group,
       input.threadId,
       bots,
-      audience
+      audience,
+      undefined,
+      { isCommand: command !== undefined }
     )
     const remote = remoteAsksFor(
       group,

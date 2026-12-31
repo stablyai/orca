@@ -80,33 +80,35 @@ it('stamps a post with the pick its chat holds, then with the agent that ran it'
   expect(store.operationMessage(POST)?.turns).toMatchObject([{ agent: 'claude', reply: 'Done.' }])
 })
 
-it('stamps a command with the agent that ran it, not the pick it leaves waiting', async () => {
+/** A /compact turn that ran after `claudeTurn`; its own row names no agent. */
+function compactTurn() {
   const { items, submissions } = claudeTurn()
   const command = structuredAgentSessionCommandTurn('op-compact')
+  const row = {
+    ...items[0],
+    itemId: command.itemId,
+    sequence: items.length,
+    turnScope: { kind: 'turn' as const, turnItemId: command.itemId },
+    body: {
+      kind: 'turn' as const,
+      state: 'completed' as const,
+      turnId: command.turnId,
+      userItemId: agentJournalSubmissionKey('op-compact'),
+      outcome: 'success' as const
+    }
+  }
+  const submission = journalSubmission({
+    clientMessageId: 'op-compact',
+    answeredInTurn: { via: 'start', turnItemId: command.itemId }
+  })
+  return { command, items, submissions, row, submission }
+}
+
+it('stamps a command with the agent that ran it, not the pick it leaves waiting', async () => {
+  const { command, items, submissions, row, submission } = compactTurn()
   const { group, groups, store, sessionId } = pickedRoom({
-    items: [
-      ...items,
-      {
-        ...items[0],
-        itemId: command.itemId,
-        sequence: items.length,
-        turnScope: { kind: 'turn', turnItemId: command.itemId },
-        body: {
-          kind: 'turn',
-          state: 'completed',
-          turnId: command.turnId,
-          userItemId: agentJournalSubmissionKey('op-compact'),
-          outcome: 'success'
-        }
-      }
-    ],
-    submissions: [
-      ...submissions,
-      journalSubmission({
-        clientMessageId: 'op-compact',
-        answeredInTurn: { via: 'start', turnItemId: command.itemId }
-      })
-    ]
+    items: [...items, row],
+    submissions: [...submissions, submission]
   })
   store.append({
     id: 'compact',
@@ -124,6 +126,36 @@ it('stamps a command with the agent that ran it, not the pick it leaves waiting'
         operationId: 'op-compact'
       }
     ]
+  })
+  await noteBotGroupMemberReply(groups.runtime, sessionId, command.turnId)
+  expect(store.operationMessage('op-compact')?.turns).toMatchObject([
+    { agent: 'claude', outcome: 'success' }
+  ])
+})
+
+it('stamps a command with the agent it runs on when no row in reach names one', async () => {
+  const { command, row, submission } = compactTurn()
+  const { bot, group, groups, store, sessionId } = pickedRoom({
+    items: [row],
+    submissions: [submission]
+  })
+  const { turns } = await reserveGroupTurns(
+    groups,
+    group,
+    undefined,
+    [bot],
+    [bot.id],
+    () => 'op-compact',
+    { isCommand: true }
+  )
+  store.append({
+    id: 'compact',
+    groupId: group.id,
+    author: { kind: 'owner' },
+    text: '/compact',
+    command: { name: 'compact' },
+    createdAt: 1,
+    turns
   })
   await noteBotGroupMemberReply(groups.runtime, sessionId, command.turnId)
   expect(store.operationMessage('op-compact')?.turns).toMatchObject([

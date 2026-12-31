@@ -6,12 +6,18 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { botSessionAgent } from '../turns/bot-preamble'
 
 /** The agent a member's next message runs on: the pick its chat holds, else the assistant's newly
- *  saved agent, else the chat's own. */
-export function groupMemberTurnAgent(sessionId: string, botAgent: BotAgent): BotAgent {
+ *  saved agent, else the chat's own, which a command always runs on. */
+export function groupMemberTurnAgent(
+  sessionId: string,
+  botAgent: BotAgent,
+  isCommand = false
+): BotAgent {
   const deps = getStructuredAgentSessionHost()?.deps
   const record = deps?.store.getRecord(sessionId)
   const next =
-    record && (record.stagedTargetSelection ?? deps?.resolveDefaultTargetSelection?.(record))
+    record && !isCommand
+      ? (record.stagedTargetSelection ?? deps?.resolveDefaultTargetSelection?.(record))
+      : undefined
   return botSessionAgent(botAgent, next?.agent ?? record?.provider)
 }
 
