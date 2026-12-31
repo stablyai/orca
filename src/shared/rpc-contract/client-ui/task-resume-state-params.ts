@@ -1,11 +1,30 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-/** Strict state behind ui.set’s field catch: a future key drops the whole state while reporting success.
- * Only add cross-version state here; per-device view preferences belong in local storage. */
+function guardResumeReset<T extends z.ZodObject>(schema: T) {
+  return z.preprocess((value: z.input<T>) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return value
+    }
+    // An explicit {} resets the snapshot. Let ui.set drop unknown-only writes instead.
+    let empty = true
+    for (const key in value) {
+      if (!Object.hasOwn(value, key)) {
+        continue
+      }
+      if (Object.hasOwn(schema.shape, key)) {
+        return value
+      }
+      empty = false
+    }
+    return empty ? value : undefined
+  }, schema)
+}
+
+// Older strict hosts can drop the whole snapshot even for optional additions. Gate new writes there.
 export const TaskResumeState = lazyZodSchema(() =>
-  z
-    .object({
+  guardResumeReset(
+    z.object({
       githubMode: z.enum(['items', 'project']).optional(),
       githubItemsPreset: z.string().nullable().optional(),
       githubItemsQuery: z.string().optional(),
@@ -20,10 +39,9 @@ export const TaskResumeState = lazyZodSchema(() =>
           workspaceId: z.string(),
           model: z.enum(['issue', 'project']).optional()
         })
-        .strict()
         .optional(),
       jiraPreset: z.enum(['assigned', 'reported', 'all', 'done']).optional(),
       jiraQuery: z.string().optional()
     })
-    .strict()
+  )
 )

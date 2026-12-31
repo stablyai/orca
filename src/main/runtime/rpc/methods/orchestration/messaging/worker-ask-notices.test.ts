@@ -12,7 +12,10 @@ import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/c
 import { importFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { QuestionPartyReads } from '../../../../orchestration/mailbox/questions/question-party-facts'
-import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW,
   HOST_TEST_THREAD
@@ -30,6 +33,8 @@ import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/age
 import type { StatusRowMutationListener } from '../../../../../agent-hooks/server/rows/status-subscribers'
 import { AgentTransitionDetector } from '../../../../../agent-hooks/observations/agent-transition-detector'
 import { AgentQuestionChecks } from '../../../../agent-session/bots/agent-question-checks'
+import { StructuredAgentSessionLaunchContinuationOnce } from '../../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import { StartupWorkerAuthorityRestore } from '../../../../orchestration/terminal-authority/startup-worker-authority-restore'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 afterEach(() => {
@@ -322,12 +327,8 @@ it.each([
   }
 )
 
-it.each([
-  { end: 'reports a success', mayWait: true },
-  { end: 'only says it stopped', mayWait: false },
-  { end: 'quits to its shell', mayWait: false },
-  { end: 'has no hooks and its title goes idle', mayWait: false }
-])('lets a worker wait only for a terminal coordinator that $end', async ({ end, mayWait }) => {
+/** A starting Orca whose last run left an ask with a terminal coordinator that still works. */
+function setupTerminalCoordinator(hookless = false) {
   const harness = createOrchestrationRpcHarness()
   const { db, runtime, activeRunId: runId = '' } = harness.setup()
   const paneKey = harness.coordinatorPaneKey
@@ -343,7 +344,6 @@ it.each([
     mainAgent: { state, stateStartedAt: 1 },
     ...extra
   })
-  const hookless = end.startsWith('has no hooks')
   let rows: AgentStatusIpcPayload[] = hookless ? [] : [row('working')]
   let rowChanged: StatusRowMutationListener = () => {}
   const agentTransitions = new AgentTransitionDetector({
@@ -368,10 +368,6 @@ it.each([
       connectionId: null,
       facts: [{ kind: 'title', normalizedTitle: rawTitle, rawTitle }]
     })
-  if (hookless) {
-    title('⠋ Codex')
-  }
-  expect(agentTransitions.phaseOf(paneKey)).toBe('working')
   const terminal = {
     ptyId: 'pty_coord',
     handle: 'term_coord',
@@ -380,9 +376,14 @@ it.each([
     lastAgentStatus: 'working',
     lastAgentStatusObservedLive: true
   }
+  let reconnected = false
+  const read = () => (reconnected ? terminal : null)
+  const startupWorkerAuthority = new StartupWorkerAuthorityRestore()
+  startupWorkerAuthority.begin()
+  const launch = new StructuredAgentSessionLaunchContinuationOnce()
   const deps = {
     mail: () => ({
-      mailboxTerminals: { forHandle: () => terminal, forPty: () => terminal },
+      mailboxTerminals: { forHandle: read, forPty: read },
       orchestrationMailboxPointerDelivery: { handingOver: () => false },
       orchestrationStructuredMailboxPointerDelivery: {}
     }),
@@ -392,15 +393,10 @@ it.each([
     },
     agents: { agentTransitions },
     input: { terminalInputHolds: { isAwaitingUserInput: () => false } },
+    orchestration: { startupWorkerAuthority },
+    chats: () => ({ structuredAgentSessionLaunchContinuation: launch }),
     host: {}
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these are all the parts a terminal question reads.
-  const checks = new AgentQuestionChecks(deps as never)
-  checks.start(db, async (taker) => workerAskNotices(runtime, taker))
-  onTestFinished(() => {
-    checks['stop']?.()
-    harness.cleanup()
-  })
   const task = db.tasks.createTask({ spec: 'Ship', runId })
   const { message } = db.questions.createQuestion({
     runId,
@@ -409,29 +405,66 @@ it.each([
     question: 'Ship?'
   })
   db.inbox.markAsRead([message.id], { kind: 'terminal', handle: 'term_coord' })
-  await Promise.resolve()
-  await checks.current()?.settled()
-  expect(db.questions.getQuestion(message.id)?.told).toBeNull()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these are all the parts a terminal question reads.
+  const checks = new AgentQuestionChecks(deps as never)
+  checks.start(db, async (taker) => workerAskNotices(runtime, taker))
+  agentTransitions.seedRestoredRows()
+  if (hookless) {
+    title('⠋ Codex')
+  }
+  expect(agentTransitions.phaseOf(paneKey)).toBe('working')
+  onTestFinished(() => {
+    checks['stop']?.()
+    harness.cleanup()
+  })
+  const told = async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+    await checks.current()?.settled()
+    return db.questions.getQuestion(message.id)?.told
+  }
+  const reconnect = () => {
+    reconnected = true
+    startupWorkerAuthority.finish()
+  }
+  const report = (next: AgentStatusIpcPayload) => {
+    rows = [next]
+    rowChanged({ before: { paneKey }, after: { paneKey } })
+  }
+  return { db, message, launch, reconnect, row, title, report, told }
+}
+
+it.each([
+  { end: 'reports a success', mayWait: true },
+  { end: 'only says it stopped', mayWait: false },
+  { end: 'quits to its shell', mayWait: false },
+  { end: 'has no hooks and its title goes idle', mayWait: false }
+])('lets a worker wait only for a terminal coordinator that $end', async ({ end, mayWait }) => {
+  const hookless = end.startsWith('has no hooks')
+  const { db, message, launch, reconnect, row, title, report, told } =
+    setupTerminalCoordinator(hookless)
+  launch.start()
+  expect(await told()).toBeNull()
+  reconnect()
+  expect(await told()).toBeNull()
 
   if (hookless) {
     title('Codex')
+  } else if (end.startsWith('quits')) {
+    report(row('done', { providerSessionOnly: true, agentEnded: true }))
   } else {
-    rows = end.startsWith('quits')
-      ? [row('done', { providerSessionOnly: true, agentEnded: true })]
-      : [
-          row('done', {
-            mainAgent: {
-              state: 'done',
-              stateStartedAt: 1,
-              ...(mayWait ? { outcome: 'success' } : {})
-            }
-          })
-        ]
-    rowChanged({ before: { paneKey }, after: { paneKey } })
+    const outcome = mayWait ? { outcome: 'success' as const } : {}
+    report(row('done', { mainAgent: { state: 'done', stateStartedAt: 1, ...outcome } }))
   }
-  await checks.current()?.settled()
-  expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
+  expect(await told()).toBe('unanswered')
   expect(mayWaitForUser(db, message.id)).toBe(mayWait)
+})
+
+it('stops holding an ask when a start never brings its coordinator back', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { told } = setupTerminalCoordinator()
+  expect(await told()).toBeNull()
+  vi.advanceTimersByTime(120_000)
+  expect(await told()).toBe('unanswered')
 })
 
 /** A send the agent took, and where its turn stands now. */
@@ -466,7 +499,10 @@ async function setupAskedChat({
   const coordinator = caller(DOCS_CHAT)
   const rig = await createQueuedMessageTestRig({ sessionId: coordinator.sessionId, ...options })
   setStructuredAgentSessionHost(rig.host)
+  const duringDecision = vi.fn()
   const { reconciler, stop } = installQuestionReconciler(db, {
+    takersBack: Promise.resolve(),
+    isShuttingDown: () => getStructuredAgentSessionHost() === null,
     reads: {
       liveSession: (root) => root,
       chatReceiving: () => (receives ? DOCS_CHAT : null),
@@ -475,7 +511,10 @@ async function setupAskedChat({
       terminalHandingOver: () => false,
       botDeleted: () => false
     },
-    notices: async (taker) => workerAskNotices(runtime, taker),
+    notices: async (taker) => {
+      duringDecision()
+      return workerAskNotices(runtime, taker)
+    },
     sessionParty: (sessionId) => `session:${sessionId}`,
     terminalOfPty: () => null,
     terminalOfPane: () => null,
@@ -512,8 +551,17 @@ async function setupAskedChat({
   db.inbox.markAsRead([message.id], { kind: 'session', sessionId: DOCS_CHAT })
   await decided()
   expect(told()).toBeNull()
-  return { db, rig, first, message, told, decided }
+  return { db, rig, first, message, told, decided, reconciler, duringDecision }
 }
+
+it("leaves an ask open when Orca stops during its chat coordinator's turn", async () => {
+  const { told, reconciler, duringDecision } = await setupAskedChat()
+  duringDecision.mockImplementationOnce(() => setStructuredAgentSessionHost(null))
+  reconciler.decideAll()
+  await reconciler.settled()
+  expect(getStructuredAgentSessionHost()).toBeNull()
+  expect(told()).toBeNull()
+})
 
 it.each([
   { end: 'answers', stillThere: true },
@@ -715,6 +763,8 @@ it.each(['running', 'completed'] as const)(
     const rig = await createQueuedMessageTestRig({ sessionId: coordinator.sessionId })
     setStructuredAgentSessionHost(rig.host)
     const { reconciler, stop } = installQuestionReconciler(db, {
+      takersBack: Promise.resolve(),
+      isShuttingDown: () => false,
       reads: {
         liveSession: (root) => root,
         chatReceiving: () => null,
