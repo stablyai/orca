@@ -218,7 +218,8 @@ export function AgentModelPicker({
   const sections = customChatSections({
     baseSections,
     openedOn: groups?.openedOn,
-    customChoices,
+    // Shown before the groups settle, they would drop once those land above them.
+    customChoices: searching || groups ? customChoices : [],
     search: query,
     expanded,
     onToggle: toggle,

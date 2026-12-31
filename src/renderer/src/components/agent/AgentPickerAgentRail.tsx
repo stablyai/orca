@@ -130,19 +130,17 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
     event.target instanceof HTMLElement &&
     event.target.matches('[cmdk-input], [data-agent-picker-blank-terminal]')
   ) {
-    const selectedTab = event.currentTarget.querySelector<HTMLElement>(
-      '[role="tab"][aria-selected="true"]'
-    )
+    const browsedTab = event.currentTarget.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')
     if (
-      !selectedTab ||
-      selectedTab.getClientRects().length === 0 ||
-      !(selectedTab.compareDocumentPosition(event.target) & Node.DOCUMENT_POSITION_FOLLOWING)
+      !browsedTab ||
+      browsedTab.getClientRects().length === 0 ||
+      !(browsedTab.compareDocumentPosition(event.target) & Node.DOCUMENT_POSITION_FOLLOWING)
     ) {
       return
     }
     event.preventDefault()
     event.stopPropagation()
-    selectedTab.focus()
+    browsedTab.focus()
   }
 }
 
