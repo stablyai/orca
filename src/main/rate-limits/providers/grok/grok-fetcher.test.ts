@@ -215,7 +215,7 @@ it('keeps only unreset usage of the confirmed login after a mixed Grok plan refu
     weekly: {
       usedPercent: 64,
       windowMinutes: 10080,
-      resetsAt: Date.now() + 60_000,
+      resetsAt: freshSessionAtMs,
       resetDescription: null
     },
     usageMetadata: { loginIdentity: 'B' }
@@ -237,6 +237,25 @@ it('keeps only unreset usage of the confirmed login after a mixed Grok plan refu
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }))
   const anonymous = await fetchGrokRateLimits({ authReadResult: mixed, ...grokCli(refusal) })
   expect(applyStalePolicy(anonymous, previous).weekly).toBeNull()
+})
+
+it('drops Cursor usage when xAI has the same email but neither login has a user ID', async () => {
+  const email = 'shared@example.com'
+  const authReadResult = {
+    status: 'ok' as const,
+    session: grokSession(email, null, expiredSessionAtMs),
+    freshCursorSession: grokSession(email, null, freshSessionAtMs)
+  }
+  const reading = await fetchGrokRateLimits({
+    authReadResult,
+    ...grokCli('', '{"status":"ok","usedPercent":64}', 0)
+  })
+  const previous = applyStalePolicy(reading, null)
+  expect(previous.weekly?.usedPercent).toBe(64)
+
+  rereadMocks.readGrokAuthSessionAsync.mockResolvedValueOnce(authReadResult)
+  const failure = await fetchGrokRateLimits({ authReadResult, ...grokCli(refusal) })
+  expect(applyStalePolicy(failure, previous).weekly).toBeNull()
 })
 
 it('treats a Cursor-only Grok plan refusal as unavailable for that login', async () => {

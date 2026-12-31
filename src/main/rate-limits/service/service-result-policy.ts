@@ -127,7 +127,10 @@ function mergeWithPrevious(
   const freshLogin = fresh.usageMetadata?.loginIdentity
   const isSameKnownLogin =
     freshLogin !== undefined && freshLogin === previous.usageMetadata?.loginIdentity
-  if (fresh.usageMetadata?.grokPlanRefused && !isSameKnownLogin) {
+  if (
+    fresh.usageMetadata?.grokPlanRefused &&
+    (!isSameKnownLogin || previous.usageMetadata?.lastSuccessfulSource === 'cli')
+  ) {
     return fresh
   }
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
