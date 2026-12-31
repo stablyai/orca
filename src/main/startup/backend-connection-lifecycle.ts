@@ -125,6 +125,7 @@ export function installBackendConnectionLifecycle(args: {
       forwarder.advancePRRefreshSequenceEpoch()
       clearClosedMainEffectDelegateState()
       state.agentAwakeService?.setStatuses([])
+      state.agentAwakeService?.clearWslHostStatuses()
       if (next.unavailable && !state.isQuitting) {
         disableDesktopCoreOwnerAfterBackendUnavailable()
       }
@@ -136,6 +137,13 @@ export function installBackendConnectionLifecycle(args: {
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
+  if (process.platform === 'win32') {
+    void state.initialProxyApplicationReady.then(async () => {
+      const { startWslHostsPolicyLiveUpdates } =
+        await import('../wsl/host-lifecycle/wsl-hosts-policy-live-update')
+      startWslHostsPolicyLiveUpdates()
+    })
+  }
   const disposeFocusAndWslSignals = forwardFocusAndWslSignalsToBackend(
     backend,
     () => state.isQuitting

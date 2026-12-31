@@ -114,6 +114,8 @@ async function sent(
 
 const codex = (runningVersion: string | null): CodexTurnHost => ({
   threadId: 'thread',
+  modelProvider: 'openai',
+  modelProviderDefaultEndpoint: true,
   options: new Map(),
   dispatchEchoes: createCodexDispatchEchoes(),
   connection: { request: async () => ({}) },
@@ -129,7 +131,7 @@ const mailText = (params: Awaited<ReturnType<typeof sent>>) =>
 const words = (params: Awaited<ReturnType<typeof sent>>) =>
   params.input.map((input) => ('text' in input ? String(input.text) : ''))
 
-it('sends an older Codex, and any other agent, the whole message as before', async () => {
+it('sends the whole message on older CLIs, custom providers and other agents', async () => {
   const body = mail({})
   const whole = {
     input: [
@@ -142,7 +144,28 @@ it('sends an older Codex, and any other agent, the whole message as before', asy
   }
   expect(await sent(codex('0.174.9'), body)).toEqual(whole)
   expect(await sent(codex(null), body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProvider: 'custom' }, body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProvider: undefined }, body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProviderDefaultEndpoint: false }, body)).toEqual(
+    whole
+  )
+  expect(
+    await sent({ ...codex('0.180.0'), modelProviderDefaultEndpoint: undefined }, body)
+  ).toEqual(whole)
   expect(await sent(codex('0.175.0'), body, 'claude')).toEqual(whole)
+})
+
+it('keeps the full worker report when a custom provider also gets new standing instructions', async () => {
+  const host = { ...codex('0.180.0'), modelProvider: 'custom' }
+  const report = await sent(host, mail({}), 'codex', {
+    text: 'NEW RULES\n\nNEW SOUL\n\nMEMORY',
+    standing: { text: 'NEW SOUL', rules: 'NEW RULES', rest: 'MEMORY' },
+    given: () => {}
+  })
+  expect(words(report).join()).toContain('It keeps tabs.')
+  expect(words(report).join()).toContain('MEMORY')
+  expect(words(report).join()).not.toMatch(/NEW (SOUL|RULES)/)
+  expect(Object.keys(report.additionalContext ?? {}).sort()).toEqual(['orca_rules', 'orca_soul'])
 })
 
 it("takes only a worker's mail out of the message, and never sends Orca's words as the worker's", async () => {

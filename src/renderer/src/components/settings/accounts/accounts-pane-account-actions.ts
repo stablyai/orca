@@ -10,6 +10,7 @@ import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observa
 import { readCodexAccountsIfSwitched } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import * as signInRetry from '@/lib/provider-accounts/sign-in-retry-toast'
 import {
   markLiveCodexSessionsForRestart,
@@ -239,17 +240,19 @@ export function createCodexAccountActionRunner(
         return started.retry(error, (pane) => pane.codex(action, operation, actionRuntime))
       }
       toast.error(
-        isRemoteAccountScope && action === 'adding'
-          ? translate(
-              'accounts.remoteCodexAddFailed',
-              'Could not add a Codex account on {{value0}}.',
-              { value0: accountRuntime.label }
-            )
-          : translate(
-              'auto.components.settings.AccountsPane.5bf8764953',
-              'Codex account update failed.'
-            ),
-        { description: errors.getCodexAccountErrorDescription(error) }
+        ...uncodedFailureToastText(
+          isRemoteAccountScope && action === 'adding'
+            ? translate(
+                'accounts.remoteCodexAddFailed',
+                'Could not add a Codex account on {{value0}}.',
+                { value0: accountRuntime.label }
+              )
+            : translate(
+                'auto.components.settings.AccountsPane.5bf8764953',
+                'Codex account update failed.'
+              ),
+          errors.getCodexAccountErrorDescription(error)
+        )
       )
     } finally {
       await failedSelect
@@ -333,11 +336,13 @@ export function createClaudeAccountActionRunner(
         return started.retry(error, (pane) => pane.claude(action, operation, actionRuntime))
       }
       toast.error(
-        translate(
-          'auto.components.settings.AccountsPane.2743cdc0af',
-          'Claude account update failed.'
-        ),
-        { description: errors.getClaudeAccountErrorDescription(error) }
+        ...uncodedFailureToastText(
+          translate(
+            'auto.components.settings.AccountsPane.2743cdc0af',
+            'Claude account update failed.'
+          ),
+          errors.getClaudeAccountErrorDescription(error)
+        )
       )
     } finally {
       started.finish()

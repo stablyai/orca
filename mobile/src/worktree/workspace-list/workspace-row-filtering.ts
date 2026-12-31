@@ -10,6 +10,7 @@ import {
   partitionWorkspaceRowsByFilters,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
@@ -139,9 +140,9 @@ const NO_FILTER_HIDDEN: ReadonlySet<string> = new Set()
 
 function matchesSearch(w: Worktree, q: ComposedSearchQuery): boolean {
   return (
-    includesComposedSearchText(w.displayName.toLowerCase(), q) ||
-    includesComposedSearchText(shortBranchName(w.branch).toLowerCase(), q) ||
-    includesComposedSearchText(w.repo.toLowerCase(), q)
+    includesComposedSearchText(foldSearchText(w.displayName), q) ||
+    includesComposedSearchText(foldSearchText(shortBranchName(w.branch)), q) ||
+    includesComposedSearchText(foldSearchText(w.repo), q)
   )
 }
 
@@ -188,7 +189,7 @@ export function filterWorktreesForSearch(
     hiddenProjects,
     childrenByParentIdentity
   )
-  const q = toComposedSearchQuery(search.trim())
+  const q = toComposedSearchQuery(foldSearchText(search.trim()))
   if (!q.lower) {
     return {
       rows: filterWorkspaceRows(worktrees, filters, facts),
