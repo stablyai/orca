@@ -1,3 +1,8 @@
+import {
+  clearBotPageChatHiddenOnSidePaneClose,
+  type BotPageLayoutPreferences
+} from '#shared/bots/layout/bot-page-layout'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
 import type {
   ActiveRightSidebarTab,
@@ -58,7 +63,29 @@ export type RightSidebarState = {
   setActivityBarPosition: (position: ActivityBarPosition) => void
 }
 
-export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): RightSidebarState {
+function persistBotPageLayout(botPageLayout: BotPageLayoutPreferences): void {
+  if (typeof window !== 'undefined' && typeof window.api?.ui?.set === 'function') {
+    window.api.ui.set({ botPageLayout }).catch(console.error)
+  }
+}
+
+function applyRightSidebarOpen(set: AppStoreSet, get: AppStoreGet, nextOpen: boolean): void {
+  const current = get()
+  const workspaceKey =
+    !nextOpen && current.activeWorktreeId ? physicalWorkspaceOf(current.activeWorktreeId) : null
+  const botPageLayout = current.botPageLayout
+    ? clearBotPageChatHiddenOnSidePaneClose(current.botPageLayout, workspaceKey)
+    : undefined
+  const layoutChanged = botPageLayout !== undefined && botPageLayout !== current.botPageLayout
+  set(
+    layoutChanged ? { rightSidebarOpen: nextOpen, botPageLayout } : { rightSidebarOpen: nextOpen }
+  )
+  if (layoutChanged) {
+    persistBotPageLayout(botPageLayout)
+  }
+}
+
+export function createRightSidebarState(set: AppStoreSet, get: AppStoreGet): RightSidebarState {
   return {
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
@@ -80,8 +107,8 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     setActivityBarOrder: (activityBarOrder) => set({ activityBarOrder }),
     setActivityBarBotOrder: (activityBarBotOrder) => set({ activityBarBotOrder }),
     setActivityBarHidden: (activityBarHidden) => set({ activityBarHidden }),
-    toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
-    setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
+    toggleRightSidebar: () => applyRightSidebarOpen(set, get, !get().rightSidebarOpen),
+    setRightSidebarOpen: (open) => applyRightSidebarOpen(set, get, open),
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({

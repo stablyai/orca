@@ -18,6 +18,7 @@ import {
 import { useAppStore } from '../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { useBotPageSidePaneMaximized } from '@/components/bots/layout/use-bot-page-layout'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
 import {
   selectAppRailVisible,
@@ -142,10 +143,17 @@ export function useAppChromeLayout() {
     [workspaceChromeActive, stackedSidebarOpen, creationLayoutActive, sidebarOpen]
   )
 
+  const showRightSidebarControls = canShowRightSidebarForView(activeView)
+  const botSidePaneMaximized = useBotPageSidePaneMaximized({
+    workspaceChromeActive,
+    rightSidebarOpen,
+    showRightSidebarControls
+  })
+
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
     window.dispatchEvent(new CustomEvent(SYNC_FIT_PANES_EVENT))
-  }, [sidebarOpen, rightSidebarOpen, appRailWidth])
+  }, [sidebarOpen, rightSidebarOpen, appRailWidth, botSidePaneMaximized])
 
   const titlebarLeftControlsRef = useRef<HTMLDivElement | null>(null)
   const [collapsedSidebarHeaderWidth, setCollapsedSidebarHeaderWidth] = useState(0)
@@ -177,7 +185,6 @@ export function useAppChromeLayout() {
     0,
     collapsedSidebarHeaderWidth - appRailWidth
   )
-  const showRightSidebarControls = canShowRightSidebarForView(activeView)
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
   const statusBarShown = statusBarVisible && supportsStatusBar
   // Until the session restore picks the active workspace, "none" only means "not yet": no empty-state flash.
@@ -196,6 +203,7 @@ export function useAppChromeLayout() {
       activeTabCanExpand,
       appRailVisible,
       appRailWidth,
+      botSidePaneMaximized,
       botWindowMode,
       // Tab strips start right of the rail, so they only reserve the header's overhang past it.
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
@@ -234,6 +242,7 @@ export function useAppChromeLayout() {
       activeView,
       appRailVisible,
       appRailWidth,
+      botSidePaneMaximized,
       botWindowMode,
       creationLayoutActive,
       effectiveCollapsedSidebarHeaderWidth,

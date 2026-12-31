@@ -62,6 +62,7 @@ export function matchesGuestReboundWorktreeChord(
 }
 
 const RIGHT_SIDEBAR_PANEL_ACTIONS: readonly KeybindingActionId[] = [
+  'botPage.chatPane.toggle',
   'sidebar.explorer.toggle',
   'sidebar.search.toggle',
   'sidebar.sourceControl.toggle',

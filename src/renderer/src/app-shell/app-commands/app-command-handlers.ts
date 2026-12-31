@@ -1,3 +1,4 @@
+import { resolveBotPageChatPaneShortcutTarget } from '@/components/bots/layout/bot-page-layout-shortcut'
 import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
@@ -272,6 +273,21 @@ export function createAppCommandHandlers(
         rightSidebarVisibility.canShowRightSidebarForView(activeView)
           ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar())
           : false
+    ],
+    [
+      'botPage.chatPane.toggle',
+      () => {
+        const workspaceKey = resolveBotPageChatPaneShortcutTarget({
+          activeView,
+          workspaceChromeActive,
+          activeWorktreeId
+        })
+        return workspaceKey
+          ? claim('botPage.chatPane.toggle', () =>
+              useAppStore.getState().toggleBotPageChatHidden(workspaceKey)
+            )
+          : false
+      }
     ],
     [
       'sidebar.explorer.toggle',

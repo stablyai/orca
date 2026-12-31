@@ -30338,7 +30338,8 @@
       "pageSearch": "このページを検索",
       "editorNavigateBack": "戻る",
       "editorNavigateForward": "進む",
-      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動"
+      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動",
+      "botPageChatPaneToggle": "ボットのチャット欄の切り替え"
     },
     "group": {
       "global": "グローバル",
@@ -36523,6 +36524,13 @@
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。",
       "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
+    },
+    "layout": {
+      "hideChatPane": "チャット欄を隠す",
+      "maximizePluginTab": "プラグインタブを最大化",
+      "restoreSplitLayout": "分割表示に戻す",
+      "showChat": "チャットを表示",
+      "showChatPane": "チャット欄を表示"
     }
   },
   "speechModelUpdate": {

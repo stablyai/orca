@@ -30,6 +30,7 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
+import type { BotPageLayoutPreferences } from '#shared/bots/layout/bot-page-layout'
 import type { BotSidebarView } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import type { BotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
@@ -70,6 +71,10 @@ export type UISlicePreferences = {
   setHideBotCreatedWorkspaces: (v: boolean) => void
   botSidebarView: BotSidebarView
   setBotSidebarView: (patch: Partial<BotSidebarView>) => void
+  botPageLayout: BotPageLayoutPreferences
+  setBotPageChatHidden: (workspaceKey: string, hidden: boolean) => void
+  toggleBotPageChatHidden: (workspaceKey: string) => void
+  setBotPagePanelWidth: (width: number | null) => void
   /** The Bots section's host filter, this client's own; null lists every host's bots. */
   botsVisibleHostIds: VisibleWorkspaceHostIds
   setBotsVisibleHostIds: (ids: VisibleWorkspaceHostIds) => void

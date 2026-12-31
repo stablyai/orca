@@ -13,6 +13,7 @@ import type { TopActivityBarLayout } from './activity-bar-overflow'
 import { SortableActivityButton } from './sortable-activity-button'
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 
+import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { ActivityBarPositionMenuHost } from './lazy-activity-bar-position-menu'
 import { useActivityBarContextPlugin } from './use-activity-bar-context-plugin'
 import {
@@ -34,6 +35,7 @@ export function RightSidebarTopActivityBar({
   arrangementItems,
   hiddenActiveItem,
   isBotPage = false,
+  leadingHeaderSpacer = false,
   placement = 'titlebar'
 }: {
   /** With desktop window chrome the tabs leave the titlebar for the top of the panel card. */
@@ -41,6 +43,7 @@ export function RightSidebarTopActivityBar({
   arrangementItems: ActivityBarItem[]
   hiddenActiveItem?: ActivityBarItem
   isBotPage?: boolean
+  leadingHeaderSpacer?: boolean
   hasDesktopWindowChrome: boolean
   topActivityStripRef: (node: HTMLDivElement | null) => void
   topActivityLayout: TopActivityBarLayout<ActivityBarItem>
@@ -93,10 +96,11 @@ export function RightSidebarTopActivityBar({
   if (hasDesktopWindowChrome && placement === 'titlebar') {
     return (
       <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-sidebar-border right-sidebar-header-inset right-sidebar-header-drag">
+        {leadingHeaderSpacer ? <CollapsedSidebarHeaderSpacer /> : null}
         <TooltipProvider>
           <div
             className={cn(
-              'ml-auto flex shrink-0 items-center pr-1',
+              'ml-auto flex shrink-0 items-center gap-0.5 pr-1',
               RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
             )}
           >
@@ -127,6 +131,7 @@ export function RightSidebarTopActivityBar({
         </TooltipProvider>
       ) : (
         <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-sidebar-border right-sidebar-header-inset right-sidebar-header-drag">
+          {leadingHeaderSpacer ? <CollapsedSidebarHeaderSpacer /> : null}
           <TooltipProvider>
             <ContextMenuTrigger
               asChild
@@ -146,7 +151,7 @@ export function RightSidebarTopActivityBar({
             </ContextMenuTrigger>
             <div
               className={cn(
-                'flex shrink-0 items-center pr-1',
+                'flex shrink-0 items-center gap-0.5 pr-1',
                 RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
               )}
             >

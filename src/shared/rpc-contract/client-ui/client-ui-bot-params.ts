@@ -23,6 +23,14 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
   })
 )
 
+/** `botPageLayout` in ui.set: bot-page chat pane visibility and remembered split width. */
+export const BotPageLayoutParam = lazyZodSchema(() =>
+  z.object({
+    hiddenChatWorkspaceKeys: z.array(z.string()),
+    panelWidth: z.number().finite().nullable()
+  })
+)
+
 /** `botItemActivityMarks` in ui.set: Activity's per-item marks, in each bot's event-id space. */
 export const BotItemActivityMarksParam = lazyZodSchema(() =>
   z.record(

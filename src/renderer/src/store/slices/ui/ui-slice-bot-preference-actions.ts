@@ -4,6 +4,12 @@ import {
   normalizeSidebarThreadsPosition,
   swapSidebarSections
 } from '../../../../../shared/sidebar-section-order'
+import {
+  DEFAULT_BOT_PAGE_LAYOUT,
+  isBotPageChatHidden,
+  withBotPageChatHidden,
+  withBotPagePanelWidth
+} from '#shared/bots/layout/bot-page-layout'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
@@ -26,6 +32,44 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       const botSidebarView = { ...get().botSidebarView, ...patch }
       set({ botSidebarView })
       window.api.ui.set({ botSidebarView }).catch(console.error)
+    },
+    botPageLayout: DEFAULT_BOT_PAGE_LAYOUT,
+    setBotPageChatHidden: (workspaceKey, hidden) => {
+      const current = get().botPageLayout
+      const botPageLayout = withBotPageChatHidden(current, workspaceKey, hidden)
+      if (botPageLayout === current) {
+        return
+      }
+      set({ botPageLayout })
+      if (typeof window !== 'undefined' && typeof window.api?.ui?.set === 'function') {
+        window.api.ui.set({ botPageLayout }).catch(console.error)
+      }
+    },
+    toggleBotPageChatHidden: (workspaceKey) => {
+      const current = get().botPageLayout
+      const botPageLayout = withBotPageChatHidden(
+        current,
+        workspaceKey,
+        !isBotPageChatHidden(current, workspaceKey)
+      )
+      if (botPageLayout === current) {
+        return
+      }
+      set({ botPageLayout })
+      if (typeof window !== 'undefined' && typeof window.api?.ui?.set === 'function') {
+        window.api.ui.set({ botPageLayout }).catch(console.error)
+      }
+    },
+    setBotPagePanelWidth: (width) => {
+      const current = get().botPageLayout
+      const botPageLayout = withBotPagePanelWidth(current, width)
+      if (botPageLayout === current) {
+        return
+      }
+      set({ botPageLayout })
+      if (typeof window !== 'undefined' && typeof window.api?.ui?.set === 'function') {
+        window.api.ui.set({ botPageLayout }).catch(console.error)
+      }
     },
     botsVisibleHostIds: null,
     setBotsVisibleHostIds: (ids) => {

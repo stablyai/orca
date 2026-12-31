@@ -41,6 +41,7 @@ import type { WorkspaceStatusDefinition } from '../worktree/types'
 import type { PersistedAutomationHostFilter } from '../automations/ownership/automation-host-filter'
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
 import type { BotFolderMirror } from '../bots/folders/bot-folder-mirror'
+import type { BotPageLayoutPreferences } from '../bots/layout/bot-page-layout'
 import type { BotSidebarView } from '../bots/sidebar/bot-sidebar-view'
 
 export type PersistedUIState = {
@@ -129,6 +130,7 @@ export type PersistedUIState = {
   hideBotCreatedWorkspaces?: boolean
   /** The Bots section's Bot options. Absent means Manual order, nothing hidden. */
   botSidebarView?: BotSidebarView
+  botPageLayout?: BotPageLayoutPreferences
   botSidebarFolders?: BotFolderMirror
   /** The Bots section's host filter; null means all hosts. Separate from the projects' and Agents'. */
   botsVisibleHostIds?: VisibleWorkspaceHostIds

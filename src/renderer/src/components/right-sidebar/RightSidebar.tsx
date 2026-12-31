@@ -7,7 +7,6 @@ import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
-import { cn } from '@/lib/class-names'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -56,6 +55,10 @@ import {
   RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING,
   RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
 } from './layout/right-sidebar-titlebar-drag-regions'
+import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
+import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
+import { useRightSidebarBotPageLayout } from '../bots/layout/use-bot-page-layout'
+import { BotPageChatToggleButton } from './layout/BotPageChatToggleButton'
 import { useRightSidebarBotActivityItems } from './activity-bar/use-right-sidebar-bot-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
@@ -86,7 +89,6 @@ function RightSidebarInner(): React.JSX.Element {
   const settingsFocusRequested = useAppStoreKey('aiVaultSearchFocusRequested')
   const lastRouteRequestId = useRef(seenVaultFocusRouteRequestId)
   const [focusVaultSearch, setFocusVaultSearch] = useState(false)
-  const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
   // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
   const creatingWorktree = useAppStore(selectPendingCreationShown)
@@ -159,7 +161,23 @@ function RightSidebarInner(): React.JSX.Element {
   useCancelVaultSearchFocusOnPress(focusVaultSearch, setFocusVaultSearch)
 
   const activityBarSideWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
-  const { maxWidth, renderedWidth: renderedRightSidebarWidth } = useRightSidebarPanelWidth()
+  // A shown plugin panel takes the panel space from RetainedPluginPanels, which sits outside the
+  // open/closed switch so a kept panel survives closing the sidebar. A pending shared-agent open
+  // takes the panel space instead, so the plugin panel is hidden (and kept if it opted in).
+  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
+  const activeTabIsPlugin = isPluginPanelTabKey(effectiveTab)
+  const botLayout = useRightSidebarBotPageLayout({
+    showsHomeTab,
+    activeFolderWorkspaceKey: items.activeFolderWorkspaceKey,
+    rightSidebarOpen,
+    hasVisiblePanel: showsPanels,
+    activeTabIsPlugin,
+    activityBarSideWidth
+  })
+  const { maxWidth, renderedWidth: renderedRightSidebarWidth } = useRightSidebarPanelWidth({
+    isBotPage: showsHomeTab,
+    botSavedWidth: botLayout.savedPanelWidth
+  })
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   const announceDraftWidth = useWidthReadout(resizeHandleRef)
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
@@ -169,13 +187,14 @@ function RightSidebarInner(): React.JSX.Element {
     maxWidth,
     deltaSign: -1,
     renderedExtraWidth: activityBarSideWidth,
-    setWidth: setRightSidebarWidth,
+    applyRenderedSize: botLayout.applyRenderedSize,
+    setWidth: botLayout.setPanelWidth,
     onDraftWidthChange: announceDraftWidth
   })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)
   // The grab continues 4 px past the handle into the panel; the workspace's scrollbars sit right at the seam.
   const seamBand = useRightSidebarSeamBand({
-    enabled: rightSidebarOpen,
+    enabled: botLayout.showResizeHandle,
     containerRef,
     handleRef: resizeHandleRef,
     startResize: onResizeStart
@@ -196,10 +215,6 @@ function RightSidebarInner(): React.JSX.Element {
     [containerRef]
   )
 
-  // A shown plugin panel takes the panel space from RetainedPluginPanels, which sits outside the
-  // open/closed switch so a kept panel survives closing the sidebar. A pending shared-agent open
-  // takes the panel space instead, so the plugin panel is hidden (and kept if it opted in).
-  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
   const shownPluginPanel = shownPluginPanelTab(showsPanels, effectiveTab)
   const panelContent = rightSidebarOpen ? (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">
@@ -254,24 +269,35 @@ function RightSidebarInner(): React.JSX.Element {
   ))
 
   const closeButton = rightSidebarOpen ? (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          className="sidebar-toggle mr-1"
-          onClick={toggleRightSidebar}
-          {...keepPaneFocusPressProps}
-          aria-label={t('auto.components.right.sidebar.index.e8e2e4ce74', 'Toggle right sidebar')}
-        >
-          <SidebarToggleIcon side="right" size={16} />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6}>
-        {t('auto.components.right.sidebar.index.9fffaf17c1', 'Toggle right sidebar ({{value0}})', {
-          value0: rightSidebarShortcut
-        })}
-      </TooltipContent>
-    </Tooltip>
+    <>
+      <BotPageChatToggleButton
+        visibility={botLayout.visibility}
+        activeTabIsPlugin={activeTabIsPlugin}
+        onToggle={botLayout.toggleChatPane}
+      />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="sidebar-toggle mr-1"
+            onClick={toggleRightSidebar}
+            {...keepPaneFocusPressProps}
+            aria-label={t('auto.components.right.sidebar.index.e8e2e4ce74', 'Toggle right sidebar')}
+          >
+            <SidebarToggleIcon side="right" size={16} />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {t(
+            'auto.components.right.sidebar.index.9fffaf17c1',
+            'Toggle right sidebar ({{value0}})',
+            {
+              value0: rightSidebarShortcut
+            }
+          )}
+        </TooltipContent>
+      </Tooltip>
+    </>
   ) : null
 
   const topActivityBarProps = {
@@ -286,7 +312,8 @@ function RightSidebarInner(): React.JSX.Element {
     onChangeActivityBarPosition: setActivityBarPosition,
     arrangementItems: orderedItems,
     hiddenActiveItem,
-    isBotPage: showsHomeTab
+    isBotPage: showsHomeTab,
+    leadingHeaderSpacer: botLayout.needsCollapsedLeftHeaderSpacer
   }
 
   return (
@@ -323,11 +350,9 @@ function RightSidebarInner(): React.JSX.Element {
         ref={containerRef}
         // main.css [data-shell-card] lets the open panel reach the window's right edge.
         data-right-sidebar-open={rightSidebarOpen ? '' : undefined}
-        className={cn(
-          'relative flex-shrink-0 flex flex-row',
-          // Allow the open resize handle to overflow; at width zero, clip mounted content and icons.
-          rightSidebarOpen ? 'overflow-visible' : 'overflow-hidden'
-        )}
+        data-right-sidebar-maximized={botLayout.visibility.isSidePaneMaximized ? '' : undefined}
+        data-right-sidebar-flush-left={botLayout.flushLeftEdge ? '' : undefined}
+        className={botLayout.containerClassName}
       >
         <div
           data-right-sidebar-panel-column=""
@@ -338,11 +363,12 @@ function RightSidebarInner(): React.JSX.Element {
             <RightSidebarTopActivityBar {...topActivityBarProps} />
           ) : (
             <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center border-b border-sidebar-border pl-3 right-sidebar-header-side-inset right-sidebar-header-drag">
+              {botLayout.needsCollapsedLeftHeaderSpacer ? <CollapsedSidebarHeaderSpacer /> : null}
               <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-foreground">
                 {tabTitle}
               </span>
               <TooltipProvider>
-                <div className="flex items-center pr-1 right-sidebar-header-no-drag">
+                <div className="flex items-center gap-0.5 pr-1 right-sidebar-header-no-drag">
                   {closeButton}
                 </div>
               </TooltipProvider>
@@ -358,14 +384,14 @@ function RightSidebarInner(): React.JSX.Element {
           </RightSidebarPanelCard>
         </div>
 
-        {rightSidebarOpen ? (
+        {botLayout.showResizeHandle ? (
           <RightSidebarResizeHandle
             handleRef={resizeHandleRef}
             isResizing={isResizing}
             width={renderedRightSidebarWidth}
             maxWidth={maxWidth}
             onResizeStart={onResizeStart}
-            onWidthChange={setRightSidebarWidth}
+            onWidthChange={botLayout.setPanelWidth}
           />
         ) : null}
 

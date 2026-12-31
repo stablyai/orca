@@ -225,6 +225,26 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'botPage.chatPane.toggle',
+    title: 'Toggle Bot Chat Pane',
+    group: 'Bots',
+    scope: 'global',
+    searchKeywords: [
+      'shortcut',
+      'bot',
+      'chat',
+      'pane',
+      'hide',
+      'show',
+      'maximize',
+      'plugin',
+      'layout',
+      'split',
+      'sidebar'
+    ],
+    defaultBindings: platformBindings(['Mod+Shift+L'])
+  },
+  {
     id: 'botItem.back',
     title: 'Back to Items',
     group: 'Bots',

@@ -30447,7 +30447,8 @@
       "pageSearch": "Bu sayfada ara",
       "editorNavigateBack": "Geri git",
       "editorNavigateForward": "İleri git",
-      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git"
+      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git",
+      "botPageChatPaneToggle": "Bot sohbet bölmesini göster/gizle"
     },
     "group": {
       "global": "Genel",
@@ -36230,6 +36231,13 @@
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
       "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
+    },
+    "layout": {
+      "hideChatPane": "Sohbet bölmesini gizle",
+      "maximizePluginTab": "Eklenti sekmesini büyüt",
+      "restoreSplitLayout": "Bölünmüş görünümü geri yükle",
+      "showChat": "Sohbeti göster",
+      "showChatPane": "Sohbet bölmesini göster"
     }
   },
   "plugins": {

@@ -2687,6 +2687,11 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   border-left: 1px solid var(--worktree-sidebar-section-divider);
 }
 
+/* When maximized with both the left sidebar and app rail hidden, the panel reaches the window's left edge cleanly. */
+[data-shell-card] [data-right-sidebar-open][data-right-sidebar-flush-left] > :first-child {
+  border-left: none;
+}
+
 /* The right sidebar handle sits on that 1px left border; center the band on the line. */
 .panel-drag-handle.is-vertical.is-edge-left > .panel-drag-handle-band {
   left: 0;

@@ -30446,7 +30446,8 @@
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
       "editorNavigateForward": "往前導覽",
-      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號",
+      "botPageChatPaneToggle": "顯示或隱藏 Bot 聊天欄"
     },
     "group": {
       "global": "全域",
@@ -36335,6 +36336,13 @@
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。",
       "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。"
+    },
+    "layout": {
+      "hideChatPane": "隱藏聊天欄",
+      "maximizePluginTab": "最大化外掛分頁",
+      "restoreSplitLayout": "恢復分割檢視",
+      "showChat": "顯示聊天",
+      "showChatPane": "顯示聊天欄"
     }
   },
   "plugins": {
