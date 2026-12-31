@@ -9,8 +9,11 @@ import {
   onClaudeSavedLoginUseChanged,
   withoutEndlessClaudeWait
 } from '../../claude-accounts/runtime-auth/claude-saved-login-use'
+import type { ClaudeWindowsLoginLocation } from '../../claude-accounts/runtime-auth/claude-windows-credentials'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+import { resolveClaudeOAuthCredentialReadOptions } from '../providers/claude/claude-oauth-credentials'
 import {
   claudeOAuthUsageDisabledResult,
   isClaudeNonSubscriptionUsage
@@ -249,6 +252,21 @@ export class ClaudeUsageAccount {
 
   watchedConfigDir(authPreparation?: ClaudeRuntimeAuthPreparation): string | null | undefined {
     return this.login ? this.login.configDir : authPreparation?.configDir
+  }
+
+  /** Where the watched login is kept, named by its source: the usage read's own location. */
+  watchedLogin(authPreparation?: ClaudeRuntimeAuthPreparation): ClaudeWindowsLoginLocation {
+    const location = resolveClaudeOAuthCredentialReadOptions(authPreparation, () =>
+      getClaudeProfileRouter()?.userConfigDir()
+    )
+    return {
+      ...location,
+      // An account that needs a new sign-in has no launch environment, but its folder still names it.
+      ...(authPreparation?.provenance.startsWith('profile:')
+        ? { keychainConfigDir: authPreparation.configDir }
+        : {}),
+      launchEnv: () => resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+    }
   }
 
   rememberReadingSource(

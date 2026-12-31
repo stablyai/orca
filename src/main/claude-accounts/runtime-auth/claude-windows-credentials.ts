@@ -223,7 +223,7 @@ export async function readClaudeWindowsEntry(
   }
 }
 
-/** Changes with the saved login; undefined while the file's own stat tells that. */
+/** Changes with the saved entry, `missing` without one; undefined while only the file counts. */
 export async function claudeWindowsLoginFingerprint(
   location: ClaudeWindowsLoginLocation
 ): Promise<string | undefined> {
@@ -234,5 +234,8 @@ export async function claudeWindowsLoginFingerprint(
   if (entry.kind === 'found') {
     return `entry:${createHash('sha256').update(entry.contents).digest('hex')}`
   }
-  return entry.kind === 'unreadable' ? 'unreadable' : undefined
+  if (entry.kind === 'unreadable') {
+    return 'unreadable'
+  }
+  return entry.kind === 'none' ? 'missing' : undefined
 }

@@ -71,7 +71,13 @@ export class ClaudeUsageCycle {
       readings.update({ ...previousState, claude: startClaude })
     }
     const watchDir = this.deps.claude.watchedConfigDir(claudeAuthPreparation)
-    await credentialWatcher.watchHost('claude', claudeTarget.runtime, watchDir, claudeSignal)
+    await credentialWatcher.watchHost(
+      'claude',
+      claudeTarget.runtime,
+      watchDir,
+      claudeSignal,
+      this.deps.claude.watchedLogin(claudeAuthPreparation)
+    )
     if (isAborted()) {
       return
     }
