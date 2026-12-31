@@ -37,10 +37,11 @@ export function selectCommandPage(
       commit: () => pages.set(command.browserPageId, created)
     }
   }
-  if (command.pageHostGeneration < page.generation) {
+  const older = command.pageHostGeneration < page.generation
+  if (older || (page.retired && command.pageHostGeneration === page.generation)) {
     const previous = page.records.get(command.commandSequence)
     if (
-      command.command.type === 'switchProfile' &&
+      command.command.type === (older ? 'switchProfile' : 'closePage') &&
       previous?.result?.status === 'completed' &&
       previous.event.pageHostGeneration === command.pageHostGeneration &&
       previous.event.commandId === command.commandId &&
@@ -51,9 +52,6 @@ export function selectCommandPage(
     throw new Error('browser_host_page_generation_stale')
   }
   if (command.pageHostGeneration === page.generation) {
-    if (page.retired) {
-      throw new Error('browser_host_page_generation_stale')
-    }
     if (page.retiring) {
       throw new Error('browser_host_page_retirement_pending')
     }

@@ -145,3 +145,29 @@ it('replays private commands exactly after retention without accepting a differe
     await dispatcher.close()
   }
 })
+
+it('replays a lost close reply only for the same retired page and command', async () => {
+  const dispatcher = new BrowserClientHostCommandDispatcher({
+    authority,
+    handler: () => ({ status: 'completed' })
+  })
+  const targetAuthority = { ...authority, pageHostGeneration: 1 }
+  const close = event({ type: 'closePage', targetAuthority })
+  try {
+    const reply = dispatcher.dispatch(close)
+    await expect(reply).resolves.toEqual({ status: 'completed' })
+    expect(dispatcher.dispatch(close)).toBe(reply)
+    expect(() => dispatcher.dispatch({ ...close, commandId: 'other' })).toThrow(
+      'browser_host_page_generation_stale'
+    )
+    const create = event({
+      type: 'createPage',
+      browserProfileId: 'default',
+      executionHostKey: 'host'
+    })
+    await dispatcher.dispatch({ ...create, pageHostGeneration: 2 })
+    expect(() => dispatcher.dispatch(close)).toThrow('browser_host_page_generation_stale')
+  } finally {
+    await dispatcher.close()
+  }
+})
