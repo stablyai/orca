@@ -18,6 +18,7 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../../../../drafts/durable-draft-rows'
+import { chatIdentityHostId } from '../../transcript/persistence/mobile-native-chat-transcript-store'
 import { actionableStructuredPrompts } from './mobile-structured-actionable-prompt'
 import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
 
@@ -145,7 +146,8 @@ function save(
 }
 
 // A chat's one saved note and one saved answer, each behind the key of the request it is for.
-const promptRow = (chat: string): string => durableDraftRowKey('approvalWords', '', chat)
+const promptRow = (chat: string): string =>
+  durableDraftRowKey(chatIdentityHostId(chat), 'approvalWords', '', chat)
 const promptRowOf = (key: string): string => promptRow(key.slice(0, key.lastIndexOf('\0')))
 
 export function useMobileNativeChatDeclineWords(key: string | undefined) {
