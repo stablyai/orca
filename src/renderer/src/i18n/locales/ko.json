@@ -9580,7 +9580,7 @@
         "workspaceBoardStatus": {
           "todo": "할 일",
           "inProgress": "진행 중",
-          "inReview": "검토 중",
+          "inReview": "리뷰 중",
           "done": "완료"
         },
         "AddProjectMenu": {
