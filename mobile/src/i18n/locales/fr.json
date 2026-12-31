@@ -5905,8 +5905,8 @@
       "aborting": "Abandon en cours…"
     },
     "forcePushConfirm": {
-      "title": "Faire un force push vers {{branch}} ?",
-      "message": "Cela remplace ce qui se trouve sur le remote par vos commits. Les commits que d’autres y ont poussés peuvent être perdus."
+      "title": "Faire un force push de {{branch}} ?",
+      "message": "Cela remplace la branche sur le remote par vos commits. Les commits que d’autres y ont poussés peuvent être perdus."
     },
     "content": {
       "cancelGeneration": "Annuler la génération du message de commit",

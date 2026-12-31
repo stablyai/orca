@@ -62,7 +62,7 @@ export function MobileSourceControlModals({ state }: Props) {
       <ConfirmModal
         visible={forcePushQuestion !== null}
         {...forcePushConfirmCopy(
-          forcePushQuestion?.destination ?? '',
+          forcePushQuestion?.branch ?? '',
           forcePushQuestion?.commitsFirst === true,
           t
         )}

@@ -37,10 +37,8 @@ import {
 import { useMobileCommitFailureRecovery } from '../../../commits/use-mobile-commit-failure-recovery'
 import { MobileCommitFailurePanel } from '../../../commits/MobileCommitFailurePanel'
 import { textGenerationErrorText } from '../../../commits/text-generation-failure-copy'
-import {
-  forcePushConfirmCopy,
-  forcePushDestination
-} from '../../../workflows/use-force-push-confirm'
+import { formatBranchLabel } from '../../../changes/mobile-source-control-screen-state'
+import { forcePushConfirmCopy } from '../../../workflows/use-force-push-confirm'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../../git/git-status-reply-schema'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet as sheetStylesSheet } from '../pr-tab-styles'
@@ -311,7 +309,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
     return (
       <ConfirmContent
         {...forcePushConfirmCopy(
-          forcePushDestination(forcePushStatus, t),
+          formatBranchLabel(forcePushStatus.branch, forcePushStatus.head, t),
           forcePushStatus.entries.length > 0,
           t
         )}

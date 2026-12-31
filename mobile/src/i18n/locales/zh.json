@@ -5692,8 +5692,8 @@
       "aborting": "正在中止…"
     },
     "forcePushConfirm": {
-      "title": "要强制推送到 {{branch}} 吗？",
-      "message": "这会用你的提交替换远程上的内容，其他人推送到那里的提交可能会丢失"
+      "title": "要强制推送 {{branch}} 吗？",
+      "message": "这会用你的提交替换远程上的该分支，其他人推送到那里的提交可能会丢失"
     },
     "content": {
       "cancelGeneration": "取消生成提交信息",

@@ -22,6 +22,7 @@ import {
   applyMobileHostedReviewRemotePrerequisite,
   unconfirmedForcePush
 } from './mobile-hosted-review-remote-prerequisite'
+import { isSameForcePush } from '../../workflows/use-force-push-confirm'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
@@ -274,9 +275,11 @@ export async function prepareMobileHostedReviewCreateIntent(
     }
   }
 
+  const isForcePushConfirmed = () =>
+    input.forcePushConfirmed === true && isSameForcePush(input.status, currentStatus)
   // Asked before the commit, so Cancel leaves the changes uncommitted.
   if (
-    !input.forcePushConfirmed &&
+    !isForcePushConfirmed() &&
     shouldForcePushWithLeaseForUpstream(currentStatus?.upstreamStatus)
   ) {
     return { ...unconfirmedForcePush(currentStatus), status: currentStatus }
@@ -317,6 +320,7 @@ export async function prepareMobileHostedReviewCreateIntent(
     const remote = await applyMobileHostedReviewRemotePrerequisite(client, worktreeId, prefill, {
       ...input,
       status: currentStatus,
+      forcePushConfirmed: isForcePushConfirmed(),
       pushLease: displayedPushLease(input.status?.upstreamStatus)
     })
     if (!remote.ok) {

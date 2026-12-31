@@ -5768,8 +5768,8 @@
       "aborting": "Wird abgebrochen…"
     },
     "forcePushConfirm": {
-      "title": "Push nach {{branch}} erzwingen?",
-      "message": "Dadurch wird der Stand auf dem Remote durch deine Commits ersetzt. Commits, die andere dorthin gepusht haben, können verloren gehen."
+      "title": "Push von {{branch}} erzwingen?",
+      "message": "Dadurch wird der Branch auf dem Remote durch deine Commits ersetzt. Commits, die andere dorthin gepusht haben, können verloren gehen."
     },
     "content": {
       "cancelGeneration": "Generierung der Commit-Nachricht abbrechen",

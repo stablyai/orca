@@ -5979,8 +5979,8 @@
       "confirmMessage": "The branch goes back to where it was, and the resolved files are lost."
     },
     "forcePushConfirm": {
-      "title": "Force push to {{branch}}?",
-      "message": "This replaces what’s on the remote with your commits. Commits others pushed there can be lost."
+      "title": "Force push {{branch}}?",
+      "message": "This replaces the branch on the remote with your commits. Commits others pushed there can be lost."
     },
     "hubTab": {
       "changes": "Changes",

@@ -126,6 +126,7 @@ describe('Create PR while generating a commit message', () => {
 describe('Create PR on a branch rebased since it was pushed', () => {
   it('commits and pushes nothing until confirmed, then replaces only the remote commit it asked about', async () => {
     let entries = [{ path: 'listed.ts', status: 'modified', area: 'staged' }]
+    let upstream = { upstreamName: 'origin/feature/x', upstreamOid: 'seen-tip' }
     const sendRequest = vi.fn<RpcClient['sendRequest']>(async (method) => {
       switch (method) {
         case 'git.status':
@@ -134,8 +135,7 @@ describe('Create PR on a branch rebased since it was pushed', () => {
             branch: 'feature/x',
             upstreamStatus: {
               hasUpstream: true,
-              upstreamName: 'origin/feature/x',
-              upstreamOid: 'seen-tip',
+              ...upstream,
               ahead: 2,
               behind: 2,
               behindCommitsArePatchEquivalent: true
@@ -163,11 +163,15 @@ describe('Create PR on a branch rebased since it was pushed', () => {
     expect(asked).toMatchObject({ ok: false, needsForcePush: true })
     expect(sendRequest.mock.calls.map((call) => call[0])).toEqual(['git.status'])
 
-    await runMobileHostedReviewCreateIntent(client, 'wt-1', {
-      ...input,
-      status: asked.status ?? null,
-      forcePushConfirmed: true
-    })
+    const confirmed = { ...input, status: asked.status ?? null, forcePushConfirmed: true }
+    upstream = { upstreamName: 'backup/feature/x', upstreamOid: 'other-tip' }
+    await expect(
+      runMobileHostedReviewCreateIntent(client, 'wt-1', confirmed)
+    ).resolves.toMatchObject({ ok: false, needsForcePush: true })
+    expect(entries).toHaveLength(1)
+
+    upstream = { upstreamName: 'origin/feature/x', upstreamOid: 'new-tip' }
+    await runMobileHostedReviewCreateIntent(client, 'wt-1', confirmed)
     expect(sendRequest.mock.calls.find((call) => call[0] === 'git.push')?.[1]).toEqual({
       worktree: 'id:wt-1',
       forceWithLease: true,

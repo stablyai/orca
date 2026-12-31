@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react'
-import type { GitPushLease, GitPushTarget } from '#shared/worktree/types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import { formatBranchLabel } from '../changes/mobile-source-control-screen-state'
@@ -7,38 +6,34 @@ import { formatBranchLabel } from '../changes/mobile-source-control-screen-state
 export type GitStep = { method: string; params?: Record<string, unknown> }
 
 type ForcePushQuestion = {
-  /** The remote branch it replaces. */
-  destination: string
+  branch: string
   commitsFirst: boolean
-  checkout: string | undefined
+  asked: MobileGitStatusResult | null
   resolve: (confirmed: boolean) => void
 }
 
-export function forcePushDestination(
-  status: MobileGitStatusResult | null,
-  t: Translate,
-  params?: { pushTarget?: GitPushTarget; pushLease?: GitPushLease }
-): string {
-  const target = params?.pushTarget
-  return target
-    ? `${target.remoteName}/${target.branchName}`
-    : (params?.pushLease?.upstreamName ??
-        status?.upstreamStatus?.upstreamName ??
-        formatBranchLabel(status?.branch, status?.head, t))
+/** An answer holds only while the push would still take the same branch to the same place. */
+export function isSameForcePush(
+  asked: MobileGitStatusResult | null,
+  now: MobileGitStatusResult | null
+): boolean {
+  return (
+    asked?.branch === now?.branch &&
+    asked?.upstreamStatus?.upstreamName === now?.upstreamStatus?.upstreamName
+  )
 }
 
+/** Names the branch, not a remote: only the host knows of a separate push remote. */
 export function forcePushConfirmCopy(
-  destination: string,
+  branch: string,
   commitsFirst: boolean,
   t: Translate
 ): { title: string; message: string; confirmLabel: string } {
   return {
-    title: t('sourceControl.forcePushConfirm.title', 'Force push to {{branch}}?', {
-      branch: destination
-    }),
+    title: t('sourceControl.forcePushConfirm.title', 'Force push {{branch}}?', { branch }),
     message: t(
       'sourceControl.forcePushConfirm.message',
-      'This replaces what’s on the remote with your commits. Commits others pushed there can be lost.'
+      'This replaces the branch on the remote with your commits. Commits others pushed there can be lost.'
     ),
     confirmLabel: commitsFirst
       ? t('sourceControl.commitDropdown.commitForcePush', 'Commit & force push')
@@ -51,17 +46,14 @@ export function useForcePushConfirm(status: MobileGitStatusResult | null, t: Tra
   const [forcePushQuestion, setQuestion] = useState<ForcePushQuestion | null>(null)
   const confirmForcePush = useCallback(
     async (steps: readonly GitStep[], commitsFirst: boolean): Promise<boolean> => {
-      const push = steps.find(
-        ({ method, params }) => method === 'git.push' && params?.forceWithLease
-      )
-      if (!push) {
+      if (!steps.some(({ method, params }) => method === 'git.push' && params?.forceWithLease)) {
         return true
       }
       return await new Promise((resolve) =>
         setQuestion({
-          destination: forcePushDestination(status, t, push.params),
+          branch: formatBranchLabel(status?.branch, status?.head, t),
           commitsFirst,
-          checkout: status?.branch,
+          asked: status,
           resolve
         })
       )
@@ -69,8 +61,7 @@ export function useForcePushConfirm(status: MobileGitStatusResult | null, t: Tra
     [status, t]
   )
   const answerForcePush = (confirmed: boolean) => {
-    // Another branch may be checked out by now, and the push takes whichever is.
-    forcePushQuestion?.resolve(confirmed && status?.branch === forcePushQuestion.checkout)
+    forcePushQuestion?.resolve(confirmed && isSameForcePush(forcePushQuestion.asked, status))
     setQuestion(null)
   }
   return { forcePushQuestion, confirmForcePush, answerForcePush }
