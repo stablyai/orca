@@ -4760,6 +4760,10 @@
     },
     "projects": {
       "showCheckouts": "Mostrar checkouts de {{name}}",
+      "thisComputer": "Este computador",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} mais",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Escolha um projeto para editar repositórios, segredos, hooks e padrões de espaços de trabalho."
     },

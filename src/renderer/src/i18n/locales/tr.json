@@ -3648,6 +3648,10 @@
     },
     "projects": {
       "showCheckouts": "{{name}} için checkout'ları göster",
+      "thisComputer": "Bu bilgisayar",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} tane daha",
+      "checkoutsOnMachines": "{{count}} checkout: {{machines}}",
       "scripts": "Betikler",
       "overviewDescription": "Repository'leri, gizli bilgileri, kancaları ve çalışma alanı varsayılanlarını düzenlemek için bir proje seçin."
     },
