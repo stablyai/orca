@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectorReply } from '#shared/rpc-contract/connectors/connector-params'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -47,13 +47,13 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
   let stateStore: TelegramStateStore
   let bridge: TelegramBridge
   let journal: ConnectorReplyJournal
-  let replySeq: number
+  // Orca remembers each reply it tried, so no two tests share one.
+  let replySeq = 0
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-tg-outbound-files-'))
     db = new Database(join(dir, 'journal.db'))
     migrateJournalDomainSchema(db)
-    replySeq = 0
     journal = {
       read: async () => readJournalConnectorReplies(db),
       readOwed: async (account, after, limit) =>
@@ -145,6 +145,73 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
       }
     }
   }
+
+  describe('a reply with words and a file', () => {
+    const externalId = telegramConversationExternalId({
+      telegramBotId: TG_BOT_ID,
+      chatId: -100123,
+      kind: 'chain',
+      rootMessageId: 12
+    })
+    const text = '@robin_test_bot **read this**'
+    const caption = '@robin_test_bot <b>read this</b>\n\n<i>Kestrel</i>'
+    const file = () => join(dir, 'one.zip')
+    const sends = () =>
+      server.recordedCalls.map(({ method, body }) => [
+        method,
+        String(body.caption ?? body.text ?? '').replaceAll('\r\n', '\n')
+      ])
+
+    beforeEach(() => writeFileSync(file(), 'fixture'))
+
+    it('names another bot in the message that has the file, and never posts the words again', async () => {
+      expect((await makeRpc(externalId)({ text, files: [file(), file()] })).ok).toBe(true)
+      await bridge.drainReplies()
+      expect(sends()).toEqual([
+        ['sendDocument', caption],
+        ['sendDocument', '']
+      ])
+      expect(await journal.readOwed(`telegram:${TG_BOT_ID}`, null, 5)).toEqual([])
+    })
+
+    it('has the words saved while the file is on its way, and posts them if it is refused', async () => {
+      let owed: unknown
+      server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+        status: 403,
+        errorCode: 403,
+        description: 'Forbidden'
+      })
+      const sendDocument = TelegramBotApiClient.prototype.sendDocument
+      const upload = vi
+        .spyOn(TelegramBotApiClient.prototype, 'sendDocument')
+        .mockImplementation(async function (this: TelegramBotApiClient, params) {
+          await bridge.drainReplies()
+          owed = await journal.readOwed(`telegram:${TG_BOT_ID}`, null, 5)
+          return sendDocument.call(this, params)
+        })
+      const reply = await makeRpc(externalId)({ text, files: [file()] })
+      upload.mockRestore()
+      expect(owed).toMatchObject([{ fill: { prose: text } }])
+      expect(reply).toMatchObject({
+        error: { message: expect.stringContaining('Queued: the text; send only the rest.') }
+      })
+      await bridge.drainReplies()
+      expect(sends()).toEqual([
+        ['sendDocument', caption],
+        ['sendMessage', caption]
+      ])
+    })
+
+    it('posts words too long for a caption after the file', async () => {
+      const long = 'x'.repeat(1016)
+      expect((await makeRpc(externalId)({ text: long, files: [file()] })).ok).toBe(true)
+      await bridge.drainReplies()
+      expect(sends()).toEqual([
+        ['sendDocument', ''],
+        ['sendMessage', `${long}\n\n<i>Kestrel</i>`]
+      ])
+    })
+  })
 
   it('bounds the refusal reason to one short line without the bot token', async () => {
     const extId = telegramConversationExternalId({
@@ -305,13 +372,12 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
 
       expect(await attach(`telegram:${TG_BOT_ID}:${SAM}:42`, file)).toMatchObject({
         ok: true,
-        result: { target: { ref: `telegram:840101:6001:1001` } }
+        result: { target: { ref: `telegram:840101:6001:1000` } }
       })
       expect(sends()).toMatchObject([
-        { method: 'sendMessage', body: { chat_id: 6001, text: 'Note' } },
         {
           method: 'sendDocument',
-          body: { chat_id: '6001', reply_parameters: '{"message_id":42}' }
+          body: { chat_id: '6001', caption: 'Note', reply_parameters: '{"message_id":42}' }
         }
       ])
     })
@@ -328,9 +394,9 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
         expect(await attach('@sam', { filePath: png(), text: 'This week' })).toMatchObject({
           code: 'connector_post_unknown',
           message:
-            "Telegram didn't finish answering while sending chart.png, so it may have been sent. Check the chat before trying again. Already posted: the text."
+            "Telegram didn't finish answering while sending chart.png with the text, so it may have been sent. Check the chat before trying again."
         })
-        expect(sends().map(({ method }) => method)).toEqual(['sendMessage', 'sendPhoto'])
+        expect(sends().map(({ method }) => method)).toEqual(['sendPhoto'])
       }
     )
 
@@ -347,9 +413,9 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
       const args = { filePath: png(), text: 'This week' }
       expect(await attach('@sam', args, undefined, stopWith)).toMatchObject({
         ok: false,
-        message: `${said} The text was posted; chart.png was not.`
+        message: `${said} Nothing sent.`
       })
-      expect(sends().map(({ method }) => method)).toEqual(['sendMessage', 'sendPhoto'])
+      expect(sends().map(({ method }) => method)).toEqual(['sendPhoto'])
     })
   })
 })

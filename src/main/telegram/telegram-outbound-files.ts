@@ -1,16 +1,20 @@
 // Telegram outbound file delivery: drains queued words, streams via openAsBlob, and sends photos or documents.
 import { constants, openAsBlob } from 'node:fs'
 import { access } from 'node:fs/promises'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import type {
   OutboundFileItem,
   OutboundFileRefusalReason,
-  OutboundFileSendResult
+  OutboundFileSendResult,
+  OutboundFileWords
 } from '../local-connectors/outbound-files'
 import { parseTelegramConversationExternalId } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import { TELEGRAM_UPLOAD_TIMEOUT_MS, type TelegramBotApiClient } from './telegram-bot-api'
-import { isTelegramFileRefusedError } from './telegram-bridge-delivery'
-import type { TelegramStateStore } from './telegram-state-store'
+import type { TelegramBridgeDeps } from './telegram-bridge'
+import { formatTelegramAnswer, isTelegramFileRefusedError } from './telegram-bridge-delivery'
+import { fitsTelegramCaption } from './telegram-format'
 
 const PHOTO_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 const PHOTO_FALLBACK = new Set<OutboundFileRefusalReason>([
@@ -86,7 +90,7 @@ type TelegramFilePlace = Pick<
 export async function sendTelegramFile(
   client: TelegramBotApiClient,
   place: TelegramFilePlace,
-  file: OutboundFileItem,
+  file: OutboundFileItem & { caption?: string },
   stopped: () => boolean
 ): Promise<{ message: TelegramMessage; place: TelegramFilePlace } | TelegramFileFailure> {
   let at = place
@@ -96,7 +100,12 @@ export async function sendTelegramFile(
       if (stopped()) {
         throw new SendStoppedError()
       }
-      const opts = { ...at, filename: file.name, timeoutMs: TELEGRAM_UPLOAD_TIMEOUT_MS }
+      const opts = {
+        ...at,
+        filename: file.name,
+        ...(file.caption ? { caption: file.caption, parseMode: 'HTML' as const } : {}),
+        timeoutMs: TELEGRAM_UPLOAD_TIMEOUT_MS
+      }
       return photo
         ? client.sendPhoto({ ...opts, photo: data })
         : client.sendDocument({ ...opts, document: data })
@@ -123,10 +132,11 @@ export async function sendTelegramFile(
 }
 
 export async function sendTelegramFiles(
-  deps: { stateStore: TelegramStateStore; getClient: (id: string) => TelegramBotApiClient | null },
+  deps: Pick<TelegramBridgeDeps, 'stateStore' | 'getClient' | 'getBotForTelegramId'>,
   drainReplies: (botId: string) => Promise<void>,
   externalId: string,
-  files: readonly OutboundFileItem[]
+  files: readonly OutboundFileItem[],
+  words?: OutboundFileWords
 ): Promise<OutboundFileSendResult> {
   const target = parseTelegramConversationExternalId(externalId)
   const client = target ? deps.getClient(target.telegramBotId) : null
@@ -134,6 +144,14 @@ export async function sendTelegramFiles(
     return { sent: 0, failed: 'unreachable' }
   }
   await drainReplies(target.telegramBotId)
+  const html =
+    words &&
+    formatTelegramAnswer({
+      target,
+      markdown: redactPostText(unwrapLocalLinks(words.text)),
+      botName: deps.getBotForTelegramId(target.telegramBotId)?.name ?? 'Orca'
+    }).html
+  const caption = html && fitsTelegramCaption(html) ? html : undefined
   let place: TelegramFilePlace = {
     chatId: target.chatId,
     messageThreadId: target.threadId,
@@ -142,9 +160,20 @@ export async function sendTelegramFiles(
 
   const disconnected = () => deps.getClient(target.telegramBotId) !== client
   for (const [index, file] of files.entries()) {
-    const sent = await sendTelegramFile(client, place, file, disconnected)
+    const withText = index === 0 && caption !== undefined
+    const item = withText ? { ...file, caption } : file
+    const sent = await sendTelegramFile(client, place, item, disconnected)
+    const isRefused = 'failed' in sent && sent.failed !== 'unknown_outcome'
+    if (words && withText && !isRefused) {
+      // As the outbox notes a posted answer, so it never sends these words again.
+      const posted = { chunksSent: 0, posted: true }
+      await deps.stateStore
+        .saveAnswerProgress(target.telegramBotId, `${externalId}\0${words.id}`, posted)
+        .then(() => deps.stateStore.flush())
+        .catch(() => undefined)
+    }
     if ('failed' in sent) {
-      return { sent: index, ...sent }
+      return { sent: index, ...sent, ...(withText && !isRefused ? { withText } : {}) }
     }
     place = sent.place
     // As with answers: the new chat numbers its messages itself.

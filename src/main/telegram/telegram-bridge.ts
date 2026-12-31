@@ -40,7 +40,7 @@ import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-re
 import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 import { turnStatusText } from '../local-connectors/plan-steps'
-import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import type { OutboundFileItem, OutboundFileWords } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
 import { answerTelegramByTyping } from './telegram-typed-answer'
 
@@ -255,8 +255,12 @@ export class TelegramBridge {
       (onlyBotId ? [onlyBotId] : this.deps.listConnectedBotIds()).map((id) => this.drainBot(id))
     ).then(() => undefined)
 
-  sendFiles = (externalId: string, _replyId: string, files: readonly OutboundFileItem[]) =>
-    sendTelegramFiles(this.deps, (id) => this.drainReplies(id), externalId, files)
+  sendFiles = (
+    externalId: string,
+    _replyId: string,
+    files: readonly OutboundFileItem[],
+    words?: OutboundFileWords
+  ) => sendTelegramFiles(this.deps, this.drainReplies, externalId, files, words)
 
   private drainBot(id: string): Promise<void> {
     const running = this.draining.get(id)

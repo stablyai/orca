@@ -398,6 +398,10 @@ export function stripTelegramHtml(html: string): string {
     )
 }
 
+/** Telegram counts a caption without its markup. */
+export const fitsTelegramCaption = (html: string): boolean =>
+  stripTelegramHtml(html).length <= TELEGRAM_MAX_CAPTION_CHARS
+
 export function shouldAttachReplyDocument(markdown: string, chunks: readonly string[]): boolean {
   return (
     Buffer.byteLength(markdown, 'utf8') > TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES ||

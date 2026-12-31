@@ -18,6 +18,7 @@ import {
   type ReplyDrainers
 } from '../external-conversations/connector-replies-filled'
 import {
+  heldLocalReplies,
   localReplyDeliveryId,
   queueLocalReply
 } from '../external-conversations/local-connector-replies'
@@ -52,6 +53,8 @@ export type OutboundFileSendResult = {
   readonly failedDetail?: string
   /** The text is there already, whatever becomes of the files. */
   readonly textArrived?: true
+  /** The file whose fate is unknown carried the text. */
+  readonly withText?: true
 }
 
 type SenderHost = {
@@ -59,10 +62,13 @@ type SenderHost = {
     sendFiles(
       externalId: string,
       replyId: string,
-      files: readonly OutboundFileItem[]
+      files: readonly OutboundFileItem[],
+      words?: OutboundFileWords
     ): Promise<OutboundFileSendResult>
   }
 }
+/** A reply's words, saved in the outbox and held there until the files are done. */
+export type OutboundFileWords = { id: string; text: string }
 
 const MB = 1024 * 1024
 const REFUSAL_DETAIL_MAX_CHARS = 200
@@ -224,7 +230,8 @@ type SendInput = Parameters<typeof sendLocalFiles>[0]
 
 async function senderOf(
   source: ConnectorSource,
-  { runtime, replyId, target }: SendInput
+  { runtime, replyId, target }: SendInput,
+  words?: OutboundFileWords
 ): Promise<((files: readonly OutboundFileItem[]) => Promise<OutboundFileSendResult>) | null> {
   const { bots } = runtime.parts
   const [liveHost, lifecycle] =
@@ -236,7 +243,9 @@ async function senderOf(
           ? [bots.imessageHost, null]
           : [null, null]
   const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
-  return host ? (files) => host.bridge.sendFiles(target.key.externalId, replyId, files) : null
+  return host
+    ? (files) => host.bridge.sendFiles(target.key.externalId, replyId, files, words)
+    : null
 }
 
 /** Validates files, drains earlier queued words via the connector, and sends files synchronously. */
@@ -293,17 +302,30 @@ export async function sendLocalFiles(input: {
   }
   const text = input.text?.trim()
   const reply = { id: localReplyDeliveryId({ paneKey, replyId, turnId }), hasWords: Boolean(text) }
+  // Only Telegram's files can carry them.
+  const words = text && source === 'telegram' ? { id: reply.id, text } : undefined
   const send = plugin
     ? (files: readonly OutboundFileItem[]) => plugin.send(files, reply)
-    : await senderOf(source, input)
+    : await senderOf(source, input, words)
   if (!send) {
     throw outboundFileRefusal(app, prepared[0]!.name, 'unreachable', 'none', [])
   }
-  if (text) {
-    await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
-    wakeReplyDrainers(runtime)
+  if (words) {
+    heldLocalReplies.add(words.id)
   }
-  const { sent, failed, failedDetail, textArrived } = await send(prepared)
+  let result: OutboundFileSendResult
+  try {
+    if (text) {
+      await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
+      wakeReplyDrainers(runtime)
+    }
+    result = await send(prepared)
+  } finally {
+    if (words && heldLocalReplies.delete(words.id)) {
+      wakeReplyDrainers(runtime)
+    }
+  }
+  const { sent, failed, failedDetail, textArrived, withText } = result
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
@@ -315,12 +337,12 @@ export async function sendLocalFiles(input: {
       throw wordsRefusal(app, rest, failed, failedDetail)
     }
     const isWaiting = failed === 'unreachable' || failed === 'too_slow'
-    const isQueued = sent === 0 && isWaiting && !textArrived
-    const textState = !text ? 'none' : isQueued ? 'queued' : 'posted'
+    const isQueued = sent === 0 && (isWaiting || words) && !textArrived
+    const textState = !text || withText ? 'none' : isQueued ? 'queued' : 'posted'
     const posted = names.slice(0, sent)
     throw outboundFileRefusal(
       app,
-      rest[0]!,
+      withText ? `${rest[0]} with the text` : rest[0]!,
       failed,
       textState,
       posted,

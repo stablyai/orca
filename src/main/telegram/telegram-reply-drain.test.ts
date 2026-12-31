@@ -267,7 +267,7 @@ describe('Telegram reply drain', () => {
     cleanups.push(() => rmSync(path, { force: true }))
     const sendFile = () =>
       sendTelegramFiles(
-        { stateStore: h.stateStore, getClient: () => h.client },
+        { stateStore: h.stateStore, getClient: () => h.client, getBotForTelegramId: () => bot },
         async () => undefined,
         conversationId,
         [{ path, name: 'notes.txt', isImage: false }]
