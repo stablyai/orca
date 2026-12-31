@@ -4,6 +4,7 @@ import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibi
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
@@ -28,6 +29,8 @@ export type AgentLaunchPreferences = Readonly<{
   agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
   agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
   customCliAgents?: GlobalSettings['customCliAgents']
+  /** The target host's own Chat/CLI defaults. Undefined when the host predates them. */
+  nativeChatDefaults?: NativeChatDefaultSettings
 }>
 export type Snapshot = AgentLaunchPreferences | 'inherited'
 type Resource = {
@@ -142,7 +145,8 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
               agentDefaultArgs: settings.agentDefaultArgs,
               agentPermissionDefault: settings.agentPermissionDefault,
               agentPermissionOverrides: settings.agentPermissionOverrides,
-              customCliAgents: settings.customCliAgents
+              customCliAgents: settings.customCliAgents,
+              nativeChatDefaults: settings.nativeChatDefaults
             }
           : (entry.answer ?? 'inherited')
         settle(entry, entry.answer)

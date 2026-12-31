@@ -14,6 +14,13 @@ import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activit
 import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake'
 import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
+const AGENT_LAUNCH_PREFERENCES_KEYS = new Set([
+  'disabledTuiAgents',
+  'agentDefaultSurface',
+  'agentDefaultSurfaceChosen',
+  'nativeChatProviders'
+])
+
 /** Routes a server's events that renderer pages and catalogs follow: window events, change notes,
  *  and a paired machine's relay-host-list re-read; true when handled. */
 export function emitRuntimeClientWindowEvent(
@@ -21,7 +28,7 @@ export function emitRuntimeClientWindowEvent(
   event: RuntimeClientEvent
 ): boolean {
   if (event.type === 'settingsChanged') {
-    if (event.keys.includes('disabledTuiAgents')) {
+    if (event.keys.some((key) => AGENT_LAUNCH_PREFERENCES_KEYS.has(key))) {
       hostAgentAvailabilityChanged(environmentId)
     }
     return true

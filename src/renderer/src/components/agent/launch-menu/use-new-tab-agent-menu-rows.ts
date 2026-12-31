@@ -53,6 +53,7 @@ import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/ag
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 
 /** `detectionTarget` is the workspace's agent-inventory host, resolved by the caller. */
 export function useNewTabAgentMenuRows(
@@ -62,7 +63,12 @@ export function useNewTabAgentMenuRows(
   options?: AgentMenuObservationOptions
 ): NewTabAgentMenuModel {
   // Only the new-tab menu opens setup chats; pickers that save an agent need one that runs.
-  const observationOptions = { ...options, offerAgentSetup: true, terminalOffered: true }
+  const observationOptions = {
+    ...options,
+    offerAgentSetup: true,
+    terminalOffered: true,
+    useHostSurfaceDefaults: true
+  }
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
 
@@ -120,13 +126,23 @@ export function useAgentMenuObservation(
     viewActive && (open || shown),
     viewActive && open
   )
-  const { settings, pending: preferencesPending } = hostPreferences
+  const {
+    settings: hostSettings,
+    nativeChatDefaults,
+    pending: preferencesPending
+  } = hostPreferences
+  const settings = menuObservationSettings(
+    hostSettings,
+    nativeChatDefaults,
+    options?.useHostSurfaceDefaults === true
+  )
   useAgentMenuSettingsSubscription(
-    settings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
+    hostSettings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
   )
   useAppStoreKey('settings', (settings) => settings?.customCliAgents)
   const plain = hostChatAnswer(input) === 'no-chats'
   const local = facts.executionHostId === ExecutionHost.LOCAL_EXECUTION_HOST_ID
+  const surfaceChoiceLaunchesFromLocal = local || !options?.useHostSurfaceDefaults
   // Use published host-wide availability when supported; older hosts defer final admission to the launch request.
   const published =
     input.hostCapabilities?.includes(AVAILABILITY) === true &&
@@ -268,7 +284,7 @@ export function useAgentMenuObservation(
         agent,
         surface,
         preferredSurface,
-        settings,
+        settings: surfaceChoiceLaunchesFromLocal ? desktopSettings : settings,
         executionHostId,
         inventoryReady:
           target === null ||
@@ -295,4 +311,30 @@ export function useAgentMenuObservation(
       return { ...selection, ready: selection.ready && !terminalWaiting, terminalWaiting }
     }
   }
+}
+
+/** New-tab menus follow the target host's surface; other desktop pickers keep this computer's choice. */
+export function menuObservationSettings<
+  T extends {
+    agentDefaultSurface?: NativeChatDefaultSettings['agentDefaultSurface']
+    nativeChatProviders?: NativeChatDefaultSettings['nativeChatProviders']
+  }
+>(
+  hostSettings: T | null,
+  hostSurface: NativeChatDefaultSettings | undefined,
+  useHostSurface: boolean
+): T | null {
+  if (!useHostSurface || !hostSurface) {
+    return hostSettings
+  }
+  if (!hostSettings) {
+    return null
+  }
+  // Preserve the host's other launch fields while replacing only its surface choice.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T may carry any other host settings fields; only these two surface fields are overwritten.
+  return {
+    ...hostSettings,
+    agentDefaultSurface: hostSurface.agentDefaultSurface,
+    nativeChatProviders: hostSurface.nativeChatProviders
+  } as T
 }

@@ -167,16 +167,19 @@ export function readHostAgentLaunchSettings(
 /** Historical projections compose permission/model flags; restore their existing typed meaning. */
 export function hostAgentLaunchSettingsSource(
   snapshot: AgentLaunchSettings,
-  platform?: NodeJS.Platform
+  platform?: NodeJS.Platform,
+  hostNativeChatDefaults?: AgentLaunchSettingsSource['nativeChatDefaults']
 ): AgentLaunchSettingsSource {
   const permission = snapshot.agentPermission
   const choices = snapshot.agentChoices
+  const nativeChatDefaults = snapshot.nativeChatDefaults ?? hostNativeChatDefaults
   return {
     // Another build's host can report an agent this one doesn't know as its default.
     defaultTuiAgent: normalizeDefaultTuiAgent(snapshot.defaultTuiAgent),
     disabledTuiAgents: snapshot.disabledTuiAgents,
     agentCmdOverrides: snapshot.agentCmdOverrides,
     ...(snapshot.customCliAgents ? { customCliAgents: snapshot.customCliAgents } : {}),
+    ...(nativeChatDefaults ? { nativeChatDefaults } : {}),
     ...migrateAgentPermissionChoice(
       {
         agentDefaultArgs: choices?.userArgs ?? permission?.userArgs ?? snapshot.agentDefaultArgs,
@@ -213,11 +216,15 @@ export async function readHostAgentStartupSettings(
   if (!usableAgentPickerDefaultSettings(result?.settings)) {
     return null
   }
-  const settings = result.settings
+  const { nativeChatDefaults, ...settings } = result.settings
   const platform = lastVerifiedRuntimeStatus(
     readRuntimeHostStatusEntry(owner.environmentId)
   )?.hostPlatform
-  return { ...settings, ...migrateAgentPermissionChoice(settings, platform) }
+  return {
+    ...settings,
+    ...migrateAgentPermissionChoice(settings, platform),
+    ...(nativeChatDefaults ? { nativeChatDefaults } : {})
+  }
 }
 
 export async function readHostAgentLaunchDefaults(
@@ -237,7 +244,31 @@ export async function readHostAgentLaunchDefaults(
     const platform = lastVerifiedRuntimeStatus(
       readRuntimeHostStatusEntry(owner.environmentId)
     )?.hostPlatform
-    return { settings: hostAgentLaunchSettingsSource(snapshot, platform), structuredKnown: false }
+    let hostNativeChatDefaults: AgentLaunchSettingsSource['nativeChatDefaults']
+    if (!snapshot.nativeChatDefaults) {
+      const hostSettings = await callRuntimeRpc<RpcResultByMethod['settings.get']>(
+        { kind: 'environment', environmentId: owner.environmentId },
+        'settings.get',
+        undefined,
+        {
+          expectedEnvironmentPairingRevision: owner.pairingRevision,
+          ...(owner.runtimeId ? { expectedEnvironmentRuntimeId: owner.runtimeId } : {}),
+          signal,
+          background,
+          timeoutMs: 15_000
+        }
+      ).catch((error: unknown) => {
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw error
+        }
+        return null
+      })
+      hostNativeChatDefaults = hostSettings?.settings.nativeChatDefaults ?? undefined
+    }
+    return {
+      settings: hostAgentLaunchSettingsSource(snapshot, platform, hostNativeChatDefaults),
+      structuredKnown: false
+    }
   }
   const settings = await readHostAgentStartupSettings(owner, signal, background)
   return settings ? { settings, structuredKnown: true } : null

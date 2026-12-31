@@ -183,7 +183,15 @@ export class RuntimeClientSettingsController {
     if (!this.store?.getSettings) {
       throw new Error('runtime_unavailable')
     }
-    return projectAgentLaunchSettings(this.store.getSettings(), process.platform)
+    const settings = this.store.getSettings()
+    const nativeChatDefaults = projectRuntimeClientSettingsDefaults(
+      settings,
+      this.isHeadless()
+    ).nativeChatDefaults
+    return {
+      ...projectAgentLaunchSettings(settings, process.platform),
+      ...(nativeChatDefaults ? { nativeChatDefaults } : {})
+    }
   }
 
   async mutateAgentLaunch(mutation: AgentLaunchSettingsMutation): Promise<AgentLaunchSettings> {
@@ -198,9 +206,16 @@ export class RuntimeClientSettingsController {
       const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
       applySettings(updates, { notifyListeners: true })
       const applied = store.getSettings()
+      const nativeChatDefaults = projectRuntimeClientSettingsDefaults(
+        applied,
+        this.isHeadless()
+      ).nativeChatDefaults
       return {
         value: {
-          settings: projectAgentLaunchSettings(applied, process.platform),
+          settings: {
+            ...projectAgentLaunchSettings(applied, process.platform),
+            ...(nativeChatDefaults ? { nativeChatDefaults } : {})
+          },
           reconcileHooks:
             updates.disabledTuiAgents !== undefined &&
             !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),

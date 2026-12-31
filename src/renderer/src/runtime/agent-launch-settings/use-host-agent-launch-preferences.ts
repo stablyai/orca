@@ -196,6 +196,7 @@ export function useHostAgentMenuSettings(
       preferences.agentPermissionDefault,
       preferences.agentPermissionOverrides,
       preferences.customCliAgents,
+      preferences.nativeChatDefaults,
       snapshot === null,
       isInheritedAgentLaunchPreferences(preferences)
     ] as const
@@ -208,6 +209,7 @@ export function useHostAgentMenuSettings(
     agentPermissionDefault,
     agentPermissionOverrides,
     customCliAgents,
+    nativeChatDefaults,
     pending,
     inherited
   ] = useAppViewExternalStore(
@@ -224,6 +226,7 @@ export function useHostAgentMenuSettings(
   return {
     pending,
     inherited,
+    nativeChatDefaults,
     settings: {
       ...desktopSettings,
       defaultTuiAgent,

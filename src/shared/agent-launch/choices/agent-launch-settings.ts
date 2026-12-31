@@ -9,6 +9,7 @@ import { agentEnvironmentMutationUpdates, choiceUpdate } from './agent-launch-en
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import { normalizeCustomCliAgents, type CustomCliAgentConfig } from '../custom-cli-agents'
 import type { TuiAgent } from '../catalog/tui-agent'
+import type { NativeChatDefaultSettings } from './structured-native-chat-launch-route'
 import { buildDefaultAgentSettingsUpdate } from './default-agent-settings'
 import {
   buildAgentAvailabilitySettingsUpdate,
@@ -58,7 +59,9 @@ export type AgentLaunchSettingsSource = Partial<
     | 'terminalWindowsShell'
     | 'customCliAgents'
   >
->
+> & {
+  nativeChatDefaults?: AgentLaunchSettings['nativeChatDefaults']
+}
 
 export type AgentLaunchSettings = {
   defaultTuiAgent: GlobalSettings['defaultTuiAgent']
@@ -79,6 +82,8 @@ export type AgentLaunchSettings = {
     overrides: Partial<Record<TuiAgent, AgentPermissionChoice>>
     userArgs: Partial<Record<TuiAgent, string>>
   }
+  /** This host's own Chat/CLI defaults. Absent from hosts that predate surface preferences. */
+  nativeChatDefaults?: NativeChatDefaultSettings
 }
 
 export type AgentLaunchSettingsMutation =

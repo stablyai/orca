@@ -274,3 +274,43 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
 })
+
+it('publishes the server default surface to paired desktops in settings replies', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const dispatch = (method: string, params?: unknown, options: RpcDispatchStreamingOptions = {}) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: method, authToken: 'test', method, params },
+      options
+    )
+  const desktopPerson = {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: person
+  }
+
+  await expect(
+    dispatch('settings.update', { newTabMenuLayout: { order: [], hidden: [] } }, desktopPerson)
+  ).resolves.toMatchObject({ ok: true })
+  await expect(dispatch('settings.getAgentLaunch')).resolves.toMatchObject({
+    ok: true,
+    result: {
+      settings: { nativeChatDefaults: { agentDefaultSurface: 'terminal', nativeChatProviders: {} } }
+    }
+  })
+
+  await expect(
+    dispatch('settings.update', { agentDefaultSurface: 'chat' }, desktopPerson)
+  ).resolves.toMatchObject({
+    ok: true,
+    result: {
+      settings: { nativeChatDefaults: { agentDefaultSurface: 'chat', nativeChatProviders: {} } }
+    }
+  })
+  await expect(dispatch('settings.getAgentLaunch')).resolves.toMatchObject({
+    ok: true,
+    result: {
+      settings: { nativeChatDefaults: { agentDefaultSurface: 'chat', nativeChatProviders: {} } }
+    }
+  })
+})
