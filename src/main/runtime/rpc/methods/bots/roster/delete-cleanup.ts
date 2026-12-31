@@ -40,6 +40,7 @@ import {
   runningBotSessions,
   type EndedAgents
 } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
+import { deleteAgentCopies } from '../../../../../workspaces/cleanup/chat-history/deleted-bot-chat-copies'
 import { stopWorkerAndHelpers } from '../../orchestration/worker/worker-stop'
 
 const MAX_CONCURRENT_WORKER_STOPS = 4
@@ -317,7 +318,9 @@ async function finishBotDeletion(
   await leaveBotGroups({ host: { service: runtime } }, bot.id)
   const { host, chats } = await readChats()
   const confirmed = chats.filter(({ root }) => confirmedChats.includes(root))
-  const copiesLeft = await deleteBotChats(runtime, bot, { host, chats: confirmed }, ended)
+  const copiesLeft = await deleteBotChats(runtime, { host, chats: confirmed }, ended, (...args) =>
+    deleteAgentCopies(runtime, bot, ...args)
+  )
   if ((await readChats()).chats.length > 0) {
     await keepBot(runtime, bot)
     return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id) }

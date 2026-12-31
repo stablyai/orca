@@ -6,25 +6,22 @@ import type { Bot } from '#shared/bot-types'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
-import { deleteHostAiVaultSessionsPermanently } from '../../ai-vault/deletion/host-session-delete'
-import { listAiVaultSessions } from '../../ai-vault/listing/cached-session-list'
-import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
-import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { readCodexNonUserOrigin } from '../../ai-vault/scanners/codex/session-scanner-codex-non-user-origin'
-import { rowConversationOwners } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
-import { botHomeFolder, botsRootFolder } from '../../bots/workspaces/bot-home'
-import { isGone } from '../../bots/workspaces/bot-home-removal'
-import { listHostCodexRolloutHomes } from '../../codex/history/cleanup/codex-host-rollout-homes'
-import { createCodexRolloutHistoryReferencesClient } from '../../codex/history/cleanup/codex-rollout-history-references-client'
-import { deleteCodexRolloutsPermanently } from '../../codex/history/cleanup/codex-rollout-permanent-delete'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { checkCodexRolloutStillIdleInGoneFolder } from '../../workspaces/cleanup/chat-history/codex-rollout-last-cwd'
-import { isChatStillIdleInGoneFolder } from '../../workspaces/cleanup/chat-history/transcript-last-cwd'
-import { readCodexRolloutBytes } from '../transcript-history/codex/codex-rollout-history-stream'
-import { splitTranscriptStreamLines } from '../transcript-streaming/transcript-stream-lines'
-import type { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
-
-type Store = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['deps']['store']
+import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion/host-session-delete'
+import { listAiVaultSessions } from '../../../ai-vault/listing/cached-session-list'
+import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
+import { readCodexNonUserOrigin } from '../../../ai-vault/scanners/codex/session-scanner-codex-non-user-origin'
+import { rowConversationOwners } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { botHomeFolder, botsRootFolder } from '../../../bots/workspaces/bot-home'
+import { isGone } from '../../../bots/workspaces/bot-home-removal'
+import { listHostCodexRolloutHomes } from '../../../codex/history/cleanup/codex-host-rollout-homes'
+import { createCodexRolloutHistoryReferencesClient } from '../../../codex/history/cleanup/codex-rollout-history-references-client'
+import { deleteCodexRolloutsPermanently } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { checkCodexRolloutStillIdleInGoneFolder } from './codex-rollout-last-cwd'
+import { isChatStillIdleInGoneFolder } from './transcript-last-cwd'
+import { readCodexRolloutBytes } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
+import { splitTranscriptStreamLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 
 /** Written this recently by an agent Orca didn't just end itself, a file may still be in use. */
 const IN_USE_MS = 5 * 60_000
@@ -45,8 +42,8 @@ async function codexHelperParent(filePath: string): Promise<string | null> {
 /** Answers the agents that still have a file of these chats. */
 export async function deleteAgentCopies(
   runtime: OrcaRuntimeService,
-  store: Store,
   bot: Bot,
+  store: Parameters<typeof rowConversationOwners>[0],
   /** The deleted chats' sessions, each with when Orca ended its agent for this delete. */
   leaving: ReadonlyMap<string, number | undefined>,
   agents: readonly string[]

@@ -20,7 +20,6 @@ import { handOverBotChatToHome } from '../../bots/runs/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
 import { withoutBotHome } from '../../../shared/bots/chats/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { deleteAgentCopies } from './agent-chat-copies'
 import type { DeletedChatConversation } from './deleted-chats'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
@@ -345,6 +344,12 @@ export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
 
 type BotChats = Awaited<ReturnType<typeof readBotChats>>
 
+type DeleteCopies = (
+  store: ChatHost['deps']['store'],
+  leaving: ReadonlyMap<string, number | undefined>,
+  agents: readonly string[]
+) => Promise<string[]>
+
 /** The sessions whose agent this delete ended, and when. */
 export type EndedAgents = { sessions: string[]; at: number }
 
@@ -380,9 +385,10 @@ export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> 
 /** Deletes a deleted bot's chats: nothing is handed on. Answers the agents that kept a copy after all. */
 export async function deleteBotChats(
   runtime: OrcaRuntimeService,
-  bot: Bot,
   { host, chats }: BotChats,
-  ended?: EndedAgents
+  ended: EndedAgents | undefined,
+  /** Deletes the copies these agents keep of the leaving sessions, and answers which kept one. */
+  deleteCopies: DeleteCopies
 ): Promise<string[]> {
   for (const { records } of chats) {
     if (!(await stopChat(runtime, host, records))) {
@@ -399,12 +405,10 @@ export async function deleteBotChats(
   const left =
     go.length === 0
       ? []
-      : await deleteAgentCopies(runtime, host.deps.store, bot, leaving, go).catch(
-          (error: unknown) => {
-            console.warn("[chat-delete] could not delete the agents' own copies", error)
-            return go
-          }
-        )
+      : await deleteCopies(host.deps.store, leaving, go).catch((error: unknown) => {
+          console.warn("[chat-delete] could not delete the agents' own copies", error)
+          return go
+        })
   for (const chat of chats) {
     if ((await stopAndForget(runtime, host, chat, true)) !== 'forgotten') {
       throw new BotFailureError('deleteUnfinished')
