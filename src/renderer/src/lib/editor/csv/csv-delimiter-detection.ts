@@ -26,6 +26,18 @@ export function detectCsvDelimiter(
   const commas = countDelimiterOutsideQuotes(firstRecord, ',')
   const truncated = options.truncated || text.length > CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS
   const existingCount = Math.max(tabs, commas)
+  // A literal inch mark can hide every separator from the header scan. The row sampler
+  // treats quotes as syntax only at a field boundary, just like the CSV reader.
+  if (existingCount === 0 && semicolons === 0 && firstRecord.includes('"')) {
+    const consistent = [',', ';', '\t'].filter(
+      (candidate) =>
+        firstRecord.includes(candidate) &&
+        hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, candidate, truncated))
+    )
+    if (consistent.length === 1) {
+      return consistent[0]
+    }
+  }
   if (semicolons === 0 || semicolons < existingCount) {
     const { delimiter, records } = pickCommaOrTab(text, firstRecord, commas, tabs, truncated)
     // A semicolon minority wins only over a header-only delimiter, with consistent semicolon rows.
