@@ -3,7 +3,7 @@
 // Public keys (Stripe pk_) and test keys (sk_test_) are left alone. Lists keep their own markers and
 // looser rules. Orca Cloud mirrors the shapes for its posts.
 
-import { replaceJwts } from './jwt-redaction'
+import { jwtSpans, replaceJwts } from './jwt-redaction'
 
 // Lookaheads stay inside the key's own characters and stop after 40, so long runs stay linear.
 const seen = (chars: string, length: number, wanted: string) =>
@@ -99,4 +99,17 @@ export function replaceSecretKeys(
     return keep?.(key, kind) ? key : marker(kind)
   })
   return replaceJwts(out, (key) => (keep?.(key, 'jwt') ? key : marker('jwt')))
+}
+
+/** Where `replaceSecretKeys` would find each key in `text`, and its kind. */
+export function* secretKeySpans(
+  text: string
+): Generator<{ start: number; end: number; kind: SecretKeyKind }> {
+  for (const match of text.matchAll(FIND_ALL)) {
+    const kind = KINDS[match.slice(1).findIndex((group) => group !== undefined)]!
+    yield { start: match.index, end: match.index + match[0].length, kind }
+  }
+  for (const span of jwtSpans(text)) {
+    yield { ...span, kind: 'jwt' }
+  }
 }
